@@ -14,6 +14,27 @@ namespace Inno.Adapter.Audio.MiniAudio.Native.Tests;
 public sealed class MiniAudioDeviceTests
 {
     [Fact]
+    public void RetiringOneDeviceRejectsItsHandlesAcrossLiveAndReopenedGraphs()
+    {
+        var options = new MiniAudioDeviceOptions { noDevice = true };
+        using IAudioDevice first = new MiniAudioDevice(options);
+        using IAudioDevice second = new MiniAudioDevice(options);
+        AudioBusHandle retired = first.CreateBus(AudioBusID.master);
+        AudioBusHandle live = second.CreateBus(AudioBusID.master);
+        Assert.True(retired.isValid);
+        Assert.True(live.isValid);
+        Assert.False(second.DestroyBus(retired));
+
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => first.CreateBus(AudioBusID.master));
+        using IAudioDevice reopened = new MiniAudioDevice(options);
+        AudioBusHandle replacement = reopened.CreateBus(AudioBusID.master);
+        Assert.False(reopened.DestroyBus(retired));
+        Assert.True(second.DestroyBus(live));
+        Assert.True(reopened.DestroyBus(replacement));
+    }
+
+    [Fact]
     public void StoppingAnOutstandingDecodeCancelsBeforeReturningBorrowedMemory()
     {
         using var device = new MiniAudioDevice(new MiniAudioDeviceOptions { noDevice = true });

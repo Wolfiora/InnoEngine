@@ -17,6 +17,9 @@ namespace Inno.Build.Bindings.Integration.Tests;
 
 public sealed class NativeBindingGenerationTests : IDisposable
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+
     private readonly string m_root = Path.Combine(
         new PhysicalPathResolver().Resolve(Path.GetTempPath()),
         "InnoNativeBindingTests",
@@ -71,7 +74,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
                 current,
                 _,
                 cancellation
-            ) => NativeArtifactPublisher.PublishAsync(
+            ) => m_nativeArtifactPublisher.PublishAsync(
                 current,
                 Recipe(current),
                 (
@@ -101,7 +104,12 @@ public sealed class NativeBindingGenerationTests : IDisposable
             plan,
             CancellationToken.None
         );
-        string selection = await NativeDependencyManifest.ExportAsync(context, plan, produced, Path.Combine(m_root, "artifacts", "export"));
+        string selection = await m_nativeDependencyManifest.ExportAsync(
+            context,
+            plan,
+            produced,
+            Path.Combine(m_root, "artifacts", "export")
+        );
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(selection));
         JsonElement asset = manifest.RootElement.GetProperty("assets")[0];
         string downloads = Path.Combine(consumer, "artifacts", "fixture-target", "native");
@@ -113,7 +121,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
         string selected = Path.Combine(consumer, "artifacts", "selection.json");
         File.Copy(selection, selected);
         string managed = File.ReadAllText(produced[0].bindingGeneration!.bindingsPath);
-        using (ProductNativeBuildResult imported = await NativeDependencyManifest.AcquireAsync(
+        using (ProductNativeBuildResult imported = await m_nativeDependencyManifest.AcquireAsync(
             consumer,
             selected,
             "fixture-target",
@@ -128,7 +136,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
             Assert.NotEmpty(NativeBindingCompilation.Load(binding.nativeDirectory).roots);
             Assert.Equal(1, productions);
         }
-        using ProductNativeBuildResult warm = await NativeDependencyManifest.AcquireAsync(
+        using ProductNativeBuildResult warm = await m_nativeDependencyManifest.AcquireAsync(
             consumer,
             selected,
             "fixture-target",
@@ -141,7 +149,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
         static Task<string> GitAsync(
             string root,
             params string[] arguments
-        ) => ToolchainEnvironment.CaptureOutputAsync("git", arguments, root, cancellationToken: CancellationToken.None);
+        ) => new ToolchainEnvironment().CaptureOutputAsync("git", arguments, root, cancellationToken: CancellationToken.None);
     }
 
     [Fact]

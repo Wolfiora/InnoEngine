@@ -95,7 +95,7 @@ public sealed partial class SceneEdits
         {
             ArgumentNullException.ThrowIfNull(target);
             m_workspace.EnsureEditable(ResolveOwnerScene(target));
-            if (!ScenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets)
+            if (!m_scenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets)
                 .Any(value => value.name == propertyName)
             ) {
                 throw new ArgumentException($"Selected target has no serialized property '{propertyName}'.", nameof(targets));
@@ -111,7 +111,7 @@ public sealed partial class SceneEdits
         }
         using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(historyName);
         bool changed = ChangeProperty(targets[0], propertyName, mutation, historyName, mergeKey);
-        SerializationPropertySnapshot snapshot = ScenePropertySerialization.CapturePropertySnapshots(
+        SerializationPropertySnapshot snapshot = m_scenePropertySerialization.CapturePropertySnapshots(
             targets[0],
             m_workspace.serialization,
             m_workspace.assets
@@ -165,7 +165,7 @@ public sealed partial class SceneEdits
         SerializationPropertySnapshot? first = null;
         foreach (EngineObject target in targets)
         {
-            SerializationPropertySnapshot current = ScenePropertySerialization.CapturePropertySnapshots(
+            SerializationPropertySnapshot current = m_scenePropertySerialization.CapturePropertySnapshots(
                 target,
                 m_workspace.serialization,
                 m_workspace.assets

@@ -11,9 +11,9 @@ using Inno.Runtime;
 
 namespace Inno.Build;
 
-internal static class PlayerCodeCompositionWriter
+internal sealed class PlayerCodeCompositionWriter
 {
-    internal static async ValueTask WriteAsync(
+    internal async ValueTask WriteAsync(
         string playerDirectory,
         GameCodeDeployment deployment,
         IReadOnlyList<string> managedDependencies,

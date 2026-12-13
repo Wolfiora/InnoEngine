@@ -10,6 +10,7 @@ using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.References;
 using Inno.Rendering;
+using Inno.Rendering.Assets;
 using Inno.Rendering.Runtime;
 using Inno.Scripting.Api;
 
@@ -25,7 +26,6 @@ public sealed class EditorRenderingModule : EditorModule
 {
     private const int RENDERING_STATISTICS_ORDER = 100;
     private const int VIEWPORT_STATISTICS_ORDER = 200;
-
     private readonly Dictionary<string, EditorViewportNavigationState> m_navigationStates = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ContentReadScope> m_contentScopes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> m_compositionErrors = new(StringComparer.Ordinal);
@@ -42,6 +42,7 @@ public sealed class EditorRenderingModule : EditorModule
     private readonly EditorViewportContributorRegistry m_contributors;
     private readonly EditorGizmoProviderRegistry m_gizmos;
     private EditorContext? m_context;
+    private long m_imageRevision;
 
     /// <summary>
     /// Creates the composition host around stable rendering and interaction services.
@@ -424,6 +425,66 @@ public sealed class EditorRenderingModule : EditorModule
     }
 
     /// <summary>
+    /// Copies a worker image into a reusable composition for an isolated viewport.
+    /// </summary>
+    /// <param name="viewportID">
+    /// The receiving viewport.
+    /// </param>
+    /// <param name="width">
+    /// Pixel width.
+    /// </param>
+    /// <param name="height">
+    /// Pixel height.
+    /// </param>
+    /// <param name="pixels">
+    /// Top-down packed sRGB RGBA8 image.
+    /// </param>
+    /// <returns>
+    /// A composition owned by this viewport until its next rendered image.
+    /// </returns>
+    public EditorViewportComposition CreateImage(
+        string viewportID,
+        int width,
+        int height,
+        ReadOnlySpan<byte> pixels
+    ) {
+        if (pixels.Length != checked(width * height * 4))
+        {
+            throw new ArgumentException("The image does not match the viewport dimensions.", nameof(pixels));
+        }
+        const string ID = EditorViewportUploadPipeline.ID;
+        const RenderTextureFormat FORMAT = RenderTextureFormat.RGBA8Srgb;
+        var data = new RenderFrameData();
+        data.Set(
+            EditorViewportUploadPipeline.CHANNEL,
+            new EditorViewportUploadPipeline.Image(
+                viewportID,
+                checked(++m_imageRevision),
+                new RenderTextureDescriptor(width, height, FORMAT, RenderTextureUsage.Sampled | RenderTextureUsage.CopySource),
+                new RenderTextureSubresourceData(0, 0, pixels)
+            )
+        );
+        return new EditorViewportComposition(
+            viewportID,
+            width,
+            height,
+            FORMAT,
+            [new EditorViewportLayer(ID, new RenderPipelineAsset { pipelineTypeId = ID }, data, 0)]
+        );
+    }
+
+    /// <summary>
+    /// Submits an isolated viewport composition to the active host.
+    /// </summary>
+    /// <param name="composition">
+    /// The detached image composition for this frame.
+    /// </param>
+    /// <returns>
+    /// The renderer's current output and readiness.
+    /// </returns>
+    public EditorViewportOutput SubmitImage(EditorViewportComposition composition) => m_host.Submit(composition);
+
+    /// <summary>
     /// Builds, composes, submits, and returns one host-owned offscreen viewport.
     /// </summary>
     /// <param name="kind">
@@ -690,7 +751,7 @@ public sealed class EditorRenderingModule : EditorModule
     /// </param>
     protected override void OnUpdate(EditorContext context)
     {
-        RenderFrameStatistics? statistics = GraphicsSettings.frameStatistics;
+        RenderFrameStatistics? statistics = m_host.frameStatistics;
         if (statistics is null)
         {
             return;
@@ -814,7 +875,7 @@ public sealed class EditorRenderingModule : EditorModule
             pixelWidth,
             pixelHeight,
             GetNavigationState(viewportID),
-            m_contentScopes.GetValueOrDefault(viewportID, ContentReadScope.empty),
+            m_contentScopes.GetValueOrDefault(viewportID, new ContentReadScope([])),
             m_presentations.GetValueOrDefault(viewportID, new EditorViewportPresentation(EngineColor.DARKGRAY)),
             m_host.viewContent,
             m_host.currentFrameIndex,
@@ -850,9 +911,9 @@ public sealed class EditorRenderingModule : EditorModule
         {
             string pipeline = string.Join(
                 ", ",
-                contributions.Select(static contribution => (
+                contributions.Select(contribution => (
                     string.IsNullOrWhiteSpace(contribution.contribution.pipeline?.pipelineTypeId)
-                    ? GraphicsSettings.defaultPipeline?.pipelineTypeId ?? "Project Default"
+                    ? m_host.defaultPipelineTypeID ?? "Project Default"
                     : contribution.contribution.pipeline.pipelineTypeId
                 ))
             );

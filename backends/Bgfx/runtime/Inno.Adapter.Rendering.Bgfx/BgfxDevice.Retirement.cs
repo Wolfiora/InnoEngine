@@ -147,9 +147,8 @@ public sealed unsafe partial class BgfxDevice
                     throw new InvalidOperationException(closureFailure);
                 }
 
-                bgfx.shutdown();
+                nativeContext.shutdown();
                 m_disposed = true;
-                generation = 0;
             }
 
             List<Exception> failures = [];
@@ -165,10 +164,6 @@ public sealed unsafe partial class BgfxDevice
                     failures.Add(exception);
                 }
             }
-            if (failures.Count == 0)
-            {
-                AttemptCleanup(m_processLease.Dispose, failures);
-            }
             if (failures.Count == 1)
             {
                 ExceptionDispatchInfo.Capture(failures[0]).Throw();
@@ -177,6 +172,8 @@ public sealed unsafe partial class BgfxDevice
             {
                 throw new AggregateException("BGFX shutdown or owned-resource cleanup failed.", failures);
             }
+            m_module.Dispose();
+            m_process.Release(m_processGeneration);
             m_retirementComplete = true;
         }
         catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
@@ -221,31 +218,31 @@ public sealed unsafe partial class BgfxDevice
             switch (resource.kind)
             {
                 case DeferredResourceKind.Texture:
-                    bgfx.destroy_texture(new bgfx.TextureHandle { idx = resource.index });
+                    nativeContext.destroy_texture(new bgfx.TextureHandle { idx = resource.index });
                     break;
                 case DeferredResourceKind.FrameBuffer:
-                    bgfx.destroy_frame_buffer(new bgfx.FrameBufferHandle { idx = resource.index });
+                    nativeContext.destroy_frame_buffer(new bgfx.FrameBufferHandle { idx = resource.index });
                     break;
                 case DeferredResourceKind.VertexBuffer:
-                    bgfx.destroy_vertex_buffer(new bgfx.VertexBufferHandle { idx = resource.index });
+                    nativeContext.destroy_vertex_buffer(new bgfx.VertexBufferHandle { idx = resource.index });
                     break;
                 case DeferredResourceKind.IndexBuffer:
-                    bgfx.destroy_index_buffer(new bgfx.IndexBufferHandle { idx = resource.index });
+                    nativeContext.destroy_index_buffer(new bgfx.IndexBufferHandle { idx = resource.index });
                     break;
                 case DeferredResourceKind.DynamicVertexBuffer:
-                    bgfx.destroy_dynamic_vertex_buffer(new bgfx.DynamicVertexBufferHandle { idx = resource.index });
+                    nativeContext.destroy_dynamic_vertex_buffer(new bgfx.DynamicVertexBufferHandle { idx = resource.index });
                     break;
                 case DeferredResourceKind.DynamicIndexBuffer:
-                    bgfx.destroy_dynamic_index_buffer(new bgfx.DynamicIndexBufferHandle { idx = resource.index });
+                    nativeContext.destroy_dynamic_index_buffer(new bgfx.DynamicIndexBufferHandle { idx = resource.index });
                     break;
                 case DeferredResourceKind.IndirectBuffer:
-                    bgfx.destroy_indirect_buffer(new bgfx.IndirectBufferHandle { idx = resource.index });
+                    nativeContext.destroy_indirect_buffer(new bgfx.IndirectBufferHandle { idx = resource.index });
                     break;
                 case DeferredResourceKind.Program:
-                    bgfx.destroy_program(new bgfx.ProgramHandle { idx = resource.index });
+                    nativeContext.destroy_program(new bgfx.ProgramHandle { idx = resource.index });
                     break;
                 case DeferredResourceKind.VertexLayout:
-                    bgfx.destroy_vertex_layout(new bgfx.VertexLayoutHandle { idx = resource.index });
+                    nativeContext.destroy_vertex_layout(new bgfx.VertexLayoutHandle { idx = resource.index });
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(resource));

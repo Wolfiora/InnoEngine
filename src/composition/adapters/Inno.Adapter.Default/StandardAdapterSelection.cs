@@ -11,7 +11,7 @@ namespace Inno.Adapter.Default;
 /// <summary>
 /// Explicitly selects the shared backends shipped by the standard runtime composition.
 /// </summary>
-public static class StandardAdapterSelection
+public sealed class StandardAdapterSelection
 {
     /// <summary>
     /// Creates a complete selection while leaving the location-dependent storage choice to the product.
@@ -22,7 +22,7 @@ public static class StandardAdapterSelection
     /// <returns>
     /// A fully assigned standard selection; its catalog must still be validated before creating resources.
     /// </returns>
-    public static AdapterSelection Create(StorageBackendID storage)
+    public AdapterSelection Create(StorageBackendID storage)
         => new()
     {
         platform = PlatformBackendID.sdl3,

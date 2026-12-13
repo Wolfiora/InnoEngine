@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Security.Cryptography;
 using Inno.Core.IO;
 using Inno.Core.Serialization;
 
@@ -9,6 +10,7 @@ namespace Inno.Assets.Pipeline;
 
 internal sealed class AssetCatalogStore
 {
+    private readonly AtomicFile m_atomicFile = new();
     private readonly SerializationRegistry? m_serialization;
     private readonly SerializationGeneration? m_serializationGeneration;
 
@@ -41,8 +43,24 @@ internal sealed class AssetCatalogStore
         Bind(libraryRoot);
     }
 
+    internal string? committedHash { get; private set; }
+
+    internal bool MatchesSnapshot(string hash)
+    {
+        if (!string.Equals(hash, committedHash, StringComparison.Ordinal)
+            || IOFile.Exists(m_journalPath)
+            || !IOFile.Exists(m_snapshotPath)
+        ) {
+            return false;
+        }
+
+        using FileStream stream = IOFile.OpenRead(m_snapshotPath);
+        return string.Equals(hash, Convert.ToHexString(SHA256.HashData(stream)), StringComparison.Ordinal);
+    }
+
     internal AssetMeta[] Load()
     {
+        committedHash = null;
         string path = IOFile.Exists(m_journalPath) ? m_journalPath : m_snapshotPath;
         if (!IOFile.Exists(path))
         {
@@ -73,11 +91,12 @@ internal sealed class AssetCatalogStore
             entries = SerializeEntries(entries)
         };
         byte[] bytes = Serialize(snapshot);
+        string hash = Convert.ToHexString(SHA256.HashData(bytes));
         byte[]? previousJournal = IOFile.Exists(m_journalPath) ? IOFile.ReadAllBytes(m_journalPath) : null;
-        AtomicFile.WriteAllBytes(m_journalPath, bytes);
+        m_atomicFile.WriteAllBytes(m_journalPath, bytes);
         try
         {
-            AtomicFile.WriteAllBytes(m_snapshotPath, bytes);
+            m_atomicFile.WriteAllBytes(m_snapshotPath, bytes);
         }
         catch (Exception failure)
         {
@@ -89,7 +108,7 @@ internal sealed class AssetCatalogStore
                 }
                 else
                 {
-                    AtomicFile.WriteAllBytes(m_journalPath, previousJournal);
+                    m_atomicFile.WriteAllBytes(m_journalPath, previousJournal);
                 }
             }
             catch (Exception rollback)
@@ -99,6 +118,7 @@ internal sealed class AssetCatalogStore
             throw;
         }
         m_revision = snapshot.revision;
+        committedHash = hash;
         try
         {
             IOFile.Delete(m_journalPath);
@@ -123,7 +143,7 @@ internal sealed class AssetCatalogStore
         }
         string destinationRoot = GetDatabaseRoot(destinationLibraryRoot);
         Directory.CreateDirectory(destinationRoot);
-        AtomicFile.WriteAllBytes(Path.Combine(destinationRoot, "Catalog.snapshot"), IOFile.ReadAllBytes(sourcePath));
+        m_atomicFile.WriteAllBytes(Path.Combine(destinationRoot, "Catalog.snapshot"), IOFile.ReadAllBytes(sourcePath));
     }
 
     internal void PromoteTo(string destinationLibraryRoot)
@@ -145,7 +165,7 @@ internal sealed class AssetCatalogStore
             }
             else
             {
-                AtomicFile.WriteAllBytes(destinationSnapshot, candidate);
+                m_atomicFile.WriteAllBytes(destinationSnapshot, candidate);
             }
             snapshotChanged = true;
             IOFile.Delete(destinationJournal);
@@ -162,7 +182,7 @@ internal sealed class AssetCatalogStore
                     }
                     else
                     {
-                        AtomicFile.WriteAllBytes(destinationSnapshot, previous);
+                        m_atomicFile.WriteAllBytes(destinationSnapshot, previous);
                     }
                 }
                 catch (Exception rollback)

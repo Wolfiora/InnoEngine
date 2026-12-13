@@ -192,6 +192,8 @@ public sealed class RenderGraphCompilerTests
         Assert.True(result.succeeded);
         Assert.True(snapshot.succeeded);
         Assert.Equal(new[] { "Produce", "Copy" }, PassNames(result.graph!));
+        Assert.False(result.graph!.textures.Single(texture => texture.handle == source).isCopyDestination);
+        Assert.True(result.graph.textures.Single(texture => texture.handle == destination).isCopyDestination);
         Assert.Equal(1, snapshot.culledPassCount);
         Assert.Equal(new int?[] { 0, 1, null }, snapshot.passes.Select(static pass => pass.executionIndex));
         Assert.Equal(

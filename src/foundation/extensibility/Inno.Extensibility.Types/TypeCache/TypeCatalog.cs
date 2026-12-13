@@ -125,8 +125,9 @@ public sealed class TypeCatalog : IDisposable
                     return;
                 }
                 m_disposed = true;
-                registries = m_registries.Prepare(TypeCacheSnapshot.empty);
-                m_current = TypeCacheSnapshot.empty;
+                TypeCacheSnapshot empty = TypeCacheSnapshot.empty;
+                registries = m_registries.Prepare(empty);
+                m_current = empty;
                 m_nextVersion = 0;
             }
             registries.Activate();

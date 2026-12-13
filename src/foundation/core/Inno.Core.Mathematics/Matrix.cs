@@ -716,26 +716,27 @@ public struct Matrix : IEquatable<Matrix>
             Vector128<float> row2 = Vector128.Create(a.m31, a.m32, a.m33, a.m34);
             Vector128<float> row3 = Vector128.Create(a.m41, a.m42, a.m43, a.m44);
 
+            var simd = new SimdMath();
             return new Matrix(
-                SimdMath.Dot4(row0, col0),
-                SimdMath.Dot4(row0, col1),
-                SimdMath.Dot4(row0, col2),
-                SimdMath.Dot4(row0, col3),
+                simd.Dot4(row0, col0),
+                simd.Dot4(row0, col1),
+                simd.Dot4(row0, col2),
+                simd.Dot4(row0, col3),
 
-                SimdMath.Dot4(row1, col0),
-                SimdMath.Dot4(row1, col1),
-                SimdMath.Dot4(row1, col2),
-                SimdMath.Dot4(row1, col3),
+                simd.Dot4(row1, col0),
+                simd.Dot4(row1, col1),
+                simd.Dot4(row1, col2),
+                simd.Dot4(row1, col3),
 
-                SimdMath.Dot4(row2, col0),
-                SimdMath.Dot4(row2, col1),
-                SimdMath.Dot4(row2, col2),
-                SimdMath.Dot4(row2, col3),
+                simd.Dot4(row2, col0),
+                simd.Dot4(row2, col1),
+                simd.Dot4(row2, col2),
+                simd.Dot4(row2, col3),
 
-                SimdMath.Dot4(row3, col0),
-                SimdMath.Dot4(row3, col1),
-                SimdMath.Dot4(row3, col2),
-                SimdMath.Dot4(row3, col3)
+                simd.Dot4(row3, col0),
+                simd.Dot4(row3, col1),
+                simd.Dot4(row3, col2),
+                simd.Dot4(row3, col3)
             );
         }
 

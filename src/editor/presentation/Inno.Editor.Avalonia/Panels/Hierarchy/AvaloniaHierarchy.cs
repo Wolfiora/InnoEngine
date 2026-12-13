@@ -22,6 +22,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     internal const string CLEAR_SELECTION = "editor/clear-selection";
 
     private readonly IEditorInteractionHost m_interactions;
+    private readonly AvaloniaPanelQuery m_panelQuery;
     private readonly Action<Action> m_enqueue;
     private readonly Action<EditorActionRequest, bool> m_execute;
     private readonly Action<string?> m_reportStatus;
@@ -40,6 +41,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         m_enqueue = enqueue;
         m_execute = execute;
         m_reportStatus = reportStatus;
+        m_panelQuery = new AvaloniaPanelQuery(interactions, reportStatus);
         m_itemActions = new AvaloniaItemActions(interactions, request => enqueue(() => execute(request, false)));
         Classes.Add("hierarchy");
         Margin = new Thickness(0, 0, 0, 4);
@@ -147,18 +149,12 @@ internal sealed partial class AvaloniaHierarchy : TreeView
             m_typeIcons.Clear();
             Items.Clear();
             _ = m_interactions.TryGetModule(out EditorTypeIcons? icons);
-            List<SceneObjectSnapshot> scenes = AvaloniaPanelQuery.Capture<SceneObjectSnapshot>(
-                m_interactions,
-                m_reportStatus,
-                "scene/scenes"
-            );
+            List<SceneObjectSnapshot> scenes = m_panelQuery.Capture<SceneObjectSnapshot>("scene/scenes");
             foreach (SceneObjectSnapshot scene in scenes)
             {
                 TreeViewItem sceneItem = AddItem(scene, icons);
                 Items.Add(sceneItem);
-                List<SceneObjectSnapshot> objects = AvaloniaPanelQuery.Capture<SceneObjectSnapshot>(
-                    m_interactions,
-                    m_reportStatus,
+                List<SceneObjectSnapshot> objects = m_panelQuery.Capture<SceneObjectSnapshot>(
                     "scene/objects",
                     [scene.reference]
                 );
@@ -191,7 +187,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     {
         foreach ((Guid typeID, TextBlock label) in m_typeIcons)
         {
-            EditorIcons.SetGlyph(label, icons.GetTypeIcon(typeID, IconIDs.OBJECT));
+            EditorIcon.SetGlyph(label, icons.GetTypeIcon(typeID, IconIDs.OBJECT));
         }
     }
 
@@ -200,8 +196,8 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         EditorTypeIcons? icons
     ) {
         bool isScene = snapshot.kind == SceneObjectKind.Scene;
-        EditorIcon icon = icons?.GetTypeIcon(snapshot.typeID, IconIDs.OBJECT) ?? EditorIcons.Resolve(IconIDs.OBJECT);
-        Grid header = EditorIcons.Label(icon, snapshot.name, out TextBlock glyph, out TextBlock caption);
+        EditorIcon icon = icons?.GetTypeIcon(snapshot.typeID, IconIDs.OBJECT) ?? EditorIcon.Resolve(IconIDs.OBJECT);
+        Grid header = EditorIcon.Label(icon, snapshot.name, out TextBlock glyph, out TextBlock caption);
         m_typeIcons.Add((snapshot.typeID, glyph));
         var item = new TreeViewItem { Header = header, Tag = snapshot, IsExpanded = true };
         m_itemActions.BindRename(

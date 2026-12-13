@@ -15,9 +15,13 @@ namespace Inno.Editor.Interactions;
 /// <param name="canCancel">
 /// Whether this operation currently accepts cancellation.
 /// </param>
+/// <param name="title">
+/// An optional stage title that overrides the modal title for the current snapshot.
+/// </param>
 public readonly record struct EditorModalProgress(
     long operationID,
     string status,
     float fraction,
-    bool canCancel
+    bool canCancel,
+    string? title = null
 );

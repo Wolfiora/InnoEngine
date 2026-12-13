@@ -57,7 +57,7 @@ internal sealed partial class EditorWorkbench
         {
             m_dock.SetIcon(
                 panel.id,
-                icons?.Resolve(panel.iconID, IconIDs.INNO) ?? EditorIcons.Resolve(panel.iconID, IconIDs.INNO)
+                icons?.Resolve(panel.iconID, IconIDs.INNO) ?? EditorIcon.Resolve(panel.iconID, IconIDs.INNO)
             );
             if (panel.isClosing)
             {
@@ -214,10 +214,10 @@ internal sealed partial class EditorWorkbench
         EditorPanelContent content,
         bool fillsPanel
     ) => fillsPanel
-         ? AvaloniaContentControls.CreateWorkspace(content, m_interactions, m_fileBrowser.ResolveDraggedAsset)
+         ? m_contentControls.CreateWorkspace(content, m_fileBrowser.ResolveDraggedAsset)
          : new ScrollViewer
          {
-             Content = AvaloniaContentControls.Create(content, m_interactions, m_fileBrowser.ResolveDraggedAsset),
+             Content = m_contentControls.Create(content, m_fileBrowser.ResolveDraggedAsset),
              Padding = AvaloniaContentControls.PANEL_CONTENT_INSET
          };
 }

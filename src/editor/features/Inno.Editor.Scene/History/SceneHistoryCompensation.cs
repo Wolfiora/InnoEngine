@@ -5,13 +5,12 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-internal static class SceneHistoryCompensation
+internal sealed class SceneHistoryCompensation(EditorSceneWorkspace workspace)
 {
-    internal static SceneHistoryCompensationResult RemoveCreatedObjects(
+    internal SceneHistoryCompensationResult RemoveCreatedObjects(
         GameScene scene,
         IReadOnlySet<GameObject> existing,
-        string description,
-        EditorSceneWorkspace workspace
+        string description
     ) {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(existing);
@@ -28,8 +27,7 @@ internal static class SceneHistoryCompensation
             SceneHistoryCompensationResult result = Remove(
                 gameObject,
                 () => scene.DestroyObject(gameObject),
-                $"{description} GameObject '{gameObject.identity.persistentID}'",
-                workspace
+                $"{description} GameObject '{gameObject.identity.persistentID}'"
             );
             statePreserved &= result.statePreserved;
             if (!string.IsNullOrWhiteSpace(result.message))
@@ -51,11 +49,10 @@ internal static class SceneHistoryCompensation
                : SceneHistoryCompensationResult.Lost(string.Join(" ", messages));
     }
 
-    internal static SceneHistoryCompensationResult Remove(
+    internal SceneHistoryCompensationResult Remove(
         EngineObject target,
         Func<bool> remove,
-        string description,
-        EditorSceneWorkspace workspace
+        string description
     ) {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(remove);

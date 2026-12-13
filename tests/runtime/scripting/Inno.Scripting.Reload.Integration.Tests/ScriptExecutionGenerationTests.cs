@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -13,6 +14,8 @@ using Microsoft.CodeAnalysis.Emit;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Assets;
+using Inno.Audio;
+using Inno.Audio.Runtime;
 using Inno.Core.IO;
 using Inno.Core.Input;
 using Inno.Core.Mathematics;
@@ -38,9 +41,9 @@ public sealed class ScriptExecutionGenerationTests
         var oversizedText = new InputSnapshot(0, textInput: [new string('a', ScriptExecutionFrame.INPUT_BYTES_LIMIT)]);
         var oversizedChanges = new InputSnapshot(0, changes: new InputChange[1025]);
         InputSnapshot deviceChange = InputSnapshot.empty.WithDevices([], [default]);
-        Assert.Throws<InvalidDataException>(() => EditorExecutionInput.Encode(oversizedText));
-        Assert.Throws<InvalidDataException>(() => EditorExecutionInput.Encode(oversizedChanges));
-        Assert.Throws<NotSupportedException>(() => EditorExecutionInput.Encode(deviceChange));
+        Assert.Throws<InvalidDataException>(() => new EditorExecutionInput().Encode(oversizedText));
+        Assert.Throws<InvalidDataException>(() => new EditorExecutionInput().Encode(oversizedChanges));
+        Assert.Throws<NotSupportedException>(() => new EditorExecutionInput().Encode(deviceChange));
     }
 
     [Theory]
@@ -66,7 +69,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(await supervisor.StageAsync(identity, directory, PrepareAsync));
             Assert.True(supervisor.TryPublish(identity, expectedActive: null));
 
-            byte[] input = EditorExecutionInput.Encode(
+            byte[] input = new EditorExecutionInput().Encode(
                 new InputSnapshot(0, keysDown: [KeyCode.A], composition: new TextComposition("©", 0, 1))
             ).ToArray();
             switch (field)
@@ -110,7 +113,7 @@ public sealed class ScriptExecutionGenerationTests
 
     [Fact]
     public void APrivateWorkerLaunchAuthenticatesBeforeCreatingItsHost()
-        => Assert.Throws<InvalidDataException>(() => EditorScriptExecution.Run(
+        => Assert.Throws<InvalidDataException>(() => new EditorScriptExecution().Run(
             ScriptExecutionTestHost.buildID,
             Path.GetTempPath(),
             static () => throw new InvalidOperationException("An unauthenticated launch created an engine host."),
@@ -161,12 +164,26 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.HasAuthority(first));
             await Assert.ThrowsAsync<InvalidDataException>(() => StageAsync(second, sceneSet, corruptPack: true));
             Assert.True(supervisor.HasAuthority(first));
+            // This worker has no presentation device. It must reject a visible checkpoint before publication.
+            await Assert.ThrowsAsync<InvalidDataException>(
+                () => StageAsync(second, sceneSet with { outputSize = (640, 360) })
+            );
+            Assert.False(supervisor.TryPublish(second, first));
+            Assert.True(supervisor.HasAuthority(first));
+            Assert.Equal("Awake:worker text:0|Update|Update", await File.ReadAllTextAsync(trace));
             Assert.True(await StageAsync(second, sceneSet));
             Assert.False(supervisor.TryPublish(second, first));
             Assert.True(supervisor.HasAuthority(first));
             Assert.True(await supervisor.RetireInactiveAsync());
             Assert.True(await StageAsync(third, sceneSet, checkpoint: checkpoint));
-            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            ReadOnlyMemory<byte> pressed = new EditorExecutionInput().Encode(
+                new InputSnapshot(2, keysDown: [KeyCode.A], keysPressed: [KeyCode.A])
+            );
+            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f, pressed));
+            ScriptExecutionWorldState changed = Assert.IsType<ScriptExecutionWorldState>(await supervisor.ReadWorldStateAsync(first));
+            Assert.Equal(3, changed.frameCount);
+            Assert.Equal(sceneSet.activeSceneID, changed.sceneIDs[0]);
+            Assert.Equal(sceneSet.activeSceneID, changed.activeSceneID);
             Assert.False(supervisor.TryPublish(third, first));
             Assert.True(supervisor.HasAuthority(first));
             checkpoint = Assert.IsType<ScriptExecutionCheckpoint>(await supervisor.CaptureCheckpointAsync(first));
@@ -175,7 +192,14 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.TryPublish(third, first));
             Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.Null(await supervisor.CaptureCheckpointAsync(first));
-            Assert.True(await supervisor.AdvanceFrameAsync(third, 0.02f));
+            ScriptExecutionWorldState restored = Assert.IsType<ScriptExecutionWorldState>(await supervisor.ReadWorldStateAsync(third));
+            Assert.Equal(changed.sceneIDs, restored.sceneIDs);
+            Assert.Equal(changed.activeSceneID, restored.activeSceneID);
+            Assert.Equal(changed.frameCount, restored.frameCount);
+            Assert.True(await supervisor.AdvanceFrameAsync(third, 0.009f));
+            Assert.Equal(new[] { "1:False", "2:False", "3:True", "4:False" }, File.ReadAllLines(trace + ".input"));
+            Assert.Equal("4", File.ReadAllText(trace + ".fixed"));
+            Assert.Equal("3,4,", File.ReadAllText(trace + ".voices"));
             Assert.Equal("Awake:worker text:3|Update", await File.ReadAllTextAsync(trace));
             string[] simulation = await File.ReadAllLinesAsync(trace + ".simulation");
             Assert.Equal(5, simulation.Length);
@@ -417,10 +441,12 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Throws<InvalidOperationException>(() => world.Prepare(broken));
             ScriptCompilationResult repaired = Compile("10");
             Assert.True(repaired.success, string.Join(Environment.NewLine, repaired.diagnostics));
-            Assert.Throws<InvalidOperationException>(() => world.Prepare(repaired));
+            world.Prepare(repaired);
+            Assert.Throws<InvalidOperationException>(() => SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
             Assert.True(supervisor.HasAuthority(original));
             Assert.False(world.isPreparing);
             Assert.Equal(1, world.ReadState().frameCount);
+            Assert.Null(world.ReadProperty(counter, "schema"));
             Advance(2);
             world.Prepare(repaired);
             world.Discard();
@@ -434,11 +460,75 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Throws<InvalidOperationException>(() => right.ReadState());
             Assert.Throws<InvalidOperationException>(() => right.CaptureScene());
             Assert.Equal(762, world.ReadState().randomSeed);
+            Assert.Equal("2", world.ReadProperty(counter, "schema"));
             Advance(14);
             Assert.Equal(5, world.ReadState().frameCount);
             Assert.True(SpinWait.SpinUntil(() => world.retirement.IsCompleted, TimeSpan.FromSeconds(10)));
             Assert.True(world.retirement.IsCompletedSuccessfully);
             Assert.Single(Directory.GetDirectories(Path.Combine(project, "Library", "Artifacts", "ScriptExecution")));
+            world.Pause();
+            world.Step(2, default, null);
+            Assert.Equal(7, world.acknowledgedFrame);
+            Assert.Equal("34", world.ReadProperty(counter, "count"));
+            Assert.Equal("14,24,34,", File.ReadAllText(trace + ".saves"));
+            ScriptExecutionIdentity crashed = world.active!.Value;
+            Assert.False(world.RecoverIfFailed());
+            int workerID = int.Parse(File.ReadAllText(trace + ".pid"), System.Globalization.CultureInfo.InvariantCulture);
+            using (Process process = Process.GetProcessById(workerID))
+            {
+                process.Kill();
+                // Subsequent content exports must remain on the asset pipeline's initialization thread.
+                Assert.True(process.WaitForExit(10_000));
+            }
+            try
+            {
+                Assert.True(world.RecoverIfFailed());
+            }
+            catch (InvalidDataException failure) when (File.Exists(Path.Combine(project, "worker-failure.log")))
+            {
+                throw new InvalidDataException(await File.ReadAllTextAsync(Path.Combine(project, "worker-failure.log")), failure);
+            }
+            Assert.False(supervisor.HasAuthority(crashed));
+            Assert.Equal(crashed.sessionID, world.active!.Value.sessionID);
+            Assert.True(world.active.Value.generation > crashed.generation);
+            Assert.Equal(7, world.acknowledgedFrame);
+            Assert.Equal("34", world.ReadProperty(counter, "count"));
+            Assert.Equal("34", File.ReadAllText(trace));
+            Assert.Equal("2", world.ReadProperty(counter, "schema"));
+            world.Step(1, default, null);
+            Assert.Equal("44", File.ReadAllText(trace));
+            Assert.Equal("14,24,34,44,", File.ReadAllText(trace + ".saves"));
+            Assert.Equal(8, world.acknowledgedFrame);
+
+            // Supersede after the pause has been queued behind an outstanding input sample.
+            ScriptExecutionIdentity recovered = world.active.Value;
+            world.Resume();
+            Assert.True(world.Poll());
+            world.Prepare(first);
+            world.WaitForPreparation(CancellationToken.None);
+            world.Sample(default, null);
+            Assert.False(world.TryPublish());
+            world.Discard();
+            Assert.True(supervisor.HasAuthority(recovered));
+            Assert.True(SpinWait.SpinUntil(world.Poll, TimeSpan.FromSeconds(10)));
+            long resumed = world.acknowledgedFrame;
+            Assert.True(SpinWait.SpinUntil(() => world.ReadState().frameCount > resumed, TimeSpan.FromSeconds(10)));
+            world.Pause();
+
+            // An admitted worker frame can invalidate a prepared checkpoint independently of owner polling.
+            long paused = world.acknowledgedFrame;
+            int count = int.Parse(world.ReadProperty(counter, "count")!, System.Globalization.CultureInfo.InvariantCulture);
+            world.Prepare(first);
+            world.WaitForPreparation(CancellationToken.None);
+            Assert.True(await supervisor.AdvanceFrameAsync(recovered, 0.02f));
+            Assert.False(world.TryPublish());
+            Assert.True(supervisor.HasAuthority(recovered));
+            Assert.True(SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
+            Assert.Equal(paused + 1, world.acknowledgedFrame);
+            Assert.Equal((count + 10).ToString(), world.ReadProperty(counter, "count"));
+            world.Step(1, default, null);
+            Assert.Equal(paused + 2, world.acknowledgedFrame);
+            Assert.Equal((count + 11).ToString(), world.ReadProperty(counter, "count"));
             world.Dispose();
             Assert.Null(world.active);
 
@@ -462,6 +552,8 @@ public sealed class ScriptExecutionGenerationTests
                         [SerializableProperty]
                         public int count { get; set; }
 
+                        {{(increment == "10" ? "[SerializableProperty] public int schema { get; set; } = 2;" : string.Empty)}}
+
                         [SerializableProperty]
                         public int checkpoint
                         {
@@ -473,6 +565,11 @@ public sealed class ScriptExecutionGenerationTests
                         {
                             count += {{increment}};
                             System.IO.File.WriteAllText({{path}}, count.ToString());
+                            System.IO.File.WriteAllText({{path}} + ".pid", System.Environment.ProcessId.ToString());
+                            if (count >= 14)
+                            {
+                                System.IO.File.AppendAllText({{path}} + ".saves", count + ",");
+                            }
                         }
                     }
                     """);
@@ -522,7 +619,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Equal(initial.randomSeed, resumed.randomSeed);
             Assert.Equal(initial.sceneIDs, resumed.sceneIDs);
             Assert.Equal(initial.activeSceneID, resumed.activeSceneID);
-            ReadOnlyMemory<byte> frameInput = EditorExecutionInput.Encode(
+            ReadOnlyMemory<byte> frameInput = new EditorExecutionInput().Encode(
                 new InputSnapshot(
                     0,
                     keysDown: [KeyCode.A],
@@ -672,6 +769,7 @@ public sealed class ScriptExecutionGenerationTests
         string project,
         string trace
     ) {
+        var assetSerializationContext = new AssetSerializationContext();
         string assetRoot = Directory.CreateDirectory(Path.Combine(project, "Assets")).FullName;
         string assetPath = Path.Combine(assetRoot, "probe.txt");
         File.WriteAllText(assetPath, "worker text");
@@ -684,8 +782,9 @@ public sealed class ScriptExecutionGenerationTests
         GameScene second = session.scenes.LoadNewSceneAdditive("Active");
         ActivationProbe probe = first.CreateObject("Probe").AddComponent<ActivationProbe>();
         probe.trace = trace;
+        probe.payload = new string('x', 1024 * 1024 + 1);
         probe.asset = authoring.assets.Load<TextAsset>(AssetPath.Project("probe.txt"));
-        SerializationContext context = AssetSerializationContext.Create(authoring.assets);
+        SerializationContext context = assetSerializationContext.Create(authoring.assets);
         var sceneSet = new ScriptExecutionSceneSet(
             second.identity.persistentID,
             [
@@ -787,10 +886,30 @@ public sealed class ScriptExecutionGenerationTests
         );
     }
 
+    private sealed class Pulse : IAudioClipSource
+    {
+        // Mono PCM16, 48 kHz, one sample.
+        private readonly byte[] m_wave =
+        [
+            82, 73, 70, 70, 38, 0, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32,
+            16, 0, 0, 0, 1, 0, 1, 0, 128, 187, 0, 0, 0, 119, 1, 0, 2, 0, 16, 0,
+            100, 97, 116, 97, 2, 0, 0, 0, 255, 127
+        ];
+
+        public string contentHash => Convert.ToHexString(SHA256.HashData(m_wave));
+
+        public long length => m_wave.Length;
+
+        public Stream OpenRead() => new MemoryStream(m_wave, writable: false);
+    }
+
     private sealed class ActivationProbe : GameBehavior
     {
         [SerializableProperty]
         public string trace { get; set; } = string.Empty;
+
+        [SerializableProperty]
+        public string payload { get; set; } = string.Empty;
 
         [SerializableProperty]
         public TextAsset? asset { get; set; }
@@ -811,6 +930,41 @@ public sealed class ScriptExecutionGenerationTests
         protected override void Update()
         {
             ticks++;
+            if (ticks == 2)
+            {
+                SessionCoroutines.Start(this, Move());
+            }
+
+            System.Collections.IEnumerator Move()
+            {
+                GameScene destination = SceneManager.loadedScenes[1];
+                SceneManager.MoveGameObjectToScene(gameObject, destination);
+                SceneManager.SetSceneIndex(destination, 0);
+                yield break;
+            }
+            if (payload.Length != 1024 * 1024 + 1 || ticks == 4 && gameObject.scene != SceneManager.activeScene)
+            {
+                throw new InvalidOperationException("The moved subtree was not restored.");
+            }
+            if (ticks is 3 or 4)
+            {
+                // Record actual voice admissions on both sides of the live handoff.
+                using var device = new MutedAudioDevice();
+                IAudioDevice output = device;
+                var source = new Pulse();
+                AudioClipHandle clip = output.CreateClip(
+                    new AudioClipDescriptor(AudioCodecID.wav, AudioClipLoadMode.Decode, 1, 48_000, 1, source.length),
+                    source
+                );
+                AudioBusHandle master = output.CreateBus(AudioBusID.master);
+                if (!output.Play(clip, master, AudioPlayOptions.defaultValue).isValid || output.statistics.activeVoices != 1)
+                {
+                    throw new InvalidOperationException("The frame did not issue one voice.");
+                }
+                File.AppendAllText(trace + ".voices", $"{Time.frameCount},");
+            }
+            File.AppendAllText(trace + ".input", $"{Time.frameCount}:{Inno.Input.Input.snapshot.WasKeyPressed(KeyCode.A)}\n");
+            File.WriteAllText(trace + ".fixed", $"{Math.Round(Time.fixedTime / Time.fixedDeltaTime)}");
             File.AppendAllText(trace, "|Update");
             File.AppendAllText(trace + ".simulation", $"{Time.frameCount}:{Runtime.Random.Range(0, int.MaxValue)}\n");
         }

@@ -8,8 +8,10 @@ using System.Threading;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationOutputs
+internal sealed class ValidationOutputs
 {
+    private ValidationOutputs() {}
+
     internal static Dictionary<string, string> Capture(
         ValidationPlan plan,
         ValidationCheck check,

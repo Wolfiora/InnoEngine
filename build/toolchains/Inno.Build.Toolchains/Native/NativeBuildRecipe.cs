@@ -243,6 +243,7 @@ public sealed class NativeBuildRecipe
         paths.Add(Path.Combine(commonRoot, "Cache", "BuildArtifactWriteLease.cs"));
         paths.Add(Path.Combine(commonRoot, "Cache", "BuildCachePublisher.cs"));
         paths.Add(Path.Combine(commonRoot, "Cache", "BuildCacheFileInventory.cs"));
+        paths.Add(Path.Combine(commonRoot, "Cache", "BuildCacheCleanupPlan.cs"));
         string ioRoot = Path.Combine(context.engineRoot, "src", "foundation", "core", "Inno.Core.IO");
         paths.AddRange(
             new[]

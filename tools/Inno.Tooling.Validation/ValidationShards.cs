@@ -5,9 +5,11 @@ using System.Linq;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationShards
+internal sealed class ValidationShards
 {
     internal const int EVIDENCE_VERSION = 2;
+
+    private ValidationShards() {}
 
     internal static ValidationShard[] Create(ValidationCheck[] checks)
     {

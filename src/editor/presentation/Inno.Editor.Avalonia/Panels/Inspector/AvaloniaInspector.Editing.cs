@@ -244,7 +244,7 @@ internal sealed partial class AvaloniaInspector
         {
             return null;
         }
-        Type? type = InspectionMetadata.Resolve(ownerType, name) switch
+        Type? type = m_inspectionMetadata.Resolve(ownerType, name) switch
         {
             FieldInfo field => field.FieldType,
             PropertyInfo member => member.PropertyType,
@@ -256,7 +256,7 @@ internal sealed partial class AvaloniaInspector
         }
 
         var assetType = new WeakReference<Type>(type);
-        ComboBox picker = AvaloniaFormFields.SelectAssetReference(
+        ComboBox picker = new AvaloniaFormFields(m_resolveAssetDrag).SelectAssetReference(
             label,
             value.GetString(),
             () => (
@@ -265,7 +265,6 @@ internal sealed partial class AvaloniaInspector
                 ? assets.GetReferenceChoices(declared, AssetDeploymentScope.Runtime)
                 : []
             ),
-            m_resolveAssetDrag,
             token => ApplyPropertyEdit(null, [target], property, JsonSerializer.Serialize(token))
         );
         picker.Classes.Add("inspector-input");

@@ -7,7 +7,6 @@ using Inno.Core.Logging;
 using Inno.Editor.Audio;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
-using Inno.Editor.Rendering;
 using Inno.Editor.Scene;
 using Inno.Editor.Scripting;
 using Inno.Extensibility.Modules;
@@ -15,6 +14,7 @@ using Inno.Extensibility.Reload;
 using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Runtime;
+using Inno.Runtime.Contracts;
 using Inno.Scripting.Api;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Execution;
@@ -60,12 +60,13 @@ public sealed class EditorPlayModeController :
     private (int width, int height)? m_outputSize;
     private ScriptExecutionSession? m_execution;
     private IDisposable? m_liveCompilation;
-    private IInputBackend? m_input;
+    private EditorExecutionInputBridge? m_input;
     private InputSnapshot m_snapshot = InputSnapshot.empty;
     private EditorPlayModeState m_state;
     private float m_playTime;
     private long m_frameCount;
     private bool m_paused;
+    private bool m_startClock;
     private int? m_randomSeed;
     private string? m_lastFailure;
     private LogSessionID m_activeSessionID;
@@ -294,7 +295,7 @@ public sealed class EditorPlayModeController :
     }
 
     /// <summary>
-    /// Advances the isolated runtime session by one complete frame.
+    /// Pumps the isolated worker input and presentation, or advances the local runtime session.
     /// </summary>
     /// <param name="deltaTime">
     /// The elapsed editor frame time in seconds.
@@ -302,6 +303,10 @@ public sealed class EditorPlayModeController :
     [ScriptingApiIgnore]
     public void Tick(float deltaTime)
     {
+        if (world is { } current && Recover(current))
+        {
+            return;
+        }
         if (!m_paused)
         {
             Simulate(deltaTime);
@@ -321,6 +326,12 @@ public sealed class EditorPlayModeController :
         {
             return false;
         }
+        if (world is { } current)
+        {
+            m_startClock = false;
+            current.Pause();
+            Synchronize(current);
+        }
         m_paused = true;
         return true;
     }
@@ -338,6 +349,7 @@ public sealed class EditorPlayModeController :
         {
             return false;
         }
+        world?.Resume();
         m_paused = false;
         return true;
     }
@@ -361,6 +373,12 @@ public sealed class EditorPlayModeController :
         if (!isPaused)
         {
             return false;
+        }
+        if (world is not null)
+        {
+            long expected = checked(m_frameCount + frames);
+            Simulate(m_runtimeOptions.fixedDeltaTime, frames);
+            return isPlaying && m_frameCount == expected;
         }
         for (int frame = 0; frame < frames && m_state == EditorPlayModeState.Playing; frame++)
         {
@@ -416,21 +434,10 @@ public sealed class EditorPlayModeController :
            ? m_runtimeSession.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot
            : m_snapshot;
 
-    internal EditorViewportOutput? RequestGameOutput(
+    internal void RequestGameOutput(
         int width,
         int height
-    ) {
-        if (world?.active is not { } current || width <= 0 || height <= 0)
-        {
-            return null;
-        }
-        const int PIXELS = ScriptExecutionRenderedFrame.PIXEL_BYTES_LIMIT / 4;
-        double scale = Math.Min(1, Math.Sqrt(PIXELS / ((double)width * height)));
-        int renderWidth = Math.Clamp((int)(width * scale), 1, PIXELS);
-        int renderHeight = Math.Clamp((int)(height * scale), 1, PIXELS / renderWidth);
-        m_outputSize = (renderWidth, renderHeight);
-        return execution!.readOutput(current.generation);
-    }
+    ) => m_outputSize = world is not null && width > 0 && height > 0 ? (width, height) : null;
 
     internal void Quiesce()
     {
@@ -500,38 +507,78 @@ public sealed class EditorPlayModeController :
 
     private bool isLive => isPlaying && m_execution is not null;
 
-    private void Simulate(float deltaTime)
+    private bool Recover(ScriptExecutionSession current)
     {
+        try
+        {
+            if (!current.RecoverIfFailed())
+            {
+                return false;
+            }
+            m_paused = true;
+            m_startClock = false;
+            Synchronize(current);
+            m_lastFailure = $"Execution restarted paused at committed frame {m_frameCount}.";
+            m_log.Write(LogLevel.Warn, m_lastFailure);
+        }
+        catch (Exception failure)
+        {
+            m_lastFailure = $"Play Mode recovery failed: {failure.Message}";
+            m_log.Write(LogLevel.Error, "Play Mode recovery failed: {0}", [failure]);
+            SetState(EditorPlayModeState.Stopping);
+        }
+        return true;
+    }
+
+    private void Synchronize(ScriptExecutionSession current)
+    {
+        m_playTime += (current.acknowledgedFrame - m_frameCount) * m_runtimeOptions.fixedDeltaTime;
+        m_frameCount = current.acknowledgedFrame;
+        m_input!.Apply(current.textInput, current.active!.Value.generation);
+        if (current.CaptureChangedScenes() is { } snapshot)
+        {
+            m_scenes.RefreshPlayMode(snapshot.capturedState!.sceneIDs, snapshot.activeSceneID, snapshot.scenes);
+        }
+    }
+
+    private void Simulate(
+        float deltaTime,
+        int frames = 0
+    ) {
         if (!isPlaying)
         {
             return;
         }
         try
         {
-            if (m_execution is { } world)
+            if (m_execution is { } current)
             {
-                m_snapshot = m_input!.Capture(m_frameCount);
-                (int width, int height)? size = m_outputSize;
-                m_outputSize = null;
-                if (world.Advance(deltaTime, execution!.encodeInput(m_snapshot), size) is { } image)
+                if (m_startClock)
                 {
-                    execution.present(
-                        image.identity.generation,
-                        image.frameNumber,
-                        image.width,
-                        image.height,
-                        image.pixels
-                    );
+                    m_startClock = false;
+                    current.Resume();
                 }
-                if (world.CaptureChangedScenes() is { } snapshot)
+                if (frames == 0 && !current.Poll())
                 {
-                    m_scenes.RefreshPlayMode(world.ReadState().sceneIDs, snapshot.activeSceneID, snapshot.scenes);
+                    return;
                 }
+                m_snapshot = m_input!.Capture(current.acknowledgedFrame, deltaTime);
+                ReadOnlyMemory<byte> sample = execution!.encodeInput(m_snapshot);
+                if (frames > 0)
+                {
+                    current.Step(frames, sample, m_outputSize);
+                }
+                Synchronize(current);
+                if (frames == 0)
+                {
+                    current.Sample(sample, m_outputSize);
+                }
+                return;
             }
             else
             {
                 RuntimeSession session = m_runtimeSession ?? throw new InvalidOperationException("Play has no active runtime session.");
-                using IDisposable? ui = RuntimeUIScope.Enter(session);
+                using var ui = new RuntimeUIScope(session);
                 session.Tick(deltaTime);
             }
             m_playTime += Math.Max(0f, deltaTime);
@@ -539,6 +586,10 @@ public sealed class EditorPlayModeController :
         }
         catch (Exception exception)
         {
+            if (world is { } failed && Recover(failed))
+            {
+                return;
+            }
             m_lastFailure = $"Play Mode frame update failed: {exception.Message}";
             m_log.Write(LogLevel.Error, "Play Mode frame update failed: {0}", [exception]);
             SetState(EditorPlayModeState.Stopping);
@@ -600,13 +651,18 @@ public sealed class EditorPlayModeController :
                     jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                     discoverSubsystems = false,
                     assetLookup = m_runtimeOptions.assetLookup,
-                    referenceResolvers = m_runtimeOptions.referenceResolvers
+                    referenceResolvers = m_runtimeOptions.referenceResolvers,
+                    createSubsystems = _ =>
+                    [
+                        RuntimeSubsystemBinding.For(owner => new InputRuntime(execution.createInput(), owner.identities, owner.events))
+                    ]
                 });
                 m_presentationSuspension = m_presentation.scenes.SuspendLifecycle();
                 m_sceneLease = m_scenes.BeginPlayMode(m_presentation, m_execution.InspectObject);
-                m_input = execution.createInput();
+                m_input = new EditorExecutionInputBridge(m_presentation.subsystems.GetRequiredSubsystem<InputRuntime>());
                 m_liveCompilation = ((IEditorLiveCompilation)m_scripting).BindExecution(m_execution);
                 m_activeSessionID = LogSessionID.Create();
+                m_startClock = true;
             }
             else
             {
@@ -615,7 +671,7 @@ public sealed class EditorPlayModeController :
                 );
                 m_generationLease = m_engineHost.generations.AcquireRead("active Play Mode session");
                 using (m_runtimeSession.EnterExecutionScope())
-                using (IDisposable? ui = RuntimeUIScope.Enter(m_runtimeSession))
+                using (var ui = new RuntimeUIScope(m_runtimeSession))
                 {
                     m_sceneLease = m_scenes.BeginPlayMode(m_runtimeSession);
                 }
@@ -705,9 +761,9 @@ public sealed class EditorPlayModeController :
         if (m_execution is not null)
         {
             DisposeResource(ref m_liveCompilation, ref m_retirementFailures);
+            execution!.releaseOutput();
             DisposeResource(ref m_input, ref m_retirementFailures);
             m_outputSize = null;
-            execution!.releaseOutput();
             m_snapshot = InputSnapshot.empty;
         }
         DisposeResource(ref m_sceneLease, ref m_retirementFailures);

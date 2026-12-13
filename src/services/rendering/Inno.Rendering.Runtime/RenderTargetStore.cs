@@ -333,6 +333,10 @@ public sealed class RenderTargetStore : IDisposable
             {
                 continue;
             }
+            if (texture.isCopyDestination)
+            {
+                return true;
+            }
             foreach (CompiledRenderPass pass in graph.passes)
             {
                 foreach (CompiledRenderAttachment attachment in pass.attachments)

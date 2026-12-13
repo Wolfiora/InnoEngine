@@ -12,8 +12,10 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Transports verified native payloads without copying publisher registrations, leases or writable workspaces.
 /// </summary>
-public static class NativeArtifactTransfer
+public sealed class NativeArtifactTransfer
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+
     /// <summary>
     /// Exports only locally registered immutable native and binding generations under their existing read leases.
     /// </summary>
@@ -38,14 +40,16 @@ public static class NativeArtifactTransfer
     /// <exception cref="OperationCanceledException">
     /// Export was canceled before installation.
     /// </exception>
-    public static async Task<int> ExportAsync(
+    public async Task<int> ExportAsync(
         string engineRoot,
         string archivePath,
         IReadOnlySet<string>? selectedArtifacts = null,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         string root = Path.GetFullPath(engineRoot);
-        string destination = PathBoundary.RequireUnlinkedPath(root, Path.GetFullPath(archivePath));
+        string destination = paths.RequireUnlinkedPath(root, Path.GetFullPath(archivePath));
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         string candidate = destination + ".staging-" + Guid.NewGuid().ToString("N");
         int count = 0;
@@ -55,7 +59,7 @@ public static class NativeArtifactTransfer
             {
                 using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
                 {
-                foreach (BuildCacheOwnerDescriptor owner in BuildCacheOwnerCatalog.ReadOwners(root, cancellationToken)
+                foreach (BuildCacheOwnerDescriptor owner in m_buildCacheOwnerCatalog.ReadOwners(root, cancellationToken)
                     .Where(static owner => owner.id is "native" or "bindings")
                 ) {
                     if (owner.directory != Path.Combine(root, "artifacts", owner.id))
@@ -87,7 +91,7 @@ public static class NativeArtifactTransfer
                             OutputRoots(parts[0]),
                             cancellationToken: cancellationToken
                         ).ConfigureAwait(false);
-                        foreach (string file in PathBoundary.EnumerateFiles(artifact.directory).Order(StringComparer.Ordinal))
+                        foreach (string file in paths.EnumerateFiles(artifact.directory).Order(StringComparer.Ordinal))
                         {
                             cancellationToken.ThrowIfCancellationRequested();
                             ZipArchiveEntry entry = zip.CreateEntry(
@@ -118,7 +122,7 @@ public static class NativeArtifactTransfer
                 throw new InvalidDataException("No registered immutable native generations are available for export.");
             }
             cancellationToken.ThrowIfCancellationRequested();
-            AtomicFile.Install(candidate, destination);
+            atomicFile.Install(candidate, destination);
             return count;
         }
         finally
@@ -151,14 +155,15 @@ public static class NativeArtifactTransfer
     /// <exception cref="OperationCanceledException">
     /// Import was canceled before further candidates could be installed.
     /// </exception>
-    public static async Task<int> ImportAsync(
+    public async Task<int> ImportAsync(
         string engineRoot,
         string archivePath,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
         string root = Path.GetFullPath(engineRoot);
         string stagingRoot = Path.Combine(root, "artifacts", "native-transfer");
-        BuildCacheOwnerCatalog.Register(
+        m_buildCacheOwnerCatalog.Register(
             root,
             stagingRoot,
             "native-transfer",
@@ -188,7 +193,7 @@ public static class NativeArtifactTransfer
                 string artifact = string.Join('/', parts.Take(4));
                 _ = RequireArtifactPath(artifact);
                 artifacts.Add(artifact);
-                string output = PathBoundary.Resolve(staging.directory, entry.FullName);
+                string output = paths.Resolve(staging.directory, entry.FullName);
                 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
                 using (Stream input = entry.Open())
                 using (var destination = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -205,7 +210,7 @@ public static class NativeArtifactTransfer
         {
             cancellationToken.ThrowIfCancellationRequested();
             string[] parts = RequireArtifactPath(artifact);
-            if (!BuildArtifactManifest.IsComplete(PathBoundary.Resolve(staging.directory, artifact), parts[3], OutputRoots(parts[0])))
+            if (!BuildArtifactManifest.IsComplete(paths.Resolve(staging.directory, artifact), parts[3], OutputRoots(parts[0])))
             {
                 throw new InvalidDataException("Native transfer failed exact manifest and payload verification: " + artifact);
             }
@@ -214,7 +219,7 @@ public static class NativeArtifactTransfer
         foreach (string artifact in artifacts.Order(StringComparer.Ordinal))
         {
             string[] parts = RequireArtifactPath(artifact);
-            string destination = PathBoundary.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", artifact));
+            string destination = paths.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", artifact));
             // An existing generation is never replaced by transport, including while a consumer reads it.
             // Its actual publisher remains responsible for completeness, repair and adoption.
             if (Directory.Exists(destination))
@@ -234,7 +239,7 @@ public static class NativeArtifactTransfer
                 continue;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            Directory.Move(PathBoundary.Resolve(staging.directory, artifact), destination);
+            Directory.Move(paths.Resolve(staging.directory, artifact), destination);
             imported++;
         }
         return imported;

@@ -4,11 +4,11 @@ using System.Text;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptApiMapBuilder
+internal sealed class ScriptApiMapBuilder
 {
     internal const string FILE_EXTENSION = ".i-script-api";
 
-    internal static string Build(ScriptApiProfile profile)
+    internal string Build(ScriptApiProfile profile)
     {
         var source = new StringBuilder("# Script namespace\tImplementation namespace\n");
         foreach (ScriptApiNamespaceMapping mapping in profile.namespaceMappings

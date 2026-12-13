@@ -12,7 +12,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Materializes an explicitly built host-native closure into one application's deployment directory.
 /// </summary>
-public static class ProductNativeDeployment
+public sealed class ProductNativeDeployment
 {
     /// <summary>
     /// Validates the application's native tree and atomically replaces it when its exact contents differ.
@@ -43,7 +43,7 @@ public static class ProductNativeDeployment
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled before installation; the previous native tree is unchanged.
     /// </exception>
-    public static ValueTask InstallAsync(
+    public ValueTask InstallAsync(
         IReadOnlyList<NativeBuildProduct> products,
         ProductNativeBuildPlan plan,
         string applicationDirectory,
@@ -84,7 +84,7 @@ public static class ProductNativeDeployment
     /// The caller must retain exclusive ownership and discard the entire candidate on failure or cancellation.
     /// This operation neither selects a publication nor replaces an existing native tree.
     /// </remarks>
-    public static ValueTask StageAsync(
+    public ValueTask StageAsync(
         IReadOnlyList<NativeBuildProduct> products,
         ProductNativeBuildPlan plan,
         string applicationDirectory,
@@ -98,6 +98,8 @@ public static class ProductNativeDeployment
         bool ownedCandidate,
         CancellationToken cancellationToken
     ) {
+        var pathsService = new PathBoundary();
+        var atomicDirectory = new AtomicDirectory();
         ArgumentNullException.ThrowIfNull(products);
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentException.ThrowIfNullOrWhiteSpace(applicationDirectory);
@@ -118,7 +120,7 @@ public static class ProductNativeDeployment
             {
                 throw new DirectoryNotFoundException("Native staging requires an existing caller-owned candidate.");
             }
-            PathBoundary.RequireUnlinkedPath(Path.GetFullPath(applicationDirectory), destination);
+            pathsService.RequireUnlinkedPath(Path.GetFullPath(applicationDirectory), destination);
             if (Directory.Exists(destination) || File.Exists(destination))
             {
                 throw new IOException("Native staging requires a candidate without a native subtree.");
@@ -136,7 +138,7 @@ public static class ProductNativeDeployment
                                                           ?? new Dictionary<string, byte[]>();
         var metadata = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         StringComparer paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        HashSet<string> payloadPaths = files.Keys.Select(relative => PathBoundary.Resolve(destination, relative)).ToHashSet(paths);
+        HashSet<string> payloadPaths = files.Keys.Select(relative => pathsService.Resolve(destination, relative)).ToHashSet(paths);
         var metadataPaths = new HashSet<string>(paths);
         foreach ((string relative, byte[] content) in contributed)
         {
@@ -144,7 +146,7 @@ public static class ProductNativeDeployment
             {
                 throw new InvalidDataException("Native deployment metadata must use literal relative file paths.");
             }
-            string path = PathBoundary.Resolve(destination, relative);
+            string path = pathsService.Resolve(destination, relative);
             if (payloadPaths.Contains(path) || !metadataPaths.Add(path))
             {
                 throw new InvalidDataException("Native deployment metadata cannot replace a payload file.");
@@ -184,7 +186,7 @@ public static class ProductNativeDeployment
             }
             foreach ((string relative, byte[] bytes) in metadata)
             {
-                string output = PathBoundary.Resolve(staging, relative);
+                string output = pathsService.Resolve(staging, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
                 await File.WriteAllBytesAsync(output, bytes, cancellationToken).ConfigureAwait(false);
             }
@@ -194,7 +196,7 @@ public static class ProductNativeDeployment
             {
                 if (!ownedCandidate)
                 {
-                    AtomicDirectory.Install(staging, destination);
+                    atomicDirectory.Install(staging, destination);
                 }
             }
             catch (DirectoryCleanupException cleanupFailure)
@@ -228,12 +230,13 @@ public static class ProductNativeDeployment
         IReadOnlyDictionary<string, byte[]> metadata,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
         if (!Directory.Exists(directory))
         {
             return false;
         }
         int count = 0;
-        foreach (string deployed in PathBoundary.EnumerateFiles(directory))
+        foreach (string deployed in paths.EnumerateFiles(directory))
         {
             cancellationToken.ThrowIfCancellationRequested();
             string relative = Path.GetRelativePath(directory, deployed);

@@ -13,7 +13,7 @@ namespace Inno.Rendering.Assets.Authoring;
 /// Persists only frozen function compilation inputs, never a parser, live asset, resolver or generated main function.
 /// </summary>
 [StableTypeID("3387d371-94f4-5f59-a571-aa552e7eef0a")]
-public static partial class ShaderSourceBundle
+public sealed partial class ShaderSourceBundle
 {
     /// <summary>
     /// Identifies the authoring-only frozen function module output.
@@ -32,7 +32,7 @@ public static partial class ShaderSourceBundle
     /// <returns>
     /// Detached module bytes retained for the duration of reading.
     /// </returns>
-    public static byte[] Read(
+    public byte[] Read(
         ShaderFunctionAsset function,
         IAssetArtifactLookup artifacts
     ) {
@@ -54,7 +54,7 @@ public static partial class ShaderSourceBundle
     /// <returns>
     /// Deterministic native authoring artifact bytes, not Player content.
     /// </returns>
-    public static byte[] Encode(
+    public byte[] Encode(
         IReadOnlyDictionary<string, ShaderSourceModuleAnalysis> functions,
         SerializationRegistry serialization
     ) {
@@ -105,7 +105,7 @@ public static partial class ShaderSourceBundle
     /// <returns>
     /// Detached requests without filesystem access or old-generation provider references.
     /// </returns>
-    public static IReadOnlyList<ShaderSourceImplementationRequest> Decode(
+    public IReadOnlyList<ShaderSourceImplementationRequest> Decode(
         ReadOnlySpan<byte> bytes,
         string function,
         SerializationRegistry serialization,

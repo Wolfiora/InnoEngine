@@ -10,8 +10,11 @@ namespace Inno.Scene;
 /// <summary>
 /// Captures and restores one GameObject subtree with its persistent object and component identities.
 /// </summary>
-public static class SceneSubtreeSerialization
+public sealed class SceneSubtreeSerialization
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly SceneRestoreCompensation m_sceneRestoreCompensation = new();
+
     /// <summary>
     /// Captures one live GameObject and all descendants without serializing unrelated scene objects.
     /// </summary>
@@ -33,7 +36,7 @@ public static class SceneSubtreeSerialization
     /// <exception cref="InvalidOperationException">
     /// Thrown when the root is destroyed or detached.
     /// </exception>
-    public static byte[] Capture(
+    public byte[] Capture(
         GameObject root,
         SerializationRegistry serialization,
         IAssetReferenceResolver assets
@@ -45,7 +48,7 @@ public static class SceneSubtreeSerialization
         {
             throw new InvalidOperationException("A destroyed or detached GameObject subtree cannot be captured.");
         }
-        SerializationContext context = AssetSerializationContext.Create(assets);
+        SerializationContext context = m_assetSerializationContext.Create(assets);
         return serialization.Serialize(new SceneSubtreeState(root), context);
     }
 
@@ -79,7 +82,7 @@ public static class SceneSubtreeSerialization
     /// <exception cref="InvalidOperationException">
     /// Thrown when the scene is unavailable or an identity conflicts.
     /// </exception>
-    public static GameObject Restore(
+    public GameObject Restore(
         GameScene scene,
         ReadOnlySpan<byte> data,
         SerializationRegistry serialization,
@@ -101,7 +104,7 @@ public static class SceneSubtreeSerialization
         var existing = new HashSet<GameObject>(scene.GetObjects(), ReferenceEqualityComparer.Instance);
         try
         {
-            SerializationContext context = AssetSerializationContext.Create(assets)
+            SerializationContext context = m_assetSerializationContext.Create(assets)
                 .With(scene);
             SceneSubtreeState state = serialization.Deserialize<SceneSubtreeState>(data, context);
             state.root.transform.SetParent(parent);
@@ -110,7 +113,7 @@ public static class SceneSubtreeSerialization
         }
         catch (Exception exception)
         {
-            SceneRestoreCompensation.RethrowAfterRemovingCreatedObjects(
+            m_sceneRestoreCompensation.RethrowAfterRemovingCreatedObjects(
                 exception,
                 scene,
                 existing,
@@ -144,7 +147,7 @@ public static class SceneSubtreeSerialization
     /// <remarks>
     /// References between objects inside the subtree point at their duplicates; references to other objects in the scene are kept.
     /// </remarks>
-    public static GameObject Duplicate(
+    public GameObject Duplicate(
         GameObject root,
         SerializationRegistry serialization,
         IAssetReferenceResolver assets
@@ -156,7 +159,7 @@ public static class SceneSubtreeSerialization
         {
             throw new InvalidOperationException("A destroyed or detached GameObject subtree cannot be duplicated.");
         }
-        SerializationContext context = AssetSerializationContext.Create(assets);
+        SerializationContext context = m_assetSerializationContext.Create(assets);
         byte[] data = serialization.Serialize(new SceneSubtreeState(root) { freshIdentities = true }, context);
         return Restore(root.scene, data, serialization, assets, root.transform.parent, root.transform.siblingIndex + 1);
     }

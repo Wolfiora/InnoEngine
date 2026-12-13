@@ -11,17 +11,17 @@ using Markdig.Syntax.Inlines;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class AgentLinkValidator
+internal sealed class AgentLinkValidator
 {
-    private static readonly MarkdownPipeline PIPELINE = new MarkdownPipelineBuilder()
+    // Records keep the paths of the revision they describe, so their pages are not link sources. Links into them stay checked.
+    private static readonly string HISTORICAL_RECORDS = Path.Combine(".agents", "records");
+
+    private readonly MarkdownPipeline m_pipeline = new MarkdownPipelineBuilder()
         .UsePipeTables()
         .UseAutoIdentifiers(AutoIdentifierOptions.GitHub)
         .Build();
 
-    // Records keep the paths of the revision they describe, so their pages are not link sources. Links into them stay checked.
-    private static readonly string HISTORICAL_RECORDS = Path.Combine(".agents", "records");
-
-    internal static void Validate(
+    internal void Validate(
         string root,
         ICollection<string> failures,
         string contentRoot
@@ -35,7 +35,7 @@ internal static class AgentLinkValidator
             {
                 continue;
             }
-            MarkdownDocument parsed = Markdown.Parse(File.ReadAllText(page), PIPELINE);
+            MarkdownDocument parsed = Markdown.Parse(File.ReadAllText(page), m_pipeline);
             foreach (string target in parsed.Descendants<LinkInline>()
                 .Where(static link => link.Url is not null)
                 .Select(static link => link.Url!)
@@ -80,9 +80,9 @@ internal static class AgentLinkValidator
         }
     }
 
-    private static HashSet<string> Anchors(string text)
+    private HashSet<string> Anchors(string text)
     {
-        MarkdownDocument document = Markdown.Parse(text, PIPELINE);
+        MarkdownDocument document = Markdown.Parse(text, m_pipeline);
         HashSet<string> result = document.Descendants<HeadingBlock>()
             .Select(static heading => heading.GetAttributes().Id!)
             .ToHashSet(StringComparer.Ordinal);

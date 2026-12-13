@@ -3,9 +3,9 @@ using Inno.Rendering.Shaders;
 
 namespace Inno.Build.Toolchains.Bgfx.Tools;
 
-internal static class BgfxSourceLexer
+internal readonly struct BgfxSourceLexer
 {
-    internal static List<BgfxSourceToken> Tokenize(ShaderSourceFile source)
+    internal List<BgfxSourceToken> Tokenize(ShaderSourceFile source)
     {
         List<BgfxSourceToken> tokens = [];
         string text = source.text;

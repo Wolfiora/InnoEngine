@@ -9,9 +9,9 @@ using System.Threading.Tasks;
 
 namespace Inno.Editor.Automation;
 
-public static partial class EditorCliApplication
+public sealed partial class EditorCliApplication
 {
-    private static async Task<int> SendAsync(
+    private async Task<int> SendAsync(
         EditorAutomationRequest request,
         EditorAutomationClient client,
         TimeSpan timeout,
@@ -21,6 +21,53 @@ public static partial class EditorCliApplication
         EditorAutomationResponse response = await ExchangeAsync(request, client, timeout, null, cancellationToken);
         await WriteAsync(output, response);
         return response.status is "Succeeded" or "Running" ? 0 : 1;
+    }
+
+    private async Task<int> ListSessionsAsync(
+        EditorCliOptions options,
+        TextWriter output,
+        TextWriter error,
+        CancellationToken cancellationToken
+    ) {
+        IReadOnlyList<EditorAutomationSession> sessions = m_editorAutomationSessions.Discover(options.discovery);
+        // Probes run concurrently so stale endpoint records cost one probe timeout in total.
+        Task<(EditorAutomationResponse? response, string? failure)>[] probes = sessions
+            .Select(session => ProbeSessionAsync(session, cancellationToken))
+            .ToArray();
+        await Task.WhenAll(probes);
+        for (int index = 0; index < sessions.Count; index++)
+        {
+            (EditorAutomationResponse? response, string? failure) = probes[index].Result;
+            if (response is not null)
+            {
+                await WriteAsync(output, response);
+            }
+            else
+            {
+                await error.WriteLineAsync($"Session {sessions[index].sessionID:D} is unavailable: {failure}");
+            }
+        }
+        return 0;
+    }
+
+    private EditorAutomationRequest ReadFile(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length is <= 0 or > EditorAutomationProtocol.MAX_MESSAGE_BYTES)
+        {
+            throw new ArgumentException("The request file exceeds the protocol size limit or is empty.");
+        }
+        var bytes = new byte[(int)stream.Length];
+        stream.ReadExactly(bytes);
+        return m_editorAutomationProtocol.ReadRequest(bytes);
+    }
+
+    private async Task WriteAsync(
+        TextWriter output,
+        EditorAutomationResponse response
+    ) {
+        await output.WriteLineAsync(Encoding.UTF8.GetString(m_editorAutomationProtocol.WriteResponse(response)));
+        await output.FlushAsync();
     }
 
     private static async Task<EditorAutomationResponse> ExchangeAsync(
@@ -42,33 +89,6 @@ public static partial class EditorCliApplication
         using CancellationTokenSource operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         operation.CancelAfter(timeout);
         return await client.SendCancelableAsync(request, requestCancellation, operation.Token);
-    }
-
-    private static async Task<int> ListSessionsAsync(
-        EditorCliOptions options,
-        TextWriter output,
-        TextWriter error,
-        CancellationToken cancellationToken
-    ) {
-        IReadOnlyList<EditorAutomationSession> sessions = EditorAutomationSessions.Discover(options.discovery);
-        // Probes run concurrently so stale endpoint records cost one probe timeout in total.
-        Task<(EditorAutomationResponse? response, string? failure)>[] probes = sessions
-            .Select(session => ProbeSessionAsync(session, cancellationToken))
-            .ToArray();
-        await Task.WhenAll(probes);
-        for (int index = 0; index < sessions.Count; index++)
-        {
-            (EditorAutomationResponse? response, string? failure) = probes[index].Result;
-            if (response is not null)
-            {
-                await WriteAsync(output, response);
-            }
-            else
-            {
-                await error.WriteLineAsync($"Session {sessions[index].sessionID:D} is unavailable: {failure}");
-            }
-        }
-        return 0;
     }
 
     private static async Task<(EditorAutomationResponse? response, string? failure)> ProbeSessionAsync(
@@ -107,25 +127,5 @@ public static partial class EditorCliApplication
         {
             return false;
         }
-    }
-
-    private static EditorAutomationRequest ReadFile(string path)
-    {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (stream.Length is <= 0 or > EditorAutomationProtocol.MAX_MESSAGE_BYTES)
-        {
-            throw new ArgumentException("The request file exceeds the protocol size limit or is empty.");
-        }
-        var bytes = new byte[(int)stream.Length];
-        stream.ReadExactly(bytes);
-        return EditorAutomationProtocol.ReadRequest(bytes);
-    }
-
-    private static async Task WriteAsync(
-        TextWriter output,
-        EditorAutomationResponse response
-    ) {
-        await output.WriteLineAsync(Encoding.UTF8.GetString(EditorAutomationProtocol.WriteResponse(response)));
-        await output.FlushAsync();
     }
 }

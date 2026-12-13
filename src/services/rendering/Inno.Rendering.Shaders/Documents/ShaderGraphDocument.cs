@@ -8,7 +8,7 @@ namespace Inno.Rendering.Shaders;
 /// <summary>
 /// Defines the native graph document protocol shared by shader import, templates and the editor.
 /// </summary>
-public static class ShaderGraphDocument
+public sealed class ShaderGraphDocument
 {
     /// <summary>
     /// Identifies the graph metadata containing the source-free material and pass contract.
@@ -55,7 +55,7 @@ public static class ShaderGraphDocument
     /// <returns>
     /// The assigned stable ID, or an empty string for generic explicit stage authoring.
     /// </returns>
-    public static string ReadTarget(
+    public string ReadTarget(
         GraphDocument graph,
         SerializationRegistry serialization,
         SerializationContext context
@@ -78,7 +78,7 @@ public static class ShaderGraphDocument
     /// <param name="context">
     /// Complete owner reference context.
     /// </param>
-    public static void SetTarget(
+    public void SetTarget(
         GraphDocument graph,
         string targetID,
         SerializationRegistry serialization,
@@ -110,7 +110,7 @@ public static class ShaderGraphDocument
     /// <returns>
     /// A detached graph ready for authoring.
     /// </returns>
-    public static GraphDocument Create(
+    public GraphDocument Create(
         ShaderDefinition definition,
         SerializationRegistry serialization,
         SerializationContext context
@@ -118,7 +118,7 @@ public static class ShaderGraphDocument
         ArgumentNullException.ThrowIfNull(definition);
         var graph = new GraphDocument();
         graph.SetMetadata(DEFINITION_KEY, Encode(serialization.Serialize(definition, context), serialization, context));
-        ShaderGraphPrograms.Write(graph, [], serialization, context);
+        WritePrograms(graph, [], serialization, context);
         return graph;
     }
 
@@ -137,7 +137,7 @@ public static class ShaderGraphDocument
     /// <returns>
     /// A detached contract; missing or corrupt metadata is an explicit error.
     /// </returns>
-    public static ShaderDefinition ReadDefinition(
+    public ShaderDefinition ReadDefinition(
         GraphDocument graph,
         SerializationRegistry serialization,
         SerializationContext context
@@ -168,7 +168,7 @@ public static class ShaderGraphDocument
     /// <returns>
     /// Neutral bytes suitable for graph persistence and history.
     /// </returns>
-    public static GraphSerializedValue Encode<T>(
+    public GraphSerializedValue Encode<T>(
         T value,
         SerializationRegistry serialization,
         SerializationContext context
@@ -196,7 +196,7 @@ public static class ShaderGraphDocument
     /// <returns>
     /// A detached current-generation value.
     /// </returns>
-    public static T Decode<T>(
+    public T Decode<T>(
         GraphSerializedValue value,
         SerializationRegistry serialization,
         SerializationContext context
@@ -231,11 +231,26 @@ public static class ShaderGraphDocument
     /// <returns>
     /// The decoded value or explicit absent-property default.
     /// </returns>
-    public static T Read<T>(
+    public T Read<T>(
         GraphNodeRecord node,
         string key,
         T defaultValue,
         SerializationRegistry serialization,
         SerializationContext context
     ) => node.TryGetValue(key, out GraphSerializedValue? value) ? Decode<T>(value!, serialization, context) : defaultValue;
+
+    internal void WritePrograms(
+        GraphDocument graph,
+        ShaderGraphPassProgram[] programs,
+        SerializationRegistry serialization,
+        SerializationContext context
+    ) => graph.SetMetadata(ShaderGraphPrograms.BINDINGS_KEY, Encode(programs, serialization, context));
+
+    internal ShaderGraphPassProgram[] ReadPrograms(
+        GraphDocument graph,
+        SerializationRegistry serialization,
+        SerializationContext context
+    ) => graph.metadata.TryGetValue(ShaderGraphPrograms.BINDINGS_KEY, out GraphSerializedValue? data)
+         ? Decode<ShaderGraphPassProgram[]>(data, serialization, context)
+         : throw new InvalidOperationException("The shader document has no pass-to-program references.");
 }

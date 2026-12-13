@@ -8,11 +8,13 @@ namespace Inno.Build.Toolchains.Bgfx.Tests;
 
 public sealed class BgfxShaderProfileTests
 {
+    private readonly BgfxTargetCapabilities m_capabilities = new();
+
     [Fact]
     public void NewTargetAndRendererUseThePublicConfigurationBoundary()
     {
         var api = new GraphicsApi("FixtureGpu");
-        GraphicsCapabilities capabilities = BgfxTargetCapabilities.Create(api);
+        GraphicsCapabilities capabilities = m_capabilities.Create(api);
         var profile = new BgfxShaderCompilerProfile(capabilities, "fixture-sdk", "vertex", "fragment", "compute");
         var configuration = new BgfxShaderTargetProfile("fixture-console", [profile]);
 
@@ -26,7 +28,7 @@ public sealed class BgfxShaderProfileTests
     [Fact]
     public void DialectDefinesAndCapabilitiesAllParticipateInIdentity()
     {
-        GraphicsCapabilities capabilities = BgfxTargetCapabilities.Create(GraphicsApi.vulkan);
+        GraphicsCapabilities capabilities = m_capabilities.Create(GraphicsApi.vulkan);
         string[] defines = ["TEST=1"];
         var original = new BgfxShaderCompilerProfile(capabilities, "fixture-sdk", "spirv", "spirv", "spirv", defines);
         defines[0] = "TEST=2";
@@ -72,7 +74,7 @@ public sealed class BgfxShaderProfileTests
     public void InvalidAndDuplicateProfilesFailBeforeCreatingACompiler()
     {
         var profile = new BgfxShaderCompilerProfile(
-            BgfxTargetCapabilities.Create(GraphicsApi.metal),
+            m_capabilities.Create(GraphicsApi.metal),
             "osx",
             "metal",
             "metal",

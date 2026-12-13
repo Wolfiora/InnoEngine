@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Adapter;
+using Inno.Adapter.Audio.MiniAudio;
 using Inno.Adapter.Default;
 using Inno.Adapter.Platform;
 using Inno.Adapter.Platform.Sdl3;
@@ -20,9 +21,9 @@ using Inno.Storage;
 
 namespace Inno.Player.BrowserWasm32;
 
-internal static class BrowserWasm32PlayerComposition
+internal sealed class BrowserWasm32PlayerComposition
 {
-    internal static async Task<int> RunAsync(string[] arguments)
+    internal async Task<int> RunAsync(string[] arguments)
     {
         try
         {
@@ -33,22 +34,25 @@ internal static class BrowserWasm32PlayerComposition
 
             BrowserWasm32Bridge.SetStatus("Starting game…");
             BrowserWasm32Bridge.SetStatus(string.Empty);
-            return await PlayerApplication.RunAsync(new PlayerLaunchOptions
+            return await new PlayerApplication().RunAsync(new PlayerLaunchOptions
             {
                 modules = Generated.PlayerMetadataComposition.CreateModules(),
                 types = Generated.PlayerMetadataComposition.CreateTypes(),
                 serializationMetadata = Generated.PlayerMetadataComposition.CreateSerialization(),
-                adapters = new DefaultAdapterCatalog(new DefaultAdapterCatalogOptions
-                {
-                    platform = new PlatformBackendCatalog([
-                        new Sdl3PlatformBackendProvider(new BrowserWasm32Sdl3HostIntegration())
-                    ]),
-                    storage = storage,
-                    rendering = new RenderingBackendCatalog([
-                        new BgfxRenderingBackendProvider(new BrowserWasm32BgfxSurfaceIntegration())
-                    ])
-                }),
-                adapterSelection = StandardAdapterSelection.Create(StorageBackendID.browser),
+                adapters = new DefaultAdapterCatalog(
+                    new DefaultAdapterCatalogOptions
+                    {
+                        platform = new PlatformBackendCatalog([
+                            new Sdl3PlatformBackendProvider(new BrowserWasm32Sdl3HostIntegration())
+                        ]),
+                        storage = storage,
+                        rendering = new RenderingBackendCatalog([
+                            new BgfxRenderingBackendProvider(new BrowserWasm32BgfxSurfaceIntegration())
+                        ])
+                    },
+                    audioProviders: [new MiniAudioBackendProvider { canStartPlayback = BrowserWasm32Bridge.CanStartPlayback }]
+                ),
+                adapterSelection = new StandardAdapterSelection().Create(StorageBackendID.browser),
                 contentSource = new HttpPlayerContentSource(client),
                 createStorage = manifest => storage.CreateStorage(
                     StorageBackendID.browser,

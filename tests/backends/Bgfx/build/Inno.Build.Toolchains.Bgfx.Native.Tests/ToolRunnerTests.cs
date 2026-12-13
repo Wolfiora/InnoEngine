@@ -430,7 +430,7 @@ public sealed class ToolRunnerTests
         if (!OperatingSystem.IsWindows()) return;
 
         using var temporary = new TemporaryDirectory();
-        string texturecPath = NativeDllLoader.FindNativeFile("texturec");
+        string texturecPath = new NativeDllLoader().FindNativeFile("texturec");
         Assert.True(File.Exists(texturecPath), $"The selected texturec tool is unavailable at '{texturecPath}'.");
         Assert.True(texturecPath.Length < 260, $"The comparison path is not normal length: {texturecPath}");
         string sourcePath = Path.Combine(temporary.DirectoryPath, "source.tga");
@@ -638,7 +638,7 @@ public sealed class ToolRunnerTests
 
     private static void AssertToolExists(string toolName)
     {
-        string path = NativeDllLoader.FindNativeFile(toolName);
+        string path = new NativeDllLoader().FindNativeFile(toolName);
         Assert.True(File.Exists(path), $"The selected tool '{toolName}' is unavailable at '{path}'.");
     }
 

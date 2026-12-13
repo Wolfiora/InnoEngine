@@ -11,6 +11,8 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class BuildCacheOwnerCatalogTests : IDisposable
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoOwnerCatalog", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -18,7 +20,7 @@ public sealed class BuildCacheOwnerCatalogTests : IDisposable
     {
         string ownerRoot = Path.Combine(m_root, "artifacts", "fixture");
         var publisher = new BuildCachePublisher(ownerRoot, BuildCacheArtifactRole.ImmutableArtifact);
-        BuildCacheOwnerCatalog.Register(m_root, ownerRoot, "fixture", publisher.role);
+        m_buildCacheOwnerCatalog.Register(m_root, ownerRoot, "fixture", publisher.role);
         string owned = Path.Combine(ownerRoot, "recorded");
         string unknown = Path.Combine(ownerRoot, "unrecorded");
         Directory.CreateDirectory(owned);
@@ -29,10 +31,17 @@ public sealed class BuildCacheOwnerCatalogTests : IDisposable
         {
             publisher.Record(owned, owned + ".read.lock", [], null, "windows-x64");
         }
-        Assert.Single(BuildCacheOwnerCatalog.ReadOwners(m_root));
-        await BuildMaintenanceApplication.CleanAsync(m_root, new BuildCachePolicy(0, 0), true, true, "windows-x64", CancellationToken.None);
+        Assert.Single(m_buildCacheOwnerCatalog.ReadOwners(m_root));
+        await m_buildMaintenanceApplication.CleanAsync(
+            m_root,
+            new BuildCachePolicy(0, 0),
+            true,
+            true,
+            "windows-x64",
+            CancellationToken.None
+        );
         Assert.True(Directory.Exists(owned));
-        await BuildMaintenanceApplication.CleanAsync(
+        await m_buildMaintenanceApplication.CleanAsync(
             m_root,
             new BuildCachePolicy(0, 0),
             true,
@@ -47,10 +56,10 @@ public sealed class BuildCacheOwnerCatalogTests : IDisposable
     [Fact]
     public async Task EmptyCheckoutAndInvalidRequestsDoNotPrepareGeneratorsOrClaimArtifacts()
     {
-        Assert.Empty(BuildCacheOwnerCatalog.ReadOwners(m_root));
+        Assert.Empty(m_buildCacheOwnerCatalog.ReadOwners(m_root));
         Assert.Equal(
             0,
-            await BuildMaintenanceApplication.RunAsync(
+            await m_buildMaintenanceApplication.RunAsync(
                 ["clean", "--scope", "cache", "--engine-root", m_root, "--dry-run"],
                 CancellationToken.None
             )
@@ -58,27 +67,27 @@ public sealed class BuildCacheOwnerCatalogTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(m_root, "artifacts", "native")));
         Assert.Equal(
             1,
-            await BuildMaintenanceApplication.RunAsync(
+            await m_buildMaintenanceApplication.RunAsync(
                 ["clean", "--scope", "cache", "--scope", "cache", "--engine-root", m_root],
                 CancellationToken.None
             )
         );
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
-        Assert.Equal(2, await BuildMaintenanceApplication.RunAsync(["clean"], canceled.Token));
+        Assert.Equal(2, await m_buildMaintenanceApplication.RunAsync(["clean"], canceled.Token));
     }
 
     [Fact]
     public void CorruptRegistrationOrChangedRoleIsRejectedBeforeRetirement()
     {
         string ownerRoot = Path.Combine(m_root, "artifacts", "fixture");
-        BuildCacheOwnerCatalog.Register(m_root, ownerRoot, "fixture", BuildCacheArtifactRole.ImmutableArtifact);
+        m_buildCacheOwnerCatalog.Register(m_root, ownerRoot, "fixture", BuildCacheArtifactRole.ImmutableArtifact);
         Assert.Throws<InvalidDataException>(
-            () => BuildCacheOwnerCatalog.Register(m_root, ownerRoot, "fixture", BuildCacheArtifactRole.ReusableWorkspace)
+            () => m_buildCacheOwnerCatalog.Register(m_root, ownerRoot, "fixture", BuildCacheArtifactRole.ReusableWorkspace)
         );
         string registration = Directory.EnumerateFiles(Path.Combine(m_root, "artifacts", "cache-owners"), "*.json").Single();
         File.WriteAllText(registration, "{}");
-        Assert.Throws<InvalidDataException>(() => BuildCacheOwnerCatalog.ReadOwners(m_root));
+        Assert.Throws<InvalidDataException>(() => m_buildCacheOwnerCatalog.ReadOwners(m_root));
     }
 
     public void Dispose()

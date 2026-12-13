@@ -11,6 +11,10 @@ namespace Inno.Core.Serialization;
 /// </summary>
 public sealed class SerializationRegistry : IDisposable
 {
+    private readonly PropertySnapshotPipeline m_properties = new();
+    private readonly PropertySnapshotBinaryFormat m_propertyFormat = new();
+    private readonly BinarySerializationFormat m_binaryFormat = new();
+    private readonly ValuePipeline m_values = new();
     private readonly ConverterRegistry m_converters;
     private readonly TypeCatalog m_types;
     private readonly ISerializationMetadataSource m_metadata;
@@ -204,7 +208,7 @@ public sealed class SerializationRegistry : IDisposable
             CreateContext(context),
             converters
         );
-        return PropertySnapshotBinaryFormat.Encode([snapshot]);
+        return m_propertyFormat.Encode([snapshot]);
     }
 
     /// <summary>
@@ -232,7 +236,7 @@ public sealed class SerializationRegistry : IDisposable
         EnsureInitialized();
         ArgumentNullException.ThrowIfNull(value);
         using ConverterRegistryLease converters = m_converters.Capture();
-        return PropertySnapshotPipeline.CaptureData(value, CreateContext(context), converters, null).value;
+        return m_properties.CaptureData(value, CreateContext(context), converters, null).value;
     }
 
     /// <summary>
@@ -252,7 +256,115 @@ public sealed class SerializationRegistry : IDisposable
     {
         EnsureInitialized();
         ArgumentNullException.ThrowIfNull(snapshots);
-        return PropertySnapshotBinaryFormat.Encode(snapshots);
+        return m_propertyFormat.Encode(snapshots);
+    }
+
+    /// <summary>
+    /// Unpacks independently encoded members without resolving their original declaring assembly.
+    /// </summary>
+    /// <param name="data">
+    /// A complete property snapshot captured by the serializer.
+    /// </param>
+    /// <returns>
+    /// Owned member bytes in capture order. The transport omits declared types, so each type is object.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IReadOnlyList<SerializationPropertySnapshot> DecodePropertySnapshots(ReadOnlySpan<byte> data)
+    {
+        EnsureInitialized();
+        return m_propertyFormat.Decode(data);
+    }
+
+    /// <summary>
+    /// Encodes one declared property for assignment to an independently hosted object.
+    /// </summary>
+    /// <param name="name">
+    /// Exact serialized member name.
+    /// </param>
+    /// <param name="type">
+    /// Trusted type from the current declaration. The caller supplies any required reference scope.
+    /// </param>
+    /// <param name="value">
+    /// Proposed value of the declared type.
+    /// </param>
+    /// <param name="context">
+    /// Optional converter context supplied by the owning world.
+    /// </param>
+    /// <returns>
+    /// One encoded property suitable for property restore and history.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public byte[] EncodeDetachedProperty(
+        string name,
+        Type type,
+        object? value,
+        SerializationContext? context = null
+    ) {
+        EnsureInitialized();
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(type);
+        if (value is null ? type.IsValueType : !type.IsInstanceOfType(value))
+        {
+            throw new ArgumentException("The property value does not match its declaration.", nameof(value));
+        }
+        using ConverterRegistryLease converters = m_converters.Capture();
+        var operation = new SerializationOperation(CreateContext(context), converters);
+        try
+        {
+            SerializationNode node = m_values.Write(value, type, operation, name, allowDefaultObject: false);
+            return m_propertyFormat.Encode([new KeyValuePair<string, SerializationNode>(name, node)]);
+        }
+        finally
+        {
+            operation.Fail();
+        }
+    }
+
+    /// <summary>
+    /// Reads selected properties from an independent snapshot without constructing its declaring type.
+    /// </summary>
+    /// <param name="data">
+    /// Property bytes produced by <see cref="CapturePropertiesData"/>.
+    /// </param>
+    /// <param name="declarations">
+    /// Trusted serialized keys and types in the caller's current reference scope. Unselected keys remain opaque.
+    /// </param>
+    /// <param name="context">
+    /// Optional converter context supplied by the owning world.
+    /// </param>
+    /// <returns>
+    /// The selected values present in the snapshot.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IReadOnlyDictionary<string, object?> ReadDetachedProperties(
+        ReadOnlySpan<byte> data,
+        IReadOnlyDictionary<string, Type> declarations,
+        SerializationContext? context = null
+    ) {
+        EnsureInitialized();
+        ArgumentNullException.ThrowIfNull(declarations);
+        using ConverterRegistryLease converters = m_converters.Capture();
+        var operation = new SerializationOperation(CreateContext(context), converters);
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal);
+        try
+        {
+            foreach (SerializationPropertySnapshot snapshot in m_propertyFormat.Decode(data))
+            {
+                if (!declarations.TryGetValue(snapshot.name, out Type? type))
+                {
+                    continue;
+                }
+                SerializationNode node = m_binaryFormat.Decode(snapshot.dataSpan);
+                values.Add(snapshot.name, m_values.Read(node, type, operation, snapshot.name, allowDefaultObject: false));
+            }
+            operation.Complete();
+            return values;
+        }
+        catch
+        {
+            operation.Fail();
+            throw;
+        }
     }
 
     /// <summary>
@@ -297,7 +409,7 @@ public sealed class SerializationRegistry : IDisposable
             throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown property restore mode.");
         }
         using ConverterRegistryLease converters = m_converters.Capture();
-        return PropertySnapshotPipeline.Restore(target, snapshots, mode, CreateContext(context), converters);
+        return m_properties.Restore(target, snapshots, mode, CreateContext(context), converters);
     }
 
     /// <summary>
@@ -344,13 +456,7 @@ public sealed class SerializationRegistry : IDisposable
             throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown property restore mode.");
         }
         using ConverterRegistryLease converters = m_converters.Capture();
-        return PropertySnapshotPipeline.Restore(
-            target,
-            PropertySnapshotBinaryFormat.Decode(data),
-            mode,
-            CreateContext(context),
-            converters
-        );
+        return m_properties.Restore(target, m_propertyFormat.Decode(data), mode, CreateContext(context), converters);
     }
 
     /// <summary>
@@ -433,7 +539,7 @@ public sealed class SerializationRegistry : IDisposable
         var operation = new SerializationOperation(CreateContext(context), converters, snapshotCapture: true);
         try
         {
-            SerializationNode root = ValuePipeline.WriteRoot(value, typeof(T), operation, previous?.root);
+            SerializationNode root = m_values.WriteRoot(value, typeof(T), operation, previous?.root);
             return ReferenceEquals(root, previous?.root) ? previous! : new SerializationSnapshot(root);
         }
         finally
@@ -500,11 +606,11 @@ public sealed class SerializationRegistry : IDisposable
         EnsureInitialized();
         ArgumentNullException.ThrowIfNull(target);
         using ConverterRegistryLease converters = m_converters.Capture();
-        SerializationNode root = BinarySerializationFormat.Decode(bytes);
+        SerializationNode root = m_binaryFormat.Decode(bytes);
         var operation = new SerializationOperation(CreateContext(context), converters);
         try
         {
-            ValuePipeline.RestoreRoot(target, root, target.GetType(), operation);
+            m_values.RestoreRoot(target, root, target.GetType(), operation);
             operation.Complete();
         }
         catch
@@ -588,8 +694,8 @@ public sealed class SerializationRegistry : IDisposable
         var operation = new SerializationOperation(CreateContext(context), converters);
         try
         {
-            SerializationNode root = ValuePipeline.WriteRoot(value, typeof(T), operation);
-            return BinarySerializationFormat.Encode(root);
+            SerializationNode root = m_values.WriteRoot(value, typeof(T), operation);
+            return m_binaryFormat.Encode(root);
         }
         finally
         {
@@ -604,11 +710,11 @@ public sealed class SerializationRegistry : IDisposable
     ) where T : class, ISerializable
     {
         ArgumentNullException.ThrowIfNull(converters);
-        SerializationNode root = BinarySerializationFormat.Decode(bytes);
+        SerializationNode root = m_binaryFormat.Decode(bytes);
         var operation = new SerializationOperation(CreateContext(context), converters);
         try
         {
-            T result = (T)ValuePipeline.ReadRoot(root, typeof(T), operation);
+            T result = (T)m_values.ReadRoot(root, typeof(T), operation);
             operation.Complete();
             return result;
         }
@@ -631,7 +737,7 @@ public sealed class SerializationRegistry : IDisposable
         {
             var writer = new SerializationWriter(operation, null, "$", typeof(object));
             write(writer);
-            return BinarySerializationFormat.Encode(writer.Complete());
+            return m_binaryFormat.Encode(writer.Complete());
         }
         finally
         {
@@ -647,7 +753,7 @@ public sealed class SerializationRegistry : IDisposable
     ) {
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(converters);
-        SerializationNode decoded = BinarySerializationFormat.Decode(bytes);
+        SerializationNode decoded = m_binaryFormat.Decode(bytes);
         if (decoded is not ObjectSerializationNode root)
         {
             throw new InvalidOperationException("The advanced serialization root must be an object.");

@@ -8,7 +8,7 @@ namespace Inno.Content;
 /// <summary>
 /// Encodes the current immutable content inventory through the common serialization protocol.
 /// </summary>
-public static class ContentPackIndexCodec
+public sealed class ContentPackIndexCodec
 {
     /// <summary>
     /// Captures the entire index with the operation's pinned converter generation.
@@ -22,7 +22,7 @@ public static class ContentPackIndexCodec
     /// <returns>
     /// Newly owned deterministic index bytes.
     /// </returns>
-    public static byte[] Encode(
+    public byte[] Encode(
         ContentPackIndex index,
         SerializationGeneration serialization
     ) {
@@ -58,7 +58,7 @@ public static class ContentPackIndexCodec
     /// <exception cref="InvalidDataException">
     /// The bytes or inventory are malformed; no partial index is returned.
     /// </exception>
-    public static ContentPackIndex Decode(
+    public ContentPackIndex Decode(
         ReadOnlySpan<byte> data,
         SerializationGeneration serialization
     ) {

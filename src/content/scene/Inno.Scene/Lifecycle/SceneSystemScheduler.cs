@@ -13,8 +13,10 @@ namespace Inno.Scene;
 /// </summary>
 internal sealed class SceneSystemScheduler
 {
+    private readonly SceneLifecycle m_sceneLifecycle = new();
     private readonly GameScene m_scene;
     private readonly SceneTypeCatalog m_types;
+    private readonly SystemEntryExecutionComparer m_executionComparer = new();
     private readonly GameBehaviorLifecycleRunner m_behaviors;
     private readonly IndexedObjectStore<SystemEntry> m_systems = new();
     private readonly IndexedObjectKey<GameSystem> m_systemKey;
@@ -96,7 +98,7 @@ internal sealed class SceneSystemScheduler
         InvalidateSnapshots();
         try
         {
-            SceneLifecycle.Destroy(system);
+            m_sceneLifecycle.Destroy(system);
         }
         finally
         {
@@ -257,7 +259,7 @@ internal sealed class SceneSystemScheduler
     {
         if (TryGetEntry(system, out _))
         {
-            _ = SceneLifecycle.Prepare(system, m_scene);
+            _ = m_sceneLifecycle.Prepare(system, m_scene);
         }
     }
 
@@ -279,7 +281,7 @@ internal sealed class SceneSystemScheduler
             {
                 break;
             }
-            if (SceneLifecycle.Prepare(system, m_scene) && system.isActiveAndEnabled)
+            if (m_sceneLifecycle.Prepare(system, m_scene) && system.isActiveAndEnabled)
             {
                 system.DispatchFixedUpdate();
             }
@@ -298,7 +300,7 @@ internal sealed class SceneSystemScheduler
             {
                 break;
             }
-            if (!SceneLifecycle.Prepare(system, m_scene) || !system.isActiveAndEnabled)
+            if (!m_sceneLifecycle.Prepare(system, m_scene) || !system.isActiveAndEnabled)
             {
                 continue;
             }
@@ -327,7 +329,7 @@ internal sealed class SceneSystemScheduler
             {
                 break;
             }
-            if (SceneLifecycle.Prepare(system, m_scene)
+            if (m_sceneLifecycle.Prepare(system, m_scene)
                 && system.isActiveAndEnabled
                 && system.lifecycleStartCalled
             ) {
@@ -347,7 +349,7 @@ internal sealed class SceneSystemScheduler
             GameSystem system = systems[i];
             try
             {
-                SceneLifecycle.Destroy(system);
+                m_sceneLifecycle.Destroy(system);
             }
             finally
             {
@@ -441,7 +443,7 @@ internal sealed class SceneSystemScheduler
         }
         if (needsSort || !IsExecutionOrderValid(m_executionSnapshot))
         {
-            Array.Sort(m_executionSnapshot, SystemEntryExecutionComparer.instance);
+            Array.Sort(m_executionSnapshot, m_executionComparer);
         }
         return m_executionSnapshot;
     }
@@ -461,11 +463,11 @@ internal sealed class SceneSystemScheduler
         m_executionSnapshot = null;
     }
 
-    private static bool IsExecutionOrderValid(SystemEntry[] entries)
+    private bool IsExecutionOrderValid(SystemEntry[] entries)
     {
         for (int i = 1; i < entries.Length; i++)
         {
-            if (SystemEntryExecutionComparer.instance.Compare(entries[i - 1], entries[i]) > 0)
+            if (m_executionComparer.Compare(entries[i - 1], entries[i]) > 0)
             {
                 return false;
             }
@@ -519,7 +521,5 @@ internal sealed class SceneSystemScheduler
                    ? orderComparison
                    : left.displayIndex.CompareTo(right.displayIndex);
         }
-
-        internal static SystemEntryExecutionComparer instance { get; } = new();
     }
 }

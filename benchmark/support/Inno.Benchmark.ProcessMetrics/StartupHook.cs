@@ -4,8 +4,10 @@ using System.Globalization;
 using System.IO;
 
 // The .NET startup hook protocol requires this name in the global namespace.
-internal static class StartupHook
+internal sealed class StartupHook
 {
+    private StartupHook() {}
+
     public static void Initialize()
     {
         string? report = Environment.GetEnvironmentVariable("INNO_BENCHMARK_PROCESS_METRICS");

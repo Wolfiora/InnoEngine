@@ -30,13 +30,13 @@ public sealed class ScriptExecutionHandshakeTests
         byte[] hostSecret = RandomNumberGenerator.GetBytes(32);
         byte[] workerSecret = matchingSecret ? hostSecret : RandomNumberGenerator.GetBytes(32);
         Guid workerBuild = matchingBuild ? identity.productBuildID : Guid.NewGuid();
-        Task initiate = ScriptExecutionHandshake.InitiateAsync(
+        Task initiate = new ScriptExecutionHandshake().InitiateAsync(
             new ScriptExecutionChannel(server, server),
             identity,
             hostSecret,
             timeout.Token
         ).AsTask();
-        Task<ScriptExecutionIdentity> accept = ScriptExecutionHandshake.AcceptAsync(
+        Task<ScriptExecutionIdentity> accept = new ScriptExecutionHandshake().AcceptAsync(
             new ScriptExecutionChannel(client, client),
             workerBuild,
             workerSecret,

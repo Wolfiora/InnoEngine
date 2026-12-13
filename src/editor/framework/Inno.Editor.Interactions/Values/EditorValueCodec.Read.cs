@@ -10,7 +10,7 @@ using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
 
-public static partial class EditorValueCodec
+public sealed partial class EditorValueCodec
 {
     /// <summary>
     /// Decodes bounded structured data against an exact current declaration and Core metadata.
@@ -34,7 +34,7 @@ public static partial class EditorValueCodec
     /// Call on the domain owner thread. No value is assigned to a live target. Invalid data throws before publication;
     /// converter-owned shapes require their owner's explicit representation. Neither types nor resolvers are retained.
     /// </remarks>
-    public static object? ReadJson(
+    public object? ReadJson(
         string json,
         Type type,
         SerializationRegistry serialization,

@@ -131,7 +131,7 @@ internal sealed partial class AvaloniaInspector
                 _
             ) => m_animationPresentation?.apply?.Invoke();
             m_inspectorHeader.Content = CreateInspectorTitleHeader(
-                EditorIcons.Create(EditorIcons.Resolve(IconIDs.ANIMATION)),
+                EditorIcon.Create(EditorIcon.Resolve(IconIDs.ANIMATION)),
                 m_animationHeaderTitle,
                 "Animation"
             );
@@ -219,7 +219,10 @@ internal sealed partial class AvaloniaInspector
             m_animationAssetSnapshot = snapshot;
             var preview = new AnimationAssetPreview(documents, asset, info.persistentID, m_interactions, m_resolveAssetDrag);
             m_animationAssetPreview = preview;
-            var (parameters, read, _) = AnimationParameterControls.CreateEditor(asset.parameters, document is not null, Order);
+            var (parameters, read, _) = new AnimationParameterControls(asset.parameters).CreateEditor(
+                document is not null,
+                Order
+            );
             var runtime = new ContentControl
             {
                 Classes = { "document-inspector-host" },
@@ -288,8 +291,7 @@ internal sealed partial class AvaloniaInspector
                     shownPlayer = reference;
                     if (reference is { } live && player is IAnimationPlaybackParameters && player.controller is { } controller)
                     {
-                        var (liveParameters, _, refresh) = AnimationParameterControls.CreateEditor(
-                            controller.parameters,
+                        var (liveParameters, _, refresh) = new AnimationParameterControls(controller.parameters).CreateEditor(
                             false,
                             Order,
                             value => WriteLive(live, value)

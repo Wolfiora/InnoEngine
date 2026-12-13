@@ -28,7 +28,17 @@ public sealed class AvaloniaInspectorControls
         inherits: true
     );
 
-    private AvaloniaInspectorControls() {}
+    private readonly Grid m_header = new()
+    {
+        Classes = { "inspector-section", "inspector-component-header" }
+    };
+
+    private readonly bool m_fullWidth;
+
+    private AvaloniaInspectorControls(bool fullWidth)
+    {
+        m_fullWidth = fullWidth;
+    }
 
     /// <summary>
     /// Places an existing field beside a shared Inspector label without changing its editing behavior.
@@ -188,10 +198,8 @@ public sealed class AvaloniaInspectorControls
         bool propertyHeader = false
     ) {
         ArgumentNullException.ThrowIfNull(body);
-        var header = new Grid
-        {
-            Classes = { "inspector-section", "inspector-component-header" }
-        };
+        var controls = new AvaloniaInspectorControls(fullWidth);
+        Grid header = controls.m_header;
         var disclosure = new ToggleButton { Classes = { "editor-section-disclosure" }, IsChecked = expanded };
         AutomationProperties.SetName(disclosure, title);
         var collapse = new MenuItem { Header = expanded ? "Collapse" : "Expand" };
@@ -208,7 +216,7 @@ public sealed class AvaloniaInspectorControls
         var more = new Button
         {
             Classes = { "inspector-more" },
-            Content = EditorIcons.Create(EditorIcons.MORE),
+            Content = EditorIcon.Create(EditorIcon.MORE),
             Flyout = menu
         };
         AutomationProperties.SetName(more, $"{title} menu");
@@ -220,7 +228,7 @@ public sealed class AvaloniaInspectorControls
             disclosure.Classes.Add("inspector-property-foldout");
             label = CreatePropertyLabel(title, tooltip);
             disclosure.Content = label;
-            AddCell(disclosure, GridLength.Star);
+            controls.AddCell(disclosure, GridLength.Star);
         }
         else
         {
@@ -242,10 +250,10 @@ public sealed class AvaloniaInspectorControls
                     disclosure.IsChecked = disclosure.IsChecked != true;
                 }
             };
-            AddCell(disclosure, new GridLength(18));
-            AddCell(icon, GridLength.Auto);
-            AddCell(enabledToggle, GridLength.Auto);
-            AddCell(label, GridLength.Star);
+            controls.AddCell(disclosure, new GridLength(18));
+            controls.AddCell(icon, GridLength.Auto);
+            controls.AddCell(enabledToggle, GridLength.Auto);
+            controls.AddCell(label, GridLength.Star);
         }
         headerAction?.Classes.Add("inspector-section-action");
         StackPanel? propertyActions = null;
@@ -257,12 +265,12 @@ public sealed class AvaloniaInspectorControls
                 propertyActions.Children.Add(headerAction);
                 propertyActions.Children.Add(more);
             }
-            AddCell(propertyActions, GridLength.Auto);
+            controls.AddCell(propertyActions, GridLength.Auto);
         }
         else
         {
-            AddCell(headerAction, GridLength.Auto);
-            AddCell(more, GridLength.Auto);
+            controls.AddCell(headerAction, GridLength.Auto);
+            controls.AddCell(more, GridLength.Auto);
         }
         body.IsVisible = expanded;
         label.Classes.Add("inspector-foldout-title");
@@ -288,23 +296,6 @@ public sealed class AvaloniaInspectorControls
             header.Classes.Add("inspector-component-band-content");
         }
         return section;
-
-        void AddCell(
-            Control? control,
-            GridLength width
-        ) {
-            if (control is null && fullWidth)
-            {
-                return;
-            }
-            int column = header.ColumnDefinitions.Count;
-            header.ColumnDefinitions.Add(new ColumnDefinition(width));
-            if (control is not null)
-            {
-                Grid.SetColumn(control, column);
-                header.Children.Add(control);
-            }
-        }
     }
 
     internal static MenuItem CreateSectionCommand(
@@ -399,6 +390,23 @@ public sealed class AvaloniaInspectorControls
         catch (OverflowException)
         {
             return offset > 0 ? maximum : minimum;
+        }
+    }
+
+    private void AddCell(
+        Control? control,
+        GridLength width
+    ) {
+        if (control is null && m_fullWidth)
+        {
+            return;
+        }
+        int column = m_header.ColumnDefinitions.Count;
+        m_header.ColumnDefinitions.Add(new ColumnDefinition(width));
+        if (control is not null)
+        {
+            Grid.SetColumn(control, column);
+            m_header.Children.Add(control);
         }
     }
 

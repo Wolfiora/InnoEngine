@@ -61,6 +61,7 @@ public sealed record NativeArtifact
         string directory,
         IReadOnlyList<NativeArtifact> artifacts
     ) {
+        var paths = new PathBoundary();
         string output = Path.Combine(directory, "Outputs");
         if (artifacts.Count == 0
             || artifacts.Select(static item => item.logicalID).Distinct(StringComparer.Ordinal).Count() != artifacts.Count
@@ -69,11 +70,11 @@ public sealed record NativeArtifact
         }
         foreach (NativeArtifact artifact in artifacts)
         {
-            PathBoundary.RequireUnlinkedPath(output, artifact.file);
+            paths.RequireUnlinkedPath(output, artifact.file);
         }
         if (!artifacts.Select(static artifact => artifact.file)
             .ToHashSet(StringComparer.Ordinal)
-            .SetEquals(PathBoundary.EnumerateFiles(output))
+            .SetEquals(paths.EnumerateFiles(output))
         ) {
             throw new InvalidDataException("The declared Native output inventory must match every produced file exactly.");
         }
@@ -98,11 +99,12 @@ public sealed record NativeArtifact
     {
         Entry[] entries = JsonSerializer.Deserialize<Entry[]>(File.ReadAllBytes(Path.Combine(directory, "Metadata", "artifacts.json")))
                           ?? throw new InvalidDataException("The Native output inventory is absent.");
+        var paths = new PathBoundary();
         string output = Path.Combine(directory, "Outputs");
         return Array.AsReadOnly(
             entries.Select(entry => new NativeArtifact(
                 entry.logicalId,
-                PathBoundary.Resolve(output, entry.path),
+                paths.Resolve(output, entry.path),
                 entry.role
             )).ToArray()
         );

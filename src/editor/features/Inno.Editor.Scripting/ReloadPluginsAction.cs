@@ -3,13 +3,13 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Scripting;
 
 [EditorAction(
-    ScriptingInteractionIDs.RELOAD_PLUGINS,
-    ScriptingInteractionIDs.MAIN_MENU_AREA,
+    EditorScripting.RELOAD_PLUGINS,
+    EditorScripting.MAIN_MENU_AREA,
     description = "Recompiles and reloads project plugins into a new extension generation."
 )]
 [EditorMenu(
-    ScriptingInteractionIDs.RELOAD_PLUGINS,
-    ScriptingInteractionIDs.MAIN_MENU_AREA,
+    EditorScripting.RELOAD_PLUGINS,
+    EditorScripting.MAIN_MENU_AREA,
     "Tools/Scripting/Reload Plugins",
     order: 120
 )]

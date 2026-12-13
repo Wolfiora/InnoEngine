@@ -14,6 +14,8 @@ namespace Inno.Rendering.Shaders;
 /// </summary>
 public sealed class ShaderTargetRegistry : IDisposable
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+
     private readonly TypeCatalog m_types;
     private readonly Registry m_registry;
 
@@ -77,7 +79,7 @@ public sealed class ShaderTargetRegistry : IDisposable
         ArgumentNullException.ThrowIfNull(context);
         using IDisposable operation = m_types.AcquireOperation("Expand shader target");
         cancellationToken.ThrowIfCancellationRequested();
-        string id = ShaderGraphDocument.ReadTarget(document, serialization, context);
+        string id = m_shaderGraphDocument.ReadTarget(document, serialization, context);
         if (id.Length == 0)
         {
             return document.Clone();

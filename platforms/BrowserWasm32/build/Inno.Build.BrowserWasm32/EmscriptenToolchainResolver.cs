@@ -11,7 +11,7 @@ namespace Inno.Build.BrowserWasm32;
 /// <summary>
 /// Resolves Emscripten from the workload selected by one application project.
 /// </summary>
-public static class EmscriptenToolchainResolver
+public sealed class EmscriptenToolchainResolver
 {
     /// <summary>
     /// Resolves the native toolchain actually selected by MSBuild for one browser project.
@@ -47,11 +47,13 @@ public static class EmscriptenToolchainResolver
     /// Compiler worker budgets remain inherited from the host environment or tool defaults.
     /// Runtime threading policy does not constrain build-time parallelism.
     /// </remarks>
-    public static async Task<IReadOnlyDictionary<string, string>> ResolveAsync(
+    public async Task<IReadOnlyDictionary<string, string>> ResolveAsync(
         string dotnetHost,
         string projectPath,
         CancellationToken cancellationToken = default
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         ArgumentException.ThrowIfNullOrWhiteSpace(dotnetHost);
         ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
         string host = ToolchainEnvironment.ResolveExecutable(dotnetHost);
@@ -61,7 +63,7 @@ public static class EmscriptenToolchainResolver
         {
             throw new FileNotFoundException("The browser toolchain project is missing.", project);
         }
-        string output = await ToolchainEnvironment.CaptureOutputAsync(
+        string output = await toolchainEnvironment.CaptureOutputAsync(
             host,
             [
                 "msbuild",
@@ -71,7 +73,7 @@ public static class EmscriptenToolchainResolver
                 "-getProperty:EmscriptenSdkToolsPath,EmscriptenNodeToolsPath,EmscriptenPythonToolsPath,EmscriptenCacheSdkCacheDir"
             ],
             Path.GetDirectoryName(project)!,
-            DotNetSdkEnvironment.Create(host, new Dictionary<string, string> { ["DOTNET_NOLOGO"] = "true" }),
+            dotNetSdkEnvironment.Create(host, new Dictionary<string, string> { ["DOTNET_NOLOGO"] = "true" }),
             cancellationToken
         ).ConfigureAwait(false);
         using JsonDocument document = JsonDocument.Parse(output);

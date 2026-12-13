@@ -9,6 +9,9 @@ namespace Inno.Rendering.Assets.Authoring;
 [StableTypeID("85c9086c-63d5-51e6-82ec-548ad39702e2")]
 public sealed partial class ShaderCompiler
 {
+    private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
+    private readonly ShaderDefinitionValidator m_shaderDefinitionValidator = new();
+
     private readonly IShaderCompilerToolchain m_toolchain;
 
     /// <summary>

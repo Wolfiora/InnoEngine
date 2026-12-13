@@ -19,8 +19,10 @@ namespace Inno.Tooling.Architecture;
 /// Compiles canonical documentation examples against explicit prepared host or script references.
 /// This validator does not parse Markdown again, build products, run example code or certify source provenance.
 /// </summary>
-public static class DocumentationExamples
+public sealed class DocumentationExamples
 {
+    private DocumentationExamples() {}
+
     /// <summary>
     /// Validates complete example groups in a prepared snapshot using one evaluated SDK graph.
     /// </summary>
@@ -55,6 +57,7 @@ public static class DocumentationExamples
         string[] arguments,
         CancellationToken cancellationToken = default
     ) {
+        var atomicFile = new AtomicFile();
         ArgumentNullException.ThrowIfNull(arguments);
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         var selected = new HashSet<string>(StringComparer.Ordinal);
@@ -137,7 +140,7 @@ public static class DocumentationExamples
                 throw new InvalidDataException("Required example planning needs nonempty groups with actual source owners.");
             }
             cancellationToken.ThrowIfCancellationRequested();
-            AtomicFile.WriteAllBytes(
+            atomicFile.WriteAllBytes(
                 Path.GetFullPath(options["--output"]),
                 JsonSerializer.SerializeToUtf8Bytes(new
                 {
@@ -286,7 +289,7 @@ public static class DocumentationExamples
                 return value.reference.WithProperties(reference.Properties);
             }
         }
-        IReadOnlyList<DocumentationScriptApi.Comparison> scriptReferences = await DocumentationScriptApi.CompareAsync(
+        IReadOnlyList<DocumentationScriptApi.Comparison> scriptReferences = await new DocumentationScriptApi().CompareAsync(
             snapshot,
             catalog,
             results.Select(static result => result.mode).OfType<string>().ToHashSet(StringComparer.Ordinal),
@@ -305,7 +308,7 @@ public static class DocumentationExamples
                            ? "Failed"
                            : "Passed";
         cancellationToken.ThrowIfCancellationRequested();
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             Path.GetFullPath(options["--output"]),
             JsonSerializer.SerializeToUtf8Bytes(new
             {

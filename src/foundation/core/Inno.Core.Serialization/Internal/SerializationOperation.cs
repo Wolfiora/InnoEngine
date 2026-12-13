@@ -7,10 +7,12 @@ namespace Inno.Core.Serialization;
 internal sealed class SerializationOperation
 {
     private readonly ConverterRegistryLease m_converters;
+    private readonly PropertySnapshotPipeline m_properties = new();
     private List<Action>? m_completionCallbacks;
     private HashSet<object>? m_scheduledObjects;
     private List<object>? m_scheduledObjectOrder;
     private Dictionary<object, string>? m_capturePaths;
+    private NullSerializationNode? m_nullNode;
     private bool m_isActive = true;
     private int m_writerGeneration;
     private long m_converterWrites;
@@ -27,6 +29,7 @@ internal sealed class SerializationOperation
     }
 
     internal ConverterRegistryLease converters => m_converters;
+    internal NullSerializationNode nullNode => m_nullNode ??= new();
     internal SerializationContext context { get; }
     internal bool isSnapshotCapture { get; }
     internal int writerGeneration => m_writerGeneration;
@@ -68,7 +71,7 @@ internal sealed class SerializationOperation
         BinarySerializationNode? previous
     ) {
         EnsureActive();
-        BinarySerializationNode captured = PropertySnapshotPipeline.CaptureData(value, context, m_converters, previous);
+        BinarySerializationNode captured = m_properties.CaptureData(value, context, m_converters, previous);
         if (captured.properties?.hasConverters == true)
         {
             RecordConverterWrite();

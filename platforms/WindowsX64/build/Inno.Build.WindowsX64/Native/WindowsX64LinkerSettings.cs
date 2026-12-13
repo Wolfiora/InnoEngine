@@ -5,7 +5,7 @@ namespace Inno.Build.WindowsX64;
 /// <summary>
 /// Owns the target's native library formats and linker policy.
 /// </summary>
-public static class WindowsX64LinkerSettings
+public sealed class WindowsX64LinkerSettings
 {
     /// <summary>
     /// Creates the target linker plan without inspecting component names.
@@ -13,5 +13,5 @@ public static class WindowsX64LinkerSettings
     /// <returns>
     /// The immutable target linker plan.
     /// </returns>
-    public static NativeLinkPlan Create() => new(".dll", ".lib", ".lib", []);
+    public NativeLinkPlan Create() => new(".dll", ".lib", ".lib", []);
 }

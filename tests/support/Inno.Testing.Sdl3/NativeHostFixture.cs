@@ -8,8 +8,10 @@ namespace Inno.Testing.Sdl3;
 /// <summary>
 /// Selects the SDL3 host integration of the desktop that runs the native window contracts.
 /// </summary>
-public static class NativeHostFixture
+public sealed class NativeHostFixture
 {
+    private NativeHostFixture() {}
+
     /// <summary>
     /// Creates the host integration of the current desktop.
     /// </summary>

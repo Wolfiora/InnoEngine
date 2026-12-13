@@ -8,7 +8,7 @@ namespace Inno.Build.BrowserWasm32;
 /// <summary>
 /// Owns the implemented Browser target facts and complete publication contribution.
 /// </summary>
-public static class BrowserWasm32BuildModule
+public sealed class BrowserWasm32BuildModule
 {
     /// <summary>
     /// Gets the explicit implemented product target, independent of the tool execution host.
@@ -40,22 +40,33 @@ public static class BrowserWasm32BuildModule
     /// <returns>
     /// A complete immutable contribution without starting tools or creating files.
     /// </returns>
-    public static BuildPlatformContribution CreateContribution(
+    public BuildPlatformContribution CreateContribution(
         BuildCompositionContext context,
-        NativeProductContribution nativePlan,
+        ProductNativeBuildPlan nativePlan,
         IPlayerSupportPackValidator supportPackValidator,
         INativeBindingGenerator bindingGenerator
     ) {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(nativePlan);
+        var executor = new BrowserWasm32NativeProductExecutor();
+        var nativeProduct = new NativeProductContribution(nativePlan, executor);
         return new(
             target,
             () => new BrowserWasm32GameBuildTarget(supportPackValidator),
-            new BrowserWasm32PlayerSupportPackSource(context.host, context.toolsTarget, nativePlan, bindingGenerator, supportPackValidator),
+            new BrowserWasm32PlayerSupportPackSource(
+                context.host,
+                context.toolsTarget,
+                nativeProduct,
+                bindingGenerator,
+                supportPackValidator
+            ),
             new EmscriptenNativeToolchainProvider(context.dotnetHost),
-            nativeProducts: [nativePlan],
+            nativeProducts: [nativeProduct],
             bindingGenerator: bindingGenerator,
-            managedDeployments: [ManagedDeploymentID.monoWasm, ManagedDeploymentID.monoWasmAot]
+            managedDeployments: [
+                ManagedDeploymentID.monoWasm,
+                ManagedDeploymentID.monoWasmAot
+            ]
         );
     }
 }

@@ -194,7 +194,8 @@ public sealed class NativeDeploymentIndex
         {
             throw new FileNotFoundException($"No native deployment entry is registered for '{name}'.");
         }
-        string file = PathBoundary.RequireUnlinkedPath(directory, PathBoundary.Resolve(directory, relative));
+        var paths = new PathBoundary();
+        string file = paths.RequireUnlinkedPath(directory, paths.Resolve(directory, relative));
         if (!File.Exists(file))
         {
             throw new FileNotFoundException("An explicitly deployed native payload is absent.", file);

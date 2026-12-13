@@ -103,7 +103,7 @@ public sealed class SettingsEditSession : IDisposable
                 m_projectInitiallyNonDefault.Add(definition.settingID);
             }
         }
-        foreach (BuildSettingsField definition in BuildSettingsDefinitions.fields)
+        foreach (BuildSettingsField definition in BuildSettingsField.fields)
         {
             fields.Add(new SettingsField(definition));
         }

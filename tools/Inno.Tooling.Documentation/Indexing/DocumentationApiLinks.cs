@@ -8,9 +8,15 @@ using Markdig.Syntax.Inlines;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationApiLinks
+internal sealed class DocumentationApiLinks
 {
-    internal static string Rewrite(
+    private readonly MarkdownPipeline m_pipeline = new MarkdownPipelineBuilder()
+        .UseYamlFrontMatter()
+        .UsePreciseSourceLocation()
+        .EnableTrackTrivia()
+        .Build();
+
+    internal string Rewrite(
         string root,
         string originalPath,
         string destinationPath,
@@ -18,10 +24,7 @@ internal static class DocumentationApiLinks
         IReadOnlyDictionary<string, string> moves,
         IReadOnlyDictionary<string, string> anchors
     ) {
-        MarkdownDocument document = Markdown.Parse(
-            text,
-            new MarkdownPipelineBuilder().UseYamlFrontMatter().UsePreciseSourceLocation().EnableTrackTrivia().Build()
-        );
+        MarkdownDocument document = Markdown.Parse(text, m_pipeline);
         IEnumerable<(string url, SourceSpan span)> links = document.Descendants<LinkInline>()
             .Where(link => link.Url is not null && link.Reference is null)
             .Select(link => (url: link.Url!, span: link.UrlSpan))

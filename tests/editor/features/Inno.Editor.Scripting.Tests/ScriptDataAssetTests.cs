@@ -18,31 +18,33 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
     {
         m_fixture.Write("TextChildren.editor.cs", """
             using System;
-            using System.Threading;
-            using System.Threading.Tasks;
+            using System.Collections.Generic;
             using InnoEditor.Assets;
+            using InnoEditor.Authoring;
             using InnoEngine.Assets;
             using InnoEngine.Reflection;
 
             [StableTypeID("9b5ff4f9-9094-4e4f-b60e-82fbd8bcb46a")]
             public sealed class TextChild : AssetObject {}
 
-            [AssetChildContributor("tests.reference-choices")]
-            public sealed class TextChildren : AssetChildContributor<TextAsset>
+            public sealed class TextChildren : IAuthoringChildContributor
             {
-                protected override ValueTask ContributeAsync(
-                    AssetChildContext context,
-                    IAssetChildWriter children,
-                    CancellationToken cancellationToken
-                ) {
-                    children.Add(
+                public AuthoringContributor contributor => new(
+                    "tests.reference-choices",
+                    Guid.Parse("907c91cf-215b-42f4-9243-26d9666b231a"),
+                    Guid.Parse("9b5ff4f9-9094-4e4f-b60e-82fbd8bcb46a")
+                );
+
+                public IReadOnlyList<AuthoringChild> Contribute(AuthoringSource source) =>
+                [
+                    new AuthoringChild(
                         new Guid("f673e4a7-40b7-4709-aab5-6cd2e9ec5555"),
                         new TextChild(),
                         new AssetChildPresentation("Preview"),
-                        deploymentScope: AssetDeploymentScope.AuthoringOnly
-                    );
-                    return ValueTask.CompletedTask;
-                }
+                        [],
+                        AssetDeploymentScope.AuthoringOnly
+                    )
+                ];
             }
             """);
         m_fixture.Write("Source.txt", "source");
@@ -81,10 +83,8 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
     {
         m_fixture.Write("QuestSettings.editor.cs", """
             using System.Collections.Generic;
-            using InnoEditor.Assets;
-            using InnoEditor.Core;
-            using InnoEditor.Interactions;
-            using InnoEditor.Settings;
+            using System;
+            using InnoEditor.Authoring;
             using InnoEngine.Assets;
             using InnoEngine.Reflection;
             using InnoEngine.Serialization;
@@ -102,52 +102,34 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
                 public TextAsset? description { get; set; }
             }
 
-            [EditorInspector(typeof(QuestSettings))]
-            public sealed class QuestInspector : EditorInspector
+            public sealed class QuestInspector : IAuthoringInspector
             {
-                protected override void BuildContent(
-                    EditorPanelContent content,
-                    EditorInspectorTarget target,
-                    EditorContext context
-                ) {
-                    DataAssetInspection draft = context.modules.Get<DataAssetDocuments>().Inspect(target.assetID);
-                    foreach (DataAssetProperty property in draft.properties)
-                    {
-                        if (property.name == "rewards")
-                        {
-                            content.AddLabel(property.json ?? "Unavailable");
-                        }
-                    }
-                    content.AddButton("Reset Rewards", () => context.actions.Execute(
-                        context.actions.CreateRequest(AssetActionIDs.EDIT_DATA_PROPERTY, new DataAssetPropertyEdit
-                        {
-                            assetID = target.assetID,
-                            revision = draft.revision,
-                            property = "rewards",
-                            json = "[]"
-                        })
-                    ));
-                }
+                public AuthoringInspector inspector => new(
+                    Guid.Parse("7ca13abb-2858-4854-9a40-a60f30852249"),
+                    "rewards",
+                    "Reset Rewards",
+                    "[]"
+                );
             }
 
-            [EditorSettingPath("Editor/Quest/Description")]
-            public sealed class QuestDescriptionSetting : EditorSetting
+            public sealed class QuestDescriptionSetting : IAuthoringSetting
             {
-                public override EditorSettingObject defaultValue => new();
-
-                protected override void BuildContent(EditorPanelContent content, EditorSettingObject setting)
-                    => content.AddAssetReference<TextAsset>(
-                        "Description",
-                        setting.GetAsString("description"),
-                        token => setting.SetAsString("description", token)
-                    );
+                public AuthoringSetting setting => new(
+                    "Editor/Quest/Description",
+                    "description",
+                    new AuthoringReference("Description", Guid.Parse("907c91cf-215b-42f4-9243-26d9666b231a"))
+                );
             }
 
-            [EditorPanel("quest.references", "Quest References", defaultOpen: true)]
-            public sealed class QuestReferencesPanel : EditorContentPanel
+            public sealed class QuestReferencesPanel : IAuthoringPanel
             {
-                protected override void BuildContent(EditorPanelContent content, EditorContext context)
-                    => content.AddAssetReference<TextAsset>("Description", null, _ => { });
+                public AuthoringPanel panel => new(
+                    "quest.references",
+                    "Quest References",
+                    true,
+                    [],
+                    references: [new AuthoringReference("Description", Guid.Parse("907c91cf-215b-42f4-9243-26d9666b231a"))]
+                );
             }
             """);
         m_fixture.Write("Description.editor.txt", "quest description");
@@ -184,6 +166,7 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
         IAssetLookup runtimeLookup = m_fixture.assets.ForScope(AssetDeploymentScope.Runtime);
         Assert.True(editorLookup.TryLoad<AssetObject>(path, out _));
         Assert.False(runtimeLookup.TryLoad<AssetObject>(path, out _));
+        Assert.True(string.IsNullOrEmpty(documents.Inspect(assetID).error), documents.Inspect(assetID).error);
         DataAssetProperty reference = Assert.Single(documents.Inspect(assetID).properties, item => item.name == "description");
         AssetReferenceChoice choice = Assert.Single(documents.GetReferenceChoices(path, reference.contracts[0].contract));
         (AssetPath choicePath, string token) = (choice.path, choice.token);

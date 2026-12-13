@@ -9,7 +9,7 @@ using Inno.Scripting.Api;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptDeploymentContractValidator
+internal sealed class ScriptDeploymentContractValidator
 {
     private static readonly SymbolDisplayFormat SIGNATURE = new(
         globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Included,
@@ -39,7 +39,7 @@ internal static class ScriptDeploymentContractValidator
                               | SymbolDisplayMiscellaneousOptions.UseSpecialTypes
     );
 
-    internal static IReadOnlyList<ScriptDiagnostic> Validate(
+    internal IReadOnlyList<ScriptDiagnostic> Validate(
         ScriptApiProfile profile,
         ScriptApiReferenceSet api,
         ScriptDeploymentReferenceSet deployment,
@@ -72,6 +72,10 @@ internal static class ScriptDeploymentContractValidator
             .Select(static export => export.type)
             .ToHashSet();
         List<ScriptDiagnostic> diagnostics = [];
+        foreach ((string dependency, string owner) in deployment.missingDependencies)
+        {
+            diagnostics.Add(Mismatch(dependency, $"Target Player assembly '{owner}' requires missing runtime assembly '{dependency}'."));
+        }
         foreach (ScriptApiAssembly assembly in profile.exports)
         {
             cancellationToken.ThrowIfCancellationRequested();

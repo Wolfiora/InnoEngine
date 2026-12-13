@@ -14,7 +14,7 @@ internal sealed class DataAssetReferences(
     internal DataAssetReferences(
         AssetPipeline pipeline,
         AssetPath owner
-    ) : this(pipeline, AssetScopeRules.ReadPathScope(owner)) {}
+    ) : this(pipeline, new AssetScopeRules().ReadPathScope(owner)) {}
 
     /// <inheritdoc/>
     public object Read(

@@ -12,6 +12,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
     private readonly AnimationAsset m_controller;
     private readonly Dictionary<Guid, bool> m_parameters = new();
     private readonly Dictionary<Guid, float> m_floats = new();
+    private Guid m_playbackID = Guid.NewGuid();
     private AnimationTransition m_transition;
     private double m_transitionElapsed;
     private double m_destinationElapsed;
@@ -60,7 +61,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             m_transition.to,
             m_transition.id,
             m_transition.to == Guid.Empty ? 0f : (float)(m_transitionElapsed / m_transition.durationSeconds)
-        );
+        ) { playbackID = m_playbackID };
 
     /// <summary>
     /// Copies the clocks and parameter values without advancing the controller.
@@ -72,6 +73,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
     public AnimationPlaybackSnapshot Capture()
         => new()
     {
+        playbackID = m_playbackID,
         controller = m_controller.identity.persistentID,
         state = state,
         elapsed = m_elapsed,
@@ -95,7 +97,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
     [ScriptingApiIgnore]
     public bool TryRestore(AnimationPlaybackSnapshot snapshot)
     {
-        if (snapshot.controller != m_controller.identity.persistentID
+        if (snapshot.playbackID == Guid.Empty || snapshot.controller != m_controller.identity.persistentID
             || (snapshot.state == Guid.Empty ? m_controller.states.Length != 0 : !m_controller.TryGetState(snapshot.state, out _))
             || !ValidTime(snapshot.elapsed) || !ValidTime(snapshot.transitionElapsed) || !ValidTime(snapshot.destinationElapsed)
             || snapshot.flags is null || snapshot.flags.Count != m_parameters.Count
@@ -140,6 +142,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         {
             m_floats[id] = value;
         }
+        m_playbackID = snapshot.playbackID;
         state = snapshot.state;
         m_elapsed = snapshot.elapsed;
         m_transition = transition;

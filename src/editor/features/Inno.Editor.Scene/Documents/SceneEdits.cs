@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.ExceptionServices;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
+using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.Scene;
@@ -18,6 +19,8 @@ namespace Inno.Editor.Scene;
 [EditorModule("scene-edits", order: 210)]
 public sealed partial class SceneEdits : EditorModule
 {
+    private readonly EditorValueCodec m_editorValueCodec = new();
+    private readonly InspectionMetadata m_inspectionMetadata = new();
     private readonly EditorSceneWorkspace m_workspace;
     private readonly IEditorInteractionHost m_interactions;
 

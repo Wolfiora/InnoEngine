@@ -192,7 +192,7 @@
       ArtifactsDirectory="$([System.IO.Path]::GetFullPath('$(InnoTaskArtifacts)/workspaces/shared'))"
       LoadDirectory="$([System.IO.Path]::GetFullPath('$(InnoTaskLoadDirectory)'))"
       Targets="Restore;PublishInnoBuildTaskHost"
-      Properties="$(InnoTaskHostProperties);InnoTaskBootstrapOwner=$(InnoTaskBootstrapOwner)"
+      Properties="$(InnoTaskHostProperties);InnoPrivateTaskRuntime=true;InnoTaskBootstrapOwner=$(InnoTaskBootstrapOwner)"
       RemoveProperties="$(InnoTaskExcludedProperties)">
       <Output TaskParameter="TargetOutputs" ItemName="_InnoTaskHostOutput" />
     </Inno.Build.TaskHosting.BuildTaskRuntimeTask>

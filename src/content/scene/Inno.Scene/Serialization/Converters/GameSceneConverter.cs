@@ -10,6 +10,8 @@ namespace Inno.Scene;
 
 internal sealed class GameSceneConverter : SerializationConverter<GameScene>
 {
+    private readonly SceneGraphSerialization m_sceneGraphSerialization = new();
+
     /// <summary>
     /// Writes the supplied value through the owning subsystem's validated output boundary.
     /// </summary>
@@ -39,7 +41,7 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
         writer.Write(SceneGraphSerialization.NAME_KEY, value.name);
         using (references.Enter())
         {
-            SceneGraphSerialization.WriteObjects(
+            m_sceneGraphSerialization.WriteObjects(
                 writer,
                 snapshot.objects,
                 sourceIDs,
@@ -77,7 +79,7 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
         try
         {
             RestoreSceneGraph(scene, reader, preservePersistentIDs: !instantiateFromAsset);
-            SceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context);
+            m_sceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context);
             return scene;
         }
         catch
@@ -124,7 +126,7 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
             RestoreSceneGraph(target, reader, preservePersistentIDs: true, retainedSystems);
             if (retainedSystems is null)
             {
-                SceneGraphSerialization.ReconcilePrefabConnections(target, reader.context);
+                m_sceneGraphSerialization.ReconcilePrefabConnections(target, reader.context);
             }
         }
         catch

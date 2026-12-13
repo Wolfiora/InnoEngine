@@ -32,10 +32,11 @@ public readonly record struct AudioListenerState
         Vector3 up,
         Vector3 velocity
     ) {
-        AudioValueValidation.RequireFinite(position, nameof(position));
-        AudioValueValidation.RequireFinite(direction, nameof(direction));
-        AudioValueValidation.RequireFinite(up, nameof(up));
-        AudioValueValidation.RequireFinite(velocity, nameof(velocity));
+        var validation = new AudioValueValidation();
+        validation.RequireFinite(position, nameof(position));
+        validation.RequireFinite(direction, nameof(direction));
+        validation.RequireFinite(up, nameof(up));
+        validation.RequireFinite(velocity, nameof(velocity));
         this.position = position;
         this.direction = direction;
         this.up = up;

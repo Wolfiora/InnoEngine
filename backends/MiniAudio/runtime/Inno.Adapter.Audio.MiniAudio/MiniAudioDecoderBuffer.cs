@@ -7,14 +7,13 @@ using Inno.Audio;
 using Inno.Core.Execution;
 using Inno.Native.MiniAudio;
 
-using NativeApi = Inno.Native.MiniAudio.MiniAudio;
-
 namespace Inno.Adapter.Audio.MiniAudio;
 
 internal sealed unsafe class MiniAudioDecoderBuffer : IDisposable
 {
     private const int BLOCK_FRAMES = 256;
     private const uint CAPACITY = 4096;
+    private readonly MiniAudioContext m_api;
     private readonly AudioStreamReader m_reader;
     private readonly AudioClipDescriptor m_descriptor;
     private readonly float[] m_block;
@@ -26,10 +25,12 @@ internal sealed unsafe class MiniAudioDecoderBuffer : IDisposable
     private bool m_end;
 
     internal MiniAudioDecoderBuffer(
+        MiniAudioContext api,
         AudioClipDescriptor descriptor,
         AudioStreamReader reader,
         long start = 0
     ) {
+        m_api = api;
         m_reader = reader;
         m_descriptor = descriptor;
         try
@@ -40,9 +41,9 @@ internal sealed unsafe class MiniAudioDecoderBuffer : IDisposable
             }
             m_block = new float[checked(BLOCK_FRAMES * descriptor.channels)];
             m_ring = (MaPcmRb*)NativeMemory.AllocZeroed((nuint)sizeof(MaPcmRb));
-            Check(NativeApi.Raw.PcmRbInit(MaFormat.ma_format_f32, (uint)descriptor.channels, CAPACITY, null, null, m_ring));
+            Check(m_api.Raw.PcmRbInit(MaFormat.ma_format_f32, (uint)descriptor.channels, CAPACITY, null, null, m_ring));
             m_initialized = true;
-            NativeApi.Raw.PcmRbSetSampleRate(m_ring, (uint)descriptor.sampleRate);
+            m_api.Raw.PcmRbSetSampleRate(m_ring, (uint)descriptor.sampleRate);
             Fill(BLOCK_FRAMES, false);
         }
         catch
@@ -62,7 +63,7 @@ internal sealed unsafe class MiniAudioDecoderBuffer : IDisposable
         }
         _ = m_pending?.Exception;
         m_pending = null;
-        if (m_initialized) NativeApi.Raw.PcmRbUninit(m_ring);
+        if (m_initialized) m_api.Raw.PcmRbUninit(m_ring);
         m_initialized = false;
         NativeMemory.Free(m_ring);
         m_ring = null;
@@ -71,15 +72,15 @@ internal sealed unsafe class MiniAudioDecoderBuffer : IDisposable
     }
 
     internal void* source => m_ring;
-    internal bool drained => m_end && NativeApi.Raw.PcmRbAvailableRead(m_ring) == 0;
+    internal bool drained => m_end && m_api.Raw.PcmRbAvailableRead(m_ring) == 0;
     internal bool canSeek => m_reader.canSeek;
-    internal bool ready => m_end || NativeApi.Raw.PcmRbAvailableRead(m_ring) != 0;
+    internal bool ready => m_end || m_api.Raw.PcmRbAvailableRead(m_ring) != 0;
 
     internal void Fill(
         uint limit,
         bool loop
     ) {
-        uint remaining = Math.Min(limit, NativeApi.Raw.PcmRbAvailableWrite(m_ring));
+        uint remaining = Math.Min(limit, m_api.Raw.PcmRbAvailableWrite(m_ring));
         bool justRewound = false;
         while (remaining != 0)
         {
@@ -91,7 +92,7 @@ internal sealed unsafe class MiniAudioDecoderBuffer : IDisposable
             }
             uint count = Math.Min(remaining, BLOCK_FRAMES);
             void* output = null;
-            Check(NativeApi.Raw.PcmRbAcquireWrite(m_ring, &count, &output));
+            Check(m_api.Raw.PcmRbAcquireWrite(m_ring, &count, &output));
             if (count == 0) return;
             if (m_pending is { IsCompleted: false }) return;
             int read;
@@ -128,7 +129,7 @@ internal sealed unsafe class MiniAudioDecoderBuffer : IDisposable
             justRewound = false;
             int length = read * m_descriptor.channels;
             m_block.AsSpan(0, length).CopyTo(new Span<float>(output, length));
-            Check(NativeApi.Raw.PcmRbCommitWrite(m_ring, (uint)read));
+            Check(m_api.Raw.PcmRbCommitWrite(m_ring, (uint)read));
             remaining -= (uint)read;
         }
     }

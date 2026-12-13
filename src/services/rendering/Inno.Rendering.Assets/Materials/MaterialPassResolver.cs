@@ -13,7 +13,7 @@ namespace Inno.Rendering.Assets;
 /// Resolves materials through open provider-owned shader contracts and roles.
 /// </summary>
 [StableTypeID("dcf92cc9-04c6-52cd-8fd3-b2dc48f73b5a")]
-public static class MaterialPassResolver
+public sealed class MaterialPassResolver
 {
     /// <summary>
     /// Resolves one capability-compatible pass.
@@ -33,7 +33,7 @@ public static class MaterialPassResolver
     /// <returns>
     /// The selected technique and pass, or <see langword="null"/> when no compatible mapping exists.
     /// </returns>
-    public static MaterialPassResolution? Resolve(
+    public MaterialPassResolution? Resolve(
         MaterialAsset material,
         ShaderContractID contractID,
         ShaderPassRoleID passRoleID,
@@ -68,7 +68,7 @@ public static class MaterialPassResolver
     /// <exception cref="ArgumentException">
     /// A required contract or role identity is invalid.
     /// </exception>
-    public static MaterialPassResolution? Resolve(
+    public MaterialPassResolution? Resolve(
         ShaderDefinition definition,
         ShaderTechniqueID techniqueID,
         ShaderContractID contractID,

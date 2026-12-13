@@ -30,7 +30,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
     private readonly ListBox m_entries = new() { SelectionMode = SelectionMode.Multiple };
     private readonly ComboBox m_source = new() { ItemsSource = new[] { "Assets", "Plugin" }, SelectedIndex = 0 };
     private readonly Button m_back = CreateNavigationButton(Geometry.Parse("M 10 4 L 6 8 L 10 12"), "Back");
-    private readonly Button m_forward = CreateNavigationButton(EditorIcons.FORWARD_CHEVRON, "Forward");
+    private readonly Button m_forward = CreateNavigationButton(EditorIcon.FORWARD_CHEVRON, "Forward");
 
     private readonly Button m_createFolder = CreateNavigationButton(
         Geometry.Parse(
@@ -611,7 +611,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         entry.name,
         entry.isDirectory,
         entry.isSample,
-        entry.isDirectory ? EditorIcons.Resolve(IconIDs.FOLDER) : icons.GetAssetIcon(entry.assetPath),
+        entry.isDirectory ? EditorIcon.Resolve(IconIDs.FOLDER) : icons.GetAssetIcon(entry.assetPath),
         searchFolder
     );
 

@@ -18,6 +18,9 @@ namespace Inno.Editor.Assets;
 public sealed class EditorModuleConfiguration : EditorModule
 {
     internal const string HISTORY = "inno.editor-module/configuration";
+    private readonly AssetReferenceChoices m_assetReferenceChoices = new();
+    private readonly EditorValueCodec m_editorValueCodec = new();
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
 
     private readonly AssetPipeline m_pipeline;
     private readonly SerializationRegistry m_serialization;
@@ -37,7 +40,7 @@ public sealed class EditorModuleConfiguration : EditorModule
         m_interactions = interactions;
         m_references = new(pipeline, AssetDeploymentScope.AuthoringOnly, requireAvailable: true);
         m_visibleAssets = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
-        m_context = AssetSerializationContext.Create(m_visibleAssets);
+        m_context = m_assetSerializationContext.Create(m_visibleAssets);
     }
 
     /// <summary>
@@ -66,7 +69,7 @@ public sealed class EditorModuleConfiguration : EditorModule
     /// </returns>
     [ScriptingApiIgnore]
     public IReadOnlyList<AssetReferenceChoice> GetReferenceChoices(string contract)
-        => AssetReferenceChoices.Read(
+        => m_assetReferenceChoices.Read(
             m_pipeline,
             AssetDeploymentScope.AuthoringOnly,
             type => DataAssetDocuments.MatchesType(type, contract)
@@ -116,7 +119,7 @@ public sealed class EditorModuleConfiguration : EditorModule
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "The module property changed after the field was read.");
         }
 
-        object? value = EditorValueCodec.ReadJson(edit.json, property.propertyType, m_serialization, m_references);
+        object? value = m_editorValueCodec.ReadJson(edit.json, property.propertyType, m_serialization, m_references);
         object? original = property.GetValue();
         if (Equals(original, value))
         {
@@ -188,13 +191,13 @@ public sealed class EditorModuleConfiguration : EditorModule
         EditorModule module,
         SerializedProperty property
     ) {
-        IReadOnlyList<EditorActionValueContract> contracts = EditorValueCodec.Describe(property.propertyType, m_serialization);
+        IReadOnlyList<EditorActionValueContract> contracts = m_editorValueCodec.Describe(property.propertyType, m_serialization);
         try
         {
             object? value = property.GetValue();
             string json = value is AssetObject { isMissing: true } missing
                           ? JsonSerializer.Serialize($"missing/{missing.identity.persistentID:D}")
-                          : EditorValueCodec.WriteJson(value, property.propertyType, m_serialization, m_references);
+                          : m_editorValueCodec.WriteJson(value, property.propertyType, m_serialization, m_references);
             string? revision = IsWritable(property) ? CreateRevision(Capture(module, property.name)) : null;
             return (new(property.name, revision is not null, contracts, json, string.Empty), revision);
         }
@@ -263,11 +266,11 @@ public sealed class EditorModuleConfiguration : EditorModule
         }
     }
 
-    private static bool IsVisible(SerializedProperty property)
-        => property.canRead && (property.visibility & PropertyVisibility.RuntimeGet) != 0;
-
     private static bool IsWritable(SerializedProperty property)
         => property.canWrite && (property.visibility & PropertyVisibility.Show) == PropertyVisibility.Show;
+
+    private static bool IsVisible(SerializedProperty property)
+        => property.canRead && (property.visibility & PropertyVisibility.RuntimeGet) != 0;
 
     internal sealed record ChangeData(
         string module,

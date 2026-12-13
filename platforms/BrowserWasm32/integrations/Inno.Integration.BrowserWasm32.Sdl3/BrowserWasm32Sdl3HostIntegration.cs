@@ -1,7 +1,6 @@
 using System;
 using Inno.Adapter.Platform;
 using Inno.Adapter.Platform.Sdl3;
-using Inno.Native.Sdl3;
 using Inno.Platform;
 
 namespace Inno.Integration.BrowserWasm32.Sdl3;
@@ -15,34 +14,32 @@ public sealed class BrowserWasm32Sdl3HostIntegration : ISdl3HostIntegration
     public Sdl3HostCapabilities capabilities { get; } = new(multipleWindows: false, liveResize: false);
 
     /// <inheritdoc/>
-    public void ConfigureInitialization() {}
+    public void ConfigureInitialization(Sdl3WindowOperations operations) {}
 
     /// <inheritdoc/>
-    public nint CreateWindow(PlatformWindowOptions options) => Sdl3WindowOperations.CreateWindow(options, requireOpenGl: true);
+    public nint CreateWindow(
+        Sdl3WindowOperations operations,
+        PlatformWindowOptions options
+    ) => operations.CreateWindow(options, requireOpenGl: true);
 
     /// <inheritdoc/>
-    public unsafe PlatformNativeHandles ResolveNativeSurface(nint windowHandle)
-    {
-        if (windowHandle == 0)
+    public PlatformNativeHandles ResolveNativeSurface(
+        Sdl3WindowOperations operations,
+        nint windowHandle
+    ) {
+        nint selector = operations.ReadSurfaceProperty(windowHandle, "SDL.window.emscripten.canvas_id\0"u8, stringProperty: true);
+        if (selector == 0)
         {
-            throw new ArgumentException("A live SDL window is required.", nameof(windowHandle));
+            throw new InvalidOperationException("SDL did not provide a browser canvas selector.");
         }
-        uint properties = SDL.Raw.GetWindowProperties((SDLWindow*)windowHandle);
-        ReadOnlySpan<byte> propertyName = "SDL.window.emscripten.canvas_id\0"u8;
-        fixed (byte* name = propertyName)
-        {
-            nint selector = (nint)SDL.Raw.GetStringProperty(properties, (sbyte*)name, null);
-            if (selector == 0)
-            {
-                throw new InvalidOperationException("SDL did not provide a browser canvas selector.");
-            }
-            return new PlatformNativeHandles(selector, handleKind: PlatformNativeHandleID.browserCanvas);
-        }
+        return new PlatformNativeHandles(selector, handleKind: PlatformNativeHandleID.browserCanvas);
     }
 
     /// <inheritdoc/>
-    public bool GetInitialFocus(nint windowHandle)
-    {
+    public bool GetInitialFocus(
+        Sdl3WindowOperations operations,
+        nint windowHandle
+    ) {
         if (windowHandle == 0)
         {
             throw new ArgumentException("A live SDL window is required.", nameof(windowHandle));

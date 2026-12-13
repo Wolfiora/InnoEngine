@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Inno.Assets;
 using Inno.Content;
 using Inno.Core.Logging;
+using Inno.Core.Settings;
 using Inno.References;
 using Inno.Runtime.Contracts;
 
@@ -36,6 +37,11 @@ public sealed record RuntimeSessionOptions
     /// Gets or initializes the asset lookup borrowed by a session with no deployed content store.
     /// </summary>
     public IAssetLookup? assetLookup { get; init; }
+
+    /// <summary>
+    /// Gets or initializes the project settings borrowed only while this session is executing.
+    /// </summary>
+    public IProjectSettingsLookup? projectSettings { get; init; }
 
     /// <summary>
     /// Gets or initializes the optional factory that transfers one session log sink to this session.

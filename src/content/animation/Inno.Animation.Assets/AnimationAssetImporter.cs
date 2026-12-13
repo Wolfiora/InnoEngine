@@ -12,6 +12,8 @@ namespace Inno.Animation.Assets;
 [StableTypeID("ee2874cb-12eb-4351-87e6-a31fb6dc29bd")]
 internal sealed class AnimationAssetImporter : AssetImporter<AnimationAsset>
 {
+    private readonly NativeAssetSourceSerialization m_nativeAssetSourceSerialization = new();
+
     /// <inheritdoc/>
     public override IReadOnlyList<string> supportedExtensions { get; } = [AnimationAsset.SOURCE_EXTENSION];
 
@@ -21,7 +23,7 @@ internal sealed class AnimationAssetImporter : AssetImporter<AnimationAsset>
         AssetImportWriter<AnimationAsset> output,
         CancellationToken cancellationToken
     ) {
-        AnimationAsset asset = NativeAssetSourceSerialization.Import<AnimationAsset>(
+        AnimationAsset asset = m_nativeAssetSourceSerialization.Import<AnimationAsset>(
             context.sourceBytes.Span,
             context.services,
             out IReadOnlyList<AssetDependency> dependencies
@@ -44,6 +46,6 @@ internal sealed class AnimationAssetImporter : AssetImporter<AnimationAsset>
     ) {
         cancellationToken.ThrowIfCancellationRequested();
         asset.Validate();
-        return ValueTask.FromResult<ReadOnlyMemory<byte>?>(NativeAssetSourceSerialization.Export(asset, context.services));
+        return ValueTask.FromResult<ReadOnlyMemory<byte>?>(m_nativeAssetSourceSerialization.Export(asset, context.services));
     }
 }

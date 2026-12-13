@@ -16,6 +16,7 @@ using Inno.Editor.Project;
 using Inno.Editor.Scene;
 using Inno.Runtime;
 using Inno.Scene;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Application.Tests;
 
@@ -50,14 +51,21 @@ public sealed partial class EditorHostTests : IDisposable
     {
         using var firstResources = new LifetimeScope();
         using var rejectedResources = new LifetimeScope();
+        EditorProject retired;
         using (EditorProductSession first = EditorProductSession.Open(CreateOptions(), firstResources))
         {
             Assert.Throws<TimeoutException>(() => EditorProductSession.Open(CreateOptions(), rejectedResources));
-            Assert.Equal(m_project, first.project.projectDirectory);
+            retired = first.project;
+            Assert.Equal(m_project, retired.projectDirectory);
         }
+        Assert.Throws<ObjectDisposedException>(() => retired.Update());
+        Assert.Throws<ObjectDisposedException>(() => retired.assets);
         using var reopenedResources = new LifetimeScope();
         using EditorProductSession reopened = EditorProductSession.Open(CreateOptions(), reopenedResources);
         Assert.Equal(m_project, reopened.project.projectDirectory);
+        Assert.NotSame(retired, reopened.project);
+        Assert.Throws<ObjectDisposedException>(() => retired.settings);
+        reopened.project.Update();
     }
 
     [Fact]
@@ -89,6 +97,16 @@ public sealed partial class EditorHostTests : IDisposable
         dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet"),
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
         deferReloadsToFrameBoundary = deferReloadsToFrameBoundary,
+        composeServices = owner =>
+        [
+            owner.resources.Own(
+                new ScriptAuthoringSession(
+                    owner.project.projectDirectory,
+                    typeof(EditorHostTests).Assembly.Location,
+                    owner.workerBudget
+                )
+            )
+        ],
         createEngineHost = () =>
         {
             EngineHost engine = new EngineHostBuilder().UseMetadataSources(
@@ -98,19 +116,6 @@ public sealed partial class EditorHostTests : IDisposable
             ).Build();
             observeEngine?.Invoke(engine);
             return engine;
-        },
-        createScriptModuleSource = deployment => new DotNetModuleSource
-        {
-            artifactRootDirectory = Path.Combine(m_project, "Library", "Assemblies"),
-            moduleName = deployment.moduleName,
-            mainAssemblyPath = deployment.mainAssemblyPath,
-            domain = deployment.domain,
-            scope = deployment.scope,
-            preloadAssemblyPaths = deployment.preloadAssemblyPaths,
-            managedDependencyNames = deployment.managedDependencyNames,
-            upstreamModuleNames = deployment.upstreamModuleNames,
-            assemblyScopes = deployment.assemblyScopes,
-            collectible = true
         }
     };
 
@@ -132,6 +137,8 @@ public sealed partial class EditorHostTests : IDisposable
         }
         try
         {
+            // The fixture directly invokes module and scene APIs in the same scope as an Editor frame.
+            _ = resources.Own(product.EnterExecutionScope());
             EditorInteractionRuntime runtime = resources.Own(product.CreateInteractionRuntime(compose?.Invoke(product, resources) ?? []));
             runtime.Start();
             return new InteractionFixture(resources, product, runtime);

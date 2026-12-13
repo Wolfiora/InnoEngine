@@ -16,6 +16,9 @@ namespace Inno.Tooling.Architecture.Integration.Tests;
 
 public sealed class TestRepositoryInputsTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -54,11 +57,11 @@ public sealed class TestRepositoryInputsTests
                 arguments.Add("-p:ArtifactsPath=" + Path.Combine(root, "independent"));
             }
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
-            string output = await ToolchainEnvironment.CaptureOutputAsync(
+            string output = await m_toolchainEnvironment.CaptureOutputAsync(
                 dotnet,
                 arguments,
                 root,
-                DotNetSdkEnvironment.Create(dotnet),
+                m_dotNetSdkEnvironment.Create(dotnet),
                 timeout.Token
             );
             using JsonDocument result = JsonDocument.Parse(output);

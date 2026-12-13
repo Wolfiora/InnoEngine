@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,6 +9,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Execution;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
@@ -19,96 +19,59 @@ namespace Inno.Editor.Scripting;
 [EditorTextLanguage("inno.csharp", "C#")]
 internal sealed class CSharpTextLanguage(AssetPipeline assets) : EditorModule, IEditorTextLanguage, IEditorTextSemanticLanguage
 {
-    private readonly object m_gate = new();
-    private AdhocWorkspace? m_workspace;
-    private Solution? m_solution;
-    private string m_directory = string.Empty;
-    private (long assets, long projection) m_inputs;
-    private long m_revision;
-    private long m_solutionRevision;
-    private bool m_stopped;
+    private static readonly CSharpParseOptions OPTIONS = new(LanguageVersion.CSharp14);
+
+    private LifetimeScope? m_lifetime;
+    private CSharpScriptWorkspace? m_workspace;
 
     /// <inheritdoc/>
-    public long inputRevision
-    {
-        get
-        {
-            (long, long) inputs = (assets.revision, File.GetLastWriteTimeUtc(Path.Combine(m_directory, "InnoProject.sln")).Ticks);
-            if (m_inputs != inputs)
-            {
-                m_inputs = inputs;
-                m_revision++;
-            }
-            return m_revision;
-        }
-    }
+    public long inputRevision => workspace.GetRevision(assets.revision);
 
     /// <inheritdoc/>
     public Task<IEditorTextSemanticRevision?> OpenAsync(
         EditorTextSnapshot snapshot,
         CancellationToken cancellationToken
     ) {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        CSharpScriptWorkspace current = workspace;
         AssetPath path = AssetPath.Parse(snapshot.assetPath);
         string? source = assets.sourceMounts.FirstOrDefault(mount => mount.id == path.source)?.Resolve(path.localPath);
-        if (source is null)
-        {
-            return Task.FromResult<IEditorTextSemanticRevision?>(null);
-        }
-        long revision = inputRevision;
-        return Task.Run<IEditorTextSemanticRevision?>(() =>
-        {
-            lock (m_gate)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (m_stopped)
-                {
-                    return null;
-                }
-                AdhocWorkspace workspace = m_workspace ??= CSharpScriptWorkspace.Create();
-                if (m_solution is null || m_solutionRevision != revision)
-                {
-                    m_solution = CSharpScriptWorkspace.Read(workspace.CurrentSolution, m_directory, cancellationToken);
-                    m_solutionRevision = revision;
-                }
-                DocumentId? document = m_solution.GetDocumentIdsWithFilePath(source).FirstOrDefault();
-                return document is null ? null : new CSharpSemanticRevision(
-                    m_solution.WithDocumentText(document, SourceText.From(snapshot.text)).GetDocument(document)!,
-                    snapshot
-                );
-            }
-        }, cancellationToken);
+        return source is null
+               ? Task.FromResult<IEditorTextSemanticRevision?>(null)
+               : current.OpenAsync(snapshot, source, current.GetRevision(assets.revision), cancellationToken);
     }
 
     /// <inheritdoc/>
     public EditorTextAnalysis Analyze(
         EditorTextSnapshot snapshot,
         CancellationToken cancellationToken
-    ) => AnalyzeSyntax(snapshot, cancellationToken);
+    ) {
+        _ = workspace;
+        return AnalyzeSyntax(snapshot, cancellationToken);
+    }
 
     /// <inheritdoc/>
-    protected override void OnStart(EditorContext context) => m_directory = context.projectDirectory;
+    protected override void OnStart(EditorContext context)
+    {
+        m_lifetime = new LifetimeScope();
+        m_workspace = m_lifetime.Own(new CSharpScriptWorkspace(context.projectDirectory, m_lifetime));
+    }
 
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context)
     {
-        lock (m_gate)
-        {
-            m_stopped = true;
-            m_solution = null;
-            m_workspace?.Dispose();
-            m_workspace = null;
-        }
+        m_workspace = null;
+        m_lifetime?.Dispose();
+        m_lifetime = null;
     }
+
+    internal static EditorTextRange ToRange(TextSpan span) => new(span.Start, span.Length);
 
     internal static EditorTextAnalysis AnalyzeSyntax(
         EditorTextSnapshot snapshot,
         CancellationToken cancellationToken
     ) {
-        SyntaxTree tree = CSharpSyntaxTree.ParseText(
-            snapshot.text,
-            new CSharpParseOptions(LanguageVersion.CSharp14),
-            cancellationToken: cancellationToken
-        );
+        SyntaxTree tree = CSharpSyntaxTree.ParseText(snapshot.text, OPTIONS, cancellationToken: cancellationToken);
         SyntaxNode root = tree.GetRoot(cancellationToken);
         List<EditorTextSpan> spans = [];
         var symbols = new Dictionary<string, EditorTextSymbol>(StringComparer.Ordinal);
@@ -156,6 +119,7 @@ internal sealed class CSharpTextLanguage(AssetPipeline assets) : EditorModule, I
         }
         foreach (SyntaxTrivia trivia in root.DescendantTrivia())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             SyntaxKind kind = trivia.Kind();
             bool isComment = kind is SyntaxKind.SingleLineCommentTrivia or SyntaxKind.MultiLineCommentTrivia;
             bool isDocLine = kind == SyntaxKind.SingleLineDocumentationCommentTrivia;
@@ -176,5 +140,5 @@ internal sealed class CSharpTextLanguage(AssetPipeline assets) : EditorModule, I
         return new(spans, symbols.Values.OrderBy(static item => item.name, StringComparer.Ordinal).ToArray(), diagnostics);
     }
 
-    private static EditorTextRange ToRange(TextSpan span) => new(span.Start, span.Length);
+    private CSharpScriptWorkspace workspace => m_workspace ?? throw new ObjectDisposedException(nameof(CSharpTextLanguage));
 }

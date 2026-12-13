@@ -21,6 +21,12 @@ namespace Inno.Build.Tasks;
 /// </summary>
 public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
 {
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+    private readonly ProductNativeDeployment m_productNativeDeployment = new();
+    private readonly ProductNativePreparation m_productNativePreparation = new();
+    private readonly StandardBuildCaches m_standardBuildCaches = new();
+    private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
     private readonly object m_gate = new();
     private CancellationTokenSource? m_cancellation;
     private bool m_canceled;
@@ -90,13 +96,13 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
         try
         {
             long started = Stopwatch.GetTimestamp();
-            BuildCompositionContext execution = StandardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(TargetId));
+            BuildCompositionContext execution = m_standardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(TargetId));
             BuildDistribution distribution = StandardBuildDistribution.Create(execution).build;
             NativeProductContribution contribution = distribution.ResolveNativeProduct(TargetId, ProductId);
             ProductNativeBuildPlan plan = contribution.plan;
             if (NativeDependencyManifestPath.Length != 0)
             {
-                using ProductNativeBuildResult imported = NativeDependencyManifest
+                using ProductNativeBuildResult imported = m_nativeDependencyManifest
                     .AcquireAsync(
                         EngineRoot,
                         NativeDependencyManifestPath,
@@ -122,10 +128,10 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
                 .GetAwaiter()
                 .GetResult();
             context = context.WithToolchain(toolchain);
-            StandardBuildCaches.CreateOwners(context.engineRoot, plan.steps.Select(static step => step.component).ToArray());
+            m_standardBuildCaches.CreateOwners(context.engineRoot, plan.steps.Select(static step => step.component).ToArray());
             IBuildEngine4 engine = BuildEngine as IBuildEngine4
                                    ?? throw new InvalidOperationException("Native preparation requires MSBuild build-lifetime ownership.");
-            string scope = NativeBuildFingerprint.Create([context.engineRoot, context.configuration, TargetId, plan.productID], []);
+            string scope = m_nativeBuildFingerprint.Create([context.engineRoot, context.configuration, TargetId, plan.productID], []);
             string cacheKey = "Inno.Build.NativePreparation/" + scope;
             using FileLease preparation = AcquirePreparation(
                 engine,
@@ -138,7 +144,7 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
             foreach (string[][] candidate in candidates)
             {
                 string identity = candidate[0][1];
-                prepared = ProductNativePreparation.TryAcquireAsync(context, plan, candidate, identity, cancellation.Token)
+                prepared = m_productNativePreparation.TryAcquireAsync(context, plan, candidate, identity, cancellation.Token)
                     .GetAwaiter()
                     .GetResult();
                 if (prepared is null)
@@ -150,7 +156,7 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
             }
             if (prepared is null)
             {
-                requestIdentity = ProductNativePreparation.FreezeAsync(context, plan, cancellation.Token).GetAwaiter().GetResult();
+                requestIdentity = m_productNativePreparation.FreezeAsync(context, plan, cancellation.Token).GetAwaiter().GetResult();
             }
             bool reused = prepared is not null;
             using ProductNativeBuildResult products = prepared
@@ -230,7 +236,7 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
         {
             NativeBindingGenerationDescriptor.ValidateSelection(BindingSelectionInputPath, generations, linkage);
         }
-        ProductNativeDeployment.InstallAsync(products, plan, OutputDirectory, cancellationToken).GetAwaiter().GetResult();
+        m_productNativeDeployment.InstallAsync(products, plan, OutputDirectory, cancellationToken).GetAwaiter().GetResult();
         if (BindingSelectionOutputPath.Length != 0)
         {
             NativeBindingGenerationDescriptor.WriteSelection(BindingSelectionOutputPath, generations, linkage);

@@ -10,12 +10,15 @@ namespace Inno.Rendering.Shaders;
 /// <summary>
 /// Edits pass-to-program references without copying computation or changing runtime render states.
 /// </summary>
-public static class ShaderGraphPrograms
+public sealed class ShaderGraphPrograms
 {
     /// <summary>
     /// Identifies native metadata holding pass references to shared stage programs.
     /// </summary>
     public const string BINDINGS_KEY = "inno.shader.programs";
+
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderGraphBindings m_shaderGraphBindings = new();
 
     /// <summary>
     /// Reads detached pass-to-stage references, including unresolved authored identities.
@@ -32,13 +35,11 @@ public static class ShaderGraphPrograms
     /// <returns>
     /// Detached native references; corrupt or missing program metadata is an error.
     /// </returns>
-    public static ShaderGraphPassProgram[] Read(
+    public ShaderGraphPassProgram[] Read(
         GraphDocument graph,
         SerializationRegistry serialization,
         SerializationContext context
-    ) => graph.metadata.TryGetValue(BINDINGS_KEY, out GraphSerializedValue? data)
-         ? ShaderGraphDocument.Decode<ShaderGraphPassProgram[]>(data, serialization, context)
-         : throw new InvalidOperationException("The shader document has no pass-to-program references.");
+    ) => m_shaderGraphDocument.ReadPrograms(graph, serialization, context);
 
     /// <summary>
     /// Assigns existing shared stages to one pass in an atomic detached candidate.
@@ -61,7 +62,7 @@ public static class ShaderGraphPrograms
     /// <returns>
     /// A candidate suitable for one shared History transaction.
     /// </returns>
-    public static GraphDocument Bind(
+    public GraphDocument Bind(
         GraphDocument graph,
         string pass,
         IEnumerable<GraphNodeID> stages,
@@ -69,7 +70,7 @@ public static class ShaderGraphPrograms
         SerializationContext context
     ) {
         ArgumentNullException.ThrowIfNull(stages);
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, serialization, context);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, serialization, context);
         if (!definition.passes.Any(value => value.name == pass))
         {
             throw new ArgumentException($"Unknown pass '{pass}'.", nameof(pass));
@@ -98,7 +99,7 @@ public static class ShaderGraphPrograms
         {
             bindings[index] = binding;
         }
-        Write(candidate, bindings, serialization, context);
+        m_shaderGraphDocument.WritePrograms(candidate, bindings, serialization, context);
         return candidate;
     }
 
@@ -120,13 +121,13 @@ public static class ShaderGraphPrograms
     /// <returns>
     /// A candidate preserving programs shared by other passes and their parameter declarations.
     /// </returns>
-    public static GraphDocument RemovePass(
+    public GraphDocument RemovePass(
         GraphDocument graph,
         string pass,
         SerializationRegistry serialization,
         SerializationContext context
     ) {
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, serialization, context);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, serialization, context);
         if (!definition.passes.Any(value => value.name == pass))
         {
             throw new ArgumentException($"Unknown pass '{pass}'.", nameof(pass));
@@ -145,10 +146,10 @@ public static class ShaderGraphPrograms
         }
         candidate.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(serialization.Serialize(definition, context), serialization, context)
+            m_shaderGraphDocument.Encode(serialization.Serialize(definition, context), serialization, context)
         );
-        Write(candidate, remaining, serialization, context);
-        return ShaderGraphBindings.RemoveNodes(
+        m_shaderGraphDocument.WritePrograms(candidate, remaining, serialization, context);
+        return m_shaderGraphBindings.RemoveNodes(
             candidate,
             removedStages.Where(id => !retained.Contains(id))
                 .Distinct(StringComparer.Ordinal)
@@ -158,11 +159,4 @@ public static class ShaderGraphPrograms
             context
         );
     }
-
-    internal static void Write(
-        GraphDocument graph,
-        ShaderGraphPassProgram[] programs,
-        SerializationRegistry serialization,
-        SerializationContext context
-    ) => graph.SetMetadata(BINDINGS_KEY, ShaderGraphDocument.Encode(programs, serialization, context));
 }

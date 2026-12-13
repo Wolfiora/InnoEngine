@@ -50,6 +50,7 @@ public sealed class EngineHost : IDisposable
             serialization?.Dispose();
             types?.Dispose();
             modules?.Dispose();
+            diagnostics.Dispose();
             logs.Dispose();
             throw;
         }
@@ -292,6 +293,7 @@ public sealed class EngineHost : IDisposable
         }
         try
         {
+            diagnostics.Dispose();
             logs.Dispose();
         }
         catch (Exception exception)

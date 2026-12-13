@@ -41,6 +41,34 @@ public sealed class TypeCacheTests : IDisposable
     }
 
     [Fact]
+    public void ReopenedCatalogCannotReuseRetiredRuntimeIdentities()
+    {
+        TypeRef retired = m_types.GetTypeRef(typeof(TypeCacheTests));
+        m_types.Dispose();
+        Assert.Throws<InvalidOperationException>(() => m_types.GetTypeRef(typeof(TypeCacheTests)));
+
+        using var reopened = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
+        TypeRef replacement = reopened.GetTypeRef(typeof(TypeCacheTests));
+        Assert.NotEqual(retired.runtimeID, replacement.runtimeID);
+        Assert.Equal(retired.stableID, replacement.stableID);
+    }
+
+    [Fact]
+    public void ProjectionRetriesFailedConstructionAndRetiresWithItsGeneration()
+    {
+        TypeCacheSnapshot first = m_types.current;
+        Assert.Throws<InvalidOperationException>(() => first.GetOrCreateProjection<object>(
+            static _ => throw new InvalidOperationException()
+        ));
+        object projection = first.GetOrCreateProjection(static _ => new object());
+        Assert.Same(projection, first.GetOrCreateProjection(static _ => new object()));
+
+        m_types.Rebuild();
+
+        Assert.NotSame(projection, m_types.current.GetOrCreateProjection(static _ => new object()));
+    }
+
+    [Fact]
     public void CandidateConstructionRollbackReleasesAllNewResourcesAndKeepsLastGood()
     {
         using var registry = new CandidateOwnershipRegistry(m_types);

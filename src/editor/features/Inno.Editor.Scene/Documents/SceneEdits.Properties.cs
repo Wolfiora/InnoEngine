@@ -73,7 +73,7 @@ public sealed partial class SceneEdits
         return null;
 
         IReadOnlyList<SerializationPropertySnapshot> Capture()
-            => ScenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets);
+            => m_scenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets);
     }
 
     /// <summary>
@@ -287,7 +287,7 @@ public sealed partial class SceneEdits
         m_workspace.EnsureEditable(ResolveOwnerScene(target));
         m_workspace.RefreshPlayProperties(target);
         IReadOnlyList<SerializationPropertySnapshot> before = OrderPropertySnapshots(
-            ScenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets),
+            m_scenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets),
             propertyName
         );
         if (!before.Any(snapshot => string.Equals(snapshot.name, propertyName, StringComparison.Ordinal)))
@@ -302,7 +302,7 @@ public sealed partial class SceneEdits
         {
             mutation();
             after = OrderPropertySnapshots(
-                ScenePropertySerialization.CapturePropertySnapshots(
+                m_scenePropertySerialization.CapturePropertySnapshots(
                     target,
                     m_workspace.serialization,
                     m_workspace.assets
@@ -344,11 +344,7 @@ public sealed partial class SceneEdits
         {
             return false;
         }
-        ScenePropertyHistoryData data = ScenePropertyHistoryData.Create(
-            target.identity.persistentID,
-            propertyName,
-            deltas
-        );
+        ScenePropertyHistoryData data = ScenePropertyHistoryData.Create(target.identity.persistentID, propertyName, [.. deltas]);
         bool published = false;
         RecordWithRollback(
             () =>
@@ -414,12 +410,7 @@ public sealed partial class SceneEdits
             () =>
             {
                 setter(after);
-                SceneScalarHistoryData data = SceneScalarHistoryData.Create(
-                    target.identity.persistentID,
-                    scalarKind,
-                    before,
-                    after
-                );
+                SceneScalarHistoryData data = SceneScalarHistoryData.Create(target.identity.persistentID, scalarKind, before, after);
                 Record(historyName, SceneHistoryKinds.SCALAR, data.Encode(), mergeKey);
             },
             () => setter(before)
@@ -430,7 +421,7 @@ public sealed partial class SceneEdits
         EngineObject target,
         ReadOnlySpan<byte> data
     ) {
-        SerializationPropertyRestoreResult result = ScenePropertySerialization.RestoreProperties(
+        SerializationPropertyRestoreResult result = m_scenePropertySerialization.RestoreProperties(
             target,
             data,
             m_workspace.serialization,

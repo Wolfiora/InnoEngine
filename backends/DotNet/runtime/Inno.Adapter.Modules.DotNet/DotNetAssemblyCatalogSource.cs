@@ -13,11 +13,13 @@ namespace Inno.Adapter.Modules.DotNet;
 /// </summary>
 public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
 {
+    private readonly AssemblyClassifier m_classifier = new();
     private readonly Assembly[] m_roots;
-    private readonly AssemblyLoadContext m_hostLoadContext;
-    private readonly HashSet<string> m_trustedPlatformAssemblies = GetTrustedPlatformAssemblyNames();
+    private readonly HostDependencyManifest m_manifest = new();
+    private readonly HashSet<string> m_trustedPlatformAssemblies;
     private readonly HashSet<Assembly> m_ownedAssemblies = [];
-    private bool m_disposed;
+    private AssemblyLoadContext? m_hostLoadContext;
+    private Action? m_changed;
     private bool m_discovering;
 
     /// <summary>
@@ -39,6 +41,7 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
         {
             throw new ArgumentException("At least one composition root is required.", nameof(roots));
         }
+        m_trustedPlatformAssemblies = GetTrustedPlatformAssemblyNames();
         m_roots = roots.Distinct().ToArray();
         m_hostLoadContext = AssemblyLoadContext.GetLoadContext(m_roots[0])!;
         if (m_roots.Any(assembly => AssemblyLoadContext.GetLoadContext(assembly) != m_hostLoadContext))
@@ -49,17 +52,44 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
         AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoaded;
     }
 
+    /// <exception cref="ObjectDisposedException">
+    /// The host has retired this catalog.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The same observer is already registered with this catalog.
+    /// </exception>
     /// <inheritdoc/>
-    public event Action? changed;
+    public event Action? changed
+    {
+        add
+        {
+            lock (m_ownedAssemblies)
+            {
+                ObjectDisposedException.ThrowIf(m_hostLoadContext is null, this);
+                if (value is not null && m_changed?.GetInvocationList().Contains(value) == true)
+                {
+                    throw new InvalidOperationException("The catalog observer is already registered.");
+                }
+                m_changed += value;
+            }
+        }
+        remove
+        {
+            lock (m_ownedAssemblies)
+            {
+                m_changed -= value;
+            }
+        }
+    }
 
     /// <inheritdoc/>
     public IReadOnlyList<Assembly> GetAssemblies()
     {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
         lock (m_ownedAssemblies)
         {
-            return m_ownedAssemblies.Where(static assembly => (
-                assembly.TryGetInnoAssemblyClassification(out AssemblyDomain domain, out _)
+            ObjectDisposedException.ThrowIf(m_hostLoadContext is null, this);
+            return m_ownedAssemblies.Where(assembly => (
+                m_classifier.TryGetClassification(assembly, out AssemblyDomain domain, out _)
                 && domain == AssemblyDomain.InnoInternal
             )).ToArray();
         }
@@ -68,9 +98,9 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
     /// <inheritdoc/>
     public IReadOnlyList<Assembly> GetSharedAssemblies()
     {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
         lock (m_ownedAssemblies)
         {
+            ObjectDisposedException.ThrowIf(m_hostLoadContext is null, this);
             return m_ownedAssemblies.Concat(
                 AppDomain.CurrentDomain.GetAssemblies()
                     .Where(IsTrustedFrameworkAssembly)
@@ -79,22 +109,38 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
     }
 
     /// <inheritdoc/>
-    public bool IsFrameworkReference(string assemblyName) => m_trustedPlatformAssemblies.Contains(assemblyName);
+    public bool IsFrameworkReference(string assemblyName)
+    {
+        lock (m_ownedAssemblies)
+        {
+            ObjectDisposedException.ThrowIf(m_hostLoadContext is null, this);
+            return m_trustedPlatformAssemblies.Contains(assemblyName);
+        }
+    }
 
     /// <inheritdoc/>
-    public bool IsFrameworkAssembly(Assembly assembly) => IsTrustedFrameworkAssembly(assembly);
+    public bool IsFrameworkAssembly(Assembly assembly)
+    {
+        lock (m_ownedAssemblies)
+        {
+            ObjectDisposedException.ThrowIf(m_hostLoadContext is null, this);
+            return IsTrustedFrameworkAssembly(assembly);
+        }
+    }
 
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (m_disposed)
+        lock (m_ownedAssemblies)
         {
-            return;
+            if (m_hostLoadContext is null) return;
+
+            m_hostLoadContext = null;
+            AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoaded;
+            m_changed = null;
+            m_ownedAssemblies.Clear();
+            Array.Clear(m_roots);
         }
-        AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoaded;
-        changed = null;
-        m_ownedAssemblies.Clear();
-        m_disposed = true;
     }
 
     private void OnAssemblyLoaded(
@@ -107,14 +153,15 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
         {
             return;
         }
-        int previousCount;
+
+        Action? notify;
         lock (m_ownedAssemblies)
         {
-            if (m_disposed || m_discovering)
+            if (m_hostLoadContext is null || m_discovering)
             {
                 return;
             }
-            previousCount = m_ownedAssemblies.Count;
+            int previousCount = m_ownedAssemblies.Count;
             m_discovering = true;
             try
             {
@@ -128,8 +175,9 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
             {
                 return;
             }
+            notify = m_changed;
         }
-        changed?.Invoke();
+        notify?.Invoke();
     }
 
     private void PreloadInnoHostDependencies()
@@ -152,7 +200,7 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
             m_ownedAssemblies.Add(root);
             pending.Enqueue(root);
         }
-        foreach (KeyValuePair<string, string> dependency in HostDependencyManifest.GetInnoRuntimeAssemblies(roots)
+        foreach (KeyValuePair<string, string> dependency in m_manifest.GetInnoRuntimeAssemblies(roots)
             .OrderBy(static dependency => dependency.Key, StringComparer.OrdinalIgnoreCase)
         ) {
             TryEnqueueHostAssembly(new AssemblyName(dependency.Key), visited, pending, dependency.Value);
@@ -179,6 +227,7 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
         {
             return;
         }
+        ObjectDisposedException.ThrowIf(m_hostLoadContext is null, this);
         Assembly assembly = manifestPath is null
                             ? m_hostLoadContext.LoadFromAssemblyName(assemblyName)
                             : m_hostLoadContext.LoadFromAssemblyPath(manifestPath);

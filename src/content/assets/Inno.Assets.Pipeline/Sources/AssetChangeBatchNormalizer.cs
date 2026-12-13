@@ -6,7 +6,7 @@ using Inno.Core.IO;
 
 namespace Inno.Assets.Pipeline;
 
-internal static class AssetChangeBatchNormalizer
+internal sealed class AssetChangeBatchNormalizer
 {
     /// <summary>
     /// Returns a unit-length value while handling degenerate input according to the method contract.
@@ -20,7 +20,7 @@ internal static class AssetChangeBatchNormalizer
     /// <returns>
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
-    public static AssetChangedEvent[] Normalize(
+    public AssetChangedEvent[] Normalize(
         string rootPath,
         IReadOnlyList<AssetChangedEvent> rawBatch
     ) {

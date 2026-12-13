@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Inno.Animation;
 using Inno.Editor.Interactions;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Animation;
 
@@ -66,6 +67,7 @@ public abstract class AnimationTrackEditor
     /// <param name="setValue">
     /// Records the chosen detached payload, or null for a clear key.
     /// </param>
+    [ScriptingApiIgnore]
     public virtual void BuildKeyPicker(
         EditorPanelContent content,
         Action<AnimationExtensionValue?> setValue
@@ -83,6 +85,7 @@ public abstract class AnimationTrackEditor
     /// <param name="readKey">
     /// Reads the held key at the playhead from the current draft.
     /// </param>
+    [ScriptingApiIgnore]
     public virtual void BuildPreview(
         EditorPanelContent content,
         AnimationAsset? owner,
@@ -101,6 +104,7 @@ public abstract class AnimationTrackEditor
     /// <param name="readSegment">
     /// Reads the segment at the current playhead.
     /// </param>
+    [ScriptingApiIgnore]
     public virtual void BuildSegmentPreview(
         EditorPanelContent content,
         AnimationAsset? owner,

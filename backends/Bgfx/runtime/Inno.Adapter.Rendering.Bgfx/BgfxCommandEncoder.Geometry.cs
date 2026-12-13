@@ -146,16 +146,14 @@ internal sealed unsafe partial class BgfxCommandEncoder
         switch (buffer.kind)
         {
             case BgfxBufferKind.Vertex:
-                BgfxNativeCalls.EncoderSetInstanceDataFromVertexBuffer(
-                    m_encoder,
+                EncoderSetInstanceDataFromVertexBuffer(
                     new bgfx.VertexBufferHandle { idx = buffer.nativeIndex },
                     checked((uint)firstInstance),
                     checked((uint)instanceCount)
                 );
                 break;
             case BgfxBufferKind.DynamicVertex:
-                BgfxNativeCalls.EncoderSetInstanceDataFromDynamicVertexBuffer(
-                    m_encoder,
+                EncoderSetInstanceDataFromDynamicVertexBuffer(
                     new bgfx.DynamicVertexBufferHandle { idx = buffer.nativeIndex },
                     checked((uint)firstInstance),
                     checked((uint)instanceCount)
@@ -193,18 +191,11 @@ internal sealed unsafe partial class BgfxCommandEncoder
             var handle = new bgfx.VertexBufferHandle() { idx = buffer.nativeIndex };
             if (buffer.vertexLayout is null)
             {
-                BgfxNativeCalls.EncoderSetVertexBufferWithLayout(
-                    m_encoder,
-                    0,
-                    handle,
-                    first,
-                    count,
-                    pipeline.vertexLayoutHandle
-                );
+                EncoderSetVertexBufferWithLayout(0, handle, first, count, pipeline.vertexLayoutHandle);
             }
             else
             {
-                BgfxNativeCalls.EncoderSetVertexBuffer(m_encoder, 0, handle, first, count);
+                EncoderSetVertexBuffer(0, handle, first, count);
             }
 
             return;
@@ -215,18 +206,11 @@ internal sealed unsafe partial class BgfxCommandEncoder
             var handle = new bgfx.DynamicVertexBufferHandle() { idx = buffer.nativeIndex };
             if (buffer.vertexLayout is null)
             {
-                BgfxNativeCalls.EncoderSetDynamicVertexBufferWithLayout(
-                    m_encoder,
-                    0,
-                    handle,
-                    first,
-                    count,
-                    pipeline.vertexLayoutHandle
-                );
+                EncoderSetDynamicVertexBufferWithLayout(0, handle, first, count, pipeline.vertexLayoutHandle);
             }
             else
             {
-                BgfxNativeCalls.EncoderSetDynamicVertexBuffer(m_encoder, 0, handle, first, count);
+                EncoderSetDynamicVertexBuffer(0, handle, first, count);
             }
 
             return;
@@ -245,23 +229,13 @@ internal sealed unsafe partial class BgfxCommandEncoder
         uint count = checked((uint)indexCount);
         if (buffer.kind == BgfxBufferKind.Index)
         {
-            BgfxNativeCalls.EncoderSetIndexBuffer(
-                m_encoder,
-                new bgfx.IndexBufferHandle { idx = buffer.nativeIndex },
-                first,
-                count
-            );
+            EncoderSetIndexBuffer(new bgfx.IndexBufferHandle { idx = buffer.nativeIndex }, first, count);
             return;
         }
 
         if (buffer.kind == BgfxBufferKind.DynamicIndex)
         {
-            BgfxNativeCalls.EncoderSetDynamicIndexBuffer(
-                m_encoder,
-                new bgfx.DynamicIndexBufferHandle { idx = buffer.nativeIndex },
-                first,
-                count
-            );
+            EncoderSetDynamicIndexBuffer(new bgfx.DynamicIndexBufferHandle { idx = buffer.nativeIndex }, first, count);
             return;
         }
 

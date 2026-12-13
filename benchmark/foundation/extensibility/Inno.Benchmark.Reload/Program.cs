@@ -5,8 +5,10 @@ using Inno.Benchmark.Runner;
 
 namespace Inno.Benchmark.Reload;
 
-internal static class Program
+internal sealed class Program
 {
+    private Program() {}
+
     private static int Main(string[] args)
     {
         string modules = Path.Combine(AppContext.BaseDirectory, "Modules");

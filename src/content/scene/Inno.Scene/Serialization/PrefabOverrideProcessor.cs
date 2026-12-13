@@ -9,9 +9,11 @@ using Inno.Scene.Components;
 
 namespace Inno.Scene;
 
-internal static class PrefabOverrideProcessor
+internal sealed class PrefabOverrideProcessor
 {
-    internal static PrefabOverrideSet Capture(
+    private readonly SerializedPropertyValueCodec m_serializedPropertyValueCodec = new();
+
+    internal PrefabOverrideSet Capture(
         PrefabConnectionRecord connection,
         GameScene scene,
         SerializationContext context,
@@ -59,7 +61,7 @@ internal static class PrefabOverrideProcessor
         }
     }
 
-    internal static void Reconcile(
+    internal void Reconcile(
         PrefabConnectionRecord connection,
         GameObject instanceRoot,
         SerializationContext context
@@ -103,6 +105,201 @@ internal static class PrefabOverrideProcessor
             {
                 sourceScene.Unload();
             }
+        }
+    }
+
+    private void CaptureComponentOverrides(
+        PrefabConnectionRecord connection,
+        PrefabConnectionRecord sourceConnection,
+        GameScene scene,
+        GameScene sourceScene,
+        SerializationContext context,
+        SceneGraphReferenceMap currentReferences,
+        SceneGraphReferenceMap sourceReferences,
+        SceneReferenceScope storageReferences,
+        PrefabOverrideSet overrides
+    ) {
+        foreach ((Guid sourceID, Guid sourceRuntimeID) in sourceConnection.componentIdentities)
+        {
+            GameComponent? sourceComponent = sourceScene.FindComponent(sourceRuntimeID);
+            GameComponent? currentComponent = connection.componentIdentities.TryGetValue(sourceID, out Guid currentRuntimeID)
+                                              ? scene.FindComponent(currentRuntimeID)
+                                              : null;
+            if (sourceComponent is null)
+            {
+                continue;
+            }
+            if (currentComponent is null || currentComponent.GetType() != sourceComponent.GetType())
+            {
+                overrides.MarkComponentRemoved(sourceID);
+                continue;
+            }
+
+            IReadOnlyList<SerializationMemberMetadata> members = SerializedPropertyValueCodec.GetMembers(
+                sourceComponent.GetType(),
+                context
+            );
+            for (int memberIndex = 0; memberIndex < members.Count; memberIndex++)
+            {
+                SerializationMemberMetadata member = members[memberIndex];
+                byte[] sourceValue;
+                byte[] currentValue;
+                try
+                {
+                    sourceValue = m_serializedPropertyValueCodec.Encode(
+                        member,
+                        sourceComponent,
+                        context,
+                        sourceReferences
+                    );
+                    currentValue = m_serializedPropertyValueCodec.Encode(
+                        member,
+                        currentComponent,
+                        context,
+                        currentReferences
+                    );
+                }
+                catch (Exception exception)
+                {
+                    throw new InvalidOperationException(
+                        $"Failed to compare prefab override for GameComponent "
+                        + $"'{currentComponent.GetType().FullName}.{member.name}' on GameObject "
+                        + $"'{currentComponent.gameObject.name}'.",
+                        exception
+                    );
+                }
+                if (sourceValue.AsSpan().SequenceEqual(currentValue))
+                {
+                    continue;
+                }
+                byte[] persistedValue;
+                try
+                {
+                    persistedValue = m_serializedPropertyValueCodec.Encode(
+                        member,
+                        currentComponent,
+                        context,
+                        storageReferences
+                    );
+                }
+                catch (Exception exception)
+                {
+                    throw new InvalidOperationException(
+                        $"Failed to persist prefab override for GameComponent "
+                        + $"'{currentComponent.GetType().FullName}.{member.name}' on GameObject "
+                        + $"'{currentComponent.gameObject.name}'.",
+                        exception
+                    );
+                }
+                overrides.SetProperty(new PrefabPropertyOverride(sourceID, member.name, persistedValue));
+            }
+        }
+    }
+
+    private void MarkOrphanedOverrides(
+        PrefabConnectionRecord connection,
+        PrefabConnectionRecord sourceConnection,
+        GameScene sourceScene,
+        SerializationContext context
+    ) {
+        foreach (PrefabPropertyOverride property in connection.overrides.properties.ToArray())
+        {
+            bool hasProperty = false;
+            if (sourceConnection.componentIdentities.TryGetValue(property.sourceComponentID, out Guid sourceRuntimeID)
+                && sourceScene.FindComponent(sourceRuntimeID) is GameComponent sourceComponent
+            ) {
+                hasProperty = SerializedPropertyValueCodec.GetMembers(sourceComponent.GetType(), context)
+                    .Any(member => string.Equals(member.name, property.propertyName, StringComparison.Ordinal));
+            }
+            if (!hasProperty && !property.isOrphaned)
+            {
+                connection.overrides.SetProperty(property with { isOrphaned = true });
+            }
+        }
+        foreach (PrefabStructureOverride structure in connection.overrides.structures.ToArray())
+        {
+            if (!sourceConnection.objectIdentities.ContainsKey(structure.sourceObjectID)
+                && !structure.isOrphaned
+            ) {
+                connection.overrides.SetStructure(structure.sourceObjectID, structure.kind, isOrphaned: true);
+            }
+        }
+    }
+
+    private void RestoreSourceProperties(
+        PrefabConnectionRecord connection,
+        PrefabConnectionRecord sourceConnection,
+        GameScene scene,
+        GameScene sourceScene,
+        SerializationContext context,
+        SceneGraphReferenceMap sourceReferences,
+        SceneGraphReferenceMap targetReferences
+    ) {
+        foreach ((Guid sourceID, Guid sourceRuntimeID) in sourceConnection.componentIdentities)
+        {
+            if (!connection.componentIdentities.TryGetValue(sourceID, out Guid targetRuntimeID))
+            {
+                continue;
+            }
+            GameComponent? sourceComponent = sourceScene.FindComponent(sourceRuntimeID);
+            GameComponent? targetComponent = scene.FindComponent(targetRuntimeID);
+            if (sourceComponent is null || targetComponent is null
+                || sourceComponent.GetType() != targetComponent.GetType()
+            ) {
+                continue;
+            }
+
+            IReadOnlyList<SerializationMemberMetadata> members = SerializedPropertyValueCodec.GetMembers(
+                sourceComponent.GetType(),
+                context
+            );
+            for (int memberIndex = 0; memberIndex < members.Count; memberIndex++)
+            {
+                SerializationMemberMetadata member = members[memberIndex];
+                if (connection.overrides.IsPropertyOverridden(sourceID, member.name))
+                {
+                    continue;
+                }
+                byte[] value = m_serializedPropertyValueCodec.Encode(member, sourceComponent, context, sourceReferences);
+                m_serializedPropertyValueCodec.Decode(member, targetComponent, value, context, targetReferences);
+            }
+        }
+    }
+
+    private (GameScene scene, GameObject root, PrefabConnectionRecord connection) InstantiateSource(
+        AssetObject sourceAsset,
+        SerializationContext context
+    ) {
+        var sourceScene = new GameScene(SceneWorld.current.typeCatalog, "Prefab Source Comparison", persistentID: null);
+        SerializationContext sourceContext = context
+            .With(sourceScene)
+            .With(sourceAsset);
+        try
+        {
+            using (SceneReferenceScope.Suspend())
+            {
+                GameObject sourceRoot = context.GetRequired<SerializationRegistry>().Deserialize<GameObject>(
+                    sourceAsset.runtimePayload.Span,
+                    sourceContext
+                );
+                if (!string.IsNullOrWhiteSpace(sourceAsset.assetPath.ToString()))
+                {
+                    sourceRoot.name = Path.GetFileNameWithoutExtension(sourceAsset.assetPath.ToString());
+                }
+                PrefabConnectionRecord connection = sourceRoot.prefabConnection
+                    ?? throw new InvalidOperationException(
+                        $"Prefab source asset '{sourceAsset.identity.persistentID}' did not create a source mapping."
+                    );
+                return (sourceScene, sourceRoot, connection);
+            }
+        }
+        catch
+        {
+            if (!sourceScene.isDestroyed)
+            {
+                sourceScene.Unload();
+            }
+            throw;
         }
     }
 
@@ -151,94 +348,6 @@ internal static class PrefabOverrideProcessor
                 kind |= PrefabObjectOverrideKind.SiblingIndex;
             }
             overrides.SetStructure(sourceID, kind);
-        }
-    }
-
-    private static void CaptureComponentOverrides(
-        PrefabConnectionRecord connection,
-        PrefabConnectionRecord sourceConnection,
-        GameScene scene,
-        GameScene sourceScene,
-        SerializationContext context,
-        SceneGraphReferenceMap currentReferences,
-        SceneGraphReferenceMap sourceReferences,
-        SceneReferenceScope storageReferences,
-        PrefabOverrideSet overrides
-    ) {
-        foreach ((Guid sourceID, Guid sourceRuntimeID) in sourceConnection.componentIdentities)
-        {
-            GameComponent? sourceComponent = sourceScene.FindComponent(sourceRuntimeID);
-            GameComponent? currentComponent = connection.componentIdentities.TryGetValue(sourceID, out Guid currentRuntimeID)
-                                              ? scene.FindComponent(currentRuntimeID)
-                                              : null;
-            if (sourceComponent is null)
-            {
-                continue;
-            }
-            if (currentComponent is null || currentComponent.GetType() != sourceComponent.GetType())
-            {
-                overrides.MarkComponentRemoved(sourceID);
-                continue;
-            }
-
-            IReadOnlyList<SerializationMemberMetadata> members = SerializedPropertyValueCodec.GetMembers(
-                sourceComponent.GetType(),
-                context
-            );
-            for (int memberIndex = 0; memberIndex < members.Count; memberIndex++)
-            {
-                SerializationMemberMetadata member = members[memberIndex];
-                byte[] sourceValue;
-                byte[] currentValue;
-                try
-                {
-                    sourceValue = SerializedPropertyValueCodec.Encode(
-                        member,
-                        sourceComponent,
-                        context,
-                        sourceReferences
-                    );
-                    currentValue = SerializedPropertyValueCodec.Encode(
-                        member,
-                        currentComponent,
-                        context,
-                        currentReferences
-                    );
-                }
-                catch (Exception exception)
-                {
-                    throw new InvalidOperationException(
-                        $"Failed to compare prefab override for GameComponent "
-                        + $"'{currentComponent.GetType().FullName}.{member.name}' on GameObject "
-                        + $"'{currentComponent.gameObject.name}'.",
-                        exception
-                    );
-                }
-                if (sourceValue.AsSpan().SequenceEqual(currentValue))
-                {
-                    continue;
-                }
-                byte[] persistedValue;
-                try
-                {
-                    persistedValue = SerializedPropertyValueCodec.Encode(
-                        member,
-                        currentComponent,
-                        context,
-                        storageReferences
-                    );
-                }
-                catch (Exception exception)
-                {
-                    throw new InvalidOperationException(
-                        $"Failed to persist prefab override for GameComponent "
-                        + $"'{currentComponent.GetType().FullName}.{member.name}' on GameObject "
-                        + $"'{currentComponent.gameObject.name}'.",
-                        exception
-                    );
-                }
-                overrides.SetProperty(new PrefabPropertyOverride(sourceID, member.name, persistedValue));
-            }
         }
     }
 
@@ -304,36 +413,6 @@ internal static class PrefabOverrideProcessor
             if (!sourceConnection.objectIdentities.ContainsKey(structure.sourceObjectID))
             {
                 current.SetStructure(structure.sourceObjectID, structure.kind, isOrphaned: true);
-            }
-        }
-    }
-
-    private static void MarkOrphanedOverrides(
-        PrefabConnectionRecord connection,
-        PrefabConnectionRecord sourceConnection,
-        GameScene sourceScene,
-        SerializationContext context
-    ) {
-        foreach (PrefabPropertyOverride property in connection.overrides.properties.ToArray())
-        {
-            bool hasProperty = false;
-            if (sourceConnection.componentIdentities.TryGetValue(property.sourceComponentID, out Guid sourceRuntimeID)
-                && sourceScene.FindComponent(sourceRuntimeID) is GameComponent sourceComponent
-            ) {
-                hasProperty = SerializedPropertyValueCodec.GetMembers(sourceComponent.GetType(), context)
-                    .Any(member => string.Equals(member.name, property.propertyName, StringComparison.Ordinal));
-            }
-            if (!hasProperty && !property.isOrphaned)
-            {
-                connection.overrides.SetProperty(property with { isOrphaned = true });
-            }
-        }
-        foreach (PrefabStructureOverride structure in connection.overrides.structures.ToArray())
-        {
-            if (!sourceConnection.objectIdentities.ContainsKey(structure.sourceObjectID)
-                && !structure.isOrphaned
-            ) {
-                connection.overrides.SetStructure(structure.sourceObjectID, structure.kind, isOrphaned: true);
             }
         }
     }
@@ -462,46 +541,6 @@ internal static class PrefabOverrideProcessor
                                    ? targetOwner.transform
                                    : scene.AddComponent(targetOwner, sourceComponent.GetType(), persistentID: null, invokeReset: false);
             connection.MapComponent(sourceID, target);
-        }
-    }
-
-    private static void RestoreSourceProperties(
-        PrefabConnectionRecord connection,
-        PrefabConnectionRecord sourceConnection,
-        GameScene scene,
-        GameScene sourceScene,
-        SerializationContext context,
-        SceneGraphReferenceMap sourceReferences,
-        SceneGraphReferenceMap targetReferences
-    ) {
-        foreach ((Guid sourceID, Guid sourceRuntimeID) in sourceConnection.componentIdentities)
-        {
-            if (!connection.componentIdentities.TryGetValue(sourceID, out Guid targetRuntimeID))
-            {
-                continue;
-            }
-            GameComponent? sourceComponent = sourceScene.FindComponent(sourceRuntimeID);
-            GameComponent? targetComponent = scene.FindComponent(targetRuntimeID);
-            if (sourceComponent is null || targetComponent is null
-                || sourceComponent.GetType() != targetComponent.GetType()
-            ) {
-                continue;
-            }
-
-            IReadOnlyList<SerializationMemberMetadata> members = SerializedPropertyValueCodec.GetMembers(
-                sourceComponent.GetType(),
-                context
-            );
-            for (int memberIndex = 0; memberIndex < members.Count; memberIndex++)
-            {
-                SerializationMemberMetadata member = members[memberIndex];
-                if (connection.overrides.IsPropertyOverridden(sourceID, member.name))
-                {
-                    continue;
-                }
-                byte[] value = SerializedPropertyValueCodec.Encode(member, sourceComponent, context, sourceReferences);
-                SerializedPropertyValueCodec.Decode(member, targetComponent, value, context, targetReferences);
-            }
         }
     }
 
@@ -678,42 +717,5 @@ internal static class PrefabOverrideProcessor
             }
         }
         return parentRuntimeID;
-    }
-
-    private static (GameScene scene, GameObject root, PrefabConnectionRecord connection) InstantiateSource(
-        AssetObject sourceAsset,
-        SerializationContext context
-    ) {
-        var sourceScene = new GameScene(SceneWorld.current.typeCatalog, "Prefab Source Comparison", persistentID: null);
-        SerializationContext sourceContext = context
-            .With(sourceScene)
-            .With(sourceAsset);
-        try
-        {
-            using (SceneReferenceScope.Suspend())
-            {
-                GameObject sourceRoot = context.GetRequired<SerializationRegistry>().Deserialize<GameObject>(
-                    sourceAsset.runtimePayload.Span,
-                    sourceContext
-                );
-                if (!string.IsNullOrWhiteSpace(sourceAsset.assetPath.ToString()))
-                {
-                    sourceRoot.name = Path.GetFileNameWithoutExtension(sourceAsset.assetPath.ToString());
-                }
-                PrefabConnectionRecord connection = sourceRoot.prefabConnection
-                    ?? throw new InvalidOperationException(
-                        $"Prefab source asset '{sourceAsset.identity.persistentID}' did not create a source mapping."
-                    );
-                return (sourceScene, sourceRoot, connection);
-            }
-        }
-        catch
-        {
-            if (!sourceScene.isDestroyed)
-            {
-                sourceScene.Unload();
-            }
-            throw;
-        }
     }
 }

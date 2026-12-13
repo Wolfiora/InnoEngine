@@ -21,8 +21,11 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
 {
+    private readonly EditorTextLanguages m_editorTextLanguages = new();
+    private readonly EditorTextDocuments m_editorTextDocuments = new();
     private readonly IEditorInteractionHost m_interactions;
     private readonly Action<Action> m_enqueue;
+    private readonly CodeDocumentationCard m_documentationCard;
     private readonly TextDocument m_buffer = new();
     private DocumentItem[] m_items = [];
     private EditorTextSnapshot? m_snapshot;
@@ -41,6 +44,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
         m_interactions = interactions;
         m_enqueue = enqueue;
         InitializeComponent();
+        m_documentationCard = new CodeDocumentationCard(FindBrush);
         Code.TextArea.TextView.Bind(FontSizeProperty, CodeZoom.GetObservable(Slider.ValueProperty));
         m_buffer.UndoStack.SizeLimit = 0;
         Code.Document = m_buffer;
@@ -116,7 +120,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
     internal void Advance(Guid openDocument)
     {
         DocumentItem[] items = m_interactions.documents.documents
-            .Where(document => EditorTextDocuments.Find(m_interactions, document) is not null)
+            .Where(document => m_editorTextDocuments.Find(m_interactions, document) is not null)
             .Select(static document => new DocumentItem(document.documentID, document.title, document.isDirty))
             .ToArray();
         if (!m_items.SequenceEqual(items) || openDocument != Guid.Empty)
@@ -174,7 +178,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
         {
             if (document is not null)
             {
-                _ = EditorTextDocuments.Find(m_interactions, document)?.TryRead(document, out snapshot);
+                _ = m_editorTextDocuments.Find(m_interactions, document)?.TryRead(document, out snapshot);
             }
         }
         catch (Exception exception) when (IsDocumentFailure(exception))
@@ -262,7 +266,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
         string failure;
         try
         {
-            EditorActionRequest? request = EditorTextDocuments.Find(m_interactions, document)?.CreateEdit(snapshot, text);
+            EditorActionRequest? request = m_editorTextDocuments.Find(m_interactions, document)?.CreateEdit(snapshot, text);
             failure = request is null ? "This source is no longer editable." : Execute(request);
         }
         catch (Exception exception) when (IsDocumentFailure(exception))

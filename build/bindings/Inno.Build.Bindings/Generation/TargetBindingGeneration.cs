@@ -5,9 +5,12 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Build.Bindings;
 
-internal static class TargetBindingGeneration
+internal sealed class TargetBindingGeneration
 {
-    internal static void Generate(
+    private readonly BindingGenerationDiagnostics m_bindingGenerationDiagnostics = new();
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
+
+    internal void Generate(
         NativeBuildContext context,
         BindingGenerationConfiguration definition,
         GenerationRequest loaded,
@@ -17,7 +20,7 @@ internal static class TargetBindingGeneration
     ) {
         string native = Path.Combine(publication.targetCandidate, "Native");
         string managed = Path.Combine(publication.targetCandidate, "Generated");
-        BindingGenerationDiagnostics.Generate(context, definition, loaded, publication.bgcsCandidate, native, managed, cancellationToken);
+        m_bindingGenerationDiagnostics.Generate(context, definition, loaded, publication.bgcsCandidate, native, managed, cancellationToken);
         if (definition.request.checkOnly)
         {
             BindingGenerationDiagnostics.RequireEqual(managed, Path.Combine(publication.managedDestination, "Generated"), true);
@@ -25,7 +28,7 @@ internal static class TargetBindingGeneration
         }
         else
         {
-            BuildArtifactManifest.Write(publication.targetCandidate, fingerprint, ["Native", "Generated"], context);
+            m_buildArtifactManifest.Write(publication.targetCandidate, fingerprint, ["Native", "Generated"], context);
         }
     }
 

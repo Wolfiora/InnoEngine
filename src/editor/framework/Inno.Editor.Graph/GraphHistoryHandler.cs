@@ -7,6 +7,8 @@ namespace Inno.Editor.Graph;
 [EditorHistoryHandler(GraphHistoryData.KIND)]
 internal sealed class GraphHistoryHandler(GraphEditorModule module) : EditorHistoryHandler
 {
+    private readonly GraphHistoryTransition m_graphHistoryTransition = new();
+
     /// <summary>
     /// Validates the neutral protocol independently of the current target state.
     /// </summary>
@@ -72,7 +74,7 @@ internal sealed class GraphHistoryHandler(GraphEditorModule module) : EditorHist
         EditorHistoryDirection direction
     ) {
         _ = context;
-        GraphHistoryTransitionResult transition = GraphHistoryTransition.Apply(module, change, direction);
+        GraphHistoryTransitionResult transition = m_graphHistoryTransition.Apply(module, change, direction);
         return transition.stateIntegrityLost
                ? StateIntegrityFailure(transition.result.message)
                : transition.result;

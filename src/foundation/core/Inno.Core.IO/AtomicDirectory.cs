@@ -7,7 +7,7 @@ namespace Inno.Core.IO;
 /// <summary>
 /// Provides rollback-safe installation of complete directory trees.
 /// </summary>
-public static class AtomicDirectory
+public readonly struct AtomicDirectory
 {
     /// <summary>
     /// Publishes a complete directory at an unoccupied path without replacing an existing destination.
@@ -41,11 +41,12 @@ public static class AtomicDirectory
     /// Cancellation observed after a blocked rename takes precedence over its timeout error.
     /// Failure preserves the candidate and any existing destination. A committed rename is not canceled afterward.
     /// </remarks>
-    public static void Publish(
+    public void Publish(
         string source,
         string destination,
         CancellationToken cancellationToken = default
     ) {
+        var rename = new FileSystemRename();
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
@@ -66,7 +67,7 @@ public static class AtomicDirectory
             throw new IOException($"Directory path '{target}' has no owning directory.");
         }
         Directory.CreateDirectory(parent);
-        FileSystemRename.MoveDirectory(candidate, target, cancellationToken);
+        rename.MoveDirectory(candidate, target, cancellationToken);
     }
 
     /// <summary>
@@ -109,11 +110,12 @@ public static class AtomicDirectory
     /// A committed candidate is not canceled afterward.
     /// Backup cleanup runs after commit; its failure preserves the installed candidate and remaining backup.
     /// </remarks>
-    public static void Install(
+    public void Install(
         string source,
         string destination,
         CancellationToken cancellationToken = default
     ) {
+        var rename = new FileSystemRename();
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
@@ -139,11 +141,11 @@ public static class AtomicDirectory
         string backup = target + ".backup-" + Guid.NewGuid().ToString("N");
         if (Directory.Exists(target))
         {
-            FileSystemRename.MoveDirectory(target, backup, cancellationToken);
+            rename.MoveDirectory(target, backup, cancellationToken);
         }
         try
         {
-            FileSystemRename.MoveDirectory(candidate, target, cancellationToken);
+            rename.MoveDirectory(candidate, target, cancellationToken);
         }
         catch (Exception installationFailure)
         {
@@ -151,7 +153,7 @@ public static class AtomicDirectory
             {
                 try
                 {
-                    FileSystemRename.MoveDirectory(backup, target);
+                    rename.MoveDirectory(backup, target);
                 }
                 catch (Exception restorationFailure)
                 {

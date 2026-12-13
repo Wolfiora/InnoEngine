@@ -12,7 +12,7 @@ namespace Inno.Build.Composition;
 /// <summary>
 /// Creates common build pipelines from a single distribution and explicitly borrowed authoring owners.
 /// </summary>
-public static class BuildPipelineFactory
+public sealed class BuildPipelineFactory
 {
     /// <summary>
     /// Validates and binds the distribution to one authoring host without starting a build.
@@ -44,7 +44,7 @@ public static class BuildPipelineFactory
     /// <returns>
     /// A pipeline retaining the supplied owners without taking responsibility for their disposal.
     /// </returns>
-    public static BuildPipeline Create(
+    public BuildPipeline Create(
         BuildCompositionContext context,
         BuildDistribution distribution,
         EngineHost engine,

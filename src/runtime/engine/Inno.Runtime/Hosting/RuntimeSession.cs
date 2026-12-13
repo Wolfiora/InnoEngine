@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Inno.Assets;
 using Inno.Core.Coroutines;
 using Inno.Core.Diagnostics;
@@ -11,6 +12,7 @@ using Inno.Core.Identity;
 using Inno.Core.Jobs;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
+using Inno.Core.Settings;
 using Inno.References;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
@@ -22,8 +24,11 @@ namespace Inno.Runtime;
 /// </summary>
 public sealed partial class RuntimeSession : IDisposable
 {
-    private static readonly ExecutionSlot<RuntimeSession> CURRENT = new("runtime session");
+    private readonly ProjectSettingsExecutionContext m_settingsContext = new();
 
+    private readonly AssetExecutionContext m_assetExecutionContext = new();
+    private readonly LogSessionContext m_logContext = new();
+    private readonly CancellationTokenSource m_bindingLifetime = new();
     private readonly EngineHost m_host;
     private readonly Logger m_animationPropertyLog;
     private readonly IdentityAllocator m_identities;
@@ -147,21 +152,25 @@ public sealed partial class RuntimeSession : IDisposable
     public IDisposable EnterExecutionScope()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        var scopes = new List<IDisposable>(10);
+        var scopes = new List<IDisposable>(11);
         try
         {
+            scopes.Add(ExecutionBindingManager.instance.EnterSession(m_bindingLifetime.Token));
             scopes.Add(m_host.logs.EnterScope());
             scopes.Add(m_host.diagnostics.EnterScope());
-            scopes.Add(LogSessionContext.Enter(sessionID));
+            scopes.Add(m_logContext.Enter(sessionID));
             scopes.Add(scenes.EnterScope());
             scopes.Add(m_clock.EnterScope());
-            scopes.Add(m_random.EnterScope());
-            scopes.Add(CURRENT.Enter(this, threadAffine: true));
-            scopes.Add(SessionCoroutines.EnterScope(this));
-            scopes.Add(SessionSnapshots.EnterScope(this));
+            scopes.Add(ExecutionBindingManager.instance.Enter<BindingKey, RuntimeSession>(this, threadAffine: true));
+            scopes.Add(ExecutionBindingManager.instance.Enter<SessionCoroutines.BindingKey, RuntimeSession>(this, threadAffine: true));
+            scopes.Add(ExecutionBindingManager.instance.Enter<SessionSnapshots.BindingKey, RuntimeSession>(this, threadAffine: true));
             if (((IAssetLookup?)m_assets ?? options.assetLookup) is { } assets)
             {
-                scopes.Add(AssetExecutionContext.EnterScope(assets));
+                scopes.Add(m_assetExecutionContext.EnterScope(assets));
+            }
+            if (options.projectSettings is { } settings)
+            {
+                scopes.Add(m_settingsContext.EnterScope(settings));
             }
             return new ExecutionScope(scopes);
         }
@@ -295,12 +304,17 @@ public sealed partial class RuntimeSession : IDisposable
         }
     }
 
-    internal static RuntimeSession current => CURRENT.current;
+    internal static RuntimeSession current => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>();
+
+    internal RuntimeRandom random => m_random;
 
     internal CoroutineHandle StartCoroutine(
         object owner,
         IEnumerator routine
     ) {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(routine);
+
         m_coroutineGenerations.EnsureRegistered();
         return m_coroutines.StartCoroutine(owner, routine);
     }
@@ -322,7 +336,8 @@ public sealed partial class RuntimeSession : IDisposable
             },
             new JobSchedulerOptions
             {
-                workerCount = options.jobWorkerCount
+                workerCount = options.jobWorkerCount,
+                inlineBatchThreshold = 1
             }
         );
         scenes = new SceneWorld(m_identities, m_host.types);
@@ -370,7 +385,7 @@ public sealed partial class RuntimeSession : IDisposable
         );
         m_subsystems = new RuntimeSubsystemPipeline(context, m_host.retirementTimeout, m_host.generations);
         m_subsystems.Start([
-            RuntimeSubsystemBinding.For(_ => new SceneRuntimeSubsystem(scenes, options.kind)),
+            RuntimeSubsystemBinding.For<SceneRuntimeSubsystem>(_ => new SceneRuntimeSubsystem(scenes, options.kind)),
             .. options.createSubsystems(this)
         ], options.discoverSubsystems);
     }
@@ -416,9 +431,9 @@ public sealed partial class RuntimeSession : IDisposable
         try
         {
             using IDisposable? scope = scenes is null ? null : EnterExecutionScope();
-            using IDisposable snapshotAdmission = SessionSnapshots.Suspend();
+            using IDisposable snapshotAdmission = ExecutionBindingManager.instance.Suspend<SessionSnapshots.BindingKey, RuntimeSession>();
             m_scenePreparation?.Dispose();
-            using (SessionCoroutines.Suspend())
+            using (ExecutionBindingManager.instance.Suspend<SessionCoroutines.BindingKey, RuntimeSession>())
             {
                 DisposeStage(m_coroutineGenerations, ref m_retirementFailures);
                 DisposeStage(m_coroutines, ref m_retirementFailures);
@@ -446,6 +461,8 @@ public sealed partial class RuntimeSession : IDisposable
             (m_retirementFailures ??= []).Add(exception);
         }
         m_disposed = true;
+        m_bindingLifetime.Cancel();
+        m_bindingLifetime.Dispose();
         m_snapshotAssets = null;
         if (m_jobs is not null)
         {
@@ -455,6 +472,8 @@ public sealed partial class RuntimeSession : IDisposable
         {
             DisposeStage(m_serialization, ref m_retirementFailures);
         }
+        DisposeStage(events, ref m_retirementFailures);
+        DisposeStage(m_identities, ref m_retirementFailures);
         if (m_sessionLog is not null)
         {
             m_host.logs.UnregisterSink(m_sessionLog);
@@ -505,6 +524,7 @@ public sealed partial class RuntimeSession : IDisposable
             applicationID = options.applicationID,
             contentStore = options.contentStore,
             assetLookup = options.assetLookup,
+            projectSettings = options.projectSettings,
             createLogSink = options.createLogSink,
             assetResidencyBudgetBytes = options.assetResidencyBudgetBytes,
             assetPreparationBudgetBytes = options.assetPreparationBudgetBytes,
@@ -554,11 +574,13 @@ public sealed partial class RuntimeSession : IDisposable
             {
                 return;
             }
-            m_disposed = true;
             for (int index = scopes.Count - 1; index >= 0; index--)
             {
                 scopes[index].Dispose();
             }
+            m_disposed = true;
         }
     }
+
+    private sealed class BindingKey;
 }

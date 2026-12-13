@@ -12,6 +12,8 @@ namespace Inno.Rendering.Assets.Authoring.Tests;
 [Collection("Rendering assets serialization")]
 public sealed class MeshAndStateTests : IDisposable
 {
+    private readonly MaterialPassResolver m_materialPassResolver = new();
+
     private readonly ModuleHost m_modules;
     private readonly TypeCatalog m_types;
     private readonly SerializationRegistry m_serialization;
@@ -137,7 +139,7 @@ public sealed class MeshAndStateTests : IDisposable
         GraphicsCapabilities computeCapabilities = CreateCapabilities(GraphicsCapability.Compute);
 
         MaterialPassResolution basic = Assert.IsType<MaterialPassResolution>(
-            MaterialPassResolver.Resolve(
+            m_materialPassResolver.Resolve(
                 material,
                 new ShaderContractID("example.2d.sprite"),
                 new ShaderPassRoleID("draw"),
@@ -145,7 +147,7 @@ public sealed class MeshAndStateTests : IDisposable
             )
         );
         MaterialPassResolution advanced = Assert.IsType<MaterialPassResolution>(
-            MaterialPassResolver.Resolve(
+            m_materialPassResolver.Resolve(
                 material,
                 new ShaderContractID("example.2d.sprite"),
                 new ShaderPassRoleID("draw"),
@@ -158,7 +160,7 @@ public sealed class MeshAndStateTests : IDisposable
         Assert.Equal("advanced", advanced.technique.id.value);
         Assert.Equal("advanced-draw", advanced.pass.name);
         Assert.Null(
-            MaterialPassResolver.Resolve(
+            m_materialPassResolver.Resolve(
                 material,
                 new ShaderContractID("unrelated.contract"),
                 new ShaderPassRoleID("draw"),

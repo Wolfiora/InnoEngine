@@ -9,6 +9,7 @@ internal sealed class BgfxBuildRequest
     internal BgfxBuildRequest(
         NativeBuildContext operation,
         BgfxNativeBuildProfile profile,
+        NativeComponentDescriptor component,
         bool includeTools
     ) {
         ArgumentNullException.ThrowIfNull(operation);
@@ -19,7 +20,7 @@ internal sealed class BgfxBuildRequest
             throw new ArgumentException("The BGFX profile does not match the frozen toolchain target.", nameof(profile));
         }
         this.context = operation.WithToolchain(profile.SelectTools(operation, includeTools));
-        this.component = includeTools ? BgfxToolsBuild.componentDescriptor : BgfxNativeBuild.componentDescriptor;
+        this.component = component;
         NativeComponentBuildOptions options = context.RequireComponentOptions(component);
         if (options.libraryKind != NativeLibraryKind.Shared || options.cmakeArguments.Count != 0)
         {
@@ -45,7 +46,7 @@ internal sealed class BgfxBuildRequest
         string bgfx = Path.Combine(externalDirectory, "bgfx");
         string bx = Path.Combine(externalDirectory, "bx");
         string bimg = Path.Combine(externalDirectory, "bimg");
-        BgfxBuildUtils.ValidateSubmodules(bgfx, bx, bimg);
+        ValidateSubmodules(bgfx, bx, bimg);
         this.genie = tools.ResolveExecutable("genie");
         string[] declarations =
         [
@@ -56,6 +57,15 @@ internal sealed class BgfxBuildRequest
             .. invocation.arguments.Select(static value => "compile=" + value)
         ];
         string implementation = component.GetToolchainRoot(context.engineRoot);
+        string[] implementationFiles =
+        [
+            "BgfxBuildInvocation.cs",
+            "BgfxBuildRequest.cs",
+            "BgfxBuildSession.cs",
+            "BgfxNativeBuild.cs",
+            "BgfxNativeBuildProfile.cs",
+            "BgfxToolsBuild.cs"
+        ];
         this.recipe = NativeBuildRecipe.CreateForComponent(
             context,
             component,
@@ -67,8 +77,7 @@ internal sealed class BgfxBuildRequest
                 : [Path.Combine(implementation, "Native", "SharedBindings", "CMakeLists.txt")]
             ),
             declarations,
-            new[] { "BgfxBuildConstants.cs", "BgfxBuildInvocation.cs", "BgfxBuildRequest.cs", "BgfxBuildSession.cs",
-                "BgfxBuildUtils.cs", "BgfxNativeBuild.cs", "BgfxNativeBuildProfile.cs", "BgfxToolsBuild.cs" }
+            implementationFiles
                 .Concat(includeTools ? [] : ["BgfxBindingProject.cs"])
                 .Select(file => Path.Combine(implementation, file))
         );
@@ -84,4 +93,24 @@ internal sealed class BgfxBuildRequest
     internal string genie { get; }
     internal string externalDirectory { get; }
     internal string artifactToken { get; }
+
+    private static void ValidateSubmodules(
+        string bgfxDir,
+        string bxDir,
+        string bimgDir
+    ) {
+        if (!Directory.Exists(bgfxDir))
+        {
+            throw new DirectoryNotFoundException(
+                $"bgfx submodule not found at {bgfxDir}. Please initialize submodules before running this tool."
+            );
+        }
+
+        if (!Directory.Exists(bxDir) || !Directory.Exists(bimgDir))
+        {
+            throw new DirectoryNotFoundException(
+                $"bx/bimg submodules not found next to bgfx. Expected {bxDir} and {bimgDir}."
+            );
+        }
+    }
 }

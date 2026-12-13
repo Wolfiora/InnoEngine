@@ -4,9 +4,9 @@ using System.Linq;
 
 namespace Inno.Build.Toolchains;
 
-internal static class NativeWorkspaceIdentity
+internal sealed class NativeWorkspaceIdentity
 {
-    internal static string Create(
+    internal string Create(
         NativeBuildContext context,
         NativeBuildRecipe recipe,
         NativeInputSnapshot snapshot

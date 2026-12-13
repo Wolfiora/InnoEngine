@@ -14,12 +14,15 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class DocumentationProducer
+internal sealed class DocumentationProducer
 {
-    internal static async Task<int> ExportAsync(
+    internal async Task<int> ExportAsync(
         string[] arguments,
         CancellationToken cancellationToken
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
+        var atomicFile = new AtomicFile();
         if (arguments is not [string engine, string sdk, string configuration, string output])
         {
             throw new ArgumentException("Expected engine root, SDK executable, configuration and producer output directory.");
@@ -184,7 +187,7 @@ internal static class DocumentationProducer
         string inventory = Path.Combine(output, "projects.json");
         DocumentationReferences.ExportProjects(["--engine-root", engine, "--output", inventory], cancellationToken);
         await VerifyCheckoutAsync().ConfigureAwait(false);
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             receipt,
             JsonSerializer.SerializeToUtf8Bytes(new
             {
@@ -216,7 +219,7 @@ internal static class DocumentationProducer
             JsonNode facts
         ) {
             string path = Path.Combine(output, file);
-            AtomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(facts));
+            atomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(facts));
             captures.Add(
                 new JsonObject
                 {
@@ -262,17 +265,69 @@ internal static class DocumentationProducer
             string[] options
         ) {
             using var writer = new StringWriter();
-            await ToolchainEnvironment.RunAsync(
+            await toolchainEnvironment.RunAsync(
                 executable,
                 options,
                 engine,
-                executable == sdk ? DotNetSdkEnvironment.Create(sdk) : null,
+                executable == sdk ? dotNetSdkEnvironment.Create(sdk) : null,
                 writer,
                 Console.Error,
                 cancellationToken
             ).ConfigureAwait(false);
             return writer.ToString().Trim();
         }
+    }
+
+    internal async Task PrepareAsync(
+        string engine,
+        string sdk,
+        string configuration,
+        string managed,
+        string solutionPath,
+        string log,
+        IEnumerable<string> projects,
+        CancellationToken cancellationToken
+    ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
+        if (configuration is not ("Debug"
+                                  or "Release"
+                                  or "SourceDebug")
+        ) {
+                                      throw new ArgumentException("Unsupported managed preparation configuration.");
+                                  }
+        var solution = new XElement(
+            "Solution",
+            new XElement("Configurations", new XElement("BuildType", new XAttribute("Name", configuration)))
+        );
+        foreach (string project in projects.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            string path = paths.Resolve(engine, project);
+            if (!path.EndsWith(".csproj", StringComparison.Ordinal) || !File.Exists(path))
+            {
+                throw new InvalidDataException("Managed preparation requires a source project: " + project);
+            }
+            solution.Add(new XElement("Project", new XAttribute("Path", path)));
+        }
+        if (!solution.Elements("Project").Any())
+        {
+            throw new InvalidDataException("No managed preparation projects.");
+        }
+        atomicFile.WriteAllBytes(solutionPath, System.Text.Encoding.UTF8.GetBytes(solution.ToString()));
+        await RunLoggedAsync(engine, sdk, [
+            "build",
+            solutionPath,
+            "--configuration",
+            configuration,
+            "--artifacts-path",
+            managed,
+            "-p:InnoBuildPurpose=ApiReferences",
+            "-p:ShouldUnsetParentConfigurationAndPlatform=false",
+            "-p:InnoTaskBootstrapOwner=" + Guid.NewGuid().ToString("N"),
+            "-m:" + Math.Min(Environment.ProcessorCount, 4),
+            "-nr:false",
+            "--disable-build-servers"
+        ], log, cancellationToken).ConfigureAwait(false);
     }
 
     internal static Dictionary<string, string> LogicalReferences(string project)
@@ -300,56 +355,6 @@ internal static class DocumentationProducer
         return result;
     }
 
-    internal static async Task PrepareAsync(
-        string engine,
-        string sdk,
-        string configuration,
-        string managed,
-        string solutionPath,
-        string log,
-        IEnumerable<string> projects,
-        CancellationToken cancellationToken
-    ) {
-        if (configuration is not ("Debug"
-                                  or "Release"
-                                  or "SourceDebug")
-        ) {
-                                      throw new ArgumentException("Unsupported managed preparation configuration.");
-                                  }
-        var solution = new XElement(
-            "Solution",
-            new XElement("Configurations", new XElement("BuildType", new XAttribute("Name", configuration)))
-        );
-        foreach (string project in projects.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
-        {
-            string path = PathBoundary.Resolve(engine, project);
-            if (!path.EndsWith(".csproj", StringComparison.Ordinal) || !File.Exists(path))
-            {
-                throw new InvalidDataException("Managed preparation requires a source project: " + project);
-            }
-            solution.Add(new XElement("Project", new XAttribute("Path", path)));
-        }
-        if (!solution.Elements("Project").Any())
-        {
-            throw new InvalidDataException("No managed preparation projects.");
-        }
-        AtomicFile.WriteAllBytes(solutionPath, System.Text.Encoding.UTF8.GetBytes(solution.ToString()));
-        await RunLoggedAsync(engine, sdk, [
-            "build",
-            solutionPath,
-            "--configuration",
-            configuration,
-            "--artifacts-path",
-            managed,
-            "-p:InnoBuildPurpose=ApiReferences",
-            "-p:ShouldUnsetParentConfigurationAndPlatform=false",
-            "-p:InnoTaskBootstrapOwner=" + Guid.NewGuid().ToString("N"),
-            "-m:" + Math.Min(Environment.ProcessorCount, 4),
-            "-nr:false",
-            "--disable-build-servers"
-        ], log, cancellationToken).ConfigureAwait(false);
-    }
-
     private static async Task RunLoggedAsync(
         string engine,
         string sdk,
@@ -357,17 +362,19 @@ internal static class DocumentationProducer
         string log,
         CancellationToken cancellationToken
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         long start = Stopwatch.GetTimestamp();
         using var writer = new StreamWriter(new FileStream(log, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
         TextWriter synchronized = TextWriter.Synchronized(writer);
         Console.WriteLine("Starting " + log);
         try
         {
-            await ToolchainEnvironment.RunAsync(
+            await toolchainEnvironment.RunAsync(
                 sdk,
                 arguments,
                 engine,
-                DotNetSdkEnvironment.Create(sdk),
+                dotNetSdkEnvironment.Create(sdk),
                 synchronized,
                 synchronized,
                 cancellationToken

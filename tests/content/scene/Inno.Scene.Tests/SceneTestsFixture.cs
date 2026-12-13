@@ -14,6 +14,8 @@ namespace Inno.Scene.Tests;
 
 public sealed class SceneTestsFixture : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
     private readonly string m_cacheDirectory = Path.Combine(
         Path.GetTempPath(),
         "InnoSceneTests",
@@ -31,7 +33,7 @@ public sealed class SceneTestsFixture : IDisposable
         this.serialization = new SerializationRegistry(types, new ReflectionSerializationMetadataSource());
         this.world = new SceneWorld(identities, types);
         this.assets = new RejectingAssetReferenceResolver();
-        this.serializationContext = AssetSerializationContext.Create(assets);
+        this.serializationContext = m_assetSerializationContext.Create(assets);
     }
 
     public ModuleHost modules { get; }

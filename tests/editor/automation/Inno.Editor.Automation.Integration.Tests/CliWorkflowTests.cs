@@ -25,6 +25,34 @@ public sealed partial class CliWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task LockedProjectLaunchPreservesBothEditorsAndTheirIndependentCliRoutes()
+    {
+        string project = Path.Combine(m_root, "Original");
+        string target = Path.Combine(m_root, "Target");
+        await using EditorProcess original = await EditorProcess.OpenAsync(project);
+        await using EditorProcess other = await EditorProcess.OpenAsync(target);
+        Assert.NotEqual(original.sessionID, other.sessionID);
+        await using CliProcess current = original.Attach("--stdio");
+        await using CliProcess independent = other.Attach("--stdio");
+        Succeeded(await current.SendAsync(new { operation = "queries" }));
+        Succeeded(await independent.SendAsync(new { operation = "queries" }));
+
+        await EditorProcess.AssertProjectLockedAsync(target);
+
+        Succeeded(await current.SendAsync(new { operation = "execute", action = "scene/create-scene" }));
+        JsonElement originalScenes = await current.SendAsync(new { operation = "query", query = "scene/scenes" });
+        JsonElement otherScenes = await independent.SendAsync(new { operation = "query", query = "scene/scenes" });
+        Succeeded(originalScenes);
+        Succeeded(otherScenes);
+        Assert.Equal(original.sessionID, originalScenes.GetProperty("sessionID").GetGuid());
+        Assert.Equal(other.sessionID, otherScenes.GetProperty("sessionID").GetGuid());
+        Assert.Single(originalScenes.GetProperty("data").EnumerateArray());
+        Assert.Empty(otherScenes.GetProperty("data").EnumerateArray());
+        await independent.FinishAsync();
+        await current.FinishAsync();
+    }
+
+    [Fact]
     public async Task LateDiagnosticFaultIsObservedAfterBoundedWait()
     {
         var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

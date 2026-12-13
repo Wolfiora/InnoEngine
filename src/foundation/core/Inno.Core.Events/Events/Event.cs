@@ -8,9 +8,6 @@ namespace Inno.Core.Events;
 /// </summary>
 public abstract class Event
 {
-    [ThreadStatic]
-    private static HubFrameStack? s_hubFrames;
-
     private readonly Event m_consumptionOwner;
     private int m_globalHandled;
 
@@ -62,8 +59,8 @@ public abstract class Event
     /// </remarks>
     public void HandleInHub()
     {
-        HubFrameStack? frames = s_hubFrames;
-        if (frames is null || !frames.IsCurrent(this))
+        HubFrameStack frames = EventDispatchManager.instance.frames;
+        if (!frames.IsCurrent(this))
         {
             throw new InvalidOperationException("HandleInHub can only be used while this event is being dispatched in a hub.");
         }
@@ -73,22 +70,12 @@ public abstract class Event
 
     internal HubDispatchScope BeginHubDispatchScope()
     {
-        HubFrameStack? frames = s_hubFrames;
-        if (frames is null)
-        {
-            frames = new HubFrameStack(4);
-            s_hubFrames = frames;
-        }
-
+        HubFrameStack frames = EventDispatchManager.instance.frames;
         frames.Push(this);
         return new HubDispatchScope(frames, this);
     }
 
-    internal bool IsHandledInCurrentHub()
-    {
-        HubFrameStack? frames = s_hubFrames;
-        return frames is not null && frames.IsCurrentHandled(this);
-    }
+    internal bool IsHandledInCurrentHub() => EventDispatchManager.instance.frames.IsCurrentHandled(this);
 
     internal readonly struct HubDispatchScope(
         HubFrameStack frames,

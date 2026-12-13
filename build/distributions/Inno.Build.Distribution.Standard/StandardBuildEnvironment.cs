@@ -9,8 +9,10 @@ namespace Inno.Build.Distribution.Standard;
 /// <summary>
 /// Captures the actual machine running distribution tools without choosing an output target.
 /// </summary>
-public static class StandardBuildEnvironment
+public sealed class StandardBuildEnvironment
 {
+    private readonly StandardBuildHosts m_standardBuildHosts = new();
+
     /// <summary>
     /// Resolves the selected managed host and captures execution capabilities at the composition boundary.
     /// </summary>
@@ -36,13 +38,13 @@ public static class StandardBuildEnvironment
     /// <exception cref="FileNotFoundException">
     /// The selected managed SDK host cannot be located.
     /// </exception>
-    public static BuildCompositionContext Capture(
+    public BuildCompositionContext Capture(
         string applicationDirectory,
         BuildTargetID toolsTarget,
         string? dotnetHost = null,
         string? nativeDependencies = null
     ) {
-        BuildHostDescriptor buildHost = StandardBuildHosts.Capture();
+        BuildHostDescriptor buildHost = m_standardBuildHosts.Capture();
         string host = ResolveManagedHost(dotnetHost);
         return new BuildCompositionContext(host, applicationDirectory, buildHost, toolsTarget, nativeDependencies);
     }
@@ -66,7 +68,7 @@ public static class StandardBuildEnvironment
     public static string ResolveManagedHost(string? dotnetHost = null)
     {
         string host = dotnetHost ?? Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
-                      ?? CurrentRuntimeHost("dotnet" + StandardBuildHosts.Capture().services.executableExtension);
+                      ?? CurrentRuntimeHost("dotnet" + new StandardBuildHosts().Capture().services.executableExtension);
         return ToolchainEnvironment.ResolveExecutable(host);
     }
 

@@ -37,6 +37,10 @@ namespace Inno.Editor.Shaders.Tests;
 
 public abstract class ShaderEditorFixture : IDisposable
 {
+    private readonly ShaderGraphTemplates m_shaderGraphTemplates = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly GraphDocumentCodec m_graphCodec = new();
     protected readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoShaderEditorWorkflow", Guid.NewGuid().ToString("N"));
     private readonly IdentityAllocator m_identities = new();
     private readonly IDisposable m_identityScope;
@@ -134,8 +138,8 @@ public abstract class ShaderEditorFixture : IDisposable
     {
         File.WriteAllBytes(
             Path.Combine(m_root, "Assets", name),
-            GraphDocumentCodec.Encode(
-                ShaderGraphTemplates.CreateRaster(m_serialization, AssetSerializationContext.Create(m_assets)),
+            m_graphCodec.Encode(
+                m_shaderGraphTemplates.CreateRaster(m_serialization, m_assetSerializationContext.Create(m_assets)),
                 m_serialization
             )
         );

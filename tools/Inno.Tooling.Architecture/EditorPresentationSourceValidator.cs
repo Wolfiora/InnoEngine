@@ -6,9 +6,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class EditorPresentationSourceValidator
+internal sealed class EditorPresentationSourceValidator
 {
-    internal static void Validate(
+    internal void Validate(
         string relativePath,
         SyntaxTree tree,
         ICollection<string> failures

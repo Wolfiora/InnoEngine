@@ -8,8 +8,10 @@ using Inno.Extensibility.Reload;
 
 namespace Inno.Benchmark.Reload;
 
-internal static class Probes
+internal sealed class Probes
 {
+    private Probes() {}
+
     internal static void Reload(ProbeReport report)
     {
         long baseline = ProbeReport.Settle();

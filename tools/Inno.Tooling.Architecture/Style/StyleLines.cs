@@ -5,8 +5,10 @@ using Microsoft.CodeAnalysis.Text;
 namespace Inno.Tooling.Architecture;
 
 // Line-level facts and edits shared by the blank-line rules.
-internal static class StyleLines
+internal sealed class StyleLines
 {
+    private StyleLines() {}
+
     // True for an empty or whitespace-only line that lies between tokens, not inside a literal or a comment.
     internal static bool IsBlank(
         StyleSource source,

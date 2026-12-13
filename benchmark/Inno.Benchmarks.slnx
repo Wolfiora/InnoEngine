@@ -37,6 +37,9 @@
   <Folder Name="/runtime/plugins/">
     <Project Path="runtime/plugins/Inno.Benchmark.Plugins/Inno.Benchmark.Plugins.csproj" />
   </Folder>
+  <Folder Name="/runtime/scripting/">
+    <Project Path="runtime/scripting/Inno.Benchmark.Scripting/Inno.Benchmark.Scripting.csproj" />
+  </Folder>
   <Folder Name="/services/input/">
     <Project Path="services/input/Inno.Benchmark.Input/Inno.Benchmark.Input.csproj" />
   </Folder>

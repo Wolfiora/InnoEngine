@@ -253,7 +253,7 @@ internal sealed partial class AvaloniaFileBrowser
             else
             {
                 EntryRow entry = CreateEntry(icons, child);
-                Grid header = EditorIcons.Label(entry.icon, entry.name, out _, out TextBlock assetCaption);
+                Grid header = EditorIcon.Label(entry.icon, entry.name, out _, out TextBlock assetCaption);
                 var asset = new TreeViewItem { Tag = entry, Header = header };
                 m_itemActions.BindRename(
                     InlineEditableCaption.ReplaceLabel(header, assetCaption),
@@ -264,7 +264,7 @@ internal sealed partial class AvaloniaFileBrowser
                     foreach (AssetChildInfo descriptor in pipeline.GetChildren(parentID))
                     {
                         EntryRow row = CreateChildEntry(icons, entry, descriptor);
-                        var childItem = new TreeViewItem { Tag = row, Header = EditorIcons.Label(row.icon, row.name) };
+                        var childItem = new TreeViewItem { Tag = row, Header = EditorIcon.Label(row.icon, row.name) };
                         AutomationProperties.SetName(childItem, row.name);
                         asset.Items.Add(childItem);
                     }
@@ -322,7 +322,7 @@ internal sealed partial class AvaloniaFileBrowser
         bool isExpanded,
         out TextBlock caption
     ) {
-        Grid header = EditorIcons.Label(EditorIcons.Resolve(IconIDs.FOLDER), label, out TextBlock glyph, out caption);
+        Grid header = EditorIcon.Label(EditorIcon.Resolve(IconIDs.FOLDER), label, out TextBlock glyph, out caption);
         var item = new TreeViewItem { Header = header, IsExpanded = isExpanded };
         AutomationProperties.SetName(item, label);
         item.PropertyChanged += (
@@ -332,7 +332,7 @@ internal sealed partial class AvaloniaFileBrowser
         {
             if (args.Property == TreeViewItem.IsExpandedProperty || args.Property == ItemsControl.ItemCountProperty)
             {
-                glyph.Text = item.IsExpanded && item.ItemCount > 0 ? EditorIcons.FOLDER_OPEN : EditorIcons.FOLDER;
+                glyph.Text = item.IsExpanded && item.ItemCount > 0 ? EditorIcon.FOLDER_OPEN : EditorIcon.FOLDER;
             }
         };
         return item;

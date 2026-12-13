@@ -11,7 +11,7 @@ using YamlDotNet.RepresentationModel;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationProjectGuides
+internal sealed class DocumentationProjectGuides
 {
     internal const string REGISTRY = "reference/projects/content.json";
 
@@ -19,33 +19,7 @@ internal static class DocumentationProjectGuides
     private const string BACKEND_GUIDES = "content/en/backends/projects/";
     private const string TEST_GUIDES = "content/en/contributing/testing/projects/";
 
-    internal static DocumentationProjectGuide[] Entries(string root)
-    {
-        string path = DocumentationApiFacts.Resolve(root, REGISTRY);
-        if (!File.Exists(path)) return [];
-        DocumentationProjectGuideRegistry registry = JsonSerializer.Deserialize<DocumentationProjectGuideRegistry>(File.ReadAllText(path))
-                                                     ?? throw new InvalidDataException("Missing project guide registry.");
-        if (registry.schema != "inno-project-guides/1"
-            || registry.entries.Select(entry => entry.path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != registry.entries.Length
-            || registry.entries.Select(entry => entry.project).Distinct(StringComparer.Ordinal).Count() != registry.entries.Length
-            || registry.entries.Select(entry => entry.uid).Distinct(StringComparer.Ordinal).Count() != registry.entries.Length
-        ) {
-            throw new InvalidDataException("Invalid project guide registry.");
-        }
-        foreach (DocumentationProjectGuide entry in registry.entries)
-        {
-            if (!IsGuidePath(entry.path)
-                || !entry.path.EndsWith(".md", StringComparison.Ordinal)
-                || entry.path.Split('/').Any(segment => segment is ".." or "." or "")
-            ) {
-                throw new InvalidDataException("Project guide is outside its registered content directory.");
-            }
-            _ = DocumentationApiFacts.Resolve(root, entry.path);
-        }
-        return registry.entries;
-    }
-
-    internal static DocumentationApiPlan Plan(
+    internal DocumentationApiPlan Plan(
         string root,
         DocumentationBinding binding,
         IReadOnlyDictionary<string, DocumentationApiFact[]> facts
@@ -145,7 +119,7 @@ internal static class DocumentationProjectGuides
         return new(edits, warnings, 0);
     }
 
-    internal static void Compose(
+    internal void Compose(
         string root,
         DocumentationBinding binding,
         IReadOnlyDictionary<string, DocumentationApiFact[]> facts,
@@ -232,6 +206,32 @@ internal static class DocumentationProjectGuides
             }
             pages[entry.path] = text.ToString();
         }
+    }
+
+    internal static DocumentationProjectGuide[] Entries(string root)
+    {
+        string path = DocumentationApiFacts.Resolve(root, REGISTRY);
+        if (!File.Exists(path)) return [];
+        DocumentationProjectGuideRegistry registry = JsonSerializer.Deserialize<DocumentationProjectGuideRegistry>(File.ReadAllText(path))
+                                                     ?? throw new InvalidDataException("Missing project guide registry.");
+        if (registry.schema != "inno-project-guides/1"
+            || registry.entries.Select(entry => entry.path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != registry.entries.Length
+            || registry.entries.Select(entry => entry.project).Distinct(StringComparer.Ordinal).Count() != registry.entries.Length
+            || registry.entries.Select(entry => entry.uid).Distinct(StringComparer.Ordinal).Count() != registry.entries.Length
+        ) {
+            throw new InvalidDataException("Invalid project guide registry.");
+        }
+        foreach (DocumentationProjectGuide entry in registry.entries)
+        {
+            if (!IsGuidePath(entry.path)
+                || !entry.path.EndsWith(".md", StringComparison.Ordinal)
+                || entry.path.Split('/').Any(segment => segment is ".." or "." or "")
+            ) {
+                throw new InvalidDataException("Project guide is outside its registered content directory.");
+            }
+            _ = DocumentationApiFacts.Resolve(root, entry.path);
+        }
+        return registry.entries;
     }
 
     private static bool IsGuidePath(string path)

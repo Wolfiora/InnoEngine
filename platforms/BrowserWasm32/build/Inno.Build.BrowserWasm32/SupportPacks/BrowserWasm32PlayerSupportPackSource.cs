@@ -16,6 +16,11 @@ namespace Inno.Build.BrowserWasm32;
 /// </summary>
 public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSource
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+    private readonly PlayerSupportPackFiles m_playerSupportPackFiles = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly BuildHostDescriptor m_host;
     private readonly BuildTargetID m_toolsTarget;
     private readonly NativeProductContribution m_nativeProduct;
@@ -83,11 +88,8 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             "Inno.Player.BrowserWasm32",
             "Inno.Player.BrowserWasm32.csproj"
         );
-        string template = Path.Combine(
-            BrowserWasm32NativeProductExecutor.componentDescriptor.GetToolchainRoot(context.engineRoot),
-            "Templates",
-            "BrowserWasm32Player.project.xml"
-        );
+        string owner = BrowserWasm32NativeProductExecutor.componentDescriptor.GetToolchainRoot(context.engineRoot);
+        string template = Path.Combine(owner, "Templates", "BrowserWasm32Player.project.xml");
         if (!File.Exists(template))
         {
             throw new FileNotFoundException("The Browser publication template is absent.", template);
@@ -96,7 +98,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         NativeToolchainSelection tools = await new EmscriptenNativeToolchainProvider(context.dotnetHost)
             .ResolveAsync(nativeContext, m_host, target.value, cancellationToken)
             .ConfigureAwait(false);
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveAsync(
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(
             tools.ResolveExecutable("dotnet"),
             project,
             cancellationToken
@@ -115,7 +117,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         {
             properties["InnoNativeDependencyManifest"] = context.nativeDependencies;
         }
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [
                 sdk.cliPath,
@@ -129,10 +131,9 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
                 .. properties.Select(static pair => "-p:" + pair.Key + "=" + pair.Value)
             ],
             context.engineRoot,
-            DotNetSdkEnvironment.Create(sdk.hostPath, tools.environment),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath, tools.environment),
             cancellationToken
         ).ConfigureAwait(false);
-        string owner = BrowserWasm32NativeProductExecutor.componentDescriptor.GetToolchainRoot(context.engineRoot);
         PlayerSupportPackPreparationIdentity identity = await PlayerSupportPackPreparationIdentity.CaptureAsync(
             nativeContext,
             m_nativeProduct.plan,
@@ -166,7 +167,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
     ) {
         NativeToolchainSelection tools = nativeContext.RequireToolchain();
         using ProductNativeBuildResult artifacts = identity.nativeDependencies is string manifest
-            ? await NativeDependencyManifest.AcquireAsync(
+            ? await m_nativeDependencyManifest.AcquireAsync(
                 nativeContext.engineRoot,
                 manifest,
                 target.value,
@@ -205,18 +206,18 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             "-p:DebugType=None",
             "-p:DebugSymbols=false"
         ];
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             context.sdk.hostPath,
             [context.sdk.cliPath, "build", project, "--disable-build-servers", "-m:1", "-nodeReuse:false", "--nologo", .. properties],
             context.engineRoot,
-            DotNetSdkEnvironment.Create(context.sdk.hostPath, tools.environment),
+            m_dotNetSdkEnvironment.Create(context.sdk.hostPath, tools.environment),
             cancellationToken
         ).ConfigureAwait(false);
-        string buildOutput = (await ToolchainEnvironment.CaptureOutputAsync(
+        string buildOutput = (await m_toolchainEnvironment.CaptureOutputAsync(
             context.sdk.hostPath,
             [context.sdk.cliPath, "msbuild", project, "-getProperty:TargetDir", "-p:DesignTimeBuild=true", "-nologo", .. properties],
             context.engineRoot,
-            DotNetSdkEnvironment.Create(context.sdk.hostPath, tools.environment),
+            m_dotNetSdkEnvironment.Create(context.sdk.hostPath, tools.environment),
             cancellationToken
         ).ConfigureAwait(false)).Trim();
         PlayerSupportPackFiles.CopyReferences(
@@ -225,7 +226,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             "Inno.Player.BrowserWasm32"
         );
         CopyLinkTemplate(context.engineRoot, context.stagingDirectory, artifacts, project);
-        await PlayerSupportPackFiles.CopyCompositionInputsAsync(
+        await m_playerSupportPackFiles.CopyCompositionInputsAsync(
             context,
             project,
             Path.Combine(context.stagingDirectory, "PlayerLink"),
@@ -233,7 +234,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             tools.environment,
             cancellationToken
         ).ConfigureAwait(false);
-        await PlayerSupportPackFiles.CopyPlayerSourcesAsync(
+        await m_playerSupportPackFiles.CopyPlayerSourcesAsync(
             context,
             project,
             Path.Combine(context.stagingDirectory, "PlayerLink"),
@@ -249,6 +250,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         ProductNativeBuildResult artifacts,
         string productProject
     ) {
+        var paths = new PathBoundary();
         string template = Path.Combine(staging, "PlayerLink");
         string native = Path.Combine(template, "Native");
         string references = Path.Combine(template, "References");
@@ -264,7 +266,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         }
         foreach (string archive in Directory.EnumerateFiles(artifacts.aggregateDirectory!, "*.a", SearchOption.AllDirectories))
         {
-            string destination = PathBoundary.Resolve(native, Path.GetRelativePath(artifacts.aggregateDirectory!, archive));
+            string destination = paths.Resolve(native, Path.GetRelativePath(artifacts.aggregateDirectory!, archive));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             CopyRequired(archive, destination);
         }

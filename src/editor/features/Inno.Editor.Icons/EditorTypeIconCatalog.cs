@@ -5,6 +5,7 @@ using Inno.Animation;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Audio;
+using Inno.Core.Serialization;
 using Inno.Editor.Annotations;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
@@ -25,8 +26,10 @@ namespace Inno.Editor.Icons;
 /// Use on the Editor thread. Glyph registrations made from a module callback retire when that module stops.
 /// </remarks>
 [EditorModule("type-icons", order: int.MinValue)]
-public sealed class EditorTypeIconCatalog : EditorModule
+public sealed partial class EditorTypeIconCatalog : EditorModule, IEditorIconModuleFactory
 {
+    private readonly List<IconModule> m_project = [];
+    private readonly AssetScopeRules m_assetScopeRules = new();
     private readonly TypeCatalog m_types;
     private readonly EditorContext m_context;
     private readonly Dictionary<string, Registration> m_glyphs = new(StringComparer.Ordinal);
@@ -105,7 +108,7 @@ public sealed class EditorTypeIconCatalog : EditorModule
             throw new ArgumentException("A non-reserved namespaced icon ID is required.", nameof(id));
         }
         Guid fontID = font.identity.persistentID;
-        if (fontID == Guid.Empty || AssetScopeRules.ReadPathScope(font.assetPath) != AssetDeploymentScope.AuthoringOnly)
+        if (fontID == Guid.Empty || m_assetScopeRules.ReadPathScope(font.assetPath) != AssetDeploymentScope.AuthoringOnly)
         {
             throw new ArgumentException("An authoring font with a persistent asset identity is required.", nameof(font));
         }
@@ -149,7 +152,23 @@ public sealed class EditorTypeIconCatalog : EditorModule
     /// <returns>
     /// The icon ID, or null when the type is unavailable or has no icon.
     /// </returns>
-    public string? Get(Guid typeID) => Get(typeID, types);
+    public string? Get(Guid typeID) => m_project.LastOrDefault(item => item.typeID == typeID)?.id ?? Get(typeID, types);
+
+    /// <inheritdoc/>
+    EditorModule IEditorIconModuleFactory.CreateIconModule(
+        Guid typeID,
+        string id,
+        string text,
+        int version
+    ) {
+        if (typeID == Guid.Empty || string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(id)
+            || !id.Contains(':') || id.StartsWith("inno:", StringComparison.OrdinalIgnoreCase)
+            || m_glyphs.ContainsKey(id)
+        ) {
+            throw new InvalidOperationException("Invalid project icon declaration.");
+        }
+        return new IconModule(this, typeID, id, text, version);
+    }
 
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context) => context.moduleStopped += RemoveOwned;
@@ -163,7 +182,11 @@ public sealed class EditorTypeIconCatalog : EditorModule
     }
 
     internal IEnumerable<(string id, Guid fontID, string text)> ReadGlyphs()
-        => m_glyphs.Select(static entry => (entry.Key, entry.Value.fontID, entry.Value.text));
+        => m_glyphs.Select(static entry => (entry.Key, entry.Value.fontID, entry.Value.text))
+            .Concat(
+                m_project.Where(static item => item.font is not null)
+                    .Select(static item => (item.id, item.font!.identity.persistentID, item.text))
+            );
 
     private TypeCacheSnapshot types => m_context.callbackTypes ?? m_types.current;
 
@@ -240,4 +263,46 @@ public sealed class EditorTypeIconCatalog : EditorModule
         Guid fontID,
         string text
     );
+
+    private sealed partial class IconModule(
+        EditorTypeIconCatalog catalog,
+        Guid typeID,
+        string id,
+        string text,
+        int version
+    ) : EditorModule
+    {
+        /// <summary>
+        /// Gets or sets the authoring font selected in module configuration.
+        /// </summary>
+        [SerializableProperty]
+        public FontAsset? font { get; set; }
+
+        /// <summary>
+        /// Gets the declaration version.
+        /// </summary>
+        [SerializableProperty(PropertyVisibility.Readonly)]
+        public int version { get; private set; } = version;
+
+        internal Guid typeID { get; } = typeID;
+        internal string id { get; } = id;
+        internal string text { get; } = text;
+
+        /// <inheritdoc/>
+        protected override void OnStart(EditorContext context)
+        {
+            catalog.m_project.Add(this);
+            catalog.revision++;
+        }
+
+        /// <inheritdoc/>
+        protected override void OnStop(EditorContext context)
+        {
+            catalog.m_project.Remove(this);
+            catalog.revision++;
+        }
+
+        /// <inheritdoc/>
+        protected override void OnConfigurationChanged(EditorContext context) => catalog.revision++;
+    }
 }

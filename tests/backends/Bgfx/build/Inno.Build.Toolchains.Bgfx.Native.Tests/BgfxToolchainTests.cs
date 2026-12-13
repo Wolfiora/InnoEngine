@@ -20,8 +20,6 @@ using Inno.Rendering.Assets.Authoring;
 using Inno.Rendering.Shaders;
 using Inno.Testing.Bgfx;
 
-using static Inno.Testing.Bgfx.ShaderProfileFixture;
-
 namespace Inno.Build.Toolchains.Bgfx.Native.Tests;
 
 public sealed class BgfxToolchainTests : IDisposable
@@ -31,6 +29,11 @@ public sealed class BgfxToolchainTests : IDisposable
         0xAB, 0x4B, 0x54, 0x58, 0x20, 0x31,
         0x31, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A
     ];
+
+    private readonly ShaderProfileFixture m_profiles = new();
+
+    private readonly ShaderGraphTemplates m_shaderGraphTemplates = new();
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
 
     private readonly string m_root = Path.Combine(
         Path.GetTempPath(),
@@ -60,7 +63,7 @@ public sealed class BgfxToolchainTests : IDisposable
         using var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
         using var serialization = new SerializationRegistry(types, new ReflectionSerializationMetadataSource());
         using var nodes = new ShaderNodeCompilerRegistry(types);
-        GraphDocument graph = ShaderGraphTemplates.CreateRaster(serialization, SerializationContext.empty);
+        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(serialization, SerializationContext.empty);
         ShaderGraphProgramResult program = new ShaderGraphProgramCompiler(nodes).Lower(
             graph,
             "bgfx",
@@ -68,15 +71,16 @@ public sealed class BgfxToolchainTests : IDisposable
             serialization,
             SerializationContext.empty
         );
-        var compiler = new ShaderCompiler(
-            new BgfxShadercToolchain(browser ? ShaderProfileFixture.browser : ShaderProfileFixture.windows)
-        );
+        var compiler = new ShaderCompiler(new BgfxShadercToolchain(browser ? ShaderProfileFixture.browser : m_profiles.windows));
 
         ShaderCompilationResult result = await compiler.CompileAsync(
-            ShaderGraphDocument.ReadDefinition(graph, serialization, SerializationContext.empty),
+            m_shaderGraphDocument.ReadDefinition(graph, serialization, SerializationContext.empty),
             program,
             compiler.CreateTarget(
-                CreateCapabilities(browser ? GraphicsApi.openGLES : GraphicsApi.direct3D11, GraphicsCapability.None)
+                ShaderProfileFixture.CreateCapabilities(
+                    browser ? GraphicsApi.openGLES : GraphicsApi.direct3D11,
+                    GraphicsCapability.None
+                )
             ),
             RenderShaderVariant.empty,
             serialization,
@@ -129,13 +133,13 @@ public sealed class BgfxToolchainTests : IDisposable
         BgfxShaderTargetProfile platform = backend == GraphicsApi.openGLES
                                            ? ShaderProfileFixture.browser
                                            : OperatingSystem.IsWindows()
-                                             ? ShaderProfileFixture.windows
-                                             : ShaderProfileFixture.mac;
+                                             ? m_profiles.windows
+                                             : m_profiles.mac;
         var compiler = new ShaderCompiler(new BgfxShadercToolchain(platform));
 
         ShaderStageToolResult result = await compiler.CompileAsync(
             stage,
-            compiler.CreateTarget(CreateCapabilities(backend, GraphicsCapability.None))
+            compiler.CreateTarget(ShaderProfileFixture.CreateCapabilities(backend, GraphicsCapability.None))
         );
 
         Assert.True(
@@ -188,7 +192,7 @@ public sealed class BgfxToolchainTests : IDisposable
         GraphicsApi backend = browser ? GraphicsApi.openGLES : GraphicsApi.openGL;
         BgfxShaderTargetProfile platform = browser
                                            ? ShaderProfileFixture.browser
-                                           : OperatingSystem.IsWindows() ? ShaderProfileFixture.windows : ShaderProfileFixture.mac;
+                                           : OperatingSystem.IsWindows() ? m_profiles.windows : m_profiles.mac;
         var builder = new ShaderIrBuilder();
         ShaderIrValue color = builder.Construct(
             ShaderSourceType.Atomic("float4"),
@@ -207,7 +211,7 @@ public sealed class BgfxToolchainTests : IDisposable
 
         ShaderStageToolResult result = await compiler.CompileAsync(
             stage,
-            compiler.CreateTarget(CreateCapabilities(backend, GraphicsCapability.None))
+            compiler.CreateTarget(ShaderProfileFixture.CreateCapabilities(backend, GraphicsCapability.None))
         );
 
         Assert.True(

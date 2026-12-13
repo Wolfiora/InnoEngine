@@ -12,8 +12,7 @@ public sealed class ContentCacheConcurrencyTests
     {
         using var fixture = new ContentCacheFixture();
         FileContentStore[] readers = await Task.WhenAll(
-            Enumerable.Range(0, 8).Select(_ =>
-                FileContentPreparation.PrepareAsync(fixture.source, fixture.options).AsTask())
+            Enumerable.Range(0, 8).Select(_ => fixture.preparation.PrepareAsync(fixture.source).AsTask())
         );
         try
         {

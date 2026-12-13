@@ -55,8 +55,10 @@ public sealed class RenderingBackendRegistrationTests
 
     private sealed class AuthoringProvider(RenderingBackendID id) : RenderingAuthoringBackendProvider(id)
     {
+        private readonly WindowsX64BgfxShaderProfiles m_profiles = new();
+
         public override IShaderCompilerToolchain CreateShaderCompilerToolchain()
-            => new BgfxShadercToolchain(WindowsX64BgfxShaderProfiles.target);
+            => new BgfxShadercToolchain(m_profiles.target);
 
         public override ITextureTargetCompiler CreateTextureTargetCompiler() => new BgfxTextureTargetCompiler();
     }

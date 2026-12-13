@@ -19,6 +19,8 @@ namespace Inno.Tooling.Architecture.Integration.Tests;
 [Collection("Architecture diagnostics")]
 public sealed class DocumentationReferenceTests : IDisposable
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly ManagedProjectGraphCapture m_managedProjectGraphCapture = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoDocumentationReference", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
@@ -233,7 +235,7 @@ public sealed class DocumentationReferenceTests : IDisposable
                 ..projects.SelectMany(static project => new[] { "--project", project })
             ])
         );
-        string graph = await ManagedProjectGraphCapture.CaptureAsync(
+        string graph = await m_managedProjectGraphCapture.CaptureAsync(
             m_root,
             host,
             projects.Select(project => Path.Combine(m_root, project)).ToArray(),
@@ -365,7 +367,7 @@ public sealed class DocumentationReferenceTests : IDisposable
             Assert.Equal("Unverified", matched.RootElement.GetProperty("sourceApiStatus").GetString());
         }
         string graphPath = Path.Combine(m_root, "resolved-graph.json");
-        string graph = await ManagedProjectGraphCapture.CaptureAsync(
+        string graph = await m_managedProjectGraphCapture.CaptureAsync(
             m_root,
             host,
             [Path.Combine(m_root, PROJECT)],
@@ -575,7 +577,7 @@ public sealed class DocumentationReferenceTests : IDisposable
             Assert.NotEqual(first.snapshot, second.snapshot);
             BuildCacheCleanupPlan retirement = BuildCacheCleanupPlan.Create(
                 m_root,
-                BuildCacheOwnerCatalog.ReadOwners(m_root),
+                m_buildCacheOwnerCatalog.ReadOwners(m_root),
                 new BuildCachePolicy(0, 0),
                 retireAll: true
             );
@@ -586,7 +588,7 @@ public sealed class DocumentationReferenceTests : IDisposable
         }
         BuildCacheCleanupResult released = await BuildCacheCleanupPlan.Create(
             m_root,
-            BuildCacheOwnerCatalog.ReadOwners(m_root),
+            m_buildCacheOwnerCatalog.ReadOwners(m_root),
             new BuildCachePolicy(0, 0),
             retireAll: true
         ).ExecuteAsync();

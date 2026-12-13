@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,17 +14,39 @@ namespace Inno.Editor.Avalonia;
 /// <summary>
 /// Hosts the Editor on the desktop application's main thread.
 /// </summary>
-public static class AvaloniaEditorDesktop
+public sealed class AvaloniaEditorDesktop
 {
+    private long m_frameDeadline;
+
     /// <summary>
-    /// Starts the desktop dispatcher and runs one Editor project at a time.
+    /// Schedules the next desktop frame on a 60 Hz clock. Call serially from the desktop dispatcher.
+    /// </summary>
+    /// <param name="cancellationToken">
+    /// Cancels the wait when the application closes.
+    /// </param>
+    /// <returns>
+    /// A wait that yields to native input even when the previous frame exceeded its budget.
+    /// </returns>
+    public ValueTask WaitForFrameAsync(CancellationToken cancellationToken)
+    {
+        // Count update and rendering time toward the interval. Drop missed deadlines
+        // after an overrun so the dispatcher never runs a burst of catch-up frames.
+        long now = Stopwatch.GetTimestamp();
+        m_frameDeadline = Math.Max(now, m_frameDeadline + Stopwatch.Frequency / 60);
+        double remaining = Stopwatch.GetElapsedTime(now, m_frameDeadline).TotalMilliseconds;
+        int delay = Math.Max(1, (int)Math.Ceiling(remaining));
+        return new ValueTask(Task.Delay(delay, cancellationToken));
+    }
+
+    /// <summary>
+    /// Starts the desktop dispatcher for one project. A project switch launches an independent Editor
+    /// so the single-threaded graphics device is initialized only once in this process.
     /// </summary>
     /// <param name="arguments">
     /// The initial project and command-line options. An empty array prompts for a project on startup.
     /// </param>
     /// <param name="runProject">
-    /// Runs one project and returns after its resources retire. The supplied callback records the next project
-    /// before the active project requests its normal close.
+    /// Runs one project and returns after its resources retire.
     /// </param>
     /// <param name="showTemplateStatusIcon">
     /// Adds an Editor status icon on desktops that support template status icons.
@@ -37,7 +59,7 @@ public static class AvaloniaEditorDesktop
     /// </returns>
     public static int Run(
         string[] arguments,
-        Func<string[], Action<string>, CancellationToken, Task<int>> runProject,
+        Func<string[], CancellationToken, Task<int>> runProject,
         bool showTemplateStatusIcon,
         CancellationToken cancellationToken
     ) {
@@ -76,7 +98,7 @@ public static class AvaloniaEditorDesktop
             int exitCode = 0;
             try
             {
-                exitCode = await RunProjectsAsync(arguments, runProject, lifetimeCancellation.Token);
+                exitCode = await StartProjectAsync(arguments, runProject, lifetimeCancellation.Token);
             }
             catch (OperationCanceledException) when (quitRequested && !cancellationToken.IsCancellationRequested)
             {
@@ -94,13 +116,11 @@ public static class AvaloniaEditorDesktop
         }
     }
 
-    internal static async Task<string?> PickProjectDirectoryAsync(
-        Window owner,
-        string title = "Open Inno Project"
-    ) {
+    internal static async Task<string?> PickProjectDirectoryAsync(Window owner)
+    {
         IReadOnlyList<IStorageFolder> folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = title,
+            Title = "Open Inno Project",
             AllowMultiple = false
         });
         if (folders.Count != 1)
@@ -108,12 +128,12 @@ public static class AvaloniaEditorDesktop
             return null;
         }
         using IStorageFolder folder = folders[0];
-        return folder.TryGetLocalPath();
+        return folder.TryGetLocalPath() ?? throw new InvalidOperationException("The Editor requires a local project directory.");
     }
 
-    private static async Task<int> RunProjectsAsync(
+    private static async Task<int> StartProjectAsync(
         string[] arguments,
-        Func<string[], Action<string>, CancellationToken, Task<int>> runProject,
+        Func<string[], CancellationToken, Task<int>> runProject,
         CancellationToken cancellationToken
     ) {
         if (arguments.Length == 0)
@@ -126,39 +146,11 @@ public static class AvaloniaEditorDesktop
             arguments = [selected];
         }
 
-        string[] current = arguments;
-        bool isSwitching = false;
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string? requested = null;
-            int result;
-            try
-            {
-                result = await runProject(current, path => requested = path, cancellationToken);
-            }
-            catch (Exception exception) when (isSwitching && exception is IOException or UnauthorizedAccessException or TimeoutException)
-            {
-                string message = $"Could not open project '{current[0]}'. {exception.Message}";
-                Console.Error.WriteLine(message);
-                string? selected = await PromptForProjectAsync(message);
-                if (selected is null)
-                {
-                    return 1;
-                }
-                current = [selected, .. arguments.AsSpan(1)];
-                continue;
-            }
-            if (result != 0 || requested is null)
-            {
-                return result;
-            }
-            current = [requested, .. arguments.AsSpan(1)];
-            isSwitching = true;
-        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return await runProject(arguments, cancellationToken);
     }
 
-    private static async Task<string?> PromptForProjectAsync(string? error = null)
+    private static async Task<string?> PromptForProjectAsync()
     {
         var owner = new Window
         {
@@ -170,7 +162,7 @@ public static class AvaloniaEditorDesktop
         owner.Show();
         try
         {
-            return await PickProjectDirectoryAsync(owner, error ?? "Open Inno Project");
+            return await PickProjectDirectoryAsync(owner);
         }
         finally
         {

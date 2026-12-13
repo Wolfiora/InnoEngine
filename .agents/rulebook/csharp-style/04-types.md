@@ -46,7 +46,7 @@ public sealed override string ToString() => name;
 
 public override readonly int GetHashCode() => m_value;
 
-internal static unsafe partial class NativeMethods;
+internal sealed unsafe partial class NativeMethods;
 ```
 
 Avoid:
@@ -59,14 +59,14 @@ static private int s_count;
 
 ## T-03 Classes are sealed by default
 
-Every class is `static`, `abstract` or `sealed`. Leave a class open only when it is a designed extension point, and document the derivation contract in its XML documentation. Nested private classes are sealed too.
+Use `static` only for a pure forwarding facade as defined in [Static ownership](../coding.md#static-ownership). Choose `sealed` or `abstract` for other classes. Leave a class open only when it is a designed extension point, and document the derivation contract in its XML documentation. Nested private classes are sealed too.
 
 ```csharp
 public sealed class EventDispatcher;
 
-internal static class PathUtility
+public static class Time
 {
-    internal static string Normalize(string path) => path.Replace('\\', '/');
+    public static float deltaTime => RuntimeClock.current.deltaTime;
 }
 
 public abstract class EditorDrop;

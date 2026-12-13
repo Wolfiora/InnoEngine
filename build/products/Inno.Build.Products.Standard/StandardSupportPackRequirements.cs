@@ -10,7 +10,7 @@ namespace Inno.Build.Products.Standard;
 /// <summary>
 /// Composes validated standard product Support Pack requirements.
 /// </summary>
-public static class StandardSupportPackRequirements
+public sealed class StandardSupportPackRequirements
 {
     /// <summary>
     /// Declares the complete standard Player inputs for the selected linkage.
@@ -27,7 +27,7 @@ public static class StandardSupportPackRequirements
     /// <returns>
     /// Requirements matching the plan's actual component closure.
     /// </returns>
-    public static PlayerSupportPackRequirements CreateDynamic(
+    public PlayerSupportPackRequirements CreateDynamic(
         ProductNativeBuildPlan plan,
         BuildTargetID target,
         string extension
@@ -60,7 +60,7 @@ public static class StandardSupportPackRequirements
     /// <returns>
     /// Requirements matching the plan's actual component closure.
     /// </returns>
-    public static PlayerSupportPackRequirements CreateStatic(
+    public PlayerSupportPackRequirements CreateStatic(
         ProductNativeBuildPlan plan,
         BuildTargetID target,
         NativeLinkPlan linkPlan

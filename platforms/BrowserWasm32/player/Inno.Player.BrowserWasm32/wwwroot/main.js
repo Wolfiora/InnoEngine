@@ -35,10 +35,17 @@ try {
     }
 
     canvas.addEventListener('pointerdown', () => canvas.focus());
+    let activated = false;
+    if (!navigator.userActivation) {
+        const activate = event => { if (event.isTrusted) activated = true; };
+        document.addEventListener('click', activate);
+        document.addEventListener('keydown', activate);
+    }
     const { setModuleImports, runMain } = await dotnet.withApplicationArgumentsFromQuery().create();
     setModuleImports('browser-player.js', {
         host: {
             baseUrl: () => new URL('./', document.baseURI).href,
+            canStartPlayback: () => navigator.userActivation?.hasBeenActive ?? activated,
             nextFrame,
             cancelFrame: () => pendingFrame?.(),
             status: message => { status.textContent = message; },

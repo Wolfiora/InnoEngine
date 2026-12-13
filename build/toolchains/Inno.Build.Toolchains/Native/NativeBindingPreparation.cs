@@ -9,7 +9,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Prepares a coherent target closure through the borrowed generator, without invoking MSBuild.
 /// </summary>
-public static class NativeBindingPreparation
+public sealed class NativeBindingPreparation
 {
     /// <summary>
     /// Requests one binding batch for all generated components of a product.
@@ -32,7 +32,7 @@ public static class NativeBindingPreparation
     /// <exception cref="InvalidOperationException">
     /// The tool selection or required binding generator is absent.
     /// </exception>
-    public static async Task<NativeBindingGenerationResult> PrepareAsync(
+    public async Task<NativeBindingGenerationResult> PrepareAsync(
         NativeBuildContext context,
         IReadOnlyList<NativeComponentDescriptor> components,
         IReadOnlyDictionary<string, NativeComponentBuildOptions>? componentOptions = null,

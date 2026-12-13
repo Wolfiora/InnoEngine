@@ -12,6 +12,9 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class NativeDependencyManifestTests : IDisposable
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+
     private readonly string m_root = Path.Combine(
         new PhysicalPathResolver().Resolve(Path.GetTempPath()),
         "InnoDependencyTests",
@@ -25,7 +28,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
     public async Task ExactPublishedPayloadImportsWithoutAConsumerCompilerAndIsAdoptedByItsOwner()
     {
         (string consumer, string selection, ProductNativeBuildPlan plan) fixture = await PrepareAsync();
-        using ProductNativeBuildResult result = await NativeDependencyManifest.AcquireAsync(
+        using ProductNativeBuildResult result = await m_nativeDependencyManifest.AcquireAsync(
             fixture.consumer,
             fixture.selection,
             "fixture-target",
@@ -35,7 +38,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
         Assert.Equal("payload", File.ReadAllText(Assert.Single(result).files.Single()));
         Assert.Equal(1, m_productions);
         Assert.Single(Directory.GetFiles(Path.Combine(fixture.consumer, "artifacts", "native"), "*.cache.json"));
-        using ProductNativeBuildResult warm = await NativeDependencyManifest.AcquireAsync(
+        using ProductNativeBuildResult warm = await m_nativeDependencyManifest.AcquireAsync(
             fixture.consumer,
             fixture.selection,
             "fixture-target",
@@ -50,7 +53,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
     public async Task AggregateProductsRetainTheirExplicitLayoutWithoutPlatformBranches()
     {
         (string consumer, string selection, ProductNativeBuildPlan plan) fixture = await PrepareAsync(aggregate: true);
-        using ProductNativeBuildResult imported = await NativeDependencyManifest.AcquireAsync(
+        using ProductNativeBuildResult imported = await m_nativeDependencyManifest.AcquireAsync(
             fixture.consumer,
             fixture.selection,
             "fixture-target",
@@ -74,7 +77,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
         {
             File.Delete(archive);
         }
-        IReadOnlyList<NativeDependencyAsset> selected = await NativeDependencyManifest.SelectAsync(
+        IReadOnlyList<NativeDependencyAsset> selected = await m_nativeDependencyManifest.SelectAsync(
             fixture.consumer,
             fixture.selection,
             "fixture-target",
@@ -95,7 +98,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
         (string consumer, string selection, ProductNativeBuildPlan plan) fixture = await PrepareAsync();
         File.WriteAllText(fixture.selection, json);
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => NativeDependencyManifest.SelectAsync(fixture.consumer, fixture.selection, "fixture-target", "release", fixture.plan)
+            () => m_nativeDependencyManifest.SelectAsync(fixture.consumer, fixture.selection, "fixture-target", "release", fixture.plan)
         );
         Assert.False(Directory.Exists(Path.Combine(fixture.consumer, "artifacts", "native")));
     }
@@ -147,7 +150,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
 
         File.WriteAllText(fixture.selection, selection.ToJsonString());
         Exception? failure = await Record.ExceptionAsync(
-            () => NativeDependencyManifest.AcquireAsync(fixture.consumer, fixture.selection, "fixture-target", "release", fixture.plan)
+            () => m_nativeDependencyManifest.AcquireAsync(fixture.consumer, fixture.selection, "fixture-target", "release", fixture.plan)
         );
         if (damage == "missing")
         {
@@ -165,7 +168,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
     {
         (string consumer, string selection, ProductNativeBuildPlan plan) fixture = await PrepareAsync();
         string output;
-        using (ProductNativeBuildResult imported = await NativeDependencyManifest.AcquireAsync(
+        using (ProductNativeBuildResult imported = await m_nativeDependencyManifest.AcquireAsync(
             fixture.consumer,
             fixture.selection,
             "fixture-target",
@@ -176,7 +179,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
         }
         File.WriteAllText(output, "changed");
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => NativeDependencyManifest.AcquireAsync(fixture.consumer, fixture.selection, "fixture-target", "release", fixture.plan)
+            () => m_nativeDependencyManifest.AcquireAsync(fixture.consumer, fixture.selection, "fixture-target", "release", fixture.plan)
         );
         Assert.Equal("changed", File.ReadAllText(output));
         Assert.Equal(1, m_productions);
@@ -189,14 +192,14 @@ public sealed class NativeDependencyManifestTests : IDisposable
         JsonObject selection = JsonNode.Parse(File.ReadAllText(fixture.selection))!.AsObject();
         selection["assets"]![0]!["dependencies"] = new JsonObject { ["foreign"] = new string('a', 64) };
         File.WriteAllText(fixture.selection, selection.ToJsonString());
-        await Assert.ThrowsAsync<InvalidDataException>(() => NativeDependencyManifest.SelectAsync(
+        await Assert.ThrowsAsync<InvalidDataException>(() => m_nativeDependencyManifest.SelectAsync(
             fixture.consumer,
             fixture.selection,
             "fixture-target",
             "release",
             fixture.plan
         ));
-        await Assert.ThrowsAsync<InvalidDataException>(() => NativeDependencyManifest.AcquireAsync(
+        await Assert.ThrowsAsync<InvalidDataException>(() => m_nativeDependencyManifest.AcquireAsync(
             fixture.consumer,
             fixture.selection,
             "fixture-target",
@@ -218,7 +221,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
         File.WriteAllText(source, "native other");
         File.SetLastWriteTimeUtc(source, timestamp);
         Assert.Equal(string.Empty, (await GitAsync(fixture.consumer, "status", "--porcelain")).Trim());
-        await Assert.ThrowsAsync<InvalidDataException>(() => NativeDependencyManifest.SelectAsync(
+        await Assert.ThrowsAsync<InvalidDataException>(() => m_nativeDependencyManifest.SelectAsync(
             fixture.consumer,
             fixture.selection,
             "fixture-target",
@@ -233,7 +236,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
     public async Task PinnedSubmoduleNeedsNoConsumerCheckoutButMutableCheckoutCannotHideChanges()
     {
         (string consumer, string selection, ProductNativeBuildPlan plan) fixture = await PrepareAsync(submodule: true);
-        using (ProductNativeBuildResult imported = await NativeDependencyManifest.AcquireAsync(
+        using (ProductNativeBuildResult imported = await m_nativeDependencyManifest.AcquireAsync(
             fixture.consumer,
             fixture.selection,
             "fixture-target",
@@ -247,7 +250,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
         string sourceRoot = Path.Combine(fixture.consumer, "component", "Source");
         await GitAsync(sourceRoot, "update-index", "--assume-unchanged", "source.h");
         File.WriteAllText(Path.Combine(sourceRoot, "source.h"), "hidden changed input");
-        await Assert.ThrowsAsync<InvalidDataException>(() => NativeDependencyManifest.AcquireAsync(
+        await Assert.ThrowsAsync<InvalidDataException>(() => m_nativeDependencyManifest.AcquireAsync(
             fixture.consumer,
             fixture.selection,
             "fixture-target",
@@ -338,7 +341,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
                 Recipe(context)
             )
             : await new ComponentNativeProductExecutor().BuildAsync(context, plan, CancellationToken.None);
-        string selection = await NativeDependencyManifest.ExportAsync(
+        string selection = await m_nativeDependencyManifest.ExportAsync(
             context,
             plan,
             products,
@@ -369,7 +372,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
         NativeBuildContext context,
         IReadOnlyDictionary<string, NativeBuildProduct> dependencies,
         CancellationToken cancellationToken
-    ) => NativeArtifactPublisher.PublishAsync(
+    ) => m_nativeArtifactPublisher.PublishAsync(
         context,
         Recipe(context),
         (
@@ -391,5 +394,5 @@ public sealed class NativeDependencyManifestTests : IDisposable
     private static Task<string> GitAsync(
         string root,
         params string[] arguments
-    ) => ToolchainEnvironment.CaptureOutputAsync("git", arguments, root, cancellationToken: CancellationToken.None);
+    ) => new ToolchainEnvironment().CaptureOutputAsync("git", arguments, root, cancellationToken: CancellationToken.None);
 }

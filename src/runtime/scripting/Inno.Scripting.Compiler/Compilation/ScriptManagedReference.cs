@@ -74,7 +74,7 @@ internal sealed record ScriptManagedReference(
         try
         {
             using var reader = new PEReader(image);
-            string name = PortableManagedLibrary.ReadName(reader, path, Path.GetFileNameWithoutExtension(path));
+            string name = new PortableManagedLibrary().ReadName(reader, path, Path.GetFileNameWithoutExtension(path));
             MetadataReader metadata = reader.GetMetadataReader();
             return new ScriptManagedReference(
                 name,

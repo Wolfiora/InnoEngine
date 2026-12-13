@@ -20,6 +20,8 @@ namespace Inno.UI.Runtime;
 [RuntimeSubsystem("inno.runtime.ui", order = -700, dependencies = ["inno.runtime.input"])]
 public sealed class UIRuntime : RuntimeSubsystem, IUIService
 {
+    private readonly UIExecutionContext m_uiExecutionContext = new();
+
     private readonly IUIBackend m_backend;
     private readonly IAssetArtifactLookup m_artifacts;
     private readonly Dictionary<FontRegistration, FontResidency> m_fonts = [];
@@ -56,7 +58,7 @@ public sealed class UIRuntime : RuntimeSubsystem, IUIService
     public IDisposable EnterExecutionScope()
     {
         EnsureActive();
-        return UIExecutionContext.EnterScope(this);
+        return m_uiExecutionContext.EnterScope(this);
     }
 
     /// <summary>

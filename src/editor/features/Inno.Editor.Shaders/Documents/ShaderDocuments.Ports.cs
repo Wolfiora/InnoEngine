@@ -50,7 +50,7 @@ public sealed partial class ShaderDocuments
         {
             if (!draft.portSnapshots.ContainsKey(node.id))
             {
-                draft.portSnapshots[node.id] = ShaderGraphDocument.Read(
+                draft.portSnapshots[node.id] = m_shaderGraphDocument.Read(
                     node,
                     PORT_SNAPSHOT,
                     Array.Empty<ShaderPortSnapshot>(),
@@ -63,7 +63,7 @@ public sealed partial class ShaderDocuments
             {
                 if (node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
                 {
-                    ShaderGraphStageSettings settings = ShaderGraphDocument.Read(
+                    ShaderGraphStageSettings settings = m_shaderGraphDocument.Read(
                         node,
                         "settings",
                         new ShaderGraphStageSettings(),
