@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <StartupObject>Inno.Benchmark.Scripting.Program</StartupObject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../../../tests/runtime/scripting/Inno.Scripting.Reload.Integration.Tests/fixtures/ScriptExecutionTestHost.cs"
+             Link="ScriptExecutionTestHost.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.Application/Inno.Editor.Application.csproj" />
+    <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.ScriptExecution/Inno.Editor.ScriptExecution.csproj" />
+    <ProjectReference Include="../../../../src/editor/features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" />
+    <ProjectReference Include="../../../../src/editor/presentation/Inno.Editor.Avalonia/Inno.Editor.Avalonia.csproj" />
+    <ProjectReference Include="../../../../src/editor/project/Inno.Editor.Project/Inno.Editor.Project.csproj" />
+    <ProjectReference Include="../../../../src/adapters/input/Inno.Adapter.Input/Inno.Adapter.Input.csproj" />
+    <ProjectReference Include="../../../../src/services/audio/Inno.Audio.Runtime/Inno.Audio.Runtime.csproj" />
+    <ProjectReference Include="../../../../src/services/input/Inno.Input.Runtime/Inno.Input.Runtime.csproj" />
+    <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Modules.DotNet/Inno.Adapter.Modules.DotNet.csproj" />
+    <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Serialization.DotNet/Inno.Adapter.Serialization.DotNet.csproj" />
+    <ProjectReference Include="../../../../src/content/assets/Inno.Assets/Inno.Assets.csproj" />
+    <ProjectReference Include="../../../../src/content/assets/Inno.Assets.Pipeline/Inno.Assets.Pipeline.csproj" />
+    <ProjectReference Include="../../../../src/runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" />
+    <ProjectReference Include="../../../../src/runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" />
+    <ProjectReference Include="../../../../src/runtime/scripting/Inno.Scripting.Execution.Contracts/Inno.Scripting.Execution.Contracts.csproj" />
+  </ItemGroup>
+</Project>

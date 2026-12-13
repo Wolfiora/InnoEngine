@@ -39,7 +39,7 @@ internal static class ScriptExecutionTestHost
         return launch;
     }
 
-    private static int Main(string[] arguments)
+    internal static int Main(string[] arguments)
     {
         if (arguments is ["--script-authoring", string directory])
         {
