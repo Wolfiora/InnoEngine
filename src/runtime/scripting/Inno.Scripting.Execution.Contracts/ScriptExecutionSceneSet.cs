@@ -62,6 +62,11 @@ public sealed record ScriptExecutionSceneSet(
     public int? randomSeed { get; init; }
 
     /// <summary>
+    /// Prepares an audio-only worker without restoring or advancing gameplay scenes.
+    /// </summary>
+    public bool audioOnly { get; init; }
+
+    /// <summary>
     /// Gets the bounded simulation state carried by a live checkpoint. Authored scene sets carry no simulation state.
     /// </summary>
     public ReadOnlyMemory<byte> simulationState { get; init; }
@@ -165,7 +170,9 @@ public sealed record ScriptExecutionSceneSet(
         int stateLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(STATE_LENGTH_OFFSET));
         int animationLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(ANIMATION_OFFSET));
         int inputLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(INPUT_OFFSET));
-        byte hasSeed = header[SEED_FLAG_OFFSET];
+        byte flags = header[SEED_FLAG_OFFSET];
+        bool audioOnly = (flags & 2) != 0;
+        int hasSeed = flags & 1;
         int seed = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(SEED_OFFSET));
         int width = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(WIDTH_OFFSET));
         int height = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(HEIGHT_OFFSET));
@@ -180,7 +187,8 @@ public sealed record ScriptExecutionSceneSet(
             || basis != Guid.Empty && (revision == Guid.Empty || revision == basis)
             || revision != Guid.Empty && journal is null
             || count == 0 && active != Guid.Empty
-            || hasSeed > 1 || hasSeed == 0 && seed != 0 || hasSeed == 1 && stateLength != 0
+            || flags > 2 || hasSeed == 0 && seed != 0 || hasSeed == 1 && stateLength != 0
+            || audioOnly && (count != 0 || stateLength != 0 || width != 0 || height != 0 || revision != Guid.Empty)
             || (width != 0 || height != 0) && ScriptExecutionRenderedFrame.GetPixelSize(width, height) == 0
         ) {
             throw new InvalidDataException("The script execution scene set has an invalid header.");
@@ -244,6 +252,7 @@ public sealed record ScriptExecutionSceneSet(
         return new ScriptExecutionSceneSet(active == Guid.Empty ? null : active, scenes)
         {
             randomSeed = hasSeed == 1 ? seed : null,
+            audioOnly = audioOnly,
             outputSize = width == 0 ? null : (width, height),
             simulationState = header.AsMemory(dataEnd, stateLength),
             animationState = header.AsMemory(dataEnd + stateLength, animationLength),
@@ -283,6 +292,8 @@ public sealed record ScriptExecutionSceneSet(
             || simulationState.IsEmpty && (!animationState.IsEmpty || !inputState.IsEmpty)
             || activeSceneID == Guid.Empty || scenes.Count == 0 && activeSceneID is not null
             || randomSeed.HasValue && !simulationState.IsEmpty
+            || audioOnly && (scenes.Count != 0 || randomSeed.HasValue || !simulationState.IsEmpty
+                             || outputSize.HasValue || journal is not null)
             || outputSize is { } output && ScriptExecutionRenderedFrame.GetPixelSize(output.width, output.height) == 0
         ) {
             throw new InvalidDataException("The script execution scene set has an invalid header.");
@@ -317,6 +328,10 @@ public sealed record ScriptExecutionSceneSet(
         {
             header[SEED_FLAG_OFFSET] = 1;
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(SEED_OFFSET), seed);
+        }
+        if (audioOnly)
+        {
+            header[SEED_FLAG_OFFSET] = 2;
         }
         int cursor = maskOffset;
         for (int index = 0; index < scenes.Count; index++)

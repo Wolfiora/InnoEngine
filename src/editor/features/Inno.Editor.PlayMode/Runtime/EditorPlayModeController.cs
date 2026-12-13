@@ -636,6 +636,10 @@ public sealed class EditorPlayModeController :
             {
                 if (m_execution is null)
                 {
+                    if (m_audio is not null && !m_audio.TryQuiesceAudition())
+                    {
+                        return;
+                    }
                     m_workerAudioLease ??= m_audio?.SuspendForPlayWorker();
                     ScriptCompilationResult result = m_compilationTicket?.result
                                                      ?? throw new InvalidOperationException("Play requires a completed compilation.");

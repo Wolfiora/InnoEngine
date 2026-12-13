@@ -133,6 +133,7 @@ internal sealed partial class AvaloniaInspector
         private readonly TextBlock m_status = new();
         private readonly TextBlock m_buses = new();
         private long m_lastRefresh;
+        private bool m_auditioning;
         private bool m_released;
 
         internal AudioMixerControls(
@@ -152,8 +153,10 @@ internal sealed partial class AvaloniaInspector
             {
                 if (!m_released && IsEffectivelyVisible)
                 {
-                    m_status.Text = m_audio.AuditionMixer(path)
-                                    ? "Saved mixer is active in Edit Mode."
+                    bool accepted = m_audio.AuditionMixer(path);
+                    m_auditioning |= accepted;
+                    m_status.Text = accepted
+                                    ? m_audio.mixerAuditionStatus ?? "Saved mixer is active in Edit Mode."
                                     : "Could not audition the saved mixer. Check import state and Diagnostics.";
                     m_lastRefresh = 0;
                 }
@@ -169,6 +172,10 @@ internal sealed partial class AvaloniaInspector
                 return;
             }
             m_lastRefresh = Stopwatch.GetTimestamp();
+            if (m_auditioning)
+            {
+                m_status.Text = m_audio.mixerAuditionStatus ?? string.Empty;
+            }
             if (m_audio.CaptureMixerState() is not { } snapshot)
             {
                 m_buses.Text = "Audio is unavailable.";
@@ -188,6 +195,13 @@ internal sealed partial class AvaloniaInspector
             );
         }
 
-        internal void Release() => m_released = true;
+        internal void Release()
+        {
+            m_released = true;
+            if (m_auditioning)
+            {
+                m_audio.StopMixerAudition();
+            }
+        }
     }
 }

@@ -1,14 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
 using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Audio;
 using Inno.Audio.Runtime;
+using Inno.Core.Identity;
+using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Audio;
+using Inno.Editor.Core;
+using Inno.Editor.Interactions;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 
@@ -124,6 +130,50 @@ public sealed class EditorAudioHostTests : IDisposable
     }
 
     [Fact]
+    public void EditDefersAnUncommittedMixerAndRetriesWhenItsContentCommits()
+    {
+        var mixer = new AudioMixerAsset { mixerTypeId = "unavailable.mixer" };
+        var assets = new AssetRuntimeOwner();
+        AssetPath path = AssetPath.Project("Pending.knobmix");
+        assets.Initialize(mixer, path, string.Empty, default, isMissing: true, version: 0);
+        var settings = new AudioProjectSettings { defaultMixer = mixer };
+        var bus = new AudioBusID("fixture.committed");
+        var lastGood = new AudioBusID("fixture.last-good");
+        using var host = new EditorAudioHost(
+            m_engine.types,
+            m_artifacts,
+            m_engine.diagnostics,
+            deviceFactory: static () => new MutedAudioDevice(),
+            settingsProvider: () => settings
+        );
+        using RuntimeSession edit = m_engine.CreateSession(CreateOptions(host, RuntimeSessionKind.Edit, "pending-mixer-edit"));
+        using (host.EnterExecutionScope(edit))
+        {
+            Assert.True(RuntimeAudio.SetBusVolume(AudioBusID.master, 0.5f));
+            Assert.True(
+                edit.subsystems.GetRequiredSubsystem<AudioRuntime>().ApplyMixer(
+                    new AudioMixerAsset { buses = [new AudioMixerBusConfiguration { id = lastGood.value }] }
+                )
+            );
+        }
+        Assert.Contains(host.CaptureMixerState(edit)!.Value.buses, state => state.id == lastGood);
+        Assert.DoesNotContain(host.CaptureMixerState(edit)!.Value.buses, state => state.id == bus);
+        Assert.DoesNotContain(
+            m_engine.diagnostics.Capture().SelectMany(static report => report.diagnostics),
+            static diagnostic => diagnostic.code == "AUDIO_MIXER_CANDIDATE_FAILED"
+        );
+
+        mixer.mixerTypeId = string.Empty;
+        mixer.buses = [new AudioMixerBusConfiguration { id = bus.value }];
+        assets.Initialize(mixer, path, "committed", default, isMissing: false, version: 1);
+        using (host.EnterExecutionScope(edit))
+        {
+            Assert.Contains(host.CaptureMixerState(edit)!.Value.buses, state => state.id == bus);
+            Assert.DoesNotContain(host.CaptureMixerState(edit)!.Value.buses, state => state.id == lastGood);
+        }
+    }
+
+    [Fact]
     public void ReplacingPreviewAndEnteringPlayRetireOnlyTheOwnedPreview()
     {
         using var host = new EditorAudioHost(
@@ -171,6 +221,67 @@ public sealed class EditorAudioHostTests : IDisposable
         AudioVoiceHandle newVoice = host.PlayPreview(edit, clip);
         Assert.True(host.StopPreview(edit, newVoice));
         Assert.False(host.StopPreview(edit, newVoice));
+    }
+
+    [Fact]
+    public void WorkerPreviewLeaseIsRevokedBySelectionReimportPlayAndProjectClose()
+    {
+        string assetsRoot = Directory.CreateDirectory(Path.Combine(m_root, "Assets")).FullName;
+        string source = Path.Combine(assetsRoot, "First.previewtone");
+        File.WriteAllText(source, "first");
+        File.WriteAllText(Path.Combine(assetsRoot, "Second.previewtone"), "second");
+        AssetPath first = AssetPath.Project("First.previewtone");
+        AssetPath second = AssetPath.Project("Second.previewtone");
+        using var identities = new IdentityAllocator();
+        using IDisposable scope = identities.EnterScope();
+        using var assets = new AssetPipeline(
+            m_engine.modules,
+            m_engine.types,
+            m_engine.serialization,
+            identities,
+            m_engine.diagnostics,
+            m_engine.logs,
+            AssetPipelineOptions.Create(assetsRoot, Path.Combine(m_root, "Library")) with { enableFileSystemWatcher = false }
+        );
+        using var host = new EditorAudioHost(m_engine.types, assets, m_engine.diagnostics, static () => new MutedAudioDevice());
+        var worker = new AuditionLease();
+        host.AttachAudition(worker);
+        using RuntimeSession edit = m_engine.CreateSession(CreateOptions(host, RuntimeSessionKind.Edit, "audition-leases"));
+        var context = new EditorContext(m_root, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
+        using var interactions = new EditorInteractionRuntime(context, m_engine.types, m_engine.logs, [assets, host, edit, identities]);
+        interactions.Start();
+        Assert.True(interactions.interactions.TryGetModule(out AudioInspectionModule? inspection));
+        Assert.NotNull(inspection);
+
+        using AudioClipPreview original = Assert.IsType<AudioClipPreview>(inspection.OpenClip(first));
+        Assert.True(original.Play());
+        Guid originalLease = worker.lease;
+        using AudioClipPreview replacement = Assert.IsType<AudioClipPreview>(inspection.OpenClip(second));
+        Assert.Equal(AudioPlaybackState.Invalid, worker.GetState(originalLease));
+        Assert.True(replacement.Play());
+        original.Dispose();
+        Assert.Equal(AudioPlaybackState.Playing, replacement.state);
+
+        using AudioClipPreview reimported = Assert.IsType<AudioClipPreview>(inspection.OpenClip(first));
+        Assert.True(reimported.Play());
+        File.WriteAllText(source, "changed source");
+        Assert.True(assets.Import(first));
+        interactions.Update(new EditorFrame(0.016f, 0.016f, true));
+        Assert.False(reimported.isCurrent);
+        Assert.Equal(AudioPlaybackState.Invalid, reimported.state);
+
+        using AudioClipPreview beforePlay = Assert.IsType<AudioClipPreview>(inspection.OpenClip(first));
+        Assert.True(beforePlay.Play());
+        using (host.SuspendForPlayWorker())
+        {
+            Assert.Equal(AudioPlaybackState.Invalid, beforePlay.state);
+            Assert.False(beforePlay.Play());
+        }
+        Assert.True(beforePlay.Play());
+        interactions.Dispose();
+        Assert.Equal(AudioPlaybackState.Invalid, beforePlay.state);
+        host.Dispose();
+        Assert.True(worker.disposed);
     }
 
     [Fact]
@@ -262,5 +373,48 @@ public sealed class EditorAudioHostTests : IDisposable
             id,
             (new AssetArtifactInfo(new AssetArtifactKey(new string('A', 64)), "audio-data", "TEST", 128), path)
         );
+    }
+
+    private sealed class AuditionLease : IEditorAudioAudition
+    {
+        public string? mixerStatus => null;
+
+        public string? GetBlocker(Guid asset) => null;
+
+        public Guid Play(AudioClipAsset clip) => lease = Guid.NewGuid();
+
+        public bool ApplyMixer(AudioMixerAsset mixer) => false;
+
+        public AudioPlaybackState GetState(Guid value)
+            => value != Guid.Empty && value == lease ? AudioPlaybackState.Playing : AudioPlaybackState.Invalid;
+
+        public (AudioDeviceState device, AudioStatistics statistics, IReadOnlyList<AudioMixerBusState> buses)? CaptureMixer() => null;
+
+        public void Stop(Guid value)
+        {
+            if (value == lease)
+            {
+                Revoke();
+            }
+        }
+
+        public void Update() {}
+
+        public void Revoke() => lease = Guid.Empty;
+
+        public bool TryQuiesce()
+        {
+            Revoke();
+            return true;
+        }
+
+        public void Dispose()
+        {
+            Revoke();
+            disposed = true;
+        }
+
+        internal Guid lease { get; private set; }
+        internal bool disposed { get; private set; }
     }
 }

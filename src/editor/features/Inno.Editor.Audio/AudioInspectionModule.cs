@@ -36,6 +36,11 @@ public sealed class AudioInspectionModule : EditorModule
     public bool canAudition => m_active && m_host.CanPlayPreview(m_session);
 
     /// <summary>
+    /// Gets the current status of a saved mixer sent to the audition worker.
+    /// </summary>
+    public string? mixerAuditionStatus => (m_host as EditorAudioHost)?.audition?.mixerStatus;
+
+    /// <summary>
     /// Tries to audition the selected mixer from its committed source.
     /// </summary>
     /// <param name="path">
@@ -49,6 +54,11 @@ public sealed class AudioInspectionModule : EditorModule
            && m_assets.TryGetInfo(path, out AssetInfo? info) && info is { status: AssetImportStatus.Imported }
            && m_assets.TryLoad(info.persistentID, out AudioMixerAsset? mixer) && mixer is { isMissing: false }
            && m_host.AuditionMixer(m_session, mixer);
+
+    /// <summary>
+    /// Retires the saved mixer audition when its Inspector selection closes.
+    /// </summary>
+    public void StopMixerAudition() => (m_host as EditorAudioHost)?.audition?.Revoke();
 
     /// <summary>
     /// Reads the current Editor mode's detached mixer state.
@@ -90,6 +100,7 @@ public sealed class AudioInspectionModule : EditorModule
     /// <inheritdoc/>
     protected override void OnUpdate(EditorContext context)
     {
+        (m_host as EditorAudioHost)?.audition?.Update();
         m_preview?.Update();
         if (m_preview is { isCurrent: false })
         {
@@ -103,5 +114,6 @@ public sealed class AudioInspectionModule : EditorModule
         m_active = false;
         m_preview?.Dispose();
         m_preview = null;
+        (m_host as EditorAudioHost)?.audition?.Revoke();
     }
 }

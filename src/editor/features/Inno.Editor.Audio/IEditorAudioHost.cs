@@ -53,6 +53,14 @@ public interface IEditorAudioHost : IDisposable
     IDisposable SuspendForPlayWorker();
 
     /// <summary>
+    /// Revokes Edit audition before Play and polls for worker and pack retirement.
+    /// </summary>
+    /// <returns>
+    /// True when Play may take ownership.
+    /// </returns>
+    bool TryQuiesceAudition() => true;
+
+    /// <summary>
     /// Describes whether the selected clip can be auditioned in the active Edit session.
     /// </summary>
     /// <param name="session">

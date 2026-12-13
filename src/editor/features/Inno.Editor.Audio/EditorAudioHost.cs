@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Diagnostics;
@@ -25,13 +26,14 @@ public sealed class EditorAudioHost : IEditorAudioHost
     private readonly DiagnosticHub m_diagnostics;
     private readonly Func<AudioProjectSettings> m_settingsProvider;
     private readonly Dictionary<RuntimeSession, AudioRuntime> m_sessions = [];
-    private readonly Dictionary<RuntimeSession, (AudioMixerAsset asset, long contentVersion, long typeVersion)> m_pendingMixers = [];
+    private readonly Dictionary<RuntimeSession, MixerCandidate> m_pendingMixers = [];
     private readonly List<IAudioDevice> m_pendingDevices = [];
     private readonly TypeCatalog m_types;
     private readonly bool m_allowMutedDeviceFallback;
     private (RuntimeSession session, AudioVoiceHandle voice)? m_preview;
     private RuntimeSession? m_playSession;
     private PlayWorkerAudioLease? m_playWorker;
+    private IEditorAudioAudition? m_audition;
     private bool m_disposed;
 
     /// <summary>
@@ -76,6 +78,23 @@ public sealed class EditorAudioHost : IEditorAudioHost
     }
 
     /// <summary>
+    /// Transfers the project-owned audition endpoint to this Edit host.
+    /// </summary>
+    /// <param name="audition">
+    /// The endpoint to retire before the project closes.
+    /// </param>
+    public void AttachAudition(IEditorAudioAudition audition)
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ArgumentNullException.ThrowIfNull(audition);
+        if (m_audition is not null)
+        {
+            throw new InvalidOperationException("Edit already owns an audition endpoint.");
+        }
+        m_audition = audition;
+    }
+
+    /// <summary>
     /// Creates the reusable feature factory used by Edit and Play runtime sessions.
     /// </summary>
     /// <param name="session">
@@ -109,11 +128,11 @@ public sealed class EditorAudioHost : IEditorAudioHost
         AudioRuntime runtime = GetRuntime(session);
         if (m_pendingMixers.TryGetValue(session, out var pending))
         {
-            long typeVersion = m_types.current.version;
-            if (typeVersion != pending.typeVersion || pending.asset.contentVersion != pending.contentVersion)
+            AudioMixerAsset? mixer = m_settingsProvider().defaultMixer;
+            if (mixer is null || CaptureCandidate(mixer) != pending)
             {
                 m_pendingMixers.Remove(session);
-                ApplyDefaultMixer(session, runtime, m_settingsProvider().defaultMixer);
+                ApplyDefaultMixer(session, runtime, mixer);
             }
         }
         return runtime.EnterExecutionScope();
@@ -133,11 +152,15 @@ public sealed class EditorAudioHost : IEditorAudioHost
             throw new InvalidOperationException("Play Mode already owns audio.");
         }
         var lease = new PlayWorkerAudioLease(this);
+        m_audition?.Revoke();
         ReleasePreview();
         SetEditOutputSuspended(true);
         m_playWorker = lease;
         return lease;
     }
+
+    /// <inheritdoc/>
+    public bool TryQuiesceAudition() => m_audition?.TryQuiesce() ?? true;
 
     /// <inheritdoc/>
     public string? GetPreviewBlocker(
@@ -189,6 +212,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
         }
 
         ReleasePreview();
+        m_audition?.Revoke();
         AudioVoiceHandle voice = GetRuntime(session).Play(clip, options ?? AudioPlayOptions.defaultValue);
         if (voice.isValid)
         {
@@ -230,10 +254,20 @@ public sealed class EditorAudioHost : IEditorAudioHost
         RuntimeSession session,
         AudioMixerAsset mixer
     ) {
-        if (!CanPlayPreview(session) || !GetRuntime(session).ApplyMixer(mixer))
+        if (!CanPlayPreview(session))
         {
             return false;
         }
+        ReleasePreview();
+        if (m_audition is { } audition)
+        {
+            return audition.ApplyMixer(mixer);
+        }
+        if (!GetRuntime(session).ApplyMixer(mixer))
+        {
+            return false;
+        }
+        GetRuntime(session).ClearMixerCandidateDiagnostics();
         m_pendingMixers.Remove(session);
         return true;
     }
@@ -241,9 +275,10 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// <inheritdoc/>
     public (AudioDeviceState device, AudioStatistics statistics, IReadOnlyList<AudioMixerBusState> buses)? CaptureMixerState(
         RuntimeSession editSession
-    ) => !m_disposed && m_sessions.TryGetValue(m_playSession ?? editSession, out AudioRuntime? runtime)
-         ? (runtime.deviceState, runtime.statistics, runtime.CaptureMixerBusStates())
-         : null;
+    ) => (CanPlayPreview(editSession) ? m_audition?.CaptureMixer() : null)
+         ?? (!m_disposed && m_sessions.TryGetValue(m_playSession ?? editSession, out AudioRuntime? runtime)
+             ? (runtime.deviceState, runtime.statistics, runtime.CaptureMixerBusStates())
+             : null);
 
     /// <summary>
     /// Releases every active audio generation before their owning Editor sessions are torn down.
@@ -253,11 +288,13 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// </exception>
     public void Dispose()
     {
-        if (m_disposed && m_sessions.Count == 0 && m_pendingDevices.Count == 0)
+        if (m_disposed && m_sessions.Count == 0 && m_pendingDevices.Count == 0 && m_audition is null)
         {
             return;
         }
         m_disposed = true;
+        m_audition?.Dispose();
+        m_audition = null;
         m_preview = null;
         m_pendingMixers.Clear();
         List<Exception>? failures = null;
@@ -295,6 +332,10 @@ public sealed class EditorAudioHost : IEditorAudioHost
             );
         }
     }
+
+    internal IEditorAudioAudition? audition => m_audition;
+
+    internal void ReleaseLocalPreview() => ReleasePreview();
 
     private AudioRuntime CreateRuntime(
         RuntimeSession session,
@@ -345,6 +386,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
             ApplyDefaultMixer(session, runtime, settings.defaultMixer);
             if (session.options.kind == RuntimeSessionKind.Play)
             {
+                m_audition?.Revoke();
                 ReleasePreview();
                 SetEditOutputSuspended(true);
                 m_playSession = session;
@@ -394,7 +436,31 @@ public sealed class EditorAudioHost : IEditorAudioHost
         AudioRuntime runtime,
         AudioMixerAsset? mixer
     ) {
-        if (mixer is null || runtime.ApplyMixer(mixer))
+        if (mixer is null)
+        {
+            runtime.ClearMixerCandidateDiagnostics();
+            return;
+        }
+        MixerCandidate candidate = CaptureCandidate(mixer);
+        if (session.options.kind == RuntimeSessionKind.Edit
+            && (candidate.status == AssetImportStatus.Pending || (candidate.status is null && mixer.isMissing))
+        ) {
+            runtime.ClearMixerCandidateDiagnostics();
+            m_pendingMixers[session] = candidate;
+            return;
+        }
+        if (candidate.status == AssetImportStatus.Imported && m_artifacts is AssetPipeline assets
+            && assets.TryLoad(candidate.asset, out AudioMixerAsset? committed) && committed is { isMissing: false }
+        ) {
+            mixer = committed;
+        }
+        if (session.options.kind == RuntimeSessionKind.Edit && m_audition is not null
+            && !mixer.isMissing && (!string.IsNullOrWhiteSpace(mixer.mixerTypeId) || mixer.features.Length != 0)
+        ) {
+            runtime.ClearMixerCandidateDiagnostics();
+            return;
+        }
+        if (runtime.ApplyMixer(mixer))
         {
             return;
         }
@@ -402,8 +468,14 @@ public sealed class EditorAudioHost : IEditorAudioHost
         {
             throw new InvalidOperationException("The configured default Editor audio mixer could not be activated.");
         }
-        // Edit starts before project extensions activate. Retain the usable graph until a committed input changes.
-        m_pendingMixers[session] = (mixer, mixer.contentVersion, m_types.current.version);
+        m_pendingMixers[session] = candidate;
+    }
+
+    private MixerCandidate CaptureCandidate(AudioMixerAsset mixer)
+    {
+        AssetImportStatus? status = m_artifacts is AssetPipeline assets
+                                    && assets.TryGetInfo(mixer.identity.persistentID, out AssetInfo? info) ? info?.status : null;
+        return new MixerCandidate(mixer.identity.persistentID, mixer.contentVersion, m_types.current.version, status);
     }
 
     private IAudioDevice CreateDevice(IDiagnosticReporter diagnostics)
@@ -510,6 +582,13 @@ public sealed class EditorAudioHost : IEditorAudioHost
             throw;
         }
     }
+
+    private readonly record struct MixerCandidate(
+        Guid asset,
+        long contentVersion,
+        long typeVersion,
+        AssetImportStatus? status
+    );
 
     private sealed class PlayWorkerAudioLease(EditorAudioHost owner) : IDisposable
     {

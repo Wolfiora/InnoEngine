@@ -47,6 +47,7 @@ internal sealed class EditorExecutionContent(
 
     internal async Task<TResult> UseAsync<TResult>(
         Func<string, CancellationToken, Task<TResult>> consume,
+        bool committedOnly,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(consume);
@@ -60,7 +61,6 @@ internal sealed class EditorExecutionContent(
         try
         {
             // Capture the authoring generation on the caller's owner thread before yielding.
-            string directory = m_directory ??= CreateStorage(cancellationToken);
             using SerializationGeneration generation = serialization.CaptureGeneration();
             byte[]? audioSettingsBytes = settings.TryGet(AudioProjectSettings.settingID, out AudioProjectSettings? audioSettings)
                                          && audioSettings is not null
@@ -69,35 +69,53 @@ internal sealed class EditorExecutionContent(
             string? audioSettingsHash = audioSettingsBytes is null
                                         ? null
                                         : Convert.ToHexString(SHA256.HashData(audioSettingsBytes));
-            string raw = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
-            string packed = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
-            DeleteRaw(raw);
-            if (Directory.Exists(packed))
+            string? raw = null;
+            string? packed = null;
+            string? retained = null;
+            (string, string?) PrepareDestination()
             {
-                foreach (string file in m_paths.EnumerateFiles(packed))
+                string directory = m_directory ??= CreateStorage(cancellationToken);
+                raw = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
+                packed = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
+                DeleteRaw(raw);
+                if (Directory.Exists(packed))
                 {
-                    if (!string.Equals(file, m_pack, StringComparison.Ordinal))
+                    foreach (string file in m_paths.EnumerateFiles(packed))
                     {
-                        File.Delete(file);
+                        if (!string.Equals(file, m_pack, StringComparison.Ordinal))
+                        {
+                            File.Delete(file);
+                        }
                     }
                 }
+                retained = File.Exists(m_pack) && m_audioSettingsHash == audioSettingsHash ? m_identity : null;
+                return (raw, retained);
             }
-            string? retained = File.Exists(m_pack) && m_audioSettingsHash == audioSettingsHash ? m_identity : null;
+
             try
             {
-                string identity = await assets.ExportRuntimeArtifactsIfChangedAsync(raw, retained, cancellationToken)
-                    .ConfigureAwait(false);
+                Task<string> export;
+                if (committedOnly)
+                {
+                    export = assets.ExportCommittedRuntimeArtifactsAsync(PrepareDestination, cancellationToken);
+                }
+                else
+                {
+                    (string destination, string? previousIdentity) = PrepareDestination();
+                    export = assets.ExportRuntimeArtifactsIfChangedAsync(destination, previousIdentity, cancellationToken);
+                }
+                string identity = await export.ConfigureAwait(false);
                 if (!string.Equals(identity, retained, StringComparison.Ordinal))
                 {
                     if (audioSettingsBytes is not null)
                     {
                         await File.WriteAllBytesAsync(
-                            Path.Combine(raw, AudioProjectSettings.SETTING_PROTOCOL_ID + ".inno"),
+                            Path.Combine(raw!, AudioProjectSettings.SETTING_PROTOCOL_ID + ".inno"),
                             audioSettingsBytes,
                             cancellationToken
                         ).ConfigureAwait(false);
                     }
-                    (string path, _) = await m_writer.WriteAsync(raw, packed, generation, cancellationToken)
+                    (string path, _) = await m_writer.WriteAsync(raw!, packed!, generation, cancellationToken)
                         .ConfigureAwait(false);
                     if (m_pack is string previous && !string.Equals(path, previous, StringComparison.Ordinal))
                     {
@@ -110,7 +128,10 @@ internal sealed class EditorExecutionContent(
             }
             finally
             {
-                DeleteRaw(raw);
+                if (raw is not null)
+                {
+                    DeleteRaw(raw);
+                }
             }
             return await consume(m_pack!, cancellationToken).ConfigureAwait(false);
         }

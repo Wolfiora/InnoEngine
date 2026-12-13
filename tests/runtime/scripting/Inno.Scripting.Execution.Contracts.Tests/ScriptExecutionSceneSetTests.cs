@@ -11,6 +11,26 @@ namespace Inno.Scripting.Execution.Contracts.Tests;
 public sealed class ScriptExecutionSceneSetTests
 {
     [Fact]
+    public async Task AudioOnlyPreparationCannotCarryAGameplayScene()
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        var invalid = new ScriptExecutionSceneSet(Guid.NewGuid(), [new byte[] { 1 }]) { audioOnly = true };
+        await Assert.ThrowsAsync<InvalidDataException>(() => invalid.RestoreAsync(editor, CancellationToken.None));
+        await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
+        response.Position = 0;
+        var audition = new ScriptExecutionSceneSet(null, []) { audioOnly = true };
+        await audition.RestoreAsync(editor, CancellationToken.None);
+        request.Position = 0;
+        ScriptExecutionSceneSet? received = await ScriptExecutionSceneSet.ReceiveAsync(worker, null, CancellationToken.None);
+        Assert.NotNull(received);
+        Assert.True(received.audioOnly);
+        Assert.Empty(received.scenes);
+    }
+
+    [Fact]
     public async Task PreservesSceneOrderAndActiveIdentityAcrossFrameBoundaries()
     {
         using var request = new MemoryStream();

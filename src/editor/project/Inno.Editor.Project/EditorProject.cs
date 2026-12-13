@@ -217,7 +217,30 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         CancellationToken cancellationToken = default
     ) {
         ObjectDisposedException.ThrowIf(m_retiring, this);
-        return m_executionContent.UseAsync(consume, cancellationToken);
+        return m_executionContent.UseAsync(consume, committedOnly: false, cancellationToken);
+    }
+
+    /// <summary>
+    /// Lends a runtime pack from committed imports without waiting for source watcher reconciliation.
+    /// </summary>
+    /// <typeparam name="TResult">
+    /// The borrower's result.
+    /// </typeparam>
+    /// <param name="consume">
+    /// Consumes the verified pack while its lease is held.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels export and preparation.
+    /// </param>
+    /// <returns>
+    /// The borrower's result after the pack is released.
+    /// </returns>
+    public Task<TResult> UseCommittedRuntimeContentPackAsync<TResult>(
+        Func<string, CancellationToken, Task<TResult>> consume,
+        CancellationToken cancellationToken = default
+    ) {
+        ObjectDisposedException.ThrowIf(m_retiring, this);
+        return m_executionContent.UseAsync(consume, committedOnly: true, cancellationToken);
     }
 
     /// <summary>

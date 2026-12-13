@@ -13,6 +13,30 @@ public sealed class ScriptExecutionFrameTests
     private readonly ScriptExecutionFrame m_frames = new();
 
     [Fact]
+    public async Task AuditionUsesAFixedRequestAndRejectsAnOversizedReply()
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        await worker.WriteAsync(new byte[32 * 1024 + 1]);
+        response.Position = 0;
+        var command = new byte[17];
+        command[0] = 1;
+        Assert.True(Guid.NewGuid().TryWriteBytes(command.AsSpan(1)));
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => m_frames.ExchangeAudioAsync(editor, command, CancellationToken.None).AsTask()
+        );
+        request.Position = 0;
+        (ScriptExecutionWorldCommand received, _, ReadOnlyMemory<byte> input, _) = await m_frames.ReceiveAsync(
+            worker,
+            CancellationToken.None
+        ) ?? throw new InvalidDataException();
+        Assert.Equal(ScriptExecutionWorldCommand.AuditionAudio, received);
+        Assert.Equal(command, input.ToArray());
+    }
+
+    [Fact]
     public async Task InspectorWritesShareTheWorkerBarrierSequenceAndRejectReplays()
     {
         using var request = new MemoryStream();

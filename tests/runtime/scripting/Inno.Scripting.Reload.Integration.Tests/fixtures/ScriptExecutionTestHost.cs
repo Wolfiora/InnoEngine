@@ -60,11 +60,11 @@ internal sealed class ScriptExecutionTestHost(string[] arguments)
         {
             return 2;
         }
-        if (arguments is ["--load-closure", string project, ScriptExecutionWorker.ARGUMENT])
+        if (arguments is [("--load-closure" or "--audition"), string project, ScriptExecutionWorker.ARGUMENT])
         {
             try
             {
-                RunClosure(project);
+                RunClosure(project, arguments[0] == "--audition");
                 return 0;
             }
             catch (Exception failure)
@@ -95,14 +95,17 @@ internal sealed class ScriptExecutionTestHost(string[] arguments)
         }
     }
 
-    private static void RunClosure(string project)
-        => new EditorScriptExecution().Run(
-            buildID,
-            project,
-            CreateHost,
-            CreateModuleSource,
-            cancellationToken: CancellationToken.None
-        );
+    private static void RunClosure(
+        string project,
+        bool audition
+    ) => new EditorScriptExecution().Run(
+        buildID,
+        project,
+        CreateHost,
+        CreateModuleSource,
+        createAudioDevice: audition ? () => new AuditionTestDevice(Path.Combine(project, "processed-tone")) : null,
+        cancellationToken: CancellationToken.None
+    );
 
     private static IModuleSource CreateModuleSource(
         ScriptExecutionModule module,

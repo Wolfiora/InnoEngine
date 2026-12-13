@@ -23,6 +23,7 @@ using Inno.Core.Serialization;
 using Inno.Editor.Project;
 using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Modules;
+using Inno.Extensibility.Reload;
 using Inno.Input;
 using Inno.References;
 using Inno.Runtime;
@@ -35,6 +36,70 @@ namespace Inno.Scripting.Reload.Integration.Tests;
 
 public sealed class ScriptExecutionGenerationTests
 {
+    [Fact]
+    public async Task AudioOnlyWorkerDecodesAndProcessesToneAndRejectsStaleGenerations()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoAudioAudition").FullName;
+        try
+        {
+            string assets = Directory.CreateDirectory(Path.Combine(project, "Assets")).FullName;
+            string fixture = Path.Combine(AppContext.BaseDirectory, "AudioFixture");
+            File.Copy(Path.Combine(fixture, "Controller.cs.txt"), Path.Combine(assets, "Controller.cs"));
+            File.Copy(Path.Combine(fixture, "Tone.editor.cs.txt"), Path.Combine(assets, "Tone.editor.cs"));
+            File.Copy(Path.Combine(fixture, "Tone.knobpcm"), Path.Combine(assets, "Tone.knobpcm"));
+            Guid build = ScriptExecutionTestHost.buildID;
+            await using var execution = new ScriptExecutionSupervisor(
+                build,
+                () => ScriptExecutionTestHost.CreateLaunch("--audition", project)
+            );
+            await using ScriptExecutionSupervisor worker = execution.CreateAuditionOwner();
+            var identity = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
+            (Guid mixer, Guid clip) = StageAuditionContent(project, worker, identity);
+            Assert.True(worker.TryPublish(identity, null));
+
+            var command = new byte[17];
+            command[0] = 2;
+            Assert.True(mixer.TryWriteBytes(command.AsSpan(1)));
+            Assert.Null(await worker.ExchangeAuditionAsync(identity with { generation = 2 }, command));
+            ReadOnlyMemory<byte>? reply = await worker.ExchangeAuditionAsync(identity, command);
+            Assert.NotNull(reply);
+            (
+                bool accepted,
+                _,
+                (AudioDeviceState _, AudioStatistics _, IReadOnlyList<AudioMixerBusState> buses),
+                _
+            ) = new EditorAuditionState().Read(reply.Value);
+            Assert.True(accepted);
+            Assert.Contains(buses, static bus => bus.id == AudioBusID.master);
+
+            command[0] = 1;
+            Assert.True(clip.TryWriteBytes(command.AsSpan(1)));
+            reply = await worker.ExchangeAuditionAsync(identity, command);
+            Assert.NotNull(reply);
+            Assert.True(new EditorAuditionState().Read(reply.Value).accepted);
+
+            Array.Clear(command);
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (true)
+            {
+                reply = await worker.ExchangeAuditionAsync(identity, command, deadline.Token);
+                Assert.NotNull(reply);
+                if (new EditorAuditionState().Read(reply.Value).state == AudioPlaybackState.Completed)
+                {
+                    break;
+                }
+                await Task.Delay(15, deadline.Token);
+            }
+            Assert.True(File.Exists(Path.Combine(project, "processed-tone")));
+            Assert.True(await worker.RetireSessionAsync(identity.sessionID));
+            Assert.Null(await worker.ExchangeAuditionAsync(identity, command));
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+    }
+
     [Fact]
     public void FrameInputEncodingRejectsDeviceConnectionsAndOverBudgetData()
     {
@@ -730,6 +795,57 @@ public sealed class ScriptExecutionGenerationTests
         }
     }
 
+    private static (Guid mixer, Guid clip) StageAuditionContent(
+        string project,
+        ScriptExecutionSupervisor worker,
+        ScriptExecutionIdentity identity
+    ) {
+        using EngineHost engine = ScriptExecutionTestHost.CreateHost();
+        using EditorProject authoring = EditorProject.Open(project, engine, ScriptExecutionTestHost.CreateLaunch().FileName);
+        AssetPath path = AssetPath.Project("Audition.iasset");
+        Assert.True(authoring.assets.Save(path, new AudioMixerAsset { mixerTypeId = "fixture.mixer" }));
+        Assert.True(authoring.assets.TryGetInfo(path, out AssetInfo? info));
+        using var endpoint = new ScriptAuthoringSession(project, typeof(ScriptExecutionTestHost).Assembly.Location);
+        using var reload = new ScriptReloadHost(
+            new ScriptReloadOptions(),
+            authoring.compiler,
+            authoring.assets,
+            authoring.plugins,
+            engine.modules,
+            new AuditionAuthoring(),
+            engine.diagnostics,
+            endpoint
+        );
+        reload.Start();
+        Assert.True(reload.TryCompilePending(out Task<ScriptCompilationResult>? compiling));
+        ScriptCompilationResult compilation = compiling!.GetAwaiter().GetResult();
+        Assert.True(compilation.success, string.Join(Environment.NewLine, compilation.diagnostics));
+        Assert.True(reload.ApplyPendingReload());
+        authoring.assets.Rescan();
+        authoring.assets.WaitForIdle();
+        Assert.True(authoring.assets.TryGetInfo(AssetPath.Project("Tone.knobpcm"), out AssetInfo? tone));
+        Assert.Equal(AssetImportStatus.Imported, tone!.status);
+        var start = new ScriptExecutionSceneSet(null, []) { audioOnly = true };
+        Assert.True(
+            authoring.UseRuntimeContentPackAsync(
+                (
+                    pack,
+                    cancellationToken
+                ) => worker.StageCompilationAsync(
+                    identity,
+                    project,
+                    compilation,
+                    start,
+                    pack,
+                    cancellationToken
+                ).AsTask()
+            ).GetAwaiter().GetResult()
+        );
+        reload.Dispose();
+        endpoint.retirement.GetAwaiter().GetResult();
+        return (info!.persistentID, tone.persistentID);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static ScriptExecutionSceneSet CreateCompiledScene(
         ScriptCompilationResult compilation,
@@ -884,6 +1000,18 @@ public sealed class ScriptExecutionGenerationTests
             new Dictionary<string, string> { [DLL] = digest },
             [new ScriptExecutionModule("Plugin.Probe", DLL, true, false, [], [], new Dictionary<string, bool>(), [])]
         );
+    }
+
+    private sealed class AuditionAuthoring : IScriptReloadCoordinator
+    {
+        public IGenerationChange? PrepareAuthoring(
+            ScriptAuthoringSession session,
+            AuthoringManifest manifest
+        ) => null;
+
+        public void AuthoringPublished(ScriptAuthoringSession session) {}
+
+        public void RefreshDiagnostics() {}
     }
 
     private sealed class Pulse : IAudioClipSource

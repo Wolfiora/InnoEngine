@@ -19,6 +19,7 @@ public sealed class AudioClipPreview : IDisposable
     private readonly RuntimeSession m_session;
     private readonly AssetInfo m_import;
     private AudioVoiceHandle m_voice;
+    private Guid m_workerLease;
     private long m_checkedRevision;
     private bool m_disposed;
 
@@ -46,7 +47,11 @@ public sealed class AudioClipPreview : IDisposable
     /// Gets the reason the current Edit generation cannot start this preview, or null when it can try.
     /// </summary>
     public string? playbackBlocker
-        => m_disposed ? "The selected import is no longer current." : m_host.GetPreviewBlocker(m_session, metadata);
+        => m_disposed
+           ? "The selected import is no longer current."
+           : !m_host.CanPlayPreview(m_session)
+             ? "Preview is unavailable in the current Editor session."
+             : audition is { } worker ? worker.GetBlocker(m_import.persistentID) : m_host.GetPreviewBlocker(m_session, metadata);
 
     /// <summary>
     /// Gets whether this visible interval still represents the current committed import.
@@ -56,7 +61,10 @@ public sealed class AudioClipPreview : IDisposable
     /// <summary>
     /// Gets the runtime playback state for the voice owned by this interval, if any.
     /// </summary>
-    public AudioPlaybackState state => m_host.GetPreviewState(m_session, m_voice);
+    public AudioPlaybackState state
+        => audition is { } worker
+           ? worker.GetState(m_workerLease)
+           : m_host.GetPreviewState(m_session, m_voice);
 
     /// <summary>
     /// Starts playback from the selected clip's committed import.
@@ -72,6 +80,12 @@ public sealed class AudioClipPreview : IDisposable
         ) {
             return false;
         }
+        if (audition is { } worker)
+        {
+            (m_host as EditorAudioHost)?.ReleaseLocalPreview();
+            m_workerLease = worker.Play(clip);
+            return m_workerLease != Guid.Empty;
+        }
         m_voice = m_host.PlayPreview(m_session, clip);
         return m_voice.isValid;
     }
@@ -81,6 +95,8 @@ public sealed class AudioClipPreview : IDisposable
     /// </summary>
     public void Stop()
     {
+        audition?.Stop(m_workerLease);
+        m_workerLease = Guid.Empty;
         _ = m_host.StopPreview(m_session, m_voice);
         m_voice = default;
     }
@@ -92,7 +108,15 @@ public sealed class AudioClipPreview : IDisposable
     {
         if (!m_disposed)
         {
-            Stop();
+            if (audition is { } worker)
+            {
+                worker.Revoke();
+                m_workerLease = Guid.Empty;
+            }
+            else
+            {
+                Stop();
+            }
             m_disposed = true;
         }
     }
@@ -113,4 +137,6 @@ public sealed class AudioClipPreview : IDisposable
         }
         m_checkedRevision = revision;
     }
+
+    private IEditorAudioAudition? audition => metadata.requiresStreamDecoder ? (m_host as EditorAudioHost)?.audition : null;
 }

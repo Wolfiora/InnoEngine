@@ -52,5 +52,9 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Renders the addressed preview without advancing its clock or consuming input.
     /// </summary>
-    RenderPreview
+    RenderPreview,
+    /// <summary>
+    /// Exchanges a bounded command with an audio-only worker.
+    /// </summary>
+    AuditionAudio
 }

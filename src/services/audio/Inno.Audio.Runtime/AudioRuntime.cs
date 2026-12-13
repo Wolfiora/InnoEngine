@@ -499,11 +499,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     {
         EnsureActive();
         ArgumentNullException.ThrowIfNull(asset);
-        if (m_mixerDiagnosticSource is not null)
-        {
-            m_diagnostics.Resolve("AUDIO_MIXER_EXTENSION_MISSING", m_mixerDiagnosticSource);
-            m_diagnostics.Resolve("AUDIO_MIXER_CANDIDATE_FAILED", m_mixerDiagnosticSource);
-        }
+        ClearMixerCandidateDiagnostics();
         m_mixerDiagnosticSource = asset.mixerTypeId;
         try
         {
@@ -534,6 +530,20 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
                 asset.mixerTypeId
             );
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Resolves issues from a superseded candidate without replacing the active mixer.
+    /// </summary>
+    public void ClearMixerCandidateDiagnostics()
+    {
+        EnsureActive();
+        if (m_mixerDiagnosticSource is { } source)
+        {
+            m_diagnostics.Resolve("AUDIO_MIXER_EXTENSION_MISSING", source);
+            m_diagnostics.Resolve("AUDIO_MIXER_CANDIDATE_FAILED", source);
+            m_mixerDiagnosticSource = null;
         }
     }
 

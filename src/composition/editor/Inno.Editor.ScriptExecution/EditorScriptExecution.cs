@@ -129,10 +129,18 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             {
                 return;
             }
+            bool audioOnly = sceneSet.audioOnly;
             using PackContentStore? content = contentPack is { } pack
                                               ? OpenContent(pack.path, pack.fingerprint, host, cancellationToken)
                                               : null;
             byte[]? audioSettings = createAudioDevice is null ? null : ReadAudioSettings(content);
+            if (audioOnly)
+            {
+                using RuntimeSession audition = CreateWorld(RuntimeSessionKind.Preview, new FrameInputBackend(), null);
+                ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                ServeAudition(audition, channel, cancellationToken);
+                return;
+            }
             var input = new FrameInputBackend();
             using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
             var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input)>();
@@ -172,8 +180,13 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 kind = kind,
                 contentStore = content,
                 randomSeed = seed,
+                discoverSubsystems = !audioOnly,
                 createSubsystems = owner =>
                 {
+                    if (audioOnly)
+                    {
+                        return [CreateAudioBinding(owner)];
+                    }
                     List<RuntimeSubsystemBinding> bindings =
                     [
                         RuntimeSubsystemBinding.For(owner => new InputRuntime(backend, owner.identities, owner.events)),
@@ -187,28 +200,33 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     }
                     if (createAudioDevice is not null && audioSettings is not null)
                     {
-                        bindings.Add(
-                            RuntimeSubsystemBinding.For<AudioRuntime>(context =>
-                            {
-                                EditorAudioHost audio = context.resources.Own(
-                                    new EditorAudioHost(
-                                        host.types,
-                                        owner.assets,
-                                        host.diagnostics,
-                                        createAudioDevice,
-                                        () => host.serialization.Deserialize<AudioProjectSettings>(
-                                            audioSettings,
-                                            m_assetSerializationContext.Create(owner.assets)
-                                        )
-                                    )
-                                );
-                                return (AudioRuntime)audio.BindRuntimeSubsystem(owner).Create(context);
-                            })
-                        );
+                        bindings.Add(CreateAudioBinding(owner));
                     }
                     return bindings;
                 }
             });
+
+            RuntimeSubsystemBinding CreateAudioBinding(RuntimeSession owner)
+                => RuntimeSubsystemBinding.For<AudioRuntime>(context =>
+                {
+                    if (createAudioDevice is null || audioSettings is null)
+                    {
+                        throw new InvalidOperationException("The audition worker requires audio composition.");
+                    }
+                    EditorAudioHost audio = context.resources.Own(
+                        new EditorAudioHost(
+                            host.types,
+                            owner.assets,
+                            host.diagnostics,
+                            createAudioDevice,
+                            () => host.serialization.Deserialize<AudioProjectSettings>(
+                                audioSettings,
+                                m_assetSerializationContext.Create(owner.assets)
+                            )
+                        )
+                    );
+                    return (AudioRuntime)audio.BindRuntimeSubsystem(owner).Create(context);
+                });
 
             ScriptExecutionWorldState? OpenPreview(Guid id)
             {
@@ -557,6 +575,10 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     {
                         return;
                     }
+                    if (request.command == ScriptExecutionWorldCommand.AuditionAudio)
+                    {
+                        throw new InvalidDataException("Audio audition requires an audio-only worker.");
+                    }
                     if (running && Remaining() == 0 && request.command != ScriptExecutionWorldCommand.Control)
                     {
                         clock.Restart();
@@ -661,6 +683,105 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         .GetResult();
                 }
             }
+        }
+    }
+
+    private void ServeAudition(
+        RuntimeSession session,
+        ScriptExecutionChannel channel,
+        CancellationToken cancellationToken
+    ) {
+        AudioRuntime audio = session.subsystems.GetRequiredSubsystem<AudioRuntime>();
+        using IDisposable scope = session.EnterExecutionScope();
+        using IDisposable audioScope = audio.EnterExecutionScope();
+        var stateCodec = new EditorAuditionState();
+        AudioVoiceHandle voice = default;
+        Stopwatch clock = Stopwatch.StartNew();
+        while (true)
+        {
+            Task<(ScriptExecutionWorldCommand command, float deltaTime, ReadOnlyMemory<byte> input, (int width, int height) size)?>
+                pending = m_frames.ReceiveAsync(channel, cancellationToken).AsTask();
+            while (!pending.Wait(16, cancellationToken))
+            {
+                UpdateAudio();
+            }
+            if (pending.GetAwaiter().GetResult() is not { } request)
+            {
+                return;
+            }
+            if (request.command != ScriptExecutionWorldCommand.AuditionAudio)
+            {
+                throw new InvalidDataException("The audition worker cannot execute gameplay commands.");
+            }
+            UpdateAudio();
+            var id = new Guid(request.input.Span[1..]);
+            string? blocker = null;
+            bool accepted = request.input.Span[0] switch
+            {
+                0 when id == Guid.Empty => true,
+                1 when id != Guid.Empty => Play(id, out blocker),
+                2 when id != Guid.Empty => ApplyMixer(id),
+                3 when id == Guid.Empty => Stop(),
+                _ => throw new InvalidDataException("Invalid audition operation or asset identity.")
+            };
+            AudioPlaybackState state = audio.TryGetVoiceState(voice, out AudioPlaybackState current)
+                                       ? current
+                                       : AudioPlaybackState.Invalid;
+            byte[] response = stateCodec.Write(
+                accepted,
+                state,
+                (audio.deviceState, audio.statistics, audio.CaptureMixerBusStates()),
+                blocker
+            );
+            channel.WriteAsync(response, cancellationToken).AsTask().GetAwaiter().GetResult();
+        }
+
+        void UpdateAudio()
+        {
+            audio.Update((float)clock.Elapsed.TotalSeconds);
+            clock.Restart();
+        }
+
+        bool ApplyMixer(Guid id)
+        {
+            Stop();
+            return session.assets.TryLoad(id, out AudioMixerAsset? mixer)
+                   && mixer is { isMissing: false } && audio.ApplyMixer(mixer);
+        }
+
+        bool Play(
+            Guid id,
+            out string? blocker
+        ) {
+            Stop();
+            if (!session.assets.TryLoad(id, out AudioClipAsset? clip)
+                || clip is not { isMissing: false, metadata: { } metadata }
+            ) {
+                blocker = "The selected clip is not in the current runtime pack.";
+                return false;
+            }
+            blocker = audio.GetClipDecoderBlocker(metadata);
+            if (blocker is not null)
+            {
+                return false;
+            }
+            if (audio.deviceState is not (AudioDeviceState.Ready or AudioDeviceState.Offline))
+            {
+                blocker = $"Audio output is {audio.deviceState}.";
+                return false;
+            }
+            voice = audio.Play(clip);
+            return voice.isValid;
+        }
+
+        bool Stop()
+        {
+            if (voice.isValid)
+            {
+                _ = audio.Stop(voice);
+                voice = default;
+            }
+            return true;
         }
     }
 

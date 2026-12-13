@@ -75,6 +75,40 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     public Guid productBuildID => m_productBuildID;
 
     /// <summary>
+    /// Creates an independently retired audition owner sharing the project's existing execution budget.
+    /// </summary>
+    /// <returns>
+    /// An owner with no published generation.
+    /// </returns>
+    public ScriptExecutionSupervisor CreateAuditionOwner() => new(m_productBuildID, m_launch, m_workerBudget);
+
+    /// <summary>
+    /// Exchanges an audition operation only with the matching published worker.
+    /// </summary>
+    /// <param name="identity">
+    /// The exact authenticated execution generation.
+    /// </param>
+    /// <param name="operation">
+    /// The operation byte and asset identity.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange and revokes a failed connection.
+    /// </param>
+    /// <returns>
+    /// The detached audition state, or null after revocation.
+    /// </returns>
+    public async ValueTask<ReadOnlyMemory<byte>?> ExchangeAuditionAsync(
+        ScriptExecutionIdentity identity,
+        ReadOnlyMemory<byte> operation,
+        CancellationToken cancellationToken = default
+    ) => (await ExchangeWorldAsync(
+        identity,
+        ScriptExecutionWorldCommand.AuditionAudio,
+        input: operation,
+        cancellationToken: cancellationToken
+    ).ConfigureAwait(false)).inspection;
+
+    /// <summary>
     /// Starts and prepares a candidate while the existing generation remains authoritative.
     /// </summary>
     /// <param name="identity">
@@ -946,6 +980,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             }
             switch (command)
             {
+                case ScriptExecutionWorldCommand.AuditionAudio:
+                    inspection = await m_frames.ExchangeAudioAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
+                    break;
                 case ScriptExecutionWorldCommand.Control:
                     receipt = await active.control.ExchangeAsync(
                         active.channel!,
@@ -1010,7 +1047,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             }
             long version = active.EndExchange(
                 failed: false,
-                edited: inspection.HasValue && !input.IsEmpty,
+                edited: command == ScriptExecutionWorldCommand.InspectObject && inspection.HasValue && !input.IsEmpty,
                 control: receipt is null ? null : operation,
                 advanced: previewID == Guid.Empty
                           && command is ScriptExecutionWorldCommand.Advance or ScriptExecutionWorldCommand.AdvanceWithOutput
