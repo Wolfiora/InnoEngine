@@ -47,6 +47,21 @@ public sealed class UIRenderSurface
     public UIContextHandle context { get; }
 
     /// <summary>
+    /// Gets the current destination width in pixels.
+    /// </summary>
+    public int width => m_viewport.width;
+
+    /// <summary>
+    /// Gets the current destination height in pixels.
+    /// </summary>
+    public int height => m_viewport.height;
+
+    /// <summary>
+    /// Gets the current physical-to-logical pixel density.
+    /// </summary>
+    public float density => m_viewport.density;
+
+    /// <summary>
     /// Sets the view's current pixel dimensions and density before routing new input to it.
     /// </summary>
     /// <param name="width">
