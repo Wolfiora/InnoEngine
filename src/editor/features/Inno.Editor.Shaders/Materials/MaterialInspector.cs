@@ -12,6 +12,8 @@ namespace Inno.Editor.Shaders;
 [EditorInspector(typeof(MaterialAsset))]
 internal sealed class MaterialInspector : EditorInspector
 {
+    private readonly AssetScopeRules m_assetScopeRules = new();
+
     /// <inheritdoc/>
     protected override void BuildContent(
         EditorPanelContent content,
@@ -128,7 +130,7 @@ internal sealed class MaterialInspector : EditorInspector
             ) {
                 return null;
             }
-            IAssetReferenceResolver assets = documents.assets.ForScope(AssetScopeRules.ReadPathScope(path));
+            IAssetReferenceResolver assets = documents.assets.ForScope(m_assetScopeRules.ReadPathScope(path));
             return assets.Resolve(id, type, string.Empty, typeof(TAsset), "$editor") as TAsset;
         }
 
