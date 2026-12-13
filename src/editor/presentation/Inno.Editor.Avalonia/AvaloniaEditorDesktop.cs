@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,6 +18,28 @@ namespace Inno.Editor.Avalonia;
 /// </summary>
 public sealed class AvaloniaEditorDesktop
 {
+    private long m_frameDeadline;
+
+    /// <summary>
+    /// Schedules the next desktop frame on a 60 Hz clock. Call serially from the desktop dispatcher.
+    /// </summary>
+    /// <param name="cancellationToken">
+    /// Cancels the wait when the application closes.
+    /// </param>
+    /// <returns>
+    /// A wait that yields to native input even when the previous frame exceeded its budget.
+    /// </returns>
+    public ValueTask WaitForFrameAsync(CancellationToken cancellationToken)
+    {
+        // Count update and rendering time toward the interval. Drop missed deadlines
+        // after an overrun so the dispatcher never runs a burst of catch-up frames.
+        long now = Stopwatch.GetTimestamp();
+        m_frameDeadline = Math.Max(now, m_frameDeadline + Stopwatch.Frequency / 60);
+        double remaining = Stopwatch.GetElapsedTime(now, m_frameDeadline).TotalMilliseconds;
+        int delay = Math.Max(1, (int)Math.Ceiling(remaining));
+        return new ValueTask(Task.Delay(delay, cancellationToken));
+    }
+
     /// <summary>
     /// Starts the desktop dispatcher for one project. A project switch launches an independent Editor
     /// so the single-threaded graphics device is initialized only once in this process.

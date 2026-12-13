@@ -193,9 +193,7 @@ public sealed class MacOSArm64EditorComposition
                 presentation,
                 createRuntime
             ) => m_desktop.CreateRuntime(presentation, createRuntime, switchProject),
-            frameDriver = new ScheduledShellFrameDriver(
-                token => new ValueTask(Task.Delay(TimeSpan.FromMilliseconds(16), token))
-            ),
+            frameDriver = new ScheduledShellFrameDriver(m_desktop.WaitForFrameAsync),
             distribution = m_standardBuildDistributionFactory.Create(buildContext).build,
             buildContext = buildContext,
             presentationCompiler = presentationCompiler,
