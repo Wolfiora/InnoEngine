@@ -126,6 +126,7 @@ public sealed partial class AssetPipeline
         }
         catch (Exception exception)
         {
+            requiresFullRescan = true;
             try
             {
                 loader.Rescan();
@@ -255,12 +256,13 @@ public sealed partial class AssetPipeline
         IReadOnlyDictionary<string, Guid> previousIDs,
         bool requiresFullRescan
     ) {
-        if (requiresFullRescan && changes.Count == 0)
+        var result = new List<AssetChange>(changes.Count);
+        if (requiresFullRescan)
         {
-            return [new AssetChange(AssetChangeKind.StatusChanged, Guid.Empty, new AssetPath(new AssetSourceID(), string.Empty))];
+            // Watcher and recovery rescans can reconcile paths outside the reported batch.
+            result.Add(new AssetChange(AssetChangeKind.StatusChanged, Guid.Empty, new AssetPath(new AssetSourceID(), string.Empty)));
         }
 
-        var result = new List<AssetChange>(changes.Count);
         for (int i = 0; i < changes.Count; i++)
         {
             AssetChangedEvent change = changes[i];

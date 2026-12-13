@@ -398,6 +398,7 @@ public sealed class ScriptReloadHost : IDisposable
         admission!.Dispose();
         ScriptReloadRequest request;
         long operation;
+        bool refreshInputs;
         lock (m_sync)
         {
             ThrowIfFaultedLocked();
@@ -406,12 +407,17 @@ public sealed class ScriptReloadHost : IDisposable
                 compilation = null;
                 return false;
             }
+            // Only a debounced source recompile already has the observer's committed input baseline.
+            refreshInputs = m_compileWithoutDebounce || m_requestedReload != ScriptReloadRequest.Recompile;
         }
         if (m_assets.isInitialized)
         {
             // Fold asset notifications into the request that will capture their inputs.
             m_assets.Update();
-            m_inputs = CaptureInputs();
+            if (refreshInputs)
+            {
+                m_inputs = CaptureInputs();
+            }
         }
         lock (m_sync)
         {
@@ -921,13 +927,17 @@ public sealed class ScriptReloadHost : IDisposable
             || string.IsNullOrEmpty(change.assetPath.localPath)
             || IsScriptInput(change.assetPath)
             || IsScriptInput(change.previousAssetPath.GetValueOrDefault())
+            || change.assetPath.localPath.EndsWith(".imeta", StringComparison.OrdinalIgnoreCase)
             || change.kind is AssetChangeKind.Moved or AssetChangeKind.Removed or AssetChangeKind.Added
         ))) {
             return;
         }
         // Whole-tree refreshes can contain only a catalog status change. Compare committed
         // identities in both directions to catch removed files and renamed directories too.
-        Dictionary<AssetPath, (Guid id, AssetArtifactKey key, AssetImportStatus status)> next = CaptureInputs();
+        AssetPath? edited = changeSet.changes is [{ kind: AssetChangeKind.Modified } change] && IsScriptInput(change.assetPath)
+                            ? change.assetPath
+                            : null;
+        Dictionary<AssetPath, (Guid id, AssetArtifactKey key, AssetImportStatus status)> next = CaptureInputs(edited);
         ScriptReloadRequest request = ScriptReloadRequest.None;
         foreach (AssetPath path in next.Keys.Union(m_inputs.Keys))
         {
@@ -949,7 +959,7 @@ public sealed class ScriptReloadHost : IDisposable
         }
     }
 
-    private Dictionary<AssetPath, (Guid id, AssetArtifactKey key, AssetImportStatus status)> CaptureInputs()
+    private Dictionary<AssetPath, (Guid id, AssetArtifactKey key, AssetImportStatus status)> CaptureInputs(AssetPath? edited = null)
     {
         var inputs = new Dictionary<AssetPath, (Guid id, AssetArtifactKey key, AssetImportStatus status)>();
         foreach (AssetFileEntry entry in m_assets.GetFileSystemEntries(includeDirectories: false))
@@ -957,9 +967,20 @@ public sealed class ScriptReloadHost : IDisposable
             AssetPath path = entry.assetPath;
             if (IsScriptInput(path))
             {
-                inputs[path] = m_assets.TryGetInfo(path, out AssetInfo? info) && info is not null
-                               ? (info.persistentID, info.artifactKey, info.status)
-                               : default;
+                // A path lookup reopens its sidecar. For an isolated edit, read other inputs from the
+                // committed catalog by identity so dependent artifact and status changes still count.
+                if (edited is not null && path != edited.Value
+                    && m_inputs.TryGetValue(path, out var prior) && prior.id != Guid.Empty
+                    && m_assets.TryGetInfo(prior.id, out AssetInfo? current) && current?.assetPath == path
+                ) {
+                    inputs[path] = (current.persistentID, current.artifactKey, current.status);
+                }
+                else
+                {
+                    inputs[path] = m_assets.TryGetInfo(path, out AssetInfo? info) && info is not null
+                                   ? (info.persistentID, info.artifactKey, info.status)
+                                   : default;
+                }
             }
         }
         return inputs;
