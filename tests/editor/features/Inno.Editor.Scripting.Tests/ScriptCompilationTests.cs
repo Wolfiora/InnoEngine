@@ -8,6 +8,7 @@ using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Xml.Linq;
 using Xunit;
@@ -547,7 +548,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Open();
         ShaderDraftSnapshot draft = Read();
         Assert.NotEmpty(draft.ports);
-        var payload = System.Text.Json.JsonSerializer.SerializeToElement(draft);
+        JsonElement payload = JsonSerializer.SerializeToElement(draft);
         Assert.Equal(draft.assignment.revision, payload.GetProperty("assignment").GetProperty("revision").GetGuid());
         Assert.Equal(draft.ports.Count, payload.GetProperty("ports").EnumerateObject().Count());
         GraphDocument graph = draft.Read(serialization);
@@ -1199,7 +1200,10 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         ];
         foreach (string name in removed)
         {
-            Assert.Contains(result.diagnostics, item => item.id == "CS0246" && item.message.Contains($"'{name}'", StringComparison.Ordinal));
+            Assert.Contains(
+                result.diagnostics,
+                item => item.id == "CS0246" && item.message.Contains($"'{name}'", StringComparison.Ordinal)
+            );
         }
     }
 

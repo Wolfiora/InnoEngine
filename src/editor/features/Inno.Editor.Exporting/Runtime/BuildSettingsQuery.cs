@@ -6,6 +6,5 @@ namespace Inno.Editor.Exporting;
 internal sealed class BuildSettingsQuery(BuildSettingsEdits edits) : EditorQuery<BuildSettingsEdit>
 {
     /// <inheritdoc/>
-    protected override BuildSettingsEdit Capture(EditorQueryContext context)
-        => edits.Capture();
+    protected override BuildSettingsEdit Capture(EditorQueryContext context) => edits.Capture();
 }
