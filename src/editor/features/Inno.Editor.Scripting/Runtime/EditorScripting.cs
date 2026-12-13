@@ -40,7 +40,6 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     private bool m_blockFollowingUpdates;
     private bool m_hideCompilationOnNextUpdate;
     private bool m_showCompilation;
-    private bool m_explicitReloadPending;
     private bool m_reportedReloadWait;
     private string? m_activationFailure;
     private long m_nextRequestID;
@@ -83,7 +82,6 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
 
     /// <inheritdoc/>
     public bool requiresExclusiveProgress
-        // The workbench must keep its focus while an automatic request is waiting to start.
         => m_execution is null && isCompiling
            && (m_compilation is not null || m_liveProjection is not null
                || m_hideCompilationOnNextUpdate)
@@ -148,7 +146,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     }
 
     /// <summary>
-    /// Gets the most recently completed compiler result, which may still await activation and retirement verification.
+    /// Gets the most recently completed compiler result, which may still await activation.
     /// </summary>
     public ScriptCompilationResult? lastCompilation => m_manager?.lastCompilation;
 
@@ -177,7 +175,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     /// Creates a compilation ticket for the newest observable source generation.
     /// </summary>
     /// <returns>
-    /// A ticket for this request that succeeds only after activation and retired-generation verification.
+    /// A ticket for this request that succeeds only after publication of the accepted generation.
     /// </returns>
     public IScriptCompilationTicket RequestCompilation()
     {
@@ -224,7 +222,6 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
 
     internal bool isAvailable => m_manager is not null;
 
-    // A queued automatic edit waits for focus. An explicit request can promote it in a hidden Editor.
     internal bool canReload => m_manager is { isFaulted: false } && !hasActiveWork && m_reloads.CanRequestReload(out _);
 
     /// <summary>
@@ -320,13 +317,8 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         {
             return;
         }
-        if (m_execution is null && !context.isFocused && !m_explicitReloadPending)
-        {
-            return;
-        }
         if (m_manager.TryCompilePending(out Task<ScriptCompilationResult>? compilation))
         {
-            m_explicitReloadPending = false;
             m_compilation = compilation;
             BeginCompilationTicket();
             m_showCompilation = true;
@@ -506,7 +498,6 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         if (ticket is { isCompleted: false } && ReferenceEquals(m_currentTicket, ticket))
         {
             ticket.MarkWaitingForLatestInputs();
-            m_explicitReloadPending = true;
         }
         return true;
     }
@@ -590,7 +581,6 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
             m_currentTicket?.MarkSuperseded();
         }
         request(manager);
-        m_explicitReloadPending = true;
         m_hideCompilationOnNextUpdate = false;
         m_showCompilation = true;
     }
@@ -608,7 +598,6 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
 
     private void DisposeManager()
     {
-        m_explicitReloadPending = false;
         if (m_manager is null)
         {
             ScriptDiagnosticPublisher.ClearAll();

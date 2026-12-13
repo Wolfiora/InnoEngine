@@ -11,7 +11,7 @@ public interface IEditorLiveCompilation : IEditorScriptCompilation
 {
     /// <summary>
     /// Gets the last published authoring compilation available to new previews, including after a rejected edit.
-    /// Returns null during activation, retirement or a host fault.
+    /// Returns null during activation or a host fault.
     /// </summary>
     ScriptCompilationResult? authoringCompilation { get; }
 

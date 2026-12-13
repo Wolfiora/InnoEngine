@@ -234,9 +234,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     }
 
     [Fact]
-    public void EditorAutomaticCompilationClosesModalAndTicketWaitsForRetirement()
+    public void EditorAutomaticCompilationClosesModalAndTicketCompletesAtPublication()
     {
-        m_fixture.WriteVersionedBehavior(1);
+        WriteVersion(m_fixture, 1);
         m_fixture.Rescan();
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
         runtime.Start();
@@ -252,37 +252,88 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             Thread.Sleep(5);
         }
 
-        List<Type> retained = RetainActiveScriptType(m_fixture);
-        try
+        ScriptAuthoringSession session = GetAuthoring(runtime);
+        int original = Assert.IsType<int>(session.processID);
+        Assert.Equal(1, ReadLatestVersion(m_fixture, runtime));
+        WriteVersion(m_fixture, 2);
+        m_fixture.Rescan();
+        IScriptCompilationTicket ticket = scripting.RequestCompilation();
+        PumpEditorUntil(
+            m_fixture,
+            runtime,
+            () => scripting.state == EditorScriptCompilationState.Ready && ticket.isCompleted,
+            () => scripting.progress.status,
+            focused: false
+        );
+        Assert.Equal(ScriptCompilationTicketState.Succeeded, ticket.state);
+        AssertCompilationModalHidden(runtime);
+        Assert.NotEqual(original, session.processID);
+        Assert.Equal(2, ReadLatestVersion(m_fixture, runtime));
+        Task retirement = session.retirement;
+        Assert.True(SpinWait.SpinUntil(() => retirement.IsCompletedSuccessfully, TimeSpan.FromSeconds(10)));
+        Assert.Equal(1, session.workerCount);
+    }
+
+    [Fact]
+    public void AutomaticSavePublishesWhileTheEditorRemainsUnfocused()
+    {
+        using var fixture = new ScriptingFixture(enableFileSystemWatcher: true, fileWatcherFlushDelayMs: 0);
+        WriteVersion(fixture, 1);
+        fixture.Rescan();
+        using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime();
+        runtime.Start();
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        PumpEditorUntil(fixture, runtime, () => scripting.state == EditorScriptCompilationState.Ready, () => scripting.progress.status);
+        ScriptCompilationResult initial = Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
+        WriteVersion(fixture, 2);
+        PumpEditorUntil(
+            fixture,
+            runtime,
+            () => scripting.state == EditorScriptCompilationState.Ready && !ReferenceEquals(initial, scripting.lastCompilation),
+            () => scripting.progress.status,
+            focused: false
+        );
+        Assert.Null(scripting.currentTicket);
+        Assert.Equal(2, ReadLatestVersion(fixture, runtime));
+    }
+
+    [Fact]
+    public void UnfocusedEditorReconcilesRenameReplacementAndDeletion()
+    {
+        using var fixture = new ScriptingFixture(enableFileSystemWatcher: true, fileWatcherFlushDelayMs: 0);
+        WriteVersion(fixture, 1);
+        fixture.Write("Keep.cs", "public sealed class Keep {}");
+        fixture.Rescan();
+        using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime();
+        runtime.Start();
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        PumpEditorUntil(fixture, runtime, () => scripting.state == EditorScriptCompilationState.Ready, () => scripting.progress.status);
+        ScriptCompilationResult? previous = scripting.lastCompilation;
+        fixture.Move("VersionedBehavior.cs", "Moved.cs");
+        WaitForPublication();
+        Assert.Equal(1, ReadLatestVersion(fixture, runtime));
+
+        string moved = Path.Combine(fixture.projectRoot, "Assets", "Moved.cs");
+        string replacement = Path.Combine(fixture.projectRoot, "replacement.tmp");
+        File.WriteAllText(replacement, File.ReadAllText(moved).Replace("= 1;", "= 2;", StringComparison.Ordinal));
+        File.Move(replacement, moved, overwrite: true);
+        WaitForPublication();
+        Assert.Equal(2, ReadLatestVersion(fixture, runtime));
+
+        File.Delete(moved);
+        WaitForPublication();
+        Assert.DoesNotContain(GetAuthoring(runtime).manifest!.types, type => type.name == "VersionedBehavior");
+
+        void WaitForPublication()
         {
-            m_fixture.WriteVersionedBehavior(2);
-            m_fixture.Rescan();
-            IScriptCompilationTicket ticket = scripting.RequestCompilation();
             PumpEditorUntil(
-                m_fixture,
+                fixture,
                 runtime,
-                () => m_fixture.host.modules.generations.state == GenerationState.AwaitingCollection,
-                () => scripting.progress.status
-            );
-            Assert.Equal(ScriptCompilationTicketState.Compiling, ticket.state);
-            Assert.False(ticket.isCompleted);
-            retained.Clear();
-            // Publication readiness may be advanced by another host boundary before the next editor update.
-            m_fixture.host.modules.generations.Wait();
-            PumpEditorUntil(
-                m_fixture,
-                runtime,
-                () => scripting.state == EditorScriptCompilationState.Ready && ticket.isCompleted,
+                () => scripting.state == EditorScriptCompilationState.Ready && !ReferenceEquals(previous, scripting.lastCompilation),
                 () => scripting.progress.status,
                 focused: false
             );
-            Assert.Equal(ScriptCompilationTicketState.Succeeded, ticket.state);
-            AssertCompilationModalHidden(runtime);
-            Assert.Equal(2, ReadVersion(m_fixture.ResolveActiveType("VersionedBehavior")));
-        }
-        finally
-        {
-            retained.Clear();
+            previous = scripting.lastCompilation;
         }
     }
 
@@ -290,7 +341,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     public void EditorQueuesLatestAutomaticChangeWithoutReplacingAcceptedTicketWhileReloadIsBlocked()
     {
         using var fixture = new ScriptingFixture(enableFileSystemWatcher: true, fileWatcherFlushDelayMs: 0);
-        fixture.WriteVersionedBehavior(1);
+        WriteVersion(fixture, 1);
         fixture.Rescan();
         var reloads = new EditorReloadCoordinator();
         using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime(reloads);
@@ -311,9 +362,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         {
             Assert.Equal(ScriptCompilationTicketState.Failed, scripting.RequestCompilation().state);
             Assert.Same(accepted, scripting.currentTicket);
-            fixture.WriteVersionedBehavior(2);
+            WriteVersion(fixture, 2);
             fixture.Rescan();
-            fixture.WriteVersionedBehavior(3);
+            WriteVersion(fixture, 3);
             fixture.Rescan();
             for (int frame = 0; frame < 30; frame++)
             {
@@ -336,26 +387,26 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         {
             runtime.Update(new EditorFrame(1f / 60f, 0.5f, false));
         }
-        Assert.Contains("queued", scripting.progress.status);
-        Assert.False(scripting.requiresExclusiveProgress);
-        AssertCompilationModalHidden(runtime);
+        Assert.Equal(EditorScriptCompilationState.Compiling, scripting.state);
+        Assert.Same(accepted, scripting.currentTicket);
 
         PumpEditorUntil(
             fixture,
             runtime,
             () => scripting.state == EditorScriptCompilationState.Ready && !ReferenceEquals(initial, scripting.lastCompilation),
             () => $"{scripting.state}: {scripting.progress.status}; ticket={scripting.currentTicket?.state}",
+            focused: false,
             timeoutMilliseconds: 120_000
         );
         Assert.Equal(GenerationState.Ready, fixture.host.generations.state);
-        Assert.Equal(3, ReadLatestVersion(fixture));
+        Assert.Equal(3, ReadLatestVersion(fixture, runtime));
     }
 
     [Fact]
     public void HiddenEditorReconcilesSaveBurstsBeforePublishingManualCompilation()
     {
         using var fixture = new ScriptingFixture(enableFileSystemWatcher: true, fileWatcherFlushDelayMs: 0);
-        fixture.WriteVersionedBehavior(1);
+        WriteVersion(fixture, 1);
         fixture.Rescan();
         using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime();
         runtime.Start();
@@ -366,12 +417,12 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.Equal(ScriptCompilationTicketState.Compiling, ticket.state);
         for (int version = 2; version <= 5; version++)
         {
-            fixture.WriteVersionedBehavior(version);
+            WriteVersion(fixture, version);
             runtime.Update(new EditorFrame(1f / 60f, version / 60f, false));
         }
         PumpEditorUntil(fixture, runtime, () => ticket.isCompleted, () => scripting.progress.status, focused: false);
         Assert.Equal(ScriptCompilationTicketState.Succeeded, ticket.state);
-        Assert.Equal(5, ReadLatestVersion(fixture));
+        Assert.Equal(5, ReadLatestVersion(fixture, runtime));
     }
 
     [Fact]
@@ -437,7 +488,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     [Fact]
     public void UnchangedScriptingActionKeepsTheActiveGenerationAndArtifacts()
     {
-        m_fixture.WriteVersionedBehavior(1);
+        WriteVersion(m_fixture, 1);
         m_fixture.Rescan();
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
         runtime.Start();
@@ -450,8 +501,8 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         );
         ScriptCompilationResult initial = Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
         Assert.True(initial.success, FormatDiagnostics(initial));
-        _ = CaptureActiveType(m_fixture, "VersionedBehavior", expectedVersion: 1);
-        long activeTypeVersion = ReadActiveTypeVersion(m_fixture);
+        Assert.Equal(1, ReadLatestVersion(m_fixture, runtime));
+        long activeTypeVersion = GetAuthoring(runtime).manifest!.revision;
 
         IEditorActions actions = runtime.interactions;
         EditorActionDescriptor action = Assert.Single(actions.Describe("scripting/reload"));
@@ -466,7 +517,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.True(reused.success, FormatDiagnostics(reused));
         Assert.Empty(reused.compiledAssemblyNames);
         Assert.Equal(initial.outputDirectory, reused.outputDirectory);
-        Assert.Equal(activeTypeVersion, ReadActiveTypeVersion(m_fixture));
+        Assert.Equal(activeTypeVersion, GetAuthoring(runtime).manifest!.revision);
     }
 
     [Fact]
@@ -639,15 +690,35 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         return new WeakReference(fixture.ResolveActiveType("ReloadedAction"));
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ReadLatestVersion(ScriptingFixture fixture) => ReadVersion(fixture.ResolveActiveType("VersionedBehavior"));
+    private static ScriptAuthoringSession GetAuthoring(EditorInteractionRuntime runtime)
+    {
+        Assert.True(runtime.interactions.TryGetModule(out IEditorAuthoring? extension));
+        return extension!.authoring;
+    }
 
-    // The type snapshot must leave the stack before the runtime starts retiring script assemblies.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static long ReadActiveTypeVersion(ScriptingFixture fixture) => fixture.host.types.current.version;
+    private static void WriteVersion(
+        ScriptingFixture fixture,
+        int version
+    ) => fixture.Write("VersionedBehavior.cs", $$"""
+        using InnoEngine.Scene;
+        using InnoEngine.Serialization;
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static List<Type> RetainActiveScriptType(ScriptingFixture fixture) => [fixture.ResolveActiveType("VersionedBehavior")];
+        public sealed class VersionedBehavior : GameBehavior
+        {
+            [SerializableProperty]
+            public int version { get; set; } = {{version}};
+        }
+        """);
+
+    private static int ReadLatestVersion(
+        ScriptingFixture fixture,
+        EditorInteractionRuntime runtime
+    ) {
+        AuthoringType behavior = Assert.Single(GetAuthoring(runtime).manifest!.types, type => type.name == "VersionedBehavior");
+        Assert.DoesNotContain(fixture.host.types.current.types, type => type.stableID == behavior.id);
+        var types = new Dictionary<string, Type> { ["version"] = typeof(int) };
+        return Assert.IsType<int>(fixture.host.serialization.ReadScalarProperties(behavior.defaults, types)["version"]);
+    }
 
     private static void AssertCompilationModalHidden(EditorInteractionRuntime runtime)
     {

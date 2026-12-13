@@ -11,6 +11,8 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 internal sealed class AssetWatcher : IDisposable
 {
+    private const int MAX_PENDING_CHANGES = 4096;
+
     private readonly string m_root;
     private readonly FileSystemWatcher m_watcher;
     private readonly Lock m_sync = new();
@@ -165,6 +167,7 @@ internal sealed class AssetWatcher : IDisposable
             {
                 return;
             }
+            m_pending.Clear();
             m_requiresFullRescan = true;
             m_lastEventTimestamp = Stopwatch.GetTimestamp();
         }
@@ -191,8 +194,19 @@ internal sealed class AssetWatcher : IDisposable
             {
                 return;
             }
-            m_pending.Add(new AssetChangedEvent(relativePath, changeType, oldRelativePath));
             m_lastEventTimestamp = Stopwatch.GetTimestamp();
+            if (m_requiresFullRescan)
+            {
+                return;
+            }
+            // A partial batch cannot describe a checkout replacement. Reconcile the entire source instead.
+            if (m_pending.Count == MAX_PENDING_CHANGES)
+            {
+                m_pending.Clear();
+                m_requiresFullRescan = true;
+                return;
+            }
+            m_pending.Add(new AssetChangedEvent(relativePath, changeType, oldRelativePath));
         }
     }
 
