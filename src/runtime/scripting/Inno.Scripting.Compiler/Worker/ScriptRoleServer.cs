@@ -40,7 +40,10 @@ public sealed class ScriptRoleServer(
         ArgumentNullException.ThrowIfNull(handler);
         string? launch = Environment.GetEnvironmentVariable(ScriptRoleConnection.SECRET_NAME);
         Environment.SetEnvironmentVariable(ScriptRoleConnection.SECRET_NAME, null);
-        if (launch is null || !Enum.IsDefined(role)) throw new InvalidDataException("Missing private role launch.");
+        if (launch is null || !Enum.IsDefined(role))
+        {
+            throw new InvalidDataException("Missing private role launch.");
+        }
 
         using Stream input = Console.OpenStandardInput();
         using Stream output = Console.OpenStandardOutput();
@@ -56,7 +59,10 @@ public sealed class ScriptRoleServer(
         long previous = 0;
         while (await connection.ReceiveAsync(false, cancellationToken).ConfigureAwait(false) is { } request)
         {
-            if (request.ticket.revision < previous) throw new InvalidDataException("The project revision regressed.");
+            if (request.ticket.revision < previous)
+            {
+                throw new InvalidDataException("The project revision regressed.");
+            }
             previous = request.ticket.revision;
             using CancellationTokenSource budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             budget.CancelAfter(TimeSpan.FromTicks(Math.Max(0, request.ticket.deadline - DateTime.UtcNow.Ticks)));

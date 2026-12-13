@@ -38,6 +38,7 @@ internal sealed class ScriptManifestCapture(ScriptCompilerOptions options)
         }).ToArray();
         return new ScriptCompilationManifest(
             inputs.sdkIdentity,
+            inputs.configurationIdentity,
             inputs.predefinedSymbols,
             inputs.frameworkReferences,
             hashes,

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -223,17 +225,43 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         {
             string requests = Path.Combine(m_projectRoot, "Library", "Scripting", "SdkInputs");
             string? selection = InstalledScriptFramework.ReadSelectionKey(m_dotnetHost, requests);
-            if (m_installedFramework is { } installed && installed.IsCurrent(selection))
+            string configuration = ReadConfigurationIdentity(requests);
+            ScriptCompilationInputs inputs = m_installedFramework is { } installed && installed.IsCurrent(selection)
+                                             ? installed.inputs
+                                             : await EvaluateFrameworkAsync(requests, selection, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (configuration != ReadConfigurationIdentity(requests))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                return installed.inputs;
+                throw new IOException("The inherited script Build configuration changed during SDK evaluation.");
             }
-            return await EvaluateFrameworkAsync(requests, selection, cancellationToken).ConfigureAwait(false);
+            return new ScriptCompilationInputs(inputs.sdkIdentity, inputs.frameworkReferences, inputs.predefinedSymbols, configuration);
         }
         finally
         {
             m_frameworkGate.Release();
         }
+    }
+
+    private string ReadConfigurationIdentity(string requests)
+    {
+        var paths = new SortedSet<string>(ScriptPackageSnapshot.EnumerateConfigurations(requests), StringComparer.Ordinal);
+        for (var directory = new DirectoryInfo(requests); directory is not null; directory = directory.Parent)
+        {
+            string path = Path.Combine(directory.FullName, "global.json");
+            if (File.Exists(path))
+            {
+                paths.Add(path);
+            }
+        }
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (string path in paths)
+        {
+            using FileStream stream = File.OpenRead(path);
+            hash.AppendData(Encoding.UTF8.GetBytes(path));
+            hash.AppendData([0]);
+            hash.AppendData(SHA256.HashData(stream));
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     private async Task<ScriptCompilationInputs> EvaluateFrameworkAsync(

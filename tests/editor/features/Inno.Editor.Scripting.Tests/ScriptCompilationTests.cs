@@ -57,6 +57,21 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.Contains("Combat", constant.compiledAssemblyNames);
         ScriptCompilationResult argument = CompileRules(2, 4, 6);
         Assert.Contains("Combat", argument.compiledAssemblyNames);
+        m_fixture.Write("Foundation/Shared.cs", """
+            public static class Shared { public static int Read() => 7; }
+            """);
+        m_fixture.Write("Combat/Consumer.cs", "public static class Consumer { public static int Read() => Shared.Read(); }");
+        ScriptCompilationResult granted = m_fixture.Compile();
+        Assert.True(granted.success, FormatDiagnostics(granted));
+        m_fixture.Write("Foundation/Shared.cs", """
+            [System.Obsolete("Retire this dependency", true)]
+            public static class Shared { public static int Read() => 7; }
+            """);
+        ScriptCompilationResult obsolete = m_fixture.Compile();
+        Assert.Contains(obsolete.diagnostics, static diagnostic => diagnostic.id == "CS0619");
+        m_fixture.Write("Foundation/Shared.cs", "internal static class Shared { internal static int Read() => 7; }");
+        ScriptCompilationResult revoked = m_fixture.Compile();
+        Assert.Contains(revoked.diagnostics, static diagnostic => diagnostic.id == "CS0122");
 
         void Define(
             string name,

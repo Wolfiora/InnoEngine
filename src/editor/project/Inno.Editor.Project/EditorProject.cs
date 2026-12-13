@@ -275,17 +275,19 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
                     [diagnostic.sourcePath, diagnostic.message]
                 );
             }
-            ScriptCompiler compiler = resources.Own(new ScriptCompiler(
-                new ScriptCompilerOptions
-                {
-                    projectRootDirectory = projectRoot,
-                    compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot),
-                    workerHost = presentationCompiler is null ? null : dotnetHost,
-                    presentationCompiler = presentationCompiler
-                },
-                assets,
-                plugins
-            ));
+            ScriptCompiler compiler = resources.Own(
+                new ScriptCompiler(
+                    new ScriptCompilerOptions
+                    {
+                        projectRootDirectory = projectRoot,
+                        compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot),
+                        workerHost = presentationCompiler is null ? null : dotnetHost,
+                        presentationCompiler = presentationCompiler
+                    },
+                    assets,
+                    plugins
+                )
+            );
             compiler.Prewarm();
             return new EditorProject(resources, projectRoot, settings, assets, identities, plugins, compiler, engineHost.serialization);
         }

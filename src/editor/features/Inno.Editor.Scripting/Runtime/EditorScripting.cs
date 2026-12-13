@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Diagnostics;
+using Inno.Core.Jobs;
 using Inno.Core.Logging;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
@@ -265,6 +266,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
     protected override void OnUpdate(EditorContext context)
     {
         m_blockFollowingUpdates = false;
+        m_manager?.ReconcileInputs();
         if (m_liveProjection is { } projection)
         {
             if (!projection.work.IsCompleted && m_manager?.isCompilationPending == true)
@@ -377,6 +379,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
         {
             return;
         }
+        m_manager.ReconcileInputs();
         ScriptCompilationTicket? ticket = m_compilationTicket;
         bool preparing = false;
         try
@@ -410,7 +413,10 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
                 ScriptDiagnosticPublisher.ClearReload();
                 // Project only frozen compiler inputs. Keep the first frame free of IDE file IO.
                 var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                Task work = Task.Run(() => m_compiler.GenerateProjectFiles(result, cancellation.Token), cancellation.Token);
+                Task work = JobResourceManager.instance.RunAsync(
+                    () => m_compiler.GenerateProjectFiles(result, cancellation.Token),
+                    cancellation.Token
+                );
                 m_liveProjection = new LiveProjection(ticket, result, cancellation, work, execution.retirement);
                 return;
             }

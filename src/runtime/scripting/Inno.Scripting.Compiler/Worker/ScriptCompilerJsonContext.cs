@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Inno.Scripting.Compiler;
@@ -38,18 +36,3 @@ internal sealed record ScriptCompilerReply(
     IReadOnlyList<ScriptCompilationStageTiming> timings,
     IReadOnlyDictionary<string, string> fingerprints
 );
-
-internal sealed class ManagedImageConverter : JsonConverter<ImmutableArray<byte>>
-{
-    public override ImmutableArray<byte> Read(
-        ref Utf8JsonReader reader,
-        Type typeToConvert,
-        JsonSerializerOptions options
-    ) => ImmutableArray.Create(reader.GetBytesFromBase64());
-
-    public override void Write(
-        Utf8JsonWriter writer,
-        ImmutableArray<byte> value,
-        JsonSerializerOptions options
-    ) => writer.WriteBase64StringValue(value.AsSpan());
-}

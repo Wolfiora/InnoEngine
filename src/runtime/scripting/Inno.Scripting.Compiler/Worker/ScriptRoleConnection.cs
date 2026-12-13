@@ -56,6 +56,9 @@ internal sealed class ScriptRoleConnection : IDisposable
         m_build = new Guid(SHA256.HashData(context).AsSpan(0, 16));
     }
 
+    /// <summary>
+    /// Clears authentication material when this role connection retires.
+    /// </summary>
     public void Dispose() => CryptographicOperations.ZeroMemory(m_secret);
 
     internal async Task ConnectAsync(
@@ -113,7 +116,10 @@ internal sealed class ScriptRoleConnection : IDisposable
         CancellationToken cancellationToken
     ) {
         byte[]? header = await m_channel.ReadAsync(cancellationToken).ConfigureAwait(false);
-        if (header is null) return null;
+        if (header is null)
+        {
+            return null;
+        }
         if (header.Length != HEADER_SIZE + HMACSHA256.HashSizeInBytes
             || header[0] != (response ? 1 : 0)
             || BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(1)) != checked(++m_sequence)

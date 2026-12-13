@@ -8,8 +8,6 @@ namespace Inno.Scripting.Compiler;
 /// </summary>
 internal sealed class ScriptCompilationEnvironment
 {
-    internal ScriptApiReferenceBuilder builder { get; } = new();
-
     internal const string TARGET_FRAMEWORK = "net10.0";
     internal const string LANGUAGE_VERSION = "14.0";
 
@@ -24,6 +22,8 @@ internal sealed class ScriptCompilationEnvironment
         this.fingerprint = fingerprint;
         this.inputs = inputs;
     }
+
+    internal ScriptApiReferenceBuilder builder { get; } = new();
 
     internal IReadOnlyList<MetadataReference> frameworkReferences { get; }
     internal IReadOnlySet<string> frameworkAssemblyNames { get; }

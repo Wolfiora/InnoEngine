@@ -40,12 +40,6 @@ internal sealed class ScriptArtifactCache
         return reader;
     }
 
-    private string LeasePath(string directory)
-    {
-        string key = Path.GetFileName(directory);
-        return Path.Combine(m_root, ".leases", key[..3] + ".lock");
-    }
-
     internal int Collect(IEnumerable<string?> protectedDirectories)
     {
         HashSet<string> protectedPaths = protectedDirectories
@@ -105,6 +99,12 @@ internal sealed class ScriptArtifactCache
         removed += CollectStaleStaging(Path.Combine(m_root, ".staging"), cutoff);
         removed += CollectStaleStaging(Path.Combine(m_root, ".assembly-staging"), cutoff);
         return removed;
+    }
+
+    private string LeasePath(string directory)
+    {
+        string key = Path.GetFileName(directory);
+        return Path.Combine(m_root, ".leases", key[..3] + ".lock");
     }
 
     private int CollectStaleStaging(

@@ -86,6 +86,29 @@ public sealed class SdkCompilationInputsTests
     }
 
     [Fact]
+    public void ResidentCompilerAndIdeSelectTheSameInheritedConfiguration()
+    {
+        using var fixture = new CompilerFixture(resident: true);
+        fixture.Write("Probe.cs", "public sealed class Probe { }");
+        ScriptCompilationResult first = fixture.Compile();
+        Assert.True(first.success);
+        fixture.compiler.GenerateProjectFiles(first);
+        string project = Path.Combine(fixture.projectRoot, "Inno.GameScripts.csproj");
+        string initial = File.ReadAllText(project);
+        string config = Path.Combine(fixture.projectRoot, "NuGet.Config");
+        File.WriteAllText(config, "<configuration><packageSources><clear /></packageSources></configuration>");
+        ScriptCompilationResult changed = fixture.Compile();
+        Assert.True(changed.success);
+        Assert.NotEqual(first.outputDirectory, changed.outputDirectory);
+        fixture.compiler.GenerateProjectFiles(changed);
+        Assert.NotEqual(initial, File.ReadAllText(project));
+        File.Delete(config);
+        Assert.Equal(first.outputDirectory, fixture.Compile().outputDirectory);
+        fixture.compiler.GenerateProjectFiles(first);
+        Assert.Equal(initial, File.ReadAllText(project));
+    }
+
+    [Fact]
     public void CancelledSdkEvaluationCreatesNoPublishedInputs()
     {
         using var fixture = new CompilerFixture();

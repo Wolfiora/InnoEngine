@@ -9,8 +9,12 @@ namespace Inno.Scripting.Compiler;
 /// <summary>
 /// Hosts one project's Roslyn workspace on the private Compiler connection.
 /// </summary>
-/// <param name="projectDirectory">The project owning generated artifacts.</param>
-/// <param name="createPresentation">Creates the product's presentation compiler for the selected SDK host.</param>
+/// <param name="projectDirectory">
+/// The project owning generated artifacts.
+/// </param>
+/// <param name="createPresentation">
+/// Creates the product's presentation compiler for the selected SDK host.
+/// </param>
 public sealed class ScriptCompilerWorker(
     string projectDirectory,
     Func<string, IScriptPresentationCompiler> createPresentation
@@ -22,8 +26,12 @@ public sealed class ScriptCompilerWorker(
     /// <summary>
     /// Serves authenticated requests until the owning Editor disconnects.
     /// </summary>
-    /// <param name="cancellationToken">Stops the worker.</param>
-    /// <returns>The lifetime of the private connection.</returns>
+    /// <param name="cancellationToken">
+    /// Stops the worker.
+    /// </param>
+    /// <returns>
+    /// The lifetime of the private connection.
+    /// </returns>
     public Task RunAsync(CancellationToken cancellationToken = default)
         => new ScriptRoleServer(ScriptWorkerRole.Compiler, projectDirectory).RunAsync(HandleAsync, cancellationToken);
 
@@ -83,13 +91,20 @@ public sealed class ScriptCompilerWorker(
         else
         {
             ScriptApiReferenceBuilder builder = inputs.environment.builder;
-            ScriptApiReferenceSet runtime = builder.Build(
+            using ScriptApiReferenceSet runtime = builder.Build(
                 options,
                 inputs.runtimeApi,
                 inputs.environment,
                 cancellationToken: cancellationToken
             );
-            builder.Build(options, inputs.editorApi, inputs.environment, inputs.runtimeApi, runtime, cancellationToken);
+            using ScriptApiReferenceSet editor = builder.Build(
+                options,
+                inputs.editorApi,
+                inputs.environment,
+                inputs.runtimeApi,
+                runtime,
+                cancellationToken
+            );
         }
         return [];
     }

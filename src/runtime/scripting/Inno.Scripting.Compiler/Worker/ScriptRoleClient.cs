@@ -49,9 +49,15 @@ public sealed class ScriptRoleClient : IDisposable
         Guid sessionID,
         string? entryAssembly = null
     ) {
-        if (!Enum.IsDefined(role)) throw new ArgumentOutOfRangeException(nameof(role));
+        if (!Enum.IsDefined(role))
+        {
+            throw new ArgumentOutOfRangeException(nameof(role));
+        }
         ArgumentException.ThrowIfNullOrWhiteSpace(projectDirectory);
-        if (sessionID == Guid.Empty) throw new ArgumentException("A worker session must be nonempty.", nameof(sessionID));
+        if (sessionID == Guid.Empty)
+        {
+            throw new ArgumentException("A worker session must be nonempty.", nameof(sessionID));
+        }
 
         if (entryAssembly is not null && !Path.IsPathFullyQualified(entryAssembly))
         {
@@ -108,7 +114,10 @@ public sealed class ScriptRoleClient : IDisposable
     ) {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(revision);
         ArgumentNullException.ThrowIfNull(payload);
-        if (payload.Length > ScriptRoleConnection.LIMIT) throw new InvalidDataException("The role request is too large.");
+        if (payload.Length > ScriptRoleConnection.LIMIT)
+        {
+            throw new InvalidDataException("The role request is too large.");
+        }
         cancellationToken.ThrowIfCancellationRequested();
         lock (m_sync)
         {
@@ -130,12 +139,18 @@ public sealed class ScriptRoleClient : IDisposable
             lock (m_sync)
             {
                 ObjectDisposedException.ThrowIf(m_disposed, this);
-                if (m_worker?.exit.IsCompleted == true) Retire();
+                if (m_worker?.exit.IsCompleted == true)
+                {
+                    Retire();
+                }
                 starting = m_connection is null;
-                connection = m_connection ??= Launch();
+                connection = m_connection ??= Launch(timeout.Token);
             }
             using CancellationTokenRegistration abort = timeout.Token.Register(Interrupt);
-            if (starting) await connection.ConnectAsync(m_session, timeout.Token).ConfigureAwait(false);
+            if (starting)
+            {
+                await connection.ConnectAsync(m_session, timeout.Token).ConfigureAwait(false);
+            }
 
             long deadline = DateTime.UtcNow.AddSeconds(ScriptRoleConnection.TIMEOUT_SECONDS).Ticks;
             var ticket = new ScriptRoleConnection.Ticket(revision, deadline);
@@ -178,7 +193,7 @@ public sealed class ScriptRoleClient : IDisposable
         }
     }
 
-    private ScriptRoleConnection Launch()
+    private ScriptRoleConnection Launch(CancellationToken cancellationToken)
     {
         string executable = Environment.ProcessPath ?? throw new InvalidOperationException("Missing Editor executable.");
         bool managedHost = string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase);
@@ -199,7 +214,7 @@ public sealed class ScriptRoleClient : IDisposable
         start.Environment[ScriptRoleConnection.SECRET_NAME] = Convert.ToBase64String(secret);
         try
         {
-            m_worker = JobResourceManager.instance.StartProcess(start);
+            m_worker = JobResourceManager.instance.StartProcess(start, cancellationToken: cancellationToken);
             return new ScriptRoleConnection(
                 m_worker.process.StandardOutput.BaseStream,
                 m_worker.process.StandardInput.BaseStream,

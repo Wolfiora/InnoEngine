@@ -69,6 +69,16 @@ public sealed class ScriptCompiler : IDisposable
     }
 
     /// <summary>
+    /// Gets the canonical project directory used for private worker authentication.
+    /// </summary>
+    public string projectDirectory => m_options.projectRootDirectory;
+
+    /// <summary>
+    /// Gets the current resident compiler process identifier while connected.
+    /// </summary>
+    public int? processID => m_session?.processID;
+
+    /// <summary>
     /// Gets the additional source extensions supplied by the selected Editor presentation compiler.
     /// </summary>
     public IReadOnlyList<string> presentationSourceExtensions => m_options.presentationCompiler?.sourceExtensions ?? [];
@@ -97,8 +107,10 @@ public sealed class ScriptCompiler : IDisposable
     ) {
         if (m_session is not null)
         {
-            if (compilation is not null && (!ReferenceEquals(compilation.owner, m_options)
-                || compilation.manifest is not { sources.includesEditor: true } || !compilation.success)
+            if (compilation is not null
+                && (!ReferenceEquals(compilation.owner, m_options)
+                    || compilation.manifest is not { sources.includesEditor: true }
+                    || !compilation.success)
             ) {
                 throw new ArgumentException("Expected an authoring generation from this project.", nameof(compilation));
             }
@@ -107,7 +119,10 @@ public sealed class ScriptCompiler : IDisposable
                     ScriptSourceSet.Discover(m_assets, m_plugins, true, presentationCompiler: m_options.presentationCompiler),
                     null,
                     cancellationToken
-                ).AsTask().GetAwaiter().GetResult();
+                )
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
             m_session.ProjectAsync(manifest, cancellationToken).GetAwaiter().GetResult();
             return;
         }
@@ -116,7 +131,15 @@ public sealed class ScriptCompiler : IDisposable
             throw new ArgumentException("IDE projection requires successful authoring compilation inputs.", nameof(compilation));
         }
 
-        new ScriptProjectGenerator().Generate(m_options, m_assets, m_plugins, m_framework, m_api, compilation?.projectInputs, cancellationToken);
+        new ScriptProjectGenerator().Generate(
+            m_options,
+            m_assets,
+            m_plugins,
+            m_framework,
+            m_api,
+            compilation?.projectInputs,
+            cancellationToken
+        );
     }
 
     /// <summary>
@@ -252,15 +275,6 @@ public sealed class ScriptCompiler : IDisposable
         ArgumentNullException.ThrowIfNull(retainedDirectories);
         return m_artifacts.Collect(retainedDirectories);
     }
-    /// <summary>
-    /// Gets the canonical project directory used for private worker authentication.
-    /// </summary>
-    public string projectDirectory => m_options.projectRootDirectory;
-
-    /// <summary>
-    /// Gets the current resident compiler process identifier while connected.
-    /// </summary>
-    public int? processID => m_session?.processID;
 
     /// <summary>
     /// Starts preparing SDK metadata and API profiles for the open project.

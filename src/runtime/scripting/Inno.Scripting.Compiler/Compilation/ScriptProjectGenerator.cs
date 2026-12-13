@@ -47,7 +47,9 @@ internal sealed class ScriptProjectGenerator
             );
             ScriptCompilationManifest manifest = new ScriptManifestCapture(options)
                 .CaptureAsync(discovered, null, cancellationToken)
-                .AsTask().GetAwaiter().GetResult();
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
             projectInputs = new ScriptProjectInputs(
                 options,
                 manifest.sources,
@@ -79,13 +81,13 @@ internal sealed class ScriptProjectGenerator
         ScriptApiProfile runtimeApi = projectInputs.runtimeApi;
         ScriptApiProfile editorApi = projectInputs.editorApi;
         ScriptCompilationEnvironment environment = projectInputs.environment;
-        ScriptApiReferenceSet runtimeApiReferences = environment.builder.Build(
+        using ScriptApiReferenceSet runtimeApiReferences = environment.builder.Build(
             options,
             runtimeApi,
             environment,
             cancellationToken: cancellationToken
         );
-        ScriptApiReferenceSet editorApiReferences = environment.builder.Build(
+        using ScriptApiReferenceSet editorApiReferences = environment.builder.Build(
             options,
             editorApi,
             environment,
@@ -158,7 +160,7 @@ internal sealed class ScriptProjectGenerator
             Path.Combine(options.projectRootDirectory, "InnoProject.sln"),
             CreateSolution(userAssemblies)
         );
-        ScriptApiArtifactCache.Collect(referenceRoot, packagePaths.Values.Select(Path.GetDirectoryName));
+        new ScriptApiArtifactCache().Collect(referenceRoot, packagePaths.Values.Select(Path.GetDirectoryName));
     }
 
     private string[] ResolvePluginReferences(
@@ -265,6 +267,7 @@ internal sealed class ScriptProjectGenerator
             "PropertyGroup",
             new XElement("TargetFramework", ScriptCompilationEnvironment.TARGET_FRAMEWORK),
             new XElement("AssemblyName", assemblyName),
+            new XElement("InnoScriptReferenceIdentity", apiReferences.artifactFingerprint),
             new XElement("DefaultItemExcludes", "$(DefaultItemExcludes);Library/**"),
             new XElement("EnableDefaultItems", "false"),
             new XElement("EnableDefaultCompileItems", "false"),

@@ -72,6 +72,10 @@ internal static class ScriptDeploymentContractValidator
             .Select(static export => export.type)
             .ToHashSet();
         List<ScriptDiagnostic> diagnostics = [];
+        foreach ((string dependency, string owner) in deployment.missingDependencies)
+        {
+            diagnostics.Add(Mismatch(dependency, $"Target Player assembly '{owner}' requires missing runtime assembly '{dependency}'."));
+        }
         foreach (ScriptApiAssembly assembly in profile.exports)
         {
             cancellationToken.ThrowIfCancellationRequested();

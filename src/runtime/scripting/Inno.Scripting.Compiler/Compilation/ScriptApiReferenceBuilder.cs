@@ -143,14 +143,27 @@ internal sealed class ScriptApiReferenceBuilder
             ideReferencePaths.Add(referencePath);
         }
         ScriptApiDocumentationBuilder.Verify(documentationInputs);
-        ScriptApiArtifactCache.Collect(options.scriptApiDirectory, new[] { directory, baseReferences?.cacheDirectory });
+        new ScriptApiArtifactCache().Collect(options.scriptApiDirectory, new[] { directory, baseReferences?.cacheDirectory });
+        string readers = directory + ".readers";
+        if (!File.Exists(readers))
+        {
+            using FileLease creation = FileLease.AcquireAsync(readers, TimeSpan.Zero, cancellationToken)
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
+        }
+        FileLease lease = FileLease.AcquireSharedAsync(readers, TimeSpan.Zero, cancellationToken)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
         return new ScriptApiReferenceSet(
             runtimeReferencePaths,
             ideReferencePaths,
             contractFingerprint,
             fingerprint,
             environment,
-            directory
+            directory,
+            lease
         );
     }
 
@@ -429,5 +442,12 @@ internal sealed record ScriptApiReferenceSet(
     string contractFingerprint,
     string artifactFingerprint,
     ScriptCompilationEnvironment environment,
-    string cacheDirectory
-);
+    string cacheDirectory,
+    FileLease lease
+) : IDisposable
+{
+    /// <summary>
+    /// Releases the API generation once the consuming compilation or projection completes.
+    /// </summary>
+    public void Dispose() => lease.Dispose();
+}

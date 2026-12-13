@@ -33,6 +33,7 @@ internal sealed class FrameworkReferenceResolver
             }
             if (m_environment is { } cached && m_target == manifest.target
                 && cached.inputs.sdkIdentity == inputs.sdkIdentity
+                && cached.inputs.configurationIdentity == inputs.configurationIdentity
                 && cached.inputs.frameworkReferences.SequenceEqual(inputs.frameworkReferences)
                 && cached.inputs.predefinedSymbols.SequenceEqual(inputs.predefinedSymbols)
                 && m_hashes!.SequenceEqual(manifest.hashes)
@@ -64,6 +65,7 @@ internal sealed class FrameworkReferenceResolver
                      typeof(FrameworkReferenceResolver).Module.ModuleVersionId.ToString("N"),
                      inputs.sdkIdentity,
                      manifest.target,
+                     inputs.configurationIdentity,
                      string.Join(";", inputs.predefinedSymbols)
                  }
         ) {

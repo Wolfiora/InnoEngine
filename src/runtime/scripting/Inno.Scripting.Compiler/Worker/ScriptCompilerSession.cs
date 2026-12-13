@@ -16,10 +16,25 @@ internal sealed class ScriptCompilerSession(ScriptCompilerOptions options) : IDi
         Guid.NewGuid(),
         options.workerEntryAssembly
     );
+
     private readonly CancellationTokenSource m_lifetime = new();
     private Task? m_warmup;
     private long m_revision;
     private int m_disposed;
+
+    /// <summary>
+    /// Cancels prewarming and retires the owned Compiler process.
+    /// </summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref m_disposed, 1) != 0)
+        {
+            return;
+        }
+        m_lifetime.Cancel();
+        m_client.Dispose();
+        m_lifetime.Dispose();
+    }
 
     internal int? processID => m_client.processID;
 
@@ -71,17 +86,6 @@ internal sealed class ScriptCompilerSession(ScriptCompilerOptions options) : IDi
         await AwaitStartupAsync(cancellationToken).ConfigureAwait(false);
         await SendAsync(new ScriptCompilerRequest(ScriptCompilerOperation.Project, manifest, default), cancellationToken)
             .ConfigureAwait(false);
-    }
-
-    public void Dispose()
-    {
-        if (Interlocked.Exchange(ref m_disposed, 1) != 0)
-        {
-            return;
-        }
-        m_lifetime.Cancel();
-        m_client.Dispose();
-        m_lifetime.Dispose();
     }
 
     private async Task AwaitStartupAsync(CancellationToken cancellationToken)

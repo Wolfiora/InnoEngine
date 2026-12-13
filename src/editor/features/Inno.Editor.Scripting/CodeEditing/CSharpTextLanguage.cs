@@ -10,6 +10,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Jobs;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
@@ -55,7 +56,7 @@ internal sealed class CSharpTextLanguage(AssetPipeline assets) : EditorModule, I
             return Task.FromResult<IEditorTextSemanticRevision?>(null);
         }
         long revision = inputRevision;
-        return Task.Run<IEditorTextSemanticRevision?>(() =>
+        return JobResourceManager.instance.RunAsync<IEditorTextSemanticRevision?>(() =>
         {
             lock (m_gate)
             {

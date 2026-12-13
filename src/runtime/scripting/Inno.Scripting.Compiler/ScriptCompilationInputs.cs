@@ -22,6 +22,9 @@ public sealed class ScriptCompilationInputs
     /// <param name="predefinedSymbols">
     /// Framework and configuration symbols produced by SDK target execution.
     /// </param>
+    /// <param name="configurationIdentity">
+    /// Content identity of the SDK selection and inherited package configuration.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// The identity, reference set or a reference path is invalid.
     /// </exception>
@@ -31,7 +34,8 @@ public sealed class ScriptCompilationInputs
     public ScriptCompilationInputs(
         string sdkIdentity,
         IEnumerable<string> frameworkReferences,
-        IEnumerable<string> predefinedSymbols
+        IEnumerable<string> predefinedSymbols,
+        string configurationIdentity = ""
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(sdkIdentity);
         ArgumentNullException.ThrowIfNull(frameworkReferences);
@@ -42,6 +46,7 @@ public sealed class ScriptCompilationInputs
             throw new ArgumentException("SDK framework references must be a nonempty set of absolute paths.", nameof(frameworkReferences));
         }
         this.sdkIdentity = sdkIdentity;
+        this.configurationIdentity = configurationIdentity;
         this.frameworkReferences = Array.AsReadOnly(references);
         this.predefinedSymbols = Array.AsReadOnly(
             predefinedSymbols.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()
@@ -62,4 +67,9 @@ public sealed class ScriptCompilationInputs
     /// Gets SDK-produced symbols shared by runtime compilation and IDE projects.
     /// </summary>
     public IReadOnlyList<string> predefinedSymbols { get; }
+
+    /// <summary>
+    /// Gets the content identity of the inherited Build selection.
+    /// </summary>
+    public string configurationIdentity { get; }
 }

@@ -46,9 +46,21 @@ internal static class ScriptDeploymentReferenceResolver
         List<MetadataReference> references = [];
         using IncrementalHash fingerprint = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Append(fingerprint, "Inno.ScriptDeploymentReferences");
+        Append(fingerprint, inputs.runtimeIdentifier ?? System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier);
+        var dependencies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        long bytes = 0;
+        if (paths.Length > 2048)
+        {
+            throw new InvalidDataException("The Player runtime exceeds the reference count budget.");
+        }
         foreach (string path in paths)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            bytes += new FileInfo(path).Length;
+            if (bytes > 512L * 1024 * 1024)
+            {
+                throw new InvalidDataException("The Player runtime exceeds the metadata budget.");
+            }
             ImmutableArray<byte> image = ImmutableArray.Create(File.ReadAllBytes(path));
             string simpleName;
             try
@@ -56,6 +68,18 @@ internal static class ScriptDeploymentReferenceResolver
                 using var reader = new PEReader(image);
                 MetadataReader metadata = ReadMetadata(reader, path);
                 simpleName = metadata.GetString(metadata.GetAssemblyDefinition().Name);
+                if (!simpleName.Equals(Path.GetFileNameWithoutExtension(path), StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException($"Target Player file '{path}' contains assembly '{simpleName}'.");
+                }
+                foreach (AssemblyReferenceHandle handle in metadata.AssemblyReferences)
+                {
+                    string dependency = metadata.GetString(metadata.GetAssemblyReference(handle).Name);
+                    if (dependency.StartsWith("Inno.", StringComparison.OrdinalIgnoreCase))
+                    {
+                        dependencies.TryAdd(dependency, simpleName);
+                    }
+                }
             }
             catch (Exception exception) when (exception is IOException or BadImageFormatException)
             {
@@ -85,6 +109,11 @@ internal static class ScriptDeploymentReferenceResolver
             string path = Path.Combine(inputs.generatorDirectory, name + ".dll");
             string? expected = generator.GetCustomAttributes<AssemblyMetadataAttribute>()
                 .SingleOrDefault(static attribute => attribute.Key == GENERATOR_CONTRACT)?.Value;
+            bytes += new FileInfo(path).Length;
+            if (bytes > 512L * 1024 * 1024)
+            {
+                throw new InvalidDataException("The Player runtime exceeds the metadata budget.");
+            }
             ImmutableArray<byte> image = ImmutableArray.Create(File.ReadAllBytes(path));
             using var reader = new PEReader(image);
             MetadataReader metadata = ReadMetadata(reader, path);
@@ -103,7 +132,11 @@ internal static class ScriptDeploymentReferenceResolver
             fingerprint.AppendData(SHA256.HashData(image.AsSpan()));
         }
 
-        return new ScriptDeploymentReferenceSet(references, Convert.ToHexString(fingerprint.GetHashAndReset()));
+        return new ScriptDeploymentReferenceSet(
+            references,
+            Convert.ToHexString(fingerprint.GetHashAndReset()),
+            dependencies.Where(pair => !identities.Contains(pair.Key)).ToDictionary()
+        );
     }
 
     private static MetadataReader ReadMetadata(
@@ -169,5 +202,6 @@ internal static class ScriptDeploymentReferenceResolver
 
 internal sealed record ScriptDeploymentReferenceSet(
     IReadOnlyList<MetadataReference> references,
-    string fingerprint
+    string fingerprint,
+    IReadOnlyDictionary<string, string> missingDependencies
 );

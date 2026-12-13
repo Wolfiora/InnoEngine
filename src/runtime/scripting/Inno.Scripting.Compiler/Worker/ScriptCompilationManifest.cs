@@ -13,6 +13,7 @@ namespace Inno.Scripting.Compiler;
 /// </summary>
 internal sealed record ScriptCompilationManifest(
     string sdk,
+    string configuration,
     IReadOnlyList<string> symbols,
     IReadOnlyList<string> references,
     IReadOnlyList<string> hashes,
@@ -23,10 +24,19 @@ internal sealed record ScriptCompilationManifest(
     string? host
 ) : IScriptCompilationEnvironmentProvider
 {
+    /// <summary>
+    /// Returns only the SDK inputs selected by the host.
+    /// </summary>
+    /// <param name="cancellationToken">
+    /// Cancels materialization of the captured inputs.
+    /// </param>
+    /// <returns>
+    /// The ordered SDK reference and symbol selection.
+    /// </returns>
     public ScriptCompilationInputs Capture(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return new ScriptCompilationInputs(sdk, references, symbols);
+        return new ScriptCompilationInputs(sdk, references, symbols, configuration);
     }
 
     internal void Verify(IScriptPresentationCompiler? compiler)

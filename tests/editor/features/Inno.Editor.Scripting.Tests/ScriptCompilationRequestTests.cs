@@ -352,6 +352,29 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void HiddenEditorReconcilesSaveBurstsBeforePublishingManualCompilation()
+    {
+        using var fixture = new ScriptingFixture(enableFileSystemWatcher: true, fileWatcherFlushDelayMs: 0);
+        fixture.WriteVersionedBehavior(1);
+        fixture.Rescan();
+        using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime();
+        runtime.Start();
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        PumpEditorUntil(fixture, runtime, () => scripting.state == EditorScriptCompilationState.Ready, () => scripting.progress.status);
+        IScriptCompilationTicket ticket = scripting.RequestCompilation();
+        runtime.Update(new EditorFrame(1f / 60f, 0, true));
+        Assert.Equal(ScriptCompilationTicketState.Compiling, ticket.state);
+        for (int version = 2; version <= 5; version++)
+        {
+            fixture.WriteVersionedBehavior(version);
+            runtime.Update(new EditorFrame(1f / 60f, version / 60f, false));
+        }
+        PumpEditorUntil(fixture, runtime, () => ticket.isCompleted, () => scripting.progress.status, focused: false);
+        Assert.Equal(ScriptCompilationTicketState.Succeeded, ticket.state);
+        Assert.Equal(5, ReadLatestVersion(fixture));
+    }
+
+    [Fact]
     public void NewCompilationTicketSupersedesTheExactPreviousRequest()
     {
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
@@ -382,6 +405,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.True(queued.operationID > first.operationID);
         Assert.False(reload.CancelCompilation(first.operationID));
         _ = CompleteCompilationOnOwner(running!);
+        Assert.Null(reload.lastCompilation);
         Assert.Same(queued, reload.progress);
         Assert.Equal(0f, queued.fraction);
         Assert.Contains("queued", queued.stage);

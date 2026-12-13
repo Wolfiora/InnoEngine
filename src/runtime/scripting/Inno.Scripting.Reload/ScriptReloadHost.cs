@@ -67,6 +67,7 @@ public sealed class ScriptReloadHost : IDisposable
     private long m_compilationStartedTimestamp;
     private TimeSpan m_lastCompilationElapsed;
     private ScriptReloadRequest m_requestedReload;
+    private Dictionary<AssetPath, (Guid id, AssetArtifactKey key, AssetImportStatus status)> m_inputs = [];
     private bool m_compileWithoutDebounce;
     private bool m_publishingGeneration;
     private int m_disposeStarted;
@@ -293,6 +294,7 @@ public sealed class ScriptReloadHost : IDisposable
             throw new InvalidOperationException("ScriptReloadHost requires AssetPipeline to be initialized first.");
         }
         m_assets.Update();
+        m_inputs = CaptureInputs();
         m_assets.changed -= OnAssetDatabaseChanged;
         m_assets.changed += OnAssetDatabaseChanged;
         m_assets.sourceMountsChanged -= OnSourceMountsChanged;
@@ -372,6 +374,18 @@ public sealed class ScriptReloadHost : IDisposable
     public void RecompileScripting() => QueueReload(ScriptReloadRequest.Recompile, skipDebounce: true);
 
     /// <summary>
+    /// Drains committed source changes on the asset owner thread even when admission is deferred.
+    /// </summary>
+    public void ReconcileInputs()
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_assets.isInitialized && m_options.autoCompile)
+        {
+            m_assets.Update();
+        }
+    }
+
+    /// <summary>
     /// Queues a complete rebuild of both scripting load contexts while retaining the plugin generation.
     /// Valid cached artifacts are reused.
     /// </summary>
@@ -425,6 +439,7 @@ public sealed class ScriptReloadHost : IDisposable
         {
             // Fold asset notifications into the request that will capture their inputs.
             m_assets.Update();
+            m_inputs = CaptureInputs();
         }
         lock (m_sync)
         {
@@ -438,12 +453,21 @@ public sealed class ScriptReloadHost : IDisposable
             operation = m_progress.operationID;
             m_requestedReload = ScriptReloadRequest.None;
             m_compileWithoutDebounce = false;
+            Volatile.Write(ref m_isCompiling, 1);
         }
-        PluginUnavailabilityPlan? unavailability = request == ScriptReloadRequest.ReloadPlugins
-                                                   ? CapturePluginUnavailabilityPlan()
-                                                   : null;
-        compilation = CompileAsync(request, unavailability, operation).AsTask();
-        return true;
+        try
+        {
+            PluginUnavailabilityPlan? unavailability = request == ScriptReloadRequest.ReloadPlugins
+                                                       ? CapturePluginUnavailabilityPlan()
+                                                       : null;
+            compilation = CompileAsync(request, unavailability, operation).AsTask();
+            return true;
+        }
+        catch
+        {
+            Volatile.Write(ref m_isCompiling, 0);
+            throw;
+        }
     }
 
     /// <summary>
@@ -756,7 +780,6 @@ public sealed class ScriptReloadHost : IDisposable
         {
             effectiveCancellation.ThrowIfCancellationRequested();
             ObjectDisposedException.ThrowIf(m_disposed, this);
-            Volatile.Write(ref m_isCompiling, 1);
             Volatile.Write(ref m_compilationStartedTimestamp, Environment.TickCount64);
             lock (m_sync)
             {
@@ -812,8 +835,7 @@ public sealed class ScriptReloadHost : IDisposable
                 if (!m_disposed)
                 {
                     m_acceptCompilerProgress = false;
-                    m_lastCompilation = result;
-                    if (m_requestedReload != ScriptReloadRequest.None)
+                    if (m_requestedReload != ScriptReloadRequest.None || operation != m_progress.operationID)
                     {
                         if (request > m_requestedReload)
                         {
@@ -823,6 +845,7 @@ public sealed class ScriptReloadHost : IDisposable
                     }
                     else if (result.success || unavailability is not null)
                     {
+                        m_lastCompilation = result;
                         m_pendingCompilation = new PendingReload(
                             result,
                             request,
@@ -832,6 +855,7 @@ public sealed class ScriptReloadHost : IDisposable
                     }
                     else
                     {
+                        m_lastCompilation = result;
                         m_pendingCompilation = null;
                     }
                     SetCompilationProgress(
@@ -882,25 +906,53 @@ public sealed class ScriptReloadHost : IDisposable
         {
             return;
         }
-        for (int i = 0; i < changeSet.changes.Count; i++)
+        if (!changeSet.changes.Any(change => (
+            !change.assetPath.isValid
+            || string.IsNullOrEmpty(change.assetPath.localPath)
+            || IsScriptInput(change.assetPath)
+            || IsScriptInput(change.previousAssetPath.GetValueOrDefault())
+            || change.kind is AssetChangeKind.Moved or AssetChangeKind.Removed or AssetChangeKind.Added
+        ))) {
+            return;
+        }
+        // Whole-tree refreshes can contain only a catalog status change. Compare committed
+        // identities in both directions to catch removed files and renamed directories too.
+        Dictionary<AssetPath, (Guid id, AssetArtifactKey key, AssetImportStatus status)> next = CaptureInputs();
+        ScriptReloadRequest request = ScriptReloadRequest.None;
+        foreach (AssetPath path in next.Keys.Union(m_inputs.Keys))
         {
-            AssetChange change = changeSet.changes[i];
-            AssetPath path = change.assetPath;
-            AssetPath previousPath = change.previousAssetPath.GetValueOrDefault();
-            bool currentIsInput = IsScriptInput(path);
-            bool previousIsInput = IsScriptInput(previousPath);
-            if (!currentIsInput && !previousIsInput)
+            if (next.TryGetValue(path, out var current) && m_inputs.TryGetValue(path, out var previous) && current == previous)
             {
                 continue;
             }
-            QueueReload(
-                (currentIsInput && path.source != AssetSourceID.project)
-                || (previousIsInput && previousPath.source != AssetSourceID.project)
-                ? ScriptReloadRequest.ReloadPlugins
-                : ScriptReloadRequest.Recompile
-            );
-            return;
+            if (path.source != AssetSourceID.project)
+            {
+                request = ScriptReloadRequest.ReloadPlugins;
+                break;
+            }
+            request = ScriptReloadRequest.Recompile;
         }
+        m_inputs = next;
+        if (request != ScriptReloadRequest.None)
+        {
+            QueueReload(request);
+        }
+    }
+
+    private Dictionary<AssetPath, (Guid id, AssetArtifactKey key, AssetImportStatus status)> CaptureInputs()
+    {
+        var inputs = new Dictionary<AssetPath, (Guid id, AssetArtifactKey key, AssetImportStatus status)>();
+        foreach (AssetFileEntry entry in m_assets.GetFileSystemEntries(includeDirectories: false))
+        {
+            AssetPath path = entry.assetPath;
+            if (IsScriptInput(path))
+            {
+                inputs[path] = m_assets.TryGetInfo(path, out AssetInfo? info) && info is not null
+                               ? (info.persistentID, info.artifactKey, info.status)
+                               : default;
+            }
+        }
+        return inputs;
     }
 
     private void OnSourceMountsChanged()
@@ -909,6 +961,7 @@ public sealed class ScriptReloadHost : IDisposable
         {
             return;
         }
+        m_inputs = CaptureInputs();
         if (m_plugins.hasPendingActivation)
         {
             return;

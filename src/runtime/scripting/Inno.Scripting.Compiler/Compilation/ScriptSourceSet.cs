@@ -791,6 +791,9 @@ internal sealed record ScriptAssemblyDefinition(
     bool allowUnsafe,
     string configurationHash
 ) {
+    /// <summary>
+    /// Gets whether the assembly includes an Editor presentation.
+    /// </summary>
     public bool editorPresentation { get; init; }
 }
 
@@ -808,11 +811,31 @@ internal sealed record ScriptAssemblyInput(
     bool allowUnsafe,
     string definitionHash
 ) {
+    /// <summary>
+    /// Gets whether the assembly includes an Editor presentation.
+    /// </summary>
     public bool editorPresentation { get; init; }
+
+    /// <summary>
+    /// Gets the source mount path for the presentation.
+    /// </summary>
     public string presentationRoot { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Gets the captured presentation source text.
+    /// </summary>
     public IReadOnlyList<ScriptSourceInput> presentationSources { get; init; } = [];
+
+    /// <summary>
+    /// Gets the ordered compilation images selected by Build.
+    /// </summary>
     public IReadOnlyList<ScriptManagedReference> packageCompileReferences { get; init; } = [];
+
+    /// <summary>
+    /// Gets the additional runtime package assets owned by this assembly.
+    /// </summary>
     public IReadOnlyList<ScriptManagedReference> packageRuntimeReferences { get; init; } = [];
+
     internal IEnumerable<ScriptManagedReference> managedArtifacts => managedReferences.Concat(packageRuntimeReferences);
 }
 

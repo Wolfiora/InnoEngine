@@ -145,22 +145,22 @@ internal sealed class ScriptCompilerEngine
         progress.Begin("Evaluating the script SDK framework...");
         ScriptCompilationEnvironment environment = framework.Resolve(manifest, cancellationToken);
         progress.Measure("Preparing script API references...");
-        ScriptApiReferenceSet runtimeApiReferences = environment.builder.Build(
+        using ScriptApiReferenceSet runtimeApiReferences = environment.builder.Build(
             options,
             runtimeApi,
             environment,
             cancellationToken: cancellationToken
         );
-        ScriptApiReferenceSet? editorApiReferences = editorApi is null
-                                                     ? null
-                                                     : environment.builder.Build(
-                                                         options,
-                                                         editorApi,
-                                                         environment,
-                                                         runtimeApi,
-                                                         runtimeApiReferences,
-                                                         cancellationToken
-                                                     );
+        using ScriptApiReferenceSet? editorApiReferences = editorApi is null
+                                                           ? null
+                                                           : environment.builder.Build(
+                                                               options,
+                                                               editorApi,
+                                                               environment,
+                                                               runtimeApi,
+                                                               runtimeApiReferences,
+                                                               cancellationToken
+                                                           );
         progress.Complete("Script references resolved.");
         ScriptDeploymentReferenceSet? deploymentReferences = null;
         if (!includeEditor)

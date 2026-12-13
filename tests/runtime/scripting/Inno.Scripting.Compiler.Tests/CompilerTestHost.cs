@@ -16,7 +16,11 @@ internal static class CompilerTestHost
         if (arguments is ["--script-authoring", string project])
         {
             var server = new ScriptRoleServer(ScriptWorkerRole.Authoring, project);
-            await server.RunAsync(async (_, payload, token) =>
+            await server.RunAsync(async (
+                _,
+                payload,
+                token
+            ) =>
             {
                 if (payload.Length == 0)
                 {
