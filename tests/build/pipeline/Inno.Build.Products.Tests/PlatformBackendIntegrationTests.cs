@@ -31,12 +31,12 @@ public sealed class PlatformBackendIntegrationTests
             new BuildTargetID("windows-x64")
         );
         StandardBuildDistribution standard = m_standardBuildDistributionFactory.Create(context);
-        StandardBuildDistribution other = StandardBuildDistribution.Create(context);
+        StandardBuildDistribution other = m_standardBuildDistributionFactory.Create(context);
         foreach ((BgfxShaderTargetProfile expected, GraphicsApi api) in new[]
         {
-            (windows.shaderProfile, GraphicsApi.direct3D11),
-            (mac.shaderProfile, GraphicsApi.metal),
-            (browser.shaderProfile, GraphicsApi.openGLES)
+            (windows.shaderProfile, new GraphicsApi(GraphicsApi.DIRECT3D11_ID)),
+            (mac.shaderProfile, new GraphicsApi(GraphicsApi.METAL_ID)),
+            (browser.shaderProfile, new GraphicsApi(GraphicsApi.OPEN_GLES_ID))
         }) {
             var target = new BuildTargetID(expected.id);
             BgfxShaderTargetProfile actual = standard.ResolveShaderTarget(target);
