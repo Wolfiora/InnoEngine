@@ -3,15 +3,21 @@ using System.Runtime.InteropServices;
 
 namespace Inno.Editor.MacOSArm64;
 
-// The bootstrap namespace transfers the server's Mach send right. A generation-scoped
-// notification registration holds the public client ID while its worker remains alive.
+// The port carries IOSurface send rights, never pixel data. A queued right holds
+// the surface in use until the Editor has taken its own lease or discarded the message.
 internal sealed class MacOSArm64RemoteLayer : IDisposable
 {
     private const string OBJC = "/usr/lib/libobjc.A.dylib";
     private const string SYSTEM = "/usr/lib/libSystem.B.dylib";
+    private const string IOSURFACE = "/System/Library/Frameworks/IOSurface.framework/IOSurface";
+    private const uint COPY_SEND = 19;
+    private const uint COMPLEX = 0x8000_0000;
+    private const uint MESSAGE_SIZE = 64;
+    private const uint MESSAGE_ID = 0x494E_4E4F;
     private readonly nint m_system = NativeLibrary.Load(SYSTEM);
     private readonly nint m_quartz = NativeLibrary.Load("/System/Library/Frameworks/QuartzCore.framework/QuartzCore");
-    private int m_token = -1;
+    private uint m_port;
+    private bool m_receiver;
     private bool m_disposed;
 
     /// <inheritdoc/>
@@ -22,9 +28,16 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
             return;
         }
         m_disposed = true;
-        if (m_token != -1)
+        if (m_port != 0)
         {
-            Cancel(m_token);
+            if (m_receiver)
+            {
+                Destroy(task, m_port);
+            }
+            else
+            {
+                Deallocate(task, m_port);
+            }
         }
         NativeLibrary.Free(m_quartz);
         NativeLibrary.Free(m_system);
@@ -32,66 +45,99 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
 
     internal void Register()
     {
-        nint server = Get(Class("CARemoteLayerServer"), "sharedServer");
-        uint port = (uint)Get(server, "serverPort");
-        string name = Service(Environment.ProcessId);
-        if (port == 0 || RegisterService(bootstrap, name, port) != 0
-                         && (LookupService(bootstrap, name, out uint existing) != 0 || existing != port)
+        m_receiver = true;
+        const uint RECEIVE_RIGHT = 1;
+        const uint MAKE_SEND = 20;
+        if (Allocate(task, RECEIVE_RIGHT, out m_port) != 0
+            || InsertRight(task, m_port, m_port, MAKE_SEND) != 0
+            || RegisterService(bootstrap, Service(Environment.ProcessId), m_port) != 0
         ) {
-            throw new InvalidOperationException("Could not register the Editor remote layer server.");
+            throw new InvalidOperationException("Could not register the Editor remote layer port.");
         }
     }
 
-    internal nint Connect()
+    internal void Connect()
     {
-        if (LookupService(bootstrap, Service(ParentProcess()), out uint remote) != 0)
+        if (LookupService(bootstrap, Service(ParentProcess()), out m_port) != 0)
         {
-            throw new InvalidOperationException("The Editor remote layer server is unavailable.");
+            throw new InvalidOperationException("The Editor remote layer port is unavailable.");
         }
-        nint client = Send(Get(Class("CARemoteLayerClient"), "alloc"), Selector("initWithServerPort:"), remote);
-        if (client == 0)
-        {
-            throw new InvalidOperationException("Core Animation rejected the remote server port.");
-        }
-        return client;
     }
 
-    internal void Publish(
+    internal bool Available(nint surface) => IsInUse(surface) == 0;
+
+    internal bool Publish(
         Guid sessionID,
         long generation,
-        nint client
+        nint surface
     ) {
-        uint id = (uint)Get(client, "clientId");
-        if (id == 0 || RegisterState(Name(sessionID, generation), out m_token) != 0 || SetState(m_token, id) != 0)
+        var message = new Message
         {
-            throw new InvalidOperationException("Could not publish the remote layer identity.");
-        }
-    }
-
-    internal nint Resolve(
-        Guid sessionID,
-        long generation
-    ) {
-        if (RegisterState(Name(sessionID, generation), out int token) != 0)
+            bits = COMPLEX | COPY_SEND,
+            size = MESSAGE_SIZE,
+            remote = m_port,
+            id = MESSAGE_ID,
+            descriptors = 1,
+            port = CreatePort(surface),
+            disposition = (byte)COPY_SEND,
+            sessionID = sessionID,
+            generation = generation
+        };
+        if (message.port == 0)
         {
-            throw new InvalidOperationException("The worker layer registration is unavailable.");
+            throw new InvalidOperationException("Cannot export the worker IOSurface.");
         }
         try
         {
-            if (GetState(token, out ulong id) != 0 || id == 0)
+            const uint SEND_WITH_TIMEOUT = 0x11;
+            const int SEND_TIMED_OUT = 0x1000_0004;
+            int result = Transfer(ref message, SEND_WITH_TIMEOUT, MESSAGE_SIZE, 0, 0, 0, 0);
+            return result switch
             {
-                throw new InvalidOperationException("The worker layer has retired.");
-            }
-            nint layer = Send(Class("CALayer"), Selector("layerWithRemoteClientId:"), checked((uint)id));
-            if (layer == 0)
-            {
-                throw new InvalidOperationException("Core Animation rejected the worker layer.");
-            }
-            return Get(layer, "retain");
+                0 => true,
+                SEND_TIMED_OUT => false,
+                _ => throw new InvalidOperationException($"Cannot send the worker IOSurface ({result:X}).")
+            };
         }
         finally
         {
-            Cancel(token);
+            Deallocate(task, message.port);
+        }
+    }
+
+    internal Image? Receive()
+    {
+        const uint RECEIVE_WITH_TIMEOUT = 0x102;
+        const int RECEIVE_TIMED_OUT = 0x1000_4003;
+        Message message = default;
+        int result = Transfer(ref message, RECEIVE_WITH_TIMEOUT, 0, MESSAGE_SIZE + 8, m_port, 0, 0);
+        if (result == RECEIVE_TIMED_OUT)
+        {
+            return null;
+        }
+        if (result != 0)
+        {
+            throw new InvalidOperationException($"Cannot receive the worker IOSurface ({result:X}).");
+        }
+        try
+        {
+            if (message.id != MESSAGE_ID || message.size != MESSAGE_SIZE || (message.bits & COMPLEX) == 0
+                || message.descriptors != 1 || message.type != 0 || message.sessionID == Guid.Empty
+                || message.generation <= 0
+            ) {
+                throw new InvalidOperationException("Invalid remote layer message.");
+            }
+            nint surface = LookupSurface(message.port);
+            if (surface == 0)
+            {
+                throw new InvalidOperationException("Cannot import the worker IOSurface.");
+            }
+            Increment(surface);
+            return new Image(surface, message.sessionID, message.generation);
+        }
+        finally
+        {
+            DestroyMessage(ref message);
         }
     }
 
@@ -112,6 +158,9 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
         nint value
     ) => Write(receiver, Selector(name), value);
 
+    // AppKit can reorder the Avalonia backing layer during activation or a window move.
+    internal void Raise(nint layer) => SetPosition(layer, Selector("setZPosition:"), 1);
+
     internal void Frame(
         nint layer,
         double x,
@@ -120,19 +169,11 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
         double height
     ) => SetRect(layer, Selector("setFrame:"), new Rectangle(x, y, width, height));
 
-    internal void Scale(
-        nint layer,
-        double factor
-    ) => SetTransform(layer, Selector("setAffineTransform:"), new Transform(factor, 0, 0, factor, 0, 0));
+    private uint task => unchecked((uint)Marshal.ReadInt32(NativeLibrary.GetExport(m_system, "mach_task_self_")));
 
     private uint bootstrap => unchecked((uint)Marshal.ReadInt32(NativeLibrary.GetExport(m_system, "bootstrap_port")));
 
     private string Service(int processID) => $"inno.editor.layers.{processID}";
-
-    private string Name(
-        Guid sessionID,
-        long generation
-    ) => $"inno.editor.game.{sessionID:N}.{generation}";
 
     [DllImport(SYSTEM, EntryPoint = "getppid")]
     private static extern int ParentProcess();
@@ -151,26 +192,64 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
         out uint port
     );
 
-    [DllImport(SYSTEM, EntryPoint = "notify_register_check")]
-    private static extern int RegisterState(
-        string name,
-        out int token
+    [DllImport(SYSTEM, EntryPoint = "mach_port_allocate")]
+    private static extern int Allocate(
+        uint task,
+        uint right,
+        out uint port
     );
 
-    [DllImport(SYSTEM, EntryPoint = "notify_set_state")]
-    private static extern int SetState(
-        int token,
-        ulong state
+    [DllImport(SYSTEM, EntryPoint = "mach_port_insert_right")]
+    private static extern int InsertRight(
+        uint task,
+        uint name,
+        uint port,
+        uint right
     );
 
-    [DllImport(SYSTEM, EntryPoint = "notify_get_state")]
-    private static extern int GetState(
-        int token,
-        out ulong state
+    [DllImport(SYSTEM, EntryPoint = "mach_port_deallocate")]
+    private static extern int Deallocate(
+        uint task,
+        uint port
     );
 
-    [DllImport(SYSTEM, EntryPoint = "notify_cancel")]
-    private static extern int Cancel(int token);
+    [DllImport(SYSTEM, EntryPoint = "mach_port_destroy")]
+    private static extern int Destroy(
+        uint task,
+        uint port
+    );
+
+    [DllImport(SYSTEM, EntryPoint = "mach_msg")]
+    private static extern int Transfer(
+        ref Message message,
+        uint options,
+        uint sendSize,
+        uint receiveSize,
+        uint port,
+        uint timeout,
+        uint notify
+    );
+
+    [DllImport(SYSTEM, EntryPoint = "mach_msg_destroy")]
+    private static extern void DestroyMessage(ref Message message);
+
+    [DllImport(IOSURFACE, EntryPoint = "IOSurfaceIsInUse")]
+    private static extern byte IsInUse(nint surface);
+
+    [DllImport(IOSURFACE, EntryPoint = "IOSurfaceCreateMachPort")]
+    private static extern uint CreatePort(nint surface);
+
+    [DllImport(IOSURFACE, EntryPoint = "IOSurfaceLookupFromMachPort")]
+    private static extern nint LookupSurface(uint port);
+
+    [DllImport(IOSURFACE, EntryPoint = "IOSurfaceIncrementUseCount")]
+    private static extern void Increment(nint surface);
+
+    [DllImport(IOSURFACE, EntryPoint = "IOSurfaceDecrementUseCount")]
+    private static extern void Decrement(nint surface);
+
+    [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", EntryPoint = "CFRelease")]
+    private static extern void Release(nint value);
 
     [DllImport(OBJC, EntryPoint = "sel_registerName")]
     private static extern nint Selector(string name);
@@ -185,13 +264,6 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
     );
 
     [DllImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static extern nint Send(
-        nint receiver,
-        nint selector,
-        uint value
-    );
-
-    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
     private static extern void Write(
         nint receiver,
         nint selector,
@@ -199,17 +271,17 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
     );
 
     [DllImport(OBJC, EntryPoint = "objc_msgSend")]
+    private static extern void SetPosition(
+        nint receiver,
+        nint selector,
+        double position
+    );
+
+    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
     private static extern void SetRect(
         nint receiver,
         nint selector,
         Rectangle rectangle
-    );
-
-    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static extern void SetTransform(
-        nint receiver,
-        nint selector,
-        Transform transform
     );
 
     [StructLayout(LayoutKind.Sequential)]
@@ -220,13 +292,46 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
         double height
     );
 
-    [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct Transform(
-        double a,
-        double b,
-        double c,
-        double d,
-        double x,
-        double y
-    );
+    // mach_msg_header_t + body + port descriptor + identity. The final two
+    // words are reserved for the kernel's minimum receive trailer.
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct Message
+    {
+        internal uint bits;
+        internal uint size;
+        internal uint remote;
+        internal uint local;
+        internal uint voucher;
+        internal uint id;
+        internal uint descriptors;
+        internal uint port;
+        internal uint padding;
+        internal ushort reserved;
+        internal byte disposition;
+        internal byte type;
+        internal Guid sessionID;
+        internal long generation;
+        internal ulong trailer;
+    }
+
+    internal sealed class Image(
+        nint surface,
+        Guid sessionID,
+        long generation
+    ) : IDisposable
+    {
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            if (contents != 0)
+            {
+                Decrement(contents);
+                Release(contents);
+                contents = 0;
+            }
+        }
+
+        internal nint contents { get; private set; } = surface;
+        internal (Guid sessionID, long generation) identity { get; } = (sessionID, generation);
+    }
 }

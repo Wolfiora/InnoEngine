@@ -24,7 +24,17 @@ public abstract class AvaloniaGameSurface : IDisposable
     );
 
     /// <summary>
-    /// Removes the attachment before closing or moving its containing window.
+    /// Polls completed shared GPU frames while the logical layout stays fixed.
+    /// </summary>
+    public virtual void Refresh() {}
+
+    /// <summary>
+    /// Hides a live attachment, preserving paused output for a subsequent move or reveal.
+    /// </summary>
+    public virtual void Hide() => Detach();
+
+    /// <summary>
+    /// Removes the attachment before closing its containing window.
     /// </summary>
     public abstract void Detach();
 

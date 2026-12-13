@@ -75,7 +75,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             IRenderDevice device,
             IRenderLayerCompositionProgramProvider programs,
             Action<int, int> prepare,
-            Action complete
+            Func<bool> complete,
+            Func<PersistentTextureHandle>? acquire,
+            Action? retire
         )>? createPresentation = null,
         CancellationToken cancellationToken = default
     ) {
@@ -306,7 +308,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         IRenderDevice device,
                         IRenderLayerCompositionProgramProvider programs,
                         Action<int, int> prepare,
-                        Action complete
+                        Func<bool> complete,
+                        Func<PersistentTextureHandle>? acquire,
+                        Action? retire
                     ) = createPresentation(identity, size);
                     rendering = new EditorExecutionRendering(
                         identity,
@@ -318,7 +322,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         size,
                         interactive: true,
                         prepare,
-                        complete
+                        complete,
+                        acquire,
+                        retire
                     );
                 }
                 else if (!present && createRendering is not null)

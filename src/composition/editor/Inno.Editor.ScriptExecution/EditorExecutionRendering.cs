@@ -18,12 +18,15 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
 
     private readonly RenderTexture? m_color;
     private readonly Action<int, int>? m_prepare;
-    private readonly Action? m_complete;
+    private readonly Func<bool>? m_complete;
+    private readonly Func<PersistentTextureHandle>? m_acquire;
+    private readonly Action? m_retire;
     private readonly IRenderDevice m_device;
     private readonly ScriptExecutionIdentity m_identity;
     private readonly DiagnosticReporter m_diagnostics;
     private readonly RuntimeSubsystemPipeline m_pipeline;
     private readonly RenderRuntime m_runtime;
+    private PersistentTextureHandle m_shared;
     private long m_presentedFrame = -1;
     private (int width, int height) m_size;
     private RenderTextureDescriptor? m_readbackDescriptor;
@@ -45,17 +48,21 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         (int width, int height) size,
         bool interactive = false,
         Action<int, int>? prepare = null,
-        Action? complete = null
+        Func<bool>? complete = null,
+        Func<PersistentTextureHandle>? acquire = null,
+        Action? retire = null
     ) {
         if (interactive)
         {
             m_prepare = prepare ?? throw new ArgumentNullException(nameof(prepare));
             m_complete = complete ?? throw new ArgumentNullException(nameof(complete));
+            m_acquire = acquire;
+            m_retire = retire;
         }
-        else
+        if (!interactive || acquire is not null)
         {
             m_color = new RenderTexture("Game output", ColorDescriptor(size));
-            m_readbackDescriptor = ReadbackDescriptor(size);
+            m_readbackDescriptor = interactive ? null : ReadbackDescriptor(size);
         }
         m_identity = identity;
         m_device = device;
@@ -73,7 +80,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 host.types,
                 device,
                 m_diagnostics,
-                contributors: interactive ? null : [this],
+                contributors: m_color is null ? null : [this],
                 targetArtifacts: artifacts,
                 contentScopeProvider: () => SceneContentSource.CreateScope(world.scenes),
                 compositionProgramProvider: programs,
@@ -98,14 +105,27 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         }
         finally
         {
-            m_diagnostics.Dispose();
-            m_device.Dispose();
+            try
+            {
+                m_retire?.Invoke();
+            }
+            finally
+            {
+                m_diagnostics.Dispose();
+                m_device.Dispose();
+            }
         }
     }
 
     /// <inheritdoc/>
     public void PrepareFrame(ulong frameIndex)
     {
+        if (m_acquire is not null)
+        {
+            m_copiedFrame = null;
+            m_shared = m_acquire();
+            return;
+        }
         if (m_color is null || m_readbackDescriptor is null)
         {
             throw new InvalidOperationException("Only capture sessions have an offscreen target.");
@@ -157,13 +177,15 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         RenderGraphBuilder graph,
         ulong frameIndex
     ) {
-        if (m_color is null || m_readbackDescriptor is null || m_pending is not null
+        if (m_color is null || m_pending is not null || m_acquire is not null && !m_shared.isValid
             || !m_runtime.targets.TryGetTexture(m_color, out PersistentTextureHandle color)
         ) {
             return;
         }
         RenderTextureHandle source = graph.ImportTexture("Game color", color, m_color.descriptor);
-        RenderTextureHandle destination = graph.ImportTexture("Game readback", m_readback, m_readbackDescriptor);
+        RenderTextureHandle destination = m_acquire is null
+                                          ? graph.ImportTexture("Game readback", m_readback, m_readbackDescriptor!)
+                                          : graph.ImportTexture("Remote Game layer", m_shared, SharedDescriptor(m_color.descriptor));
         graph.AddCopyPass(
             "Copy game output",
             m_copyPhase,
@@ -199,16 +221,34 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         m_prepare(size.width, size.height);
         if (m_size != size)
         {
-            m_device.SetPrimaryPresentationSize(new RenderPresentationSize(size.width, size.height));
+            if (m_color is null)
+            {
+                m_device.SetPrimaryPresentationSize(new RenderPresentationSize(size.width, size.height));
+            }
+            else
+            {
+                m_color.Resize(ColorDescriptor(size));
+            }
             m_size = size;
         }
         using IDisposable graphics = EnterExecutionScope();
         RenderFrame(world);
-        if (GraphicsSettings.frameStatistics is not { viewCount: > 0 })
+        if (m_color is not null)
+        {
+            if (m_copiedFrame is not ulong frame
+                || m_runtime.targets.GetOutputStatus(m_color, frame) != RenderTargetArtifactStatus.Ready
+            ) {
+                return false;
+            }
+        }
+        else if (GraphicsSettings.frameStatistics is not { viewCount: > 0 })
         {
             return false;
         }
-        m_complete();
+        if (!m_complete())
+        {
+            return false;
+        }
         m_presentedFrame = frameNumber;
         return true;
     }
@@ -262,6 +302,9 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             RenderTextureFormat.RGBA8Srgb,
             RenderTextureUsage.ColorAttachment | RenderTextureUsage.CopySource
         );
+
+    private RenderTextureDescriptor SharedDescriptor(RenderTextureDescriptor source)
+        => new(source.width, source.height, source.format, RenderTextureUsage.CopyDestination);
 
     private RenderTextureDescriptor ReadbackDescriptor((int width, int height) size)
         => new(

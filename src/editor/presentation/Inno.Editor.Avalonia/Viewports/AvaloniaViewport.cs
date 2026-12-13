@@ -119,6 +119,7 @@ internal sealed partial class AvaloniaViewport : Border
             }
             m_presentation.DetachViewport(this);
             session.RequestGameOutput(width, height);
+            m_presentation.RefreshGame();
             if (session.presentedSize is { } ready && session.generation > 0
                 && m_presentation.PresentGame(this, session.sessionID, session.generation, session.acknowledgedFrame)
             ) {
@@ -246,11 +247,13 @@ internal sealed partial class AvaloniaViewport : Border
 
     private void HideGame(AvaloniaViewportSession? session)
     {
-        m_presentation.DetachGame();
-        if (session is { playing: true })
+        if (session is not { playing: true })
         {
-            session.RequestGameOutput(0, 0);
-            session.ReportGameOutput(0, 0, 0);
+            m_presentation.DetachGame();
+            return;
         }
+        m_presentation.HideGame();
+        session.RequestGameOutput(0, 0);
+        session.ReportGameOutput(0, 0, 0);
     }
 }

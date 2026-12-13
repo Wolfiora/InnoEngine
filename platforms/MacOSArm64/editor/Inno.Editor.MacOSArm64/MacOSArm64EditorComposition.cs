@@ -262,7 +262,9 @@ public sealed class MacOSArm64EditorComposition
             IRenderDevice device,
             IRenderLayerCompositionProgramProvider programs,
             Action<int, int> prepare,
-            Action complete
+            Func<bool> complete,
+            Func<PersistentTextureHandle>? acquire,
+            Action? retire
         ) Create(
             Guid sessionID,
             long generation,
@@ -275,23 +277,22 @@ public sealed class MacOSArm64EditorComposition
             }
             var backend = new BgfxRenderingBackendProvider(new MacOSArm64BgfxSurfaceIntegration());
             IRenderLayerCompositionProgramProvider programs = backend.CreateCompositionProgramProvider();
-            var surface = new MacOSArm64ExecutionSurface(sessionID, generation);
+            BgfxDevice device = (BgfxDevice)backend.CreateDevice(new RenderingBackendOptions
+            {
+                preferredGraphicsApi = GraphicsApi.metal,
+                verticalSync = false,
+                forceSingleThreaded = true
+            });
             try
             {
-                surface.Prepare(size.width, size.height);
-                BgfxDevice device = (BgfxDevice)backend.CreateDevice(new RenderingBackendOptions
-                {
-                    window = surface,
-                    preferredGraphicsApi = GraphicsApi.metal,
-                    verticalSync = false,
-                    forceSingleThreaded = true
-                });
+                var surface = new MacOSArm64ExecutionSurface(sessionID, generation, device);
                 m_surface = surface;
-                return (device, programs, surface.Prepare, () => surface.Complete(device));
+                surface.Prepare(size.width, size.height);
+                return (device, programs, surface.Prepare, surface.Complete, surface.Acquire, surface.Dispose);
             }
             catch
             {
-                surface.Dispose();
+                device.Dispose();
                 throw;
             }
         }

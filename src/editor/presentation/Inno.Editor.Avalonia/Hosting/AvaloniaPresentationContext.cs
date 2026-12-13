@@ -23,7 +23,6 @@ internal sealed class AvaloniaPresentationContext(
     private readonly HashSet<AvaloniaPreviewControl> m_previews = [];
     private AvaloniaViewport? m_currentViewport;
     private PresentationViewportSlot? m_game;
-    private bool m_gameVisible;
     private ulong m_nextTexture;
     private string m_previousLayout = string.Empty;
     private AvaloniaWorkbenchLayout? m_restoredLayout;
@@ -255,20 +254,26 @@ internal sealed class AvaloniaPresentationContext(
         m_inputs.Add(input);
         return true;
 
-        void Install(PresentationViewportAttachment layout)
+        void Install(PresentationViewportAttachment layout) => gameSurface.Present(host, layout);
+    }
+
+    internal void RefreshGame() => gameSurface.Refresh();
+
+    internal void HideGame()
+    {
+        if (m_game?.current is { visible: true })
         {
-            gameSurface.Present(host, layout);
-            m_gameVisible = true;
+            gameSurface.Hide();
+            m_game.Hide();
         }
     }
 
     internal void DetachGame()
     {
-        if (m_gameVisible)
+        if (m_game is not null)
         {
             gameSurface.Detach();
-            m_gameVisible = false;
-            m_game?.Hide();
+            m_game = null;
         }
     }
 

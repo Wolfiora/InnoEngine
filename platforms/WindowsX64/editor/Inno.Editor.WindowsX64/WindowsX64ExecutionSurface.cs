@@ -25,6 +25,7 @@ internal sealed class WindowsX64ExecutionSurface : AvaloniaExecutionSurface
     private readonly DedicatedThreadLease m_thread;
     private readonly string m_name;
     private readonly nint m_handle;
+    private nint m_nativeDevice;
     private bool m_first = true;
     private bool m_disposed;
 
@@ -81,10 +82,17 @@ internal sealed class WindowsX64ExecutionSurface : AvaloniaExecutionSurface
         if (m_first)
         {
             device.BeginFrame();
-            device.EndFrame();
+            try
+            {
+                m_nativeDevice = device.BorrowNativeContext();
+            }
+            finally
+            {
+                device.EndFrame();
+            }
             m_first = false;
         }
-        WaitForGpu(device.BorrowNativeContext());
+        WaitForGpu(m_nativeDevice);
     }
 
     private unsafe void Pump()

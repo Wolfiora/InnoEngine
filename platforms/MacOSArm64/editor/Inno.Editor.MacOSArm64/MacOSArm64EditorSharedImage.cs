@@ -117,6 +117,8 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
         return ReleaseImportAsync(renderRetirement, presentation);
     }
 
+    internal nint surface => m_surface;
+
     private async Task ReleaseImportAsync(
         Task renderRetirement,
         Task presentation

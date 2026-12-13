@@ -1,95 +1,154 @@
 using System;
-using Inno.Adapter.Platform;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using Inno.Adapter.Rendering.Bgfx;
-using Inno.Editor.Avalonia;
+using Inno.Rendering;
 
 namespace Inno.Editor.MacOSArm64;
 
-internal sealed class MacOSArm64ExecutionSurface : AvaloniaExecutionSurface
+internal sealed class MacOSArm64ExecutionSurface : IDisposable
 {
+    private const int SLOT_COUNT = 3;
     private readonly MacOSArm64RemoteLayer m_remote = new();
-    private readonly nint m_client;
-    private readonly IDisposable? m_owner;
-    private BgfxDevice? m_submitted;
-    private bool m_first = true;
+    private readonly List<MacOSArm64EditorSharedImage> m_slots = new(SLOT_COUNT);
+    private readonly Guid m_sessionID;
+    private readonly long m_generation;
+    private readonly BgfxDevice m_device;
+    private readonly CompiledRenderGraph m_completion;
+    private MacOSArm64EditorSharedImage? m_selected;
+    private RenderTextureDescriptor? m_descriptor;
     private bool m_disposed;
 
     internal MacOSArm64ExecutionSurface(
         Guid sessionID,
-        long generation
+        long generation,
+        BgfxDevice device
     ) {
+        m_sessionID = sessionID;
+        m_generation = generation;
+        m_device = device;
         try
         {
-            m_client = m_remote.Connect();
-            (this.nativeHandles, m_owner) = MacOSArm64EditorMetalLayer.Create();
-            m_remote.Set(m_client, "setLayer:", nativeHandles.windowHandle);
-            m_remote.Publish(sessionID, generation, m_client);
+            m_remote.Connect();
+            m_completion = CreateCompletionPass();
         }
         catch
         {
-            Dispose();
+            m_remote.Dispose();
             throw;
         }
     }
 
     /// <inheritdoc/>
-    public override PlatformNativeHandles nativeHandles { get; }
-
-    /// <inheritdoc/>
-    public override void Dispose()
+    public void Dispose()
     {
         if (m_disposed)
         {
             return;
         }
         m_disposed = true;
-        RequestClose();
-        // BGFX shutdown has drained its Metal command queue before the Entry releases this surface.
-        m_remote.Get(m_client, "invalidate");
-        m_remote.Get(m_client, "release");
-        m_owner?.Dispose();
-        m_remote.Dispose();
+        try
+        {
+            RetireSlots();
+        }
+        finally
+        {
+            m_remote.Dispose();
+        }
     }
 
-    /// <inheritdoc/>
-    protected override void Resize(
+    internal void Prepare(
         int width,
         int height
     ) {
-        if (m_submitted is not null)
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_descriptor?.width == width && m_descriptor.height == height)
         {
-            DrainDrawable(m_submitted);
-            m_submitted = null;
+            return;
         }
-        m_remote.Frame(nativeHandles.windowHandle, 0, 0, width, height);
-        m_remote.Get(m_remote.Class("CATransaction"), "flush");
-        m_first = true;
+        RetireSlots();
+        m_descriptor = new RenderTextureDescriptor(
+            width,
+            height,
+            RenderTextureFormat.RGBA8Srgb,
+            RenderTextureUsage.CopyDestination
+        );
     }
 
-    internal void Complete(BgfxDevice device)
+    internal PersistentTextureHandle Acquire()
     {
-        if (m_first)
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        m_selected = m_slots.Find(slot => m_remote.Available(slot.surface));
+        if (m_selected is null && m_slots.Count < SLOT_COUNT)
         {
-            DrainDrawable(device);
-            m_first = false;
+            m_selected = new MacOSArm64EditorSharedImage(m_device, m_descriptor!);
+            m_slots.Add(m_selected);
         }
-        else
-        {
-            m_submitted = device;
-        }
-        m_remote.Get(m_remote.Class("CATransaction"), "flush");
+        return m_selected?.texture ?? default;
     }
 
-    private void DrainDrawable(BgfxDevice device)
+    internal bool Complete()
     {
-        // The selected single-threaded Metal renderer flips on the next submission.
-        // CommandQueueMtl.consume waits for a semaphore posted by the GPU completion handler.
-        // Cycling all permits ensures that the older drawable has returned its permit.
+        if (m_selected is null)
+        {
+            return false;
+        }
+        // The selected single-threaded renderer submits at the next flip. Its Metal
+        // completion handler returns one of three queue permits after the GPU finishes.
         const int METAL_QUEUE_CAPACITY = 3;
         for (int index = 0; index < METAL_QUEUE_CAPACITY; index++)
         {
-            device.BeginFrame();
-            device.EndFrame();
+            Submit();
+        }
+        return m_remote.Publish(m_sessionID, m_generation, m_selected.surface);
+    }
+
+    private void RetireSlots()
+    {
+        m_selected = null;
+        if (m_slots.Count == 0)
+        {
+            return;
+        }
+        Task retirement = Task.WhenAll(m_slots.ConvertAll(slot => slot.RetireAsync(Task.CompletedTask)));
+        while (!retirement.IsCompleted)
+        {
+            Submit();
+        }
+        retirement.GetAwaiter().GetResult();
+        m_slots.Clear();
+    }
+
+    private CompiledRenderGraph CreateCompletionPass()
+    {
+        // Empty submissions touch the missing headless backbuffer. Give each
+        // permit an offscreen render pass so Metal commits a real command buffer.
+        var graph = new RenderGraphBuilder(1, m_device.capabilities);
+        RenderTextureHandle target = graph.CreateTexture(
+            "Remote layer completion",
+            new RenderTextureDescriptor(1, 1, RenderTextureFormat.RGBA8, RenderTextureUsage.ColorAttachment)
+        );
+        graph
+            .AddRasterPass("Complete remote layer", new RenderPhaseID("inno.remote.layer"), 0, static (
+                _,
+                _
+            ) => {})
+            .UseColorAttachment(target, 0, RenderLoadAction.Clear, clearColor: new RenderClearColor(0, 0, 0, 1))
+            .HasSideEffect();
+        RenderGraphCompileResult result = graph.Compile();
+        return result.graph ?? throw new InvalidOperationException(string.Join(Environment.NewLine, result.diagnostics));
+    }
+
+    private void Submit()
+    {
+        m_device.BeginFrame();
+        try
+        {
+            m_device.Execute(m_completion, 1);
+        }
+        finally
+        {
+            m_device.EndFrame();
         }
     }
 }

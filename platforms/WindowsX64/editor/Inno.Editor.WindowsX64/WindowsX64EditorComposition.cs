@@ -288,7 +288,9 @@ public sealed class WindowsX64EditorComposition
             IRenderDevice device,
             IRenderLayerCompositionProgramProvider programs,
             Action<int, int> prepare,
-            Action complete
+            Func<bool> complete,
+            Func<PersistentTextureHandle>? acquire,
+            Action? retire
         ) Create(
             Guid sessionID,
             long generation,
@@ -313,7 +315,13 @@ public sealed class WindowsX64EditorComposition
                     forceSingleThreaded = true
                 });
                 m_surface = surface;
-                return (device, programs, surface.Prepare, () => surface.Complete(device));
+                return (device, programs, surface.Prepare, Complete, null, null);
+
+                bool Complete()
+                {
+                    surface.Complete(device);
+                    return true;
+                }
             }
             catch
             {
