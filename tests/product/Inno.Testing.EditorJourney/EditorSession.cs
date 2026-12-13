@@ -7,28 +7,6 @@ using System.Threading.Tasks;
 
 namespace Inno.Testing.EditorJourney;
 
-internal sealed record CliResponse(
-    int protocolVersion,
-    Guid sessionID,
-    Guid requestID,
-    string status,
-    string message,
-    JsonElement data
-);
-
-internal sealed record Target(
-    Guid sessionID,
-    int domain,
-    int runtimeID,
-    Guid persistentID
-);
-
-internal sealed record Command(
-    string action,
-    object? arguments = null,
-    params Target[] targets
-);
-
 /// <summary>
 /// Exchanges one request per receipt. The transport copies only public values and session-bound addresses.
 /// </summary>
@@ -39,25 +17,6 @@ internal sealed class EditorSession(
     CancellationToken cancellationToken
 ) {
     internal const int PROTOCOL_VERSION = 3;
-
-    private sealed record Descriptor(Guid generation, string argumentContract);
-
-    private sealed record Request(string operation)
-    {
-        public int protocolVersion => PROTOCOL_VERSION;
-        public Guid sessionID { get; init; }
-        public Guid requestID { get; init; } = Guid.NewGuid();
-        public string action { get; init; } = string.Empty;
-        public string query { get; init; } = string.Empty;
-        public string name { get; init; } = string.Empty;
-        public Guid operationID { get; init; }
-        public Guid expectedGeneration { get; init; }
-        public object? arguments { get; init; }
-        public Target[] targets { get; init; } = [];
-        public string argumentContract { get; init; } = string.Empty;
-        public Request[] steps { get; init; } = [];
-        public int count => 1000;
-    }
 
     internal int expectedExitCode { get; private set; }
 
@@ -171,4 +130,48 @@ internal sealed class EditorSession(
         }
         return response.data;
     }
+
+    private sealed record Descriptor(
+        Guid generation,
+        string argumentContract
+    );
+
+    private sealed record Request(string operation)
+    {
+        public int protocolVersion => PROTOCOL_VERSION;
+        public Guid sessionID { get; init; }
+        public Guid requestID { get; init; } = Guid.NewGuid();
+        public string action { get; init; } = string.Empty;
+        public string query { get; init; } = string.Empty;
+        public string name { get; init; } = string.Empty;
+        public Guid operationID { get; init; }
+        public Guid expectedGeneration { get; init; }
+        public object? arguments { get; init; }
+        public Target[] targets { get; init; } = [];
+        public string argumentContract { get; init; } = string.Empty;
+        public Request[] steps { get; init; } = [];
+        public int count => 1000;
+    }
 }
+
+internal sealed record CliResponse(
+    int protocolVersion,
+    Guid sessionID,
+    Guid requestID,
+    string status,
+    string message,
+    JsonElement data
+);
+
+internal sealed record Target(
+    Guid sessionID,
+    int domain,
+    int runtimeID,
+    Guid persistentID
+);
+
+internal sealed record Command(
+    string action,
+    object? arguments = null,
+    params Target[] targets
+);

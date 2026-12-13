@@ -4,20 +4,6 @@ using System.Threading.Tasks;
 
 namespace Inno.Testing.EditorJourney;
 
-internal sealed record Panel(string id, bool isOpen, bool isClosing, bool isAvailable);
-
-internal sealed record Selection(ulong version, Target[] references);
-
-internal sealed record SceneItem(
-    Target reference,
-    Guid typeID,
-    string typeName,
-    string name,
-    bool isMissing,
-    bool? isEnabled,
-    bool? isDirty
-);
-
 /// <summary>
 /// Keeps persistent identities across history restoration while rebinding addresses in the current world.
 /// </summary>
@@ -62,3 +48,25 @@ internal sealed class SceneDocument(EditorSession session)
         }
     }
 }
+
+internal sealed record Panel(
+    string id,
+    bool isOpen,
+    bool isClosing,
+    bool isAvailable
+);
+
+internal sealed record Selection(
+    ulong version,
+    Target[] references
+);
+
+internal sealed record SceneItem(
+    Target reference,
+    Guid typeID,
+    string typeName,
+    string name,
+    bool isMissing,
+    bool? isEnabled,
+    bool? isDirty
+);

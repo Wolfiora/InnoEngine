@@ -10,23 +10,14 @@ namespace Inno.Testing.EditorJourney;
 /// </summary>
 internal sealed class PanelLifecycle(EditorSession session)
 {
-    private sealed record History(
-        string? undoName,
-        string? redoName,
-        int undoCount,
-        int redoCount,
-        long? residentBytes,
-        long? diskBytes,
-        bool isFaulted
-    );
-
     internal async Task RunAsync(string directory)
     {
         var document = new SceneDocument(session);
         await document.CreateAsync("Panel Lifecycle Acceptance", "Lifecycle");
         await session.ExecuteAsync("editor/save");
         await document.VerifySavedAsync();
-        Panel[] original = (await session.QueryAsync<Panel[]>("editor/panels")).OrderBy(panel => panel.id, StringComparer.Ordinal).ToArray();
+        Panel[] panels = await session.QueryAsync<Panel[]>("editor/panels");
+        Panel[] original = panels.OrderBy(panel => panel.id, StringComparer.Ordinal).ToArray();
         if (original.Length < 8 || original.Any(panel => !panel.isAvailable))
         {
             throw new InvalidDataException("The complete Editor must expose its eight standard panels and keep every panel available.");
@@ -76,6 +67,17 @@ internal sealed class PanelLifecycle(EditorSession session)
                     throw new InvalidDataException($"Panel state or native drawing failed for {panel.id}.");
                 }
             }
-        } while (panels.Any(panel => panel.isClosing));
+        }
+        while (panels.Any(panel => panel.isClosing));
     }
+
+    private sealed record History(
+        string? undoName,
+        string? redoName,
+        int undoCount,
+        int redoCount,
+        long? residentBytes,
+        long? diskBytes,
+        bool isFaulted
+    );
 }

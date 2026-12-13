@@ -13,28 +13,6 @@ namespace Inno.Testing.EditorJourney;
 /// </summary>
 internal sealed class WorkflowJourney(EditorSession session)
 {
-    private sealed record ComponentType(Guid typeID, string name);
-    private sealed record AuthoringCommand(string id, long generation, long revision);
-    private sealed record Asset(string path, Target? openTarget);
-    private sealed record PlayState(int state, long frameCount, string? failure, Target[] scenes);
-    private sealed record Vector(float x, float y, float z);
-    private sealed record Inspection(string name);
-    private sealed record Contract(string contract);
-
-    private sealed record Property(Inspection inspection, Contract[] contracts, string json)
-    {
-        internal Command Assign(
-            Target target,
-            object? value,
-            string? componentName = null,
-            Target? additional = null
-        ) => new(
-            "scene/set-property",
-            new { property = inspection.name, valueContract = contracts[0].contract, json = JsonSerializer.Serialize(value), componentName },
-            additional is null ? [target] : [target, additional]
-        );
-    }
-
     private readonly List<string> m_verified = [];
     private readonly SceneDocument m_document = new(session);
     private readonly Guid m_typeID = new("e669c627-771a-4d3c-a09d-307dcd6b457e");
@@ -72,7 +50,8 @@ internal sealed class WorkflowJourney(EditorSession session)
         do
         {
             types = await session.QueryAsync<ComponentType[]>("scene/types", arguments: "Component");
-        } while (!types.Any(type => type.typeID == m_typeID));
+        }
+        while (!types.Any(type => type.typeID == m_typeID));
         Require(types.Single(type => type.typeID == m_typeID).name == "WorkflowState", "The declared script type changed.");
         Target baseline = await session.CreateAsync("scene/create-scene");
         await session.ExecuteAsync("scene/rename", "UI Workflow Baseline", baseline);
@@ -162,11 +141,15 @@ internal sealed class WorkflowJourney(EditorSession session)
         Target second = await TransformAsync(m_document.second);
         Property position = await ReadAsync(first, "localPosition");
         await session.BatchAsync("Move X", [position.Assign(first, new Vector(11, 2, 3), "x", second)]);
-        Require(await PositionAsync(first) == new Vector(11, 2, 3) && await PositionAsync(second) == new Vector(11, 5, 6),
-            "The common X edit failed or overwrote a mixed axis.");
+        Require(
+            await PositionAsync(first) == new Vector(11, 2, 3) && await PositionAsync(second) == new Vector(11, 5, 6),
+            "The common X edit failed or overwrote a mixed axis."
+        );
         await session.ExecuteAsync("editor/undo");
-        Require(await PositionAsync(first) == new Vector(0, 2, 3) && await PositionAsync(second) == new Vector(0, 5, 6),
-            "Multi-selection Undo lost an axis.");
+        Require(
+            await PositionAsync(first) == new Vector(0, 2, 3) && await PositionAsync(second) == new Vector(0, 5, 6),
+            "Multi-selection Undo lost an axis."
+        );
     }
 
     private async Task CheckOrderAsync()
@@ -213,21 +196,28 @@ internal sealed class WorkflowJourney(EditorSession session)
         await session.ExecuteAsync("scene/unload-scene", null, m_document.scene);
         Require((await session.QueryAsync<Selection>("editor/selection")).references.Length == 0, "Closing retained a live selection.");
         SceneItem[] remaining = await session.QueryAsync<SceneItem[]>("scene/scenes");
-        Require(remaining.All(item => item.reference.persistentID != m_document.scene.persistentID)
-                && remaining.Any(item => item.name == "UI Workflow Baseline"), "Closing disturbed the baseline scene.");
+        Require(
+            remaining.All(item => item.reference.persistentID != m_document.scene.persistentID)
+            && remaining.Any(item => item.name == "UI Workflow Baseline"),
+            "Closing disturbed the baseline scene."
+        );
         await session.RejectAsync(new Command("scene/rename", "Stale", m_document.first), "InvalidArguments");
         Target? asset;
         do
         {
             Asset[] assets = await session.QueryAsync<Asset[]>("scene/assets");
             asset = assets.SingleOrDefault(candidate => candidate.path == path)?.openTarget;
-        } while (asset is null);
+        }
+        while (asset is null);
         await session.ExecuteAsync("scene/load-scene-asset", null, asset);
         SceneItem[] scenes = await session.QueryAsync<SceneItem[]>("scene/scenes");
         await m_document.RebindAsync(scenes.Single(item => item.name == "UI Workflow Acceptance").reference);
         SceneItem[] objects = await session.QueryAsync<SceneItem[]>("scene/objects", m_document.scene);
-        Require(objects.Single(item => item.reference == m_document.first).name == "Workflow First"
-                && objects.Single(item => item.reference == m_document.second).name == "Workflow Second", "Reopen lost object names.");
+        Require(
+            objects.Single(item => item.reference == m_document.first).name == "Workflow First"
+            && objects.Single(item => item.reference == m_document.second).name == "Workflow Second",
+            "Reopen lost object names."
+        );
         await CheckComponentsAsync();
         await RequireNumberAsync(7);
         await RequireReferenceAsync(true);
@@ -242,7 +232,8 @@ internal sealed class WorkflowJourney(EditorSession session)
         do
         {
             playing = await PlayAsync();
-        } while (playing.frameCount < 60 || playing.scenes.Length == 0);
+        }
+        while (playing.frameCount < 60 || playing.scenes.Length == 0);
         await m_document.RebindAsync(playing.scenes.Single(scene => scene.persistentID == edit.persistentID));
         await CheckComponentsAsync();
         Require(await TicksAsync(m_component) > 0, "Play did not advance the project behavior.");
@@ -262,9 +253,12 @@ internal sealed class WorkflowJourney(EditorSession session)
     private async Task CheckComponentsAsync()
     {
         SceneItem[] items = await ComponentsAsync(m_document.first);
-        Require(items.Count(item => item.typeID == m_typeID && !item.isMissing) == 2
-                && items[1].reference.persistentID == m_component.persistentID
-                && items[2].reference.persistentID == m_duplicate.persistentID, "Component identity, type or order changed.");
+        Require(
+            items.Count(item => item.typeID == m_typeID && !item.isMissing) == 2
+            && items[1].reference.persistentID == m_component.persistentID
+            && items[2].reference.persistentID == m_duplicate.persistentID,
+            "Component identity, type or order changed."
+        );
         m_component = items[1].reference;
         m_duplicate = items[2].reference;
     }
@@ -339,5 +333,61 @@ internal sealed class WorkflowJourney(EditorSession session)
         {
             throw new InvalidDataException(message);
         }
+    }
+
+    private sealed record ComponentType(
+        Guid typeID,
+        string name
+    );
+
+    private sealed record AuthoringCommand(
+        string id,
+        long generation,
+        long revision
+    );
+
+    private sealed record Asset(
+        string path,
+        Target? openTarget
+    );
+
+    private sealed record PlayState(
+        int state,
+        long frameCount,
+        string? failure,
+        Target[] scenes
+    );
+
+    private sealed record Vector(
+        float x,
+        float y,
+        float z
+    );
+
+    private sealed record Inspection(string name);
+
+    private sealed record Contract(string contract);
+
+    private sealed record Property(
+        Inspection inspection,
+        Contract[] contracts,
+        string json
+    ) {
+        internal Command Assign(
+            Target target,
+            object? value,
+            string? componentName = null,
+            Target? additional = null
+        ) => new(
+            "scene/set-property",
+            new
+            {
+                property = inspection.name,
+                valueContract = contracts[0].contract,
+                json = JsonSerializer.Serialize(value),
+                componentName
+            },
+            additional is null ? [target] : [target, additional]
+        );
     }
 }

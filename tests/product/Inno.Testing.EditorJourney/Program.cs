@@ -16,34 +16,6 @@ namespace Inno.Testing.EditorJourney;
 
 internal sealed class Program
 {
-    private static async Task<int> Main(string[] arguments)
-    {
-        try
-        {
-            if (arguments.Length == 0 || arguments[0] is not ("smoke" or "Workflows" or "Lifecycle"))
-            {
-                throw new ArgumentException("Expected smoke, Workflows or Lifecycle.");
-            }
-            var options = new Dictionary<string, string>();
-            for (int index = 1; index < arguments.Length; index += 2)
-            {
-                if (index + 1 >= arguments.Length || !options.TryAdd(arguments[index], arguments[index + 1]))
-                {
-                    throw new ArgumentException($"Incomplete or duplicated option: {arguments[index]}");
-                }
-            }
-            using IDisposable entry = JobResourceManager.instance.EnterEntry();
-            var program = new Program();
-            await program.RunAsync(arguments[0], options);
-            return 0;
-        }
-        catch (Exception failure)
-        {
-            Console.Error.WriteLine(failure);
-            return 1;
-        }
-    }
-
     private async Task RunAsync(
         string scenario,
         Dictionary<string, string> options
@@ -291,5 +263,33 @@ internal sealed class Program
             throw new IOException($"{program} exited with {result.exitCode}: {result.error.Trim()}");
         }
         return result.output;
+    }
+
+    private static async Task<int> Main(string[] arguments)
+    {
+        try
+        {
+            if (arguments.Length == 0 || arguments[0] is not ("smoke" or "Workflows" or "Lifecycle"))
+            {
+                throw new ArgumentException("Expected smoke, Workflows or Lifecycle.");
+            }
+            var options = new Dictionary<string, string>();
+            for (int index = 1; index < arguments.Length; index += 2)
+            {
+                if (index + 1 >= arguments.Length || !options.TryAdd(arguments[index], arguments[index + 1]))
+                {
+                    throw new ArgumentException($"Incomplete or duplicated option: {arguments[index]}");
+                }
+            }
+            using IDisposable entry = JobResourceManager.instance.EnterEntry();
+            var program = new Program();
+            await program.RunAsync(arguments[0], options);
+            return 0;
+        }
+        catch (Exception failure)
+        {
+            Console.Error.WriteLine(failure);
+            return 1;
+        }
     }
 }
