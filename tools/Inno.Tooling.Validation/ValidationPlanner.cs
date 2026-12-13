@@ -855,7 +855,8 @@ internal static partial class ValidationPlanner
                     .ToArray(),
                 true,
                 null,
-                changedSources: changedSources
+                changedSources: changedSources,
+                ownershipBase: full ? null : mergeBase
             )
         ];
         if (changes.Any(static path => path.StartsWith(".agents/", StringComparison.Ordinal) || path is "AGENTS.md" or "CONTRIBUTING.md")
@@ -901,6 +902,13 @@ internal static partial class ValidationPlanner
                 )
             );
         }
+        var lifecycle = new ManagerLifecycleTests(root);
+        Dictionary<string, string[]> lifecycleMethods = lifecycle.Resolve(
+            inputs.Where(static input => (
+                input.Value != "missing" && input.Key.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                && input.Key.Split('/')[0] is "entry" or "src" or "backends" or "platforms" or "build"
+            )).Select(static input => input.Key)
+        );
         foreach (ValidationProject project in projects.OrderBy(static project => project.path, StringComparer.Ordinal))
         {
             bool native = nativeOwners.Contains(project.path);
@@ -992,7 +1000,8 @@ internal static partial class ValidationPlanner
                         selected ? exclusion : "Outside the affected evaluated dependency closure.",
                         context,
                         project.layer,
-                        sourceSets: sourceSets
+                        sourceSets: sourceSets,
+                        lifecycleMethods: lifecycleMethods.GetValueOrDefault(project.path)
                     )
                 );
             }

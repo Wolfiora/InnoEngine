@@ -223,7 +223,7 @@ internal static class ValidationRunner
                                     .ConfigureAwait(false);
                                 changedSources = ["--paths-from", changedSourcesPath];
                             }
-                            if (ArchitectureValidator.Execute([
+                            await VerifyArchitectureAsync(plan, check, [
                                 plan.root,
                                 "--configuration",
                                 plan.configuration,
@@ -233,10 +233,7 @@ internal static class ValidationRunner
                                 "--sdk-snapshot",
                                 graphPath,
                                 .. changedSources
-                            ], cancellationToken) != 0
-                            ) {
-                                throw new InvalidDataException("Repository architecture validation failed.");
-                            }
+                            ], cancellationToken).ConfigureAwait(false);
                             break;
                         case "api":
                             if (!built.Contains(contextID))
@@ -741,7 +738,7 @@ internal static class ValidationRunner
                                         batchSeconds[contextID] = Stopwatch.GetElapsedTime(batchStart).TotalSeconds;
                                     }
                                     foreach (KeyValuePair<string, (bool passed, string detail, int cases, double seconds)> evidence
-                                        in ValidationTestEvidence.Read(plan.root, testAssemblies, resultsDirectory)
+                                        in ValidationTestEvidence.Read(plan.root, testAssemblies, resultsDirectory, checks)
                                     ) {
                                         testDetails.Add(evidence.Key, evidence.Value);
                                     }
@@ -1018,6 +1015,47 @@ internal static class ValidationRunner
                 ),
                 CancellationToken.None
             );
+
+        async Task VerifyArchitectureAsync(
+            ValidationPlan selectedPlan,
+            ValidationCheck selectedCheck,
+            string[] arguments,
+            CancellationToken cancellationToken
+        ) {
+            string? checkout = null;
+            if (selectedCheck.ownershipBase is not null)
+            {
+                checkout = Path.Combine(Path.GetTempPath(), "InnoOwnershipBase-" + Guid.NewGuid().ToString("N"));
+                await ValidationProcess.RunAsync(
+                    "git",
+                    ["worktree", "add", "--quiet", "--detach", checkout, selectedCheck.ownershipBase],
+                    selectedPlan.root,
+                    null,
+                    cancellationToken: cancellationToken
+                ).ConfigureAwait(false);
+            }
+            try
+            {
+                string[] options = checkout is null ? ["--strict-ownership"] : ["--ownership-base", checkout];
+                if (ArchitectureValidator.Execute([.. arguments, .. options], cancellationToken) != 0)
+                {
+                    throw new InvalidDataException("Repository architecture validation failed.");
+                }
+            }
+            finally
+            {
+                if (checkout is not null)
+                {
+                    await ValidationProcess.RunAsync(
+                        "git",
+                        ["worktree", "remove", checkout],
+                        selectedPlan.root,
+                        null,
+                        cancellationToken: CancellationToken.None
+                    ).ConfigureAwait(false);
+                }
+            }
+        }
 
         bool CanReuse(ValidationCheck candidate) => candidate.reusable && MatchesRetained(candidate);
 

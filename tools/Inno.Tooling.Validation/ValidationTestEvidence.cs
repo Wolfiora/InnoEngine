@@ -12,9 +12,13 @@ internal static class ValidationTestEvidence
     internal static Dictionary<string, (bool passed, string detail, int cases, double seconds)> Read(
         string root,
         Dictionary<string, string> projects,
-        string directory
+        string directory,
+        IEnumerable<ValidationCheck> checks
     ) {
         string[] reports = Directory.GetFiles(directory, "*.trx", SearchOption.AllDirectories);
+        Dictionary<string, HashSet<string>> pending = checks
+            .Where(check => check.kind == "test" && check.lifecycleMethods is not null && projects.ContainsKey(check.owner))
+            .ToDictionary(static check => check.owner, static check => check.lifecycleMethods!.ToHashSet(StringComparer.Ordinal));
         Dictionary<string, string> assemblies = projects.ToDictionary(
             static pair => Path.GetFileNameWithoutExtension(pair.Value),
             static pair => pair.Key,
@@ -105,6 +109,10 @@ internal static class ValidationTestEvidence
                 else
                 {
                     executed[project]++;
+                    if (pending.TryGetValue(project, out HashSet<string>? requiredMethods))
+                    {
+                        requiredMethods.Remove(name.Split('(')[0]);
+                    }
                 }
             }
         }
@@ -124,6 +132,10 @@ internal static class ValidationTestEvidence
         }
         foreach (string project in projects.Keys)
         {
+            if (pending.TryGetValue(project, out HashSet<string>? missing) && missing.Count > 0)
+            {
+                failures[project].Add($"R02: Missing passing manager lifecycle evidence: {string.Join(", ", missing)}.");
+            }
             JsonElement[] owned = stages.Where(stage => (
                 stage.GetProperty("stage").GetString() != "Shared"
                 && Path.GetRelativePath(root, stage.GetProperty("owner").GetString()!).Replace('\\', '/') == project

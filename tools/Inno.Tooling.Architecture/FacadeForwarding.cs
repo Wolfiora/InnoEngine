@@ -1,0 +1,133 @@
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace Inno.Tooling.Architecture;
+
+/// <summary>
+/// Follows the actual receiver of a forwarding expression. A lookup in a discarded statement, captured closure
+/// or one conditional arm cannot authorize an unrelated static computation.
+/// </summary>
+internal sealed class FacadeForwarding(CSharpCompilation compilation)
+{
+    private readonly HashSet<ISymbol> m_visiting = new(SymbolEqualityComparer.Default);
+
+    internal bool Forwards(ISymbol member)
+    {
+        if (!member.ContainingType.IsStatic && member is not IPropertySymbol { Name: "current" }) return false;
+        if (!m_visiting.Add(member)) return false;
+
+        try
+        {
+            foreach (SyntaxReference reference in member.DeclaringSyntaxReferences)
+            {
+                Compilation? owner = compilation.ContainsSyntaxTree(reference.SyntaxTree)
+                                     ? compilation
+                                     : compilation.References.OfType<CompilationReference>()
+                                         .Select(static item => item.Compilation)
+                                         .FirstOrDefault(project => project.ContainsSyntaxTree(reference.SyntaxTree));
+                if (owner is null) return false;
+
+                SemanticModel model = owner.GetSemanticModel(reference.SyntaxTree);
+                switch (reference.GetSyntax())
+                {
+                    case MethodDeclarationSyntax method:
+                        return Forwards(model, method.ExpressionBody, method.Body);
+                    case PropertyDeclarationSyntax { AccessorList: { } list }:
+                        return list.Accessors.All(accessor => Forwards(model, accessor.ExpressionBody, accessor.Body));
+                    case PropertyDeclarationSyntax property:
+                        return Forwards(model, property.ExpressionBody, null);
+                }
+            }
+            return false;
+        }
+        finally
+        {
+            m_visiting.Remove(member);
+        }
+    }
+
+    private bool Forwards(
+        SemanticModel model,
+        ArrowExpressionClauseSyntax? arrow,
+        BlockSyntax? body
+    ) {
+        if (arrow is not null) return Resolves(model.GetOperation(arrow.Expression));
+        if (body is null || body.Statements.Count == 0) return false;
+
+        // A facade may use a local to perform several operations on the same resolved owner (e.g. level check and dispatch).
+        // Permit argument preparation and early exits only if the owner is resolved before the guard.
+        var owners = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        foreach (StatementSyntax statement in body.Statements.Take(body.Statements.Count - 1))
+        {
+            if (model.GetOperation(statement) is IVariableDeclarationGroupOperation group)
+            {
+                foreach (IVariableDeclaratorOperation variable in group.Declarations.SelectMany(static item => item.Declarators))
+                {
+                    if (Resolves(variable.Initializer?.Value, owners)) owners.Add(variable.Symbol);
+                }
+                continue;
+            }
+            if (owners.Count == 0 || statement is not IfStatementSyntax { Else: null } guard
+                || guard.Statement is not (ReturnStatementSyntax { Expression: null } or ThrowStatementSyntax
+                or BlockSyntax { Statements: [ReturnStatementSyntax { Expression: null } or ThrowStatementSyntax] })
+            ) {
+                return false;
+            }
+        }
+        ExpressionSyntax? expression = body.Statements.Last() switch
+        {
+            ReturnStatementSyntax statement => statement.Expression,
+            ExpressionStatementSyntax statement => statement.Expression,
+            _ => null
+        };
+        return expression is not null && Resolves(model.GetOperation(expression), owners);
+    }
+
+    private bool Resolves(
+        IOperation? operation,
+        HashSet<ISymbol>? owners = null
+    ) => operation switch
+    {
+        IPropertyReferenceOperation property when property.Property.Name == "current" && property.Property.SetMethod is null
+            => IsScopeLookup(property),
+        ILocalReferenceOperation local => owners?.Contains(local.Local) == true,
+        IPropertyReferenceOperation property => Resolves(property.Instance, owners) || ForwardsLocal(property.Property),
+        IInvocationOperation call => Resolves(call.Instance, owners) || ForwardsLocal(call.TargetMethod),
+        IFieldReferenceOperation field => Resolves(field.Instance, owners),
+        ISimpleAssignmentOperation assignment => Resolves(assignment.Target, owners),
+        IConversionOperation conversion => Resolves(conversion.Operand, owners),
+        IConditionalOperation conditional => ResolvesConditional(conditional, owners),
+        _ => false
+    };
+
+    private bool ResolvesConditional(
+        IConditionalOperation conditional,
+        HashSet<ISymbol>? owners
+    ) {
+        if (conditional.Condition is IIsPatternOperation { Pattern: IDeclarationPatternOperation { DeclaredSymbol: { } local } } match
+            && Resolves(match.Value, owners)
+        ) {
+            var matched = new HashSet<ISymbol>(SymbolEqualityComparer.Default) { local };
+            return Resolves(conditional.WhenTrue, matched)
+                   && conditional.WhenFalse is IConversionOperation { Operand: IThrowOperation } or IThrowOperation;
+        }
+        return Resolves(conditional.WhenTrue, owners) && Resolves(conditional.WhenFalse, owners);
+    }
+
+    private bool IsScopeLookup(IPropertyReferenceOperation property)
+    {
+        INamedTypeSymbol type = property.Property.ContainingType;
+        return type.ContainingAssembly.Name == "Inno.Core.Execution" && SymbolEqualityComparer.Default.Equals(
+            type.OriginalDefinition,
+            type.ContainingAssembly.GetTypeByMetadataName("Inno.Core.Execution.ExecutionSlot`1")
+        ) || property.Property.IsStatic && Forwards(property.Property);
+    }
+
+    private bool ForwardsLocal(ISymbol member)
+        => member.IsStatic && SymbolEqualityComparer.Default.Equals(member.ContainingAssembly, compilation.Assembly)
+           && Forwards(member.OriginalDefinition);
+}

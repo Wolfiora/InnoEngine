@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Xml.Linq;
+using Microsoft.CodeAnalysis;
 
 namespace Inno.Tooling.Architecture;
 
@@ -64,7 +66,11 @@ internal static partial class ArchitectureRules
 
     internal static void Validate(
         string repositoryRoot,
-        ICollection<string> failures
+        ICollection<string> failures,
+        IReadOnlyDictionary<string, SyntaxTree> sourceTrees,
+        string configuration,
+        string? ownershipBase,
+        CancellationToken cancellationToken
     ) {
         ValidateHostIsolation(repositoryRoot, failures);
         EditorUIBoundaryValidator.Validate(repositoryRoot, failures);
@@ -78,6 +84,10 @@ internal static partial class ArchitectureRules
         ValidateRepositorySources(repositoryRoot, failures);
         Dictionary<string, ProjectNode> graph = LoadProjectGraph(repositoryRoot, failures);
         ValidateCycles(repositoryRoot, graph, failures);
+        List<OwnershipFinding> findings = [];
+        var ownership = new SourceOwnershipAnalysis(graph.Values, repositoryRoot, findings, configuration);
+        ownership.Validate(sourceTrees, cancellationToken);
+        ReportOwnership(ownershipBase, configuration, findings, failures, cancellationToken);
         ValidateConceptualLayerReferences(graph, failures);
         ValidateScriptExecutionContracts(graph, failures);
         ValidateCompositionShellBoundaries(graph, failures);
@@ -89,6 +99,45 @@ internal static partial class ArchitectureRules
         => FORBIDDEN_PLAYER_PROJECT_FRAGMENTS.Any(fragment => assemblyName.Contains(fragment, StringComparison.Ordinal))
            || assemblyName.StartsWith("Inno.Integration.", StringComparison.Ordinal)
               && assemblyName.EndsWith(".Bgfx", StringComparison.Ordinal);
+
+    private static void ReportOwnership(
+        string? ownershipBase,
+        string configuration,
+        List<OwnershipFinding> findings,
+        ICollection<string> failures,
+        CancellationToken cancellationToken
+    ) {
+        var counts = new Dictionary<OwnershipFinding, int>();
+        if (ownershipBase is not null)
+        {
+            List<OwnershipFinding> baseline = [];
+            Dictionary<string, ProjectNode> graph = LoadProjectGraph(ownershipBase, []);
+            var analysis = new SourceOwnershipAnalysis(graph.Values, ownershipBase, baseline, configuration);
+            analysis.Validate(ArchitectureValidator.OwnershipSources(ownershipBase, cancellationToken), cancellationToken);
+            // Compare a multiset of symbol and rule identities. Line shifts are harmless, a second site still fails.
+            foreach (OwnershipFinding finding in baseline)
+            {
+                OwnershipFinding key = finding with { line = 0 };
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+            }
+        }
+        foreach (OwnershipFinding finding in findings)
+        {
+            if (finding.rule == "R02" && finding.path.StartsWith("tools/", StringComparison.Ordinal))
+            {
+                Console.WriteLine($"Standalone tooling inventory: {finding.diagnostic}");
+                continue;
+            }
+            OwnershipFinding key = finding with { line = 0 };
+            if (counts.GetValueOrDefault(key) > 0)
+            {
+                counts[key]--;
+                Console.WriteLine($"Merge-base finding: {finding.diagnostic}");
+                continue;
+            }
+            failures.Add(finding.diagnostic);
+        }
+    }
 
     private static void ValidateHostIsolation(
         string repositoryRoot,
@@ -697,14 +746,14 @@ internal static partial class ArchitectureRules
         IReadOnlyDictionary<string, ProjectNode> graph,
         ICollection<string> failures
     ) {
-        const string contracts = "Inno.Scripting.Execution.Contracts";
+        const string CONTRACTS = "Inno.Scripting.Execution.Contracts";
         foreach (ProjectNode project in graph.Values)
         {
-            if (project.name == contracts && project.references.Count > 0)
+            if (project.name == CONTRACTS && project.references.Count > 0)
             {
                 failures.Add($"{project.relative}: execution contracts cannot reference engine implementation projects.");
             }
-            if (project.references.Any(static target => target.name == contracts)
+            if (project.references.Any(static target => target.name == CONTRACTS)
                 && !RepositorySourceInventory.IsTestPath(project.relative)
                 && project.name is not ("Inno.Scripting.Reload" or "Inno.Editor.ScriptExecution" or "InnoEngine.Editor")
             ) {
@@ -818,7 +867,7 @@ internal static partial class ArchitectureRules
     )]
     private static partial Regex NonPublicReflectionPattern();
 
-    private sealed class ProjectNode(
+    internal sealed class ProjectNode(
         string path,
         string relative,
         string name

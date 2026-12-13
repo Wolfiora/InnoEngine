@@ -41,7 +41,8 @@ public static partial class ArchitectureValidator
     /// <param name="arguments">
     /// The optional repository path, configuration, XML maintenance flag, explicit SDK, evaluated graph output,
     /// selected API owners, an optional prepared SDK snapshot and an optional file that lists the changed sources of an
-    /// incremental source-only run. Product documentation is validated by the docs command group.
+    /// incremental source-only run. Ownership checks default to strict validation. Incremental validation may
+    /// supply a merge-base checkout for comparison. Product documentation is validated by the docs command group.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels owned SDK evaluation processes and drains them before returning.
@@ -78,6 +79,8 @@ public static partial class ArchitectureValidator
         string? projectGraphPath = null;
         string? artifactsPath = null;
         string? pathsFrom = null;
+        string? ownershipBase = null;
+        bool strictOwnership = false;
         List<string> paths = [];
         for (int index = 0; index < arguments.Length; index++)
         {
@@ -122,6 +125,14 @@ public static partial class ArchitectureValidator
             {
                 pathsFrom = arguments[++index];
             }
+            else if (argument == "--ownership-base" && ownershipBase is null && !strictOwnership && index + 1 < arguments.Length)
+            {
+                ownershipBase = Path.GetFullPath(arguments[++index]);
+            }
+            else if (argument == "--strict-ownership" && !strictOwnership && ownershipBase is null)
+            {
+                strictOwnership = true;
+            }
             else if (argument == "--configuration" && !selectedConfiguration && index + 1 < arguments.Length)
             {
                 configuration = arguments[++index] switch
@@ -140,7 +151,10 @@ public static partial class ArchitectureValidator
             else
             {
                 throw new ArgumentException(
-                    "Usage: verify [engine-root] [--configuration Debug|SourceDebug|Release] [--expand-xml] [--source-only|--metadata-only|--agent-documents-only] [--api-project project.csproj] [--dotnet SDK] [--artifacts-path directory] [--project-graph output.json] [--sdk-snapshot input.json] [--paths-from FILE]",
+                    "Usage: verify [engine-root] [--configuration Debug|SourceDebug|Release] [--expand-xml] "
+                    + "[--source-only|--metadata-only|--agent-documents-only] [--api-project project.csproj] [--dotnet SDK] "
+                    + "[--artifacts-path directory] [--project-graph output.json] [--sdk-snapshot input.json] [--paths-from FILE] "
+                    + "[--strict-ownership|--ownership-base CHECKOUT]",
                     nameof(arguments)
                 );
             }
@@ -150,6 +164,11 @@ public static partial class ArchitectureValidator
             throw new ArgumentException("Evaluated project graph output requires an explicitly selected --dotnet SDK.", nameof(arguments));
         }
         string repositoryRoot = ResolveRepositoryRoot(paths);
+        if (ownershipBase is not null && (!sourceOnly || !File.Exists(Path.Combine(ownershipBase, "InnoEngine.sln"))
+                                          || ownershipBase == repositoryRoot)
+        ) {
+            throw new ArgumentException("Ownership comparison requires source-only verification and a separate merge-base checkout.");
+        }
         foreach (string project in apiProjects)
         {
             string selected = Path.GetFullPath(project, repositoryRoot);
@@ -246,7 +265,7 @@ public static partial class ArchitectureValidator
             ValidateProjectReferences(repositoryRoot, failures);
             ValidateProductionSolutionFolders(repositoryRoot, failures);
             ValidateTestSolutionFolders(repositoryRoot, failures);
-            ArchitectureRules.Validate(repositoryRoot, failures);
+            ArchitectureRules.Validate(repositoryRoot, failures, sourceTrees, configuration, ownershipBase, cancellationToken);
         }
         IReadOnlyDictionary<string, string>? outputs = null;
         if (dotnetHost is not null)
@@ -323,6 +342,23 @@ public static partial class ArchitectureValidator
             Console.Error.WriteLine("  " + failure);
         }
         return 1;
+    }
+
+    internal static Dictionary<string, SyntaxTree> OwnershipSources(
+        string root,
+        CancellationToken cancellationToken
+    ) {
+        var sources = new Dictionary<string, SyntaxTree>(StringComparer.Ordinal);
+        var options = new CSharpParseOptions(LanguageVersion.CSharp14);
+        foreach (string path in PRODUCTION_ROOTS.SelectMany(name => EnumerateFiles(Path.Combine(root, name), "*.cs")))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string text = File.ReadAllText(path);
+            if (IsGenerated(text)) continue;
+
+            sources.Add(path, CSharpSyntaxTree.ParseText(text, options, Relative(root, path), cancellationToken: cancellationToken));
+        }
+        return sources;
     }
 
     private static string ResolveRepositoryRoot(IReadOnlyList<string> arguments)

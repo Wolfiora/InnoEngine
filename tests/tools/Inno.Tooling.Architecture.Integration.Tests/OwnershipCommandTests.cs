@@ -1,0 +1,361 @@
+using System;
+using System.IO;
+using System.Linq;
+using Xunit;
+
+namespace Inno.Tooling.Architecture.Integration.Tests;
+
+[Collection("Architecture diagnostics")]
+public sealed class OwnershipCommandTests : IDisposable
+{
+    private const string JOBS = "src/foundation/core/Inno.Core.Jobs";
+    private const string PROBE = "src/foundation/core/Inno.Core.Probe";
+    private const string TESTS = "tests/foundation/core/Inno.Core.Probe.Tests";
+
+    private readonly string m_root = Directory.CreateTempSubdirectory("InnoOwnership").FullName;
+
+    public OwnershipCommandTests()
+    {
+        File.WriteAllText(Path.Combine(m_root, "InnoEngine.sln"), "Microsoft Visual Studio Solution File, Format Version 12.00");
+    }
+
+    [Fact]
+    public void VerifyReportsWorkCreationInsideWrappersAndMethodGroups()
+    {
+        Write(PROBE, "Probe.cs", """
+            using System;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using static System.Threading.Tasks.Task;
+            using Worker = System.Threading.Thread;
+            using Child = System.Diagnostics.Process;
+            namespace Inno.Core.Jobs;
+            internal sealed class Probe
+            {
+                private Worker Spawn() => new(() => {});
+                private void Start(Worker worker) => worker.Start();
+                private Task Dispatch() => Run(() => {});
+                private Task Wrap() => Task.Factory.StartNew(() => {});
+                private Task<int> Compute() => new TaskFactory<int>().StartNew(() => 1);
+                private void Loop() => global::System.Threading.Tasks.Parallel.For(0, 4, _ => {});
+                private Action Queue() => () => ThreadPool.UnsafeQueueUserWorkItem(_ => {}, null);
+                private Child Launch() => Child.Start("tool");
+                private Child Create() => new Child();
+                private bool Start(Child child) => child.Start();
+                private Func<Action, Task> Schedule() => Task.Run;
+            }
+            """);
+
+        (int code, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only");
+
+        Assert.Equal(1, code);
+        string[] work = Findings(output, "R03");
+        Assert.Equal(11, work.Length);
+        Assert.Contains(work, line => line.Contains("System.Threading.Thread.Start", StringComparison.Ordinal));
+        Assert.Contains(work, line => line.Contains("System.Threading.Tasks.Parallel.For", StringComparison.Ordinal));
+        Assert.Contains(work, line => line.Contains("System.Threading.ThreadPool.UnsafeQueueUserWorkItem", StringComparison.Ordinal));
+        Assert.Equal(2, work.Count(line => line.Contains("Task.Run", StringComparison.Ordinal)));
+        Assert.Equal(2, work.Count(line => line.Contains(".StartNew", StringComparison.Ordinal)));
+        Assert.Equal(3, work.Count(line => line.Contains("System.Diagnostics.Process", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void VerifyAllowsJobsImplementationAndDistinguishesObservationAndLookalikes()
+    {
+        Write(JOBS, "Worker.cs", """
+            using System.Threading.Tasks;
+            namespace Inno.Core.Jobs;
+            internal sealed class Worker
+            {
+                internal Task Queue() => Task.Run(() => {});
+            }
+            """);
+        Write(PROBE, "Probe.cs", """
+            using System.Threading;
+            using System.Diagnostics;
+            namespace Inno.Core.Probe;
+            internal sealed class Probe
+            {
+                private void Observe(Process process)
+                {
+                    Thread.Yield();
+                    _ = Thread.CurrentThread;
+                    _ = process.WaitForExitAsync();
+                    _ = new ProcessStartInfo();
+                    _ = System.Threading.Tasks.Task.CompletedTask;
+                    new Task().Run();
+                }
+                private sealed class Task { public void Run() {} }
+            }
+            """);
+
+        (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only");
+
+        Assert.Empty(Findings(output, "R03"));
+    }
+
+    [Fact]
+    public void VerifyIncludesPrivatePartialMembersAndRetainedObjectsOutsideTheChangedPaths()
+    {
+        Write(PROBE, "Probe.cs", """
+            using System;
+            using Ambient = System.Threading.AsyncLocal<string>;
+            namespace Inno.Core.Probe;
+            internal static partial class Probe
+            {
+                private static readonly Ambient ACTIVE = new();
+                private static event Action Changed;
+                [ThreadStatic] private static int m_id;
+                private static int count { get; set; }
+            }
+            """);
+        Write(PROBE, "Probe.Hidden.cs", """
+            using Buffer = System.Collections.Generic.List<int>;
+            namespace Inno.Core.Probe;
+            internal static partial class Probe
+            {
+                private static readonly Buffer CACHE = new();
+                private static readonly System.Action HANDLER = () => {};
+                private static int Compute() => 42;
+            }
+            """);
+        string paths = Path.Combine(m_root, "changed.txt");
+        File.WriteAllText(paths, PROBE + "/Probe.cs");
+
+        (int code, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only", "--paths-from", paths);
+
+        Assert.Equal(1, code);
+        string[] storage = Findings(output, "R02");
+        Assert.Equal(7, storage.Length);
+        Assert.Equal(2, storage.Count(line => line.Contains("ambient storage", StringComparison.Ordinal)));
+        Assert.Equal(2, storage.Count(line => line.Contains("mutable referent", StringComparison.Ordinal)));
+        Assert.Contains("Static events", output, StringComparison.Ordinal);
+        Assert.Contains("Static property", output, StringComparison.Ordinal);
+        Assert.Contains("Probe.Compute()", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VerifyDetectsAmbientWritesThroughAliasedFrameworkSymbols()
+    {
+        Write(PROBE, "Probe.cs", """
+            using System.Threading;
+            using Context = System.AppContext;
+            namespace Inno.Core.Probe;
+            internal sealed class Probe
+            {
+                internal void Store(object value)
+                {
+                    Thread.SetData(Thread.GetNamedDataSlot("name"), value);
+                    Context.SetData("name", value);
+                    SetData("name", value);
+                }
+                private void SetData(string name, object value) {}
+            }
+            """);
+
+        (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only");
+
+        Assert.Equal(2, Findings(output, "R02").Length);
+        Assert.Contains("System.Threading.Thread.SetData", output, StringComparison.Ordinal);
+        Assert.Contains("System.AppContext.SetData", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VerifyRejectsDuplicateConstructionAndMissingRuntimeEvidence()
+    {
+        Write(PROBE, "ProbeManager.cs", """
+            namespace Inno.Core.Probe;
+            /// <remarks><lifetime scope="process" tests="Probe.MissingTests"/></remarks>
+            internal sealed partial class ProbeManager
+            {
+                internal static ProbeManager instance { get; } = new();
+                private ProbeManager() {}
+            }
+            """);
+        Write(PROBE, "ProbeManager.Hidden.cs", """
+            using Alias = Inno.Core.Probe.ProbeManager;
+            namespace Inno.Core.Probe;
+            internal sealed partial class ProbeManager
+            {
+                internal ProbeManager(int value) {}
+                private Alias Copy() => new Alias();
+            }
+            """);
+
+        (int code, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only");
+
+        Assert.Equal(1, code);
+        Assert.Contains("private construction", output, StringComparison.Ordinal);
+        Assert.Contains("Duplicate or unguarded", output, StringComparison.Ordinal);
+        Assert.Contains("lifecycle test class", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("process", 0)]
+    [InlineData("process", 0, true)]
+    [InlineData("session", 1)]
+    [InlineData("world", 1)]
+    public void VerifyOnlyAllowsProcessStorageWithDeclaredLifecycleTests(
+        string scope,
+        int failures,
+        bool registration = false
+    ) {
+        Write(PROBE, "ProbeManager.cs", $$"""
+            namespace Inno.Core.Probe;
+            /// <remarks><lifetime scope="{{scope}}" tests="Probe.LifecycleTests"/></remarks>
+            internal sealed partial class ProbeManager
+            {
+                private ProbeManager() {}
+            }
+            """);
+        Write(
+            PROBE,
+            "ProbeManager.Storage.cs",
+            registration
+            ? """
+            using System;
+            namespace Inno.Core.Probe;
+            internal sealed partial class ProbeManager
+            {
+                private const string KEY = "Probe.Active";
+                private readonly object m_registration = new();
+                internal static ProbeManager Acquire()
+                {
+                    lock (AppDomain.CurrentDomain)
+                    {
+                        if (AppContext.GetData(KEY) is not null)
+                        {
+                            throw new InvalidOperationException();
+                        }
+                        var owner = new ProbeManager();
+                        AppContext.SetData(KEY, owner.m_registration);
+                        return owner;
+                    }
+                }
+            }
+            """
+            : """
+            namespace Inno.Core.Probe;
+            internal sealed partial class ProbeManager
+            {
+                internal static ProbeManager instance { get; } = new();
+            }
+            """
+        );
+        Write(TESTS, "LifecycleTests.cs", """
+            namespace Probe;
+            public sealed class LifecycleTests
+            {
+                [Xunit.Fact]
+                public void RegistersOnce() => Xunit.Assert.Same(
+                    Inno.Core.Probe.ProbeManager.instance, Inno.Core.Probe.ProbeManager.instance);
+            }
+            """);
+        const string PROJECT = TESTS + "/Inno.Core.Probe.Tests.csproj";
+        File.WriteAllText(Path.Combine(m_root, PROJECT), """
+            <Project Sdk="Microsoft.NET.Sdk">
+                <PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup>
+                <ItemGroup>
+                    <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Probe/Inno.Core.Probe.csproj" />
+                </ItemGroup>
+            </Project>
+            """);
+
+        (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only", "--strict-ownership");
+
+        Assert.Equal(failures, Findings(output, "R02").Length);
+        var evidence = new ManagerLifecycleTests(m_root);
+        Assert.Equal("Probe.LifecycleTests.RegistersOnce", Assert.Single(evidence.Resolve([PROBE + "/ProbeManager.cs"])[PROJECT]));
+    }
+
+    [Fact]
+    public void VerifyDistinguishesForwardingFromUnrelatedStaticComputation()
+    {
+        const string EXECUTION = "src/foundation/core/Inno.Core.Execution";
+        Write(EXECUTION, "ExecutionSlot.cs", """
+            namespace Inno.Core.Execution;
+            public sealed class ExecutionSlot<T>
+            {
+                public T current => throw new System.InvalidOperationException();
+            }
+            """);
+        Write(PROBE, "Probe.cs", """
+            using Service = Inno.Core.Probe.Binding;
+            namespace Inno.Core.Probe;
+            internal sealed class Binding
+            {
+                internal static Binding current => new Inno.Core.Execution.ExecutionSlot<Binding>().current;
+                internal int Read() => 1;
+            }
+            internal static class Probe
+            {
+                private const int VALUE = 1;
+                internal static int value => Service.current.Read();
+                internal static int Read() => value;
+                internal static int Forward() { Service owner = Service.current; return owner.Read(); }
+                internal static int Match() => Service.current is Service owner ? owner.Read() : throw new System.Exception();
+                internal static int Bad() { _ = Service.current; return VALUE; }
+                internal static System.Func<int> Cache() => Service.current.Read;
+            }
+            """);
+        File.WriteAllText(Path.Combine(m_root, PROBE, "Inno.Core.Probe.csproj"), """
+            <Project Sdk="Microsoft.NET.Sdk">
+                <ItemGroup>
+                    <ProjectReference Include="../Inno.Core.Execution/Inno.Core.Execution.csproj" />
+                </ItemGroup>
+            </Project>
+            """);
+
+        (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only");
+
+        string[] probe = Findings(output, "R02").Where(line => line.Contains(".Probe.Probe.", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(2, probe.Length);
+        Assert.Contains(probe, line => line.Contains("Bad()", StringComparison.Ordinal));
+        Assert.Contains(probe, line => line.Contains("Cache()", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void IncrementalComparisonReportsExistingSymbolsAndRejectsAdditionalSites()
+    {
+        using var baseline = new OwnershipCommandTests();
+        const string SOURCE = """
+            using System.Threading.Tasks;
+            namespace Inno.Core.Probe;
+            internal sealed class Probe
+            {
+                private static int m_count;
+                private void Queue() { _ = Task.Run(() => {}); }
+            }
+            """;
+        baseline.Write(PROBE, "Probe.cs", SOURCE);
+        Write(PROBE, "Probe.cs", "\n" + SOURCE.Replace("_ = ", "_ = Task.Run(() => {}); _ = ", StringComparison.Ordinal));
+
+        (int code, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only", "--ownership-base", baseline.m_root);
+
+        Assert.Equal(1, code);
+        Assert.StartsWith("Merge-base finding:", Assert.Single(Findings(output, "R02")), StringComparison.Ordinal);
+        Assert.Equal(2, Findings(output, "R03").Length);
+        Assert.Single(Findings(output, "R03"), line => line.StartsWith("Merge-base finding:", StringComparison.Ordinal));
+    }
+
+    public void Dispose() => Directory.Delete(m_root, recursive: true);
+
+    private string[] Findings(
+        string output,
+        string rule
+    ) => output.Split('\n').Where(line => line.Contains($": {rule}:", StringComparison.Ordinal)).ToArray();
+
+    private void Write(
+        string owner,
+        string file,
+        string content
+    ) {
+        string directory = Directory.CreateDirectory(Path.Combine(m_root, owner)).FullName;
+        string project = Path.Combine(directory, Path.GetFileName(owner) + ".csproj");
+        if (!File.Exists(project))
+        {
+            File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        }
+        File.WriteAllText(Path.Combine(directory, file), content);
+    }
+}

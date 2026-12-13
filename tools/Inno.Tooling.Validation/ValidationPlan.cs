@@ -92,7 +92,9 @@ internal sealed record ValidationCheck(
     string[]? sourceSets = null,
     ValidationNativeRequest[]? consumedProducts = null,
     string[]? changedSources = null,
-    string[]? scenarios = null
+    string[]? scenarios = null,
+    string? ownershipBase = null,
+    string[]? lifecycleMethods = null
 );
 
 internal sealed record ValidationDocumentationBinding(
