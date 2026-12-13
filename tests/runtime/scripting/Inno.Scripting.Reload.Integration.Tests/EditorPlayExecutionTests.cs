@@ -122,6 +122,7 @@ public sealed class EditorPlayExecutionTests
                 )
             );
             Assert.True(added.succeeded, added.message);
+            EditorObjectReference editCounter = Assert.Single(added.objects);
             WriteScript("invalid +");
             PumpUntil(() => scripting!.state == EditorScriptCompilationState.Failed);
             VerifyPreviewActions();
@@ -160,7 +161,7 @@ public sealed class EditorPlayExecutionTests
             Assert.NotEqual(EditorObjectReference.Capture(scene), playing);
             EditorObjectReference player = Assert.Single(playQueries!.GetObjects(playing)).reference;
             EditorObjectReference counter = playQueries.GetComponents(player)
-                .Single(item => item.reference.persistentID == CaptureCounter(owner).persistentID)
+                .Single(item => item.reference.persistentID == editCounter.persistentID)
                 .reference;
             Guid target = counter.persistentID;
             using EditorActionClient client = actions.CreateClient();
@@ -354,7 +355,7 @@ public sealed class EditorPlayExecutionTests
             Assert.True(edits.CanEdit(owner));
             Assert.Same(owner, Assert.Single(scene.GetObjects()));
             Assert.Null(owner.transform.parent);
-            Assert.Equal("0", playQueries.GetProperties(CaptureCounter(owner)).Single(row => row.inspection.name == "count").json);
+            Assert.Equal("0", playQueries.GetProperties(editCounter).Single(row => row.inspection.name == "count").json);
 
             Assert.Equal(default, animator.playbackStatus);
             Assert.True(animator.TryGetFloat(speed.id, out float authored));
@@ -415,9 +416,9 @@ public sealed class EditorPlayExecutionTests
                 Assert.Equal(label, Assert.Single(sessions.Capture()).name);
                 Assert.True(actions.TryGetModule(out SceneQueries? queries));
                 EditorObjectReference copy = Assert.Single(queries!.GetObjects(isolated)).reference;
-                Guid id = CaptureCounter(owner).persistentID;
+                Guid id = editCounter.persistentID;
                 EditorObjectReference component = queries.GetComponents(copy).Single(item => item.reference.persistentID == id).reference;
-                Assert.NotEqual(CaptureCounter(owner), component);
+                Assert.NotEqual(editCounter, component);
                 EditorActionResult step = previewClient.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [isolated]));
                 Assert.True(step.succeeded, step.message);
                 Assert.Equal("1", File.ReadAllText(trace));
@@ -432,7 +433,7 @@ public sealed class EditorPlayExecutionTests
                 Assert.True(until.succeeded, until.message);
                 Assert.Equal("3", File.ReadAllText(trace));
                 Assert.Equal("3", queries.GetProperties(component).Single(property => property.inspection.name == "count").json);
-                IReadOnlyList<ScenePropertySnapshot> source = queries.GetProperties(CaptureCounter(owner));
+                IReadOnlyList<ScenePropertySnapshot> source = queries.GetProperties(editCounter);
                 Assert.Equal("0", source.Single(property => property.inspection.name == "count").json);
                 Assert.True(previewClient.Execute(new EditorActionRequest(EditorPreviewActionIDs.STOP, [isolated])).succeeded);
                 Assert.Null(world.active);
@@ -567,9 +568,6 @@ public sealed class EditorPlayExecutionTests
                 """);
         }
     }
-
-    private static EditorObjectReference CaptureCounter(GameObject owner)
-        => EditorObjectReference.Capture(owner.GetComponent<GameBehavior>());
 
     private static EditorHostOptions CreateOptions(string project)
         => new()

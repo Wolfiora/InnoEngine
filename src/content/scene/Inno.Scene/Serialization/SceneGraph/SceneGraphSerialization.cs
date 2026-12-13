@@ -228,14 +228,22 @@ internal static class SceneGraphSerialization
                 GameComponent component;
                 if (componentType is null)
                 {
-                    component = scene.AddMissingComponent(
-                        gameObject,
-                        new TypeRef(stableTypeID),
-                        componentReader.Read<string>(TYPE_NAME_KEY),
-                        state,
-                        preservePersistentIDs ? sourceComponentID : null,
-                        dependencies
-                    );
+                    if (reconcile && scene.FindComponent(sourceComponentID) is MissingGameComponent placeholder)
+                    {
+                        placeholder.RestorePresentation(state, dependencies);
+                        component = placeholder;
+                    }
+                    else
+                    {
+                        component = scene.AddMissingComponent(
+                            gameObject,
+                            new TypeRef(stableTypeID),
+                            componentReader.Read<string>(TYPE_NAME_KEY),
+                            state,
+                            preservePersistentIDs ? sourceComponentID : null,
+                            dependencies
+                        );
+                    }
                     missingPlaceholders.Add(component);
                 }
                 else
@@ -444,10 +452,17 @@ internal static class SceneGraphSerialization
             foreach (SerializationReader data in source.ReadObjectArray(COMPONENTS_KEY))
             {
                 Guid member = data.Read<Guid>(COMPONENT_ID_KEY);
-                if (scene.FindComponent(member) is { } existing && existing.gameObject == owner
-                    && TryResolveComponentType(data.Read<Guid>(STABLE_TYPE_ID_KEY), reader.context, out Type? type)
-                    && existing.GetType() == type
-                ) {
+                if (scene.FindComponent(member) is not { } existing || existing.gameObject != owner)
+                {
+                    continue;
+                }
+                Guid stableID = data.Read<Guid>(STABLE_TYPE_ID_KEY);
+                bool matches = TryResolveComponentType(stableID, reader.context, out Type? type)
+                               ? existing.GetType() == type
+                               : existing is MissingGameComponent missing && missing.missingType.stableID == stableID
+                                 && missing.missingTypeName == data.Read<string>(TYPE_NAME_KEY);
+                if (matches)
+                {
                     retainedComponents.Add(member);
                 }
             }
@@ -496,10 +511,17 @@ internal static class SceneGraphSerialization
         foreach (SerializationReader data in reader.ReadObjectArray(SYSTEMS_KEY))
         {
             Guid id = data.Read<Guid>(SYSTEM_ID_KEY);
-            if (systems.TryGetValue(id, out GameSystem? system)
-                && TryResolveSystemType(data.Read<Guid>(STABLE_TYPE_ID_KEY), reader.context, out Type? type)
-                && type == system.GetType()
-            ) {
+            if (!systems.TryGetValue(id, out GameSystem? system))
+            {
+                continue;
+            }
+            Guid stableID = data.Read<Guid>(STABLE_TYPE_ID_KEY);
+            bool matches = TryResolveSystemType(stableID, reader.context, out Type? type)
+                           ? system.GetType() == type
+                           : system is MissingGameSystem missing && missing.missingType.stableID == stableID
+                             && missing.missingTypeName == data.Read<string>(TYPE_NAME_KEY);
+            if (matches)
+            {
                 retainedSystems.Add(id, system);
             }
         }
@@ -566,6 +588,13 @@ internal static class SceneGraphSerialization
             GameSystem system;
             if (!TryResolveSystemType(stableTypeID, systemReader.context, out Type? systemType) || systemType is null)
             {
+                if (retainedSystems?.GetValueOrDefault(sourceID) is MissingGameSystem placeholder)
+                {
+                    placeholder.RestorePresentation(state, dependencies);
+                    system = placeholder;
+                }
+                else
+                {
                     system = scene.AddMissingSystem(
                         new TypeRef(stableTypeID),
                         systemReader.Read<string>(TYPE_NAME_KEY),
@@ -573,6 +602,7 @@ internal static class SceneGraphSerialization
                         preservePersistentIDs ? sourceID : null,
                         dependencies
                     );
+                }
                 missingPlaceholders?.Add(system);
             }
             else

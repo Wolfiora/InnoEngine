@@ -64,12 +64,19 @@ public sealed class MissingGameComponent : GameComponent
     /// <param name="properties">
     /// Complete validated properties returned by the active authoring generation.
     /// </param>
-    public void ReplaceSerializedState(ReadOnlySpan<byte> properties)
-        => m_serializedState = properties.ToArray();
+    public void ReplaceSerializedState(ReadOnlySpan<byte> properties) => m_serializedState = properties.ToArray();
 
     internal IReadOnlyDictionary<Guid, Guid> referenceAliases => m_referenceAliases;
 
     internal IReadOnlyList<AssetDependency> dependencies => m_dependencies;
+
+    internal void RestorePresentation(
+        byte[] properties,
+        AssetDependency[] dependencies
+    ) {
+        m_serializedState = properties;
+        m_dependencies = dependencies;
+    }
 
     internal void RestoreState(SceneElementState state)
     {
