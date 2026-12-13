@@ -78,7 +78,9 @@ public sealed class AnimationPlayExecutionTests
                 ) =>
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
-                    return [new RuntimeSubsystemBinding<InputRuntime>(_ => new InputRuntime(source.CreateBackend(), session.identities, session.events))];
+                    return [new RuntimeSubsystemBinding<InputRuntime>(
+                        _ => new InputRuntime(source.CreateBackend(), session.identities, session.events)
+                    )];
                 }
             };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };
@@ -104,7 +106,7 @@ public sealed class AnimationPlayExecutionTests
             var idle = new AnimationState();
             var run = new AnimationState { speed = 2f };
             var blend = new AnimationTransition { from = idle.id, to = run.id, durationSeconds = 1000f };
-            AssetPath path = new AssetPath(new AssetSourceID(), "Movement.ianimation");
+            var path = new AssetPath(new AssetSourceID(), "Movement.ianimation");
             var controller = new AnimationAsset
             {
                 parameters = [speed],

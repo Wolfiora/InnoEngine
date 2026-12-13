@@ -227,12 +227,12 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     [ScriptingApiIgnore]
     public IdentityAllocator identities => m_identities;
 
-    AssetPipeline IAuthoringAssetLookup.authoringPipeline => this;
-
     /// <summary>
     /// Gets native source templates of the published worker.
     /// </summary>
     public IReadOnlyList<AuthoringDataType> dataTypes => authoringSource?.dataTypes ?? [];
+
+    AssetPipeline IAuthoringAssetLookup.authoringPipeline => this;
 
     /// <summary>
     /// Occurs after an asset database transaction has committed.
@@ -387,6 +387,8 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
         return loader.importerRegistry.PrepareAuthoring(declarations, source);
     }
 
+    internal IAuthoringImportSource? authoringSource => m_loader?.importerRegistry.authoring.active.source;
+
     private void Subscribe<THandler>(
         ref THandler? observers,
         THandler? observer
@@ -409,8 +411,6 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
             observers = (THandler?)Delegate.Remove(observers, observer);
         }
     }
-
-    internal IAuthoringImportSource? authoringSource => m_loader?.importerRegistry.authoring.active.source;
 
     private IDisposable AcquireOperation()
     {

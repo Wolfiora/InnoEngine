@@ -264,11 +264,13 @@ public sealed partial class EditorHostTests
         {
             Assert.True(host.interactions.TryGetModule(out IEditorScriptCompilation? scripting));
             IScriptCompilationTicket ticket = scripting!.RequestCompilation();
-            Assert.True(SpinWait.SpinUntil(() =>
-            {
-                host.Update(0.016f);
-                return ticket.isCompleted;
-            }, TimeSpan.FromMinutes(2)));
+            Assert.True(
+                SpinWait.SpinUntil(() =>
+                {
+                    host.Update(0.016f);
+                    return ticket.isCompleted;
+                }, TimeSpan.FromMinutes(2))
+            );
             Assert.True(ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
             host.Update(0.016f);
             IEditorActions actions = host.interactions;
@@ -285,8 +287,10 @@ public sealed partial class EditorHostTests
             try
             {
                 JsonElement listed = Send(new { operation = "query", query = "test/list" });
-                generation = listed.EnumerateArray().Single(item => item.GetProperty("id").GetString() == "RenameProbe.Edit")
-                    .GetProperty("generation").GetGuid();
+                generation = listed.EnumerateArray()
+                    .Single(item => item.GetProperty("id").GetString() == "RenameProbe.Edit")
+                    .GetProperty("generation")
+                    .GetGuid();
                 JsonElement run = Send(new
                 {
                     operation = "execute",
@@ -320,11 +324,13 @@ public sealed partial class EditorHostTests
                     errors,
                     budget.Token
                 );
-                Assert.True(SpinWait.SpinUntil(() =>
-                {
-                    server.Pump();
-                    return call.IsCompleted;
-                }, TimeSpan.FromSeconds(50)));
+                Assert.True(
+                    SpinWait.SpinUntil(() =>
+                    {
+                        server.Pump();
+                        return call.IsCompleted;
+                    }, TimeSpan.FromSeconds(50))
+                );
                 Assert.True(call.GetAwaiter().GetResult() == 0, errors.ToString() + output);
                 return JsonSerializer.Deserialize<JsonElement>(output.ToString()).GetProperty("data");
             }

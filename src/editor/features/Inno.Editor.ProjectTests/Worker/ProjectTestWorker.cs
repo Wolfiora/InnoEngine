@@ -21,6 +21,7 @@ namespace Inno.Editor.ProjectTests;
 public sealed class ProjectTestWorker
 {
     private readonly AssetSerializationContext m_serializationContext = new();
+
     /// <summary>
     /// Serves the private project test channel until the launcher disconnects.
     /// </summary>
