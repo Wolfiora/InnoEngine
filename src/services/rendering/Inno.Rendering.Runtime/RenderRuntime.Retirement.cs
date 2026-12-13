@@ -119,8 +119,8 @@ public sealed partial class RenderRuntime
                 lock (m_contributorLock)
                 {
                     m_contributors.Clear();
-                    m_contributorSnapshot = RenderContributorSnapshot.EMPTY;
-                    m_frameContributors = RenderContributorSnapshot.EMPTY;
+                    m_contributorSnapshot = m_emptyContributors;
+                    m_frameContributors = m_emptyContributors;
                 }
                 m_scratch.Clear();
             });

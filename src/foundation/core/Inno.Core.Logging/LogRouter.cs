@@ -319,7 +319,10 @@ public sealed class LogRouter : IDisposable
         get
         {
             LogRouter router = ExecutionBindingManager.instance.Resolve<BindingKey, LogRouter>();
-            ObjectDisposedException.ThrowIf(router.m_disposed, router);
+            if (router.m_disposed)
+            {
+                throw new ObjectDisposedException(nameof(LogRouter));
+            }
             return router;
         }
     }

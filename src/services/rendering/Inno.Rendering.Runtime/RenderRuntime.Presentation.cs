@@ -108,14 +108,14 @@ public sealed partial class RenderRuntime
         graph
             .AddRasterPass(
                 "Primary Presentation Background",
-                PRESENTATION_BACKGROUND_PHASE,
+                m_presentationBackgroundPhase,
                 0,
                 static (
                     _,
                     _
                 ) => {}
             )
-            .ClearPresentationTarget(PRESENTATION_BACKGROUND_COLOR)
+            .ClearPresentationTarget(m_presentationBackgroundColor)
             .HasSideEffect();
     }
 

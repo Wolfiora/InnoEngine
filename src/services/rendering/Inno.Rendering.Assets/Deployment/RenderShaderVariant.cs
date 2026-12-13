@@ -13,10 +13,6 @@ namespace Inno.Rendering.Assets;
 [StableTypeID("c6c7b7a6-5e4f-5822-af8f-e894d7bb2d38")]
 public readonly struct RenderShaderVariant : IEquatable<RenderShaderVariant>
 {
-    private static readonly IReadOnlyDictionary<string, string> EMPTY_OPTIONS = new ReadOnlyDictionary<string, string>(
-        new Dictionary<string, string>()
-    );
-
     private readonly IReadOnlyDictionary<string, string>? m_options;
     private readonly string? m_value;
 
@@ -49,12 +45,12 @@ public readonly struct RenderShaderVariant : IEquatable<RenderShaderVariant>
     /// <summary>
     /// Gets the empty default variant.
     /// </summary>
-    public static RenderShaderVariant empty { get; } = new(new Dictionary<string, string>());
+    public static RenderShaderVariant empty => default;
 
     /// <summary>
     /// Gets the immutable stable keyword selections.
     /// </summary>
-    public IReadOnlyDictionary<string, string> options => m_options ?? EMPTY_OPTIONS;
+    public IReadOnlyDictionary<string, string> options => m_options ?? ReadOnlyDictionary<string, string>.Empty;
 
     /// <summary>
     /// Gets the canonical cache-key representation.

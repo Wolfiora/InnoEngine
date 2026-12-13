@@ -22,10 +22,11 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
 {
     private const int MAX_QUEUED_REQUESTS = 4096;
 
-    private static readonly RenderPhaseID PRESENTATION_BACKGROUND_PHASE = new("inno.runtime.presentation-background");
+    private readonly RenderPhaseID m_presentationBackgroundPhase = new("inno.runtime.presentation-background");
 
-    private static readonly RenderClearColor PRESENTATION_BACKGROUND_COLOR = new(0f, 0f, 0f, 1f);
+    private readonly RenderClearColor m_presentationBackgroundColor = new(0f, 0f, 0f, 1f);
 
+    private readonly RenderContributorSnapshot m_emptyContributors = new([]);
     private readonly object m_requestLock = new();
     private readonly object m_contributorLock = new();
     private readonly IRenderDevice m_device;
@@ -50,8 +51,8 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     private readonly RenderFrameScratch m_scratch = new();
     private readonly Dictionary<FrameIssueKey, Diagnostic> m_previousFrameIssues = [];
     private readonly Dictionary<FrameIssueKey, Diagnostic> m_currentFrameIssues = [];
-    private RenderContributorSnapshot m_contributorSnapshot = RenderContributorSnapshot.EMPTY;
-    private RenderContributorSnapshot m_frameContributors = RenderContributorSnapshot.EMPTY;
+    private RenderContributorSnapshot m_contributorSnapshot;
+    private RenderContributorSnapshot m_frameContributors;
     private long m_prunedTypeCacheVersion = -1;
     private ulong m_frameIndex;
     private uint m_graphGeneration;
@@ -145,6 +146,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
                 m_contributors.Add(contributor);
             }
         }
+        m_frameContributors = m_emptyContributors;
         m_contributorSnapshot = new RenderContributorSnapshot(m_contributors);
         m_contentScopeProvider = contentScopeProvider;
         m_inputSnapshotProvider = inputSnapshotProvider;

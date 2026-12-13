@@ -10,10 +10,10 @@ namespace Inno.Rendering.Runtime;
 /// </summary>
 internal sealed class RenderLayerCompositor : IDisposable
 {
-    private static readonly RenderPhaseID PHASE = new("inno.runtime.model-composition");
-    private static readonly RenderBindingID TEXTURE = new("s_tex");
+    private readonly RenderPhaseID m_phase = new("inno.runtime.model-composition");
+    private readonly RenderBindingID m_texture = new("s_tex");
 
-    private static readonly float[] IDENTITY =
+    private readonly float[] m_identity =
     [
         1f, 0f, 0f, 0f,
         0f, 1f, 0f, 0f,
@@ -21,7 +21,7 @@ internal sealed class RenderLayerCompositor : IDisposable
         0f, 0f, 0f, 1f
     ];
 
-    private static readonly RenderVertexLayout VERTEX_LAYOUT = new(
+    private readonly RenderVertexLayout m_vertexLayout = new(
         [
             new RenderVertexAttribute(RenderVertexSemantic.Position, RenderVertexFormat.Float2),
             new RenderVertexAttribute(RenderVertexSemantic.TextureCoordinate0, RenderVertexFormat.Float2),
@@ -126,17 +126,17 @@ internal sealed class RenderLayerCompositor : IDisposable
             {
                 throw new ArgumentException("Composition contains an invalid layer.", nameof(layers));
             }
-            var data = new PassData(m_pipeline, m_vertices, m_indices, layers[index], compositionViewport);
+            var data = new PassData(m_pipeline, m_vertices, m_indices, m_texture, layers[index], compositionViewport);
             RasterPassBuilder pass = graph.AddRasterPass(
                 $"{name}/Layer {index + 1}",
-                PHASE,
+                m_phase,
                 data,
                 static (
                     value,
                     context
-                ) => DrawFullscreen(value, context)
+                ) => value.Draw(context)
             );
-            pass.SetViewTransform(IDENTITY, IDENTITY);
+            pass.SetViewTransform(m_identity, m_identity);
             pass.ReadTexture(layers[index]);
             if (compositionTarget.isValid)
             {
@@ -171,14 +171,14 @@ internal sealed class RenderLayerCompositor : IDisposable
         }
         IRenderLayerCompositionProgramProvider provider = m_programProvider
             ?? throw new InvalidOperationException("The rendering host has no layer composition program provider.");
-        GraphicsPipelineDescriptor descriptor = provider.CreateDescriptor(m_device.capabilities, VERTEX_LAYOUT);
+        GraphicsPipelineDescriptor descriptor = provider.CreateDescriptor(m_device.capabilities, m_vertexLayout);
         GraphicsPipelineHandle pipeline = m_device.CreateGraphicsPipeline(descriptor, "Render Model Composition");
         PersistentBufferHandle vertices = default;
         PersistentBufferHandle indices = default;
         try
         {
             vertices = m_device.CreateBuffer(
-                new PersistentBufferDescriptor(new RenderBufferDescriptor(4, 20, RenderBufferUsage.Vertex), VERTEX_LAYOUT),
+                new PersistentBufferDescriptor(new RenderBufferDescriptor(4, 20, RenderBufferUsage.Vertex), m_vertexLayout),
                 CreateVertices(m_device.capabilities.originBottomLeft),
                 "Render Model Composition Vertices"
             );
@@ -219,7 +219,7 @@ internal sealed class RenderLayerCompositor : IDisposable
             ?? throw new InvalidOperationException("The rendering host has no layer composition program provider.");
         GraphicsPipelineDescriptor descriptor = provider.CreateOutputTransferDescriptor(
             m_device.capabilities,
-            VERTEX_LAYOUT
+            m_vertexLayout
         );
         m_outputTransferPipeline = m_device.CreateGraphicsPipeline(descriptor, "Render Model Output Transfer");
     }
@@ -230,17 +230,17 @@ internal sealed class RenderLayerCompositor : IDisposable
         RenderTextureHandle source,
         RenderViewport viewport
     ) {
-        var data = new PassData(m_outputTransferPipeline, m_vertices, m_indices, source, viewport);
+        var data = new PassData(m_outputTransferPipeline, m_vertices, m_indices, m_texture, source, viewport);
         RasterPassBuilder transfer = graph.AddRasterPass(
             $"{name}/Output Transfer",
-            PHASE,
+            m_phase,
             data,
             static (
                 value,
                 context
-            ) => DrawFullscreen(value, context)
+            ) => value.Draw(context)
         );
-        transfer.SetViewTransform(IDENTITY, IDENTITY);
+        transfer.SetViewTransform(m_identity, m_identity);
         transfer.ReadTexture(source);
         transfer.ClearPresentationTarget(default);
         transfer.HasSideEffect();
@@ -290,7 +290,19 @@ internal sealed class RenderLayerCompositor : IDisposable
         GraphicsPipelineHandle pipeline,
         PersistentBufferHandle vertices,
         PersistentBufferHandle indices,
+        RenderBindingID texture,
         RenderTextureHandle source,
         RenderViewport viewport
-    );
+    ) {
+        internal void Draw(RenderPassContext context)
+        {
+            context.commands.SetViewport(viewport.x, viewport.y, viewport.width, viewport.height);
+            context.commands.SetScissor(viewport.x, viewport.y, viewport.width, viewport.height);
+            context.commands.BindGraphicsPipeline(pipeline);
+            context.commands.BindVertexBuffer(vertices);
+            context.commands.BindIndexBuffer(indices);
+            context.commands.BindTexture(texture, source);
+            context.commands.DrawIndexed(6);
+        }
+    }
 }

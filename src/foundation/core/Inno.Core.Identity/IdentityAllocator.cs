@@ -46,7 +46,10 @@ public sealed class IdentityAllocator : IDisposable
         get
         {
             IdentityAllocator allocator = ExecutionBindingManager.instance.Resolve<BindingKey, IdentityAllocator>();
-            ObjectDisposedException.ThrowIf(allocator.m_registry.retired, allocator);
+            if (allocator.m_registry.retired)
+            {
+                throw new ObjectDisposedException(nameof(IdentityAllocator));
+            }
             return allocator;
         }
     }

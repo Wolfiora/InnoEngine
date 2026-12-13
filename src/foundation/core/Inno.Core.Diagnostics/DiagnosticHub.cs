@@ -260,7 +260,10 @@ public sealed class DiagnosticHub : IDisposable
         get
         {
             DiagnosticHub hub = ExecutionBindingManager.instance.Resolve<BindingKey, DiagnosticHub>();
-            ObjectDisposedException.ThrowIf(hub.m_disposed, hub);
+            if (hub.m_disposed)
+            {
+                throw new ObjectDisposedException(nameof(DiagnosticHub));
+            }
             return hub;
         }
     }

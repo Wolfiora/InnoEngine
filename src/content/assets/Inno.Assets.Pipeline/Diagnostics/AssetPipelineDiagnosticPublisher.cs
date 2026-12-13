@@ -7,7 +7,7 @@ internal sealed class AssetPipelineDiagnosticPublisher
 {
     private const string SOURCE_DATABASE_GROUP = "Asset Source Database";
 
-    private static readonly DiagnosticSource SOURCE_DATABASE = new(
+    private readonly DiagnosticSource m_sourceDatabase = new(
         "inno.assets.pipeline/source-database",
         SOURCE_DATABASE_GROUP
     );
@@ -27,7 +27,7 @@ internal sealed class AssetPipelineDiagnosticPublisher
         ArgumentNullException.ThrowIfNull(refreshException);
         ArgumentNullException.ThrowIfNull(recoveryException);
         m_diagnostics.Set(
-            SOURCE_DATABASE,
+            m_sourceDatabase,
             [
             Diagnostic.Error(
                 "ASSET-SOURCE",
@@ -38,5 +38,5 @@ internal sealed class AssetPipelineDiagnosticPublisher
         );
     }
 
-    internal void ResolveSourceDatabase() => m_diagnostics.Clear(SOURCE_DATABASE);
+    internal void ResolveSourceDatabase() => m_diagnostics.Clear(m_sourceDatabase);
 }

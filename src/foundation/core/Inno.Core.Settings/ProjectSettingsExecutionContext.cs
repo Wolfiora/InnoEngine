@@ -26,7 +26,10 @@ public static class ProjectSettingsExecutionContext
         get
         {
             IProjectSettingsLookup settings = ExecutionBindingManager.instance.Resolve<BindingKey, IProjectSettingsLookup>();
-            ObjectDisposedException.ThrowIf(settings is ProjectSettingsStore { isInitialized: false }, settings);
+            if (settings is ProjectSettingsStore { isInitialized: false })
+            {
+                throw new ObjectDisposedException(nameof(ProjectSettingsStore));
+            }
             return settings;
         }
     }

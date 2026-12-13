@@ -16,12 +16,6 @@ namespace Inno.Rendering.Assets;
 [StableTypeID("e174b6eb-f79a-470f-a460-84f88ab49d0e")]
 public sealed class TextureAsset : AssetObject, IRenderTextureArtifactSource
 {
-    private static readonly RenderTextureArtifactSlot[] LINEAR_TEXTURE_ARTIFACTS =
-        [new RenderTextureArtifactSlot("main", "source", TextureColorSpace.Linear)];
-
-    private static readonly RenderTextureArtifactSlot[] RGB_TEXTURE_ARTIFACTS =
-        [new RenderTextureArtifactSlot("main", "source", TextureColorSpace.Srgb)];
-
     internal TextureAsset() {}
 
     /// <summary>
@@ -87,10 +81,7 @@ public sealed class TextureAsset : AssetObject, IRenderTextureArtifactSource
     /// <summary>
     /// Gets the single source artifact compiled for this imported texture.
     /// </summary>
-    public IReadOnlyList<RenderTextureArtifactSlot> textureArtifacts
-        => colorSpace == TextureColorSpace.Srgb
-           ? RGB_TEXTURE_ARTIFACTS
-           : LINEAR_TEXTURE_ARTIFACTS;
+    public IReadOnlyList<RenderTextureArtifactSlot> textureArtifacts => [textureArtifact];
 
     /// <summary>
     /// Creates a stable reference to this texture's current imported content.
@@ -108,6 +99,9 @@ public sealed class TextureAsset : AssetObject, IRenderTextureArtifactSource
         {
             throw new InvalidOperationException("Texture must have a persistent asset identity.");
         }
-        return new RenderTextureArtifactReference(id, contentVersion, textureArtifacts[0]);
+        return new RenderTextureArtifactReference(id, contentVersion, textureArtifact);
     }
+
+    private RenderTextureArtifactSlot textureArtifact
+        => new("main", "source", colorSpace == TextureColorSpace.Srgb ? TextureColorSpace.Srgb : TextureColorSpace.Linear);
 }

@@ -13,8 +13,6 @@ namespace Inno.Assets.Pipeline;
 /// </remarks>
 public sealed class AssetImportHealthSnapshot
 {
-    private static readonly AssetImportHealthSnapshot EMPTY = new(new HashSet<AssetImportFailureFingerprint>());
-
     private readonly IReadOnlySet<AssetImportFailureFingerprint> m_failures;
 
     internal AssetImportHealthSnapshot(IReadOnlySet<AssetImportFailureFingerprint> failures)
@@ -26,7 +24,7 @@ public sealed class AssetImportHealthSnapshot
     /// <summary>
     /// Gets the immutable snapshot used when no Asset Pipeline generation is active.
     /// </summary>
-    public static AssetImportHealthSnapshot empty => EMPTY;
+    public static AssetImportHealthSnapshot empty => new(new HashSet<AssetImportFailureFingerprint>());
 
     internal IReadOnlySet<AssetImportFailureFingerprint> failures => m_failures;
 }

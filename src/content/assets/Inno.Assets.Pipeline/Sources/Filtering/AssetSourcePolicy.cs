@@ -10,34 +10,6 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 public sealed class AssetSourcePolicy
 {
-    private static readonly string[] DEFAULT_FILE_NAMES =
-    [
-        ".DS_Store",
-        ".directory",
-        "Desktop.ini",
-        "ehthumbs.db",
-        "Icon\r",
-        "Thumbs.db"
-    ];
-
-    private static readonly string[] DEFAULT_DIRECTORY_NAMES =
-    [
-        ".git",
-        ".hg",
-        ".idea",
-        ".svn",
-        ".vs",
-        ".vscode",
-        "__MACOSX",
-        "bin",
-        "obj"
-    ];
-
-    private static readonly string[] DEFAULT_PREFIXES = [".#", "._", "~$"];
-
-    private static readonly string[] DEFAULT_SUFFIXES =
-        [".bak", ".deps.json", ".orig", ".pdb", ".swo", ".swp", ".temp", ".tmp", "~"];
-
     private readonly HashSet<string> m_fileNames;
     private readonly HashSet<string> m_directoryNames;
     private readonly string[] m_prefixes;
@@ -70,18 +42,37 @@ public sealed class AssetSourcePolicy
         IEnumerable<string>? ignoredPrefixes,
         IEnumerable<string>? ignoredSuffixes
     ) {
-        m_fileNames = new HashSet<string>(DEFAULT_FILE_NAMES, StringComparer.OrdinalIgnoreCase);
-        m_directoryNames = new HashSet<string>(DEFAULT_DIRECTORY_NAMES, StringComparer.OrdinalIgnoreCase);
+        m_fileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".DS_Store",
+            ".directory",
+            "Desktop.ini",
+            "ehthumbs.db",
+            "Icon\r",
+            "Thumbs.db"
+        };
+        m_directoryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".git",
+            ".hg",
+            ".idea",
+            ".svn",
+            ".vs",
+            ".vscode",
+            "__MACOSX",
+            "bin",
+            "obj"
+        };
         AddNonEmpty(m_fileNames, ignoredFileNames);
         AddNonEmpty(m_directoryNames, ignoredDirectoryNames);
-        m_prefixes = Combine(DEFAULT_PREFIXES, ignoredPrefixes);
-        m_suffixes = Combine(DEFAULT_SUFFIXES, ignoredSuffixes);
+        m_prefixes = Combine([".#", "._", "~$"], ignoredPrefixes);
+        m_suffixes = Combine([".bak", ".deps.json", ".orig", ".pdb", ".swo", ".swp", ".temp", ".tmp", "~"], ignoredSuffixes);
     }
 
     /// <summary>
     /// Gets the default source policy.
     /// </summary>
-    public static AssetSourcePolicy defaultPolicy { get; } = new();
+    public static AssetSourcePolicy defaultPolicy => new();
 
     /// <summary>
     /// Determines whether an entry is excluded from the source database.

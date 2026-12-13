@@ -564,7 +564,10 @@ public sealed class SceneWorld : IDisposable
         get
         {
             SceneWorld world = ExecutionBindingManager.instance.Resolve<BindingKey, SceneWorld>();
-            world.EnsureActive();
+            if (world.m_disposed)
+            {
+                throw new ObjectDisposedException(nameof(SceneWorld));
+            }
             return world;
         }
     }

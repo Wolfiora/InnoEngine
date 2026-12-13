@@ -11,8 +11,6 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 internal sealed class AssetWatcher : IDisposable
 {
-    private static readonly TimeSpan DEFAULT_IDLE_WAIT_TIMEOUT = TimeSpan.FromSeconds(10);
-
     private readonly string m_root;
     private readonly FileSystemWatcher m_watcher;
     private readonly Lock m_sync = new();
@@ -121,7 +119,7 @@ internal sealed class AssetWatcher : IDisposable
                     return new WatcherPollResult([], false);
                 }
             }
-            if (stopwatch.Elapsed > DEFAULT_IDLE_WAIT_TIMEOUT)
+            if (stopwatch.Elapsed > TimeSpan.FromSeconds(10))
             {
                 throw new TimeoutException("Timed out waiting for AssetWatcher to become idle.");
             }
