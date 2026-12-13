@@ -2,9 +2,9 @@ using System.Linq;
 
 namespace Inno.Animation.Runtime;
 
-internal static class AnimationControllerSnapshot
+public sealed partial class AnimationRuntime
 {
-    internal static AnimationAsset Capture(AnimationAsset source)
+    private static AnimationAsset CaptureController(AnimationAsset source)
         => new()
     {
         defaultState = source.defaultState,

@@ -149,7 +149,7 @@ public sealed partial class AnimationRuntime : RuntimeSubsystem, IAnimationServi
             throw new InvalidOperationException("A missing animation controller cannot be played.");
         }
         controller.Validate();
-        AnimationAsset snapshot = AnimationControllerSnapshot.Capture(controller);
+        AnimationAsset snapshot = CaptureController(controller);
         var playback = new AnimationControllerPlayback(snapshot);
         return Admit(CreateControllerPlayback(playback, snapshot, controller.identity.persistentID, target, options));
     }
