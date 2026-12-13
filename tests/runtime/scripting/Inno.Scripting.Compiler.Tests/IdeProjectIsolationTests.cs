@@ -20,6 +20,31 @@ public sealed class IdeProjectIsolationTests
     private readonly ProcessDirectoryStore m_directories = new();
 
     /// <summary>
+    /// Replaces a stale analyzer without modifying the image held by an existing IDE reader.
+    /// </summary>
+    [Fact]
+    public void RegenerationPublishesAWritableAnalyzerForNewReaders()
+    {
+        using var fixture = new CompilerFixture();
+        fixture.Write("Counter.cs", "public sealed class Counter { }");
+        Assert.True(fixture.Compile().success);
+        fixture.compiler.GenerateProjectFiles();
+        string directory = Path.Combine(fixture.projectRoot, "Library", "IDE", "Analyzers");
+        string analyzer = Assert.Single(Directory.GetFiles(directory, "*.dll"));
+        byte[] expected = File.ReadAllBytes(analyzer);
+        File.WriteAllText(analyzer, "stale");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(analyzer, UnixFileMode.UserRead);
+        }
+        using var reader = new FileStream(analyzer, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        fixture.compiler.GenerateProjectFiles();
+        Assert.Equal('s', (char)reader.ReadByte());
+        Assert.Equal(expected, File.ReadAllBytes(analyzer));
+        Assert.False(new FileInfo(analyzer).IsReadOnly);
+    }
+
+    /// <summary>
     /// Builds both generated script projects without importing unrelated repository configuration.
     /// </summary>
     /// <returns>

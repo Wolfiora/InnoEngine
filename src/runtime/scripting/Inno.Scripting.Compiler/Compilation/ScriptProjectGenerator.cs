@@ -197,7 +197,8 @@ internal sealed class ScriptProjectGenerator
         Directory.CreateDirectory(analyzerDirectory);
         string sourcePath = typeof(LogicalScriptingApiAnalyzer).Assembly.Location;
         string destinationPath = Path.Combine(analyzerDirectory, Path.GetFileName(sourcePath));
-        File.Copy(sourcePath, destinationPath, overwrite: true);
+        // Publish project-owned bytes without inheriting the installed Editor's read-only mode.
+        m_atomicFile.WriteAllBytes(destinationPath, File.ReadAllBytes(sourcePath), overwrite: true);
         return destinationPath;
     }
 
