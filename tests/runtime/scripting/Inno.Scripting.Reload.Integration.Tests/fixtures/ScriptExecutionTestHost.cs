@@ -41,6 +41,19 @@ internal static class ScriptExecutionTestHost
 
     private static int Main(string[] arguments)
     {
+        if (arguments is ["--script-authoring", string directory])
+        {
+            using EngineHost host = CreateHost();
+            new ScriptAuthoringWorker().Run(
+                directory,
+                host.modules,
+                host.types,
+                host.serialization,
+                CreateModuleSource,
+                CancellationToken.None
+            );
+            return 0;
+        }
         if (arguments.Length == 0 || arguments[^1] != ScriptExecutionWorker.ARGUMENT)
         {
             return 2;
@@ -85,25 +98,27 @@ internal static class ScriptExecutionTestHost
             buildID,
             project,
             CreateHost,
-            static (
-                module,
-                directory
-            ) => new DotNetModuleSource
-            {
-                artifactRootDirectory = Path.Combine(directory, "Modules"),
-                moduleName = module.name,
-                mainAssemblyPath = Path.Combine(directory, module.primary),
-                domain = module.plugin ? AssemblyDomain.InnoPlugin : AssemblyDomain.InnoScripting,
-                scope = module.editor ? AssemblyScope.Editor : AssemblyScope.Runtime,
-                preloadAssemblyPaths = module.preload.Select(file => Path.Combine(directory, file)).ToArray(),
-                upstreamModuleNames = module.upstream,
-                assemblyScopes = module.editorScopes.ToDictionary(
-                    static entry => entry.Key,
-                    static entry => entry.Value ? AssemblyScope.Editor : AssemblyScope.Runtime,
-                    StringComparer.OrdinalIgnoreCase
-                ),
-                managedDependencyNames = module.managedDependencies
-            },
+            CreateModuleSource,
             cancellationToken: CancellationToken.None
         );
+
+    private static IModuleSource CreateModuleSource(
+        ScriptExecutionModule module,
+        string directory
+    ) => new DotNetModuleSource
+    {
+        artifactRootDirectory = Path.Combine(directory, "Modules", Environment.ProcessId.ToString()),
+        moduleName = module.name,
+        mainAssemblyPath = Path.Combine(directory, module.primary),
+        domain = module.plugin ? AssemblyDomain.InnoPlugin : AssemblyDomain.InnoScripting,
+        scope = module.editor ? AssemblyScope.Editor : AssemblyScope.Runtime,
+        preloadAssemblyPaths = module.preload.Select(file => Path.Combine(directory, file)).ToArray(),
+        upstreamModuleNames = module.upstream,
+        assemblyScopes = module.editorScopes.ToDictionary(
+            static entry => entry.Key,
+            static entry => entry.Value ? AssemblyScope.Editor : AssemblyScope.Runtime,
+            StringComparer.OrdinalIgnoreCase
+        ),
+        managedDependencyNames = module.managedDependencies
+    };
 }

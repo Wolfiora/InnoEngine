@@ -133,9 +133,12 @@ public sealed class EditorProductSession : IDisposable
             project.plugins,
             project.compiler,
             project.settings,
-            reloads,
-            new ScriptAuthoringSession(project.projectDirectory)
+            reloads
         ];
+        if (m_productServices.OfType<ScriptAuthoringSession>().SingleOrDefault() is null)
+        {
+            services.Add(m_resources.Own(new ScriptAuthoringSession(project.projectDirectory)));
+        }
         if (execution is not null)
         {
             services.Add(execution);

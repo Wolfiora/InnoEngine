@@ -572,6 +572,12 @@ public sealed class EditorPlayExecutionTests
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
         createEngineHost = ScriptExecutionTestHost.CreateHost,
         deferReloadsToFrameBoundary = true,
+        composeServices = owner =>
+        [
+            owner.resources.Own(
+                new ScriptAuthoringSession(owner.project.projectDirectory, typeof(ScriptExecutionTestHost).Assembly.Location)
+            )
+        ],
         executionWorker = new EditorExecutionWorkerLaunch(
             ScriptExecutionTestHost.buildID,
             directory => ScriptExecutionTestHost.CreateLaunch("--load-closure", directory)
