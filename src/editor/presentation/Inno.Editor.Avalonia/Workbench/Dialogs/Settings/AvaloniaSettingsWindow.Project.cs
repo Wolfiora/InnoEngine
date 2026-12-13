@@ -62,7 +62,7 @@ internal sealed partial class AvaloniaSettingsWindow
                         ? ReadChoices().FirstOrDefault(choice => choice.persistentID == profile.identity.persistentID).token
                           ?? string.Empty
                         : null;
-        return AvaloniaFormFields.SelectAssetReference(field.label, token, ReadChoices, m_resolveAssetDrag, SelectProfile);
+        return new AvaloniaFormFields(m_resolveAssetDrag).SelectAssetReference(field.label, token, ReadChoices, SelectProfile);
 
         IReadOnlyList<AssetReferenceChoice> ReadChoices()
             => assets.GetReferenceChoices(typeof(InputActionProfile), AssetDeploymentScope.Runtime);
