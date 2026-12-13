@@ -19,7 +19,6 @@ using Avalonia.VisualTree;
 using Dock.Avalonia.Behaviors;
 using Dock.Avalonia.Controls;
 using Dock.Avalonia.Controls.Overlays;
-using Dock.Controls.DeferredContentControl;
 using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.Mvvm;
@@ -483,24 +482,18 @@ internal sealed class AvaloniaWorkbenchDock
         m_previewRail = null;
     }
 
-    private void AddPanelStyles(StyledElement owner)
+    private void AddPanelStyles(Control owner)
     {
-        var content = new FuncDataTemplate<Document>((
+        // Dock binds its deferred presenter's ContentTemplate locally. Register the
+        // document body in the owning dock's template lookup, including floating hosts.
+        owner.DataTemplates.Add(new FuncDataTemplate<Document>((
             document,
             _
-        ) => document is null ? null : GetSlot(document.Id));
+        ) => document is null ? null : GetSlot(document.Id)));
         var icon = new FuncDataTemplate<Document>((
             document,
             _
         ) => document is null ? null : CreateIcon(document.Id));
-        owner.Styles.Add(new Style(selector => selector
-            .OfType<DocumentControl>()
-            .Template()
-            .OfType<DeferredContentControl>()
-            .Name("PART_ContentPresenter"))
-        {
-            Setters = { new Setter(DeferredContentControl.ContentTemplateProperty, content) }
-        });
         owner.Styles.Add(new Style(selector => selector.OfType<DocumentControl>())
         {
             Setters = { new Setter(DocumentControl.IconTemplateProperty, icon) }
