@@ -42,7 +42,8 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         IEnumerable<IdentityAllocator> identityDomains,
         Logger log,
         SerializationRegistry? serialization,
-        DiagnosticHub? diagnostics
+        DiagnosticHub? diagnostics,
+        Func<IDisposable>? enterExecution
     ) {
         ArgumentNullException.ThrowIfNull(editor);
         ArgumentNullException.ThrowIfNull(log);
@@ -52,6 +53,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         m_log = log;
         m_actionSerialization = serialization;
         m_queryDiagnostics = diagnostics;
+        m_enterExecution = enterExecution;
         this.selection = new EditorSelectionState(this);
         m_documents = new EditorDocumentService(this);
         m_history = new EditorHistory(

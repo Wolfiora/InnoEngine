@@ -62,7 +62,8 @@ public sealed class EditorPlayExecutionTests
                 """);
             WriteScript("1");
             using var resources = new LifetimeScope();
-            using EditorProductSession product = EditorProductSession.Open(CreateOptions(project), resources);
+            using var product = new EditorProductSession(CreateOptions(project), resources);
+            using IDisposable scope = product.EnterExecutionScope();
             using var input = new EventInputSource(0);
             using var routing = new EditorViewportInputs(static _ => null);
             using IDisposable endpoint = routing.Register(

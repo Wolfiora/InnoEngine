@@ -8,7 +8,7 @@ namespace Inno.Editor.Interactive;
 /// <summary>
 /// Runs the shared Editor product with explicitly supplied platform and publication composition.
 /// </summary>
-public static class EditorApplication
+public sealed class EditorApplication
 {
     /// <summary>
     /// Validates composition, owns the created Editor host and retires resources on exit, cancellation or failure.
@@ -37,7 +37,7 @@ public static class EditorApplication
     /// <exception cref="InvalidOperationException">
     /// Product startup or resource retirement fails.
     /// </exception>
-    public static async Task<int> RunAsync(
+    public async Task<int> RunAsync(
         EditorLaunchOptions options,
         CancellationToken cancellationToken = default
     ) {
@@ -71,7 +71,16 @@ public static class EditorApplication
             throw new NotSupportedException("The selected rendering backend requires a matching authoring provider.");
         }
         cancellationToken.ThrowIfCancellationRequested();
-        EditorHost host = EditorHost.Create(options);
+        var host = new EditorHost(options);
+        try
+        {
+            host.Initialize();
+        }
+        catch
+        {
+            host.Dispose();
+            throw;
+        }
         try
         {
             cancellationToken.ThrowIfCancellationRequested();

@@ -39,6 +39,7 @@ namespace Inno.Player.Runtime;
 
 internal sealed class GamePlayerHost : ShellHost
 {
+    private readonly DefaultEngine m_composition = new();
     private readonly EngineHost m_engine;
     private IRuntimeContentStore? m_content;
     private ProjectSettingsStore? m_settings;
@@ -47,14 +48,16 @@ internal sealed class GamePlayerHost : ShellHost
     private DiagnosticLogSink? m_diagnosticLogs;
     private DiagnosticReporter? m_renderDiagnostics;
 
-    private GamePlayerHost(
+    internal GamePlayerHost(
         IAdapterCatalog adapterCatalog,
         ShellOptions shellOptions,
         EngineHost engine,
-        PlayerLaunchOptions options
+        PlayerLaunchOptions options,
+        IRuntimeContentStore content
     ) : base(adapterCatalog, shellOptions)
     {
         m_engine = engine;
+        m_content = content;
         m_engine.logs.RegisterSink(new ConsoleLogSink(options.consoleColors));
     }
 
@@ -166,107 +169,7 @@ internal sealed class GamePlayerHost : ShellHost
         return await RunAsync(frameDriver, smokeFrameLimit, cancellationToken);
     }
 
-    internal static async Task<GamePlayerHost> CreateAsync(
-        PlayerLaunchOptions options,
-        CancellationToken cancellationToken
-    ) {
-        ArgumentNullException.ThrowIfNull(options);
-        EngineHost engine = new EngineHostBuilder()
-            .UseMetadataSources(options.modules, options.types, options.serializationMetadata)
-            .UseLogDelivery(options.logDeliveryMode)
-            .Build();
-        GamePlayerHost? host = null;
-        IRuntimeContentStore? content = null;
-        try
-        {
-            PlayerContentMetadata metadata = await options.contentSource.ReadMetadataAsync(cancellationToken);
-            using SerializationGeneration serialization = engine.serialization.CaptureGeneration();
-            GameRuntimeManifest manifest = RuntimeManifestEnvelope.Decode(metadata.manifest.Span, serialization);
-            RuntimeContentCatalog catalog = serialization.Deserialize<RuntimeContentCatalog>(metadata.catalog.Span);
-            catalog.Validate();
-            if (catalog.runtimeAssemblyCount != manifest.modules.Sum(static module => module.assemblies.Length))
-            {
-                throw new InvalidDataException("The content catalog and runtime manifest have different code closures.");
-            }
-            ActivateRuntimeModules(
-                options.moduleActivator,
-                engine.modules,
-                GameCodeDeployment.FromManifest(manifest.modules)
-            );
-            var pack = new ContentPackDescriptor(catalog.contentHash, catalog.packFileName);
-            content = await options.contentSource.PrepareAsync(
-                pack,
-                new StorageScope(manifest.applicationId),
-                serialization,
-                cancellationToken
-            );
-            if (content is null)
-            {
-                throw new InvalidOperationException("The Player content source returned no prepared store.");
-            }
-            if (content.descriptor != pack)
-            {
-                throw new InvalidDataException("The prepared Player content store differs from the selected deployment pack.");
-            }
-            cancellationToken.ThrowIfCancellationRequested();
-            host = new GamePlayerHost(
-                options.adapters,
-                new ShellOptions
-                {
-                    adapters = options.adapterSelection,
-                    window = new PlatformWindowOptions
-                    {
-                        title = manifest.productName,
-                        width = manifest.windowWidth,
-                        height = manifest.windowHeight,
-                        resizable = true,
-                        highPixelDensity = true,
-                        visible = options.windowVisible
-                    },
-                    preferredGraphicsApi = options.graphicsApi,
-                    verticalSync = true,
-                    sRgbBackbuffer = true,
-                    forceSingleThreadedRendering = options.renderOnCallingThread,
-                    suspendWhenHidden = options.windowVisible
-                },
-                engine,
-                options
-            );
-            host.m_content = content;
-            content = null;
-            host.InitializeRuntime(manifest, options);
-            return host;
-        }
-        catch
-        {
-            if (host is not null)
-            {
-                host.Dispose();
-            }
-            else
-            {
-                try
-                {
-                    content?.Dispose();
-                }
-                finally
-                {
-                    engine.Dispose();
-                }
-            }
-            throw;
-        }
-    }
-
-    private RuntimeSession session => m_session ?? throw new InvalidOperationException("The Player runtime session is not initialized.");
-
-    private ProjectSettingsStore settings
-        => m_settings ?? throw new InvalidOperationException("The Player settings owner is not initialized.");
-
-    private RenderRuntime rendering
-        => m_rendering ?? throw new InvalidOperationException("The Player rendering runtime is not initialized.");
-
-    private void InitializeRuntime(
+    internal void InitializeRuntime(
         GameRuntimeManifest manifest,
         PlayerLaunchOptions options
     ) {
@@ -299,7 +202,7 @@ internal sealed class GamePlayerHost : ShellHost
                 {
                     throw new InvalidDataException("Runtime manifest and Project Settings identities do not match.");
                 }
-                return DefaultEngine.CreateSessionSubsystems(
+                return m_composition.CreateSessionSubsystems(
                     new EngineSessionComposition(
                         owner,
                         adapters,
@@ -338,7 +241,7 @@ internal sealed class GamePlayerHost : ShellHost
             ),
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
-        UseHostPipeline(m_engine.CreateHostPipeline(DefaultEngine.CreateHostSubsystems(m_rendering)));
+        UseHostPipeline(m_engine.CreateHostPipeline(m_composition.CreateHostSubsystems(m_rendering)));
         using (settings.EnterExecutionScope())
         using (AnimationExecutionContext.EnterScope(animation))
         using (audio.EnterExecutionScope())
@@ -350,33 +253,20 @@ internal sealed class GamePlayerHost : ShellHost
         }
     }
 
-    private static RenderViewport CreatePresentationViewport(
+    private RuntimeSession session => m_session ?? throw new InvalidOperationException("The Player runtime session is not initialized.");
+
+    private ProjectSettingsStore settings
+        => m_settings ?? throw new InvalidOperationException("The Player settings owner is not initialized.");
+
+    private RenderRuntime rendering
+        => m_rendering ?? throw new InvalidOperationException("The Player rendering runtime is not initialized.");
+
+    private RenderViewport CreatePresentationViewport(
         GamePresentationSettings presentation,
         RenderPresentationSize size
     ) {
         GamePresentationViewport viewport = presentation.CalculateViewport(size.width, size.height);
         return new RenderViewport(viewport.x, viewport.y, viewport.width, viewport.height);
-    }
-
-    private static void ActivateRuntimeModules(
-        IPlayerModuleActivator activator,
-        ModuleHost modules,
-        GameCodeDeployment deployment
-    ) {
-        ArgumentNullException.ThrowIfNull(activator);
-        ArgumentNullException.ThrowIfNull(modules);
-        ArgumentNullException.ThrowIfNull(deployment);
-        activator.Activate(modules, deployment);
-        string[] activeNames = modules.modules.Select(static module => module.moduleName)
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-        string[] expectedNames = deployment.modules.Select(static module => module.name)
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-        if (!activeNames.SequenceEqual(expectedNames, StringComparer.Ordinal))
-        {
-            throw new InvalidOperationException("The frozen runtime code generation was not activated completely.");
-        }
     }
 
     private sealed class SmokeDiagnostics : IDiagnosticSink

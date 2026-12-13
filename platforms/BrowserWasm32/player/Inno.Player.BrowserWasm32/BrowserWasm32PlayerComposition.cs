@@ -26,14 +26,14 @@ internal static class BrowserWasm32PlayerComposition
     {
         try
         {
-            PlayerCommandLineOptions command = PlayerCommandLineOptions.Parse(arguments);
+            var command = new PlayerCommandLineOptions(arguments);
             BrowserWasm32Bridge.SetStatus("Loading game content…");
             using var client = new HttpClient { BaseAddress = new Uri(BrowserWasm32Bridge.GetBaseUrl()) };
             var storage = new StorageBackendCatalog([new BrowserWasm32StorageBackendProvider()]);
 
             BrowserWasm32Bridge.SetStatus("Starting game…");
             BrowserWasm32Bridge.SetStatus(string.Empty);
-            return await PlayerApplication.RunAsync(new PlayerLaunchOptions
+            return await new PlayerApplication().RunAsync(new PlayerLaunchOptions
             {
                 modules = Generated.PlayerMetadataComposition.CreateModules(),
                 types = Generated.PlayerMetadataComposition.CreateTypes(),
@@ -48,7 +48,7 @@ internal static class BrowserWasm32PlayerComposition
                         new BgfxRenderingBackendProvider(new BrowserWasm32BgfxSurfaceIntegration())
                     ])
                 }),
-                adapterSelection = StandardAdapterSelection.Create(StorageBackendID.browser),
+                adapterSelection = new StandardAdapterSelection().Create(StorageBackendID.browser),
                 contentSource = new HttpPlayerContentSource(client),
                 createStorage = manifest => storage.CreateStorage(
                     StorageBackendID.browser,

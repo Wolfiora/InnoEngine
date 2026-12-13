@@ -8,48 +8,40 @@ namespace Inno.Player.Runtime;
 /// </summary>
 public sealed class PlayerCommandLineOptions
 {
-    private PlayerCommandLineOptions() {}
-
-    /// <summary>
-    /// Gets an optional positive bounded run length.
-    /// </summary>
-    public int? smokeFrameLimit { get; private init; }
-
-    /// <summary>
-    /// Gets an explicit renderer preference, or null to use the selected backend's policy.
-    /// </summary>
-    public GraphicsApi? graphicsApi { get; private init; }
-
-    /// <summary>
-    /// Gets whether the primary window should initially be shown.
-    /// </summary>
-    public bool windowVisible { get; private init; }
-
     /// <summary>
     /// Parses the shared Player command line before creating any native resource.
     /// </summary>
     /// <param name="arguments">
     /// Pairs of supported option names and values.
     /// </param>
-    /// <returns>
-    /// A complete immutable command configuration.
-    /// </returns>
     /// <exception cref="ArgumentException">
     /// An option is missing, repeated or invalid.
     /// </exception>
-    public static PlayerCommandLineOptions Parse(string[] arguments)
+    public PlayerCommandLineOptions(string[] arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ParseValues(arguments, out int? smoke, out GraphicsApi? graphics, out bool visible);
-        return new PlayerCommandLineOptions
-        {
-            smokeFrameLimit = smoke,
-            graphicsApi = graphics,
-            windowVisible = visible
-        };
+        this.smokeFrameLimit = smoke;
+        this.graphicsApi = graphics;
+        this.windowVisible = visible;
     }
 
-    private static void ParseValues(
+    /// <summary>
+    /// Gets an optional positive bounded run length.
+    /// </summary>
+    public int? smokeFrameLimit { get; }
+
+    /// <summary>
+    /// Gets an explicit renderer preference, or null to use the selected backend's policy.
+    /// </summary>
+    public GraphicsApi? graphicsApi { get; }
+
+    /// <summary>
+    /// Gets whether the primary window should initially be shown.
+    /// </summary>
+    public bool windowVisible { get; }
+
+    private void ParseValues(
         string[] arguments,
         out int? smokeFrameLimit,
         out GraphicsApi? graphicsApi,
@@ -98,7 +90,7 @@ public sealed class PlayerCommandLineOptions
         }
     }
 
-    private static bool TryParseGraphicsApi(
+    private bool TryParseGraphicsApi(
         string value,
         out GraphicsApi api
     ) {
@@ -119,7 +111,7 @@ public sealed class PlayerCommandLineOptions
         return api.isValid && api != GraphicsApi.noop;
     }
 
-    private static ArgumentException Usage()
+    private ArgumentException Usage()
         => new(
             "Usage: Player [--graphics-api <renderer-id>] [--window-visible <true|false>] [--smoke-frames <positive-count>]."
         );

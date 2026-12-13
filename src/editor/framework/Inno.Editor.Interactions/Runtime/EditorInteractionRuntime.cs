@@ -17,6 +17,7 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public sealed class EditorInteractionRuntime : EditorRuntime
 {
+    private readonly Func<IDisposable>? m_enterExecution;
     private readonly EditorInteractions m_interactions;
     private readonly EditorExtensionCatalog m_catalog;
     private readonly IEditorShutdownParticipant[] m_shutdownParticipants;
@@ -88,6 +89,9 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     /// Stable host-owned services that editor extension constructors may request by assignable contract. Services
     /// implementing <see cref="IEditorShutdownParticipant"/> advance their own retirement after a client barrier.
     /// </param>
+    /// <param name="enterExecution">
+    /// Opens the owning product session for synchronous callbacks. Standalone catalogs may omit a session.
+    /// </param>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="context"/> or <paramref name="hostServices"/> is <see langword="null"/>.
     /// </exception>
@@ -95,12 +99,14 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         EditorContext context,
         TypeCatalog types,
         LogRouter logs,
-        IEnumerable<object> hostServices
+        IEnumerable<object> hostServices,
+        Func<IDisposable>? enterExecution = null
     ) : base(context)
     {
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(logs);
         ArgumentNullException.ThrowIfNull(hostServices);
+        m_enterExecution = enterExecution;
         Logger logger = logs.CreateLogger<EditorInteractionRuntime>();
         object[] services = hostServices.ToArray();
         m_shutdownParticipants = services.OfType<IEditorShutdownParticipant>().ToArray();
@@ -109,7 +115,8 @@ public sealed class EditorInteractionRuntime : EditorRuntime
             services.OfType<IdentityAllocator>(),
             logger,
             services.OfType<SerializationRegistry>().SingleOrDefault(),
-            services.OfType<DiagnosticHub>().SingleOrDefault()
+            services.OfType<DiagnosticHub>().SingleOrDefault(),
+            enterExecution
         );
         m_catalog = new EditorExtensionCatalog(
             types,
@@ -172,6 +179,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         {
             return;
         }
+        using IDisposable? scope = m_enterExecution?.Invoke();
         _ = m_catalog.extensions;
         m_catalog.AttachAuthoring();
         m_started = true;
@@ -194,6 +202,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         {
             Start();
         }
+        using IDisposable? scope = m_enterExecution?.Invoke();
         SetFrame(frame);
         m_interactions.Update();
         m_catalog.UpdatePanelVisibility();
@@ -205,6 +214,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     /// </summary>
     public void Flush()
     {
+        using IDisposable? scope = m_enterExecution?.Invoke();
         m_interactions.Update();
         m_catalog.UpdatePanelVisibility();
     }
@@ -219,6 +229,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     public void SaveState()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
+        using IDisposable? scope = m_enterExecution?.Invoke();
         m_catalog.SaveState();
     }
 
@@ -236,6 +247,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     public void PrepareShutdown()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
+        using IDisposable? scope = m_enterExecution?.Invoke();
         RetireActionClients();
         m_catalog.PrepareShutdown();
     }
@@ -249,6 +261,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     public void HandleKeyPressed(KeyPressedEvent keyEvent)
     {
         ArgumentNullException.ThrowIfNull(keyEvent);
+        using IDisposable? scope = m_enterExecution?.Invoke();
         if (m_interactions.DispatchShortcut(keyEvent))
         {
             keyEvent.HandleInGlobal();
@@ -270,6 +283,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         {
             return;
         }
+        using IDisposable? scope = m_enterExecution?.Invoke();
         if (!m_stopping)
         {
             m_stopping = true;

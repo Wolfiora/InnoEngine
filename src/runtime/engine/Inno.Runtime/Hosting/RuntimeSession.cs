@@ -12,6 +12,7 @@ using Inno.Core.Identity;
 using Inno.Core.Jobs;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
+using Inno.Core.Settings;
 using Inno.References;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
@@ -147,7 +148,7 @@ public sealed partial class RuntimeSession : IDisposable
     public IDisposable EnterExecutionScope()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        var scopes = new List<IDisposable>(10);
+        var scopes = new List<IDisposable>(11);
         try
         {
             scopes.Add(ExecutionBindingManager.instance.EnterSession(m_bindingLifetime.Token));
@@ -162,6 +163,10 @@ public sealed partial class RuntimeSession : IDisposable
             if (((IAssetLookup?)m_assets ?? options.assetLookup) is { } assets)
             {
                 scopes.Add(AssetExecutionContext.EnterScope(assets));
+            }
+            if (options.projectSettings is { } settings)
+            {
+                scopes.Add(ProjectSettingsExecutionContext.EnterScope(settings));
             }
             return new ExecutionScope(scopes);
         }
@@ -512,6 +517,7 @@ public sealed partial class RuntimeSession : IDisposable
             applicationID = options.applicationID,
             contentStore = options.contentStore,
             assetLookup = options.assetLookup,
+            projectSettings = options.projectSettings,
             createLogSink = options.createLogSink,
             assetResidencyBudgetBytes = options.assetResidencyBudgetBytes,
             assetPreparationBudgetBytes = options.assetPreparationBudgetBytes,

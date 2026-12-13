@@ -61,6 +61,7 @@ internal sealed class EditorHost : ShellHost
     private const string LOG_DIRECTORY_NAME = "Logs";
     private const string BOOT_LOG_FILE_NAME = "EditorBoot.log";
 
+    private readonly DefaultEngine m_composition = new();
     private readonly EditorLaunchOptions m_launch;
     private readonly IAuthoringAdapterCatalog m_authoringAdapters;
     private readonly HashSet<uint> m_focusedWindowIDs = [];
@@ -78,20 +79,27 @@ internal sealed class EditorHost : ShellHost
     private DiagnosticHub? m_diagnostics;
     private Action? m_frameCompletion;
 
-    private EditorHost(
-        EditorLaunchOptions launch,
-        string projectDirectory,
-        string bootLogPath
-    ) : base(launch.adapterCatalog, launch.shell)
+    internal EditorHost(EditorLaunchOptions launch)
+        : base(launch.adapterCatalog, launch.shell)
     {
+        IAuthoringAdapterCatalog adapterCatalog = launch.adapterCatalog;
+        AdapterSelection adapterSelection = launch.shell.adapters;
+        if (!adapterSelection.rendering.isValid
+            || !adapterCatalog.rendering.supportedBackends.Contains(adapterSelection.rendering)
+            || !adapterCatalog.renderingAuthoring.supportedBackends.Contains(adapterSelection.rendering)
+        ) {
+            throw new NotSupportedException(
+                $"Rendering backend '{adapterSelection.rendering}' requires paired runtime and authoring providers."
+            );
+        }
         m_launch = launch;
-        m_authoringAdapters = launch.adapterCatalog;
+        m_authoringAdapters = adapterCatalog;
         m_presentationBackend = launch.presentation;
-        this.projectDirectory = projectDirectory;
-        m_bootLogPath = bootLogPath;
-        m_resources = new EditorHostResourceStack(
-            exception => AppendBootLog(bootLogPath, $"Teardown failure: {exception}")
-        );
+        this.projectDirectory = PrepareProjectDirectory(launch.projectDirectory);
+        string logDirectory = Path.Combine(projectDirectory, LOG_DIRECTORY_NAME);
+        Directory.CreateDirectory(logDirectory);
+        m_bootLogPath = Path.Combine(logDirectory, BOOT_LOG_FILE_NAME);
+        m_resources = new EditorHostResourceStack(exception => BootLog($"Teardown failure: {exception}"));
     }
 
     /// <summary>
@@ -211,6 +219,7 @@ internal sealed class EditorHost : ShellHost
         {
             m_frameCompletion = null;
         }
+        using (productSession.EnterExecutionScope())
         using (rendering.EnterExecutionScope())
         using (productSession.EnterAudioExecutionScope())
         {
@@ -254,6 +263,7 @@ internal sealed class EditorHost : ShellHost
     protected override void OnPresentation(ShellFrame frame)
     {
         using IDisposable scope = productSession.EnterExecutionScope();
+        using IDisposable renderScope = rendering.EnterExecutionScope();
         using IDisposable uiScope = productSession.EnterUIExecutionScope();
         layers.RenderFrame(frame.deltaTime);
     }
@@ -335,53 +345,12 @@ internal sealed class EditorHost : ShellHost
 
     internal Task RetirePresentationAsync() => m_presentation?.RetireAsync() ?? Task.CompletedTask;
 
-    internal static EditorHost Create(EditorLaunchOptions launch)
-    {
-        IAuthoringAdapterCatalog adapterCatalog = launch.adapterCatalog;
-        AdapterSelection adapterSelection = launch.shell.adapters;
-        if (!adapterSelection.rendering.isValid
-            || !adapterCatalog.rendering.supportedBackends.Contains(adapterSelection.rendering)
-            || !adapterCatalog.renderingAuthoring.supportedBackends.Contains(adapterSelection.rendering)
-        ) {
-            throw new NotSupportedException(
-                $"Rendering backend '{adapterSelection.rendering}' requires paired runtime and authoring providers."
-            );
-        }
-        string normalizedProject = PrepareProjectDirectory(launch.projectDirectory);
-        string logDirectory = Path.Combine(normalizedProject, LOG_DIRECTORY_NAME);
-        Directory.CreateDirectory(logDirectory);
-        string bootLogPath = Path.Combine(logDirectory, BOOT_LOG_FILE_NAME);
-        var host = new EditorHost(launch, normalizedProject, bootLogPath);
-        try
-        {
-            host.Initialize();
-            return host;
-        }
-        catch
-        {
-            host.Dispose();
-            throw;
-        }
-    }
-
-    private EditorProductSession productSession
-        => m_productSession ?? throw new InvalidOperationException("The Editor product session is not initialized.");
-
-    private IEditorAudioHost audio => m_audio ?? throw new InvalidOperationException("The Editor audio host is not initialized.");
-
-    private RenderRuntime rendering
-        => m_rendering ?? throw new InvalidOperationException("The Editor rendering runtime is not initialized.");
-
-    private LayerStack layers => m_layers ?? throw new InvalidOperationException("The Editor layer stack is not initialized.");
-
-    private EditorLayer editorLayer => m_editorLayer ?? throw new InvalidOperationException("The Editor layer is not initialized.");
-
-    private void Initialize()
+    internal void Initialize()
     {
         bool overlayPushed = false;
         IPresentationContext? presentation = null;
 
-        AppendBootLog(m_bootLogPath, "EditorHost creation start.");
+        BootLog("EditorHost creation start.");
         InitializeAdapterResources();
         if (primaryWindow.isFocused)
         {
@@ -457,7 +426,7 @@ internal sealed class EditorHost : ShellHost
         EditorProductSession activeProduct;
         try
         {
-            activeProduct = EditorProductSession.Open(productOptions, productResources);
+            activeProduct = new EditorProductSession(productOptions, productResources);
         }
         catch
         {
@@ -465,6 +434,7 @@ internal sealed class EditorHost : ShellHost
             throw;
         }
         m_productSession = activeProduct;
+        using IDisposable sessionScope = activeProduct.EnterExecutionScope();
         EngineHost engineHost = productEngine ?? activeProduct.engine;
         EditorProject activeAuthoring = productProject ?? activeProduct.project;
         EditorAudioHost activeAudio = productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized.");
@@ -582,7 +552,7 @@ internal sealed class EditorHost : ShellHost
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
         m_rendering = renderingLayer;
-        RuntimeSubsystemPipeline hostPipeline = engineHost.CreateHostPipeline(DefaultEngine.CreateHostSubsystems(renderingLayer));
+        RuntimeSubsystemPipeline hostPipeline = engineHost.CreateHostPipeline(m_composition.CreateHostSubsystems(renderingLayer));
         m_resources.Register(hostPipeline.Dispose);
         UseHostPipeline(hostPipeline);
         EditorReloadCoordinator reloadCoordinator = activeProduct.reloads;
@@ -611,6 +581,7 @@ internal sealed class EditorHost : ShellHost
                 return CreateStandardRuntimeSubsystems(activeAudio, gameInputSource, owner, activeAuthoring);
             },
             assetLookup = playAssets,
+            projectSettings = activeAuthoring.settings,
             referenceResolvers = [playAssets]
         };
         EditorConsole console = m_resources.Acquire(
@@ -724,6 +695,18 @@ internal sealed class EditorHost : ShellHost
         );
     }
 
+    private EditorProductSession productSession
+        => m_productSession ?? throw new InvalidOperationException("The Editor product session is not initialized.");
+
+    private IEditorAudioHost audio => m_audio ?? throw new InvalidOperationException("The Editor audio host is not initialized.");
+
+    private RenderRuntime rendering
+        => m_rendering ?? throw new InvalidOperationException("The Editor rendering runtime is not initialized.");
+
+    private LayerStack layers => m_layers ?? throw new InvalidOperationException("The Editor layer stack is not initialized.");
+
+    private EditorLayer editorLayer => m_editorLayer ?? throw new InvalidOperationException("The Editor layer is not initialized.");
+
     private IReadOnlyList<RuntimeSubsystemBinding> CreateStandardRuntimeSubsystems(
         IEditorAudioHost activeAudio,
         IInputEventSource activeInputSource,
@@ -732,7 +715,7 @@ internal sealed class EditorHost : ShellHost
     ) {
         ArgumentNullException.ThrowIfNull(activeAudio);
         ArgumentNullException.ThrowIfNull(activeInputSource);
-        return DefaultEngine.CreateSessionSubsystems(
+        return m_composition.CreateSessionSubsystems(
             new EngineSessionComposition(
                 owner,
                 adapters,
@@ -795,8 +778,6 @@ internal sealed class EditorHost : ShellHost
         }
     }
 
-    private void BootLog(string message) => AppendBootLog(m_bootLogPath, message);
-
     private string FindDefaultStartupScene(AssetPipeline assets)
     {
         foreach (AssetFileEntry entry in assets.GetFileSystemEntries(includeDirectories: false)
@@ -812,7 +793,7 @@ internal sealed class EditorHost : ShellHost
         return string.Empty;
     }
 
-    private static string PrepareProjectDirectory(string projectDirectory)
+    private string PrepareProjectDirectory(string projectDirectory)
     {
         if (string.IsNullOrWhiteSpace(projectDirectory))
         {
@@ -827,13 +808,11 @@ internal sealed class EditorHost : ShellHost
         return normalizedPath;
     }
 
-    private static void AppendBootLog(
-        string bootLogPath,
-        string message
-    ) {
+    private void BootLog(string message)
+    {
         string line = $"[{DateTime.Now:O}] {message}{Environment.NewLine}";
         Console.Write(line);
-        File.AppendAllText(bootLogPath, line);
+        File.AppendAllText(m_bootLogPath, line);
     }
 
     private sealed class SmokeDiagnostics : IDiagnosticSink

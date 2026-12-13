@@ -36,7 +36,7 @@ public sealed class EditorApplicationTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => EditorApplication.RunAsync(options, cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new EditorApplication().RunAsync(options, cancellation.Token));
         Assert.False(Directory.Exists(options.projectDirectory));
     }
 
@@ -45,7 +45,7 @@ public sealed class EditorApplicationTests
     {
         EditorLaunchOptions options = CreateOptions(selection: new AdapterSelection());
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => EditorApplication.RunAsync(options));
+        await Assert.ThrowsAsync<NotSupportedException>(() => new EditorApplication().RunAsync(options));
         Assert.False(Directory.Exists(options.projectDirectory));
     }
 
@@ -54,7 +54,7 @@ public sealed class EditorApplicationTests
     {
         EditorLaunchOptions options = CreateOptions(target: new BuildTargetID("fixture-unregistered"));
 
-        await Assert.ThrowsAsync<ArgumentException>(() => EditorApplication.RunAsync(options));
+        await Assert.ThrowsAsync<ArgumentException>(() => new EditorApplication().RunAsync(options));
         Assert.False(Directory.Exists(options.projectDirectory));
     }
 
@@ -65,7 +65,7 @@ public sealed class EditorApplicationTests
     {
         EditorLaunchOptions options = CreateOptions(frameLimit: limit);
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => EditorApplication.RunAsync(options));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => new EditorApplication().RunAsync(options));
         Assert.False(Directory.Exists(options.projectDirectory));
     }
 
@@ -74,7 +74,7 @@ public sealed class EditorApplicationTests
     {
         EditorLaunchOptions options = CreateOptions(keyboard: false);
 
-        await Assert.ThrowsAsync<ArgumentNullException>(() => EditorApplication.RunAsync(options));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => new EditorApplication().RunAsync(options));
         Assert.False(Directory.Exists(options.projectDirectory));
     }
 
@@ -113,7 +113,7 @@ public sealed class EditorApplicationTests
             automationDiscoveryDirectory = Path.Combine(project, "Endpoints"),
             keyboard = keyboard ? new EditorKeyboardPolicy(KeyModifier.Control, "Super") : null!,
             adapterCatalog = adapters,
-            shell = new ShellOptions { adapters = selection ?? StandardAdapterSelection.Create(StorageBackendID.fileSystem) },
+            shell = new ShellOptions { adapters = selection ?? new StandardAdapterSelection().Create(StorageBackendID.fileSystem) },
             presentation = PreflightPresentationProvider.BACKEND_ID,
             createPresentation = (
                 _,

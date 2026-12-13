@@ -317,7 +317,7 @@ public sealed partial class AutomationTests : IDisposable
         var productResources = new LifetimeScope();
         _ = resources.Own(productResources);
         return resources.Own(
-            EditorProductSession.Open(
+            new EditorProductSession(
                 new EditorHostOptions
                 {
                     projectDirectory = m_project,

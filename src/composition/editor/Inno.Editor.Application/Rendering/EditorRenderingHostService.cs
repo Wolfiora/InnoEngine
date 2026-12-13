@@ -34,6 +34,7 @@ public sealed class EditorRenderingHostService :
 {
     private const int CAPTURE_COPY_FRAMES = 3;
 
+    private readonly RenderDataChannelID m_captureChannel = new(EditorViewportCapturePipeline.ID);
     private readonly RenderRuntime m_runtime;
     private readonly EditorRenderTargetArtifactProvider m_targetArtifacts;
     private readonly IPresentationContext? m_presentation;
@@ -904,7 +905,7 @@ public sealed class EditorRenderingHostService :
         try
         {
             var data = new RenderFrameData();
-            data.Set(EditorViewportCapturePipeline.CHANNEL, capture);
+            data.Set(m_captureChannel, capture);
             m_runtime.Submit(
                 new RenderRequest(
                     $"Editor:{composition.viewportID}:capture",

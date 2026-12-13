@@ -27,7 +27,7 @@ internal static class WindowsX64PlayerComposition
     {
         try
         {
-            PlayerCommandLineOptions command = PlayerCommandLineOptions.Parse(arguments);
+            var command = new PlayerCommandLineOptions(arguments);
             string dataRoot = WindowsX64ApplicationLocations.userDataRoot;
             var storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(dataRoot)]);
             var adapterCatalog = new DefaultAdapterCatalog(new DefaultAdapterCatalogOptions
@@ -40,13 +40,13 @@ internal static class WindowsX64PlayerComposition
                     new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration())
                 ])
             });
-            return OwnerThreadExecution.Run(() => PlayerApplication.RunAsync(new PlayerLaunchOptions
+            return OwnerThreadExecution.Run(() => new PlayerApplication().RunAsync(new PlayerLaunchOptions
             {
                 modules = Generated.PlayerMetadataComposition.CreateModules(),
                 types = Generated.PlayerMetadataComposition.CreateTypes(),
                 serializationMetadata = Generated.PlayerMetadataComposition.CreateSerialization(),
                 adapters = adapterCatalog,
-                adapterSelection = StandardAdapterSelection.Create(StorageBackendID.fileSystem),
+                adapterSelection = new StandardAdapterSelection().Create(StorageBackendID.fileSystem),
                 contentSource = new WindowsX64PlayerContentSource(AppContext.BaseDirectory, dataRoot),
                 createStorage = manifest => new FileSystemApplicationStorage(
                     Path.Combine(ResolveDataRoot(dataRoot, manifest), "Storage")

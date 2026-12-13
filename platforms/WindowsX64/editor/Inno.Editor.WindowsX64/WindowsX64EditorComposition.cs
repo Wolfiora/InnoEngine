@@ -166,7 +166,7 @@ public sealed class WindowsX64EditorComposition
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
-        EditorCommandLineOptions command = EditorCommandLineOptions.Parse(arguments);
+        var command = new EditorCommandLineOptions(arguments);
         if (command.graphicsApi is { } graphicsApi && graphicsApi != GraphicsApi.direct3D11)
         {
             throw new ArgumentException("The Windows Avalonia Editor requires the Direct3D 11 renderer.");
@@ -191,7 +191,7 @@ public sealed class WindowsX64EditorComposition
             adapterCatalog = adapters,
             shell = new ShellOptions
             {
-                adapters = StandardAdapterSelection.Create(StorageBackendID.fileSystem) with
+                adapters = new StandardAdapterSelection().Create(StorageBackendID.fileSystem) with
                 {
                     platform = AvaloniaPlatformProvider.backendID
                 },
@@ -239,7 +239,7 @@ public sealed class WindowsX64EditorComposition
             createHostLogSink = () => new ConsoleLogSink(useColors: true),
             smokeFrameLimit = command.smokeFrameLimit
         };
-        return EditorApplication.RunAsync(launch, cancellationToken);
+        return new EditorApplication().RunAsync(launch, cancellationToken);
     }
 
     private IAuthoringAdapterCatalog CreateAdapterCatalog(string persistentRoot)

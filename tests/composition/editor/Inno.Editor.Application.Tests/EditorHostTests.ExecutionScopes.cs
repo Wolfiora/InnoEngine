@@ -2,7 +2,9 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
+using Inno.Assets;
 using Inno.Core.Execution;
+using Inno.Core.Settings;
 using Inno.Editor.Application;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
@@ -11,6 +13,27 @@ namespace Inno.Editor.Application.Tests;
 
 public sealed partial class EditorHostTests
 {
+    [Fact]
+    public void ProductExposesProjectBindingsOnlyDuringExecution()
+    {
+        using var resources = new LifetimeScope();
+        using var product = new EditorProductSession(CreateOptions(), resources);
+        Assert.Throws<InvalidOperationException>(() => AssetExecutionContext.current);
+        Assert.Throws<InvalidOperationException>(() => ProjectSettingsExecutionContext.current);
+        using (product.EnterExecutionScope())
+        {
+            Assert.Same(product.project.settings, ProjectSettingsExecutionContext.current);
+            IAssetLookup assets = AssetExecutionContext.current;
+            using (product.EnterExecutionScope())
+            {
+                Assert.Same(assets, AssetExecutionContext.current);
+            }
+            Assert.Same(assets, AssetExecutionContext.current);
+        }
+        Assert.Throws<InvalidOperationException>(() => AssetExecutionContext.current);
+        Assert.Throws<InvalidOperationException>(() => ProjectSettingsExecutionContext.current);
+    }
+
     [Fact]
     public async Task ProductOwnsThePrivateWorkerSupervisorUntilProjectClose()
     {
@@ -35,7 +58,7 @@ public sealed partial class EditorHostTests
         };
         using var resources = new LifetimeScope();
         ScriptExecutionSupervisor supervisor;
-        using (EditorProductSession product = EditorProductSession.Open(options, resources))
+        using (var product = new EditorProductSession(options, resources))
         {
             supervisor = Assert.IsType<ScriptExecutionSupervisor>(product.execution);
             Assert.Same(supervisor, composed);
@@ -59,7 +82,7 @@ public sealed partial class EditorHostTests
     public void ReloadActivationFollowsTheProductFrameBoundaryPolicy(bool deferReloads)
     {
         using var resources = new LifetimeScope();
-        using EditorProductSession product = EditorProductSession.Open(
+        using var product = new EditorProductSession(
             CreateOptions(deferReloadsToFrameBoundary: deferReloads),
             resources
         );
@@ -74,7 +97,7 @@ public sealed partial class EditorHostTests
     public void ProductWithoutAudioRejectsAudioScopeEntry()
     {
         var resources = new LifetimeScope();
-        using EditorProductSession product = EditorProductSession.Open(CreateOptions(), resources);
+        using var product = new EditorProductSession(CreateOptions(), resources);
 
         InvalidOperationException failure = Assert.Throws<InvalidOperationException>(
             () => product.EnterAudioExecutionScope()
@@ -104,7 +127,7 @@ public sealed partial class EditorHostTests
                 return [];
             }
         };
-        Assert.Throws<OperationCanceledException>(() => EditorProductSession.Open(options, resources, cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() => new EditorProductSession(options, resources, cancellation.Token));
         Assert.Throws<RetirementPendingException>(resources.Dispose);
         resources.Dispose();
         Assert.Equal(2, resource.disposeAttempts);
@@ -132,7 +155,7 @@ public sealed partial class EditorHostTests
 
         Assert.Same(
             startupFailure,
-            Assert.Throws<InvalidOperationException>(() => EditorProductSession.Open(options, resources))
+            Assert.Throws<InvalidOperationException>(() => new EditorProductSession(options, resources))
         );
         Assert.Throws<RetirementPendingException>(resources.Dispose);
         resources.Dispose();
@@ -157,10 +180,10 @@ public sealed partial class EditorHostTests
                 return [];
             }
         };
-        Assert.Throws<OperationCanceledException>(() => EditorProductSession.Open(options, resources, cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() => new EditorProductSession(options, resources, cancellation.Token));
         resources.Dispose();
         using var reopenedResources = new LifetimeScope();
-        using EditorProductSession reopened = EditorProductSession.Open(CreateOptions(), reopenedResources);
+        using var reopened = new EditorProductSession(CreateOptions(), reopenedResources);
     }
 
     private sealed class FailingResource : IDisposable

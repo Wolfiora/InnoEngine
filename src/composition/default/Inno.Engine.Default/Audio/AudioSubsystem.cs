@@ -7,12 +7,12 @@ using Inno.Scene;
 
 namespace Inno.Engine.Default;
 
-internal static class AudioSubsystem
+internal sealed class AudioSubsystem
 {
-    internal static RuntimeSubsystemBinding Create(EngineSessionComposition context)
+    internal RuntimeSubsystemBinding Create(EngineSessionComposition context)
         => context.audioOverride ?? RuntimeSubsystemBinding.For(owner => CreateRuntime(context, owner));
 
-    private static AudioRuntime CreateRuntime(
+    private AudioRuntime CreateRuntime(
         EngineSessionComposition composition,
         RuntimeSubsystemContext owner
     ) {

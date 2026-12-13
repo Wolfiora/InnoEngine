@@ -80,11 +80,11 @@ public sealed partial class PlayerWithoutFileSystemTests
         if (failFrame)
         {
             Assert.Throws<InvalidOperationException>(() =>
-                OwnerThreadExecution.Run(() => PlayerApplication.RunAsync(options)));
+                OwnerThreadExecution.Run(() => new PlayerApplication().RunAsync(options)));
         }
         else
         {
-            Assert.Equal(0, OwnerThreadExecution.Run(() => PlayerApplication.RunAsync(options)));
+            Assert.Equal(0, OwnerThreadExecution.Run(() => new PlayerApplication().RunAsync(options)));
         }
         Assert.Equal(1, source.metadataReads);
         Assert.Equal(1, source.preparations);
