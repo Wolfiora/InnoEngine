@@ -10,7 +10,7 @@ internal sealed partial class EditorExtensionCatalog
 {
     internal sealed record Snapshot(
         WeakReference<TypeCacheSnapshot> typeSnapshot,
-        ModuleRegistration[] modules,
+        ModuleRegistration[] hostModules,
         ActionRegistration[] actions,
         MenuSourceRegistration[] menuSources,
         DropRegistration[] drops,
@@ -23,12 +23,14 @@ internal sealed partial class EditorExtensionCatalog
         IReadOnlyDictionary<string, TextLanguageRegistration> textLanguages,
         (EditorSceneModeAttribute metadata, IEditorSceneMode mode)[] sceneModes,
         (EditorSceneToolAttribute metadata, IEditorSceneTool tool)[] sceneTools,
-        StateRegistration[] state,
+        StateRegistration[] hostState,
         object[] instances,
         IReadOnlyDictionary<Type, EditorShortcutArguments> shortcutArguments
     ) {
         internal Guid generation { get; } = Guid.NewGuid();
 
+        internal ModuleRegistration[] modules { get; set; } = hostModules;
+        internal StateRegistration[] state { get; set; } = hostState;
         internal PanelRegistration[] panels { get; set; } = hostPanels;
 
         internal IReadOnlyList<EditorPanelAttribute> panelDeclarations
@@ -48,7 +50,8 @@ internal sealed partial class EditorExtensionCatalog
         Type type,
         EditorModule module,
         bool isBuiltIn,
-        string? pluginID
+        string? pluginID,
+        string? projectName = null
     );
 
     internal sealed record TextLanguageRegistration(

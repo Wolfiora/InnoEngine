@@ -31,6 +31,9 @@ namespace Inno.Scripting.Reload;
 /// <param name="inspectors">
 /// Host-rendered property captions by stable target identity.
 /// </param>
+/// <param name="modules">
+/// Project feature configuration declarations and verified plugin ownership.
+/// </param>
 public sealed record AuthoringManifest(
     long revision,
     IReadOnlyList<AuthoringCommand> commands,
@@ -39,7 +42,8 @@ public sealed record AuthoringManifest(
     IReadOnlyList<AuthoringPanel> panels,
     IReadOnlyList<AuthoringLanguage> languages,
     IReadOnlyList<string> historyKinds,
-    IReadOnlyList<AuthoringInspector> inspectors
+    IReadOnlyList<AuthoringInspector> inspectors,
+    IReadOnlyList<AuthoringModule> modules
 );
 
 /// <summary>
@@ -70,4 +74,26 @@ public sealed record AuthoringType(
     AuthoringElementKind kind,
     byte[] defaults,
     string? settingID
+);
+
+/// <summary>
+/// Describes one isolated Editor configuration owner.
+/// </summary>
+/// <param name="id">
+/// Stable configuration key.
+/// </param>
+/// <param name="name">
+/// Unqualified module name.
+/// </param>
+/// <param name="pluginID">
+/// Owning plugin package, or null for project code.
+/// </param>
+/// <param name="icon">
+/// Optional font glyph binding.
+/// </param>
+public sealed record AuthoringModule(
+    string id,
+    string name,
+    string? pluginID,
+    AuthoringIcon? icon
 );

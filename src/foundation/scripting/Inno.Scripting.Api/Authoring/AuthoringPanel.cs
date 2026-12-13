@@ -15,9 +15,13 @@ namespace Inno.Scripting.Api;
 /// <param name="labels">
 /// Text rows to display in order.
 /// </param>
+/// <param name="iconID">
+/// Optional glyph key for the panel tab.
+/// </param>
 public sealed record AuthoringPanel(
     string id,
     string title,
     bool defaultOpen,
-    string[] labels
+    string[] labels,
+    string? iconID = null
 );

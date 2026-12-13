@@ -117,7 +117,7 @@ public sealed class ScriptAuthoringWorker
                 m_revision = revision;
                 try
                 {
-                    AuthoringManifest manifest = Discover(revision, builtins, types, serialization, directory);
+                    AuthoringManifest manifest = Discover(revision, builtins, types, serialization, directory, deployment);
                     var activation = new AuthoringActivation(JsonSerializer.SerializeToUtf8Bytes(manifest), null);
                     return JsonSerializer.SerializeToUtf8Bytes(activation);
                 }
@@ -227,13 +227,15 @@ public sealed class ScriptAuthoringWorker
         TypeCacheSnapshot builtins,
         TypeCatalog catalog,
         SerializationRegistry serialization,
-        string directory
+        string directory,
+        AuthoringDeployment deployment
     ) {
         TypeCacheSnapshot types = catalog.current;
         ProjectSettingsStore? settings = null;
         List<AuthoringType> declarations = [];
         List<AuthoringLanguage> languages = [];
         List<AuthoringInspector> inspectors = [];
+        List<AuthoringModule> modules = [];
         HashSet<Guid> builtinIDs = builtins.types.Select(static type => type.stableID).ToHashSet();
         foreach (TypeRef reference in types.types)
         {
@@ -296,6 +298,7 @@ public sealed class ScriptAuthoringWorker
             if (!typeof(IAuthoringHandler).IsAssignableFrom(type)
                 && !typeof(IAuthoringImporter).IsAssignableFrom(type)
                 && !typeof(IAuthoringAssetImporter).IsAssignableFrom(type)
+                && !typeof(IAuthoringModule).IsAssignableFrom(type)
                 && !typeof(IAuthoringInspector).IsAssignableFrom(type)
                 && !typeof(IAuthoringPanel).IsAssignableFrom(type)
                 && !typeof(IAuthoringLanguage).IsAssignableFrom(type)
@@ -318,6 +321,16 @@ public sealed class ScriptAuthoringWorker
             if (instance is IDisposable owner)
             {
                 m_owners.Push(owner);
+            }
+            if (instance is IAuthoringModule module)
+            {
+                Type type = instance.GetType();
+                string file = type.Assembly.GetName().Name + ".dll";
+                ScriptExecutionModule? origin = deployment.modules.SingleOrDefault(
+                    item => item.plugin && (item.primary == file || item.preload.Contains(file))
+                );
+                string? pluginID = origin?.name["Plugin.".Length..];
+                modules.Add(new AuthoringModule(module.id, type.Name, pluginID, module.icon));
             }
             if (instance is IAuthoringInspector inspector)
             {
@@ -371,7 +384,8 @@ public sealed class ScriptAuthoringWorker
             m_panels.Values.ToArray(),
             languages,
             m_history.Keys.ToArray(),
-            inspectors
+            inspectors,
+            modules
         );
     }
 

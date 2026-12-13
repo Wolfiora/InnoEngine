@@ -46,11 +46,13 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
             serialization
         ) => Install(root, serialization, original));
         fixture.Write("ProjectIcons.editor.cs", """
-            using InnoEditor.Core;
-            using InnoEditor.Interactions;
+            using InnoEditor.Authoring;
 
-            [EditorModule("fixture.project.icons")]
-            public sealed class ProjectIcons : EditorModule { }
+            public sealed class ProjectIcons : IAuthoringModule
+            {
+                public string id => "fixture.project.icons";
+                public AuthoringIcon? icon => null;
+            }
             """);
         fixture.Rescan();
         using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime(
@@ -98,6 +100,7 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         Install(fixture.projectRoot, fixture.host.serialization, replacement);
         ApplyPluginChange();
         Assert.Equal(ICON, icons.Get(assetTypeID));
+        Assert.Equal($"\"{choice.token}\"", configuration.Inspect(MODULE).Single(value => value.field.name == "font").field.json);
         (string id, Guid fontID, AssetArtifactKey fontKey, string text) updated = Assert.Single(ReadIcons(fixture, icons));
         Assert.Equal((first.id, first.fontID, first.text), (updated.id, updated.fontID, updated.text));
         Assert.NotEqual(first.fontKey, updated.fontKey);
@@ -238,57 +241,25 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
                 ["Assets/QuestAsset.cs.imeta"] = CreateScriptSourceMeta(serialization, assetScriptID),
                 ["Assets/QuestIcons.editor.cs"] = Encoding.UTF8.GetBytes($$"""
                     using System;
-                    using InnoEngine.Serialization;
-                    using InnoEngine.Text;
-                    using InnoEditor.Annotations;
-                    using InnoEditor.Core;
-                    using InnoEditor.Interactions;
-                    using InnoEditor.Icons;
+                    using InnoEditor.Authoring;
 
-                    [EditorModule("{{MODULE}}")]
-                    public sealed class QuestIcons : EditorModule
+                    public sealed class QuestIcons : IAuthoringModule
                     {
-                        [SerializableProperty]
-                        public FontAsset? font { get; set; }
+                        public string id => "{{MODULE}}";
 
-                        [SerializableProperty(PropertyVisibility.Hide)]
-                        public int hidden { get; set; }
-
-                        [SerializableProperty(PropertyVisibility.Readonly)]
-                        public int version { get; set; } = 1;
-
-                        protected override void OnStart(EditorContext context)
+                        public AuthoringIcon icon
                         {
-                            var icons = context.modules.Get<EditorTypeIconCatalog>();
-                            RefreshGlyph(context);
-                            if (icons.Get<QuestAsset>() != "{{iconID}}")
+                            get
                             {
-                                throw new InvalidOperationException("The active module could not read its icon.");
-                            }
-                            {{(failStart ? """throw new InvalidOperationException("Rejected after registering a glyph.");""" : string.Empty)}}
-                        }
-
-                        protected override void OnConfigurationChanged(EditorContext context) => RefreshGlyph(context);
-
-                        private void RefreshGlyph(EditorContext context)
-                        {
-                            var icons = context.modules.Get<EditorTypeIconCatalog>();
-                            if (font is { isMissing: false })
-                            {
-                                icons.RegisterGlyph("{{iconID}}", font, "A");
-                            }
-                            else
-                            {
-                                icons.UnregisterGlyph("{{iconID}}");
+                                var glyph = new AuthoringIcon(Guid.Parse("{{assetTypeID:D}}"), "{{iconID}}", "A", 1);
+                                {{(failStart ? """throw new InvalidOperationException("Rejected after registering a glyph.");""" : "return glyph;")}}
                             }
                         }
                     }
 
-                    [EditorPanel("fixture.icons.panel", "Quest Icons", defaultOpen: false)]
-                    [Icon("{{iconID}}")]
-                    public sealed class QuestIconsPanel : EditorContentPanel
+                    public sealed class QuestIconsPanel : IAuthoringPanel
                     {
-                        protected override void BuildContent(EditorPanelContent content, EditorContext context) { }
+                        public AuthoringPanel panel => new("fixture.icons.panel", "Quest Icons", false, [], "{{iconID}}");
                     }
                     """),
                 ["Assets/QuestIcons.editor.cs.imeta"] = CreateScriptSourceMeta(serialization, moduleScriptID)

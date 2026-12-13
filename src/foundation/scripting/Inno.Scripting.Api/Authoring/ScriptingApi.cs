@@ -22,3 +22,5 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AuthoringAnalysis), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AuthoringInspector), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IAuthoringInspector), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(IAuthoringModule), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AuthoringIcon), ScriptingApiScope.Editor)]

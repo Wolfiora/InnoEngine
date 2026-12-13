@@ -232,7 +232,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
            ? snapshot.modules.Where(registration => IsModuleAvailable(snapshot, registration.module))
                .Select(static registration => (
                    registration.attribute.id,
-                   registration.type.Name,
+                   registration.projectName ?? registration.type.Name,
                    registration.isBuiltIn,
                    registration.pluginID
                ))
