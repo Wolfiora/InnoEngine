@@ -701,9 +701,23 @@ public sealed class ScriptReloadHost : IDisposable
 
     private void PublishActivationFailures(Exception exception)
     {
-        if (exception is TypeActivationException activation)
+        if (exception is TypeActivationException local)
         {
-            TypeActivationFailure failure = activation.failure;
+            TypeActivationFailure owner = local.failure;
+            var failure = new AuthoringFailure(
+                owner.moduleName,
+                owner.assemblyName,
+                owner.catalogVersion,
+                owner.moduleGeneration,
+                owner.typeID,
+                owner.affectedTypes,
+                local.ToString()
+            );
+            exception = new AuthoringActivationException(failure);
+        }
+        if (exception is AuthoringActivationException activation)
+        {
+            AuthoringFailure failure = activation.failure;
             PluginCandidate? plugin = m_plugins.compilationPlugins.SingleOrDefault(
                 candidate => "Plugin." + candidate.manifest.pluginId == failure.moduleName
             );

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -72,16 +73,19 @@ public sealed class ActivationDiagnosticPluginTests : ScriptingPipelineFixture
             runtime.Start();
             using IDisposable execution = fixture.editorSession.EnterExecutionScope();
             GameScene scene = fixture.editorSession.scenes.LoadNewScene("Activation diagnostics");
-            (GameObject owner, Guid componentID, WeakReference original) = CreateComponent(fixture, scene, "ActivationBehavior");
-            (GameObject other, Guid otherID, _) = CreateComponent(fixture, scene, "OtherBehavior");
+            using Process original = Process.GetProcessById(reload.authoring.processID!.Value);
+            (GameObject owner, Guid componentID) = CreateComponent(reload.authoring, scene, "ActivationBehavior");
+            (GameObject other, Guid otherID) = CreateComponent(reload.authoring, scene, "OtherBehavior");
+            Assert.Equal("Enabled", Assert.Single(reload.authoring.manifest!.inspectors).label);
 
             Install(fixture.projectRoot, fixture.host.serialization, bad: true);
             Assert.True(fixture.RefreshPlugins());
             CompileCandidate(fixture, reload);
             Diagnostic failedReplacement = RejectCandidate(fixture, reload, runtime.interactions);
             CompleteUnloadVerification(reload);
-            AssertComponent(owner, componentID, missing: false);
-            Assert.True(original.IsAlive);
+            AssertComponent(reload.authoring, owner, componentID, missing: false);
+            Assert.False(original.HasExited);
+            Assert.Equal(original.Id, reload.authoring.processID);
             Assert.Equal(DRAWER_TYPE, failedReplacement.origin!.contributionID);
 
             File.Delete(Path.Combine(fixture.projectRoot, "Plugins", "activation.iplugin"));
@@ -89,9 +93,9 @@ public sealed class ActivationDiagnosticPluginTests : ScriptingPipelineFixture
             Assert.True(fixture.RefreshPlugins());
             CompileAndApply(fixture, reload);
             CompleteUnloadVerification(reload);
-            Assert.False(original.IsAlive);
-            AssertComponent(owner, componentID, missing: true);
-            AssertComponent(other, otherID, missing: true);
+            Assert.True(original.HasExited);
+            AssertComponent(reload.authoring, owner, componentID, missing: true);
+            AssertComponent(reload.authoring, other, otherID, missing: true);
             Assert.Empty(runtime.interactions.GetDiagnosticsForType(BEHAVIOR_TYPE));
 
             Install(fixture.projectRoot, fixture.host.serialization, bad: true);
@@ -106,8 +110,8 @@ public sealed class ActivationDiagnosticPluginTests : ScriptingPipelineFixture
             Assert.Empty(runtime.interactions.GetDiagnosticsForType(OTHER_TYPE));
             Assert.Equal(Path.Combine(fixture.projectRoot, "Plugins", "activation.iplugin"), failure.location!.Value.sourcePath);
             Assert.Contains("Drawer construction rejected the installed fixture.", failure.message);
-            AssertComponent(owner, componentID, missing: true);
-            AssertComponent(other, otherID, missing: true);
+            AssertComponent(reload.authoring, owner, componentID, missing: true);
+            AssertComponent(reload.authoring, other, otherID, missing: true);
 
             File.Delete(Path.Combine(fixture.projectRoot, "Plugins", "activation.iplugin"));
             _ = fixture.RefreshPlugins();
@@ -120,8 +124,8 @@ public sealed class ActivationDiagnosticPluginTests : ScriptingPipelineFixture
             Assert.True(fixture.RefreshPlugins());
             CompileAndApply(fixture, reload);
             CompleteUnloadVerification(reload);
-            AssertComponent(owner, componentID, missing: false);
-            AssertComponent(other, otherID, missing: true);
+            AssertComponent(reload.authoring, owner, componentID, missing: false);
+            AssertComponent(reload.authoring, other, otherID, missing: true);
             Assert.Empty(runtime.interactions.GetDiagnosticsForType(BEHAVIOR_TYPE));
             Assert.Equal("tests.activation", failure.origin.providerID);
             Assert.NotEqual(Guid.Empty, failure.id);
@@ -148,25 +152,28 @@ public sealed class ActivationDiagnosticPluginTests : ScriptingPipelineFixture
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (GameObject, Guid, WeakReference) CreateComponent(
-        ScriptingFixture fixture,
+    private static (GameObject, Guid) CreateComponent(
+        ScriptAuthoringSession session,
         GameScene scene,
         string name
     ) {
         GameObject owner = scene.CreateObject(name);
-        GameComponent component = owner.AddComponent(fixture.ResolveActiveType(name));
-        return (owner, component.identity.persistentID, new WeakReference(component.GetType()));
+        AuthoringType type = Assert.Single(session.manifest!.types, item => item.name == name);
+        GameComponent component = scene.AttachSerializedComponent(owner, new TypeRef(type.id), name, type.defaults);
+        return (owner, component.identity.persistentID);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void AssertComponent(
+        ScriptAuthoringSession session,
         GameObject owner,
         Guid componentID,
         bool missing
     ) {
         GameComponent component = owner.GetComponents().Single(value => value is not Transform);
         Assert.Equal(componentID, component.identity.persistentID);
-        Assert.Equal(missing, component is MissingGameComponent);
+        MissingGameComponent detached = Assert.IsType<MissingGameComponent>(component);
+        Assert.Equal(missing, session.manifest!.types.All(type => type.id != detached.missingType.stableID));
     }
 
     private static void CompileCandidate(
@@ -211,17 +218,15 @@ public sealed class ActivationDiagnosticPluginTests : ScriptingPipelineFixture
             ["Assets/Editor/Drawer.editor.cs"] = Encoding.UTF8.GetBytes($$"""
                 using System;
                 using InnoEngine.Reflection;
-                using InnoEditor.Core;
-                using InnoEditor.Interactions;
+                using InnoEditor.Authoring;
                 [StableTypeID("{{DRAWER_TYPE:D}}")]
-                [EditorPropertyDrawer(typeof(ActivationBehavior), "enabled")]
-                public sealed class ActivationDrawer : EditorPropertyDrawer
+                public sealed class ActivationDrawer : IAuthoringInspector
                 {
                     public ActivationDrawer()
                     {
                         {{(bad ? "throw new InvalidOperationException(\"Drawer construction rejected the installed fixture.\");" : string.Empty)}}
                     }
-                    protected override void BuildContent(EditorPanelContent content, EditorObjectReference target, string valueJson) { }
+                    public AuthoringInspector inspector => new(Guid.Parse("{{BEHAVIOR_TYPE:D}}"), "enabled", "Enabled");
                 }
                 """),
             ["Assets/Editor/Drawer.editor.cs.imeta"] = CreateScriptSourceMeta(

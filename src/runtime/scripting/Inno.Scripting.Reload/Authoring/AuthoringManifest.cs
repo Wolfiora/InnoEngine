@@ -28,6 +28,9 @@ namespace Inno.Scripting.Reload;
 /// <param name="historyKinds">
 /// History protocols supported by the worker.
 /// </param>
+/// <param name="inspectors">
+/// Host-rendered property captions by stable target identity.
+/// </param>
 public sealed record AuthoringManifest(
     long revision,
     IReadOnlyList<AuthoringCommand> commands,
@@ -35,7 +38,8 @@ public sealed record AuthoringManifest(
     IReadOnlyList<AuthoringType> types,
     IReadOnlyList<AuthoringPanel> panels,
     IReadOnlyList<AuthoringLanguage> languages,
-    IReadOnlyList<string> historyKinds
+    IReadOnlyList<string> historyKinds,
+    IReadOnlyList<AuthoringInspector> inspectors
 );
 
 /// <summary>

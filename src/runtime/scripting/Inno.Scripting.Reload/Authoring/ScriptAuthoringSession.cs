@@ -382,12 +382,28 @@ public sealed class ScriptAuthoringSession : IDisposable
             AuthoringDeployment deployment,
             CancellationToken cancellationToken
         ) {
-            m_manifest = await RequestAsync(new AuthoringRequest(deployment), cancellationToken).ConfigureAwait(false);
+            byte[] response = await RequestAsync(new AuthoringRequest(deployment), cancellationToken).ConfigureAwait(false);
+            AuthoringActivation? activation = JsonSerializer.Deserialize<AuthoringActivation>(response);
+            if (activation?.failure is { } failure)
+            {
+                throw new AuthoringActivationException(failure);
+            }
+            m_manifest = activation?.manifest ?? throw new InvalidDataException("No authoring activation result.");
             byte[] artifacts = JsonSerializer.SerializeToUtf8Bytes(
                 deployment.artifacts.OrderBy(static item => item.Key, StringComparer.Ordinal)
             );
             fingerprint = Convert.ToHexString(SHA256.HashData(artifacts));
             AuthoringManifest manifest = ReadManifest();
+            var inspectors = new HashSet<(Guid, string)>();
+            foreach (AuthoringInspector inspector in manifest.inspectors)
+            {
+                if (string.IsNullOrWhiteSpace(inspector.label) || string.IsNullOrWhiteSpace(inspector.property)
+                    || manifest.types.All(type => type.id != inspector.typeID)
+                    || !inspectors.Add((inspector.typeID, inspector.property))
+                ) {
+                    throw new InvalidDataException("Invalid or conflicting inspector declaration.");
+                }
+            }
             var languages = new HashSet<string>(StringComparer.Ordinal);
             foreach (AuthoringLanguage language in manifest.languages)
             {

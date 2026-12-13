@@ -41,9 +41,11 @@ public sealed partial class SceneQueries
         if (snapshot.element is { } element)
         {
             AuthoringType? declaration = manifest.types.SingleOrDefault(item => item.id == element.typeID);
+            Dictionary<string, string> labels = manifest.inspectors.Where(item => item.typeID == element.typeID)
+                .ToDictionary(static item => item.property, static item => item.label, StringComparer.Ordinal);
             return declaration?.properties.Select(pair => new AuthoringCommandSnapshot(
                 "property/" + pair.Key,
-                $"Set {pair.Key} ({pair.Value})",
+                labels.GetValueOrDefault(pair.Key) ?? $"Set {pair.Key} ({pair.Value})",
                 manifest.revision,
                 snapshot.revision
             )) ?? [];

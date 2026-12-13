@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Inno.Scripting.Api;
 using Inno.Scripting.Execution;
@@ -25,4 +26,19 @@ internal sealed record AuthoringDeployment(
     string directory,
     IReadOnlyDictionary<string, string> artifacts,
     ScriptExecutionModule[] modules
+);
+
+internal sealed record AuthoringActivation(
+    byte[]? manifest,
+    AuthoringFailure? failure
+);
+
+internal sealed record AuthoringFailure(
+    string? moduleName,
+    string assemblyName,
+    long catalogVersion,
+    int moduleGeneration,
+    Guid typeID,
+    IReadOnlyList<Guid> affectedTypes,
+    string message
 );

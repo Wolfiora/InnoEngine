@@ -114,9 +114,28 @@ public sealed class ScriptAuthoringWorker
                     reload.Activate();
                     reload.Complete();
                 }
-                AuthoringManifest manifest = Discover(revision, builtins, types, serialization, directory);
                 m_revision = revision;
-                return JsonSerializer.SerializeToUtf8Bytes(manifest);
+                try
+                {
+                    AuthoringManifest manifest = Discover(revision, builtins, types, serialization, directory);
+                    var activation = new AuthoringActivation(JsonSerializer.SerializeToUtf8Bytes(manifest), null);
+                    return JsonSerializer.SerializeToUtf8Bytes(activation);
+                }
+                catch (TypeActivationException exception)
+                {
+                    TypeActivationFailure failure = exception.failure;
+                    string message = exception.Message + " " + exception.GetBaseException().Message;
+                    var report = new AuthoringFailure(
+                        failure.moduleName,
+                        failure.assemblyName,
+                        failure.catalogVersion,
+                        failure.moduleGeneration,
+                        failure.typeID,
+                        failure.affectedTypes,
+                        message[..Math.Min(message.Length, 4096)]
+                    );
+                    return JsonSerializer.SerializeToUtf8Bytes(new AuthoringActivation(null, report));
+                }
             }
             if (revision == m_revision && request.retire)
             {
@@ -214,6 +233,7 @@ public sealed class ScriptAuthoringWorker
         ProjectSettingsStore? settings = null;
         List<AuthoringType> declarations = [];
         List<AuthoringLanguage> languages = [];
+        List<AuthoringInspector> inspectors = [];
         HashSet<Guid> builtinIDs = builtins.types.Select(static type => type.stableID).ToHashSet();
         foreach (TypeRef reference in types.types)
         {
@@ -276,16 +296,32 @@ public sealed class ScriptAuthoringWorker
             if (!typeof(IAuthoringHandler).IsAssignableFrom(type)
                 && !typeof(IAuthoringImporter).IsAssignableFrom(type)
                 && !typeof(IAuthoringAssetImporter).IsAssignableFrom(type)
+                && !typeof(IAuthoringInspector).IsAssignableFrom(type)
                 && !typeof(IAuthoringPanel).IsAssignableFrom(type)
                 && !typeof(IAuthoringLanguage).IsAssignableFrom(type)
                 && !typeof(IAuthoringHistory).IsAssignableFrom(type)
             ) {
                 continue;
             }
-            object instance = types.CreateInstance(type);
+            try
+            {
+                Register(types.CreateInstance(type));
+            }
+            catch (Exception exception)
+            {
+                throw types.CaptureActivationFailure(type, "activate Editor extension", exception);
+            }
+        }
+
+        void Register(object instance)
+        {
             if (instance is IDisposable owner)
             {
                 m_owners.Push(owner);
+            }
+            if (instance is IAuthoringInspector inspector)
+            {
+                inspectors.Add(inspector.inspector);
             }
             if (instance is IAuthoringPanel panel)
             {
@@ -334,7 +370,8 @@ public sealed class ScriptAuthoringWorker
             declarations,
             m_panels.Values.ToArray(),
             languages,
-            m_history.Keys.ToArray()
+            m_history.Keys.ToArray(),
+            inspectors
         );
     }
 
