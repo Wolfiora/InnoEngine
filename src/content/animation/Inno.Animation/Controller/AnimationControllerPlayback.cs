@@ -69,6 +69,11 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         ) { playbackID = m_playbackID };
 
     /// <summary>
+    /// Gets the dominant motion's current clip-local position using its authored looping rule.
+    /// </summary>
+    public double motionSeconds => GetDominantMotion(0d, 0d, out double seconds, out _, out _)?.LocalTime(seconds) ?? 0d;
+
+    /// <summary>
     /// Copies the clocks and parameter values without advancing the controller.
     /// </summary>
     /// <returns>
@@ -156,11 +161,6 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
 
         static bool ValidTime(double seconds) => double.IsFinite(seconds) && seconds >= 0d;
     }
-
-    /// <summary>
-    /// Gets the dominant motion's current clip-local position using its authored looping rule.
-    /// </summary>
-    public double motionSeconds => GetDominantMotion(0d, 0d, out double seconds, out _, out _)?.LocalTime(seconds) ?? 0d;
 
     /// <inheritdoc cref="IAnimationPlaybackParameters.TryGetBool"/>
     public bool TryGetBool(

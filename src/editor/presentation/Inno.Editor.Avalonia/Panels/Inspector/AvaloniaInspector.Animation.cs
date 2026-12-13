@@ -293,11 +293,7 @@ internal sealed partial class AvaloniaInspector
                     {
                         var (liveParameters, _, refresh) = new AnimationParameterControls(
                             player.parameters.Where(static parameter => !parameter.isTrigger).ToHashSet()
-                        ).CreateEditor(
-                            false,
-                            Order,
-                            value => WriteLive(live.target, live.playbackID, value)
-                        );
+                        ).CreateEditor(false, Order, value => WriteLive(live.target, live.playbackID, value));
                         runtime.Content = liveParameters;
                         update = refresh;
                     }

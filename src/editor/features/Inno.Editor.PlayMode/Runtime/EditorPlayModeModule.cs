@@ -92,11 +92,6 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
 
     RuntimeSession? IEditorPlayModeRuntime.session => session;
 
-    ReadOnlyMemory<byte>? IEditorPlayModeRuntime.InspectAnimation(
-        ReadOnlyMemory<byte> query,
-        bool edit
-    ) => m_controller.InspectAnimation(query, edit);
-
     /// <inheritdoc/>
     public IDisposable ListenStateChanges(Action<EditorPlayModeState> listener) => m_controller.ListenStateChanges(listener);
 
@@ -124,6 +119,11 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
 
     /// <inheritdoc/>
     public bool Step(int frames) => m_controller.Step(frames);
+
+    ReadOnlyMemory<byte>? IEditorPlayModeRuntime.InspectAnimation(
+        ReadOnlyMemory<byte> query,
+        bool edit
+    ) => m_controller.InspectAnimation(query, edit);
 
     internal RuntimeSession? session => m_controller.session;
 

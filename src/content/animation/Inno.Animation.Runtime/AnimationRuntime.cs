@@ -154,30 +154,6 @@ public sealed partial class AnimationRuntime : RuntimeSubsystem, IAnimationServi
         return Admit(CreateControllerPlayback(playback, snapshot, controller.identity.persistentID, target, options));
     }
 
-    private static Playback CreateControllerPlayback(
-        AnimationControllerPlayback controller,
-        AnimationAsset snapshot,
-        Guid assetID,
-        AnimationTarget target,
-        AnimationPlayOptions options
-    ) => new(target, options, controller.status.playbackID)
-        {
-            controller = controller,
-            assetID = assetID,
-            definition = snapshot,
-            parameters = snapshot.parameters.ToArray(),
-            controllerBindings = snapshot.motions
-                .SelectMany(static motion => motion.tracks)
-                .Select(static track => new AnimationBindingID(track.bindingId))
-                .Distinct()
-                .ToArray(),
-            extensionBindings = snapshot.motions
-                .SelectMany(static motion => motion.extensionTracks)
-                .Select(static track => new AnimationBindingID(track.bindingId))
-                .Distinct()
-                .ToArray()
-        };
-
     /// <summary>
     /// Finds the unique controller instance playing an asset on an exact destination.
     /// </summary>
@@ -535,8 +511,7 @@ public sealed partial class AnimationRuntime : RuntimeSubsystem, IAnimationServi
     /// <returns>
     /// A binding whose playback, providers and diagnostics retire with the session.
     /// </returns>
-    public static RuntimeSubsystemBinding CreateBinding()
-        => RuntimeSubsystemBinding.For(static owner => Create(owner));
+    public static RuntimeSubsystemBinding CreateBinding() => RuntimeSubsystemBinding.For(static owner => Create(owner));
 
     /// <summary>
     /// Captures snapshots and binds service façades.
@@ -819,6 +794,30 @@ public sealed partial class AnimationRuntime : RuntimeSubsystem, IAnimationServi
             }
         }
     }
+
+    private static Playback CreateControllerPlayback(
+        AnimationControllerPlayback controller,
+        AnimationAsset snapshot,
+        Guid assetID,
+        AnimationTarget target,
+        AnimationPlayOptions options
+    ) => new(target, options, controller.status.playbackID)
+        {
+            controller = controller,
+            assetID = assetID,
+            definition = snapshot,
+            parameters = snapshot.parameters.ToArray(),
+            controllerBindings = snapshot.motions
+                .SelectMany(static motion => motion.tracks)
+                .Select(static track => new AnimationBindingID(track.bindingId))
+                .Distinct()
+                .ToArray(),
+            extensionBindings = snapshot.motions
+                .SelectMany(static motion => motion.extensionTracks)
+                .Select(static track => new AnimationBindingID(track.bindingId))
+                .Distinct()
+                .ToArray()
+        };
 
     private static void Accumulate(
         Playback playback,

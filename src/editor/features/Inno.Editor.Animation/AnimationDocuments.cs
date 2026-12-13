@@ -213,52 +213,6 @@ public sealed partial class AnimationDocuments : EditorModule
              .FirstOrDefault(owner => !owner.isDestroyed && owner.identity.persistentID == objectID)
          : null;
 
-    private AnimationLivePlayback? Inspect(
-        GameObject target,
-        AnimationControllerQuery query,
-        bool edit
-    ) {
-        if (target.isDestroyed || !m_interactions.TryGetModule(out IEditorSceneWorkspace? workspace)
-            || workspace is not { canPersist: false } || !workspace.scenes.Contains(target.scene)
-            || !m_interactions.TryGetModule(out IEditorPlayModeRuntime? playMode) || playMode is null
-        ) {
-            return null;
-        }
-        query.targetID = target.identity.persistentID;
-        AnimationControllerInspection? inspection;
-        if (playMode.session is { } session)
-        {
-            if (target.identity.runtimeIdentity?.domainID != session.identities.domainID
-                || !session.subsystems.TryGetSubsystem(out AnimationRuntime? runtime) || runtime is null
-            ) {
-                return null;
-            }
-            inspection = runtime.InspectController(
-                query,
-                id => session.scenes.Find<EngineObject>(id) is { isDestroyed: false } destination
-                      ? new AnimationTarget(destination.identity)
-                      : default,
-                LoadController
-            );
-        }
-        else if (playMode.InspectAnimation(m_serialization.CaptureSnapshot(query).ToArray(QUERY_BYTES_LIMIT), edit) is { } reply)
-        {
-            inspection = m_serialization.Deserialize<AnimationControllerInspection>(reply.Span);
-        }
-        else
-        {
-            return null;
-        }
-        if (inspection is null || inspection.targetID != query.targetID || inspection.assetID != query.assetID
-            || query.playbackID != Guid.Empty && inspection.playbackID != query.playbackID
-        ) {
-            return null;
-        }
-        return new AnimationLivePlayback(inspection, EditorObjectReference.Capture(target), LoadController(query.assetID));
-
-        AnimationAsset? LoadController(Guid id) => m_assets.TryLoad(id, out AnimationAsset? asset) ? asset : null;
-    }
-
     internal void RequestOpen(Guid assetID) => requestedAssetID = assetID;
 
     internal bool IsOpen(Guid assetID)
@@ -289,6 +243,54 @@ public sealed partial class AnimationDocuments : EditorModule
     internal static bool IsRecoverable(Exception error)
         => error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or FormatException
            && RetirementPendingException.Find(error) is null;
+
+    private AnimationLivePlayback? Inspect(
+        GameObject target,
+        AnimationControllerQuery query,
+        bool edit
+    ) {
+        if (target.isDestroyed || !m_interactions.TryGetModule(out IEditorSceneWorkspace? workspace)
+            || workspace is not { canPersist: false } || !workspace.scenes.Contains(target.scene)
+            || !m_interactions.TryGetModule(out IEditorPlayModeRuntime? playMode) || playMode is null
+        ) {
+            return null;
+        }
+        query.targetID = target.identity.persistentID;
+        AnimationControllerInspection? inspection;
+        if (playMode.session is { } session)
+        {
+            if (target.identity.runtimeIdentity?.domainID != session.identities.domainID
+                || !session.subsystems.TryGetSubsystem(out AnimationRuntime? runtime) || runtime is null
+            ) {
+                return null;
+            }
+            inspection = runtime.InspectController(
+                query,
+                id => (
+                    session.scenes.Find<EngineObject>(id) is { isDestroyed: false } destination
+                    ? new AnimationTarget(destination.identity)
+                    : default
+                ),
+                LoadController
+            );
+        }
+        else if (playMode.InspectAnimation(m_serialization.CaptureSnapshot(query).ToArray(QUERY_BYTES_LIMIT), edit) is { } reply)
+        {
+            inspection = m_serialization.Deserialize<AnimationControllerInspection>(reply.Span);
+        }
+        else
+        {
+            return null;
+        }
+        if (inspection is null || inspection.targetID != query.targetID || inspection.assetID != query.assetID
+            || query.playbackID != Guid.Empty && inspection.playbackID != query.playbackID
+        ) {
+            return null;
+        }
+        return new AnimationLivePlayback(inspection, EditorObjectReference.Capture(target), LoadController(query.assetID));
+
+        AnimationAsset? LoadController(Guid id) => m_assets.TryLoad(id, out AnimationAsset? asset) ? asset : null;
+    }
 
     private sealed class Registration(
         AnimationDocuments owner,

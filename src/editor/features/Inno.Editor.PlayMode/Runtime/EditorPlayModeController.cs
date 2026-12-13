@@ -429,6 +429,11 @@ public sealed class EditorPlayModeController :
 
     internal ScriptExecutionSession? world => isLive ? m_execution : null;
 
+    internal InputSnapshot inputSnapshot
+        => m_state == EditorPlayModeState.Playing && m_runtimeSession is not null
+           ? m_runtimeSession.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot
+           : m_snapshot;
+
     internal ReadOnlyMemory<byte>? InspectAnimation(
         ReadOnlyMemory<byte> query,
         bool edit
@@ -446,11 +451,6 @@ public sealed class EditorPlayModeController :
             return null;
         }
     }
-
-    internal InputSnapshot inputSnapshot
-        => m_state == EditorPlayModeState.Playing && m_runtimeSession is not null
-           ? m_runtimeSession.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot
-           : m_snapshot;
 
     internal void RequestGameOutput(
         int width,

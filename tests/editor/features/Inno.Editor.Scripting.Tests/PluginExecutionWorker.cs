@@ -261,25 +261,6 @@ internal sealed class PluginExecutionWorker(
         }
     }
 
-    private static void RunAnimation(
-        EngineHost host,
-        string trace
-    ) {
-        using RuntimeSession session = host.CreateSession(new RuntimeSessionOptions
-        {
-            kind = RuntimeSessionKind.Play,
-            jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createSubsystems = owner => [new AnimationSubsystem().Create(owner, host.serialization)]
-        });
-        using IDisposable scope = session.EnterExecutionScope();
-        TypeCacheSnapshot types = host.types.current;
-        Type driver = types.types.Select(reference => reference.Resolve(types)).Single(static type => type.Name == "AnimationDriver");
-        GameObject owner = SceneManager.LoadNewScene("Animation").CreateObject("Before");
-        owner.AddComponent(driver);
-        session.Tick(0.1f);
-        File.WriteAllLines(trace + ".results", [owner.name]);
-    }
-
     private void CheckDevices(
         RuntimeSession session,
         float deltaTime,
@@ -338,5 +319,24 @@ internal sealed class PluginExecutionWorker(
 
         Assert.Equal(new TextInputArea(6f, 8f, 1f, 18f), input.textInputRequest!.area);
         Assert.Equal("input ready", scene.name);
+    }
+
+    private static void RunAnimation(
+        EngineHost host,
+        string trace
+    ) {
+        using RuntimeSession session = host.CreateSession(new RuntimeSessionOptions
+        {
+            kind = RuntimeSessionKind.Play,
+            jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+            createSubsystems = owner => [new AnimationSubsystem().Create(owner, host.serialization)]
+        });
+        using IDisposable scope = session.EnterExecutionScope();
+        TypeCacheSnapshot types = host.types.current;
+        Type driver = types.types.Select(reference => reference.Resolve(types)).Single(static type => type.Name == "AnimationDriver");
+        GameObject owner = SceneManager.LoadNewScene("Animation").CreateObject("Before");
+        owner.AddComponent(driver);
+        session.Tick(0.1f);
+        File.WriteAllLines(trace + ".results", [owner.name]);
     }
 }

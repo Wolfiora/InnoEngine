@@ -30,10 +30,10 @@ public sealed class AnimationLivePlayback : IAnimationPlaybackParameters
         m_parameters = inspection.parameters ?? [];
         m_controller = inspection.controller;
         m_definition = definition;
-        assetID = inspection.assetID;
-        playbackID = inspection.playbackID;
-        playbackStatus = inspection.status;
-        isPaused = inspection.isPaused;
+        this.assetID = inspection.assetID;
+        this.playbackID = inspection.playbackID;
+        this.playbackStatus = inspection.status;
+        this.isPaused = inspection.isPaused;
         this.target = target;
     }
 

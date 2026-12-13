@@ -11,7 +11,7 @@ namespace Inno.Editor.Animation;
 public sealed class AnimationPreviewPlayback : IDisposable
 {
     private readonly AnimationAsset m_asset;
-    private readonly AnimationRuntime m_runtime = new(null, SamplingSink.INSTANCE, maxPlaybacks: 1);
+    private readonly AnimationRuntime m_runtime = new(null, new SamplingSink(), maxPlaybacks: 1);
     private AnimationPlaybackHandle m_handle;
     private long m_timestamp;
 
@@ -160,8 +160,6 @@ public sealed class AnimationPreviewPlayback : IDisposable
 
     private sealed class SamplingSink : IAnimationBindingSink
     {
-        internal static readonly SamplingSink INSTANCE = new();
-
         void IAnimationBindingSink.Apply(ReadOnlySpan<AnimationSample> samples) {}
     }
 }
