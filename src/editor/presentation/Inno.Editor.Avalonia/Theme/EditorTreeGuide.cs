@@ -14,6 +14,10 @@ internal sealed class EditorTreeGuide : Control
     /// </summary>
     public EditorTreeGuide()
     {
+        ActualThemeVariantChanged += (
+            _,
+            _
+        ) => InvalidateVisual();
         ResourcesChanged += (
             _,
             _
@@ -25,8 +29,8 @@ internal sealed class EditorTreeGuide : Control
     {
         base.Render(context);
         if (TemplatedParent is not TreeViewItem row
-            || !this.TryFindResource("EditorTreeGuideBrush", out object? resource) || resource is not IBrush brush
-            || !this.TryFindResource("TreeViewItemIndent", out object? indent) || indent is not double unit
+            || !this.TryFindResource("EditorTreeGuideBrush", ActualThemeVariant, out object? resource) || resource is not IBrush brush
+            || !this.TryFindResource("TreeViewItemIndent", ActualThemeVariant, out object? indent) || indent is not double unit
         ) {
             return;
         }

@@ -19,7 +19,11 @@ internal sealed partial class EditorWorkbench
         EditorToolbarModel toolbar = interaction.BuildToolbar();
         IReadOnlyList<EditorToolbarItem> items = toolbar.items;
         (string action, EditorToolbarIcon icon, string tooltip, bool enabled, bool isChecked)[] state = items.Select(item => (
-            item.actionID, item.icon, item.availability.reason ?? item.tooltip, item.availability.canExecute, item.presentation.isChecked
+            item.actionID,
+            item.icon,
+            item.availability.canExecute ? item.tooltip : item.availability.reason,
+            item.availability.canExecute,
+            item.presentation.isChecked
         )).ToArray();
         Guid generation = toolbar.generation;
         if (generation == m_toolbarGeneration && state.SequenceEqual(m_toolbarState))
@@ -48,6 +52,7 @@ internal sealed partial class EditorWorkbench
             };
             button.Classes.Set("active", item.presentation.isChecked);
             ToolTip.SetTip(button, state[index].tooltip);
+            ToolTip.SetShowOnDisabled(button, true);
             AutomationProperties.SetName(button, item.tooltip);
             var request = new EditorActionRequest(item.actionID, area: interaction.area, expectedGeneration: generation);
             button.Click += (
