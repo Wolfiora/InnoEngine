@@ -28,10 +28,7 @@ public static class Diagnostics
     public static void Set(
         string group,
         Diagnostic diagnostic
-    ) {
-        ArgumentNullException.ThrowIfNull(diagnostic);
-        Set(group, [diagnostic]);
-    }
+    ) => DiagnosticHub.current.SetForCaller(group, diagnostic);
 
     /// <summary>
     /// Atomically sets the complete current state of one diagnostic group owned by the calling type.
@@ -52,10 +49,7 @@ public static class Diagnostics
     public static void Set(
         string group,
         IEnumerable<Diagnostic> diagnostics
-    ) {
-        ArgumentNullException.ThrowIfNull(diagnostics);
-        DiagnosticHub.current.Set(DiagnosticCallerResolver.Resolve(group), diagnostics);
-    }
+    ) => DiagnosticHub.current.SetForCaller(group, diagnostics);
 
     /// <summary>
     /// Atomically sets the complete current state of one targeted diagnostic group owned by the calling type.
@@ -84,10 +78,7 @@ public static class Diagnostics
         string group,
         Diagnostic diagnostic,
         string? displayName = null
-    ) {
-        ArgumentNullException.ThrowIfNull(diagnostic);
-        Set(targetID, group, [diagnostic], displayName);
-    }
+    ) => DiagnosticHub.current.SetForCaller(group, diagnostic, targetID, displayName);
 
     /// <summary>
     /// Atomically sets the complete current state of one targeted diagnostic group owned by the calling type.
@@ -116,10 +107,7 @@ public static class Diagnostics
         string group,
         IEnumerable<Diagnostic> diagnostics,
         string? displayName = null
-    ) {
-        ArgumentNullException.ThrowIfNull(diagnostics);
-        DiagnosticHub.current.Set(DiagnosticCallerResolver.Resolve(group, targetID, displayName), diagnostics);
-    }
+    ) => DiagnosticHub.current.SetForCaller(group, diagnostics, targetID, displayName);
 
     /// <summary>
     /// Clears one diagnostic group owned by the calling type.
@@ -131,7 +119,11 @@ public static class Diagnostics
     /// Thrown when <paramref name="group"/> is empty.
     /// </exception>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void Clear(string group) => DiagnosticHub.current.Clear(DiagnosticCallerResolver.Resolve(group));
+    public static void Clear(string group)
+    {
+        DiagnosticHub hub = DiagnosticHub.current;
+        hub.Clear(hub.callers.Resolve(group));
+    }
 
     /// <summary>
     /// Clears one targeted diagnostic group owned by the calling type.
@@ -149,5 +141,8 @@ public static class Diagnostics
     public static void Clear(
         Guid targetID,
         string group
-    ) => DiagnosticHub.current.Clear(DiagnosticCallerResolver.Resolve(group, targetID));
+    ) {
+        DiagnosticHub hub = DiagnosticHub.current;
+        hub.Clear(hub.callers.Resolve(group, targetID));
+    }
 }

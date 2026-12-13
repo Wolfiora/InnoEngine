@@ -9,6 +9,9 @@ namespace Inno.Rendering;
 /// </summary>
 public sealed partial class RenderGraphBuilder
 {
+    private readonly RenderGraphValidator m_renderGraphValidator = new();
+    private readonly RenderGraphCompiler m_renderGraphCompiler = new();
+
     private readonly GraphicsCapabilities m_capabilities;
     private readonly uint m_generation;
     private readonly List<RenderTextureRecord> m_textures = [];
@@ -406,7 +409,7 @@ public sealed partial class RenderGraphBuilder
         }
         validation = GetValidation();
         m_compiled = true;
-        return RenderGraphCompiler.Compile(m_generation, m_textures, m_buffers, m_passes, validation);
+        return m_renderGraphCompiler.Compile(m_generation, m_textures, m_buffers, m_passes, validation);
     }
 
     private RenderPassRecord AddPass<TPassData>(

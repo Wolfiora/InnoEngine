@@ -107,7 +107,7 @@ public sealed class EventHub : IDisposable
 
             var nextBuckets = new Dictionary<Type, Listener[]>(Volatile.Read(ref m_state).buckets);
             Listener[] existing = nextBuckets.TryGetValue(eventType, out Listener[]? items) ? items : [];
-            nextBuckets[eventType] = ListenerBucket.InsertSorted(existing, listener);
+            nextBuckets[eventType] = InsertSorted(existing, listener);
             Volatile.Write(ref m_state, new HubState(nextBuckets));
         }
 
@@ -250,7 +250,7 @@ public sealed class EventHub : IDisposable
                 return;
             }
 
-            Listener[] filtered = ListenerBucket.RemoveByOrder(existing, listenerOrder);
+            Listener[] filtered = RemoveByOrder(existing, listenerOrder);
             if (filtered.Length == existing.Length)
             {
                 return;
@@ -275,6 +275,107 @@ public sealed class EventHub : IDisposable
         {
             throw new InvalidOperationException("The EventHub is no longer valid.");
         }
+    }
+
+    /// <summary>
+    /// Inserts a listener into the array while preserving deterministic priority order.
+    /// </summary>
+    /// <param name="source">
+    /// The source value or location read by this operation.
+    /// </param>
+    /// <param name="listener">
+    /// The listener consumed by insert sorted; ownership remains with the caller unless explicitly stated otherwise.
+    /// </param>
+    /// <returns>
+    /// An immutable snapshot of the values selected by the operation.
+    /// </returns>
+    private static Listener[] InsertSorted(
+        Listener[] source,
+        Listener listener
+    ) {
+        var result = new Listener[source.Length + 1];
+        int index = 0;
+        while (index < source.Length)
+        {
+            Listener current = source[index];
+            if (listener.priority > current.priority)
+            {
+                break;
+            }
+
+            if (listener.priority == current.priority && listener.order < current.order)
+            {
+                break;
+            }
+
+            index++;
+        }
+
+        if (index > 0)
+        {
+            Array.Copy(source, 0, result, 0, index);
+        }
+
+        result[index] = listener;
+
+        if (source.Length - index > 0)
+        {
+            Array.Copy(source, index, result, index + 1, source.Length - index);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Removes the listener with the requested registration order from the immutable array.
+    /// </summary>
+    /// <param name="source">
+    /// The source value or location read by this operation.
+    /// </param>
+    /// <param name="listenerOrder">
+    /// The listener order consumed by remove by order; ownership remains with the caller unless explicitly stated otherwise.
+    /// </param>
+    /// <returns>
+    /// An immutable snapshot of the values selected by the operation.
+    /// </returns>
+    private static Listener[] RemoveByOrder(
+        Listener[] source,
+        long listenerOrder
+    ) {
+        int index = -1;
+        for (int i = 0; i < source.Length; i++)
+        {
+            if (source[i].order != listenerOrder)
+            {
+                continue;
+            }
+
+            index = i;
+            break;
+        }
+
+        if (index < 0)
+        {
+            return source;
+        }
+
+        if (source.Length == 1)
+        {
+            return [];
+        }
+
+        var result = new Listener[source.Length - 1];
+        if (index > 0)
+        {
+            Array.Copy(source, 0, result, 0, index);
+        }
+
+        if (source.Length - index - 1 > 0)
+        {
+            Array.Copy(source, index + 1, result, index, source.Length - index - 1);
+        }
+
+        return result;
     }
 
     private sealed class Subscription(
@@ -394,114 +495,10 @@ public sealed class EventHub : IDisposable
         }
     }
 
-    private sealed class ListenerBucket
-    {
-        /// <summary>
-        /// Inserts a listener into the array while preserving deterministic priority order.
-        /// </summary>
-        /// <param name="source">
-        /// The source value or location read by this operation.
-        /// </param>
-        /// <param name="listener">
-        /// The listener consumed by insert sorted; ownership remains with the caller unless explicitly stated otherwise.
-        /// </param>
-        /// <returns>
-        /// An immutable snapshot of the values selected by the operation.
-        /// </returns>
-        public static Listener[] InsertSorted(
-            Listener[] source,
-            Listener listener
-        ) {
-            var result = new Listener[source.Length + 1];
-            int index = 0;
-            while (index < source.Length)
-            {
-                Listener current = source[index];
-                if (listener.priority > current.priority)
-                {
-                    break;
-                }
-
-                if (listener.priority == current.priority && listener.order < current.order)
-                {
-                    break;
-                }
-
-                index++;
-            }
-
-            if (index > 0)
-            {
-                Array.Copy(source, 0, result, 0, index);
-            }
-
-            result[index] = listener;
-
-            if (source.Length - index > 0)
-            {
-                Array.Copy(source, index, result, index + 1, source.Length - index);
-            }
-
-            return result;
-        }
-
-        /// <summary>
-        /// Removes the listener with the requested registration order from the immutable array.
-        /// </summary>
-        /// <param name="source">
-        /// The source value or location read by this operation.
-        /// </param>
-        /// <param name="listenerOrder">
-        /// The listener order consumed by remove by order; ownership remains with the caller unless explicitly stated otherwise.
-        /// </param>
-        /// <returns>
-        /// An immutable snapshot of the values selected by the operation.
-        /// </returns>
-        public static Listener[] RemoveByOrder(
-            Listener[] source,
-            long listenerOrder
-        ) {
-            int index = -1;
-            for (int i = 0; i < source.Length; i++)
-            {
-                if (source[i].order != listenerOrder)
-                {
-                    continue;
-                }
-
-                index = i;
-                break;
-            }
-
-            if (index < 0)
-            {
-                return source;
-            }
-
-            if (source.Length == 1)
-            {
-                return [];
-            }
-
-            var result = new Listener[source.Length - 1];
-            if (index > 0)
-            {
-                Array.Copy(source, 0, result, 0, index);
-            }
-
-            if (source.Length - index - 1 > 0)
-            {
-                Array.Copy(source, index + 1, result, index, source.Length - index - 1);
-            }
-
-            return result;
-        }
-    }
-
     private sealed class HubState(Dictionary<Type, Listener[]> buckets)
     {
         /// <summary>
-        /// The empty value used as part of this type's public representation.
+        /// Gets the empty dispatch snapshot.
         /// </summary>
         public static readonly HubState EMPTY = new([]);
 

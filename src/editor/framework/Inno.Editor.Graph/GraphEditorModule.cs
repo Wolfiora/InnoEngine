@@ -19,6 +19,7 @@ namespace Inno.Editor.Graph;
 public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
 {
     private const int DOCUMENT_CAPACITY = 128;
+    private readonly GraphHistoryDocumentCodec m_graphHistoryDocumentCodec = new();
     private readonly IdentityAllocator m_identities = new();
     private readonly HashSet<Guid> m_documents = [];
     private readonly List<GraphDocumentSession> m_ownedSessions = [];
@@ -72,7 +73,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
             {
                 throw new InvalidOperationException("Graph document capacity has been reached; close unused documents explicitly.");
             }
-            byte[] baseline = GraphHistoryDocumentCodec.Encode(document, m_serialization);
+            byte[] baseline = m_graphHistoryDocumentCodec.Encode(document, m_serialization);
             session = new GraphDocumentSession(document, baseline);
             m_identities.Register(session, documentID);
             m_documents.Add(documentID);
@@ -176,7 +177,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
 
         if (!session.isDirty)
         {
-            session.savedContent = GraphHistoryDocumentCodec.Encode(document, m_serialization);
+            session.savedContent = m_graphHistoryDocumentCodec.Encode(document, m_serialization);
             session.document = document;
             session.revision++;
         }
@@ -237,6 +238,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
 
     private sealed class Recovery(GraphEditorModule owner) : IReferenceRecoveryParticipant
     {
+        private readonly GraphDocumentCodec m_graphCodec = new();
         private readonly Dictionary<Guid, State> m_previous = [];
         private readonly Dictionary<Guid, GraphDocument> m_candidate = [];
 
@@ -251,7 +253,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
                 m_previous.Add(
                     id,
                     new State(
-                        GraphDocumentCodec.Encode(session.document, owner.m_serialization),
+                        m_graphCodec.Encode(session.document, owner.m_serialization),
                         session.savedContent,
                         session.revision,
                         session.isDirty,
@@ -268,7 +270,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
         {
             foreach ((Guid id, State state) in m_previous)
             {
-                m_candidate.Add(id, GraphDocumentCodec.Decode(state.bytes, owner.m_serialization));
+                m_candidate.Add(id, m_graphCodec.Decode(state.bytes, owner.m_serialization));
             }
             foreach ((Guid id, GraphDocument document) in m_candidate)
             {
@@ -287,7 +289,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
             foreach ((Guid id, State state) in m_previous)
             {
                 if (!state.bytes.AsSpan().SequenceEqual(
-                    GraphDocumentCodec.Encode(
+                    m_graphCodec.Encode(
                         owner.m_identities.Get<GraphDocumentSession>(id)!.document,
                         owner.m_serialization
                     )
@@ -320,7 +322,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
             {
                 GraphDocumentSession session = owner.m_identities.Get<GraphDocumentSession>(id)
                     ?? throw new InvalidOperationException("A captured Graph identity disappeared during recovery.");
-                session.document = GraphDocumentCodec.Decode(state.bytes, owner.m_serialization);
+                session.document = m_graphCodec.Decode(state.bytes, owner.m_serialization);
                 session.savedContent = state.savedContent;
                 session.revision = state.revision;
                 session.isDirty = state.dirty;

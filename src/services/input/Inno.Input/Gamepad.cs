@@ -6,27 +6,12 @@ namespace Inno.Input;
 /// <summary>
 /// Queries standard gamepads through the same session-owned device protocol as plugin devices.
 /// </summary>
-public static class Gamepad
+public sealed class Gamepad
 {
     /// <summary>
     /// The stable standard gamepad protocol identity.
     /// </summary>
     public const string TYPE_ID = "inno.input.gamepad";
-
-    /// <summary>
-    /// Gets a control's stable identifier in device snapshots and ordered changes.
-    /// </summary>
-    /// <param name="control">
-    /// The physical control.
-    /// </param>
-    /// <returns>
-    /// The case-sensitive protocol control name.
-    /// </returns>
-    public static string GetControlID(GamepadControl control)
-    {
-        if (!Enum.IsDefined(control)) throw new ArgumentOutOfRangeException(nameof(control));
-        return control.ToString();
-    }
 
     /// <summary>
     /// Reads a control, applying an explicit rescaled dead zone to axes and triggers.
@@ -44,7 +29,7 @@ public static class Gamepad
     /// <returns>
     /// The normalized value after dead-zone rescaling, or zero for an unreported control.
     /// </returns>
-    public static double GetValue(
+    public double GetValue(
         InputDeviceState device,
         GamepadControl control,
         double deadZone = 0.15
@@ -60,5 +45,20 @@ public static class Gamepad
         }
         double value = device.controls.TryGetValue(GetControlID(control), out double raw) ? raw : 0;
         return control >= GamepadControl.South ? value : Math.Sign(value) * Math.Max(0, (Math.Abs(value) - deadZone) / (1 - deadZone));
+    }
+
+    /// <summary>
+    /// Gets a control's stable identifier in device snapshots and ordered changes.
+    /// </summary>
+    /// <param name="control">
+    /// The physical control.
+    /// </param>
+    /// <returns>
+    /// The case-sensitive protocol control name.
+    /// </returns>
+    public static string GetControlID(GamepadControl control)
+    {
+        if (!Enum.IsDefined(control)) throw new ArgumentOutOfRangeException(nameof(control));
+        return control.ToString();
     }
 }

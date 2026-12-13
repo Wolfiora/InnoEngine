@@ -29,5 +29,6 @@
     <ProjectReference Include="../../../runtime/engine/Inno.Runtime/Inno.Runtime.csproj" />
     <ProjectReference Include="../../../runtime/plugins/Inno.Plugins.Authoring/Inno.Plugins.Authoring.csproj" />
     <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" />
+    <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" />
   </ItemGroup>
 </Project>

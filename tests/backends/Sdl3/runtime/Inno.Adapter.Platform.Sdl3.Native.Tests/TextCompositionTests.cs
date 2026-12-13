@@ -20,6 +20,7 @@ public sealed unsafe class TextCompositionTests
         )) {
             return;
         }
+        using var module = new Sdl3NativeModule();
         using var app = new Sdl3PlatformApplication(NativeHostFixture.Create());
         using Sdl3PlatformWindow window = app.CreateWindow(new PlatformWindowOptions { visible = false, width = 40, height = 40 });
         while (app.PollEvent(out _)) { }
@@ -34,19 +35,19 @@ public sealed unsafe class TextCompositionTests
             evnt.Edit.Text = (sbyte*)edit;
             evnt.Edit.Start = 1;
             evnt.Edit.Length = 1;
-            Assert.NotEqual(0, SDL.Raw.PushEvent(&evnt));
+            Assert.NotEqual(0, module.context.Raw.PushEvent(&evnt));
             evnt = default;
             evnt.Text.Type = SDLEventType.TextInput;
             evnt.Text.WindowID = window.windowID;
             evnt.Text.Text = (sbyte*)text;
-            Assert.NotEqual(0, SDL.Raw.PushEvent(&evnt));
+            Assert.NotEqual(0, module.context.Raw.PushEvent(&evnt));
             evnt = default;
             evnt.Key.Type = SDLEventType.KeyDown;
             evnt.Key.WindowID = window.windowID;
             evnt.Key.Key = SDL.Constants.SDLK_RETURN;
-            Assert.NotEqual(0, SDL.Raw.PushEvent(&evnt));
+            Assert.NotEqual(0, module.context.Raw.PushEvent(&evnt));
             evnt.Key.Type = SDLEventType.KeyUp;
-            Assert.NotEqual(0, SDL.Raw.PushEvent(&evnt));
+            Assert.NotEqual(0, module.context.Raw.PushEvent(&evnt));
             List<Event> events = [];
             while (app.PollEvent(out Event? translated))
             {
@@ -63,7 +64,7 @@ public sealed unsafe class TextCompositionTests
             Assert.All(events.OfType<KeyEvent>(), key => Assert.True(key.isTextInput));
             Assert.Equal(4, events.Count);
             evnt.Key.Type = SDLEventType.KeyDown;
-            Assert.NotEqual(0, SDL.Raw.PushEvent(&evnt));
+            Assert.NotEqual(0, module.context.Raw.PushEvent(&evnt));
             while (app.PollEvent(out Event? translated))
             {
                 if (translated is KeyPressedEvent pressed) Assert.False(pressed.isTextInput);
@@ -72,16 +73,16 @@ public sealed unsafe class TextCompositionTests
             evnt = default;
             evnt.Window.Type = SDLEventType.WindowFocusLost;
             evnt.Window.WindowID = window.windowID;
-            Assert.NotEqual(0, SDL.Raw.PushEvent(&evnt));
+            Assert.NotEqual(0, module.context.Raw.PushEvent(&evnt));
             evnt = default;
             evnt.Key.Type = SDLEventType.KeyDown;
             evnt.Key.WindowID = window.windowID;
             evnt.Key.Key = SDL.Constants.SDLK_A;
-            Assert.NotEqual(0, SDL.Raw.PushEvent(&evnt));
+            Assert.NotEqual(0, module.context.Raw.PushEvent(&evnt));
             evnt = default;
             evnt.Window.Type = SDLEventType.WindowFocusGained;
             evnt.Window.WindowID = window.windowID;
-            Assert.NotEqual(0, SDL.Raw.PushEvent(&evnt));
+            Assert.NotEqual(0, module.context.Raw.PushEvent(&evnt));
             events.Clear();
             while (app.PollEvent(out Event? translated))
             {

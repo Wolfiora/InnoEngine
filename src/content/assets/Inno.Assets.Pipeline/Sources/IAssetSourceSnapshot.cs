@@ -48,7 +48,8 @@ public interface IAssetSourceSnapshot : IAssetArtifactLookup
         where TAsset : AssetObject;
 
     /// <summary>
-    /// Resolves immutable catalog information by source path.
+    /// Resolves immutable catalog information by source path. The active pipeline reads its
+    /// committed records without reconciling newer sidecars during compilation.
     /// </summary>
     /// <param name="path">
     /// The isolated source path.

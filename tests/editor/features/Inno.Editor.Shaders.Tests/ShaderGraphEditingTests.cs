@@ -32,6 +32,16 @@ namespace Inno.Editor.Shaders.Tests;
 
 public sealed class ShaderGraphEditingTests : ShaderEditorFixture
 {
+    private readonly EditorTextDocuments m_editorTextDocuments = new();
+    private readonly EditorTextLanguages m_editorTextLanguages = new();
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderGraphPrograms m_shaderGraphPrograms = new();
+    private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
+    private readonly ShaderGraphBindings m_shaderGraphBindings = new();
+    private readonly ShaderSourceBundle m_shaderSourceBundle = new();
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly GraphDocumentCodec m_graphCodec = new();
+
     [Fact]
     public void ReturningToSavedGraphClearsDocumentDirtyStateAndRecovery()
     {
@@ -160,12 +170,12 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         Assert.Equal("Clip Position", labels.ports[clipPosition]);
         Assert.Equal("Color 0", labels.ports[targetColor]);
 
-        SerializationContext context = AssetSerializationContext.Create(m_assets);
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, m_serialization, context);
+        SerializationContext context = m_assetSerializationContext.Create(m_assets);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, context);
         definition.properties[0].displayName = "Ambient Tint";
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
+            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
         );
         GraphNodeRecord fragmentNode = graph.FindNode(fragment)!;
         ShaderGraphStageSettings settings = documents.ReadNodeValue(
@@ -176,11 +186,11 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         settings.outputs[0].location = 2;
         documents.WriteNodeValue(fragmentNode, ShaderGraphDocument.SETTINGS_KEY, settings);
 
-        byte[] before = GraphDocumentCodec.Encode(graph, m_serialization);
+        byte[] before = m_graphCodec.Encode(graph, m_serialization);
         labels = documents.ReadLabels(graph);
         Assert.Equal("Ambient Tint", labels.titles[color]);
         Assert.Equal("Color 2", labels.ports[targetColor]);
-        Assert.Equal(before, GraphDocumentCodec.Encode(graph, m_serialization));
+        Assert.Equal(before, m_graphCodec.Encode(graph, m_serialization));
     }
 
     [Fact]
@@ -188,20 +198,20 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
     {
         GraphDocument graph = m_source.Read(Create("PassViews.ishader").assetPath).document;
         Assert.True(m_runtime.interactions.TryGetModule(out ShaderDocuments? documents));
-        SerializationContext context = AssetSerializationContext.Create(m_assets);
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, m_serialization, context);
+        SerializationContext context = m_assetSerializationContext.Create(m_assets);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, context);
         ShaderPassDefinition main = Assert.Single(definition.passes);
         ShaderPassDefinition shared = main.Copy();
         shared.name = "Alternate";
         definition.passes = [main, shared];
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
+            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
         );
         var vertex = new GraphNodeID("vertex");
         var fragment = new GraphNodeID("fragment");
-        graph = ShaderGraphPrograms.Bind(graph, shared.name, [vertex], m_serialization, context);
-        byte[] before = GraphDocumentCodec.Encode(graph, m_serialization);
+        graph = m_shaderGraphPrograms.Bind(graph, shared.name, [vertex], m_serialization, context);
+        byte[] before = m_graphCodec.Encode(graph, m_serialization);
 
         IReadOnlyList<ShaderGraphView> views = documents!.ReadViews(graph);
         ShaderGraphView mainVertex = Assert.Single(views, view => view.pass == main.name && view.stageID == vertex);
@@ -212,7 +222,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         Assert.DoesNotContain(fragment, mainVertex.nodes);
         Assert.True(mainVertex.nodes.SetEquals(alternateVertex.nodes));
         Assert.True(mainVertex.nodes.SetEquals(alternatePass.nodes));
-        Assert.Equal(before, GraphDocumentCodec.Encode(graph, m_serialization));
+        Assert.Equal(before, m_graphCodec.Encode(graph, m_serialization));
     }
 
     [Fact]
@@ -220,13 +230,13 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
     {
         GraphDocument graph = m_source.Read(Create("DamagedDefinition.ishader").assetPath).document;
         Assert.True(m_runtime.interactions.TryGetModule(out ShaderDocuments? documents));
-        SerializationContext context = AssetSerializationContext.Create(m_assets);
+        SerializationContext context = m_assetSerializationContext.Create(m_assets);
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(new byte[] { 1, 2, 3 }, m_serialization, context)
+            m_shaderGraphDocument.Encode(new byte[] { 1, 2, 3 }, m_serialization, context)
         );
 
-        Assert.Throws<InvalidDataException>(() => ShaderGraphDocument.ReadDefinition(graph, m_serialization, context));
+        Assert.Throws<InvalidDataException>(() => m_shaderGraphDocument.ReadDefinition(graph, m_serialization, context));
 
         ShaderGraphLabels labels = documents!.ReadLabels(graph);
         Assert.Equal("Position", labels.titles[new GraphNodeID("position")]);
@@ -240,10 +250,10 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
     {
         AssetFileEntry entry = Create("Presentation.ishader");
         GraphDocument graph = m_source.Read(entry.assetPath).document;
-        SerializationContext context = AssetSerializationContext.Create(m_assets);
-        byte[] beforeDefinition = m_serialization.Serialize(ShaderGraphDocument.ReadDefinition(graph, m_serialization, context), context);
-        string beforeHash = ShaderGraphArtifact.GetSemanticHash(
-            ShaderGraphArtifact.Encode(graph, new Dictionary<GraphNodeID, byte[]>(), m_serialization),
+        SerializationContext context = m_assetSerializationContext.Create(m_assets);
+        byte[] beforeDefinition = m_serialization.Serialize(m_shaderGraphDocument.ReadDefinition(graph, m_serialization, context), context);
+        string beforeHash = m_shaderGraphArtifact.GetSemanticHash(
+            m_shaderGraphArtifact.Encode(graph, new Dictionary<GraphNodeID, byte[]>(), m_serialization),
             m_serialization
         );
         var id = new ShaderPropertyID("stable.tint");
@@ -263,7 +273,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
             m_serialization,
             context
         );
-        GraphDocument restored = GraphDocumentCodec.Decode(GraphDocumentCodec.Encode(graph, m_serialization), m_serialization);
+        GraphDocument restored = m_graphCodec.Decode(m_graphCodec.Encode(graph, m_serialization), m_serialization);
         ShaderParameterPresentation presentation = ShaderParameterPresentation.Read(restored, id, m_serialization, context);
         Assert.Equal("Surface", presentation.group);
         Assert.Equal("Linear tint", presentation.description);
@@ -275,12 +285,12 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         Assert.Equal("Surface", ShaderParameterPresentation.Read(restored, id, m_serialization, context).group);
         Assert.Equal(
             beforeDefinition,
-            m_serialization.Serialize(ShaderGraphDocument.ReadDefinition(restored, m_serialization, context), context)
+            m_serialization.Serialize(m_shaderGraphDocument.ReadDefinition(restored, m_serialization, context), context)
         );
         Assert.Equal(
             beforeHash,
-            ShaderGraphArtifact.GetSemanticHash(
-                ShaderGraphArtifact.Encode(restored, new Dictionary<GraphNodeID, byte[]>(), m_serialization),
+            m_shaderGraphArtifact.GetSemanticHash(
+                m_shaderGraphArtifact.Encode(restored, new Dictionary<GraphNodeID, byte[]>(), m_serialization),
                 m_serialization
             )
         );
@@ -290,8 +300,8 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
     public void ParameterPresentationRejectsInvalidBoundsBeforeMutatingTheGraph()
     {
         GraphDocument graph = m_source.Read(Create("Range.ishader").assetPath).document;
-        byte[] before = GraphDocumentCodec.Encode(graph, m_serialization);
-        SerializationContext context = AssetSerializationContext.Create(m_assets);
+        byte[] before = m_graphCodec.Encode(graph, m_serialization);
+        SerializationContext context = m_assetSerializationContext.Create(m_assets);
         foreach ((double, double) range in new[]
         {
             (double.NaN, 1d),
@@ -312,7 +322,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
                 )
             );
         }
-        Assert.Equal(before, GraphDocumentCodec.Encode(graph, m_serialization));
+        Assert.Equal(before, m_graphCodec.Encode(graph, m_serialization));
     }
 
     [Fact]
@@ -329,9 +339,9 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
                             : new GraphPosition(900, node.position.y);
         }
         controller.ReplaceDocument(reversed, "Reverse Shader Layout");
-        byte[] before = GraphDocumentCodec.Encode(controller.document, m_serialization);
-        string semantic = ShaderGraphArtifact.GetSemanticHash(
-            ShaderGraphArtifact.Encode(controller.document, new Dictionary<GraphNodeID, byte[]>(), m_serialization),
+        byte[] before = m_graphCodec.Encode(controller.document, m_serialization);
+        string semantic = m_shaderGraphArtifact.GetSemanticHash(
+            m_shaderGraphArtifact.Encode(controller.document, new Dictionary<GraphNodeID, byte[]>(), m_serialization),
             m_serialization
         );
         Assert.True(
@@ -350,12 +360,12 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
                     .Where(
                         node => (
                             node.id != output.id
-                            && ShaderGraphDocument.Read(
+                            && m_shaderGraphDocument.Read(
                                 node,
                                 "stage",
                                 string.Empty,
                                 m_serialization,
-                                AssetSerializationContext.Create(m_assets)
+                                m_assetSerializationContext.Create(m_assets)
                             ) == output.id.value
                         )
                     )
@@ -364,13 +374,13 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         );
         Assert.Equal(
             semantic,
-            ShaderGraphArtifact.GetSemanticHash(
-                ShaderGraphArtifact.Encode(controller.document, new Dictionary<GraphNodeID, byte[]>(), m_serialization),
+            m_shaderGraphArtifact.GetSemanticHash(
+                m_shaderGraphArtifact.Encode(controller.document, new Dictionary<GraphNodeID, byte[]>(), m_serialization),
                 m_serialization
             )
         );
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.Equal(before, GraphDocumentCodec.Encode(controller.document, m_serialization));
+        Assert.Equal(before, m_graphCodec.Encode(controller.document, m_serialization));
     }
 
     [Fact]
@@ -384,28 +394,31 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         GraphDocumentController controller = Controller(entry);
         GraphNodeRecord output = controller.document.nodes.Last();
         var input = new GraphNodeRecord(new GraphNodeID("compute-parameter"), "inno.shader.stage-input");
-        input.SetValue("stage", ShaderGraphDocument.Encode(output.id.value, m_serialization, AssetSerializationContext.Create(m_assets)));
+        input.SetValue(
+            "stage",
+            m_shaderGraphDocument.Encode(output.id.value, m_serialization, m_assetSerializationContext.Create(m_assets))
+        );
         GraphDocument graph = controller.document.Clone();
         graph.AddNode(input);
-        graph = ShaderGraphBindings.ChangeInput(
+        graph = m_shaderGraphBindings.ChangeInput(
             graph,
             input.id,
             new ShaderGraphInputSettings() { id = "computeParameter", kind = ShaderIrInputKind.Uniform },
             m_serialization,
-            AssetSerializationContext.Create(m_assets)
+            m_assetSerializationContext.Create(m_assets)
         );
         controller.ReplaceDocument(graph, "Add Compute Parameter");
-        byte[] before = GraphDocumentCodec.Encode(controller.document, m_serialization);
+        byte[] before = m_graphCodec.Encode(controller.document, m_serialization);
         ShaderGraphSelection selection = CaptureGraphSelection(entry, output.id);
         Assert.True(interaction.Query(ShaderActionIDs.DELETE, selection).canExecute);
         Assert.True(interaction.Query(ShaderActionIDs.CUT, selection).canExecute);
         Assert.True(interaction.Execute(ShaderActionIDs.DELETE, selection).succeeded);
         Assert.Null(controller.document.FindNode(output.id));
         Assert.Null(controller.document.FindNode(input.id));
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(
             controller.document,
             m_serialization,
-            AssetSerializationContext.Create(m_assets)
+            m_assetSerializationContext.Create(m_assets)
         );
         Assert.Single(definition.passes);
         Assert.DoesNotContain(definition.properties, property => property.id.value == "computeParameter");
@@ -416,12 +429,12 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
                 "bgfx",
                 new Dictionary<GraphNodeID, ShaderSourceModuleAnalysis>(),
                 m_serialization,
-                AssetSerializationContext.Create(m_assets)
+                m_assetSerializationContext.Create(m_assets)
             ).succeeded
         );
         Tick();
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.Equal(before, GraphDocumentCodec.Encode(controller.document, m_serialization));
+        Assert.Equal(before, m_graphCodec.Encode(controller.document, m_serialization));
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
         Assert.Null(controller.document.FindNode(output.id));
     }
@@ -440,7 +453,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
             new GraphPosition(10, 20),
             new Dictionary<string, GraphSerializedValue>
             {
-                ["stage"] = ShaderGraphDocument.Encode(stage.value, m_serialization, AssetSerializationContext.Create(m_assets))
+                ["stage"] = m_shaderGraphDocument.Encode(stage.value, m_serialization, m_assetSerializationContext.Create(m_assets))
             }
         );
         EditorActionResult cut = interaction.Execute(ShaderActionIDs.CUT, CaptureGraphSelection(entry, stage));
@@ -468,34 +481,34 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         Assert.Contains(
             controller.document.nodes,
             node => (
-                ShaderGraphDocument.Read(
+                m_shaderGraphDocument.Read(
                     node,
                     "stage",
                     string.Empty,
                     m_serialization,
-                    AssetSerializationContext.Create(m_assets)
+                    m_assetSerializationContext.Create(m_assets)
                 ) == pasted.id.value
             )
         );
         Assert.False(interaction.Execute(ShaderActionIDs.DUPLICATE, CaptureGraphSelection(entry, pasted.id)).accepted);
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(
             controller.document,
             m_serialization,
-            AssetSerializationContext.Create(m_assets)
+            m_assetSerializationContext.Create(m_assets)
         );
         Assert.Equal(2, definition.passes.Length);
         Assert.Equal(2, definition.passes.Select(pass => pass.name).Distinct().Count());
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Single(
-            ShaderGraphDocument.ReadDefinition(controller.document, m_serialization, AssetSerializationContext.Create(m_assets)).passes
+            m_shaderGraphDocument.ReadDefinition(controller.document, m_serialization, m_assetSerializationContext.Create(m_assets)).passes
         );
         ShaderGraphStageSettings ReadStage(GraphNodeRecord node)
-            => ShaderGraphDocument.Read(
+            => m_shaderGraphDocument.Read(
                 node,
                 "settings",
                 new ShaderGraphStageSettings(),
                 m_serialization,
-                AssetSerializationContext.Create(m_assets)
+                m_assetSerializationContext.Create(m_assets)
             );
     }
 
@@ -522,23 +535,23 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         GraphNodeRecord node = controller.document.nodes.Single(node => node.definitionID == "inno.shader.source");
         Assert.Equal(
             info.persistentID,
-            ShaderGraphDocument.Read(node, "sourceId", Guid.Empty, m_serialization, AssetSerializationContext.Create(m_assets))
+            m_shaderGraphDocument.Read(node, "sourceId", Guid.Empty, m_serialization, m_assetSerializationContext.Create(m_assets))
         );
         Assert.Equal(
             "Evaluate",
-            ShaderGraphDocument.Read(node, "function", string.Empty, m_serialization, AssetSerializationContext.Create(m_assets))
+            m_shaderGraphDocument.Read(node, "function", string.Empty, m_serialization, m_assetSerializationContext.Create(m_assets))
         );
         Tick();
         using var nodes = new ShaderNodeCompilerRegistry(m_types);
         using var frontends = new ShaderSourceFrontendRegistry(m_types);
         ShaderFunctionAsset functionAsset = m_assets.Load<ShaderFunctionAsset>(source);
         ShaderSourceModuleAnalysis module = frontends.AnalyzeModule(
-            ShaderSourceBundle.Decode(ShaderSourceBundle.Read(functionAsset, m_assets), "Evaluate", m_serialization)
+            m_shaderSourceBundle.Decode(m_shaderSourceBundle.Read(functionAsset, m_assets), "Evaluate", m_serialization)
         );
         IReadOnlyList<ShaderNodePort> ports = nodes.DescribePorts(
             node,
             m_serialization,
-            AssetSerializationContext.Create(m_assets),
+            m_assetSerializationContext.Create(m_assets),
             module,
             functionAsset.implementationId,
             null
@@ -646,17 +659,17 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         Guid assetID = documents!.drafts.Open(path);
         EditorDocumentContext document = Assert.Single(interactions.documents.documents, item => item.assetID == assetID);
         IEditorTextDocumentProvider provider = Assert.IsAssignableFrom<IEditorTextDocumentProvider>(
-            EditorTextDocuments.Find(interactions, document)
+            m_editorTextDocuments.Find(interactions, document)
         );
         Assert.True(provider.TryRead(document, out EditorTextSnapshot? original));
-        EditorTextAnalysis analysis = Assert.IsType<EditorTextAnalysis>(EditorTextLanguages.Analyze(interactions, original!));
+        EditorTextAnalysis analysis = Assert.IsType<EditorTextAnalysis>(m_editorTextLanguages.Analyze(interactions, original!));
         Assert.Contains(analysis.symbols, static item => item.name == "Evaluate" && item.description.Contains("float"));
         Assert.Empty(analysis.diagnostics);
 
         const string BROKEN = "\nfloat Evaluate(float !) { return 0.0; }";
         Assert.True(interactions.Execute(provider.CreateEdit(original!, BROKEN)!).succeeded);
         Assert.True(provider.TryRead(document, out EditorTextSnapshot? updated));
-        EditorTextAnalysis broken = Assert.IsType<EditorTextAnalysis>(EditorTextLanguages.Analyze(interactions, updated!));
+        EditorTextAnalysis broken = Assert.IsType<EditorTextAnalysis>(m_editorTextLanguages.Analyze(interactions, updated!));
 
         Assert.Contains(broken.diagnostics, static item => item.isError && item.range.offset > 0);
         Assert.False(interactions.Execute(provider.CreateEdit(original!, original!.text)!).succeeded);
@@ -680,7 +693,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
             string.Empty
         );
         IEditorInteractionHost interactions = m_runtime.interactions;
-        EditorTextAnalysis valid = Assert.IsType<EditorTextAnalysis>(EditorTextLanguages.Analyze(interactions, snapshot));
+        EditorTextAnalysis valid = Assert.IsType<EditorTextAnalysis>(m_editorTextLanguages.Analyze(interactions, snapshot));
         Assert.Empty(valid.diagnostics);
         Assert.Contains(valid.symbols, static symbol => symbol.name == "Evaluate");
         Assert.Contains(valid.spans, span => span.style == EditorTextStyle.DELIMITER && snapshot.text[span.range.offset] == '{');
@@ -688,9 +701,9 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         const string BROKEN = "float Evaluate(float !) { return 0.0; }";
         EditorTextSnapshot plain = snapshot with { text = BROKEN };
         EditorTextSnapshot preamble = snapshot with { text = "\uFEFF" + BROKEN };
-        EditorTextAnalysis plainResult = Assert.IsType<EditorTextAnalysis>(EditorTextLanguages.Analyze(interactions, plain));
+        EditorTextAnalysis plainResult = Assert.IsType<EditorTextAnalysis>(m_editorTextLanguages.Analyze(interactions, plain));
         Assert.Contains(plainResult.spans, static span => span.style == EditorTextStyle.NUMBER && span.range.length == 3);
-        EditorTextAnalysis preambleResult = Assert.IsType<EditorTextAnalysis>(EditorTextLanguages.Analyze(interactions, preamble));
+        EditorTextAnalysis preambleResult = Assert.IsType<EditorTextAnalysis>(m_editorTextLanguages.Analyze(interactions, preamble));
         EditorTextDiagnostic diagnostic = Assert.Single(plainResult.diagnostics);
         Assert.True(diagnostic.range.offset >= 0);
         Assert.Equal(diagnostic.range.offset + 1, Assert.Single(preambleResult.diagnostics).range.offset);
@@ -772,7 +785,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         {
             position = new(400, 300)
         };
-        evaluate.SetValue("type", ShaderGraphDocument.Encode("float3", m_serialization, SerializationContext.empty));
+        evaluate.SetValue("type", m_shaderGraphDocument.Encode("float3", m_serialization, SerializationContext.empty));
         var output = new GraphNodeRecord(new GraphNodeID("output"), "tests-output")
         {
             position = new(0, 300)

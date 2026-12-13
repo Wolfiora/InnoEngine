@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.IO;
+using Inno.Core.Jobs;
 
 namespace Inno.Build.Toolchains;
 
@@ -116,9 +117,8 @@ internal sealed class NativeInputReadCache
             }
             else if (pending.Count > 1)
             {
-                Parallel.For(
-                    0,
-                    pending.Count,
+                JobResourceManager.instance.ForEach(
+                    Enumerable.Range(0, pending.Count),
                     new ParallelOptions
                     {
                         MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4),

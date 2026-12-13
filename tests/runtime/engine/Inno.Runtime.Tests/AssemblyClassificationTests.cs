@@ -11,6 +11,8 @@ namespace Inno.Runtime.Tests;
 
 public sealed class AssemblyClassificationTests
 {
+    private readonly AssemblyClassifier m_classifier = new();
+
     [Fact]
     public async Task IndependentModuleHostsCanPublishTheSameStaticAssemblyConcurrently()
     {
@@ -36,7 +38,7 @@ public sealed class AssemblyClassificationTests
                 {
                     Assert.True(ready.SignalAndWait(TimeSpan.FromSeconds(10)));
                     AssemblyModuleHandle handle = modules.Load(source);
-                    Assert.True(assembly.TryGetInnoAssemblyClassification(out AssemblyDomain domain, out AssemblyScope scope));
+                    Assert.True(m_classifier.TryGetClassification(assembly, out AssemblyDomain domain, out AssemblyScope scope));
                     Assert.Equal(AssemblyDomain.InnoScripting, domain);
                     Assert.Equal(AssemblyScope.Runtime, scope);
                     _ = modules.Unload(handle);

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Audio.Runtime;
@@ -15,19 +16,22 @@ using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
 using Inno.Editor.Scene;
+using Inno.Editor.Scripting;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
-using Inno.Extensibility.Types;
+using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Rendering;
 using Inno.Rendering.Runtime;
 using Inno.Runtime;
 using Inno.Scene;
+using Inno.Scripting.Execution;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.PlayMode;
 
 [EditorModule("preview-sessions", order: 210)]
-internal sealed class EditorPreviewModule(
+internal sealed partial class EditorPreviewModule(
     EngineHost engine,
     RuntimeSession editing,
     AssetPipeline assets,
@@ -46,11 +50,19 @@ internal sealed class EditorPreviewModule(
 
     // A maximum-size capture needs just over 448 MiB; smaller captures can share the remaining headroom.
     private const long CAPTURE_STAGING_BYTES = 512L * 1024 * 1024;
+
+    private static readonly EditorViewportKindID GAME = new("inno.editor.viewport.game");
+    private readonly EditorPreviewPng m_encoder = new();
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly SceneContentSource m_sceneContentSource = new();
+    private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly Dictionary<Guid, Preview> m_previews = [];
+    private readonly List<WaitingStart> m_waiting = [];
     private readonly List<(Guid clientID, WeakReference<EditorActionArtifact> artifact)> m_captureHandoffs = [];
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private EventHub? m_events;
     private IDisposable? m_reloadRegistration;
+    private ScriptExecutionSession? m_execution;
     private bool m_accepting;
     private long m_captureStagingBytes;
 
@@ -85,14 +97,14 @@ internal sealed class EditorPreviewModule(
                 preview.sceneReference,
                 preview.paused,
                 preview.retiring,
-                preview.session!.identities.Get<GameScene>(preview.sceneReference.persistentID)?.name ?? string.Empty,
+                ReadSceneName(preview),
                 preview.failure,
                 preview.renderFailure,
                 preview.output?.isValid == true,
                 preview.capture?.state ?? preview.captureReceipt.state,
                 preview.capture?.path ?? preview.captureReceipt.path,
                 preview.capture is { } capture ? capture.failure : preview.captureReceipt.failure,
-                preview.session.randomSeed,
+                preview.session!.randomSeed,
                 options.inputs?.GetOutputGeneration(preview.viewportID) ?? 0
             ))
             .ToArray();
@@ -118,6 +130,8 @@ internal sealed class EditorPreviewModule(
             source,
             clientID,
             new EditorPreviewStart { paused = true, randomSeed = seed },
+            synchronous: true,
+            completion: null,
             cancellationToken
         );
         if (!started.succeeded || started.objects.Count != 1)
@@ -136,14 +150,20 @@ internal sealed class EditorPreviewModule(
         {
             if (AttachRenderer(owned, 0, 0, cancellationToken) is null)
             {
-                _ = UpdateOutput(owned);
+                // Render the source once before the test can edit it. The first step opens the
+                // simulation from the edited scene, so this snapshot must retire before the callback.
+                using ScriptExecutionPreview? initial = owned.setup is not null && !owned.renderer!.HasContributors(GAME)
+                                                        ? m_execution!.OpenPreview(owned.setup)
+                                                        : null;
+                owned.setup = null;
+                _ = UpdateOutput(owned, initial, cancellationToken);
             }
             RuntimeSession session = owned.session!;
             using IDisposable execution = session.EnterExecutionScope();
             using IDisposable? audio = session.subsystems.TryGetSubsystem(out AudioRuntime? runtimeAudio)
                                        ? runtimeAudio!.EnterExecutionScope()
                                        : null;
-            using IDisposable? ui = RuntimeUIScope.Enter(session);
+            using var ui = new RuntimeUIScope(session);
             GameScene scene = session.identities.Get<GameScene>(target.persistentID)
                               ?? throw new InvalidOperationException("The preview scene could not be resolved.");
             var world = new PlayTestWorld(this, owned, scene, cancellationToken);
@@ -173,6 +193,10 @@ internal sealed class EditorPreviewModule(
         m_events = interactions.events.CreateHub();
         m_events.Listen<EditorActionClientRetiringEvent>(message =>
         {
+            foreach (WaitingStart request in m_waiting.Where(item => item.clientID == message.clientID).ToArray())
+            {
+                CancelStart(request);
+            }
             foreach (Preview preview in m_previews.Values.Where(value => value.clientID == message.clientID).ToArray())
             {
                 Retire(preview);
@@ -186,6 +210,10 @@ internal sealed class EditorPreviewModule(
     protected override void OnUpdate(EditorContext context)
     {
         bool playing = IsPlaying();
+        if (m_waiting.Count != 0)
+        {
+            ResumeStarts(playing);
+        }
         foreach (Preview preview in m_previews.Values.ToArray())
         {
             if (preview.retiring || playing || !SourceExists(preview.source))
@@ -199,9 +227,14 @@ internal sealed class EditorPreviewModule(
                     continue;
                 }
             }
-            else if (preview.published && !preview.paused && preview.failure is null)
+            else if (preview.start is { } pending)
             {
-                Tick(preview, context.frame.deltaTime);
+                CompleteStart(preview, pending);
+            }
+            else if (preview.published && !preview.paused && preview.failure is null
+                     && preview.TryAdvance(context.frame.deltaTime, out float deltaTime)
+            ) {
+                Tick(preview, deltaTime);
             }
             if (!preview.retiring && preview.published && preview.renderer is EditorRenderingModule renderer)
             {
@@ -232,119 +265,7 @@ internal sealed class EditorPreviewModule(
     protected override void OnDispose() => Stop();
 
     internal EditorActionResult Start(EditorActionContext<GameScene, EditorPreviewStart> context)
-        => Start(context.target, context.clientID, context.argument, context.cancellationToken);
-
-    internal EditorActionResult Start(
-        GameScene target,
-        Guid clientID,
-        EditorPreviewStart argument,
-        CancellationToken cancellationToken
-    ) {
-        if (!m_accepting || clientID == Guid.Empty || !CanStart(target))
-        {
-            return EditorActionResult.Failure(
-                EditorActionStatus.Unavailable,
-                "A preview requires an action client and a live editing scene while ordinary Play Mode is stopped."
-            );
-        }
-        if (m_previews.Count >= options.maxSessions)
-        {
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The workspace's preview session capacity is full.");
-        }
-        if (argument.initialState is null || argument.initialState.Length > 4 * 1024 * 1024)
-        {
-            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Preview initial state must contain at most 4 MiB.");
-        }
-        if (argument.initializer == Guid.Empty && argument.initialState.Length != 0)
-        {
-            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Initial state requires an explicit initializer type.");
-        }
-        var preview = new Preview(clientID, EditorObjectReference.Capture(target), argument.paused);
-        m_previews.Add(preview.id, preview);
-        try
-        {
-            ScopedAssetLookup runtimeAssets = assets.ForScope(AssetDeploymentScope.Runtime);
-            RuntimeSession session = preview.resources.Own(
-                engine.CreateSession(new RuntimeSessionOptions
-                {
-                    kind = RuntimeSessionKind.Preview,
-                    applicationID = "inno.editor.preview",
-                    jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                    randomSeed = argument.randomSeed,
-                    createSubsystems = owner => options.createSubsystems(owner, preview.resources, preview.viewportID),
-                    assetLookup = runtimeAssets,
-                    referenceResolvers = [runtimeAssets]
-                })
-            );
-            preview.session = session;
-            using IDisposable operation = engine.types.AcquireOperation("initialize an isolated preview");
-            Type? initializerType = null;
-            if (argument.initializer != Guid.Empty)
-            {
-                var reference = new TypeRef(argument.initializer);
-                TypeCacheSnapshot types = engine.types.current;
-                if (!engine.types.TryResolve(reference, out Type? type)
-                    || !typeof(EditorPreviewInitializer).IsAssignableFrom(type) || !types.CanCreateInstance(reference)
-                ) {
-                    throw new ArgumentException("The initializer must be a constructible EditorPreviewInitializer.");
-                }
-                initializerType = type;
-            }
-            using SerializationGeneration serialization = engine.serialization.CaptureGeneration();
-            SerializationContext serializationContext = AssetSerializationContext.Create(assets);
-            byte[] sceneBytes = serialization.Serialize(target, serializationContext);
-            cancellationToken.ThrowIfCancellationRequested();
-            using (IDisposable execution = session.EnterExecutionScope())
-            using (IDisposable? ui = RuntimeUIScope.Enter(session))
-            {
-                GameScene scene = serialization.Deserialize<GameScene>(sceneBytes, serializationContext);
-                session.scenes.LoadSceneAdditive(scene, initialize: candidate =>
-                {
-                    if (initializerType is not null)
-                    {
-                        EditorPreviewInitializer initializer = (EditorPreviewInitializer)engine.types.current.CreateInstance(
-                            initializerType
-                        );
-                        initializer.Apply(candidate, argument.initialState);
-                    }
-                    cancellationToken.ThrowIfCancellationRequested();
-                });
-                cancellationToken.ThrowIfCancellationRequested();
-                if (scene.isDestroyed || !session.scenes.loadedScenes.Contains(scene))
-                {
-                    throw new InvalidOperationException("The initializer must preserve its preview scene.");
-                }
-                preview.sceneReference = EditorObjectReference.Capture(scene);
-            }
-            _ = preview.resources.Own(interactions.RegisterIdentityDomain(session.identities));
-            if (interactions.TryGetModule(out IEditorRuntimeWorlds? worlds))
-            {
-                _ = preview.resources.Own(worlds!.Register(session));
-            }
-            preview.published = true;
-            return EditorActionResult.SuccessWithValues(
-                new Dictionary<string, string> { ["previewID"] = preview.id.ToString("D", CultureInfo.InvariantCulture) },
-                preview.sceneReference
-            );
-        }
-        catch (Exception failure)
-        {
-            preview.retiring = true;
-            try
-            {
-                Retire(preview);
-            }
-            catch (Exception retirementFailure)
-            {
-                throw new AggregateException("Preview initialization and candidate retirement failed.", failure, retirementFailure);
-            }
-            if (failure is ArgumentException)
-            {
-                return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, failure.Message);
-            }
-            throw;
-        }
-    }
+        => Start(context.target, context.clientID, context.argument, false, null, context.cancellationToken);
 
     internal EditorActionResult Control(
         EditorActionContext context,
@@ -415,6 +336,9 @@ internal sealed class EditorPreviewModule(
         return Step(preview, frames);
     }
 
+    internal ScriptExecutionPreview? GetExecution(GameScene scene)
+        => m_previews.Values.FirstOrDefault(candidate => candidate.sceneReference == EditorObjectReference.Capture(scene))?.worker;
+
     internal EditorActionResult Render(EditorActionContext<GameScene, EditorPreviewRender> context)
     {
         EditorActionResult? refusal = FindOwned(context.target, context.clientID, out Preview? preview);
@@ -439,7 +363,7 @@ internal sealed class EditorPreviewModule(
         {
             return unavailable;
         }
-        string? failure = UpdateOutput(preview!);
+        string? failure = UpdateOutput(preview!, cancellationToken: context.cancellationToken);
         return failure is null
                ? EditorActionResult.Success(preview!.sceneReference)
                : EditorActionResult.Failure(EditorActionStatus.Unavailable, failure);
@@ -497,7 +421,12 @@ internal sealed class EditorPreviewModule(
                 "The Preview capture staging budget is in use. Wait for another capture to retire."
             );
         }
-        preview.capture = new EditorPreviewCaptureJob(Path.GetFullPath(path), preview.sceneReference, context.cancellationToken);
+        preview.capture = new EditorPreviewCaptureJob(
+            Path.GetFullPath(path),
+            preview.sceneReference,
+            m_encoder,
+            context.cancellationToken
+        );
         preview.captureStagingBytes = stagingBytes;
         m_captureStagingBytes += stagingBytes;
         return EditorActionResult.Pending(preview.capture.completion);
@@ -520,13 +449,293 @@ internal sealed class EditorPreviewModule(
         return refusal;
     }
 
+    private void CancelStart(WaitingStart request)
+    {
+        m_waiting.Remove(request);
+        request.completion.SetResult(EditorActionResult.Failure(EditorActionStatus.Canceled, "Preview startup was canceled."));
+    }
+
+    private void ResumeStarts(bool playing)
+    {
+        _ = interactions.TryGetModule(out IEditorLiveCompilation? scripting);
+        foreach (WaitingStart request in m_waiting.ToArray())
+        {
+            if (playing || request.cancellationToken.IsCancellationRequested)
+            {
+                CancelStart(request);
+                continue;
+            }
+            GameScene? target = editing.scenes.loadedScenes.FirstOrDefault(
+                scene => EditorObjectReference.Capture(scene) == request.source
+            );
+            if (target is not null
+                && scripting?.state is EditorScriptCompilationState.Initializing or EditorScriptCompilationState.Compiling
+            ) {
+                continue;
+            }
+            m_waiting.Remove(request);
+            try
+            {
+                if (target is null)
+                {
+                    request.completion.SetResult(
+                        EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The preview source retired during compilation.")
+                    );
+                    continue;
+                }
+                EditorActionResult result = Start(
+                    target,
+                    request.clientID,
+                    request.argument,
+                    false,
+                    request.completion,
+                    request.cancellationToken
+                );
+                if (result.completion is null)
+                {
+                    request.completion.SetResult(result);
+                }
+            }
+            catch (Exception failure)
+            {
+                EditorActionStatus status = request.cancellationToken.IsCancellationRequested
+                                            ? EditorActionStatus.Canceled
+                                            : EditorActionStatus.Failed;
+                request.completion.TrySetResult(EditorActionResult.Failure(status, failure.Message));
+                if (RetirementPendingException.Find(failure) is not null)
+                {
+                    throw;
+                }
+            }
+        }
+    }
+
+    private EditorActionResult Start(
+        GameScene target,
+        Guid clientID,
+        EditorPreviewStart argument,
+        bool synchronous,
+        TaskCompletionSource<EditorActionResult>? completion,
+        CancellationToken cancellationToken
+    ) {
+        if (!m_accepting || clientID == Guid.Empty || !CanStart(target))
+        {
+            return EditorActionResult.Failure(
+                EditorActionStatus.Unavailable,
+                "A preview requires an action client and a live editing scene while ordinary Play Mode is stopped."
+            );
+        }
+        if (argument.frameRate is < 0 or > 240)
+        {
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Preview frame rate must be between 0 and 240 Hz.");
+        }
+        int reserved = m_previews.Count + m_waiting.Count;
+        if (reserved >= options.maxSessions
+            || options.execution is not null && reserved >= ScriptExecutionFrame.PREVIEW_LIMIT
+        ) {
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The workspace's preview session capacity is full.");
+        }
+        if (argument.initialState is null || argument.initialState.Length > 4 * 1024 * 1024)
+        {
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Preview initial state must contain at most 4 MiB.");
+        }
+        if (argument.initializer == Guid.Empty && argument.initialState.Length != 0)
+        {
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Initial state requires an explicit initializer type.");
+        }
+        IEditorLiveCompilation? scripting = null;
+        if (options.execution is not null
+            && (!interactions.TryGetModule(out scripting) || scripting?.authoringCompilation is null)
+        ) {
+            if (!synchronous && completion is null
+                && scripting?.state is EditorScriptCompilationState.Initializing or EditorScriptCompilationState.Compiling
+            ) {
+                // Keep only the source address while activation can retire the entire authoring generation.
+                var request = new WaitingStart(clientID, EditorObjectReference.Capture(target), argument, cancellationToken);
+                m_waiting.Add(request);
+                return EditorActionResult.Pending(request.completion.Task);
+            }
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Preview requires an active script generation.");
+        }
+        var preview = new Preview(clientID, EditorObjectReference.Capture(target), argument.paused, argument.frameRate);
+        m_previews.Add(preview.id, preview);
+        try
+        {
+            ScopedAssetLookup runtimeAssets = assets.ForScope(AssetDeploymentScope.Runtime);
+            RuntimeSession session = preview.resources.Own(
+                engine.CreateSession(new RuntimeSessionOptions
+                {
+                    kind = RuntimeSessionKind.Preview,
+                    applicationID = "inno.editor.preview",
+                    jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
+                    randomSeed = argument.randomSeed,
+                    createSubsystems = owner => options.createSubsystems(owner, preview.resources, preview.viewportID),
+                    assetLookup = runtimeAssets,
+                    referenceResolvers = [runtimeAssets]
+                })
+            );
+            preview.session = session;
+            if (options.execution is not null)
+            {
+                preview.presentationSuspension = session.scenes.SuspendLifecycle();
+                InputRuntime input = session.subsystems.GetRequiredSubsystem<InputRuntime>();
+                preview.input = preview.resources.Own(new EditorExecutionInputBridge(input));
+            }
+            using IDisposable operation = engine.types.AcquireOperation("initialize an isolated preview");
+            using SerializationGeneration serialization = engine.serialization.CaptureGeneration();
+            SerializationContext serializationContext = m_assetSerializationContext.Create(assets);
+            byte[] sceneBytes = serialization.Serialize(target, serializationContext);
+            cancellationToken.ThrowIfCancellationRequested();
+            using (IDisposable execution = session.EnterExecutionScope())
+            using (var ui = new RuntimeUIScope(session))
+            {
+                GameScene scene = serialization.Deserialize<GameScene>(sceneBytes, serializationContext);
+                session.scenes.LoadSceneAdditive(scene, initialize: candidate =>
+                {
+                    if (options.execution is null && argument.initializer != Guid.Empty)
+                    {
+                        EditorPreviewInitializer.Apply(engine, candidate, argument.initializer, argument.initialState);
+                    }
+                    cancellationToken.ThrowIfCancellationRequested();
+                });
+                cancellationToken.ThrowIfCancellationRequested();
+                if (scene.isDestroyed || !session.scenes.loadedScenes.Contains(scene))
+                {
+                    throw new InvalidOperationException("The initializer must preserve its preview scene.");
+                }
+                preview.sceneReference = EditorObjectReference.Capture(scene);
+                if (options.execution is { } services)
+                {
+                    if (m_execution is null)
+                    {
+                        m_execution = services.createSession();
+                        m_execution.Prepare(scripting!.authoringCompilation!, new ScriptExecutionSceneSet(null, []));
+                    }
+                    if (!synchronous)
+                    {
+                        var start = new ScriptExecutionPreviewStart(
+                            new ScriptExecutionSceneSet(scene.identity.persistentID, [sceneBytes]) { randomSeed = session.randomSeed },
+                            argument.initializer,
+                            argument.initialState
+                        );
+                        preview.start = new PendingStart(
+                            start,
+                            completion ?? new TaskCompletionSource<EditorActionResult>(TaskCreationOptions.RunContinuationsAsynchronously),
+                            cancellationToken
+                        );
+                        return EditorActionResult.Pending(preview.start.completion.Task);
+                    }
+                    m_execution.WaitForPreparation(cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!m_execution.TryPublish())
+                    {
+                        throw new InvalidOperationException("The preview generation did not publish.");
+                    }
+                    // A scoped Play test owns the initial scene until its first step.
+                    // Capture its setup edits before starting the isolated simulation.
+                    preview.awaitingSetup = true;
+                    preview.setup = new ScriptExecutionPreviewStart(
+                        new ScriptExecutionSceneSet(scene.identity.persistentID, [sceneBytes]) { randomSeed = session.randomSeed }
+                    );
+                }
+            }
+            return Publish(preview);
+        }
+        catch (Exception failure)
+        {
+            preview.retiring = true;
+            try
+            {
+                Retire(preview);
+            }
+            catch (Exception retirementFailure)
+            {
+                throw new AggregateException("Preview initialization and candidate retirement failed.", failure, retirementFailure);
+            }
+            if (failure is ArgumentException)
+            {
+                return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, failure.Message);
+            }
+            throw;
+        }
+    }
+
+    private void CompleteStart(
+        Preview preview,
+        PendingStart pending
+    ) {
+        try
+        {
+            pending.cancellationToken.ThrowIfCancellationRequested();
+            if (!m_execution!.TryPublish())
+            {
+                if (m_execution.isPreparing)
+                {
+                    return;
+                }
+                throw new InvalidOperationException("The shared preview generation failed to start.");
+            }
+            OpenWorker(preview, pending.request, pending.cancellationToken);
+            pending.completion.SetResult(Publish(preview));
+            preview.start = null;
+        }
+        catch (Exception failure)
+        {
+            EditorActionStatus status = pending.cancellationToken.IsCancellationRequested
+                                        ? EditorActionStatus.Canceled
+                                        : EditorActionStatus.Failed;
+            pending.completion.TrySetResult(EditorActionResult.Failure(status, failure.Message));
+            BeginRetire(preview);
+        }
+    }
+
+    private void OpenTestWorker(
+        Preview preview,
+        GameScene scene,
+        CancellationToken cancellationToken
+    ) {
+        using SerializationGeneration serialization = engine.serialization.CaptureGeneration();
+        byte[] bytes = serialization.Serialize(scene, m_assetSerializationContext.Create(assets));
+        var sceneSet = new ScriptExecutionSceneSet(scene.identity.persistentID, [bytes])
+        {
+            randomSeed = preview.session!.randomSeed
+        };
+        OpenWorker(preview, new ScriptExecutionPreviewStart(sceneSet), cancellationToken);
+        preview.awaitingSetup = false;
+    }
+
+    private void OpenWorker(
+        Preview preview,
+        ScriptExecutionPreviewStart start,
+        CancellationToken cancellationToken
+    ) {
+        preview.worker = preview.resources.Own(m_execution!.OpenPreview(start));
+        preview.dirty = true;
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    private EditorActionResult Publish(Preview preview)
+    {
+        RuntimeSession session = preview.session!;
+        _ = preview.resources.Own(interactions.RegisterIdentityDomain(session.identities));
+        if (interactions.TryGetModule(out IEditorRuntimeWorlds? worlds))
+        {
+            _ = preview.resources.Own(worlds!.Register(session, () => RefreshPresentation(preview)));
+        }
+        preview.published = true;
+        return EditorActionResult.SuccessWithValues(
+            new Dictionary<string, string> { ["previewID"] = preview.id.ToString("D", CultureInfo.InvariantCulture) },
+            preview.sceneReference
+        );
+    }
+
     private EditorActionResult Step(
         Preview preview,
         int frames
     ) {
         for (int frame = 0; frame < frames; frame++)
         {
-            Tick(preview, preview.session!.options.fixedDeltaTime);
+            Tick(preview, preview.stepDuration);
             if (preview.failure is not null)
             {
                 return EditorActionResult.Failure(EditorActionStatus.Failed, preview.failure);
@@ -582,6 +791,13 @@ internal sealed class EditorPreviewModule(
     private void Retire(Preview preview)
     {
         preview.retiring = true;
+        if (preview.start is { } pending)
+        {
+            pending.completion.TrySetResult(
+                EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The preview retired before publication.")
+            );
+            preview.start = null;
+        }
         options.inputs?.ReportOutput(preview.viewportID, 0, 0, 0);
         preview.output = null;
         preview.viewportOutput = null;
@@ -590,6 +806,13 @@ internal sealed class EditorPreviewModule(
         preview.renderer?.Release(preview.viewportID);
         preview.renderer = null;
         preview.resources.Dispose();
+        preview.presentationSuspension?.Dispose();
+        preview.presentationSuspension = null;
+        if (m_previews.Count == 1 && m_execution is not null)
+        {
+            m_execution.Dispose();
+            m_execution = null;
+        }
         m_previews.Remove(preview.id);
     }
 
@@ -643,6 +866,10 @@ internal sealed class EditorPreviewModule(
     private void Stop()
     {
         m_accepting = false;
+        foreach (WaitingStart request in m_waiting.ToArray())
+        {
+            CancelStart(request);
+        }
         RetireAll();
         m_reloadRegistration?.Dispose();
         m_reloadRegistration = null;
@@ -680,19 +907,27 @@ internal sealed class EditorPreviewModule(
         }
         cancellationToken.ThrowIfCancellationRequested();
         preview.renderer = renderer;
+        if (preview.pixelWidth != pixelWidth || preview.pixelHeight != pixelHeight)
+        {
+            preview.image = null;
+        }
         preview.pixelWidth = pixelWidth;
         preview.pixelHeight = pixelHeight;
         return null;
     }
 
-    private string? UpdateOutput(Preview preview)
-    {
+    private string? UpdateOutput(
+        Preview preview,
+        ScriptExecutionPreview? initial = null,
+        CancellationToken cancellationToken = default
+    ) {
         try
         {
             EditorRenderingModule renderer = preview.renderer!;
+            RefreshPresentation(preview);
             using IDisposable execution = preview.session!.EnterExecutionScope();
-            using IDisposable? ui = RuntimeUIScope.Enter(preview.session);
-            renderer.SetContentScope(preview.viewportID, SceneContentSource.CreateScope(preview.session.scenes));
+            using var ui = new RuntimeUIScope(preview.session);
+            renderer.SetContentScope(preview.viewportID, m_sceneContentSource.CreateScope(preview.session.scenes));
             renderer.SetOutputInput(
                 preview.viewportID,
                 options.inputs?.GetOutputInput(
@@ -702,20 +937,29 @@ internal sealed class EditorPreviewModule(
                     preview.pixelHeight
                 ) ?? RenderOutputInput.suspended
             );
-            if (!renderer.TrySubmit(
-                new EditorViewportKindID("inno.editor.viewport.game"),
-                preview.viewportID,
-                preview.pixelWidth,
-                preview.pixelHeight,
-                out EditorViewportOutput output
-            )) {
+            EditorViewportOutput output;
+            if ((initial ?? preview.worker) is { } worker && !renderer.HasContributors(GAME))
+            {
+                if (preview.image is null)
+                {
+                    ScriptExecutionRenderedFrame? frame = worker.Render(preview.pixelWidth, preview.pixelHeight, cancellationToken);
+                    if (frame is null)
+                    {
+                        throw new InvalidOperationException("No rendering-model contributor accepts the current viewport content.");
+                    }
+                    preview.image = renderer.CreateImage(preview.viewportID, frame.width, frame.height, frame.pixels.Span);
+                }
+                output = renderer.SubmitImage(preview.image);
+            }
+            else if (!renderer.TrySubmit(GAME, preview.viewportID, preview.pixelWidth, preview.pixelHeight, out output))
+            {
                 preview.output = null;
                 preview.viewportOutput = null;
                 options.inputs?.ReportOutput(preview.viewportID, 0, 0, 0);
                 preview.renderFailure = renderer.GetCompositionError(preview.viewportID)
                                         ?? "No rendering contributor accepts this preview.";
             }
-            else
+            if (output.generation != 0)
             {
                 options.inputs?.ReportOutput(
                     preview.viewportID,
@@ -730,6 +974,7 @@ internal sealed class EditorPreviewModule(
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             preview.renderFailure = exception.Message;
             preview.output = null;
             preview.viewportOutput = null;
@@ -738,14 +983,79 @@ internal sealed class EditorPreviewModule(
         return preview.renderFailure;
     }
 
-    private static void Tick(
+    private string ReadSceneName(Preview preview)
+    {
+        Guid id = preview.sceneReference.persistentID;
+        if (preview.worker is { } worker && preview.dirty && !preview.retiring && preview.failure is null)
+        {
+            try
+            {
+                if (preview.sceneName is { } cached)
+                {
+                    return cached;
+                }
+                string json = worker.ReadProperty(id, nameof(GameScene.name))
+                              ?? throw new InvalidOperationException("The preview scene is unavailable.");
+                return preview.sceneName = (string)m_editorValueCodec.ReadJson(json, typeof(string), engine.serialization)!;
+            }
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+            {
+                preview.failure = failure.Message;
+                preview.paused = true;
+            }
+        }
+        return preview.session!.identities.Get<GameScene>(id)?.name ?? string.Empty;
+    }
+
+    private void RefreshPresentation(Preview preview)
+    {
+        if (preview.worker is not { } worker || !preview.dirty || preview.retiring)
+        {
+            return;
+        }
+        RuntimeSession session = preview.session!;
+        using IDisposable scope = session.EnterExecutionScope();
+        GameScene scene = session.identities.Get<GameScene>(preview.sceneReference.persistentID)
+                          ?? throw new InvalidOperationException("The preview presentation has retired.");
+        try
+        {
+            session.scenes.RefreshPresentation(
+                scene,
+                worker.CaptureScene().Span,
+                engine.serialization,
+                m_assetSerializationContext.Create(assets)
+            );
+            preview.dirty = false;
+        }
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+        {
+            preview.failure = failure.Message;
+            preview.paused = true;
+            throw;
+        }
+    }
+
+    private void Tick(
         Preview preview,
         float deltaTime
     ) {
         try
         {
-            using IDisposable? ui = RuntimeUIScope.Enter(preview.session!);
-            preview.session!.Tick(deltaTime);
+            RuntimeSession session = preview.session!;
+            if (preview.worker is not { } worker)
+            {
+                using var ui = new RuntimeUIScope(session);
+                session.Tick(deltaTime);
+                return;
+            }
+            // Capture the viewport endpoint without running a second simulation in the presentation world.
+            InputSnapshot snapshot = preview.input!.Capture(preview.frameIndex, deltaTime);
+            worker.Advance(deltaTime, options.execution!.encodeInput(snapshot));
+            preview.input.Apply(worker.textInput, m_execution!.active!.Value.generation);
+            preview.image = null;
+            preview.frameIndex++;
+            preview.sceneName = null;
+            preview.dirty = true;
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
@@ -791,6 +1101,11 @@ internal sealed class EditorPreviewModule(
             {
                 throw new ArgumentOutOfRangeException(nameof(frames));
             }
+            if (preview.awaitingSetup)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                previews.OpenTestWorker(preview, isolatedScene, cancellationToken);
+            }
             for (int index = 0; index < frames; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -800,6 +1115,7 @@ internal sealed class EditorPreviewModule(
                     throw new InvalidOperationException(result.message);
                 }
             }
+            previews.RefreshPresentation(preview);
         }
 
         /// <inheritdoc/>
@@ -876,16 +1192,36 @@ internal sealed class EditorPreviewModule(
         }
     }
 
+    private sealed record PendingStart(
+        ScriptExecutionPreviewStart request,
+        TaskCompletionSource<EditorActionResult> completion,
+        CancellationToken cancellationToken
+    );
+
+    private sealed record WaitingStart(
+        Guid clientID,
+        EditorObjectReference source,
+        EditorPreviewStart argument,
+        CancellationToken cancellationToken
+    ) {
+        internal TaskCompletionSource<EditorActionResult> completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
     private sealed class Preview(
         Guid clientID,
         EditorObjectReference source,
-        bool paused
+        bool paused,
+        int frameRate
     ) {
+        private double m_fractionalFrames;
+
         internal Guid id { get; } = Guid.NewGuid();
         internal string viewportID => "inno.editor.preview." + id.ToString("N", CultureInfo.InvariantCulture);
         internal EditorRenderingModule? renderer { get; set; }
         internal EditorPreviewHandle? output { get; set; }
         internal EditorViewportOutput? viewportOutput { get; set; }
+        internal EditorViewportComposition? image { get; set; }
+        internal ScriptExecutionPreviewStart? setup { get; set; }
         internal EditorPreviewCaptureJob? capture { get; set; }
         internal (EditorPreviewCaptureState state, string? path, string? failure) captureReceipt { get; set; }
         internal long captureStagingBytes { get; set; }
@@ -895,12 +1231,43 @@ internal sealed class EditorPreviewModule(
         internal EditorObjectReference source { get; } = source;
         internal LifetimeScope resources { get; } = new();
         internal RuntimeSession? session { get; set; }
+        internal IDisposable? presentationSuspension { get; set; }
+        internal PendingStart? start { get; set; }
+        internal ScriptExecutionPreview? worker { get; set; }
+        internal bool awaitingSetup { get; set; }
+        internal bool dirty { get; set; }
+        internal EditorExecutionInputBridge? input { get; set; }
+        internal long frameIndex { get; set; }
+        internal string? sceneName { get; set; }
         internal EditorObjectReference sceneReference { get; set; }
         internal bool paused { get; set; } = paused;
         internal bool published { get; set; }
         internal bool retiring { get; set; }
         internal string? failure { get; set; }
         internal string? renderFailure { get; set; }
+        internal float stepDuration => frameRate == 0 ? session!.options.fixedDeltaTime : 1f / frameRate;
+
+        internal bool TryAdvance(
+            float elapsed,
+            out float deltaTime
+        ) {
+            deltaTime = elapsed;
+            if (frameRate == 0)
+            {
+                return true;
+            }
+
+            // Preserve cadence across irregular Editor frames without building an unbounded queue of simulation work.
+            m_fractionalFrames += (double)elapsed * frameRate;
+            double due = Math.Floor(m_fractionalFrames);
+            if (due < 1)
+            {
+                return false;
+            }
+            m_fractionalFrames -= due;
+            deltaTime = (float)(due / frameRate);
+            return true;
+        }
     }
 
     private sealed class ReloadChange(EditorPreviewModule owner) : IGenerationChange

@@ -12,6 +12,7 @@ namespace Inno.Core.IO.Tests;
 
 public sealed class AtomicFilePublicationTests : IDisposable
 {
+    private readonly AtomicFile m_atomicFile = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoAtomicPublication", Guid.NewGuid().ToString("N"));
 
     public AtomicFilePublicationTests()
@@ -42,7 +43,7 @@ public sealed class AtomicFilePublicationTests : IDisposable
         string destination = trailingSeparator ? m_root + Path.DirectorySeparatorChar : m_root;
         Exception? failure = Record.Exception(() =>
         {
-            using AtomicFilePublication publication = AtomicFile.StageBytes(destination, "candidate"u8);
+            using AtomicFilePublication publication = m_atomicFile.StageBytes(destination, "candidate"u8);
         });
 
         if (trailingSeparator)
@@ -68,10 +69,10 @@ public sealed class AtomicFilePublicationTests : IDisposable
         File.WriteAllText(candidate, "candidate");
         byte[] original = File.ReadAllBytes(destination);
 
-        Assert.ThrowsAny<IOException>(() => AtomicFile.Install(candidate, destination, overwrite: false));
+        Assert.ThrowsAny<IOException>(() => m_atomicFile.Install(candidate, destination, overwrite: false));
         Assert.Equal(original, File.ReadAllBytes(destination));
         Assert.Equal("candidate", File.ReadAllText(candidate));
-        Assert.ThrowsAny<IOException>(() => AtomicFile.WriteAllBytes(destination, "replacement"u8, overwrite: false));
+        Assert.ThrowsAny<IOException>(() => m_atomicFile.WriteAllBytes(destination, "replacement"u8, overwrite: false));
         Assert.Equal(original, File.ReadAllBytes(destination));
         Assert.Equal(2, Directory.GetFiles(m_root).Length);
     }
@@ -83,7 +84,7 @@ public sealed class AtomicFilePublicationTests : IDisposable
         string candidate = Path.Combine(m_root, "candidate");
         Directory.CreateDirectory(destination);
         File.WriteAllText(candidate, "complete");
-        Exception? failure = Record.Exception(() => AtomicFile.Install(candidate, destination, overwrite: false));
+        Exception? failure = Record.Exception(() => m_atomicFile.Install(candidate, destination, overwrite: false));
         Assert.True(failure is IOException or UnauthorizedAccessException, failure?.ToString());
         Assert.Equal("complete", File.ReadAllText(candidate));
         Assert.Empty(Directory.GetFileSystemEntries(destination));
@@ -95,7 +96,7 @@ public sealed class AtomicFilePublicationTests : IDisposable
         string destination = Path.Combine(m_root, "document.ini");
         File.WriteAllText(destination, "original");
         using var cancellation = new CancellationTokenSource();
-        using (AtomicFilePublication publication = AtomicFile.StageBytes(
+        using (AtomicFilePublication publication = m_atomicFile.StageBytes(
             destination,
             "replacement"u8,
             cancellationToken: cancellation.Token
@@ -115,7 +116,7 @@ public sealed class AtomicFilePublicationTests : IDisposable
     public void CandidateDeletionFailureCanBeRetriedWithoutLosingThePublicationOwner()
     {
         string destination = Path.Combine(m_root, "document.ini");
-        using AtomicFilePublication publication = AtomicFile.StageBytes(destination, "replacement"u8);
+        using AtomicFilePublication publication = m_atomicFile.StageBytes(destination, "replacement"u8);
         string candidate = Directory.GetFiles(m_root, "*.staging-*").Single();
         File.Delete(candidate);
         Directory.CreateDirectory(candidate);
@@ -135,7 +136,7 @@ public sealed class AtomicFilePublicationTests : IDisposable
         string destination = Path.Combine(m_root, "document.ini");
         File.WriteAllText(destination, "original");
         using var cancellation = new CancellationTokenSource();
-        using (AtomicFilePublication publication = AtomicFile.StageBytes(destination, "replacement"u8))
+        using (AtomicFilePublication publication = m_atomicFile.StageBytes(destination, "replacement"u8))
         {
             Assert.True(publication.TryCommit(cancellation.Token));
             cancellation.Cancel();
@@ -149,7 +150,7 @@ public sealed class AtomicFilePublicationTests : IDisposable
     {
         string destination = Path.Combine(m_root, "document.ini");
         File.WriteAllText(destination, "original");
-        using (AtomicFilePublication publication = AtomicFile.StageBytes(destination, "replacement"u8, overwrite: false))
+        using (AtomicFilePublication publication = m_atomicFile.StageBytes(destination, "replacement"u8, overwrite: false))
         {
             Assert.ThrowsAny<IOException>(() => publication.TryCommit());
         }
@@ -179,7 +180,7 @@ public sealed class AtomicFilePublicationTests : IDisposable
                 start.Wait();
                 try
                 {
-                    AtomicFile.Install(candidates[index], destination, overwrite: false);
+                    m_atomicFile.Install(candidates[index], destination, overwrite: false);
                     Interlocked.Exchange(ref winner, index);
                     Interlocked.Increment(ref successes);
                 }
@@ -240,7 +241,8 @@ public sealed class AtomicFilePublicationTests : IDisposable
                 if (Environment.TickCount64 > deadline) return 2;
                 Thread.Sleep(1);
             }
-            try { AtomicFile.WriteAllBytes(args[0], payload, overwrite: false); return 0; }
+            var files = new AtomicFile();
+            try { files.WriteAllBytes(args[0], payload, overwrite: false); return 0; }
             catch (IOException) when (File.Exists(args[0])) { return 17; }
             """);
         using (Process build = Start("build", project, "--disable-build-servers", "-m:1", "-nodeReuse:false", "-v:quiet"))

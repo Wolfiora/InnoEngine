@@ -7,12 +7,13 @@ using System.Threading.Tasks;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptPackageResolver
+internal sealed class ScriptPackageResolver
 {
-    internal static async ValueTask<ScriptSourceSet> ResolveAsync(
+    internal async ValueTask<ScriptSourceSet> ResolveAsync(
         IScriptCompilationEnvironmentProvider environment,
         ScriptSourceSet sources,
         string runtimeIdentifier,
+        bool refresh = false,
         CancellationToken cancellationToken = default
     ) {
         var graphs = new Dictionary<string, PackageGraph>(StringComparer.OrdinalIgnoreCase);
@@ -30,7 +31,13 @@ internal static class ScriptPackageResolver
             string graphKey = string.Join(';', requirements.Select(static reference => $"{reference.id}@{reference.version}"));
             if (!restoredGraphs.TryGetValue(graphKey, out PackageGraph? graph))
             {
-                graph = await RestoreGraphAsync(environment, requirements, runtimeIdentifier, cancellationToken).ConfigureAwait(false);
+                graph = await RestoreGraphAsync(
+                    environment,
+                    requirements,
+                    runtimeIdentifier,
+                    refresh,
+                    cancellationToken
+                ).ConfigureAwait(false);
                 restoredGraphs.Add(graphKey, graph);
             }
             graphs.Add(assembly.name, graph);
@@ -58,8 +65,9 @@ internal static class ScriptPackageResolver
                 }
             );
         }
-        ScriptSourceSet.ValidateManagedReferenceOwners(resolved);
-        return sources with { assemblies = resolved };
+        ScriptSourceSet result = sources with { assemblies = resolved };
+        ScriptSourceSet.ValidateManagedReferenceOwners(result.assemblies);
+        return result;
     }
 
     private static ScriptPackageReference[] GetRequirements(
@@ -87,6 +95,7 @@ internal static class ScriptPackageResolver
         IScriptCompilationEnvironmentProvider environment,
         IReadOnlyList<ScriptPackageReference> requirements,
         string runtimeIdentifier,
+        bool refresh,
         CancellationToken cancellationToken
     ) {
         var implementations = new Dictionary<string, ScriptManagedReference>(StringComparer.OrdinalIgnoreCase);
@@ -94,22 +103,22 @@ internal static class ScriptPackageResolver
         {
             return new PackageGraph(requirements, [], implementations);
         }
-        ScriptPackageAssets assets = await environment.RestorePackagesAsync(requirements, runtimeIdentifier, cancellationToken)
+        ScriptPackageAssets assets = await environment.RestorePackagesAsync(requirements, runtimeIdentifier, refresh, cancellationToken)
             .ConfigureAwait(false);
-        foreach (string path in assets.runtimePaths.Order(StringComparer.Ordinal))
+        foreach (ScriptPackageAsset asset in assets.runtime.OrderBy(static asset => asset.path, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ScriptManagedReference reference = ScriptManagedReference.CapturePackageAsset(path);
+            ScriptManagedReference reference = ScriptManagedReference.FromPackageAsset(asset);
             if (!implementations.TryAdd(reference.name, reference))
             {
                 throw new InvalidDataException($"The SDK package graph selected multiple implementations of '{reference.name}'.");
             }
         }
         var compile = new Dictionary<string, ScriptManagedReference>(StringComparer.OrdinalIgnoreCase);
-        foreach (string path in assets.compilePaths.Order(StringComparer.Ordinal))
+        foreach (ScriptPackageAsset asset in assets.compile.OrderBy(static asset => asset.path, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ScriptManagedReference reference = ScriptManagedReference.CapturePackageAsset(path);
+            ScriptManagedReference reference = ScriptManagedReference.FromPackageAsset(asset);
             if (!compile.TryAdd(reference.name, reference))
             {
                 throw new InvalidDataException($"The SDK package graph selected multiple compile references for '{reference.name}'.");

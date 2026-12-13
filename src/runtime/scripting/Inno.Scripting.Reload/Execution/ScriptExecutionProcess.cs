@@ -1,0 +1,113 @@
+using System;
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using Inno.Core.Jobs;
+using Inno.Scripting.Execution;
+
+namespace Inno.Scripting.Reload;
+
+internal sealed class ScriptExecutionProcess
+{
+    private static readonly TimeSpan GRACEFUL_EXIT_TIMEOUT = TimeSpan.FromMilliseconds(300);
+
+    private readonly object m_exitSync = new();
+    private readonly OwnedProcess m_process;
+    private readonly NamedPipeServerStream m_pipe;
+    private readonly byte[] m_secret;
+    private bool m_released;
+
+    private ScriptExecutionProcess(ProcessStartInfo launch)
+    {
+        string pipeName = Guid.NewGuid().ToString("N");
+        var pipe = new NamedPipeServerStream(
+            pipeName,
+            PipeDirection.InOut,
+            maxNumberOfServerInstances: 1,
+            PipeTransmissionMode.Byte,
+            ScriptExecutionWorker.PIPE_OPTIONS
+        );
+        byte[] secret = RandomNumberGenerator.GetBytes(HMACSHA256.HashSizeInBytes);
+        try
+        {
+            launch.UseShellExecute = false;
+            launch.ArgumentList.Add(ScriptExecutionWorker.ARGUMENT);
+            launch.Environment[ScriptExecutionWorker.PIPE_VARIABLE] = pipeName;
+            launch.Environment[ScriptExecutionWorker.SECRET_VARIABLE] = Convert.ToHexString(secret);
+            m_process = JobResourceManager.instance.StartProcess(launch);
+            m_pipe = pipe;
+            m_secret = secret;
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(secret);
+            pipe.Dispose();
+            throw;
+        }
+        finally
+        {
+            launch.Environment.Remove(ScriptExecutionWorker.PIPE_VARIABLE);
+            launch.Environment.Remove(ScriptExecutionWorker.SECRET_VARIABLE);
+        }
+    }
+
+    internal bool hasExited
+    {
+        get
+        {
+            lock (m_exitSync)
+            {
+                return m_released || m_process.exit.IsCompleted || m_process.process.HasExited;
+            }
+        }
+    }
+
+    internal async ValueTask<ScriptExecutionChannel> ConnectAsync(
+        ScriptExecutionIdentity identity,
+        CancellationToken cancellationToken
+    ) {
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(ScriptExecutionWorker.STARTUP_TIMEOUT);
+        try
+        {
+            await m_pipe.WaitForConnectionAsync(timeout.Token).ConfigureAwait(false);
+            var channel = new ScriptExecutionChannel(m_pipe, m_pipe);
+            await new ScriptExecutionHandshake().InitiateAsync(channel, identity, m_secret, timeout.Token).ConfigureAwait(false);
+            return channel;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(m_secret);
+        }
+    }
+
+    internal async Task RetireAsync()
+    {
+        lock (m_exitSync)
+        {
+            if (m_released)
+            {
+                return;
+            }
+        }
+        m_pipe.Dispose();
+        CryptographicOperations.ZeroMemory(m_secret);
+        try
+        {
+            await m_process.exit.WaitAsync(GRACEFUL_EXIT_TIMEOUT).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // Jobs owns termination and exit confirmation after cooperative shutdown expires.
+        }
+        await m_process.DisposeAsync().ConfigureAwait(false);
+        lock (m_exitSync)
+        {
+            m_released = true;
+        }
+    }
+
+    internal static ScriptExecutionProcess Start(ProcessStartInfo launch) => new(launch);
+}

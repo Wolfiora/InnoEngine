@@ -123,6 +123,22 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     }
 
     [Fact]
+    public void RetiringTheBoundRendererRevokesReadsAndWritesUntilTheScopeCloses()
+    {
+        using var renderer = new RenderRuntime(m_types, new RecordingRenderDevice(), new TestDiagnosticSink());
+        renderer.Attach();
+        using IDisposable scope = renderer.EnterExecutionScope();
+        GraphicsSettings.defaultPipeline = new RenderPipelineAsset();
+        renderer.Detach();
+
+        Assert.Throws<ObjectDisposedException>(() => GraphicsSettings.frameStatistics);
+        Assert.Throws<ObjectDisposedException>(() => GraphicsSettings.capabilities);
+        Assert.Throws<ObjectDisposedException>(() => GraphicsSettings.defaultPipeline);
+        Assert.Throws<ObjectDisposedException>(() => GraphicsSettings.defaultPipeline = null);
+        Assert.Throws<ObjectDisposedException>(() => renderer.EnterExecutionScope());
+    }
+
+    [Fact]
     public void GraphicsFacadeResolvesTheCurrentlyBoundRenderingRuntime()
     {
         IRenderDevice firstDevice = TestDeviceProxy.Create(out TestDeviceProxy firstProxy);
@@ -135,12 +151,15 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
 
         using (first.EnterExecutionScope())
         {
+            Assert.Null(GraphicsSettings.frameStatistics);
+            Assert.Null(GraphicsSettings.defaultPipeline);
+            Assert.Same(firstDevice.capabilities, GraphicsSettings.capabilities);
             first.Attach();
             Assert.True(first.TryActivateDefaultPipeline(asset));
             first.Submit(CreateRequest("First Runtime", asset));
             BeginRenderFrame(first, 0f);
             first.AfterRender(default);
-        first.EndFrame(default);
+            first.EndFrame(default);
             Assert.Equal(2, Assert.IsType<RenderFrameStatistics>(GraphicsSettings.frameStatistics).drawCount);
 
             using (second.EnterExecutionScope())
@@ -150,14 +169,16 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
                 second.Submit(CreateRequest("Second Runtime", asset));
                 BeginRenderFrame(second, 0f);
                 second.AfterRender(default);
-        second.EndFrame(default);
+                second.EndFrame(default);
                 Assert.Equal(7, Assert.IsType<RenderFrameStatistics>(GraphicsSettings.frameStatistics).drawCount);
             }
 
             Assert.Equal(2, Assert.IsType<RenderFrameStatistics>(GraphicsSettings.frameStatistics).drawCount);
         }
 
-        Assert.Null(GraphicsSettings.frameStatistics);
+        Assert.Throws<InvalidOperationException>(() => GraphicsSettings.frameStatistics);
+        Assert.Throws<InvalidOperationException>(() => GraphicsSettings.capabilities);
+        Assert.Throws<InvalidOperationException>(() => GraphicsSettings.defaultPipeline);
         Assert.Throws<InvalidOperationException>(() => GraphicsSettings.defaultPipeline = asset);
         second.Detach();
         first.Detach();
@@ -341,6 +362,36 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     }
 
     [Fact]
+    public void ModelOutputRendersToPersistentTextureWithoutPresentationSurface()
+    {
+        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
+        proxy.presentationSize = null;
+        proxy.primaryPresentationEncodesSrgb = false;
+        FirstTestRenderModel.enabled = true;
+        FirstTestRenderModel.requiresTextureTarget = true;
+        var target = new RenderTexture(
+            "Offscreen model output",
+            new RenderTextureDescriptor(64, 32, RenderTextureFormat.RGBA8Srgb, RenderTextureUsage.ColorAttachment)
+        );
+        var diagnostics = new TestDiagnosticSink();
+        using var runtime = new RenderRuntime(m_types, device, diagnostics, modelOutputTarget: target);
+
+        BeginRenderFrame(runtime, 0f);
+        runtime.Render(default);
+        runtime.AfterRender(default);
+        runtime.EndFrame(default);
+
+        Assert.Null(device.primaryPresentationSize);
+        Assert.Equal(1, FirstTestRenderModel.buildCount);
+        Assert.Equal(new RenderViewport(0, 0, 64, 32), Assert.Single(CompositionLayerPipeline.viewports));
+        Assert.True(runtime.targets.TryGetTexture(target, out PersistentTextureHandle texture));
+        Assert.Equal(Assert.Single(proxy.createdTextures), texture);
+        Assert.True(proxy.lastGraph is not null, string.Join("\n", diagnostics.items.Select(item => item.message)));
+        Assert.Single(proxy.lastGraph.passes);
+        runtime.Detach();
+    }
+
+    [Fact]
     public void OutputWithoutAnApplicableModelReportsItsMissingRenderer()
     {
         var diagnostics = new TestDiagnosticSink();
@@ -462,6 +513,26 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         runtime.AfterRender(default);
         runtime.EndFrame(default);
         Assert.DoesNotContain(diagnostics.items, item => item.code == "RENDER_OUTPUT_MODEL_UNAVAILABLE");
+        runtime.Detach();
+    }
+
+    [Fact]
+    public void ReplacingAQueuedOutputKeepsTheLatestRevisionAndIndependentRequests()
+    {
+        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
+        using var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
+        var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
+        runtime.Submit(CreateRequest("Viewport", asset, priority: -10));
+        runtime.Submit(CreateRequest("Other", asset));
+        BeginRenderFrame(runtime, 0f);
+        runtime.Submit(CreateRequest("Viewport", asset, priority: 10), replaceQueued: true);
+        runtime.AfterRender(default);
+        runtime.EndFrame(default);
+
+        Assert.Equal(
+            new[] { "Request[0] Other/Visible", "Request[1] Viewport/Visible" },
+            Assert.IsType<CompiledRenderGraph>(proxy.lastGraph).passes.Select(static pass => pass.name)
+        );
         runtime.Detach();
     }
 

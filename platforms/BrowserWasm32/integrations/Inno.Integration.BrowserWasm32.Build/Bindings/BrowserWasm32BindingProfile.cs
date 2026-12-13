@@ -7,9 +7,9 @@ using Inno.Build.BrowserWasm32;
 
 namespace Inno.Integration.BrowserWasm32.Build;
 
-internal static class BrowserWasm32BindingProfile
+internal sealed class BrowserWasm32BindingProfile
 {
-    internal static NativeBindingProfile Create()
+    internal NativeBindingProfile Create()
         => new(
             BrowserWasm32BuildModule.target.id.value,
             new TargetConfiguration { id = "emscripten-wasm32-emscripten" },

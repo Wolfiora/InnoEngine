@@ -5,7 +5,10 @@ using System.IO;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
+using Inno.Core.Diagnostics;
+using Inno.Core.Identity;
 using Inno.Core.Logging;
+using Inno.Core.Serialization;
 using Inno.References;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
@@ -20,6 +23,117 @@ public sealed class RuntimeSessionTests : IDisposable
         "InnoRuntimeSessionTests",
         Guid.NewGuid().ToString("N")
     );
+
+    [Fact]
+    public void OutOfOrderCloseIsRetryableAndSessionRetirementRevokesFacades()
+    {
+        using EngineHost host = CreateHost("Scopes");
+        using RuntimeSession first = host.CreateSession(CreateOptions("first", RuntimeSessionKind.Play));
+        using RuntimeSession second = host.CreateSession(CreateOptions("second", RuntimeSessionKind.Play));
+        first.Tick(0.01f);
+        using IDisposable outer = first.EnterExecutionScope();
+        GameScene scene = SceneManager.LoadNewScene("First");
+        using IDisposable inner = second.EnterExecutionScope();
+        Assert.Throws<InvalidOperationException>(outer.Dispose);
+        Assert.Equal(0, Time.frameCount);
+        Assert.Empty(SceneManager.loadedScenes);
+        Assert.Same(second.identities, IdentityAllocator.current);
+        Assert.Equal(second.sessionID, LogSessionContext.current);
+
+        inner.Dispose();
+        Assert.Equal(1, Time.frameCount);
+        Assert.Same(scene, Assert.Single(SceneManager.loadedScenes));
+        Assert.Same(first.identities, IdentityAllocator.current);
+        Assert.Equal(first.sessionID, LogSessionContext.current);
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => Time.frameCount);
+        Assert.Throws<ObjectDisposedException>(() => Random.value);
+        Assert.Throws<ObjectDisposedException>(() => Random.insideUnitCircle);
+        Assert.Throws<ObjectDisposedException>(() => SessionCoroutines.StopAll(this));
+        Assert.Throws<ObjectDisposedException>(() => SessionSnapshots.Serialize(new GamePresentationSettings()));
+        Assert.Throws<ObjectDisposedException>(() => SceneManager.loadedScenes);
+        Assert.Throws<ObjectDisposedException>(() => Log.Info("retired"));
+        Assert.Throws<ObjectDisposedException>(() => Diagnostics.Clear("retired"));
+        Assert.Throws<ObjectDisposedException>(() => IdentityAllocator.current);
+        outer.Dispose();
+        Assert.Throws<InvalidOperationException>(() => Time.frameCount);
+        Assert.Throws<InvalidOperationException>(() => SessionCoroutines.StopAll(this));
+        Assert.Throws<InvalidOperationException>(() => SessionSnapshots.Serialize(new GamePresentationSettings()));
+        Assert.Throws<InvalidOperationException>(() => SceneManager.loadedScenes);
+        Assert.Throws<InvalidOperationException>(() => Log.Info("unbound"));
+    }
+
+    [Fact]
+    public void ReopeningTheSameProjectReleasesHostSubscriptionsAndSessionSinks()
+    {
+        var firstSink = new ProjectSink();
+        var nextSink = new ProjectSink();
+        using (EngineHost host = CreateHost("Project"))
+        {
+            using RuntimeSession first = Open(host, firstSink);
+            using IDisposable scope = first.EnterExecutionScope();
+            Log.Info("first");
+            host.logs.Flush();
+            Diagnostics.Set("build", Diagnostic.Error("FAIL", "Project build failed."));
+            Assert.Single(host.diagnostics.Capture());
+        }
+
+        Assert.True(firstSink.disposed);
+        using EngineHost reopened = CreateHost("Project");
+        using RuntimeSession next = Open(reopened, nextSink);
+        using IDisposable current = next.EnterExecutionScope();
+        Assert.Empty(reopened.diagnostics.Capture());
+        Log.Info("second");
+        reopened.logs.Flush();
+        Assert.Contains("first", firstSink.messages);
+        Assert.DoesNotContain("second", firstSink.messages);
+        Assert.Contains("second", nextSink.messages);
+        Assert.DoesNotContain("first", nextSink.messages);
+
+        RuntimeSession Open(
+            EngineHost owner,
+            ProjectSink sink
+        ) => owner.CreateSession(new RuntimeSessionOptions
+        {
+            kind = RuntimeSessionKind.Play,
+            applicationID = "same.project",
+            createLogSink = _ => sink,
+            jobExecutionMode = RuntimeJobExecutionMode.SingleThread
+        });
+    }
+
+    [Fact]
+    public void SimulationHandoffPreservesPauseAndTheRemainderOfTheFixedStep()
+    {
+        using EngineHost host = CreateHost("SimulationHandoff");
+        using RuntimeSession source = host.CreateSession(new RuntimeSessionOptions { kind = RuntimeSessionKind.Play });
+        using RuntimeSession candidate = host.CreateSession(new RuntimeSessionOptions { kind = RuntimeSessionKind.Play });
+        source.timeScale = 0.5f;
+        source.Tick(0.02f);
+        source.isPaused = true;
+        byte[] state = source.CaptureSimulationState();
+        candidate.RestoreSimulationState(state);
+        Assert.Equal(state, candidate.CaptureSimulationState());
+        Assert.Throws<InvalidDataException>(() => candidate.RestoreSimulationState(state.AsSpan(1)));
+        Assert.Equal(state, candidate.CaptureSimulationState());
+
+        candidate.Tick(0.02f);
+        using (candidate.EnterExecutionScope())
+        {
+            Assert.True(Time.isPaused);
+            Assert.Equal(2L, Time.frameCount);
+            Assert.Equal(0.01f, Time.time);
+            Assert.Equal(0.04f, Time.unscaledTime);
+            Assert.Equal(0f, Time.fixedTime);
+        }
+        Assert.Throws<InvalidOperationException>(() => candidate.RestoreSimulationState(state));
+        candidate.isPaused = false;
+        candidate.Tick(0.02f);
+        using (candidate.EnterExecutionScope())
+        {
+            Assert.Equal(candidate.options.fixedDeltaTime, Time.fixedTime);
+        }
+    }
 
     [Fact]
     public void InlineHostDeliveryPersistsSessionLogsBeforeTheProducerReturns()
@@ -78,6 +192,84 @@ public sealed class RuntimeSessionTests : IDisposable
             Assert.Equal(0.04f, Time.time);
             Assert.Equal(0.04f, Time.deltaTime);
         }
+    }
+
+    [Fact]
+    public void DetachedSceneSetRestoresOrderAndActiveIdentityAfterPartialFailure()
+    {
+        using EngineHost sourceHost = CreateHost("Source");
+        using EngineHost destinationHost = CreateHost("Destination");
+        using RuntimeSession source = sourceHost.CreateSession(CreateOptions("source", RuntimeSessionKind.Edit));
+        using RuntimeSession destination = destinationHost.CreateSession(CreateOptions("destination", RuntimeSessionKind.Play));
+        SerializationContext context = SerializationContext.empty;
+        Guid activeID;
+        ReadOnlyMemory<byte> firstPayload;
+        ReadOnlyMemory<byte> secondPayload;
+        using (source.EnterExecutionScope())
+        {
+            var first = new GameScene("First");
+            var second = new GameScene("Second");
+            source.scenes.LoadSceneAdditive(first, makeActive: false);
+            source.scenes.LoadSceneAdditive(second);
+            activeID = second.identity.persistentID;
+            firstPayload = sourceHost.serialization.Serialize(first, context);
+            secondPayload = sourceHost.serialization.Serialize(second, context);
+        }
+
+        Assert.Throws<InvalidDataException>(
+            () => destination.RestoreSceneSet([firstPayload, ReadOnlyMemory<byte>.Empty], activeID, context)
+        );
+        Assert.Empty(destination.scenes.loadedScenes);
+        Assert.Null(destination.scenes.activeScene);
+        Assert.Throws<InvalidDataException>(() => destination.RestoreSceneSet([firstPayload], activeID, context));
+        Assert.Empty(destination.scenes.loadedScenes);
+
+        destination.RestoreSceneSet([firstPayload, secondPayload], activeID, context);
+
+        Assert.Collection(
+            destination.scenes.loadedScenes,
+            scene => Assert.Equal("First", scene.name),
+            scene => Assert.Equal("Second", scene.name)
+        );
+        Assert.Equal(activeID, destination.scenes.activeScene?.identity.persistentID);
+        Assert.Throws<InvalidDataException>(() => destination.CaptureSceneSet(maximumScenes: 1, maximumBytes: int.MaxValue));
+        int byteLimit = firstPayload.Length + secondPayload.Length;
+        Assert.Throws<InvalidDataException>(() => destination.CaptureSceneSet(maximumScenes: 2, maximumBytes: byteLimit - 1));
+        (Guid? capturedActive, IReadOnlyList<ReadOnlyMemory<byte>> captured) = destination.CaptureSceneSet(
+            maximumScenes: 2,
+            maximumBytes: byteLimit
+        );
+        Assert.Equal(activeID, capturedActive);
+        Assert.Equal(firstPayload.ToArray(), captured[0].ToArray());
+        Assert.Equal(secondPayload.ToArray(), captured[1].ToArray());
+
+        using RuntimeSession candidate = destinationHost.CreateSession(CreateOptions("candidate", RuntimeSessionKind.Play));
+        using RuntimeScenePreparation preparation = candidate.BeginScenePreparation();
+        Assert.Throws<InvalidOperationException>(() => candidate.BeginScenePreparation());
+        Assert.Throws<InvalidOperationException>(() => candidate.Tick(0.02f));
+        preparation.Restore(captured, capturedActive);
+        GameScene original = candidate.scenes.loadedScenes[0];
+        GameScene retained = candidate.scenes.loadedScenes[1];
+        Guid firstID = original.identity.persistentID;
+        preparation.Restore(captured, firstID);
+        Assert.Same(original, candidate.scenes.activeScene);
+        Assert.Same(retained, candidate.scenes.loadedScenes[1]);
+        using (source.EnterExecutionScope())
+        {
+            GameScene first = source.scenes.loadedScenes[0];
+            first.name = "Updated";
+            firstPayload = sourceHost.serialization.Serialize(first, context);
+        }
+        preparation.Restore([firstPayload, captured[1]], activeID);
+        Assert.True(original.isDestroyed);
+        Assert.Equal("Updated", candidate.scenes.loadedScenes[0].name);
+        Assert.Equal(firstID, candidate.scenes.loadedScenes[0].identity.persistentID);
+        Assert.Same(retained, candidate.scenes.loadedScenes[1]);
+        Assert.Same(retained, candidate.scenes.activeScene);
+        Assert.Throws<InvalidDataException>(() => preparation.Restore([ReadOnlyMemory<byte>.Empty, captured[1]], activeID));
+        Assert.Empty(candidate.scenes.loadedScenes);
+        Assert.True(retained.isDestroyed);
+        Assert.Equal(2, destination.scenes.loadedScenes.Count);
     }
 
     [Fact]
@@ -269,6 +461,17 @@ public sealed class RuntimeSessionTests : IDisposable
         fixedDeltaTime = 0.02f,
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread
     };
+
+    private sealed class ProjectSink : ILogSink, IDisposable
+    {
+        public List<string> messages { get; } = [];
+
+        public bool disposed { get; private set; }
+
+        public void Receive(LogEntry entry) => messages.Add(entry.message);
+
+        public void Dispose() => disposed = true;
+    }
 
     private sealed class ProbeFeature(
         string id,

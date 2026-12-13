@@ -40,6 +40,8 @@ public sealed partial class MaterialDocuments
         Guid revision
     ) => m_documents.CaptureAssignment(assetID, candidate, revision);
 
+    internal AssetDraftAssignment CaptureDraft(Guid assetID) => m_documents.CaptureDraft(assetID);
+
     internal EditorActionResult ApplyEdit(
         AssetDraftEdit edit,
         Guid operationID,

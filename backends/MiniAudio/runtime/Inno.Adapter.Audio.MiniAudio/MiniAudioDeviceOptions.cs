@@ -33,6 +33,8 @@ public sealed record MiniAudioDeviceOptions
     /// </summary>
     public AudioDeviceLimits limits { get; init; } = new();
 
+    internal Func<bool>? canStartPlayback { get; init; }
+
     internal MiniAudioDeviceOptions Validate()
     {
         ArgumentNullException.ThrowIfNull(limits);

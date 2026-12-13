@@ -79,6 +79,16 @@ public sealed class ProcessOwnershipTests
             string unknown = Guid.NewGuid().ToString("N");
             Directory.CreateDirectory(Path.Combine(root, unknown));
             await Assert.ThrowsAsync<InvalidDataException>(() => ProcessOwnedDirectory.CreateForProcessAsync(root, unknown).AsTask());
+
+            string second = await ProcessOwnedDirectory.CreateForProcessAsync(root, Guid.NewGuid().ToString("N"));
+            await ProcessOwnedDirectory.RetireForCurrentProcessAsync(first);
+            Assert.False(Directory.Exists(first));
+            Assert.True(Directory.Exists(second));
+            Assert.True(Directory.Exists(Path.Combine(root, unknown)));
+            Assert.Single(Directory.EnumerateFiles(root, "*.work.json"));
+            await ProcessOwnedDirectory.RetireForCurrentProcessAsync(second);
+            Assert.Empty(ProcessOwnedDirectory.ReadClaims(root));
+            Assert.Empty(Directory.EnumerateFiles(root, "*.work.json"));
         }
         finally
         {

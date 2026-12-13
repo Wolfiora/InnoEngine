@@ -9,7 +9,7 @@ namespace Inno.Core.Execution;
 /// <summary>
 /// Runs asynchronous application work while returning its continuations to the calling thread.
 /// </summary>
-public static class OwnerThreadExecution
+public readonly struct OwnerThreadExecution
 {
     /// <summary>
     /// Pumps continuations until the owned operation completes, then restores the previous context.
@@ -34,7 +34,7 @@ public static class OwnerThreadExecution
     /// context instead. Work that explicitly suppresses context capture is responsible for returning
     /// to the owner before accessing thread-affine resources.
     /// </remarks>
-    public static TResult Run<TResult>(Func<Task<TResult>> operation)
+    public TResult Run<TResult>(Func<Task<TResult>> operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
         SynchronizationContext? previous = SynchronizationContext.Current;

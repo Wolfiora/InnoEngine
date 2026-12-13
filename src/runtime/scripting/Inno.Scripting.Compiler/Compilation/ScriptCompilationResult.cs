@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -74,6 +75,11 @@ public sealed class ScriptCompilationResult
     public IReadOnlyList<ScriptModuleDeployment> moduleDeployments { get; }
 
     /// <summary>
+    /// Gets the relative generation artifact names and their SHA-256 fingerprints.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> artifactFingerprints { get; internal init; } = FrozenDictionary<string, string>.Empty;
+
+    /// <summary>
     /// Gets assembly names compiled during this request instead of reused from the artifact cache.
     /// </summary>
     public IReadOnlyList<string> compiledAssemblyNames => compiledAssemblies;
@@ -82,6 +88,24 @@ public sealed class ScriptCompilationResult
     /// Gets assembly names reused from the deterministic artifact cache.
     /// </summary>
     public IReadOnlyList<string> reusedAssemblyNames => reusedAssemblies;
+
+    /// <summary>
+    /// Pins the published generation until the last consumer releases its lease.
+    /// </summary>
+    /// <returns>
+    /// An owned read lease for the immutable deployment directory.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The compilation has no published generation.
+    /// </exception>
+    public IDisposable AcquireLease()
+    {
+        if (!success || outputDirectory is null)
+        {
+            throw new InvalidOperationException("Cannot acquire artifacts for an unpublished compilation.");
+        }
+        return new ScriptArtifactCache(Path.GetDirectoryName(outputDirectory)!).AcquireReader(outputDirectory);
+    }
 
     /// <summary>
     /// Creates a failed result for an exception intercepted at an orchestration boundary.
@@ -106,4 +130,8 @@ public sealed class ScriptCompilationResult
     internal IReadOnlyList<string> compiledAssemblies { get; }
 
     internal IReadOnlyList<string> reusedAssemblies { get; }
+
+    internal ScriptCompilationManifest? manifest { get; init; }
+    internal ScriptCompilerOptions? owner { get; init; }
+    internal ScriptProjectInputs? projectInputs { get; init; }
 }

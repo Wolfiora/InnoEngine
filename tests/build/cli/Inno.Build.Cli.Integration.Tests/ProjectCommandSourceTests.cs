@@ -9,6 +9,8 @@ namespace Inno.Build.Cli.Integration.Tests;
 
 public sealed class ProjectCommandSourceTests
 {
+    private readonly BuildApplication m_buildApplication = new();
+
     [Fact]
     public async Task InvalidExplicitSourceIsRejectedBeforeToolsAndProjectStateAreCreated()
     {
@@ -21,7 +23,7 @@ public sealed class ProjectCommandSourceTests
         try
         {
             Console.SetError(errors);
-            int result = await BuildApplication.RunAsync(
+            int result = await m_buildApplication.RunAsync(
                 [
                     "scripts",
                     "--engine-root",

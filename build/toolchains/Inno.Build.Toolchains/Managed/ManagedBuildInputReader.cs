@@ -10,9 +10,15 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Toolchains;
 
-internal static class ManagedBuildInputReader
+internal sealed class ManagedBuildInputReader
 {
-    internal static async ValueTask<ManagedBuildInputCapture> CaptureAsync(
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ManagedInputEvaluatorPreparation m_managedInputEvaluatorPreparation = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
+    internal async ValueTask<ManagedBuildInputCapture> CaptureAsync(
         NativeBuildContext context,
         DotNetSdkDescriptor sdk,
         string project,
@@ -27,7 +33,7 @@ internal static class ManagedBuildInputReader
             cancellationToken
         ).ConfigureAwait(false);
         context.RecordManagedProcess();
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [
                 sdk.cliPath,
@@ -41,7 +47,7 @@ internal static class ManagedBuildInputReader
                 .. evaluation.properties.Select(static pair => "-p:" + pair.Key + "=" + pair.Value)
             ],
             context.engineRoot,
-            DotNetSdkEnvironment.Create(sdk.hostPath, context.toolchain?.environment),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath, context.toolchain?.environment),
             cancellationToken
         ).ConfigureAwait(false);
         _ = await EvaluateAsync(context, sdk, project, evaluation.properties, true, cancellationToken).ConfigureAwait(false);
@@ -70,24 +76,27 @@ internal static class ManagedBuildInputReader
             }
                 .Select(path => NativeBuildInput.FromPath(context.engineRoot, path))
         );
-        string[] declarations = captured.Elements("Declaration")
+        IEnumerable<string> declarations = captured.Elements("Declaration")
             .Select(static element => element.Value)
             .Prepend("sdk=" + sdk.sdkIdentity)
-            .Prepend("project=" + project)
-            .ToArray();
+            .Prepend("project=" + project);
+        if (evaluation.identity is string identity)
+        {
+            declarations = declarations.Append("managed-input-layout=" + identity);
+        }
         // Evaluator implementation participates without depending on unrelated tool assembly MVIDs.
-        declarations = declarations
+        string[] frozen = declarations
             .Append(
                 "evaluator="
             + ((string?)captured.Attribute("EvaluatorFingerprint") ?? throw new InvalidDataException("The evaluator identity is absent."))
             )
             .ToArray();
-        string fingerprint = NativeBuildFingerprint.Create(context, declarations, inputs, cancellationToken);
+        string fingerprint = m_nativeBuildFingerprint.Create(context, frozen, inputs, cancellationToken);
         evaluation.Complete(cancellationToken);
-        return new ManagedBuildInputCapture(fingerprint, declarations);
+        return new ManagedBuildInputCapture(fingerprint, frozen);
     }
 
-    private static async ValueTask<XElement> EvaluateAsync(
+    private async ValueTask<XElement> EvaluateAsync(
         NativeBuildContext context,
         DotNetSdkDescriptor sdk,
         string project,
@@ -96,7 +105,7 @@ internal static class ManagedBuildInputReader
         CancellationToken cancellationToken
     ) {
         string requests = Path.Combine(context.engineRoot, "artifacts", "build-tools", "managed-inputs", "requests");
-        BuildCacheOwnerCatalog.Register(
+        m_buildCacheOwnerCatalog.Register(
             context.engineRoot,
             requests,
             "managed-input-requests",
@@ -113,7 +122,7 @@ internal static class ManagedBuildInputReader
         Directory.CreateDirectory(request);
         try
         {
-            using ManagedInputEvaluatorPreparation.Result evaluator = await ManagedInputEvaluatorPreparation.PrepareAsync(
+            using ManagedInputEvaluatorPreparation.Result evaluator = await m_managedInputEvaluatorPreparation.PrepareAsync(
                 context,
                 sdk,
                 cancellationToken
@@ -155,11 +164,11 @@ internal static class ManagedBuildInputReader
             );
             await File.WriteAllTextAsync(entry, document.ToString(), cancellationToken).ConfigureAwait(false);
             context.RecordManagedProcess();
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchainEnvironment.RunAsync(
                 sdk.hostPath,
                 [sdk.cliPath, "msbuild", entry, "-t:CaptureManagedInputs", "-nologo", "-v:quiet", "-m:1", "-nodeReuse:false"],
                 context.engineRoot,
-                DotNetSdkEnvironment.Create(sdk.hostPath, context.toolchain?.environment),
+                m_dotNetSdkEnvironment.Create(sdk.hostPath, context.toolchain?.environment),
                 cancellationToken
             ).ConfigureAwait(false);
             XElement captured = XElement.Load(manifest);
@@ -178,6 +187,7 @@ internal static class ManagedBuildInputReader
         ICollection<NativeBuildInput> inputs,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
         string assets = (string)selected.Attribute("Path")!;
         if (!File.Exists(assets))
         {
@@ -207,7 +217,7 @@ internal static class ManagedBuildInputReader
             JsonElement library = libraries.GetProperty(dependency.Name);
             string location = library.GetProperty("path").GetString()
                               ?? throw new InvalidDataException("A restored package has no physical location.");
-            string directory = folders.Select(folder => PathBoundary.Resolve(folder, location)).FirstOrDefault(Directory.Exists)
+            string directory = folders.Select(folder => paths.Resolve(folder, location)).FirstOrDefault(Directory.Exists)
                                ?? throw new DirectoryNotFoundException($"The restored package '{dependency.Name}' is unavailable.");
             var files = new HashSet<string>(StringComparer.Ordinal);
             foreach (string group in new[] { "compile", "runtime", "native", "resource", "runtimeTargets", "build",
@@ -236,7 +246,7 @@ internal static class ManagedBuildInputReader
                 {
                     continue;
                 }
-                string path = PathBoundary.Resolve(directory, file);
+                string path = paths.Resolve(directory, file);
                 if (!File.Exists(path))
                 {
                     throw new FileNotFoundException($"The restored package input '{dependency.Name}/{file}' is absent.", path);

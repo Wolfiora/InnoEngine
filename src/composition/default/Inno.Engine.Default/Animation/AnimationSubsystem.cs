@@ -11,7 +11,7 @@ namespace Inno.Engine.Default;
 /// <summary>
 /// Binds session-owned playback to the default Scene property protocol and discovered animation providers.
 /// </summary>
-public static class AnimationSubsystem
+public sealed class AnimationSubsystem
 {
     /// <summary>
     /// Creates the animation binding used by the default product and isolated execution hosts.
@@ -23,9 +23,12 @@ public static class AnimationSubsystem
     /// The receiving host's serialization registry.
     /// </param>
     /// <returns>
-    /// A binding whose resources retire with the receiving session.
+    /// A binding whose playback, providers, Scene property binding and diagnostics retire with the receiving session.
     /// </returns>
-    public static RuntimeSubsystemBinding Create(
+    /// <exception cref="InvalidOperationException">
+    /// The binding is applied to a session other than <paramref name="session"/>.
+    /// </exception>
+    public RuntimeSubsystemBinding Create(
         RuntimeSession session,
         SerializationRegistry serialization
     ) {
@@ -45,6 +48,5 @@ public static class AnimationSubsystem
         });
     }
 
-    internal static RuntimeSubsystemBinding Create(EngineSessionComposition context)
-        => Create(context.session, context.serialization);
+    internal RuntimeSubsystemBinding Create(EngineSessionComposition context) => Create(context.session, context.serialization);
 }

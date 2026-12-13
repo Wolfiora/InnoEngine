@@ -7,7 +7,7 @@ namespace Inno.Editor.Assets;
 /// Contains copied importer properties and the source sidecar fingerprint expected by an explicit asset action.
 /// </summary>
 /// <remarks>
-/// Capture with AssetImportSettingsEdits.CaptureRequest on the workspace owner thread.
+/// Query <c>assets/import-settings</c> by persistent asset identity before staging new property bytes.
 /// Execution validates the current importer type and fingerprint before writing. Import failure is reported separately from persistence.
 /// </remarks>
 public sealed class AssetImportSettingsRequest : ISerializable

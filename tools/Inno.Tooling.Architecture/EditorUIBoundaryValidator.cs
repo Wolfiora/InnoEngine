@@ -8,9 +8,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class EditorUIBoundaryValidator
+internal sealed class EditorUIBoundaryValidator
 {
-    internal static void Validate(
+    internal void Validate(
         string repositoryRoot,
         ICollection<string> failures
     ) {
@@ -42,7 +42,8 @@ internal static class EditorUIBoundaryValidator
                            || name.StartsWith("Inno.Player.", StringComparison.Ordinal);
             XDocument project = XDocument.Load(path);
             bool independent = feature || automation || framework
-                               || name is "Inno.Editor.Project" or "Inno.Editor.Application" or "Inno.Editor.Interactive";
+                               || name is "Inno.Editor.Project" or "Inno.Editor.Application" or "Inno.Editor.Interactive"
+                               || name == "Inno.Editor.ScriptExecution";
             bool buildHost = name is "Inno.Build.Cli" or "InnoEngine.Build";
             if (independent && project.Descendants("PackageReference").Any(IsEditorPresentationReference))
             {

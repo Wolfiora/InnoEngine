@@ -6,21 +6,22 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Toolchains;
 
-internal static class BuildCacheFileInventory
+internal sealed class BuildCacheFileInventory
 {
-    internal static long Measure(
+    internal long Measure(
         string directory,
         BuildCacheArtifactRole role,
         CancellationToken cancellationToken
     ) {
-        PathBoundary.RequireUnlinkedPath(directory, directory);
+        var paths = new PathBoundary();
+        paths.RequireUnlinkedPath(directory, directory);
         long bytes = 0;
         var pending = new Stack<string>();
         pending.Push(directory);
         while (pending.TryPop(out string? current))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            PathBoundary.RequireUnlinkedPath(directory, current);
+            paths.RequireUnlinkedPath(directory, current);
             foreach (string entry in Directory.EnumerateFileSystemEntries(current))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -53,12 +54,13 @@ internal static class BuildCacheFileInventory
         string entry,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
         var visited = new HashSet<string>(StringComparer.Ordinal);
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            entry = PathBoundary.RequireContained(directory, entry);
-            PathBoundary.RequireUnlinkedPath(directory, Path.GetDirectoryName(entry)!);
+            entry = paths.RequireContained(directory, entry);
+            paths.RequireUnlinkedPath(directory, Path.GetDirectoryName(entry)!);
             if (!visited.Add(entry))
             {
                 throw new IOException($"Workspace file link '{entry}' forms a cycle.");
@@ -67,7 +69,7 @@ internal static class BuildCacheFileInventory
             string? target = file.LinkTarget;
             if (target is null)
             {
-                PathBoundary.RequireUnlinkedPath(directory, entry);
+                paths.RequireUnlinkedPath(directory, entry);
                 if (!file.Exists || (file.Attributes & FileAttributes.Directory) != 0)
                 {
                     throw new IOException($"Workspace file link '{entry}' has no regular owned target.");

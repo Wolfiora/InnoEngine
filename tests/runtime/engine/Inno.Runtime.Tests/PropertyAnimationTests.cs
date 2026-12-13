@@ -39,7 +39,7 @@ public sealed class PropertyAnimationTests
             kind = RuntimeSessionKind.Play,
             applicationID = "tests.serialized-animation",
             maxFrameDeltaTime = 1f,
-            createSubsystems = owner => [AnimationSubsystem.Create(owner, host.serialization)]
+            createSubsystems = owner => [new AnimationSubsystem().Create(owner, host.serialization)]
         });
         Guid transformID = host.types.GetTypeRef(typeof(Transform)).stableID;
         var position = new AnimationPropertyBinding(transformID, nameof(Transform.localPosition), "x");

@@ -13,8 +13,13 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Publishes exact native dependency selections and acquires their immutable payloads without invoking producers.
 /// </summary>
-public static partial class NativeDependencyManifest
+public sealed partial class NativeDependencyManifest
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly NativeArtifactTransfer m_nativeArtifactTransfer = new();
+    private readonly NativeDependencySource m_nativeDependencySource = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     /// <summary>
     /// Selects only the archives needed by a declared product and verifies source provenance before downloading.
     /// </summary>
@@ -45,7 +50,7 @@ public static partial class NativeDependencyManifest
     /// <exception cref = "IOException">
     /// The selection or source checkout cannot be read.
     /// </exception>
-    public static async Task<IReadOnlyList<NativeDependencyAsset>> SelectAsync(
+    public async Task<IReadOnlyList<NativeDependencyAsset>> SelectAsync(
         string engineRoot,
         string selectionPath,
         string target,
@@ -164,15 +169,17 @@ public static partial class NativeDependencyManifest
     /// <exception cref = "InvalidDataException">
     /// The source, product closure or exported payload is inconsistent.
     /// </exception>
-    public static async Task<string> ExportAsync(
+    public async Task<string> ExportAsync(
         NativeBuildContext context,
         ProductNativeBuildPlan plan,
         ProductNativeBuildResult products,
         string outputDirectory,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         string root = context.engineRoot;
-        string output = PathBoundary.RequireUnlinkedPath(root, Path.GetFullPath(outputDirectory));
+        string output = paths.RequireUnlinkedPath(root, Path.GetFullPath(outputDirectory));
         if (products.aggregateDirectory is not null)
         {
             return await ExportAggregateAsync(context, plan, products, output, cancellationToken).ConfigureAwait(false);
@@ -183,7 +190,7 @@ public static partial class NativeDependencyManifest
         }
         Directory.CreateDirectory(output);
         IReadOnlyList<NativeBuildRecipe> recipes = plan.CreateRecipes(context);
-        string revision = (await ToolchainEnvironment.CaptureOutputAsync(
+        string revision = (await m_toolchainEnvironment.CaptureOutputAsync(
             "git",
             ["rev-parse", "HEAD"],
             root,
@@ -248,7 +255,7 @@ public static partial class NativeDependencyManifest
                     .ToArray();
             }
 
-            Dictionary<string, string> sources = await NativeDependencySource.CaptureAsync(
+            Dictionary<string, string> sources = await m_nativeDependencySource.CaptureAsync(
                 root,
                 sourcePaths,
                 cancellationToken
@@ -278,7 +285,7 @@ public static partial class NativeDependencyManifest
 
             string asset = step.id + "-" + product.targetID + "-" + product.fingerprint + ".zip";
             string archive = Path.Combine(output, asset);
-            await NativeArtifactTransfer.ExportAsync(root, archive, selected, cancellationToken).ConfigureAwait(false);
+            await m_nativeArtifactTransfer.ExportAsync(root, archive, selected, cancellationToken).ConfigureAwait(false);
             using FileStream payload = File.OpenRead(archive);
             string digest = Convert.ToHexStringLower(await SHA256.HashDataAsync(payload, cancellationToken).ConfigureAwait(false));
             assets.Add(
@@ -316,7 +323,7 @@ public static partial class NativeDependencyManifest
             output,
             plan.productID + "-" + context.RequireToolchain().targetID + "-" + context.configuration + ".json"
         );
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             destination,
             JsonSerializer.SerializeToUtf8Bytes(
                 new Selection(assets.ToArray(), [], "platform-packages"),
@@ -357,7 +364,7 @@ public static partial class NativeDependencyManifest
     /// <exception cref = "IOException">
     /// Required dependency assets or source inputs are unavailable.
     /// </exception>
-    public static async Task<ProductNativeBuildResult> AcquireAsync(
+    public async Task<ProductNativeBuildResult> AcquireAsync(
         string engineRoot,
         string selectionPath,
         string target,
@@ -365,6 +372,7 @@ public static partial class NativeDependencyManifest
         ProductNativeBuildPlan plan,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
         ToolchainEnvironment.ValidateConfiguration(configuration);
         string root = Path.GetFullPath(engineRoot);
         Selection selection = ReadSelection(selectionPath);
@@ -425,7 +433,7 @@ public static partial class NativeDependencyManifest
                 throw new InvalidDataException("The native payload requires a registered platform name.");
             }
             string store = Path.GetDirectoryName(Path.GetFullPath(selectionPath))!;
-            return PathBoundary.RequireUnlinkedPath(store, PathBoundary.Resolve(store, $"{target}/native/{digest}.zip"));
+            return paths.RequireUnlinkedPath(store, paths.Resolve(store, $"{target}/native/{digest}.zip"));
         }
 
         await VerifySourcesAsync().ConfigureAwait(false);
@@ -463,7 +471,7 @@ public static partial class NativeDependencyManifest
                 string archive = Archive(asset.sha256);
                 if (!Directory.Exists(directory)
                     || asset.binding is { } requiredBinding
-                       && !Directory.Exists(PathBoundary.Resolve(Path.Combine(root, "artifacts"), requiredBinding.directory))
+                       && !Directory.Exists(paths.Resolve(Path.Combine(root, "artifacts"), requiredBinding.directory))
                 ) {
                     using (FileStream payload = File.OpenRead(archive))
                     {
@@ -476,7 +484,7 @@ public static partial class NativeDependencyManifest
                             );
                         }
                     }
-                    await NativeArtifactTransfer.ImportAsync(root, archive, cancellationToken).ConfigureAwait(false);
+                    await m_nativeArtifactTransfer.ImportAsync(root, archive, cancellationToken).ConfigureAwait(false);
                 }
 
                 NativeBindingGenerationDescriptor? generation = null;
@@ -490,7 +498,7 @@ public static partial class NativeDependencyManifest
                     }
                     string bindingDirectory = ResolveArtifact(binding.directory, "bindings", parts[1], target, binding.fingerprint);
                     string owner = Path.Combine(root, "artifacts", "bindings");
-                    BuildCacheOwnerCatalog.Register(root, owner, "bindings", BuildCacheArtifactRole.ImmutableArtifact, cancellationToken);
+                    m_buildCacheOwnerCatalog.Register(root, owner, "bindings", BuildCacheArtifactRole.ImmutableArtifact, cancellationToken);
                     reading.Add(
                         await BuildArtifactReadLease.AcquireAsync(
                             bindingDirectory,
@@ -520,8 +528,8 @@ public static partial class NativeDependencyManifest
                         usesRuntimeImports = binding.runtimeImports,
                         artifactDirectory = bindingDirectory,
                         artifactOwnerDirectory = owner,
-                        bindingsPath = PathBoundary.Resolve(bindingDirectory, binding.managed),
-                        nativeDirectory = PathBoundary.Resolve(bindingDirectory, binding.native)
+                        bindingsPath = paths.Resolve(bindingDirectory, binding.managed),
+                        nativeDirectory = paths.Resolve(bindingDirectory, binding.native)
                     };
                     if (bindings.TryGetValue(step.component.nativeProject, out NativeBindingGenerationDescriptor? previous)
                         && previous.fingerprint != generation.fingerprint
@@ -532,7 +540,7 @@ public static partial class NativeDependencyManifest
                 }
 
                 string nativeOwner = Path.Combine(root, "artifacts", "native");
-                BuildCacheOwnerCatalog.Register(root, nativeOwner, "native", BuildCacheArtifactRole.ImmutableArtifact, cancellationToken);
+                m_buildCacheOwnerCatalog.Register(root, nativeOwner, "native", BuildCacheArtifactRole.ImmutableArtifact, cancellationToken);
                 BuildArtifactReadLease lease = await BuildArtifactReadLease.AcquireAsync(
                     directory,
                     nativeOwner,
@@ -603,7 +611,7 @@ public static partial class NativeDependencyManifest
 
         async Task VerifySourcesAsync()
         {
-            Dictionary<string, string> current = await NativeDependencySource.CaptureAsync(
+            Dictionary<string, string> current = await m_nativeDependencySource.CaptureAsync(
                 root,
                 expectedSources.Keys,
                 cancellationToken
@@ -628,7 +636,7 @@ public static partial class NativeDependencyManifest
             {
                 throw new InvalidDataException("Native dependency artifact is outside its exact declared owner.");
             }
-            return PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(Path.Combine(root, "artifacts"), relative));
+            return paths.RequireUnlinkedPath(root, paths.Resolve(Path.Combine(root, "artifacts"), relative));
         }
     }
 

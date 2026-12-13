@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using Inno.Core.Identity;
 using Inno.Editor.Core;
+using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.Runtime;
 using Inno.Scene;
 using Inno.Scripting.Api;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scene;
 
@@ -22,9 +24,9 @@ namespace Inno.Editor.Scene;
 [EditorModule("scene-queries", order: 211)]
 public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
 {
-    private static readonly IDisposable EMPTY_SCOPE = new WorldRegistration(null, null);
-
-    private readonly List<RuntimeSession> m_worlds = [];
+    private readonly EditorValueCodec m_editorValueCodec = new();
+    private readonly InspectionMetadata m_inspectionMetadata = new();
+    private readonly Dictionary<RuntimeSession, WorldRegistration> m_worlds = [];
     private readonly EditorSceneWorkspace m_workspace;
     private readonly IEditorInteractionHost m_interactions;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
@@ -157,51 +159,70 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
             SceneObjectKind.System => m_workspace.types.GetSubTypesOf<GameSystem>(),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), "Only component and system declarations are extensible.")
         };
+        AuthoringElementKind role = kind == SceneObjectKind.Component ? AuthoringElementKind.Component : AuthoringElementKind.System;
+        IEnumerable<SceneTypeSnapshot> remote = (authoring?.manifest?.types ?? [])
+            .Where(item => item.kind == role)
+            .Select(item => new SceneTypeSnapshot(item.id, item.name, kind));
         return Array.AsReadOnly(
             declared.Select(reference => (reference, type: reference.Resolve(m_workspace.types)))
                 .Where(static item => (
                     !item.type.IsAbstract && !item.type.ContainsGenericParameters
                     && item.type != typeof(MissingGameComponent) && item.type != typeof(MissingGameSystem)
                 ))
-                .OrderBy(static item => item.reference.stableID)
+                .Select(item => new SceneTypeSnapshot(item.reference.stableID, item.type.FullName ?? item.type.Name, kind))
+                .Concat(remote)
+                .OrderBy(static item => item.typeID)
                 .Skip(offset)
                 .Take(count)
-                .Select(item => new SceneTypeSnapshot(item.reference.stableID, item.type.FullName ?? item.type.Name, kind))
                 .ToArray()
         );
     }
 
     /// <inheritdoc/>
     [ScriptingApiIgnore]
-    public IDisposable Register(RuntimeSession session)
-    {
+    public IDisposable Register(
+        RuntimeSession session,
+        Action? refresh = null
+    ) {
         ArgumentNullException.ThrowIfNull(session);
-        if (Environment.CurrentManagedThreadId != m_ownerThread)
-        {
-            throw new InvalidOperationException("Runtime worlds register on the active Editor owner thread.");
-        }
-        if (m_worlds.Contains(session))
+        EnsureActive();
+        using IDisposable scope = session.EnterExecutionScope();
+        var registration = new WorldRegistration(this, session, refresh);
+        if (!m_worlds.TryAdd(session, registration))
         {
             throw new InvalidOperationException("The runtime world is already registered.");
         }
-        m_worlds.Add(session);
-        return new WorldRegistration(m_worlds, session);
+        return registration;
     }
 
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context) => m_active = true;
 
     /// <inheritdoc/>
-    protected override void OnStop(EditorContext context) => m_active = false;
+    protected override void OnStop(EditorContext context)
+    {
+        m_active = false;
+        foreach (WorldRegistration registration in m_worlds.Values)
+        {
+            registration.Revoke();
+        }
+        m_worlds.Clear();
+        CancelAuthoringCommand();
+    }
+
+    private void EnsureActive()
+    {
+        if (Environment.CurrentManagedThreadId != m_ownerThread || !m_active)
+        {
+            throw new InvalidOperationException("Scene queries require their active Editor owner thread.");
+        }
+    }
 
     private IDisposable EnterQuery(
         int offset,
         int count
     ) {
-        if (Environment.CurrentManagedThreadId != m_ownerThread || !m_active)
-        {
-            throw new InvalidOperationException("Scene queries require their active Editor owner thread.");
-        }
+        EnsureActive();
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(count, 1000);
@@ -211,6 +232,14 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
     private T Resolve<T>(EditorObjectReference reference)
         where T : EngineObject
     {
+        foreach ((RuntimeSession session, WorldRegistration registration) in m_worlds)
+        {
+            if (session.identities.domainID == reference.runtimeIdentity.domainID)
+            {
+                registration.Refresh();
+                break;
+            }
+        }
         if (!m_interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? identity)
             || identity is not T target || target.isDestroyed || target.identity.persistentID != reference.persistentID
             || !IsPresented(OwnerScene(target))
@@ -264,7 +293,8 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
             typeName,
             target is GameScene document ? document.name : target is GameObject gameObject ? gameObject.name : typeName,
             m_workspace.CanEdit(scene),
-            target is MissingGameComponent or MissingGameSystem,
+            target is GameScene && m_workspace.scenes.Contains(scene) && m_workspace.IsDirty(scene),
+            target is MissingGameComponent or MissingGameSystem && FindDeclaration(type, kind) is null,
             target switch
             {
                 GameObject value => value.activeSelf,
@@ -279,13 +309,13 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
     }
 
     private bool IsPresented(GameScene scene)
-        => m_workspace.scenes.Contains(scene) || m_worlds.Any(world => world.scenes.loadedScenes.Contains(scene));
+        => m_workspace.scenes.Contains(scene) || m_worlds.Keys.Any(world => world.scenes.loadedScenes.Contains(scene));
 
     private IEnumerable<GameScene> PresentedScenes()
-        => m_workspace.scenes.Concat(m_worlds.SelectMany(static world => world.scenes.loadedScenes));
+        => m_workspace.scenes.Concat(m_worlds.Keys.SelectMany(static world => world.scenes.loadedScenes));
 
-    private IDisposable EnterWorld(GameScene scene)
-        => m_worlds.FirstOrDefault(world => world.scenes.loadedScenes.Contains(scene))?.EnterExecutionScope() ?? EMPTY_SCOPE;
+    private IDisposable? EnterWorld(GameScene scene)
+        => m_worlds.Keys.FirstOrDefault(world => world.scenes.loadedScenes.Contains(scene))?.EnterExecutionScope();
 
     private GameScene OwnerScene(EngineObject target)
         => target switch
@@ -298,22 +328,46 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
         _ => throw new ArgumentException("The target is not a scene member.", nameof(target))
     };
 
-    private sealed class WorldRegistration(
-        List<RuntimeSession>? worlds,
-        RuntimeSession? session
-    ) : IDisposable
+    private sealed class WorldRegistration : IDisposable
     {
-        private bool m_disposed;
+        private SceneQueries? m_owner;
+        private RuntimeSession? m_session;
+        private Action? m_refresh;
+
+        internal WorldRegistration(
+            SceneQueries owner,
+            RuntimeSession session,
+            Action? refresh
+        ) {
+            m_owner = owner;
+            m_session = session;
+            m_refresh = refresh;
+        }
 
         /// <inheritdoc/>
         public void Dispose()
         {
-            if (m_disposed || worlds is null || session is null)
+            if (m_owner is null)
             {
                 return;
             }
-            m_disposed = true;
-            worlds.Remove(session);
+
+            m_owner.EnsureActive();
+            m_owner.m_worlds.Remove(m_session!);
+            Revoke();
+        }
+
+        internal void Refresh()
+        {
+            m_refresh?.Invoke();
+            ObjectDisposedException.ThrowIf(m_owner is null, this);
+        }
+
+        internal void Revoke()
+        {
+            m_refresh = null;
+            m_session = null;
+            m_owner = null;
         }
     }
 }

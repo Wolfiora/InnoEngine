@@ -27,6 +27,62 @@ namespace Inno.Scripting.Compiler.Tests;
 /// </summary>
 public sealed class CSharp14ScriptingTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
+    [Fact]
+    public void CollectionBoundsFreshGenerationAndAssemblyEntriesTogetherAndRetainsLiveOutputs()
+    {
+        using var fixture = new CompilerFixture();
+        string root = Path.Combine(fixture.projectRoot, "Library", "Artifacts", "ScriptAssemblies");
+        string assemblies = Path.Combine(root, ".assemblies");
+        string retained = Directory.CreateDirectory(Path.Combine(root, new string('f', 64))).FullName;
+        Directory.SetLastWriteTimeUtc(retained, DateTime.UtcNow.AddDays(-8));
+        for (int index = 0; index < 1_025; index++)
+        {
+            Directory.CreateDirectory(Path.Combine(index % 2 == 0 ? root : assemblies, index.ToString("X64")));
+        }
+
+        Assert.Equal(2, fixture.compiler.CollectArtifacts([retained]));
+        Assert.True(Directory.Exists(retained));
+        Assert.Equal(0, fixture.compiler.CollectArtifacts([retained]));
+        Assert.Equal(1, fixture.compiler.CollectArtifacts([]));
+        Assert.False(Directory.Exists(retained));
+    }
+
+    [Fact]
+    public void EditingOneMethodReusesOnlyUnchangedSyntaxInTheSameAssembly()
+    {
+        using var fixture = new CompilerFixture();
+        fixture.Write("Dependency.cs", "public static class Dependency { public static int Value() => 1; }");
+        fixture.Write("Caller.cs", "public static class Caller { public static int Read() => Dependency.Value(); }");
+        ScriptCompilationResult first = fixture.Compile();
+        Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
+
+        fixture.Write("Dependency.cs", "public static class Dependency { public static int Value() => 2; }");
+        ScriptCompilationResult second = fixture.Compile();
+        Assert.True(second.success, string.Join(Environment.NewLine, second.diagnostics));
+        Assert.NotEqual(first.outputDirectory, second.outputDirectory);
+        Assert.Equal(2, second.stageTimings.Count(timing => timing.stage.StartsWith("Checking syntax for ", StringComparison.Ordinal)));
+        Assert.Single(second.stageTimings, timing => timing.stage.StartsWith("Parsing ", StringComparison.Ordinal));
+
+        fixture.Write("Dependency.cs", "public static class Dependency { public static string Value() => string.Empty; }");
+        ScriptCompilationResult broken = fixture.Compile();
+        Assert.False(broken.success);
+        Assert.Contains(broken.diagnostics, diagnostic => diagnostic.id == "CS0029");
+
+        File.Delete(Path.Combine(fixture.projectRoot, "Assets", "Dependency.cs"));
+        ScriptCompilationResult removed = fixture.Compile();
+        Assert.False(removed.success);
+        Assert.Contains(removed.diagnostics, diagnostic => diagnostic.id == "CS0103");
+        fixture.Write("Renamed.cs", "public static class Dependency { public static string Value() => string.Empty; }");
+        ScriptCompilationResult renamed = fixture.Compile();
+        Assert.False(renamed.success);
+        Assert.Single(renamed.stageTimings, timing => timing.stage.StartsWith("Parsing ", StringComparison.Ordinal));
+        Assert.Contains(renamed.diagnostics, diagnostic => diagnostic.id == "CS0029");
+    }
+
     [Theory]
     [InlineData("LangVersion", "preview")]
     [InlineData("ImplicitUsings", "enable")]
@@ -50,14 +106,14 @@ public sealed class CSharp14ScriptingTests
                 OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
             )
         );
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveAsync(host, project);
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(host, project);
         using var output = new StringWriter();
         using var errors = new StringWriter();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => ToolchainEnvironment.RunAsync(
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [sdk.cliPath, "build", project, "--disable-build-servers", "-m:1", "-nr:false", "-p:" + property + "=" + value],
             fixture.projectRoot,
-            DotNetSdkEnvironment.Create(sdk.hostPath),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath),
             output,
             errors,
             CancellationToken.None
@@ -95,6 +151,9 @@ public sealed class CSharp14ScriptingTests
             {
                 source.Write(
                     Encoding.UTF8.GetBytes("""
+                    #if !NET10_0_OR_GREATER || !INNO_EDITOR || !DEBUG || !TRACE
+                    #error Plugin metadata must use the authoring manifest symbols.
+                    #endif
                     namespace LanguagePlugin;
                     public sealed class Counter
                     {
@@ -132,7 +191,7 @@ public sealed class CSharp14ScriptingTests
         fixture.compiler.GenerateProjectFiles();
         string projectPath = Path.Combine(fixture.projectRoot, "Inno.GameScripts.csproj");
         string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveAsync(host, projectPath);
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(host, projectPath);
         _ = await BuildIdeAsync(sdk, projectPath, fixture.projectRoot);
     }
 
@@ -255,7 +314,7 @@ public sealed class CSharp14ScriptingTests
         Assert.Equal("net10.0", Assert.Single(project.Descendants("TargetFramework")).Value);
         Assert.Equal("14.0", Assert.Single(project.Descendants("LangVersion")).Value);
         string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveAsync(host, projectPath);
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(host, projectPath);
         string output = await BuildIdeAsync(sdk, projectPath, fixture.projectRoot);
         Assert.DoesNotContain("CS8032", output, StringComparison.Ordinal);
     }
@@ -263,11 +322,16 @@ public sealed class CSharp14ScriptingTests
     /// <summary>
     /// Invalidates reference and script artifacts when framework bytes change without changing the public contract.
     /// </summary>
-    [Fact]
-    public void FrameworkContentChangesSelectNewArtifacts()
+    /// <param name="resident">
+    /// Whether to send the selected references through the resident worker.
+    /// </param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FrameworkContentChangesSelectNewArtifacts(bool resident)
     {
         var environment = new MutableCompilationEnvironment();
-        using var fixture = new CompilerFixture(compilationEnvironment: environment);
+        using var fixture = new CompilerFixture(compilationEnvironment: environment, resident: resident);
         fixture.Write("Counter.cs", "public sealed class Counter { public int count { get; set; } }");
         fixture.Rescan();
         string host = Path.Combine(
@@ -283,22 +347,37 @@ public sealed class CSharp14ScriptingTests
         }
         environment.inputs = new ScriptCompilationInputs(
             selected.sdkIdentity,
-            Directory.EnumerateFiles(destination, "*.dll"),
+            Directory.EnumerateFiles(destination, "*.dll").OrderDescending(StringComparer.Ordinal),
             selected.predefinedSymbols
         );
         ScriptCompilationResult first = fixture.Compile();
         Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
         string referenceRoot = Path.Combine(fixture.projectRoot, "Library", "ScriptApi", "Runtime");
         string[] references = Directory.GetDirectories(referenceRoot);
+        fixture.compiler.GenerateProjectFiles(first);
+        string project = Path.Combine(fixture.projectRoot, "Inno.GameScripts.csproj");
+        string original = File.ReadAllText(project);
+        Assert.Equal(
+            environment.inputs.frameworkReferences,
+            XDocument.Parse(original)
+                .Descendants("HintPath")
+                .Select(static path => path.Value)
+                .Where(path => Path.GetDirectoryName(path) == destination)
+        );
         using (var changed = new FileStream(Path.Combine(destination, "System.Runtime.dll"), FileMode.Append))
         {
             changed.WriteByte(0);
         }
+        InvalidDataException rejected = Assert.Throws<InvalidDataException>(() => fixture.compiler.GenerateProjectFiles(first));
+        Assert.Contains("System.Runtime.dll", rejected.Message, StringComparison.Ordinal);
+        Assert.Equal(original, File.ReadAllText(project));
         ScriptCompilationResult second = fixture.Compile();
         Assert.True(second.success, string.Join(Environment.NewLine, second.diagnostics));
         Assert.NotEqual(first.outputDirectory, second.outputDirectory);
         Assert.NotEmpty(second.compiledAssemblyNames);
         Assert.NotEmpty(Directory.GetDirectories(referenceRoot).Except(references));
+        fixture.compiler.GenerateProjectFiles(second);
+        Assert.NotEqual(original, File.ReadAllText(project));
     }
 
     /// <summary>
@@ -361,15 +440,17 @@ public sealed class CSharp14ScriptingTests
         string project,
         string directory
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         using var output = new StringWriter();
         using var errors = new StringWriter();
         try
         {
-            await ToolchainEnvironment.RunAsync(
+            await toolchainEnvironment.RunAsync(
                 sdk.hostPath,
                 [sdk.cliPath, "build", project, "--disable-build-servers", "-m:1", "-nr:false", "-v:quiet"],
                 directory,
-                DotNetSdkEnvironment.Create(sdk.hostPath),
+                dotNetSdkEnvironment.Create(sdk.hostPath),
                 output,
                 errors,
                 CancellationToken.None

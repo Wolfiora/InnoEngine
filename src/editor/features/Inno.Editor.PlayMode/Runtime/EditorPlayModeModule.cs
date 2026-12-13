@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Inno.Core.Events;
 using Inno.Core.Logging;
 using Inno.Editor.Audio;
@@ -7,6 +9,8 @@ using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Editor.Scripting;
 using Inno.Runtime;
+using Inno.Scene;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.PlayMode;
 
@@ -14,6 +18,7 @@ namespace Inno.Editor.PlayMode;
 internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEditorPlayModeRuntime
 {
     private readonly EditorPlayModeController m_controller;
+    private readonly IEditorScenePlayMode m_scenes;
     private readonly EditorPlayModeLoop m_loop;
     private readonly EditorReloadCoordinator m_reloads;
 
@@ -38,6 +43,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
         ArgumentNullException.ThrowIfNull(viewportInputs);
         ArgumentNullException.ThrowIfNull(reloads);
         m_loop = loop;
+        m_scenes = scenes;
         m_reloads = reloads;
         m_interactions = interactions;
         m_viewportInputs = viewportInputs;
@@ -49,7 +55,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
             interactions,
             engineHost.logs,
             audio
-        );
+        ) { execution = loop.execution };
     }
 
     /// <summary>
@@ -86,6 +92,11 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
 
     RuntimeSession? IEditorPlayModeRuntime.session => session;
 
+    ReadOnlyMemory<byte>? IEditorPlayModeRuntime.InspectAnimation(
+        ReadOnlyMemory<byte> query,
+        bool edit
+    ) => m_controller.InspectAnimation(query, edit);
+
     /// <inheritdoc/>
     public IDisposable ListenStateChanges(Action<EditorPlayModeState> listener) => m_controller.ListenStateChanges(listener);
 
@@ -115,6 +126,8 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
     public bool Step(int frames) => m_controller.Step(frames);
 
     internal RuntimeSession? session => m_controller.session;
+
+    internal ScriptExecutionSession? world => m_controller.world;
 
     internal ulong outputGeneration => m_viewportInputs.GetOutputGeneration(EditorViewportInputs.GAME_VIEW);
 
@@ -146,6 +159,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
         }
         catch
         {
+            m_loop.Detach(m_controller);
             m_clientRetirementEvents?.Dispose();
             m_clientRetirementEvents = null;
             m_reloadRegistration.Dispose();
@@ -187,6 +201,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
     /// </summary>
     protected override void OnDispose()
     {
+        m_loop.Detach(m_controller);
         ReleaseVirtualInput();
         m_journalSubscription?.Dispose();
         m_journalSubscription = null;
@@ -196,6 +211,17 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
         m_controller.Dispose();
         m_reloadRegistration?.Dispose();
         m_reloadRegistration = null;
+    }
+
+    internal IReadOnlyList<GameScene> PresentedScenes(IReadOnlyList<Guid>? loaded = null)
+    {
+        if (world is null)
+        {
+            return session?.scenes.loadedScenes ?? [];
+        }
+        IEditorSceneWorkspace workspace = (IEditorSceneWorkspace)m_scenes;
+        Dictionary<Guid, GameScene> scenes = workspace.scenes.ToDictionary(static scene => scene.identity.persistentID);
+        return (loaded ?? world.ReadState().sceneIDs).Where(scenes.ContainsKey).Select(id => scenes[id]).ToArray();
     }
 
     internal bool EnterPlayMode(int? randomSeed) => m_controller.EnterPlayMode(randomSeed);

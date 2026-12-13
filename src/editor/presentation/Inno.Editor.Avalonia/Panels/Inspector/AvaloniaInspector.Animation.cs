@@ -131,7 +131,7 @@ internal sealed partial class AvaloniaInspector
                 _
             ) => m_animationPresentation?.apply?.Invoke();
             m_inspectorHeader.Content = CreateInspectorTitleHeader(
-                EditorIcons.Create(EditorIcons.Resolve(IconIDs.ANIMATION)),
+                EditorIcon.Create(EditorIcon.Resolve(IconIDs.ANIMATION)),
                 m_animationHeaderTitle,
                 "Animation"
             );
@@ -219,7 +219,10 @@ internal sealed partial class AvaloniaInspector
             m_animationAssetSnapshot = snapshot;
             var preview = new AnimationAssetPreview(documents, asset, info.persistentID, m_interactions, m_resolveAssetDrag);
             m_animationAssetPreview = preview;
-            var (parameters, read, _) = AnimationParameterControls.CreateEditor(asset.parameters, document is not null, Order);
+            var (parameters, read, _) = new AnimationParameterControls(asset.parameters).CreateEditor(
+                document is not null,
+                Order
+            );
             var runtime = new ContentControl
             {
                 Classes = { "document-inspector-host" },
@@ -256,7 +259,7 @@ internal sealed partial class AvaloniaInspector
                 SetInspectorHeaderActions(apply);
             }
 
-            (EditorObjectReference target, AnimationPlaybackHandle handle)? shownPlayer = null;
+            (EditorObjectReference target, Guid playbackID)? shownPlayer = null;
             Action<IAnimationPlaybackParameters?>? update = null;
             m_advanceAnimationAsset = Advance;
             Advance();
@@ -282,19 +285,18 @@ internal sealed partial class AvaloniaInspector
                     update = null;
                     return;
                 }
-                (EditorObjectReference target, AnimationPlaybackHandle handle)? reference = player is null
-                                                                                            ? null
-                                                                                            : (player.target, player.handle);
+                (EditorObjectReference target, Guid playbackID)? reference = player is null ? null : (player.target, player.playbackID);
                 if (runtime.Content is null || shownPlayer != reference)
                 {
                     shownPlayer = reference;
                     if (reference is { } live && player is not null)
                     {
-                        var (liveParameters, _, refresh) = AnimationParameterControls.CreateEditor(
-                            player.GetParameters().Where(static parameter => !parameter.isTrigger).ToHashSet(),
+                        var (liveParameters, _, refresh) = new AnimationParameterControls(
+                            player.parameters.Where(static parameter => !parameter.isTrigger).ToHashSet()
+                        ).CreateEditor(
                             false,
                             Order,
-                            value => WriteLive(live.target, live.handle, value)
+                            value => WriteLive(live.target, live.playbackID, value)
                         );
                         runtime.Content = liveParameters;
                         update = refresh;
@@ -310,15 +312,15 @@ internal sealed partial class AvaloniaInspector
 
             void WriteLive(
                 EditorObjectReference target,
-                AnimationPlaybackHandle handle,
+                Guid playbackID,
                 AnimationParameter value
             ) => m_enqueue(() =>
             {
                 if (m_animationAssetSnapshot == snapshot
                     && documents.FindSelectedPlayer(m_context, snapshot.assetID) is { } current
-                    && current.target == target && current.handle == handle
+                    && current.target == target && current.playbackID == playbackID
                 ) {
-                    var edit = new AnimationPlaybackParameterEdit(snapshot.assetID, handle.runtimeGeneration, handle.value, value);
+                    var edit = new AnimationPlaybackParameterEdit(snapshot.assetID, playbackID, value);
                     m_execute(m_interactions.CreateRequest("animation/set-playback-parameter", edit, [target]), null);
                 }
             });

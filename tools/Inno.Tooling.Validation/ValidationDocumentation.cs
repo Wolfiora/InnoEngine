@@ -10,9 +10,9 @@ using Inno.Tooling.Documentation;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationDocumentation
+internal sealed class ValidationDocumentation
 {
-    internal static async Task<Selection?> CaptureAsync(
+    internal async Task<Selection?> CaptureAsync(
         string? cache,
         string? identity,
         IReadOnlyDictionary<string, ValidationProject> projects,
@@ -162,25 +162,7 @@ internal static class ValidationDocumentation
         }
     }
 
-    internal static DocumentationPageInfo[] SelectExamples(
-        Selection selection,
-        IReadOnlySet<string> affected,
-        bool full
-    ) => selection.catalog.pages.Where(page => (
-        (full || selection.changedPages.Contains(page.id)
-         || page.examples?.mode is "runtime-script" or "editor-script" && selection.catalog.references.Any(reference => (
-             reference.model is "runtime-script" or "editor-script"
-             && reference.projects.Any(owner => (
-                 selection.changedReferenceOwners.Contains(owner)
-                 || affected.Contains(selection.owners[owner].path)
-             ))
-         ))
-         || page.owners.Concat(page.examples?.projects ?? [])
-             .Any(owner => selection.owners.TryGetValue(owner, out Owner? project) && affected.Contains(project.path)))
-        && page.codeBlocks.Any(static block => block.language is "csharp" or "cs" && block.declarationSymbols.Count == 0)
-    )).ToArray();
-
-    internal static async Task<DocumentationCatalogReport> ReadCatalogAsync(
+    internal async Task<DocumentationCatalogReport> ReadCatalogAsync(
         ValidationPlan plan,
         DocumentationSnapshot snapshot,
         CancellationToken cancellationToken
@@ -203,6 +185,24 @@ internal static class ValidationDocumentation
         }
         return catalog;
     }
+
+    internal static DocumentationPageInfo[] SelectExamples(
+        Selection selection,
+        IReadOnlySet<string> affected,
+        bool full
+    ) => selection.catalog.pages.Where(page => (
+        (full || selection.changedPages.Contains(page.id)
+         || page.examples?.mode is "runtime-script" or "editor-script" && selection.catalog.references.Any(reference => (
+             reference.model is "runtime-script" or "editor-script"
+             && reference.projects.Any(owner => (
+                 selection.changedReferenceOwners.Contains(owner)
+                 || affected.Contains(selection.owners[owner].path)
+             ))
+         ))
+         || page.owners.Concat(page.examples?.projects ?? [])
+             .Any(owner => selection.owners.TryGetValue(owner, out Owner? project) && affected.Contains(project.path)))
+        && page.codeBlocks.Any(static block => block.language is "csharp" or "cs" && block.declarationSymbols.Count == 0)
+    )).ToArray();
 
     internal static string PageIdentity(IEnumerable<DocumentationPageInfo> pages)
         => ValidationInputs.Identity(pages.Select(static page => new KeyValuePair<string, string>(page.id, page.contentIdentity)));

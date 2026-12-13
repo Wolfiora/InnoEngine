@@ -22,7 +22,7 @@ namespace Inno.Editor.Interactions;
 /// on their owner thread. Returned descriptions and JSON retain no objects, delegates, metadata or plugin generations.
 /// Domain reference resolution and publication remain with their existing owners.
 /// </remarks>
-public static partial class EditorValueCodec
+public sealed partial class EditorValueCodec
 {
     /// <summary>
     /// Captures a borrowed value as bounded JSON using the same declared shape accepted by ReadJson.
@@ -48,7 +48,7 @@ public static partial class EditorValueCodec
     /// <exception cref="NotSupportedException">
     /// A converter owns the value shape or reference representation is unavailable.
     /// </exception>
-    public static string WriteJson(
+    public string WriteJson(
         object? value,
         Type type,
         SerializationRegistry serialization,
@@ -74,7 +74,7 @@ public static partial class EditorValueCodec
     /// A detached read projection. An incomplete projection is unsuitable for replacement edits.
     /// </returns>
     [ScriptingApiIgnore]
-    public static EditorValueInspection InspectValue(
+    public EditorValueInspection InspectValue(
         object? value,
         Type type,
         SerializationRegistry serialization,
@@ -98,12 +98,12 @@ public static partial class EditorValueCodec
     /// The child path in the detached inspection snapshot.
     /// </returns>
     [ScriptingApiIgnore]
-    public static string InspectionChildPath(
+    public string InspectionChildPath(
         string path,
         string segment
     ) => path + "/" + segment.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
 
-    private static string WriteJson(
+    private string WriteJson(
         object? value,
         Type type,
         SerializationRegistry serialization,
@@ -126,7 +126,7 @@ public static partial class EditorValueCodec
         return result;
     }
 
-    private static void WriteValue(
+    private void WriteValue(
         Utf8JsonWriter writer,
         object? value,
         Type type,
@@ -260,7 +260,7 @@ public static partial class EditorValueCodec
         }
     }
 
-    private static void WriteCollection(
+    private void WriteCollection(
         Utf8JsonWriter writer,
         object value,
         SerializationCollectionMetadata collection,
@@ -331,7 +331,7 @@ public static partial class EditorValueCodec
         }
     }
 
-    private static void WriteInspectionEntry(
+    private void WriteInspectionEntry(
         Utf8JsonWriter writer,
         KeyValuePair<object?, object?> pair,
         SerializationCollectionMetadata collection,

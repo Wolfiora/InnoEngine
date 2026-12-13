@@ -212,7 +212,7 @@ internal sealed partial class AvaloniaViewport
                 "canvas" => IconIDs.CANVAS,
                 _ => id
             };
-            return EditorIcons.IsBuiltIn(stableID) ? EditorIcons.Resolve(stableID).glyph : UNKNOWN_GLYPH;
+            return EditorIcon.IsBuiltIn(stableID) ? EditorIcon.Resolve(stableID).glyph : UNKNOWN_GLYPH;
         }
     }
 }

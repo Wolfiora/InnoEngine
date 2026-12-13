@@ -11,7 +11,7 @@ namespace Inno.Build.Products.Standard;
 /// <summary>
 /// Composes validated standard product deployment metadata.
 /// </summary>
-public static class StandardNativeDeployment
+public sealed class StandardNativeDeployment
 {
     /// <summary>
     /// Creates a validator for the platform-selected native suffix.
@@ -25,7 +25,7 @@ public static class StandardNativeDeployment
     /// <returns>
     /// A validator that rejects foreign or incomplete deployment metadata.
     /// </returns>
-    public static IPlayerSupportPackValidator CreateValidator(
+    public IPlayerSupportPackValidator CreateValidator(
         BuildTargetID target,
         string extension
     ) => new DeploymentValidator(target, extension);
@@ -97,10 +97,12 @@ public static class StandardNativeDeployment
         string extension
     ) : IPlayerSupportPackValidator
     {
+        private readonly PathBoundary m_paths = new();
+
         /// <inheritdoc/>
         public void Validate(string directory)
         {
-            string root = PathBoundary.Resolve(directory, "native");
+            string root = m_paths.Resolve(directory, "native");
             NativeDeploymentIndex index = NativeDeploymentIndex.Decode(
                 File.ReadAllBytes(Path.Combine(root, NativeDeploymentIndex.FILE_NAME))
             );
@@ -109,7 +111,7 @@ public static class StandardNativeDeployment
                 throw new InvalidDataException("The selected Native deployment metadata has a foreign target.");
             }
             var actual = new HashSet<string>(
-                PathBoundary.EnumerateFiles(root)
+                m_paths.EnumerateFiles(root)
                     .Where(path => Path.GetFileName(path) != NativeDeploymentIndex.FILE_NAME)
                     .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')),
                 StringComparer.Ordinal

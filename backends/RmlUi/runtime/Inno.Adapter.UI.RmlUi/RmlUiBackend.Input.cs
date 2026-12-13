@@ -1,21 +1,22 @@
+using System;
 using System.Collections.Generic;
 using Inno.Core.Input;
 using Inno.Core.Mathematics;
 using Inno.Input;
-using Inno.Native.UI;
 using Inno.UI;
 
 namespace Inno.Adapter.UI.RmlUi;
 
 public sealed unsafe partial class RmlUiBackend
 {
-    private readonly Dictionary<ulong, InputState> m_inputStates = [];
-
     private void ProcessInput(
         ulong handle,
         UIInputSnapshot input
     ) {
-        InputState state = m_inputStates[handle];
+        if (!m_inputStates.TryGetValue(handle, out InputState? state))
+        {
+            throw new InvalidOperationException("The UI context has been retired.");
+        }
         foreach (InputChange change in input.snapshot.changes)
         {
             int modifiers = (int)change.modifiers;
@@ -29,13 +30,7 @@ public sealed unsafe partial class RmlUiBackend
                     ProcessPointer(handle, input.MapPointer(change.position), modifiers);
                     bool pressed = change.kind == InputChangeKind.ButtonPressed;
                     ThrowIfFailed(
-                        RmlUiNativeRuntime.ProcessMouseButton(
-                            m_runtime,
-                            handle,
-                            (int)change.button,
-                            pressed ? (byte)1 : (byte)0,
-                            modifiers
-                        ),
+                        InvokeProcessMouseButton(handle, (int)change.button, pressed ? (byte)1 : (byte)0, modifiers),
                         "process ordered UI pointer button"
                     );
                     if (pressed)
@@ -49,7 +44,7 @@ public sealed unsafe partial class RmlUiBackend
                     break;
                 case InputChangeKind.Scrolled:
                     ThrowIfFailed(
-                        RmlUiNativeRuntime.ProcessMouseWheel(m_runtime, handle, change.position.x, change.position.y, modifiers),
+                        InvokeProcessMouseWheel(handle, change.position.x, change.position.y, modifiers),
                         "process ordered UI wheel"
                     );
                     break;
@@ -57,7 +52,7 @@ public sealed unsafe partial class RmlUiBackend
                 case InputChangeKind.KeyReleased:
                     bool down = change.kind == InputChangeKind.KeyPressed;
                     ThrowIfFailed(
-                        RmlUiNativeRuntime.ProcessKey(m_runtime, handle, (int)change.key, down ? (byte)1 : (byte)0, modifiers),
+                        InvokeProcessKey(handle, (int)change.key, down ? (byte)1 : (byte)0, modifiers),
                         "process ordered UI key"
                     );
                     if (down)
@@ -72,7 +67,7 @@ public sealed unsafe partial class RmlUiBackend
                 case InputChangeKind.TextCommitted:
                     using (var text = new RmlUiUtf8String(change.text ?? string.Empty))
                     {
-                        ThrowIfFailed(RmlUiNativeRuntime.ProcessText(m_runtime, handle, text.pointer), "process ordered UI text commit");
+                        ThrowIfFailed(InvokeProcessText(handle, text.pointer), "process ordered UI text commit");
                     }
                     break;
                 case InputChangeKind.FocusLost:
@@ -80,14 +75,11 @@ public sealed unsafe partial class RmlUiBackend
                     ProcessPointer(handle, new Vector2(-1f, -1f), 0);
                     foreach (MouseButton button in state.buttons)
                     {
-                        ThrowIfFailed(
-                            RmlUiNativeRuntime.ProcessMouseButton(m_runtime, handle, (int)button, 0, 0),
-                            "cancel UI pointer capture"
-                        );
+                        ThrowIfFailed(InvokeProcessMouseButton(handle, (int)button, 0, 0), "cancel UI pointer capture");
                     }
                     foreach (KeyCode key in state.keys)
                     {
-                        ThrowIfFailed(RmlUiNativeRuntime.ProcessKey(m_runtime, handle, (int)key, 0, 0), "release UI key on focus loss");
+                        ThrowIfFailed(InvokeProcessKey(handle, (int)key, 0, 0), "release UI key on focus loss");
                     }
                     state.buttons.Clear();
                     state.keys.Clear();
@@ -103,7 +95,7 @@ public sealed unsafe partial class RmlUiBackend
         Vector2 position,
         int modifiers
     ) => ThrowIfFailed(
-        RmlUiNativeRuntime.ProcessMouseMove(m_runtime, handle, (int)position.x, (int)position.y, modifiers),
+        InvokeProcessMouseMove(handle, (int)position.x, (int)position.y, modifiers),
         "process UI pointer position"
     );
 

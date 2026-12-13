@@ -10,6 +10,7 @@ namespace Inno.Assets.Pipeline;
 
 internal sealed class AssetSourceMetadataStage
 {
+    private readonly AtomicFile m_atomicFile = new();
     private readonly Dictionary<string, Entry> m_entries = new(StringComparer.Ordinal);
 
     internal byte[]? Read(string path) => GetEntry(path).value?.ToArray();
@@ -77,26 +78,26 @@ internal sealed class AssetSourceMetadataStage
         return entry;
     }
 
-    private static bool Equal(
-        byte[]? left,
-        byte[]? right
-    ) => left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
-
-    private static byte[]? ReadPhysical(string path) => IOFile.Exists(path) ? IOFile.ReadAllBytes(path) : null;
-
-    private static void WritePhysical(
+    private void WritePhysical(
         string path,
         byte[]? value
     ) {
         if (value is not null)
         {
-            AtomicFile.WriteAllBytes(path, value);
+            m_atomicFile.WriteAllBytes(path, value);
         }
         else if (IOFile.Exists(path))
         {
             IOFile.Delete(path);
         }
     }
+
+    private static bool Equal(
+        byte[]? left,
+        byte[]? right
+    ) => left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
+
+    private static byte[]? ReadPhysical(string path) => IOFile.Exists(path) ? IOFile.ReadAllBytes(path) : null;
 
     private sealed class Entry(
         string path,

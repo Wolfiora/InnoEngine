@@ -8,24 +8,28 @@ using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Xml.Linq;
 using Xunit;
-using Inno.Adapter.Input;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Collections;
 using Inno.Core.Diagnostics;
 using Inno.Core.IO;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Editor.Annotations;
+using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
+using Inno.Editor.Shaders;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
-using Inno.Input.Runtime;
 using Inno.Plugins;
+using Inno.Rendering;
+using Inno.Rendering.Shaders;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
@@ -38,6 +42,104 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class ScriptCompilationTests : ScriptingPipelineFixture
 {
+    [Fact]
+    public void ImplementationEditsReuseConsumersButConstantsAndDefaultArgumentsInvalidateThem()
+    {
+        Define("Foundation", []);
+        Define("Combat", ["Foundation"]);
+        m_fixture.Write("Combat/Caller.cs", "public static class Caller { public static int Read() => Rules.Value() + Rules.Bonus; }");
+        ScriptCompilationResult baseline = CompileRules(1, 3, 5);
+        ScriptCompilationResult edited = CompileRules(2, 3, 5);
+        Assert.NotEqual(baseline.outputDirectory, edited.outputDirectory);
+        Assert.Contains("Foundation", edited.compiledAssemblyNames);
+        Assert.Contains("Combat", edited.reusedAssemblyNames);
+        Assert.Equal(
+            File.ReadAllBytes(Path.Combine(baseline.outputDirectory!, "Combat.dll")),
+            File.ReadAllBytes(Path.Combine(edited.outputDirectory!, "Combat.dll"))
+        );
+        ScriptCompilationResult constant = CompileRules(2, 4, 5);
+        Assert.Contains("Combat", constant.compiledAssemblyNames);
+        ScriptCompilationResult argument = CompileRules(2, 4, 6);
+        Assert.Contains("Combat", argument.compiledAssemblyNames);
+        m_fixture.Write("Foundation/Shared.cs", """
+            public static class Shared { public static int Read() => 7; }
+            """);
+        m_fixture.Write("Combat/Consumer.cs", "public static class Consumer { public static int Read() => Shared.Read(); }");
+        ScriptCompilationResult granted = m_fixture.Compile();
+        Assert.True(granted.success, FormatDiagnostics(granted));
+        m_fixture.Write("Foundation/Shared.cs", """
+            [System.Obsolete("Retire this dependency", true)]
+            public static class Shared { public static int Read() => 7; }
+            """);
+        ScriptCompilationResult obsolete = m_fixture.Compile();
+        Assert.Contains(obsolete.diagnostics, static diagnostic => diagnostic.id == "CS0619");
+        m_fixture.Write("Foundation/Shared.cs", "internal static class Shared { internal static int Read() => 7; }");
+        ScriptCompilationResult revoked = m_fixture.Compile();
+        Assert.Contains(revoked.diagnostics, static diagnostic => diagnostic.id == "CS0122");
+
+        ScriptCompilationResult annotated = CompileAnnotated("Combat", "short", 5, "int");
+        Assert.True(annotated.success, FormatDiagnostics(annotated));
+        ScriptCompilationResult body = CompileAnnotated("Combat", "a different implementation", 55_555, "int");
+        Assert.True(body.success, FormatDiagnostics(body));
+        Assert.Contains("Foundation", body.compiledAssemblyNames);
+        Assert.Contains("Combat", body.reusedAssemblyNames);
+
+        ScriptCompilationResult attribute = CompileAnnotated("Other", "a different implementation", 55_555, "int");
+        Assert.True(attribute.success, FormatDiagnostics(attribute));
+        Assert.Contains("Combat", attribute.compiledAssemblyNames);
+        ScriptCompilationResult signature = CompileAnnotated("Other", "a different implementation", 55_555, "long");
+        Assert.True(signature.success, FormatDiagnostics(signature));
+        Assert.Contains("Combat", signature.compiledAssemblyNames);
+
+        ScriptCompilationResult CompileAnnotated(
+            string consumer,
+            string text,
+            int value,
+            string returnType
+        ) {
+            m_fixture.Write("Foundation/Shared.cs", $$"""
+                [assembly: System.Reflection.AssemblyMetadata("Consumer", "{{consumer}}")]
+                public static class Shared
+                {
+                    internal static string Describe() => "{{text}}";
+                    public static int Read() => {{value}};
+                    internal static {{returnType}} Next() => Read() + 1;
+                }
+                """);
+            return m_fixture.Compile();
+        }
+
+        void Define(
+            string name,
+            string[] references
+        ) {
+            string root = Directory.CreateDirectory(Path.Combine(m_fixture.projectRoot, "Assets", name)).FullName;
+            File.WriteAllBytes(
+                Path.Combine(root, name + ".iasmdef"),
+                m_fixture.assets.CreateSourceStore().Encode(
+                    new ScriptAssemblyDefinitionAsset(name, ScriptAssemblyScope.Runtime, references)
+                )
+            );
+        }
+
+        ScriptCompilationResult CompileRules(
+            int implementation,
+            int bonus,
+            int defaultValue
+        ) {
+            m_fixture.Write("Foundation/Rules.cs", $$"""
+                public static class Rules
+                {
+                    public const int Bonus = {{bonus}};
+                    public static int Value(int x = {{defaultValue}}) => x + {{implementation}};
+                }
+                """);
+            ScriptCompilationResult result = m_fixture.Compile();
+            Assert.True(result.success, FormatDiagnostics(result));
+            return result;
+        }
+    }
+
     [Theory]
     [InlineData("ExplicitRuntime.test.cs")]
     [InlineData("ExplicitRuntime.tests.cs")]
@@ -145,26 +247,18 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 protected override void OnStop() => m_device?.Dispose();
             }
             """);
-        using RuntimeSession session = fixture.host.CreateSession(new RuntimeSessionOptions
-        {
-            createSubsystems = _ =>
-            [
-                RuntimeSubsystemBinding.For(owner => new InputRuntime(new EventInputBackend(1), owner.identities, owner.events))
-            ]
-        });
         using ScriptReloadHost reload = fixture.CreateReloadHost();
         reload.Start();
         ScriptCompilationResult result = fixture.CompilePending(reload);
         Assert.True(result.success, FormatDiagnostics(result));
         Assert.True(reload.ApplyPendingReload());
-        Assert.Contains(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
-        InputRuntime input = session.subsystems.GetRequiredSubsystem<InputRuntime>();
-        Inno.Input.InputDeviceState Device(string typeID) => Assert.Single(input.snapshot.devices, device => device.typeID == typeID);
-        session.Tick(0.016f);
-        session.Tick(0.016f);
-        Inno.Input.InputDeviceState connected = Device("fixture.two-knob");
-        Inno.Input.InputDeviceState initialConsumer = Device("fixture.consumer");
-        Assert.Equal(0.5, connected.controls["left"]);
+        Assert.Equal(
+            Guid.Parse("c64bbcb2-f7ee-48f2-85df-4506dc7b86d5"),
+            Assert.Single(reload.authoring.manifest!.importers, static importer => importer.id == "fixture.unsigned-pcm").assetTypeID
+        );
+        using var execution = new PluginExecutionFixture(fixture);
+        execution.Publish(result);
+        Assert.Equal(0.5, execution.ReadControl());
         source = source.Replace("SetValue(\"left\", 0.5)", "SetValue(\"left\", 0.75)", StringComparison.Ordinal);
         Install(fixture.projectRoot, fixture.host.serialization);
         Assert.True(fixture.RefreshPlugins());
@@ -172,25 +266,20 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.True(updated.success, FormatDiagnostics(updated));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        session.Tick(0.016f);
-        session.Tick(0.016f);
-        Inno.Input.InputDeviceState replacement = Device("fixture.two-knob");
-        Inno.Input.InputDeviceState replacementConsumer = Device("fixture.consumer");
-        Assert.NotEqual(initialConsumer.instance, replacementConsumer.instance);
-        Assert.NotEqual(connected.instance, replacement.instance);
-        Assert.Equal(0.75, replacement.controls["left"]);
+        execution.Publish(updated);
+        Assert.Equal(0.75, execution.ReadControl());
 
         string workingSource = source;
         source = source.Replace("dependencies = [", "requiresRestart = true, dependencies = [", StringComparison.Ordinal);
         Install(fixture.projectRoot, fixture.host.serialization);
         Assert.True(fixture.RefreshPlugins());
-        Assert.True(fixture.CompilePendingPluginReload(reload).success);
-        Exception exclusive = Assert.ThrowsAny<Exception>(() => reload.ApplyPendingReload());
-        Assert.Contains("requires a host restart", exclusive.ToString(), StringComparison.Ordinal);
+        ScriptCompilationResult exclusive = fixture.CompilePendingPluginReload(reload);
+        Assert.True(exclusive.success, FormatDiagnostics(exclusive));
+        execution.Reject(exclusive, "requires a host restart");
+        fixture.RejectPluginCandidate();
         CompleteUnloadVerification(reload);
-        session.Tick(0.016f);
-        Assert.Equal(replacement.instance, Device("fixture.two-knob").instance);
-        Assert.Equal(replacementConsumer.instance, Device("fixture.consumer").instance);
+        Assert.Same(updated, reload.activeCompilation);
+        Assert.Equal(0.75, execution.ReadControl());
 
         source = workingSource.Replace(
             "=> Console.WriteLine(\"Controller fixture activated.\")",
@@ -201,22 +290,24 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.True(fixture.RefreshPlugins());
         ScriptCompilationResult bad = fixture.CompilePendingPluginReload(reload);
         Assert.True(bad.success, FormatDiagnostics(bad));
-        Assert.ThrowsAny<Exception>(() => reload.ApplyPendingReload());
+        execution.Reject(bad, "bad candidate");
+        fixture.RejectPluginCandidate();
         CompleteUnloadVerification(reload);
-        session.Tick(0.016f);
-        Assert.Equal(replacement.instance, Device("fixture.two-knob").instance);
-        Assert.Equal(replacementConsumer.instance, Device("fixture.consumer").instance);
+        Assert.Same(updated, reload.activeCompilation);
+        Assert.Equal(0.75, execution.ReadControl());
         File.Delete(Path.Combine(fixture.projectRoot, "Assets", "InputConsumer.cs"));
         fixture.assets.Rescan();
         File.Delete(Path.Combine(fixture.projectRoot, "Plugins", "controller.iplugin"));
         Assert.True(fixture.RefreshPlugins());
-        Assert.True(fixture.CompilePendingPluginReload(reload).success);
+        ScriptCompilationResult removed = fixture.CompilePendingPluginReload(reload);
+        Assert.True(removed.success, FormatDiagnostics(removed));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        session.Tick(0.016f);
-        Assert.Empty(input.snapshot.devices);
-        Assert.DoesNotContain(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
-        Assert.Equal(0.5, connected.controls["left"]);
+        execution.Publish(removed, "removed");
+        Assert.Empty(fixture.activePlugins);
+        Assert.Empty(reload.authoring.manifest!.importers);
+        reload.Dispose();
+        CompleteUnloadVerification(reload);
     }
 
     [Theory]
@@ -228,7 +319,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             using InnoEngine.Assets;
             public static class SourceLocalPathProbe
             {
-                public static AssetPath Resolve() => Assets.LocalPath("Materials/Default.imaterial");
+                public static AssetPath Resolve() => AssetPath.Project("Materials/Default.imaterial").WithCallerSource();
             }
             """);
         ScriptCompilationResult result = runtimeDeployment ? m_fixture.CompileRuntimeDeployment() : m_fixture.Compile();
@@ -264,7 +355,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     using InnoEngine.Assets;
                     public static class SourceLocalPathProbe
                     {
-                        public static AssetPath Resolve() => Assets.LocalPath("Materials/Default.imaterial");
+                        public static AssetPath Resolve() => AssetPath.Project("Materials/Default.imaterial").WithCallerSource();
                     }
                     """),
                 ["Assets/Nested/SourceLocalPathProbe.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
@@ -287,7 +378,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             using InnoEngine.Assets;
             public static class SourceLocalPathProbe
             {
-                public static AssetPath Resolve() => Assets.LocalPath("Materials/Default.imaterial");
+                public static AssetPath Resolve() => AssetPath.Project("Materials/Default.imaterial").WithCallerSource();
             }
             """);
         m_fixture.Rescan();
@@ -427,6 +518,87 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void ShaderDraftQueryEditsUndoAndReopenThroughTheActionCatalog()
+    {
+        SerializationRegistry serialization = m_fixture.host.serialization;
+        var references = new AssetSerializationContext();
+        SerializationContext context = references.Create(m_fixture.assets);
+        AssetPath path = AssetPath.Project("Presentation.ishader");
+        var templates = new ShaderGraphTemplates();
+        var codec = new GraphDocumentCodec();
+        File.WriteAllBytes(
+            Path.Combine(m_fixture.projectRoot, "Assets", path.localPath),
+            codec.Encode(templates.CreateRaster(serialization, context), serialization)
+        );
+        Assert.True(m_fixture.assets.Import(path));
+        Assert.True(m_fixture.assets.TryGetPersistentID(path, out Guid assetID));
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        using IDisposable scope = m_fixture.editorSession.EnterExecutionScope();
+        IEditorInteractionHost actions = runtime.interactions;
+        EditorQueryDescriptor descriptor = Assert.Single(actions.DescribeQueries("shader/draft"));
+        var query = new EditorQueryRequest(
+            descriptor.query,
+            argumentJson: $"\"{assetID}\"",
+            expectedGeneration: descriptor.generation
+        );
+        var retired = new EditorQueryRequest(descriptor.query, argumentJson: query.argumentJson, expectedGeneration: Guid.NewGuid());
+        Assert.Equal(EditorActionStatus.Conflict, actions.CaptureQuery(retired).status);
+        Assert.Equal(EditorActionStatus.Unavailable, actions.CaptureQuery(query).status);
+        Open();
+        ShaderDraftSnapshot draft = Read();
+        Assert.NotEmpty(draft.ports);
+        JsonElement payload = JsonSerializer.SerializeToElement(draft);
+        Assert.Equal(draft.assignment.revision, payload.GetProperty("assignment").GetProperty("revision").GetGuid());
+        Assert.Equal(draft.ports.Count, payload.GetProperty("ports").EnumerateObject().Count());
+        GraphDocument graph = draft.Read(serialization);
+        var property = new ShaderPropertyID("gain");
+        var presentation = new ShaderParameterPresentation { group = "Surface", hasRange = true, maximum = 2 };
+        ShaderParameterPresentation.Write(graph, property, presentation, serialization, context);
+        Assert.False(ReadPresentation().hasRange);
+        EditorActionRequest edit = actions.CreateRequest(
+            ShaderActionIDs.EDIT_DRAFT,
+            draft.CreateEdit(graph, "Edit gain", serialization)
+        );
+        Execute(edit);
+        Assert.Equal("Surface", ReadPresentation().group);
+        Assert.Equal(EditorActionStatus.Conflict, actions.Execute(edit).status);
+        Execute(new EditorActionRequest("editor/undo"));
+        Assert.False(ReadPresentation().hasRange);
+        Assert.Equal(EditorActionStatus.Conflict, actions.Execute(edit).status);
+        Execute(new EditorActionRequest("editor/redo"));
+        Execute(actions.CreateRequest(EditorDocumentActionIDs.SAVE, draft.assignment.documentID));
+        Assert.True(actions.documents.Close(draft.assignment.documentID, EditorDocumentCloseMode.Discard));
+        Open();
+        Assert.NotEqual(draft.assignment.documentID, Read().assignment.documentID);
+        Assert.Equal(2, ReadPresentation().maximum);
+        Assert.Equal(EditorActionStatus.TargetUnavailable, actions.Execute(edit).status);
+
+        void Open()
+        {
+            Assert.True(m_fixture.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
+            Execute(new EditorActionRequest(AssetActionIDs.OPEN, [EditorObjectReference.Capture(entry)]));
+            runtime.Flush();
+        }
+
+        void Execute(EditorActionRequest request)
+        {
+            EditorActionResult result = actions.Execute(request);
+            Assert.True(result.succeeded, result.message);
+        }
+
+        ShaderDraftSnapshot Read()
+        {
+            EditorQueryResult result = actions.CaptureQuery(query);
+            Assert.True(result.succeeded, result.message);
+            return Assert.IsType<ShaderDraftSnapshot>(result.value);
+        }
+
+        ShaderParameterPresentation ReadPresentation()
+            => ShaderParameterPresentation.Read(Read().Read(serialization), property, serialization, context);
+    }
+
+    [Fact]
     public void ShaderNodeExtensionsCompileThroughTheEditorOnlyLogicalApi()
     {
         m_fixture.Write("ShaderNodeProbe.editor.cs", """
@@ -443,147 +615,126 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             using InnoEditor.Shaders;
             using InnoEditor.Rendering;
 
-            [EditorShortcut("probe/shortcut", InnoEngine.Input.KeyCode.F9, arguments = typeof(ProbeShortcutArguments))]
-            public sealed class ProbeShortcutBinding { }
-
-            public sealed class ProbeShortcutArguments : EditorShortcutArguments
+            public sealed class PipelineSettingsProbe(SerializationRegistry serialization)
             {
-                public override object Capture(EditorShortcutContext context) => context.area;
-            }
+                private readonly NativeAssetSourceSerialization m_sources = new();
 
-            public static class PipelineSettingsProbe
-            {
-                public static IReadOnlyList<InnoEditor.Scene.SceneObjectSnapshot> ReadScene(
-                    InnoEditor.Scene.SceneQueries queries,
-                    EditorObjectReference scene
-                ) => queries.GetObjects(scene);
+                public EditorQueryRequest ReadScene(EditorQueryDescriptor query, EditorObjectReference scene)
+                    => new(query.query, [scene], expectedGeneration: query.generation);
 
-                public static IReadOnlyList<InnoEditor.Scene.SceneTypeSnapshot> ReadComponentTypes(
-                    InnoEditor.Scene.SceneQueries queries
-                ) => queries.GetTypes(InnoEditor.Scene.SceneObjectKind.Component);
+                public EditorQueryRequest ReadComponentTypes(EditorQueryDescriptor query)
+                    => new(query.query, argumentJson: $"\"{InnoEditor.Scene.SceneObjectKind.Component}\"",
+                        expectedGeneration: query.generation);
 
-                public static EditorActionRequest ChangeProperty(
-                    IEditorActions actions,
-                    InnoEditor.Scene.SceneQueries queries,
-                    EditorObjectReference target,
-                    string json
+                public EditorQueryRequest ReadDraft(EditorQueryDescriptor query, System.Guid assetID)
+                    => new(query.query, argumentJson: $"\"{assetID}\"", expectedGeneration: query.generation);
+
+                public EditorActionRequest StructuredRequest(
+                    EditorActionDescriptor action,
+                    ISerializable value,
+                    IReadOnlyList<EditorObjectReference> targets
                 )
                 {
-                    InnoEditor.Scene.ScenePropertySnapshot property = queries.GetProperties(target)[0];
-                    return actions.CreateRequest(InnoEditor.Scene.SceneActionIDs.SET_PROPERTY,
+                    byte[] data = serialization.Encode(writer =>
+                        writer.WriteObject("argument", child => child.WriteProperties(value)));
+                    return new(action.action, action.argumentContract, data, targets, expectedGeneration: action.generation);
+                }
+
+                public InnoEditor.Scene.ScenePropertyAssignments ChangeProperty(
+                    InnoEditor.Scene.ScenePropertySnapshot property,
+                    string json
+                ) => new()
+                {
+                    assignments =
+                    [
                         new InnoEditor.Scene.ScenePropertyAssignment
                         {
                             property = property.inspection.name,
                             valueContract = property.contracts[0].contract,
                             json = json
-                        }, new[] { target });
-                }
+                        }
+                    ]
+                };
 
-                public static EditorActionRequest StructuredRequest(
-                    EditorActionDescriptor action,
-                    string json,
-                    IReadOnlyList<EditorObjectReference> targets
-                ) => new EditorActionRequest(action.action, action.argumentContract, json, targets, expectedGeneration: action.generation);
-
-                public static EditorActionResult SelectRange(
-                    IEditorActions actions,
-                    IReadOnlyList<EditorObjectReference> targets,
-                    EditorSelectionRange range
-                ) => actions.Execute(actions.CreateRequest("editor/select-range", range, targets));
-
-                public static EditorActionResult CreateNode(
-                    IEditorActions actions,
+                public EditorActionRequest[] Stage(
+                    IReadOnlyDictionary<string, EditorActionDescriptor> catalog,
                     EditorObjectReference target,
-                    ShaderNodeCreation creation
-                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.CREATE_NODE, creation, new[] { target }));
-
-                public static EditorActionResult ApplyEditorSettings(
-                    IEditorActions actions,
-                    InnoEditor.Settings.EditorSettingsEdit edit
-                ) => actions.Execute(actions.CreateRequest(InnoEditor.Settings.SettingsActionIDs.APPLY_EDITOR, edit));
-
-                public static EditorActionResult ApplyProjectSettings(
-                    IEditorActions actions,
-                    InnoEditor.Settings.ProjectSettingsEdit edit
-                ) => actions.Execute(actions.CreateRequest(InnoEditor.Settings.SettingsActionIDs.APPLY_PROJECT, edit));
-
-                public static EditorActionResult ApplyBuildSettings(
-                    IEditorActions actions,
-                    InnoEditor.Exporting.BuildSettingsEdits edits
+                    ShaderNodeCreation creation,
+                    ShaderRerouteCreation reroute,
+                    ShaderGraphSelection selection,
+                    ShaderGraphPaste paste,
+                    EditorSelectionRange range,
+                    InnoEditor.Settings.EditorSettingsEdit editor,
+                    InnoEditor.Settings.ProjectSettingsEdit project,
+                    InnoEditor.Exporting.BuildSettingsEdit build
                 )
                 {
-                    InnoEditor.Exporting.BuildSettingsEdit edit = edits.Capture();
-                    edit.value.gameProductName = "Probe";
-                    edit.value.gameTarget = new InnoEditor.Build.BuildTargetID("tests-target");
-                    edit.value.gameManagedDeployment = new InnoEditor.Build.Managed.ManagedDeploymentID("tests-deployment");
-                    return actions.Execute(actions.CreateRequest(InnoEditor.Exporting.BuildSettingsActionIDs.APPLY, edit));
+                    build.value.gameProductName = "Probe";
+                    build.value.gameTarget = new InnoEditor.Build.BuildTargetID("tests-target");
+                    build.value.gameManagedDeployment = new InnoEditor.Build.Managed.ManagedDeploymentID("tests-deployment");
+                    return
+                    [
+                        Stage("editor/select-range", range, [target]),
+                        Stage(ShaderActionIDs.CREATE_NODE, creation, [target]),
+                        Stage(ShaderActionIDs.REROUTE, reroute, [target]),
+                        Stage(ShaderActionIDs.COPY, selection, [target]),
+                        Stage(ShaderActionIDs.PASTE, paste, [target]),
+                        Stage(InnoEditor.Settings.SettingsActionIDs.APPLY_EDITOR, editor, []),
+                        Stage(InnoEditor.Settings.SettingsActionIDs.APPLY_PROJECT, project, []),
+                        Stage(InnoEditor.Exporting.BuildSettingsActionIDs.APPLY, build, [])
+                    ];
+
+                    EditorActionRequest Stage(string id, ISerializable value, EditorObjectReference[] targets)
+                        => StructuredRequest(catalog[id], value, targets);
                 }
 
-                public static AssetImportSettingsRequest CaptureImporter(
-                    AssetImportSettingsEdits edits,
-                    ISerializable settings,
+                public AssetImportSettingsRequest CaptureImporter<T>(
+                    AssetSerializationServices services,
+                    T settings,
                     string fingerprint
-                ) => edits.CaptureRequest(settings, fingerprint);
-
-                public static EditorActionResult Reroute(
-                    IEditorActions actions,
-                    EditorObjectReference target,
-                    ShaderRerouteCreation creation
-                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.REROUTE, creation, new[] { target }));
-
-                public static EditorActionResult CopyNodes(
-                    IEditorActions actions,
-                    EditorObjectReference target,
-                    ShaderGraphSelection selection
-                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.COPY, selection, new[] { target }));
-
-                public static EditorActionResult PasteNodes(
-                    IEditorActions actions,
-                    EditorObjectReference target,
-                    ShaderGraphPaste paste
-                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.PASTE, paste, new[] { target }));
-
-                public static IReadOnlyList<ShaderNodePort> Ports(ShaderGraphDefinitions definitions, GraphNodeRecord node)
-                    => definitions.Describe(node);
-
-                public static ShaderGraphInspection Inspect(ShaderDocuments documents, ShaderDocument source)
-                    => documents.Inspect(source);
-
-                public static EditorActionResult EditShader(IEditorActions actions, ShaderDocuments documents, ShaderDocument source)
+                ) where T : class, ISerializable
                 {
-                    ShaderGraphSnapshot snapshot = documents.Read(source);
-                    var edit = new ShaderGraphEdit
+                    AssetPropertySnapshot properties = services.CaptureProperties(settings);
+                    return new AssetImportSettingsRequest
                     {
-                        assignment = documents.CaptureAssignment(source, snapshot.document, snapshot.token),
-                        name = "Edit Shader source"
+                        typeID = properties.stableTypeID,
+                        fingerprint = fingerprint,
+                        data = properties.data.ToArray()
                     };
-                    return actions.Execute(actions.CreateRequest(ShaderActionIDs.EDIT_DRAFT, edit));
                 }
-                public static SerializedRenderExtensionState Capture<T>(T settings) where T : class, ISerializable
-                    => new(EditorAssets.CaptureProperties(settings));
 
-                public static (string contentHash, bool imported) SaveSource(AssetPath path)
+                public IReadOnlyList<ShaderNodePort> Ports(ShaderDraftSnapshot draft, GraphNodeRecord node)
+                    => draft.ports[node.id.value];
+
+                public EditorActionRequest EditShader(
+                    EditorActionDescriptor action,
+                    ShaderDraftSnapshot draft,
+                    SerializationContext context
+                )
                 {
-                    AssetSourceSnapshot snapshot = EditorAssets.ReadNativeSource(path);
-                    return EditorAssets.SaveNativeSource(path, snapshot.bytes, snapshot.contentHash);
+                    GraphDocument graph = draft.Read(serialization);
+                    var document = new ShaderGraphDocument();
+                    document.SetTarget(graph, "tests.script-target", serialization, context);
+                    ShaderGraphEdit edit = draft.CreateEdit(graph, "Edit Shader source", serialization);
+                    return StructuredRequest(action, edit, []);
                 }
 
-                public static InnoEditor.Interactions.EditorActionResult Edit<T>(
-                    InnoEditor.Interactions.IEditorActions actions,
-                    PipelineDocuments documents,
-                    AssetPath path,
+                public EditorActionRequest SaveSource(EditorActionDescriptor action, AssetDraftAssignment draft)
+                    => new(EditorDocumentActionIDs.SAVE, action.argumentContract, $"\"{draft.documentID}\"",
+                        expectedGeneration: action.generation);
+
+                public EditorActionRequest Edit<T>(
+                    EditorActionDescriptor action,
+                    AssetSerializationServices services,
+                    AssetDraftAssignment draft,
                     T settings
                 ) where T : class, ISerializable
                 {
-                    System.Guid id = documents.Open(path);
-                    System.Guid revision = documents.GetRevision(id);
-                    RenderPipelineAsset candidate = documents.Read(id);
-                    candidate.pipelineState = Capture(settings);
-                    var edit = new AssetDraftEdit
-                    {
-                        entries = [documents.CaptureAssignment(id, candidate, revision)]
-                    };
-                    return actions.Execute(actions.CreateRequest(PipelineActionIDs.EDIT_DRAFT, edit));
+                    RenderPipelineAsset candidate = m_sources.Import<RenderPipelineAsset>(draft.data, services, out _);
+                    candidate.pipelineState = new SerializedRenderExtensionState(services.CaptureProperties(settings));
+                    draft.data = m_sources.Export(candidate, services);
+                    var edit = new AssetDraftEdit { entries = [draft] };
+                    return StructuredRequest(action, edit, []);
                 }
             }
 
@@ -613,8 +764,10 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             [ShaderTarget("tests.script-target")]
             public sealed class ShaderTargetProbe : ShaderTarget
             {
+                private readonly ShaderGraphTemplates m_templates = new();
+
                 public override GraphDocument Expand(ShaderTargetContext context, CancellationToken cancellationToken)
-                    => ShaderGraphTemplates.CreateRaster(context.serialization, context.references);
+                    => m_templates.CreateRaster(context.serialization, context.references);
             }
 
             [ShaderGraphTemplate("tests.script-template", "Script Surface")]
@@ -622,11 +775,23 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             {
                 public override GraphDocument Create(SerializationRegistry serialization, SerializationContext context)
                 {
-                    GraphDocument graph = ShaderGraphTemplates.CreateRaster(serialization, context);
-                    ShaderParameterPresentation.Write(graph, new("gain"), new()
-                    { group = "Surface", description = "Preview gain", hasRange = true, minimum = 0, maximum = 2 }, serialization, context);
-                    ShaderGraphDocument.SetTarget(graph, "tests.script-target", serialization, context);
-                    return ShaderGraphBindings.RemoveNodes(graph, [], serialization, context);
+                    var templates = new ShaderGraphTemplates();
+                    var document = new ShaderGraphDocument();
+                    var bindings = new ShaderGraphBindings();
+                    GraphDocument graph = templates.CreateRaster(serialization, context);
+                    var property = new ShaderPropertyID("gain");
+                    ShaderParameterPresentation.Write(graph, property, new ShaderParameterPresentation
+                    {
+                        group = "Surface",
+                        description = "Preview gain",
+                        hasRange = true,
+                        minimum = 0,
+                        maximum = 2
+                    }, serialization, context);
+                    ShaderParameterPresentation gain = ShaderParameterPresentation.Read(graph, property, serialization, context);
+                    if (!gain.hasRange || gain.maximum != 2) throw new System.InvalidOperationException();
+                    document.SetTarget(graph, "tests.script-target", serialization, context);
+                    return bindings.RemoveNodes(graph, [], serialization, context);
                 }
             }
 
@@ -710,12 +875,11 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             }
             """);
         m_fixture.Write("ProjectTools.editor.cs", """
-            using InnoEditor.Core;
-            using InnoEditor.Interactions;
+            using InnoEditor.Authoring;
 
             public sealed class ProjectTools
             {
-                public EditorContext? context { get; set; }
+                public AuthoringQuery? query { get; set; }
             }
             """);
         ScriptCompilationResult result = m_fixture.Compile();
@@ -745,12 +909,11 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             }
             """);
         m_fixture.Write("TestedBehavior.test.cs", """
-            using InnoEditor.Core;
-            using InnoEditor.Interactions;
+            using InnoEditor.Authoring;
 
             public sealed class TestedBehaviorTests
             {
-                public EditorContext? context { get; set; }
+                public AuthoringQuery? query { get; set; }
 
                 public TestedBehavior? behavior { get; set; }
 
@@ -967,15 +1130,89 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void AuthoringSourcesCannotRegisterInProcessEditorExtensions()
+    {
+        m_fixture.Write("Legacy.editor.cs", """
+            using InnoEditor.Interactions;
+            using InnoEditor.Assets;
+            using InnoEditor.Settings;
+            using InnoEditor.Rendering;
+            using InnoEditor.Shaders;
+            using InnoEditor.Scene;
+
+            public abstract class HostDocuments
+            {
+                public abstract ShaderDocuments Shaders();
+                public abstract ShaderDocument Open();
+                public abstract ShaderGraphDefinitions Definitions();
+                public abstract MaterialDocuments Materials();
+                public abstract PipelineDocuments Pipelines();
+                public abstract DataAssetDocuments Data();
+                public abstract AssetImportSettingsEdits Importers();
+                public abstract SceneQueries Scenes();
+                public abstract AssetEditorContext Assets();
+                public abstract EditorContext Editor();
+                public abstract IEditorActions Actions();
+                public abstract IEditorModules Modules();
+                public abstract EditorDocumentProvider Provider();
+                public abstract EditorShortcutContext Shortcut();
+            }
+            public abstract class HostPanel : EditorContentPanel {}
+            [EditorModuleAttribute("legacy")]
+            public abstract class HostModule : EditorModule {}
+            public abstract class HostImporter : AssetImporter {}
+            public abstract class HostInspector : EditorInspector {}
+            public abstract class HostHandler : EditorHistoryHandler {}
+            public abstract class HostSetting : EditorSetting {}
+            public abstract class HostAction : EditorAction {}
+            public abstract class HostQuery : EditorQuery {}
+            """);
+        ScriptCompilationResult result = m_fixture.Compile();
+        Assert.False(result.success);
+        string[] removed =
+        [
+            "ShaderDocuments",
+            "ShaderDocument",
+            "ShaderGraphDefinitions",
+            "MaterialDocuments",
+            "PipelineDocuments",
+            "DataAssetDocuments",
+            "AssetImportSettingsEdits",
+            "SceneQueries",
+            "AssetEditorContext",
+            "EditorContentPanel",
+            "EditorModuleAttribute",
+            "EditorModule",
+            "EditorContext",
+            "IEditorActions",
+            "IEditorModules",
+            "EditorDocumentProvider",
+            "EditorShortcutContext",
+            "AssetImporter",
+            "EditorInspector",
+            "EditorHistoryHandler",
+            "EditorSetting",
+            "EditorAction",
+            "EditorQuery"
+        ];
+        foreach (string name in removed)
+        {
+            Assert.Contains(
+                result.diagnostics,
+                item => item.id == "CS0246" && item.message.Contains($"'{name}'", StringComparison.Ordinal)
+            );
+        }
+    }
+
+    [Fact]
     public void RuntimeSourceCannotReferenceEditorApiButEditorSourceCan()
     {
         const string SOURCE = """
-            using InnoEditor.Core;
-            using InnoEditor.Interactions;
+            using InnoEditor.Authoring;
 
             public sealed class EditorApiProbe
             {
-                public EditorContext? context { get; set; }
+                public AuthoringQuery? query { get; set; }
             }
             """;
         m_fixture.Write("EditorApiProbe.cs", SOURCE);

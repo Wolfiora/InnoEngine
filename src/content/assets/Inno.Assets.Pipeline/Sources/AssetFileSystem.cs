@@ -16,6 +16,7 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 public sealed class AssetFileSystem : IDisposable
 {
+    private readonly AssetSample m_assetSample = new();
     private readonly IndexedObjectStore<AssetFileEntry> m_entries = new();
     private readonly IdentityAllocator m_identities;
     private readonly IndexedObjectKey<string> m_pathKey;
@@ -28,6 +29,7 @@ public sealed class AssetFileSystem : IDisposable
     private readonly IReadOnlyDictionary<AssetSourceID, AssetSourceMount> m_mounts;
     private readonly Func<AssetPath, Guid?>? m_persistentIdentityResolver;
     private bool m_identitiesActive;
+    private bool m_refreshRequired;
     private bool m_disposed;
 
     /// <summary>
@@ -174,6 +176,7 @@ public sealed class AssetFileSystem : IDisposable
     public void Start()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
+        m_refreshRequired = true;
         m_watcher.Start();
     }
 
@@ -217,6 +220,16 @@ public sealed class AssetFileSystem : IDisposable
             List<SourceEntry> candidate = CollectEntries();
             AssetFileEntry[] previous = m_entries.All().ToArray();
             Dictionary<Guid, AssetFileEntry> existing = previous.ToDictionary(static entry => entry.identity.persistentID);
+            if (candidate.Count == existing.Count && candidate.TrueForAll(
+                source => (
+                    existing.TryGetValue(source.persistentID, out AssetFileEntry? entry)
+                    && entry.assetPath == source.path
+                    && entry.isDirectory == source.isDirectory
+                    && entry.isReadOnly == source.isReadOnly
+                )
+            )) {
+                return;
+            }
             var prepared = new List<(SourceEntry source, AssetFileEntry entry)>(candidate.Count);
             List<AssetFileEntry> registered = [];
             try
@@ -391,7 +404,7 @@ public sealed class AssetFileSystem : IDisposable
         requiresFullRescan = result.requiresFullRescan;
         if (result.changes.Count > 0 || requiresFullRescan)
         {
-            RefreshSafely();
+            RefreshSafely(!requiresFullRescan && result.changes.Count == 1 ? result.changes[0] : null);
         }
         return result.changes;
     }
@@ -451,6 +464,8 @@ public sealed class AssetFileSystem : IDisposable
         }
     }
 
+    internal bool hasPendingChanges => m_watcher.hasPendingChanges;
+
     internal void ActivateIdentities()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
@@ -494,7 +509,7 @@ public sealed class AssetFileSystem : IDisposable
         }
     }
 
-    private void RefreshSafely()
+    private void RefreshSafely(AssetChangedEvent? singleChange = null)
     {
         if (m_disposed)
         {
@@ -503,19 +518,51 @@ public sealed class AssetFileSystem : IDisposable
 
         try
         {
+            if (!m_refreshRequired
+                && singleChange is { changeType: WatcherChangeTypes.Changed } change
+                && IsIndexedFileCurrent(change.relativePath)
+            ) {
+                return;
+            }
             Refresh();
+            m_refreshRequired = false;
         }
         catch (IOException)
         {
             // A rename can briefly expose an incomplete directory snapshot. The next watcher
             // batch or explicit refresh will reconcile it without terminating the host process.
-            return;
+            m_refreshRequired = true;
         }
         catch (UnauthorizedAccessException)
         {
             // File permissions can change between enumeration and indexing.
-            return;
+            m_refreshRequired = true;
         }
+    }
+
+    private bool IsIndexedFileCurrent(string relativePath)
+    {
+        // A replacement can fold into a Changed event. Recheck the live file and sidecar identity
+        // before reusing the index. The loader still reconciles the changed source bytes.
+        AssetPath path = AssetPath.Project(relativePath);
+        lock (m_sync)
+        {
+            AssetFileEntry? entry = m_entries.First(m_pathKey, path.ToString());
+            if (entry is null
+                || entry.isDirectory
+                || entry.assetPath != path
+                || !File.Exists(m_mounts[path.source].Resolve(path.localPath))
+            ) {
+                return false;
+            }
+            return entry.identity.persistentID == ResolveEntryID(path);
+        }
+    }
+
+    private Guid ResolveEntryID(AssetPath path)
+    {
+        Guid sourceID = m_persistentIdentityResolver?.Invoke(path) ?? CreateFallbackPersistentID(path.ToString());
+        return CreateEntryPersistentID(sourceID);
     }
 
     private List<SourceEntry> CollectEntries()
@@ -555,8 +602,7 @@ public sealed class AssetFileSystem : IDisposable
             bool isReadOnly,
             bool isDirectory
         ) {
-            Guid sourceID = m_persistentIdentityResolver?.Invoke(path) ?? CreateFallbackPersistentID(path.ToString());
-            Guid entryID = CreateEntryPersistentID(sourceID);
+            Guid entryID = ResolveEntryID(path);
             if (!identities.Add(entryID))
             {
                 throw new InvalidDataException($"Asset source path '{path}' duplicates a persistent entry identity.");
@@ -575,7 +621,7 @@ public sealed class AssetFileSystem : IDisposable
         existing.assetPath = assetPath;
         existing.isReadOnly = source.isReadOnly;
         existing.isSample = isDirectory && AssetSample.IsRoot(assetPath);
-        existing.isSampleContent = AssetSample.Contains(assetPath, isDirectory);
+        existing.isSampleContent = m_assetSample.Contains(assetPath, isDirectory);
         existing.parentAssetPath = AssetPath.Parse(GetParentPath(path));
         existing.isDirectory = isDirectory;
         existing.extension = isDirectory
@@ -620,27 +666,6 @@ public sealed class AssetFileSystem : IDisposable
         return path.ToString();
     }
 
-    private static Guid CreateFallbackPersistentID(string path)
-    {
-        byte[] pathBytes = Encoding.UTF8.GetBytes(path);
-        Span<byte> namespaceBytes = stackalloc byte[16];
-        new Guid("eac730be-e359-49f7-86c9-b3b09da457cc").TryWriteBytes(namespaceBytes);
-        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        hash.AppendData(namespaceBytes);
-        hash.AppendData(pathBytes);
-        return new Guid(hash.GetHashAndReset().AsSpan(0, 16));
-    }
-
-    private static Guid CreateEntryPersistentID(Guid sourcePersistentID)
-    {
-        Span<byte> input = stackalloc byte[32];
-        sourcePersistentID.TryWriteBytes(input[..16]);
-        new Guid("f42622a8-893d-4d5d-b1c0-30910cf5378e").TryWriteBytes(input[16..]);
-        Span<byte> hash = stackalloc byte[32];
-        SHA256.HashData(input, hash);
-        return new Guid(hash[..16]);
-    }
-
     private static string GetParentPath(string relativePath)
     {
         AssetPath path = AssetPath.Parse(relativePath ?? string.Empty);
@@ -661,7 +686,28 @@ public sealed class AssetFileSystem : IDisposable
     ) => NormalizeLocalPath(Path.Combine(NormalizeLocalPath(a), NormalizeLocalPath(b)));
 
     private static string NormalizeLocalPath(string relativePath)
-        => new AssetPath(AssetSourceID.project, relativePath ?? string.Empty).localPath;
+        => AssetPath.Project(relativePath ?? string.Empty).localPath;
+
+    private static Guid CreateFallbackPersistentID(string path)
+    {
+        byte[] pathBytes = Encoding.UTF8.GetBytes(path);
+        Span<byte> namespaceBytes = stackalloc byte[16];
+        new Guid("eac730be-e359-49f7-86c9-b3b09da457cc").TryWriteBytes(namespaceBytes);
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(namespaceBytes);
+        hash.AppendData(pathBytes);
+        return new Guid(hash.GetHashAndReset().AsSpan(0, 16));
+    }
+
+    private static Guid CreateEntryPersistentID(Guid sourcePersistentID)
+    {
+        Span<byte> input = stackalloc byte[32];
+        sourcePersistentID.TryWriteBytes(input[..16]);
+        new Guid("f42622a8-893d-4d5d-b1c0-30910cf5378e").TryWriteBytes(input[16..]);
+        Span<byte> hash = stackalloc byte[32];
+        SHA256.HashData(input, hash);
+        return new Guid(hash[..16]);
+    }
 
     private readonly record struct SourceEntry(
         AssetPath path,

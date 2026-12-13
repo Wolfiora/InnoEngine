@@ -13,6 +13,9 @@ namespace Inno.Build.WindowsX64;
 /// </summary>
 public sealed class WindowsX64NativeToolchainProvider : INativeToolchainProvider
 {
+    private readonly NativeToolchainPreparation m_nativeToolchainPreparation = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly WindowsX64LinkerSettings m_linker = new();
     private readonly string m_dotnetHost;
 
     /// <summary>
@@ -57,7 +60,7 @@ public sealed class WindowsX64NativeToolchainProvider : INativeToolchainProvider
             "Installer",
             "vswhere.exe"
         );
-        string installation = (await ToolchainEnvironment.CaptureOutputAsync(
+        string installation = (await m_toolchainEnvironment.CaptureOutputAsync(
             locator,
             ["-latest", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
                 "-property", "installationPath"],
@@ -79,7 +82,7 @@ public sealed class WindowsX64NativeToolchainProvider : INativeToolchainProvider
             Environment.GetFolderPath(Environment.SpecialFolder.Windows),
             Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0")
         );
-        string output = await ToolchainEnvironment.CaptureOutputAsync(query, cancellationToken).ConfigureAwait(false);
+        string output = await m_toolchainEnvironment.CaptureOutputAsync(query, cancellationToken).ConfigureAwait(false);
         var selected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (string line in output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
@@ -121,14 +124,14 @@ public sealed class WindowsX64NativeToolchainProvider : INativeToolchainProvider
         ]);
 
         cmakeArguments.InsertRange(0, ["-G", "Visual Studio 17 2022", "-A", "x64"]);
-        return NativeToolchainPreparation.Freeze(
+        return m_nativeToolchainPreparation.Freeze(
             targetID,
             host,
             tools,
             environment,
             inputs,
             cmakeArguments,
-            WindowsX64LinkerSettings.Create(),
+            m_linker.Create(),
             true,
             new NativeCompilerInputs(
                 tools["cl"],

@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../../src/adapters/text/Inno.Adapter.Text/Inno.Adapter.Text.csproj" />
     <ProjectReference Include="../../../../src/services/text/Inno.Text/Inno.Text.csproj" />
+    <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Identity/Inno.Core.Identity.csproj" />
     <ProjectReference Include="../../native/Inno.Native.Text/Inno.Native.Text.csproj" PrivateAssets="compile" />
   </ItemGroup>
 

@@ -35,6 +35,8 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
 {
+    private readonly AssetSample m_assetSample = new();
+
     [Fact]
     public void InstalledPluginSampleImportsAsAnImmediatelyCompilableWritableCopy()
     {
@@ -129,9 +131,9 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
     public void SampleImportPreservesEveryLeadingTildeAndRejectsDestinationCollisions()
     {
         var source = new AssetPath(new AssetSourceID("tests.samples"), "Samples/~~~Starter");
-        Assert.Equal("~~~Starter", AssetSample.GetImportName(source));
-        Assert.True(AssetSample.IsRuntimeExcluded(AssetPath.Project("~~~Starter/File.cs"), false));
-        Assert.False(AssetSample.Contains(AssetPath.Project("~~~Starter/File.cs"), false));
+        Assert.Equal("~~~Starter", m_assetSample.GetImportName(source));
+        Assert.True(m_assetSample.IsRuntimeExcluded(AssetPath.Project("~~~Starter/File.cs"), false));
+        Assert.False(m_assetSample.Contains(AssetPath.Project("~~~Starter/File.cs"), false));
         using var fixture = new ScriptingFixture(WriteSamplePlugin);
         fixture.assets.CreateDirectory(AssetPath.Project("~Starter"));
         Assert.Throws<IOException>(() => fixture.assets.PrepareSampleImport(new AssetPath(new AssetSourceID("tests.samples"), "~Starter")));
@@ -457,7 +459,8 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
             );
         });
         using var control = new ControlledSampleAssetImporter.Control();
-        ControlledSampleAssetImporter.current = control;
+        using IDisposable binding = ExecutionBindingManager.instance
+            .Enter<ControlledSampleAssetImporter, ControlledSampleAssetImporter.Control>(control);
         AssetSampleImportTransaction import = fixture.assets.PrepareSampleImport(
             new AssetPath(new AssetSourceID("tests.samples"), "~Starter")
         );
@@ -486,7 +489,6 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         finally
         {
             new RetirementBarrier("Test sample preimport").Wait(import.Dispose);
-            ControlledSampleAssetImporter.current = null;
         }
 
         Assert.False(Directory.Exists(Path.Combine(fixture.projectRoot, "Assets", "~Starter")));

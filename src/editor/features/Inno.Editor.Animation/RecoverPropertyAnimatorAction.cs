@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using Inno.Animation;
 using Inno.Editor.Interactions;
 using Inno.Scene;
@@ -47,10 +46,9 @@ internal sealed class RecoverPropertyAnimatorAction(AnimationDocuments documents
                 ["replacement"] = "Animation.Play(controller, new AnimationTarget(gameObject.identity))"
             };
             context.cancellationToken.ThrowIfCancellationRequested();
-            if (enabled && documents.StartRecoveredPlayback(owner, controller) is { } handle)
+            if (enabled && documents.StartRecoveredPlayback(owner, controller) is { } playbackID)
             {
-                values["generation"] = handle.runtimeGeneration.ToString(CultureInfo.InvariantCulture);
-                values["playback"] = handle.value.ToString(CultureInfo.InvariantCulture);
+                values["playbackID"] = playbackID.ToString("D");
             }
             return EditorActionResult.SuccessWithValues(values, EditorObjectReference.Capture(owner));
         }

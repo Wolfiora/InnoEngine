@@ -12,7 +12,7 @@ namespace Inno.Rendering.Assets;
 /// Encodes and validates the strict source-free binary format shared by game builds and Players.
 /// </summary>
 [StableTypeID("224813eb-a98c-5afa-a351-92e539a99d61")]
-public static class RenderShaderArtifactCodec
+public readonly struct RenderShaderArtifactCodec
 {
     private const int MAX_BINDINGS = 4096;
     private const int MAX_PASSES = 1024;
@@ -29,7 +29,7 @@ public static class RenderShaderArtifactCodec
     /// <returns>
     /// The deterministic binary deployment payload.
     /// </returns>
-    public static byte[] Encode(RenderShaderArtifact artifact)
+    public byte[] Encode(RenderShaderArtifact artifact)
     {
         ArgumentNullException.ThrowIfNull(artifact);
         using var stream = new MemoryStream();
@@ -78,7 +78,7 @@ public static class RenderShaderArtifactCodec
     /// <exception cref="InvalidDataException">
     /// Thrown when the payload is corrupt, exceeds safety limits, or does not match the request.
     /// </exception>
-    public static RenderShaderArtifact Decode(
+    public RenderShaderArtifact Decode(
         ReadOnlySpan<byte> bytes,
         string expectedShaderName,
         RenderShaderVariant expectedVariant

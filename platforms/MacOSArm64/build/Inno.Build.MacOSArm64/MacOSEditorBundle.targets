@@ -26,7 +26,19 @@
       Text="The macOS Info.plist template is absent: '$(_InnoEditorInfoPlist)'." />
     <RemoveDir Directories="$(_InnoEditorAppBundle)" />
     <MakeDir Directories="$(_InnoEditorMacOS);$(_InnoEditorResources)" />
-    <Exec Command="ditto &quot;$(_InnoEditorPublishRoot)&quot; &quot;$(_InnoEditorMacOS)&quot;" />
+
+    <!-- The portable host exports every package RID. Foreign binaries under Contents/MacOS
+         are treated as nested code by codesign. Keep the macOS RID and its portable fallbacks
+         at their original probing paths, without filtering the product's native tools. -->
+    <PropertyGroup>
+      <_InnoEditorRid>$(RuntimeIdentifier)</_InnoEditorRid>
+      <_InnoEditorRid Condition="'$(_InnoEditorRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_InnoEditorRid>
+    </PropertyGroup>
+    <ItemGroup>
+      <_InnoEditorRuntime Include="$(_InnoEditorRid);osx;$(_InnoEditorRid.Replace('osx-', 'unix-'));unix;any;base" />
+    </ItemGroup>
+    <Exec Command="/usr/bin/rsync -a @(_InnoEditorRuntime->'--include=/runtimes/%(Identity)/', ' ') --exclude='/runtimes/*/' &quot;$(_InnoEditorPublishRoot)&quot; &quot;$(_InnoEditorMacOS)&quot;" />
+
     <Copy SourceFiles="$(_InnoEditorIcon)" DestinationFolder="$(_InnoEditorResources)" />
     <Copy SourceFiles="$(_InnoEditorInfoPlist)" DestinationFiles="$(_InnoEditorContents)/Info.plist" />
     <Exec Command="chmod +x &quot;$(_InnoEditorMacOS)/$(AssemblyName)&quot;" />

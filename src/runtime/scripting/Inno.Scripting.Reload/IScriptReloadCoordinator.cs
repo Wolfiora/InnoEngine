@@ -1,4 +1,3 @@
-using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
 
 namespace Inno.Scripting.Reload;
@@ -9,21 +8,29 @@ namespace Inno.Scripting.Reload;
 public interface IScriptReloadCoordinator
 {
     /// <summary>
-    /// Commits a prepared assembly reload together with dependent host state.
+    /// Prepares host registrations for a worker without changing the published registry.
     /// </summary>
-    /// <param name="reload">
-    /// The prepared assembly reload session to activate and complete.
+    /// <param name="session">
+    /// The project connection.
     /// </param>
-    /// <param name="externalChange">
-    /// Optional five-phase content change; captured before publication and restored before domain property recovery.
+    /// <param name="manifest">
+    /// Candidate declarations.
     /// </param>
     /// <returns>
-    /// A monitor observing cooperative unload of assemblies retired by the committed generation.
+    /// A reversible registration update, or null when the host has no projection.
     /// </returns>
-    IAssemblyUnloadProbe Execute(
-        AssemblyReloadSession reload,
-        IGenerationChange? externalChange = null
+    IGenerationChange? PrepareAuthoring(
+        ScriptAuthoringSession session,
+        AuthoringManifest manifest
     );
+
+    /// <summary>
+    /// Records the published connection for workbenches that start after activation.
+    /// </summary>
+    /// <param name="session">
+    /// The connection whose publication just completed.
+    /// </param>
+    void AuthoringPublished(ScriptAuthoringSession session);
 
     /// <summary>
     /// Requests diagnostics derived from the active host generation to be republished.

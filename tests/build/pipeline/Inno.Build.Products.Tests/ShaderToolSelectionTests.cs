@@ -39,6 +39,7 @@ public sealed class ShaderToolSelectionTests
                 new NativeLinkPlan(".dll"),
                 true
             );
+            var windows = new WindowsX64BgfxIntegration();
             NativeToolchainSelection first = WindowsX64BgfxIntegration.nativeProfile.SelectTools(
                 new NativeBuildContext(root, "release").WithToolchain(sdk),
                 true

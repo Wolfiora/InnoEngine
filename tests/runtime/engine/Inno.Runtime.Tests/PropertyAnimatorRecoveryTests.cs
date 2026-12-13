@@ -84,7 +84,7 @@ public sealed class PropertyAnimatorRecoveryTests
                 host.serialization.RestorePropertiesData(
                     properties,
                     originalBytes,
-                    context: AssetSerializationContext.Create(assets)
+                    context: new AssetSerializationContext().Create(assets)
                 );
                 Assert.False(properties.enabled);
                 Assert.Equal(overrideID, properties.controller!.identity.persistentID);

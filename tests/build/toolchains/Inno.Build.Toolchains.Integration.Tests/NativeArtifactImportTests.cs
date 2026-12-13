@@ -14,6 +14,10 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class NativeArtifactImportTests : IDisposable
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeArtifactTransfer m_nativeArtifactTransfer = new();
+
     private readonly string m_root = Path.Combine(
         new PhysicalPathResolver().Resolve(Path.GetTempPath()),
         "InnoNativeImport",
@@ -30,7 +34,7 @@ public sealed class NativeArtifactImportTests : IDisposable
         using NativeBuildProduct source = await PublishAsync(producer, ProduceAsync);
         string imported = Import(source, producer, consumer);
         Assert.False(File.Exists(imported + ".read.lock"));
-        Assert.Empty(BuildCacheOwnerCatalog.ReadOwners(consumer));
+        Assert.Empty(m_buildCacheOwnerCatalog.ReadOwners(consumer));
         using NativeBuildProduct selected = await PublishAsync(
             consumer,
             static (
@@ -41,7 +45,7 @@ public sealed class NativeArtifactImportTests : IDisposable
         );
         Assert.Equal(source.fingerprint, selected.fingerprint);
         Assert.Equal("result", File.ReadAllText(selected.files.Single()));
-        Assert.Contains(BuildCacheOwnerCatalog.ReadOwners(consumer), owner => owner.id == "native");
+        Assert.Contains(m_buildCacheOwnerCatalog.ReadOwners(consumer), owner => owner.id == "native");
         Assert.True(File.Exists(imported + ".read.lock"));
         Assert.Single(Directory.GetFiles(Path.Combine(consumer, "artifacts", "native"), "*.cache.json"));
     }
@@ -110,13 +114,13 @@ public sealed class NativeArtifactImportTests : IDisposable
         using NativeBuildProduct other = await PublishAsync(unrelated, ProduceAsync);
         _ = Import(other, unrelated, producer);
         string archive = Path.Combine(producer, "artifacts", "transfer.zip");
-        Assert.Equal(1, await NativeArtifactTransfer.ExportAsync(producer, archive));
+        Assert.Equal(1, await m_nativeArtifactTransfer.ExportAsync(producer, archive));
         using (ZipArchive zip = ZipFile.OpenRead(archive))
         {
             Assert.All(zip.Entries, entry => Assert.DoesNotContain(other.fingerprint, entry.FullName));
         }
-        Assert.Equal(1, await NativeArtifactTransfer.ImportAsync(consumer, archive));
-        Assert.DoesNotContain(BuildCacheOwnerCatalog.ReadOwners(consumer), owner => owner.id == "native");
+        Assert.Equal(1, await m_nativeArtifactTransfer.ImportAsync(consumer, archive));
+        Assert.DoesNotContain(m_buildCacheOwnerCatalog.ReadOwners(consumer), owner => owner.id == "native");
         Assert.Empty(Directory.GetFiles(Path.Combine(consumer, "artifacts", "native"), "*.cache.json"));
         using NativeBuildProduct selected = await PublishAsync(
             consumer,
@@ -127,7 +131,7 @@ public sealed class NativeArtifactImportTests : IDisposable
             ) => throw new InvalidOperationException("The imported candidate must be reusable.")
         );
         Assert.Equal(source.fingerprint, selected.fingerprint);
-        Assert.Equal(0, await NativeArtifactTransfer.ImportAsync(consumer, archive));
+        Assert.Equal(0, await m_nativeArtifactTransfer.ImportAsync(consumer, archive));
     }
 
     [Theory]
@@ -138,14 +142,14 @@ public sealed class NativeArtifactImportTests : IDisposable
         string producer = Prepare("producer");
         string consumer = Prepare("consumer");
         string bindings = Path.Combine(producer, "artifacts", "bindings");
-        BuildCacheOwnerCatalog.Register(producer, bindings, "bindings", BuildCacheArtifactRole.ImmutableArtifact);
+        m_buildCacheOwnerCatalog.Register(producer, bindings, "bindings", BuildCacheArtifactRole.ImmutableArtifact);
         Assert.False(File.Exists(Path.Combine(bindings, "owner.lock")));
         using NativeBuildProduct source = await PublishAsync(producer, ProduceAsync);
         string archive = Path.Combine(producer, "artifacts", "transfer.zip");
         string relative = Path.GetRelativePath(Path.Combine(producer, "artifacts"), source.directory).Replace('\\', '/');
         Assert.Equal(
             1,
-            await NativeArtifactTransfer.ExportAsync(
+            await m_nativeArtifactTransfer.ExportAsync(
                 producer,
                 archive,
                 selectedArtifacts: exactSelection
@@ -157,7 +161,7 @@ public sealed class NativeArtifactImportTests : IDisposable
         {
             Assert.All(zip.Entries, entry => Assert.StartsWith(relative + "/", entry.FullName));
         }
-        Assert.Equal(1, await NativeArtifactTransfer.ImportAsync(consumer, archive));
+        Assert.Equal(1, await m_nativeArtifactTransfer.ImportAsync(consumer, archive));
         using NativeBuildProduct imported = await PublishAsync(
             consumer,
             static (
@@ -181,7 +185,7 @@ public sealed class NativeArtifactImportTests : IDisposable
         string consumer = Prepare("consumer");
         using NativeBuildProduct source = await PublishAsync(producer, ProduceAsync);
         string archive = Path.Combine(producer, "artifacts", "transfer.zip");
-        await NativeArtifactTransfer.ExportAsync(producer, archive);
+        await m_nativeArtifactTransfer.ExportAsync(producer, archive);
         using (ZipArchive zip = ZipFile.Open(archive, ZipArchiveMode.Update))
         {
             ZipArchiveEntry output = zip.Entries.Single(entry => entry.FullName.EndsWith("result.fixture", StringComparison.Ordinal));
@@ -204,7 +208,7 @@ public sealed class NativeArtifactImportTests : IDisposable
                 writer.Write("escape");
             }
         }
-        await Assert.ThrowsAsync<InvalidDataException>(() => NativeArtifactTransfer.ImportAsync(consumer, archive));
+        await Assert.ThrowsAsync<InvalidDataException>(() => m_nativeArtifactTransfer.ImportAsync(consumer, archive));
         Assert.False(Directory.Exists(Path.Combine(consumer, "artifacts", "native")));
         Assert.False(File.Exists(Path.Combine(consumer, "escape")));
     }
@@ -215,12 +219,12 @@ public sealed class NativeArtifactImportTests : IDisposable
         string producer = Prepare("producer");
         using NativeBuildProduct source = await PublishAsync(producer, ProduceAsync);
         string archive = Path.Combine(producer, "artifacts", "transfer.zip");
-        await NativeArtifactTransfer.ExportAsync(producer, archive);
+        await m_nativeArtifactTransfer.ExportAsync(producer, archive);
         byte[] before = File.ReadAllBytes(archive);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => NativeArtifactTransfer.ExportAsync(producer, archive, cancellationToken: cancellation.Token)
+            () => m_nativeArtifactTransfer.ExportAsync(producer, archive, cancellationToken: cancellation.Token)
         );
         Assert.Equal(before, File.ReadAllBytes(archive));
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(archive)!, "*.staging-*"));
@@ -254,7 +258,7 @@ public sealed class NativeArtifactImportTests : IDisposable
     private Task<NativeBuildProduct> PublishAsync(
         string root,
         Func<NativeBuildContext, string, CancellationToken, Task> produce
-    ) => NativeArtifactPublisher.PublishAsync(
+    ) => m_nativeArtifactPublisher.PublishAsync(
         new NativeBuildContext(root, "debug"),
         new NativeBuildRecipe(
             m_owner,
@@ -277,8 +281,9 @@ public sealed class NativeArtifactImportTests : IDisposable
         string producer,
         string consumer
     ) {
-        string sourceDirectory = PathBoundary.RequireUnlinkedPath(producer, source.directory);
-        string destination = PathBoundary.Resolve(consumer, Path.GetRelativePath(producer, sourceDirectory));
+        var paths = new PathBoundary();
+        string sourceDirectory = paths.RequireUnlinkedPath(producer, source.directory);
+        string destination = paths.Resolve(consumer, Path.GetRelativePath(producer, sourceDirectory));
         foreach (string file in Directory.GetFiles(source.directory, "*", SearchOption.AllDirectories))
         {
             string target = Path.Combine(destination, Path.GetRelativePath(source.directory, file));

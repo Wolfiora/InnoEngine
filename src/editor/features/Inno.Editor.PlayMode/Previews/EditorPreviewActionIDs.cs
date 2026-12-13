@@ -3,7 +3,7 @@ namespace Inno.Editor.PlayMode;
 /// <summary>
 /// Identifies preview operations shared by presentation and automation clients.
 /// </summary>
-public static class EditorPreviewActionIDs
+public sealed class EditorPreviewActionIDs
 {
     /// <summary>
     /// Configures the client's preview output using EditorPreviewRender arguments; requires a rendering host.
@@ -39,4 +39,6 @@ public static class EditorPreviewActionIDs
     /// Advances a paused preview by one fixed interval on its owner thread.
     /// </summary>
     public const string STEP = "preview/step";
+
+    private EditorPreviewActionIDs() {}
 }

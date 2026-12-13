@@ -5,6 +5,8 @@ namespace Inno.Scene.Tests;
 
 public sealed partial class EngineAssetIntegrationTests
 {
+    private readonly ScenePropertySerialization m_scenePropertySerialization = new();
+
     [Fact]
     public void PropertyReferenceScopePreservesTheCanonicalAssetResolver()
     {
@@ -14,9 +16,9 @@ public sealed partial class EngineAssetIntegrationTests
         var scene = new GameScene("Asset property reference");
         EngineAssetReferenceComponent component = scene.CreateObject("Owner").AddComponent<EngineAssetReferenceComponent>();
         component.asset = asset;
-        byte[] state = ScenePropertySerialization.CaptureProperties(component, m_fixture.serialization, m_assets);
+        byte[] state = m_scenePropertySerialization.CaptureProperties(component, m_fixture.serialization, m_assets);
         component.asset = null;
-        _ = ScenePropertySerialization.RestoreProperties(component, state, m_fixture.serialization, m_assets);
+        _ = m_scenePropertySerialization.RestoreProperties(component, state, m_fixture.serialization, m_assets);
         Assert.Same(asset, component.asset);
         DestroyScene(scene);
     }

@@ -8,10 +8,12 @@ using Inno.Testing.Validation;
 
 namespace Inno.Tooling.Validation.Integration.Tests;
 
-internal static class ManagedValidationFixture
+internal sealed class ManagedValidationFixture
 {
     internal const string TEST = "tests/services/input/Inno.Input.Tests/Inno.Input.Tests.csproj";
     private const string LOGGER = "tests/support/Inno.Testing.Discovery.TestLogger/Inno.Testing.Discovery.TestLogger.csproj";
+
+    private ManagedValidationFixture() {}
 
     internal static async Task<ValidationRepository> CreateAsync()
     {

@@ -2,17 +2,22 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Editor.Application;
+using Inno.Editor.Automation;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.ProjectTests;
 using Inno.Editor.Scene;
+using Inno.Editor.ScriptExecution;
 using Inno.Editor.Scripting;
 using Inno.Extensibility.Types;
 using Inno.Scene;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Application.Tests;
 
@@ -234,6 +239,117 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
+    public void AttachedCliRunsProjectTestEditsAndReopensTheSavedScene()
+    {
+        string assets = Directory.CreateDirectory(Path.Combine(m_project, "Assets")).FullName;
+        File.WriteAllText(Path.Combine(assets, "RenameProbe.test.cs"), """
+            using InnoEditor.PlayMode;
+
+            public sealed class RenameProbe
+            {
+                [EditorTest]
+                public void Edit(EditorTestContext context)
+                {
+                    var target = context.scenes[0].FindObject("GameObject").identity.persistentID;
+                    context.Execute(
+                        new EditorTestCommand("scene/rename", "\"Intermediate\"", target),
+                        new EditorTestCommand("scene/rename", "\"Saved\"", target)
+                    );
+                }
+            }
+            """);
+        Guid objectID;
+        Guid generation;
+        using (InteractionFixture host = OpenInteractions(CreateOptions()))
+        {
+            Assert.True(host.interactions.TryGetModule(out IEditorScriptCompilation? scripting));
+            IScriptCompilationTicket ticket = scripting!.RequestCompilation();
+            Assert.True(
+                SpinWait.SpinUntil(() =>
+                {
+                    host.Update(0.016f);
+                    return ticket.isCompleted;
+                }, TimeSpan.FromMinutes(2))
+            );
+            Assert.True(ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
+            host.Update(0.016f);
+            IEditorActions actions = host.interactions;
+            EditorActionResult scene = actions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
+            EditorActionResult child = actions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, scene.objects));
+            objectID = Assert.Single(child.objects).persistentID;
+            string discovery = Path.Combine(m_project, "TestEndpoints");
+            var cli = new EditorCliApplication();
+            var server = new EditorAutomationServer(new EditorAutomationServerOptions
+            {
+                projectDirectory = m_project,
+                discoveryDirectory = discovery
+            }, host.interactions);
+            try
+            {
+                JsonElement listed = Send(new { operation = "query", query = "test/list" });
+                generation = listed.EnumerateArray()
+                    .Single(item => item.GetProperty("id").GetString() == "RenameProbe.Edit")
+                    .GetProperty("generation")
+                    .GetGuid();
+                JsonElement run = Send(new
+                {
+                    operation = "execute",
+                    action = "test/run",
+                    arguments = new { filter = "RenameProbe.Edit", expectedGeneration = generation }
+                });
+                Assert.Equal("1", run.GetProperty("values").GetProperty("passed").GetString());
+                Assert.Equal("Saved", host.identities.Get<GameObject>(objectID)!.name);
+                Send(new { operation = "execute", action = "editor/undo" });
+                Assert.Equal("GameObject", host.identities.Get<GameObject>(objectID)!.name);
+                Send(new { operation = "execute", action = "editor/redo" });
+                Send(new { operation = "execute", action = "editor/save" });
+            }
+            finally
+            {
+                List<Exception> failures = [];
+                RetireCaptureTransport(server, failures);
+                Assert.Empty(failures);
+            }
+
+            JsonElement Send(object request)
+            {
+                using var input = new StringReader(JsonSerializer.Serialize(request) + Environment.NewLine);
+                using var output = new StringWriter();
+                using var errors = new StringWriter();
+                using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+                Task<int> call = cli.RunAsync(
+                    ["attach", "--session", server.session.sessionID.ToString("D"), "--discovery", discovery, "--stdio"],
+                    input,
+                    output,
+                    errors,
+                    budget.Token
+                );
+                Assert.True(
+                    SpinWait.SpinUntil(() =>
+                    {
+                        server.Pump();
+                        return call.IsCompleted;
+                    }, TimeSpan.FromSeconds(50))
+                );
+                Assert.True(call.GetAwaiter().GetResult() == 0, errors.ToString() + output);
+                return JsonSerializer.Deserialize<JsonElement>(output.ToString()).GetProperty("data");
+            }
+        }
+
+        using InteractionFixture reopened = OpenInteractions(CreateOptions());
+        Assert.True(reopened.interactions.TryGetModule(out SceneQueries? queries));
+        SceneAssetSnapshot asset = Assert.Single(queries!.GetAssets(), item => item.openTarget.HasValue);
+        var load = new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [asset.openTarget!.Value]);
+        Assert.True(reopened.interactions.Execute(load).succeeded);
+        Assert.Equal("Saved", reopened.identities.Get<GameObject>(objectID)!.name);
+        EditorActionRequest stale = reopened.interactions.CreateRequest(
+            "test/run",
+            new EditorTestRun { filter = "RenameProbe.Edit", expectedGeneration = generation }
+        );
+        Assert.Equal(EditorActionStatus.Conflict, reopened.interactions.Execute(stale).status);
+    }
+
+    [Fact]
     public void RediscoveryQualifiesTestIDsAfterAnOverloadIsAdded()
     {
         string assets = Directory.CreateDirectory(Path.Combine(m_project, "Assets")).FullName;
@@ -249,7 +365,9 @@ public sealed partial class EditorHostTests
         host.interactions.TryGetModule(out IEditorScriptCompilation? scripting);
         Assert.NotNull(scripting);
         const string NAME = "CatalogProbe.Check";
+        Guid generation = Guid.Empty;
         Assert.Equal(NAME, Assert.Single(Discover()));
+        Guid firstGeneration = generation;
 
         File.AppendAllText(source, """
 
@@ -262,10 +380,17 @@ public sealed partial class EditorHostTests
         string[] ids = Discover();
         Assert.Equal(2, ids.Length);
         Assert.DoesNotContain(NAME, ids);
+        Assert.NotEqual(Guid.Empty, firstGeneration);
+        Assert.NotEqual(firstGeneration, generation);
+        EditorActionResult stale = host.interactions.Execute(
+            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = NAME, expectedGeneration = firstGeneration })
+        );
+        Assert.Equal(EditorActionStatus.Conflict, stale.status);
+        Assert.Empty(Results(host));
         foreach (string id in ids)
         {
             EditorActionResult result = host.interactions.Execute(
-                host.interactions.CreateRequest("test/run", new EditorTestRun { filter = id })
+                host.interactions.CreateRequest("test/run", new EditorTestRun { filter = id, expectedGeneration = generation })
             );
             Assert.True(result.succeeded, result.message);
             Assert.Equal(id, Assert.Single(Results(host)).id);
@@ -280,9 +405,11 @@ public sealed partial class EditorHostTests
                 return ticket.isCompleted;
             }, TimeSpan.FromMinutes(2));
             Assert.True(completed && ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
+            host.Update(0.016f);
             IReadOnlyList<EditorTestSnapshot> listed = Assert.IsAssignableFrom<IReadOnlyList<EditorTestSnapshot>>(
                 host.interactions.CaptureQuery(new EditorQueryRequest("test/list")).value
             );
+            generation = listed.First(test => test.id.StartsWith(NAME, StringComparison.Ordinal)).generation;
             return listed.Select(static test => test.id)
                 .Where(static id => id.StartsWith(NAME, StringComparison.Ordinal))
                 .ToArray();
@@ -297,14 +424,11 @@ public sealed partial class EditorHostTests
         File.WriteAllText(Path.Combine(assets, "Content.editor.txt"), "authoring");
         File.WriteAllText(Path.Combine(assets, "Content.tests.txt"), "fixture");
         File.WriteAllText(Path.Combine(assets, "EditorScopePanel.editor.cs"), """
-            using InnoEditor.Core;
-            using InnoEditor.Interactions;
+            using InnoEditor.Authoring;
 
-            [EditorPanel("scope.editor-panel", "Editor Panel", defaultOpen: false)]
-            public sealed class EditorScopePanel : EditorContentPanel
+            public sealed class EditorScopePanel : IAuthoringPanel
             {
-                protected override void BuildContent(EditorPanelContent content, EditorContext context)
-                    => content.AddLabel("Editor content.");
+                public AuthoringPanel panel => new("scope.editor-panel", "Editor Panel", false, ["Editor content."]);
             }
             """);
         File.WriteAllText(Path.Combine(assets, "AssetScopeBehavior.cs"), """
@@ -318,9 +442,9 @@ public sealed partial class EditorHostTests
             {
                 protected override void Update()
                 {
-                    if (!Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.txt"), out _)
-                        || Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.editor.txt"), out _)
-                        || Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.tests.txt"), out _))
+                    if (!Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.txt").WithCallerSource(), out _)
+                        || Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.editor.txt").WithCallerSource(), out _)
+                        || Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.tests.txt").WithCallerSource(), out _))
                     {
                         throw new InvalidOperationException("Game behavior must see only Runtime assets.");
                     }
@@ -329,50 +453,77 @@ public sealed partial class EditorHostTests
             }
             """);
         File.WriteAllText(Path.Combine(assets, "AssetScopeProbe.tests.cs"), """
-            using InnoEditor.Core;
-            using InnoEditor.Interactions;
+            using InnoEditor.Authoring;
             using InnoEditor.PlayMode;
             using InnoEngine.Assets;
 
-            [EditorPanel("scope.tests-panel", "Tests Panel", defaultOpen: false)]
-            public sealed class TestsPanel : EditorContentPanel
+            public sealed class TestsPanel : IAuthoringPanel
             {
-                protected override void BuildContent(EditorPanelContent content, EditorContext context)
-                    => content.AddLabel("Tests-only content.");
+                public AuthoringPanel panel => new("scope.tests-panel", "Tests Panel", false, ["Tests-only content."]);
             }
 
-            public static class AssetScopeProbe
+            public sealed class AssetScopeProbe
             {
                 [EditorTest]
-                public static void EditorChecksScope() => CheckAssets();
-
-                [PlayTest]
-                public static void PlayChecksScope(PlayTestContext context)
+                public void EditorChecksScope(EditorTestContext context)
                 {
-                    CheckAssets();
-                    context.Step();
-                    TestAssert.True(context.scene.FindObject("Runtime assets verified") is not null);
-                    CheckAssets();
+                    CheckAssets(context.assert);
+                    var scene = context.scenes[0];
+                    var owner = scene.FindObject("GameObject");
+                    var query = new EditorTestCommand("scene/objects", target: scene.identity.persistentID);
+                    var initial = context.Query(query);
+                    context.Execute(
+                        new EditorTestCommand("scene/rename", "\"First\"", owner.identity.persistentID),
+                        new EditorTestCommand("scene/rename", "\"Second\"", owner.identity.persistentID)
+                    );
+                    context.assert.True(context.Query(query).Contains("Second"));
+                    context.Execute(new EditorTestCommand("editor/undo"));
+                    context.assert.Equal(initial, context.Query(query));
                 }
 
-                private static void CheckAssets()
+                [PlayTest]
+                public void PlayChecksScope(PlayTestContext context)
                 {
-                    TestAssert.True(Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.txt"), out _));
-                    TestAssert.True(Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.editor.txt"), out _));
-                    TestAssert.True(Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.tests.txt"), out _));
+                    CheckAssets(context.assert);
+                    context.Step();
+                    context.assert.True(context.scene.FindObject("Runtime assets verified") is not null);
+                    CheckAssets(context.assert);
+                }
+
+                private static void CheckAssets(TestAssert assert)
+                {
+                    assert.True(Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.txt").WithCallerSource(), out _));
+                    assert.True(Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.editor.txt").WithCallerSource(), out _));
+                    assert.True(Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.tests.txt").WithCallerSource(), out _));
                 }
             }
             """);
 
         using var gameInput = new EventInputSource(0);
         using var routing = new EditorViewportInputs(static _ => null);
-        var play = new EditorPlayModeLoop();
+        EditorPlayModeLoop play = null!;
         using InteractionFixture host = OpenInteractions(
-            CreateOptions(),
+            ProjectTestOptions(),
             (
                 product,
                 resources
-            ) => [PreviewComposition(), routing, .. PlayServices(product, resources, gameInput, play)]
+            ) =>
+            {
+                var execution = new EditorPlayExecutionOptions
+                {
+                    createSession = () => new ScriptExecutionSession(product.project, product.execution!),
+                    createInput = gameInput.CreateBackend,
+                    encodeInput = new EditorExecutionInput().Encode,
+                    releaseOutput = static () => {}
+                };
+                play = new EditorPlayModeLoop { execution = execution };
+                var previews = new EditorPreviewOptions
+                {
+                    execution = execution,
+                    createSubsystems = PreviewComposition().createSubsystems
+                };
+                return [previews, routing, .. PlayServices(product, resources, gameInput, play)];
+            }
         );
         Assert.True(host.interactions.TryGetModule(out IEditorScriptCompilation? scripting));
         IScriptCompilationTicket ticket = scripting!.RequestCompilation();
@@ -382,8 +533,8 @@ public sealed partial class EditorHostTests
             return ticket.isCompleted;
         }, TimeSpan.FromMinutes(2));
         Assert.True(completed && ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
+        host.Update(0.016f);
         Assert.Contains(host.interactions.GetPanels(), panel => panel.id == "scope.editor-panel");
-        Assert.DoesNotContain(host.interactions.GetPanels(), panel => panel.id == "scope.tests-panel");
 
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
@@ -401,16 +552,15 @@ public sealed partial class EditorHostTests
         EditorActionResult result = host.interactions.Execute(
             host.interactions.CreateRequest("test/run", new EditorTestRun { filter = "AssetScopeProbe." })
         );
-        Assert.True(result.succeeded, string.Join(Environment.NewLine, Results(host).Select(test => test.message)));
+        Assert.True(result.succeeded, result.message + string.Join(Environment.NewLine, Results(host).Select(test => test.message)));
         Assert.Equal("2", result.values["passed"]);
         Assert.Equal(1L, Assert.Single(Results(host), test => test.id == "AssetScopeProbe.PlayChecksScope").frames);
 
         EditorActionResult entered = host.interactions.Execute(new EditorActionRequest("play-mode/enter"));
         Assert.True(entered.succeeded, entered.message);
         EditorPlayModeSnapshot playing = PumpPlayMode(host, play, EditorPlayModeState.Playing);
-        play.Tick(1f / 60f);
-        host.Update(1f / 60f);
-
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/pause")).succeeded);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/step")).succeeded);
         EditorPlayModeSnapshot afterFrame = QueryPlayMode(host);
         Assert.True(afterFrame.state == EditorPlayModeState.Playing, afterFrame.failure);
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
@@ -418,6 +568,7 @@ public sealed partial class EditorHostTests
         Assert.Equal("Runtime assets verified", runtimeObject.name);
         Assert.Equal(owner.identity.persistentID, runtimeObject.reference.persistentID);
         Assert.NotEqual(runtimeObject.name, owner.name);
+        Assert.DoesNotContain(host.interactions.GetPanels(), panel => panel.id == "scope.tests-panel");
 
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
         _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
@@ -468,6 +619,20 @@ public sealed partial class EditorHostTests
         );
         Assert.Equal(EditorActionStatus.Failed, grouped.status);
         Assert.Equal(overloads.Select(static test => test.id), Results(host).Select(static result => result.id));
+    }
+
+    private EditorHostOptions ProjectTestOptions()
+    {
+        EditorHostOptions defaults = CreateOptions();
+        return new EditorHostOptions
+        {
+            projectDirectory = defaults.projectDirectory,
+            dotnetHost = defaults.dotnetHost,
+            keyboard = defaults.keyboard,
+            createEngineHost = defaults.createEngineHost,
+            executionWorker = ProjectWorkerHost.CreateLaunch(defaults.dotnetHost),
+            composeServices = defaults.composeServices
+        };
     }
 
     private static IReadOnlyList<EditorTestResult> Results(InteractionFixture host)

@@ -16,6 +16,8 @@ namespace Inno.Rendering.Shaders.Native.Tests;
 [SupportedOSPlatform("macos")]
 public sealed class ShaderTypedNativeCompilationTests
 {
+    private readonly MacOSArm64BgfxShaderProfiles m_shaderProfiles = new();
+
     [MetalShaderFact]
     public async Task EveryRectangularMatrixShapeSupportsColumnConstructionAndExtraction()
     {
@@ -265,10 +267,21 @@ public sealed class ShaderTypedNativeCompilationTests
     {
         var builder = new ShaderIrBuilder();
         ShaderIrStage stage = Fragment(builder, Color(builder, 1f));
-        var toolchain = new BgfxShadercToolchain(MacOSArm64BgfxShaderProfiles.target);
+        var toolchain = new BgfxShadercToolchain(m_shaderProfiles.target);
         ShaderCompileTarget target = toolchain.CreateTarget(Capabilities(GraphicsCapability.None));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             await toolchain.CompileAsync(new ShaderStageToolRequest(stage, target), new CancellationToken(true)));
+    }
+
+    private async Task<ShaderStageToolResult> CompileAsync(
+        ShaderIrStage stage,
+        GraphicsCapability capabilities = GraphicsCapability.Compute
+                                          | GraphicsCapability.Instancing
+                                          | GraphicsCapability.Texture2DArray
+                                          | GraphicsCapability.Texture3D
+    ) {
+        var compiler = new ShaderCompiler(new BgfxShadercToolchain(m_shaderProfiles.target));
+        return await compiler.CompileAsync(stage, compiler.CreateTarget(Capabilities(capabilities)));
     }
 
     private static ShaderIrValue Color(
@@ -304,17 +317,6 @@ public sealed class ShaderTypedNativeCompilationTests
         );
         Assert.True(result.succeeded, string.Join("\n", result.diagnostics.Select(static diagnostic => diagnostic.message)));
         return result;
-    }
-
-    private static async Task<ShaderStageToolResult> CompileAsync(
-        ShaderIrStage stage,
-        GraphicsCapability capabilities = GraphicsCapability.Compute
-                                          | GraphicsCapability.Instancing
-                                          | GraphicsCapability.Texture2DArray
-                                          | GraphicsCapability.Texture3D
-    ) {
-        var compiler = new ShaderCompiler(new BgfxShadercToolchain(MacOSArm64BgfxShaderProfiles.target));
-        return await compiler.CompileAsync(stage, compiler.CreateTarget(Capabilities(capabilities)));
     }
 
     private static GraphicsCapabilities Capabilities(GraphicsCapability features)

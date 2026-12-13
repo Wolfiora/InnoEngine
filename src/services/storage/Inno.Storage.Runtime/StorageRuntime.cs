@@ -14,6 +14,8 @@ namespace Inno.Storage.Runtime;
 [RuntimeSubsystem("inno.runtime.storage", order = -900)]
 public sealed class StorageRuntime : RuntimeSubsystem, IApplicationStorage
 {
+    private readonly StorageExecutionContext m_storageExecutionContext = new();
+
     private readonly IApplicationStorage m_storage;
     private readonly LifetimeScope m_operations;
     private readonly int m_maxWriteBytes;
@@ -167,7 +169,7 @@ public sealed class StorageRuntime : RuntimeSubsystem, IApplicationStorage
     /// <param name="frame">
     /// The frame consumed by begin frame; ownership remains with the caller unless explicitly stated otherwise.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame) => OwnFrameScope(StorageExecutionContext.EnterScope(this));
+    protected override void OnBeginFrame(RuntimeFrame frame) => OwnFrameScope(m_storageExecutionContext.EnterScope(this));
 
     /// <summary>
     /// Releases the storage backend after owned work has quiesced.

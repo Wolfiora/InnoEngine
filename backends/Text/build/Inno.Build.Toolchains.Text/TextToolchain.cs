@@ -10,8 +10,11 @@ namespace Inno.Build.Toolchains.Text;
 /// <summary>
 /// Owns this backend's native recipe while SDK selection remains with the platform provider.
 /// </summary>
-public static class TextToolchain
+public sealed class TextToolchain
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
+
     /// <summary>
     /// Gets the component's sole source, binding and intermediate owner.
     /// </summary>
@@ -52,7 +55,7 @@ public static class TextToolchain
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled before publication.
     /// </exception>
-    public static async Task<NativeBuildProduct> BuildAsync(
+    public async Task<NativeBuildProduct> BuildAsync(
         NativeBuildContext context,
         CancellationToken cancellationToken = default
     ) {
@@ -60,7 +63,7 @@ public static class TextToolchain
         NativeToolchainSelection selection = context.RequireToolchain();
         string source = Path.Combine(componentDescriptor.GetNativeRoot(context.engineRoot), "Native");
         NativeBuildRecipe recipe = CreateRecipe(context);
-        return await NativeArtifactPublisher.PublishAsync(
+        return await m_nativeArtifactPublisher.PublishAsync(
             context,
             recipe,
             async (
@@ -69,7 +72,7 @@ public static class TextToolchain
                 token
             ) =>
             {
-                string build = await NativeCMakeExecutor.BuildAsync(
+                string build = await m_nativeCMakeExecutor.BuildAsync(
                     scoped,
                     componentDescriptor,
                     source,

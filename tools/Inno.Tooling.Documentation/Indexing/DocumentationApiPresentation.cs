@@ -11,9 +11,11 @@ using YamlDotNet.RepresentationModel;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationApiPresentation
+internal sealed class DocumentationApiPresentation
 {
     private static readonly MarkdownPipeline MARKDOWN = new MarkdownPipelineBuilder().UseYamlFrontMatter().Build();
+
+    private DocumentationApiPresentation() {}
 
     internal static string? Parent(DocumentationApiFact fact)
         => fact.containingType is null ? null : fact.family + ":" + fact.project + ":" + fact.containingType;

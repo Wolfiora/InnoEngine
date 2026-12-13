@@ -8,8 +8,10 @@ using System.Threading.Tasks;
 
 namespace Inno.Editor.Automation.Integration.Tests;
 
-internal static class EditorExecutable
+internal sealed class EditorExecutable
 {
+    private EditorExecutable() {}
+
     internal static (Process process, Task<string> errors) Start(
         bool redirectInput,
         params string[] arguments

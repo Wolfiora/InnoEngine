@@ -10,6 +10,7 @@ namespace Inno.Core.Serialization;
 /// </summary>
 public sealed class SerializationWriter
 {
+    private readonly ValuePipeline m_values = new();
     private readonly SerializationOperation m_operation;
     private readonly ObjectSerializationNode? m_previous;
     private readonly int m_operationGeneration;
@@ -141,7 +142,7 @@ public sealed class SerializationWriter
         SerializationNode? previous = Previous(name);
         AddNode(
             name,
-            ValuePipeline.Write(value, declaredType, m_operation, AppendPath(name), allowDefaultObject: false, previous)
+            m_values.Write(value, declaredType, m_operation, AppendPath(name), allowDefaultObject: false, previous)
         );
     }
 
@@ -297,7 +298,7 @@ public sealed class SerializationWriter
         m_operation.EnterCapture(value, path);
         try
         {
-            ValuePipeline.WriteProperties(value, this, m_operation);
+            m_values.WriteProperties(value, this, m_operation);
         }
         finally
         {

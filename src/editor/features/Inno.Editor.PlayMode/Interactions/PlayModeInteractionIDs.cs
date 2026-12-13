@@ -1,6 +1,6 @@
 namespace Inno.Editor.PlayMode;
 
-internal static class PlayModeInteractionIDs
+internal sealed class PlayModeInteractionIDs
 {
     internal const string MAIN_MENU_AREA = "editor/main-menu";
     internal const string WORKSPACE_TOOLBAR_AREA = "editor/workspace-toolbar";
@@ -13,4 +13,6 @@ internal static class PlayModeInteractionIDs
     internal const string STATE = "play-mode/state";
     internal const string INPUT = "runtime/input";
     internal const string RUN_UNTIL = "runtime/run-until";
+
+    private PlayModeInteractionIDs() {}
 }

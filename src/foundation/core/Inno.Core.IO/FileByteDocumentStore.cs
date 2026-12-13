@@ -8,6 +8,7 @@ namespace Inno.Core.IO;
 /// </summary>
 public sealed class FileByteDocumentStore : IByteDocumentStore
 {
+    private readonly AtomicFile m_atomicFile = new();
     private readonly string m_path;
 
     /// <summary>
@@ -74,5 +75,5 @@ public sealed class FileByteDocumentStore : IByteDocumentStore
     }
 
     /// <inheritdoc/>
-    public void Write(ReadOnlySpan<byte> data) => AtomicFile.WriteAllBytes(m_path, data);
+    public void Write(ReadOnlySpan<byte> data) => m_atomicFile.WriteAllBytes(m_path, data);
 }

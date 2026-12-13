@@ -67,7 +67,7 @@ public sealed class ProcessOwnedDirectory : IDisposable
             }
             if (Directory.Exists(directory))
             {
-                Directory.Delete(PathBoundary.RequireUnlinkedPath(m_root, directory), recursive: true);
+                Directory.Delete(new PathBoundary().RequireUnlinkedPath(m_root, directory), recursive: true);
             }
             // The claim authorizes later leaf retirement under the owner's exclusive gate.
         }
@@ -108,6 +108,7 @@ public sealed class ProcessOwnedDirectory : IDisposable
         string identity,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         if (!Path.IsPathFullyQualified(root) || identity is null || identity.Length != 32
             || identity.Any(static character => !Uri.IsHexDigit(character))
@@ -119,7 +120,7 @@ public sealed class ProcessOwnedDirectory : IDisposable
         {
             throw new ArgumentException("Process storage cannot manage a filesystem root.", nameof(root));
         }
-        string path = PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(root, identity));
+        string path = paths.RequireUnlinkedPath(root, paths.Resolve(root, identity));
         string record = RecordPath(root, identity);
         using CoordinatedFileLease lease = await CoordinatedFileLease.AcquireAsync(
             Path.Combine(root, "owner.lock"),
@@ -147,6 +148,97 @@ public sealed class ProcessOwnedDirectory : IDisposable
             Directory.CreateDirectory(path);
         }
         return path;
+    }
+
+    /// <summary>
+    /// Retires a directory created by the current process after all registered consumers have exited.
+    /// </summary>
+    /// <param name="directory">
+    /// The absolute directory returned by <see cref="CreateForProcessAsync"/>.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels while waiting for ownership. Once deletion starts it runs to completion.
+    /// </param>
+    /// <returns>
+    /// Completion after payload and claim removal.
+    /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// The directory is unclaimed or was created by a different process.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// A consumer remains active, cannot be verified, or deletion fails.
+    /// </exception>
+    public static async ValueTask RetireForCurrentProcessAsync(
+        string directory,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        if (!Path.IsPathFullyQualified(directory) || Path.GetDirectoryName(directory) is not string root)
+        {
+            throw new ArgumentException("Process storage requires an absolute child path.", nameof(directory));
+        }
+        string ownerPath = new PathBoundary().RequireUnlinkedPath(root, Path.Combine(root, "owner.lock"));
+        using FileLease owner = await FileLease.AcquireAsync(
+            ownerPath,
+            TimeSpan.FromSeconds(5),
+            cancellationToken
+        ).ConfigureAwait(false);
+        string relative = RequireClaim(root, directory);
+        string record = RecordPath(root, relative);
+        Claim claim = ReadClaim(record);
+        ProcessOwnerStamp current = ProcessOwnerStamp.CaptureCurrent();
+        if (new ProcessOwnerStamp(claim.processID, claim.startedUtcTicks) != current)
+        {
+            throw new InvalidDataException("Only the directory's producer can retire it through this operation.");
+        }
+        if (QueryOwners(record, current) != ProcessOwnerState.Exited)
+        {
+            throw new IOException("A temporary directory still has an active or unverifiable subprocess owner.");
+        }
+        Directory.Delete(directory, recursive: true);
+        _ = RetireMetadataUnderOwnership(root);
+    }
+
+    /// <summary>
+    /// Retires payloads and metadata whose recorded producers and readers have exited.
+    /// </summary>
+    /// <param name="root">
+    /// The absolute producer-controlled root.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels between ownership checks or directory retirements.
+    /// </param>
+    /// <returns>
+    /// Completion after reclaimable payloads and metadata have been retired.
+    /// </returns>
+    public static async ValueTask RetireExitedAsync(
+        string root,
+        CancellationToken cancellationToken = default
+    ) {
+        var paths = new PathBoundary();
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        if (!Path.IsPathFullyQualified(root) || Path.TrimEndingDirectorySeparator(root) == Path.GetPathRoot(root))
+        {
+            throw new ArgumentException("Temporary ownership requires an explicit child root.", nameof(root));
+        }
+        root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        string ownerPath = paths.RequireUnlinkedPath(root, Path.Combine(root, "owner.lock"));
+        using FileLease owner = await FileLease.AcquireAsync(ownerPath, TimeSpan.FromSeconds(5), cancellationToken)
+            .ConfigureAwait(false);
+        foreach (ProcessOwnedDirectoryDescriptor claim in ReadClaims(root, cancellationToken))
+        {
+            if (claim.ownerState != ProcessOwnerState.Exited)
+            {
+                continue;
+            }
+            using FileLease lease = await FileLease.AcquireAsync(
+                paths.RequireUnlinkedPath(root, claim.leasePath),
+                TimeSpan.Zero,
+                cancellationToken
+            ).ConfigureAwait(false);
+            Directory.Delete(paths.RequireUnlinkedPath(root, claim.directory), recursive: true);
+        }
+        _ = RetireMetadataUnderOwnership(root, cancellationToken);
     }
 
     /// <summary>
@@ -180,7 +272,7 @@ public sealed class ProcessOwnedDirectory : IDisposable
             throw new ArgumentException("Temporary ownership requires an explicit child root.", nameof(root));
         }
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
-        PathBoundary.RequireUnlinkedPath(root, root);
+        new PathBoundary().RequireUnlinkedPath(root, root);
         string relative = Guid.NewGuid().ToString("N");
         string path = Path.Combine(root, relative);
         string record = RecordPath(root, relative);
@@ -239,7 +331,7 @@ public sealed class ProcessOwnedDirectory : IDisposable
         string root,
         string directory
     ) {
-        PathBoundary.RequireUnlinkedPath(root, directory);
+        new PathBoundary().RequireUnlinkedPath(root, directory);
         using CoordinatedFileLease reading = CoordinatedFileLease
             .AcquireAsync(
                 Path.Combine(root, "owner.lock"),
@@ -275,6 +367,7 @@ public sealed class ProcessOwnedDirectory : IDisposable
         string root,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
         List<ProcessOwnedDirectoryDescriptor> result = [];
         if (!Directory.Exists(root))
         {
@@ -284,7 +377,7 @@ public sealed class ProcessOwnedDirectory : IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             Claim claim = ReadClaim(record);
-            string path = PathBoundary.Resolve(root, claim.directory);
+            string path = paths.Resolve(root, claim.directory);
             if (record != RecordPath(root, claim.directory))
             {
                 throw new InvalidDataException("Temporary ownership has an inconsistent identity.");
@@ -316,6 +409,7 @@ public sealed class ProcessOwnedDirectory : IDisposable
         string root,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
         int retired = 0;
         if (!Directory.Exists(root))
         {
@@ -324,12 +418,12 @@ public sealed class ProcessOwnedDirectory : IDisposable
         foreach (string record in Directory.EnumerateFiles(root, "*.work.json").Order(StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Claim claim = ReadClaim(PathBoundary.RequireUnlinkedPath(root, record));
+            Claim claim = ReadClaim(paths.RequireUnlinkedPath(root, record));
             if (record != RecordPath(root, claim.directory))
             {
                 throw new InvalidDataException("Temporary ownership has an inconsistent identity.");
             }
-            string path = PathBoundary.Resolve(root, claim.directory);
+            string path = paths.Resolve(root, claim.directory);
             if (Directory.Exists(path))
             {
                 continue;
@@ -338,11 +432,11 @@ public sealed class ProcessOwnedDirectory : IDisposable
             {
                 throw new InvalidDataException("Temporary metadata has an unverifiable process owner.");
             }
-            string leaf = PathBoundary.RequireUnlinkedPath(root, path + ".work.lock");
+            string leaf = paths.RequireUnlinkedPath(root, path + ".work.lock");
             using (FileLease.AcquireAsync(leaf, TimeSpan.Zero, cancellationToken).AsTask().GetAwaiter().GetResult()) { }
             foreach (string marker in Directory.EnumerateFiles(root, Path.GetFileName(record) + ".*.process"))
             {
-                File.Delete(PathBoundary.RequireUnlinkedPath(root, marker));
+                File.Delete(paths.RequireUnlinkedPath(root, marker));
             }
             File.Delete(leaf);
             File.Delete(record);
@@ -368,7 +462,7 @@ public sealed class ProcessOwnedDirectory : IDisposable
         string root,
         string directory
     ) {
-        PathBoundary.RequireUnlinkedPath(root, directory);
+        new PathBoundary().RequireUnlinkedPath(root, directory);
         string relative = Path.GetRelativePath(root, directory);
         Claim claim = ReadClaim(RecordPath(root, relative));
         if (claim.directory != relative || !Directory.Exists(directory))
@@ -421,7 +515,7 @@ public sealed class ProcessOwnedDirectory : IDisposable
             writer.WriteNumber("startedUtcTicks", claim.startedUtcTicks);
             writer.WriteEndObject();
         }
-        AtomicFile.WriteAllBytes(path, output.ToArray());
+        new AtomicFile().WriteAllBytes(path, output.ToArray());
     }
 
     private static ProcessOwnerState QueryOwners(

@@ -9,7 +9,7 @@ namespace Inno.Editor.Shaders;
 public sealed class ShaderGraphEdit : ISerializable
 {
     /// <summary>
-    /// Gets or sets the identity, revision and graph bytes produced by ShaderDocuments.CaptureAssignment.
+    /// Gets or sets the identity, revision and graph bytes prepared from a <see cref="ShaderDraftSnapshot"/>.
     /// </summary>
     [SerializableProperty]
     public AssetDraftAssignment assignment { get; set; }

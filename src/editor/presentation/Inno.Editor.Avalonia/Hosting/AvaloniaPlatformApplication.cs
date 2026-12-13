@@ -14,9 +14,8 @@ internal sealed class AvaloniaPlatformApplication(
     bool useWindowIcon
 ) : IPlatformApplication
 {
-    private readonly Queue<Event> m_events = new();
     private AvaloniaPlatformWindow? m_window;
-    private bool m_redrawPending;
+    private bool m_creating;
     private bool m_disposed;
 
     /// <inheritdoc/>
@@ -27,19 +26,42 @@ internal sealed class AvaloniaPlatformApplication(
     {
         Dispatcher.UIThread.VerifyAccess();
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        if (m_window is not null)
+        if (m_creating || m_window is { isClosed: false })
         {
             throw new InvalidOperationException("The Avalonia desktop Editor owns one primary platform window.");
         }
-        m_window = new AvaloniaPlatformWindow(options, createSurface, m_events.Enqueue, RequestRedraw, extendClientArea, useWindowIcon);
-        return m_window;
+        m_creating = true;
+        try
+        {
+            var candidate = new AvaloniaPlatformWindow(options, createSurface, DispatchRedraw, extendClientArea, useWindowIcon);
+            if (m_disposed)
+            {
+                candidate.Dispose();
+                throw new ObjectDisposedException(nameof(AvaloniaPlatformApplication));
+            }
+            m_window = candidate;
+            return candidate;
+        }
+        finally
+        {
+            m_creating = false;
+        }
     }
 
     /// <inheritdoc/>
-    public bool PollEvent(out Event? evnt) => m_events.TryDequeue(out evnt);
+    public bool PollEvent(out Event? evnt)
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        evnt = null;
+        return m_window is { isClosed: false } window && window.PollEvent(out evnt);
+    }
 
     /// <inheritdoc/>
-    public IReadOnlyList<IPlatformWindow> GetWindows() => m_window is null || m_window.isClosed ? [] : [m_window];
+    public IReadOnlyList<IPlatformWindow> GetWindows()
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        return m_window is { isClosed: false } window ? [window] : [];
+    }
 
     /// <inheritdoc/>
     public void SetTextInput(PlatformTextInputRequest? request) => m_window?.SetTextInput(request);
@@ -54,26 +76,7 @@ internal sealed class AvaloniaPlatformApplication(
         m_disposed = true;
         m_window?.Dispose();
         m_window = null;
-        m_events.Clear();
     }
 
-    private void RequestRedraw()
-    {
-        if (m_disposed || m_redrawPending)
-        {
-            return;
-        }
-        m_redrawPending = true;
-        // Deliver resize redraws on the owner thread after Avalonia has arranged the viewport.
-        Dispatcher.UIThread.Post(DispatchRedraw, DispatcherPriority.Loaded);
-    }
-
-    private void DispatchRedraw()
-    {
-        m_redrawPending = false;
-        if (!m_disposed && m_window is { isClosed: false } window)
-        {
-            redrawRequested?.Invoke(window.windowID);
-        }
-    }
+    private void DispatchRedraw(uint id) => redrawRequested?.Invoke(id);
 }

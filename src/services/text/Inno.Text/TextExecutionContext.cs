@@ -6,14 +6,12 @@ namespace Inno.Text;
 /// <summary>
 /// Binds one text service to the current asynchronous execution context.
 /// </summary>
-public static class TextExecutionContext
+public sealed class TextExecutionContext
 {
-    private static readonly ExecutionSlot<ITextService> CURRENT_SCOPE = new("text");
-
     /// <summary>
     /// Gets the text service bound to the current execution context.
     /// </summary>
-    public static ITextService current => CURRENT_SCOPE.current;
+    public static ITextService current => ExecutionBindingManager.instance.Resolve<BindingKey, ITextService>();
 
     /// <summary>
     /// Binds a text service until the returned strict last-in-first-out scope is disposed.
@@ -24,9 +22,11 @@ public static class TextExecutionContext
     /// <returns>
     /// The caller-owned binding scope.
     /// </returns>
-    public static IDisposable EnterScope(ITextService text)
+    public IDisposable EnterScope(ITextService text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return CURRENT_SCOPE.Enter(text);
+        return ExecutionBindingManager.instance.Enter<BindingKey, ITextService>(text);
     }
+
+    private sealed class BindingKey;
 }

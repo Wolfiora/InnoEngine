@@ -12,19 +12,19 @@ namespace Inno.Animation.Runtime;
 /// Owns animation playback, sampling, blending, and marker dispatch for one runtime session.
 /// </summary>
 [RuntimeSubsystem("inno.runtime.animation", order = 400, dependencies = ["inno.runtime.scene"])]
-public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
+public sealed partial class AnimationRuntime : RuntimeSubsystem, IAnimationService
 {
     private const int MAX_MARKER_CYCLES_PER_UPDATE = 64;
 
-    private readonly AnimationPlaybackAllocator m_handles = new();
-
+    private readonly AnimationExecutionContext m_animationExecutionContext = new();
+    private readonly AnimationSampling m_animationSampling = new();
     private readonly List<Playback?> m_playbacks = [];
     private readonly List<uint> m_slotGenerations = [];
     private readonly Stack<int> m_freeSlots = [];
     private readonly IAnimationBindingSink m_bindings;
     private readonly EventDispatcher? m_events;
-    private readonly uint m_runtimeGeneration;
     private readonly int m_maxPlaybacks;
+    private AnimationPlaybackAllocator m_handles = new();
     private bool m_disposed;
     private long m_rejectedPlaybacks;
     private long m_bindingVersion;
@@ -51,7 +51,6 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         m_events = events;
         m_bindings = bindings;
         m_bindingVersion = (bindings as AnimationBindingRuntime)?.version ?? 0L;
-        m_runtimeGeneration = m_handles.generation;
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPlaybacks);
         m_maxPlaybacks = maxPlaybacks;
     }
@@ -134,7 +133,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         ValidateAdmission(target, options);
         clip.Validate();
         AnimationClipSnapshot snapshot = AnimationClipSnapshot.Capture(clip);
-        return Admit(new Playback(target, options) { clip = snapshot });
+        return Admit(new Playback(target, options, Guid.NewGuid()) { clip = snapshot });
     }
 
     /// <inheritdoc/>
@@ -151,10 +150,21 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         }
         controller.Validate();
         AnimationAsset snapshot = AnimationControllerSnapshot.Capture(controller);
-        var playback = new Playback(target, options)
+        var playback = new AnimationControllerPlayback(snapshot);
+        return Admit(CreateControllerPlayback(playback, snapshot, controller.identity.persistentID, target, options));
+    }
+
+    private static Playback CreateControllerPlayback(
+        AnimationControllerPlayback controller,
+        AnimationAsset snapshot,
+        Guid assetID,
+        AnimationTarget target,
+        AnimationPlayOptions options
+    ) => new(target, options, controller.status.playbackID)
         {
-            controller = new AnimationControllerPlayback(snapshot),
-            assetID = controller.identity.persistentID,
+            controller = controller,
+            assetID = assetID,
+            definition = snapshot,
             parameters = snapshot.parameters.ToArray(),
             controllerBindings = snapshot.motions
                 .SelectMany(static motion => motion.tracks)
@@ -167,8 +177,6 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
                 .Distinct()
                 .ToArray()
         };
-        return Admit(playback);
-    }
 
     /// <summary>
     /// Finds the unique controller instance playing an asset on an exact destination.
@@ -522,6 +530,15 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
     }
 
     /// <summary>
+    /// Binds playback and its type-catalog-driven output to the receiving runtime session.
+    /// </summary>
+    /// <returns>
+    /// A binding whose playback, providers and diagnostics retire with the session.
+    /// </returns>
+    public static RuntimeSubsystemBinding CreateBinding()
+        => RuntimeSubsystemBinding.For(static owner => Create(owner));
+
+    /// <summary>
     /// Captures snapshots and binds service façades.
     /// </summary>
     /// <param name="frame">
@@ -530,7 +547,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
     protected override void OnBeginFrame(RuntimeFrame frame)
     {
         RefreshBindingGeneration();
-        OwnFrameScope(AnimationExecutionContext.EnterScope(this));
+        OwnFrameScope(m_animationExecutionContext.EnterScope(this));
     }
 
     /// <summary>
@@ -727,7 +744,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         [NotNullWhen(true)] out Playback? playback
     ) {
         playback = null;
-        if (m_disposed || !handle.isValid || handle.runtimeGeneration != m_runtimeGeneration)
+        if (m_disposed || !handle.isValid || handle.runtimeGeneration != m_handles.generation)
         {
             return false;
         }
@@ -755,7 +772,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         m_freeSlots.Push(slot);
     }
 
-    private static void Sample(
+    private void Sample(
         Playback playback,
         Dictionary<(AnimationTarget target, AnimationBindingID binding), BlendAccumulator> samples,
         Dictionary<(AnimationTarget target, AnimationBindingID binding), ExtensionSelection> extensions
@@ -771,7 +788,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
                 Accumulate(
                     playback,
                     new AnimationBindingID(track.bindingId),
-                    AnimationSampling.SampleTrack(track, (float)playback.time),
+                    m_animationSampling.SampleTrack(track, (float)playback.time),
                     samples
                 );
             }
@@ -824,6 +841,10 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
 
     private static void ValidateOptions(AnimationPlayOptions options)
     {
+        if (!Enum.IsDefined(options.clock))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "The animation clock is unsupported.");
+        }
         if (!float.IsFinite(options.speed) || options.speed < 0f)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Animation speed must be finite and non-negative.");
@@ -840,13 +861,18 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
 
     private sealed class Playback(
         AnimationTarget target,
-        AnimationPlayOptions options
+        AnimationPlayOptions options,
+        Guid playbackID
     ) {
+        internal Guid playbackID { get; } = playbackID;
+
         internal AnimationClipSnapshot? clip { get; init; }
 
         internal AnimationControllerPlayback? controller { get; init; }
 
         internal Guid assetID { get; init; }
+
+        internal AnimationAsset? definition { get; init; }
 
         internal AnimationParameter[] parameters { get; init; } = [];
 

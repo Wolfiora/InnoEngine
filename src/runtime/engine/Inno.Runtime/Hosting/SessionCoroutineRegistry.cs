@@ -1,5 +1,6 @@
 using System;
 using Inno.Core.Coroutines;
+using Inno.Core.Execution;
 using Inno.Extensibility.Types;
 
 namespace Inno.Runtime;
@@ -20,7 +21,7 @@ internal sealed class SessionCoroutineRegistry(
     ) {
         if (previous is null) return;
         using IDisposable scope = session.EnterExecutionScope();
-        using IDisposable admission = SessionCoroutines.Suspend();
+        using IDisposable admission = ExecutionBindingManager.instance.Suspend<SessionCoroutines.BindingKey, RuntimeSession>();
         scheduler.StopCoroutinesUsing(type => previous.ContainsAssembly(type.Assembly) && !candidate.ContainsAssembly(type.Assembly));
     }
 

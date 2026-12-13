@@ -13,6 +13,7 @@ namespace Inno.Editor.Graph;
 /// </summary>
 public sealed class GraphDocumentController
 {
+    private readonly GraphHistoryDocumentCodec m_graphHistoryDocumentCodec = new();
     private readonly Identity m_identity;
     private readonly IEditorHistory m_history;
     private readonly SerializationRegistry m_serialization;
@@ -58,7 +59,7 @@ public sealed class GraphDocumentController
     public void MarkSaved()
     {
         GraphDocumentSession current = session;
-        current.savedContent = GraphHistoryDocumentCodec.Encode(current.document, m_serialization);
+        current.savedContent = m_graphHistoryDocumentCodec.Encode(current.document, m_serialization);
         current.isDirty = false;
     }
 
@@ -403,11 +404,11 @@ public sealed class GraphDocumentController
             throw new InvalidOperationException($"Graph document '{documentID}' is closed.");
         }
 
-        byte[] before = GraphHistoryDocumentCodec.Encode(document, m_serialization);
+        byte[] before = m_graphHistoryDocumentCodec.Encode(document, m_serialization);
         try
         {
             mutation();
-            byte[] after = GraphHistoryDocumentCodec.Encode(document, m_serialization);
+            byte[] after = m_graphHistoryDocumentCodec.Encode(document, m_serialization);
             if (before.AsSpan().SequenceEqual(after))
             {
                 return;
@@ -428,7 +429,7 @@ public sealed class GraphDocumentController
         }
         catch
         {
-            document.ReplaceContents(GraphHistoryDocumentCodec.Decode(before, m_serialization));
+            document.ReplaceContents(m_graphHistoryDocumentCodec.Decode(before, m_serialization));
             throw;
         }
     }
@@ -436,6 +437,8 @@ public sealed class GraphDocumentController
     private GraphNodeRecord RequireNode(GraphNodeID nodeID)
         => document.FindNode(nodeID)
            ?? throw new ArgumentException($"Node '{nodeID}' is not present in '{documentID}'.", nameof(nodeID));
+
+    private static GraphNodeID NewNodeID() => new(Guid.NewGuid().ToString("N"));
 
     private static GraphNodeRecord CloneNode(
         GraphNodeRecord source,
@@ -450,8 +453,6 @@ public sealed class GraphDocumentController
 
         return clone;
     }
-
-    private static GraphNodeID NewNodeID() => new(Guid.NewGuid().ToString("N"));
 
     private static GraphEdgeID NewEdgeID() => new(Guid.NewGuid().ToString("N"));
 }

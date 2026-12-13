@@ -79,4 +79,33 @@ public sealed class ExecutionSlotTests
         });
         Assert.Equal("outer", slot.current);
     }
+
+    [Fact]
+    public void CaptureRestoresNestedBindingsAndHonorsRevocation()
+    {
+        var slot = new ExecutionSlot<string>("service");
+        var extra = new ExecutionSlot<string>("caller only");
+        using IDisposable outer = slot.Enter("outer");
+        ExecutionScopeSnapshot snapshot;
+        using (slot.Enter("child"))
+        {
+            snapshot = ExecutionScopeManager.instance.Capture();
+            using IDisposable caller = slot.Enter("caller");
+            using IDisposable local = extra.Enter("private");
+
+            Assert.Throws<OperationCanceledException>(() => snapshot.Run(() =>
+            {
+                Assert.Equal("child", slot.current);
+                Assert.False(extra.TryGet(out _));
+                using IDisposable nested = slot.Enter("nested");
+                Assert.Equal("nested", slot.current);
+                throw new OperationCanceledException();
+            }));
+            Assert.Equal("caller", slot.current);
+            Assert.Equal("private", extra.current);
+        }
+
+        snapshot.Run(() => Assert.False(slot.TryGet(out _)));
+        Assert.Equal("outer", slot.current);
+    }
 }

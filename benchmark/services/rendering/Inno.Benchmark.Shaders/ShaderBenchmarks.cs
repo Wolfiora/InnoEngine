@@ -26,6 +26,7 @@ namespace Inno.Benchmark.Shaders;
 [MemoryDiagnoser]
 public class ShaderBenchmarks
 {
+    private readonly GraphDocumentCodec m_graphCodec = new();
     private BenchmarkServices m_services = null!;
     private ShaderNodeCompilerCatalog m_catalog = null!;
     private ShaderSourceModuleAnalysis m_module = null!;
@@ -53,7 +54,7 @@ public class ShaderBenchmarks
         m_warmCompiler = new ShaderCompiler(m_toolchain);
         m_target = m_warmCompiler.CreateTarget(BenchmarkGraphicsCapabilities.Create());
         _ = m_warmCompiler.CompileAsync(m_stage, m_target).AsTask().GetAwaiter().GetResult();
-        m_encodedGraph = GraphDocumentCodec.Encode(m_graph, m_services.serialization);
+        m_encodedGraph = m_graphCodec.Encode(m_graph, m_services.serialization);
     }
 
     [GlobalCleanup]
@@ -64,7 +65,7 @@ public class ShaderBenchmarks
 
     [Benchmark(Description = "Graph: encode+decode document")]
     public int GraphRoundTrip()
-        => GraphDocumentCodec.Decode(GraphDocumentCodec.Encode(m_graph, m_services.serialization), m_services.serialization).nodes.Count;
+        => m_graphCodec.Decode(m_graphCodec.Encode(m_graph, m_services.serialization), m_services.serialization).nodes.Count;
 
     [Benchmark(Description = "Lowering: graph -> IR + stage hash")]
     public string LowerAndHash() => Lower().contentHash;
@@ -79,7 +80,7 @@ public class ShaderBenchmarks
     [Benchmark(Description = "Decode stored graph -> lower -> cache hit")]
     public int ReopenAndCompile()
     {
-        GraphDocument graph = GraphDocumentCodec.Decode(m_encodedGraph, m_services.serialization);
+        GraphDocument graph = m_graphCodec.Decode(m_encodedGraph, m_services.serialization);
         ShaderGraphLoweringRequest request = Request(
             graph,
             System.Linq.Enumerable.First(graph.nodes, static node => node.id == new GraphNodeID("source")),

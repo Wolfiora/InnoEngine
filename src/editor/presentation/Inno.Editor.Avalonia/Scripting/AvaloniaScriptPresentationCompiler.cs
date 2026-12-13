@@ -28,7 +28,10 @@ public sealed class AvaloniaScriptPresentationCompiler : IScriptPresentationComp
         "Avalonia.Build.Tasks.dll"
     );
 
+    private readonly PathBoundary m_paths = new();
     private readonly string m_dotnetHost;
+    private readonly ToolchainEnvironment m_toolchain = new();
+    private readonly DotNetSdkEnvironment m_sdk = new();
     private readonly Lazy<string> m_fingerprint;
 
     /// <summary>
@@ -48,7 +51,7 @@ public sealed class AvaloniaScriptPresentationCompiler : IScriptPresentationComp
     /// <summary>
     /// Gets the exact host-owned Avalonia assemblies shared with presentation scripts.
     /// </summary>
-    public IReadOnlyList<Assembly> hostAssemblies { get; } =
+    public static IReadOnlyList<Assembly> hostAssemblies { get; } =
     [
         typeof(StyledElement).Assembly,
         typeof(UserControl).Assembly,
@@ -80,7 +83,7 @@ public sealed class AvaloniaScriptPresentationCompiler : IScriptPresentationComp
         var items = new List<XElement>(sources.Count);
         foreach ((string relativePath, string source) in sources)
         {
-            string sourcePath = PathBoundary.Resolve(sourceRoot, relativePath);
+            string sourcePath = m_paths.Resolve(sourceRoot, relativePath);
             Directory.CreateDirectory(Path.GetDirectoryName(sourcePath)!);
             await File.WriteAllTextAsync(sourcePath, source, cancellationToken).ConfigureAwait(false);
             items.Add(
@@ -162,11 +165,11 @@ public sealed class AvaloniaScriptPresentationCompiler : IScriptPresentationComp
         using var errors = new StringWriter();
         try
         {
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchain.RunAsync(
                 m_dotnetHost,
                 ["msbuild", project, "-nologo", "-nodeReuse:false", "-target:CompileMarkup"],
                 directory,
-                DotNetSdkEnvironment.Create(m_dotnetHost),
+                m_sdk.Create(m_dotnetHost),
                 output,
                 errors,
                 cancellationToken

@@ -53,11 +53,11 @@ public sealed partial class EditorRenderTargetArtifactProvider
                 draft.targetVariant = targetVariant;
                 try
                 {
-                    byte[] captured = ShaderGraphArtifact.Capture(
+                    byte[] captured = m_shaderGraphArtifact.Capture(
                         graph,
                         m_types,
                         m_serialization,
-                        AssetSerializationContext.Create(m_assets),
+                        m_assetSerializationContext.Create(m_assets),
                         (
                             id,
                             _
@@ -83,11 +83,11 @@ public sealed partial class EditorRenderTargetArtifactProvider
                             {
                                 throw new InvalidDataException($"Shader graph node '{id}' has no current successful import.");
                             }
-                            return ShaderGraphArtifact.ReadDocument(ShaderGraphArtifact.Read(node, m_assets), m_serialization);
+                            return m_shaderGraphArtifact.ReadDocument(m_shaderGraphArtifact.Read(node, m_assets), m_serialization);
                         },
                         m_lifetime.Token
                     );
-                    string hash = ShaderGraphArtifact.GetSemanticHash(captured, m_serialization);
+                    string hash = m_shaderGraphArtifact.GetSemanticHash(captured, m_serialization);
                     if (environmentChanged || entry.semanticHash != hash)
                     {
                         Retire(entry.pending, entry.cancellation);
@@ -100,7 +100,7 @@ public sealed partial class EditorRenderTargetArtifactProvider
                             variant,
                             m_types,
                             m_serialization,
-                            AssetSerializationContext.Create(m_assets),
+                            m_assetSerializationContext.Create(m_assets),
                             token
                         ), entry.cancellation.Token);
                     }

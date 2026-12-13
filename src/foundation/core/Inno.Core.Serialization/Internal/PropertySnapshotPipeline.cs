@@ -4,14 +4,16 @@ using System.Reflection;
 
 namespace Inno.Core.Serialization;
 
-internal static class PropertySnapshotPipeline
+internal readonly struct PropertySnapshotPipeline
 {
-    internal static BinarySerializationNode CaptureData(
+    internal BinarySerializationNode CaptureData(
         ISerializable value,
         SerializationContext context,
         ConverterRegistryLease converters,
         BinarySerializationNode? previous
     ) {
+        var values = new ValuePipeline();
+        var propertyFormat = new PropertySnapshotBinaryFormat();
         IReadOnlyList<SerializationMemberMetadata> members = context
             .GetRequired<ISerializationMetadataSource>()
             .GetMetadata(value.GetType()).members;
@@ -32,7 +34,7 @@ internal static class PropertySnapshotPipeline
                                            && string.Equals(before[count].Key, member.name, StringComparison.Ordinal)
                                            ? before[count].Value
                                            : null;
-                SerializationNode node = ValuePipeline.Write(
+                SerializationNode node = values.Write(
                     member.GetValue(value),
                     member.type,
                     operation,
@@ -69,7 +71,86 @@ internal static class PropertySnapshotPipeline
             captured.RemoveRange(count, captured.Count - count);
         }
         var state = new PropertyDataCapture([.. captured]) { hasConverters = operation.converterWrites != 0 };
-        return new BinarySerializationNode(PropertySnapshotBinaryFormat.Encode(state.members)) { properties = state };
+        return new BinarySerializationNode(propertyFormat.Encode(state.members)) { properties = state };
+    }
+
+    internal SerializationPropertyRestoreResult Restore(
+        ISerializable target,
+        IReadOnlyList<SerializationPropertySnapshot> snapshots,
+        SerializationPropertyRestoreMode mode,
+        SerializationContext context,
+        ConverterRegistryLease converters
+    ) {
+        var binaryFormat = new BinarySerializationFormat();
+        var values = new ValuePipeline();
+        IReadOnlyList<SerializationMemberMetadata> members = context
+            .GetRequired<ISerializationMetadataSource>()
+            .GetMetadata(target.GetType()).members;
+        var membersByName = new Dictionary<string, SerializationMemberMetadata>(members.Count, StringComparer.Ordinal);
+        for (int i = 0; i < members.Count; i++)
+        {
+            SerializationMemberMetadata member = members[i];
+            if ((member.visibility & PropertyVisibility.Deserialize) != 0)
+            {
+                membersByName.Add(member.name, member);
+            }
+        }
+
+        ValidateSnapshots(snapshots);
+        List<SerializationPropertyRestoreFailure> failures = [];
+        int restoredCount = 0;
+        int ignoredCount = 0;
+        var operation = new SerializationOperation(context, converters);
+        try
+        {
+            for (int i = 0; i < snapshots.Count; i++)
+            {
+                SerializationPropertySnapshot snapshot = snapshots[i];
+                if (!membersByName.TryGetValue(snapshot.name, out SerializationMemberMetadata? member))
+                {
+                    ignoredCount++;
+                    continue;
+                }
+
+                SerializationOperation.Checkpoint checkpoint = operation.CreateCheckpoint();
+                try
+                {
+                    SerializationNode node = binaryFormat.Decode(snapshot.dataSpan);
+                    object? value = values.Read(
+                        node,
+                        member.type,
+                        operation,
+                        AppendPath(member.name),
+                        allowDefaultObject: false
+                    );
+                    member.SetValue(target, value);
+                    restoredCount++;
+                }
+                catch (Exception exception) when (
+                    mode == SerializationPropertyRestoreMode.CollectFailures
+                    && IsRecoverable(exception))
+                {
+                    operation.Rollback(checkpoint);
+                    failures.Add(
+                        new SerializationPropertyRestoreFailure(
+                            member.name,
+                            snapshot.propertyType,
+                            member.type,
+                            Unwrap(exception).Message
+                        )
+                    );
+                }
+            }
+
+            operation.ScheduleRestoredObject(target);
+            operation.Complete();
+            return new SerializationPropertyRestoreResult(restoredCount, ignoredCount, failures);
+        }
+        catch
+        {
+            operation.Fail();
+            throw;
+        }
     }
 
     internal static SerializationPropertySnapshot CaptureProperty(
@@ -119,83 +200,6 @@ internal static class PropertySnapshotPipeline
         return snapshots;
     }
 
-    internal static SerializationPropertyRestoreResult Restore(
-        ISerializable target,
-        IReadOnlyList<SerializationPropertySnapshot> snapshots,
-        SerializationPropertyRestoreMode mode,
-        SerializationContext context,
-        ConverterRegistryLease converters
-    ) {
-        IReadOnlyList<SerializationMemberMetadata> members = context
-            .GetRequired<ISerializationMetadataSource>()
-            .GetMetadata(target.GetType()).members;
-        var membersByName = new Dictionary<string, SerializationMemberMetadata>(members.Count, StringComparer.Ordinal);
-        for (int i = 0; i < members.Count; i++)
-        {
-            SerializationMemberMetadata member = members[i];
-            if ((member.visibility & PropertyVisibility.Deserialize) != 0)
-            {
-                membersByName.Add(member.name, member);
-            }
-        }
-
-        ValidateSnapshots(snapshots);
-        List<SerializationPropertyRestoreFailure> failures = [];
-        int restoredCount = 0;
-        int ignoredCount = 0;
-        var operation = new SerializationOperation(context, converters);
-        try
-        {
-            for (int i = 0; i < snapshots.Count; i++)
-            {
-                SerializationPropertySnapshot snapshot = snapshots[i];
-                if (!membersByName.TryGetValue(snapshot.name, out SerializationMemberMetadata? member))
-                {
-                    ignoredCount++;
-                    continue;
-                }
-
-                SerializationOperation.Checkpoint checkpoint = operation.CreateCheckpoint();
-                try
-                {
-                    SerializationNode node = BinarySerializationFormat.Decode(snapshot.dataSpan);
-                    object? value = ValuePipeline.Read(
-                        node,
-                        member.type,
-                        operation,
-                        AppendPath(member.name),
-                        allowDefaultObject: false
-                    );
-                    member.SetValue(target, value);
-                    restoredCount++;
-                }
-                catch (Exception exception) when (
-                    mode == SerializationPropertyRestoreMode.CollectFailures
-                    && IsRecoverable(exception))
-                {
-                    operation.Rollback(checkpoint);
-                    failures.Add(
-                        new SerializationPropertyRestoreFailure(
-                            member.name,
-                            snapshot.propertyType,
-                            member.type,
-                            Unwrap(exception).Message
-                        )
-                    );
-                }
-            }
-
-            operation.ScheduleRestoredObject(target);
-            operation.Complete();
-            return new SerializationPropertyRestoreResult(restoredCount, ignoredCount, failures);
-        }
-        catch
-        {
-            operation.Fail();
-            throw;
-        }
-    }
-
     private static void ValidateSnapshots(IReadOnlyList<SerializationPropertySnapshot> snapshots)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -219,17 +223,19 @@ internal static class PropertySnapshotPipeline
         SerializationContext context,
         ConverterRegistryLease converters
     ) {
+        var values = new ValuePipeline();
+        var binaryFormat = new BinarySerializationFormat();
         var operation = new SerializationOperation(context, converters);
         try
         {
-            SerializationNode node = ValuePipeline.Write(
+            SerializationNode node = values.Write(
                 member.GetValue(value),
                 member.type,
                 operation,
                 AppendPath(member.name),
                 allowDefaultObject: false
             );
-            return new SerializationPropertySnapshot(member.name, member.type, BinarySerializationFormat.Encode(node));
+            return new SerializationPropertySnapshot(member.name, member.type, binaryFormat.Encode(node));
         }
         finally
         {

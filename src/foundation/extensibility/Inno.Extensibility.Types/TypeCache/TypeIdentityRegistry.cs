@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -19,14 +20,22 @@ internal sealed class TypeIdentityRegistry
     // RFC 4122 DNS namespace UUID, used to build deterministic UUIDv5 for auto stable ids.
     private static readonly Guid STABLE_NAMESPACE_GUID = Guid.Parse("6ba7b810-9dad-11d1-80b4-00c04fd430c8");
 
-    private static int s_nextRuntimeTypeID;
-
+    private readonly StrongBox<int> m_runtimeSequence;
     private readonly Lock m_sync = new();
     private Dictionary<Type, Guid> m_stableByType = [];
     private Dictionary<Guid, Type> m_typeByStable = [];
     private Dictionary<Type, int> m_runtimeByType = [];
     private Dictionary<int, Type> m_typeByRuntime = [];
     private int m_version;
+
+    internal TypeIdentityRegistry()
+    {
+        lock (AppDomain.CurrentDomain)
+        {
+            m_runtimeSequence = (StrongBox<int>?)AppContext.GetData(RuntimeTypeIDManager.KEY)
+                                ?? RuntimeTypeIDManager.Acquire().state;
+        }
+    }
 
     /// <summary>
     /// Gets the scalar measurement or identity associated with the current state.
@@ -421,14 +430,16 @@ internal sealed class TypeIdentityRegistry
         return $"{assemblyName}:{typeName}";
     }
 
-    private static int AllocateRuntimeTypeID()
+    private int AllocateRuntimeTypeID()
     {
-        int runtimeID = Interlocked.Increment(ref s_nextRuntimeTypeID);
-        if (runtimeID <= 0)
+        lock (m_runtimeSequence)
         {
-            throw new InvalidOperationException("The process-wide runtime type identity space is exhausted.");
+            if (m_runtimeSequence.Value == int.MaxValue)
+            {
+                throw new InvalidOperationException("The process-wide runtime type identity space is exhausted.");
+            }
+            return ++m_runtimeSequence.Value;
         }
-        return runtimeID;
     }
 
     private static Guid CreateDeterministicStableID(Type type)

@@ -12,11 +12,11 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class BackendSdkConsumptionTests : IDisposable
 {
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_engine = TestRepository.GetRoot(typeof(BackendSdkConsumptionTests).Assembly);
     private readonly string m_work;
 
-    private readonly string m_sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
-                                    ?? ToolchainEnvironment.ResolveExecutable("dotnet");
+    private readonly string m_sdk;
 
     private readonly Dictionary<string, string?> m_environment = new(StringComparer.Ordinal)
     {
@@ -31,6 +31,7 @@ public sealed class BackendSdkConsumptionTests : IDisposable
 
     public BackendSdkConsumptionTests()
     {
+        m_sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         m_work = Directory.CreateDirectory(
             Path.Combine(m_engine, "artifacts/validation/backend-probes", Guid.NewGuid().ToString("N")[..12])
         ).FullName;
@@ -151,5 +152,5 @@ public sealed class BackendSdkConsumptionTests : IDisposable
     public void Dispose() => Directory.Delete(m_work, recursive: true);
 
     private Task<string> Run(params string[] arguments)
-        => ToolchainEnvironment.CaptureOutputAsync(m_sdk, arguments, m_engine, m_environment);
+        => m_toolchainEnvironment.CaptureOutputAsync(m_sdk, arguments, m_engine, m_environment);
 }

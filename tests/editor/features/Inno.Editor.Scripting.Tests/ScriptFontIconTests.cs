@@ -13,13 +13,15 @@ using Inno.Editor.Core;
 using Inno.Editor.Icons;
 using Inno.Editor.Interactions;
 using Inno.Plugins;
-using Inno.Scripting.Compiler;
-using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scripting.Tests;
 
 public sealed class ScriptFontIconTests : ScriptingPipelineFixture
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
+    private readonly EditorFontIcons m_editorFontIcons = new();
+
     [Fact]
     public void InstalledTypeDeclaresItsIconAndModuleFollowsItsFontAcrossReplacementAndUnmount()
     {
@@ -48,25 +50,23 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
             serialization
         ) => Install(root, serialization, original));
         fixture.Write("ProjectIcons.editor.cs", """
-            using InnoEditor.Core;
-            using InnoEditor.Interactions;
+            using InnoEditor.Authoring;
 
-            [EditorModule("fixture.project.icons")]
-            public sealed class ProjectIcons : EditorModule { }
+            public sealed class ProjectIcons : IAuthoringModule
+            {
+                public string id => "fixture.project.icons";
+                public AuthoringIcon? icon => null;
+            }
             """);
         fixture.Rescan();
-        var reloads = new EditorReloadCoordinator();
-        using ScriptReloadHost reload = fixture.CreateReloadHost(reloads);
-        reload.Start();
-        ScriptCompilationResult initial = fixture.CompilePending(reload);
-        Assert.True(initial.success, FormatDiagnostics(initial));
-        Assert.True(reload.ApplyPendingReload());
         using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime(
-            reloads,
+            reloads: null,
             previews: null,
-            AssetSerializationContext.Create(fixture.assets.ForScope(AssetDeploymentScope.AuthoringOnly))
+            m_assetSerializationContext.Create(fixture.assets.ForScope(AssetDeploymentScope.AuthoringOnly))
         );
         runtime.Start();
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        PumpEditorUntil(fixture, runtime, () => scripting.state == EditorScriptCompilationState.Ready, () => scripting.progress.status);
         Assert.True(runtime.interactions.TryGetModule(out EditorTypeIconCatalog? icons));
         Assert.NotNull(icons);
         Assert.Equal(ICON, icons.Get(assetTypeID));
@@ -102,8 +102,9 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         Assert.False(fixture.assets.ForScope(AssetDeploymentScope.Runtime).CanAccess(pluginFont));
 
         Install(fixture.projectRoot, fixture.host.serialization, replacement);
-        ApplyPluginChange(reload);
+        ApplyPluginChange();
         Assert.Equal(ICON, icons.Get(assetTypeID));
+        Assert.Equal($"\"{choice.token}\"", configuration.Inspect(MODULE).Single(value => value.field.name == "font").field.json);
         (string id, Guid fontID, AssetArtifactKey fontKey, string text) updated = Assert.Single(ReadIcons(fixture, icons));
         Assert.Equal((first.id, first.fontID, first.text), (updated.id, updated.fontID, updated.text));
         Assert.NotEqual(first.fontKey, updated.fontKey);
@@ -114,22 +115,18 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         }
 
         Install(fixture.projectRoot, fixture.host.serialization, original, failStart: true, iconID: REPLACEMENT_ICON);
-        Assert.True(fixture.RefreshPlugins());
-        ScriptCompilationResult rejected = fixture.CompilePendingPluginReload(reload);
-        Assert.True(rejected.success, FormatDiagnostics(rejected));
-        RejectPluginCandidate(fixture, reload);
-        CompleteUnloadVerification(reload);
+        ApplyPluginChange(rejected: true);
         Assert.Equal(ICON, icons.Get(assetTypeID));
         Assert.Equal(updated, Assert.Single(ReadIcons(fixture, icons)));
         Assert.Equal($"\"{choice.token}\"", configuration.Inspect(MODULE).Single(value => value.field.name == "font").field.json);
 
         File.Delete(Path.Combine(fixture.projectRoot, "Plugins", PACKAGE));
-        ApplyPluginChange(reload);
+        ApplyPluginChange();
         Assert.Null(icons.Get(assetTypeID));
         Assert.Empty(ReadIcons(fixture, icons));
 
         Install(fixture.projectRoot, fixture.host.serialization, original);
-        ApplyPluginChange(reload);
+        ApplyPluginChange();
         Assert.True(fixture.assets.TryGetInfo(fontID, out AssetInfo? reinstalledFont));
         Assert.Equal(AssetImportStatus.Imported, reinstalledFont!.status);
         DataAssetProperty restoredField = configuration.Inspect(MODULE).Single(value => value.field.name == "font").field;
@@ -187,7 +184,7 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         Assert.Empty(ReadIcons(fixture, icons));
         runtime.SaveState();
         Install(fixture.projectRoot, fixture.host.serialization, replacement, iconID: REPLACEMENT_ICON);
-        ApplyPluginChange(reload);
+        ApplyPluginChange();
         Assert.Equal(REPLACEMENT_ICON, icons.Get(assetTypeID));
         Assert.Equal(REPLACEMENT_ICON, ReadPanelIcon(runtime));
         Assert.Empty(ReadIcons(fixture, icons));
@@ -204,14 +201,21 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
             );
         }
 
-        void ApplyPluginChange(ScriptReloadHost reload)
+        void ApplyPluginChange(bool rejected = false)
         {
             Assert.True(fixture.RefreshPlugins());
-            ScriptCompilationResult candidate = fixture.CompilePendingPluginReload(reload);
-            Assert.True(candidate.success, FormatDiagnostics(candidate));
-            Assert.True(reload.ApplyPendingReload());
-            runtime.Update(new EditorFrame(0.016f, 1f, isFocused: true));
-            CompleteUnloadVerification(reload);
+            IScriptCompilationTicket ticket = scripting.RequestCompilation();
+            PumpEditorUntil(fixture, runtime, () => ticket.isCompleted, () => scripting.progress.status);
+            Assert.True(scripting.lastCompilation?.success, ticket.status);
+            if (rejected)
+            {
+                Assert.Equal(ScriptCompilationTicketState.Failed, ticket.state);
+                Assert.Contains("Rejected after registering a glyph.", ticket.status);
+            }
+            else
+            {
+                Assert.True(ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
+            }
         }
 
         void Install(
@@ -241,57 +245,25 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
                 ["Assets/QuestAsset.cs.imeta"] = CreateScriptSourceMeta(serialization, assetScriptID),
                 ["Assets/QuestIcons.editor.cs"] = Encoding.UTF8.GetBytes($$"""
                     using System;
-                    using InnoEngine.Serialization;
-                    using InnoEngine.Text;
-                    using InnoEditor.Annotations;
-                    using InnoEditor.Core;
-                    using InnoEditor.Interactions;
-                    using InnoEditor.Icons;
+                    using InnoEditor.Authoring;
 
-                    [EditorModule("{{MODULE}}")]
-                    public sealed class QuestIcons : EditorModule
+                    public sealed class QuestIcons : IAuthoringModule
                     {
-                        [SerializableProperty]
-                        public FontAsset? font { get; set; }
+                        public string id => "{{MODULE}}";
 
-                        [SerializableProperty(PropertyVisibility.Hide)]
-                        public int hidden { get; set; }
-
-                        [SerializableProperty(PropertyVisibility.Readonly)]
-                        public int version { get; set; } = 1;
-
-                        protected override void OnStart(EditorContext context)
+                        public AuthoringIcon icon
                         {
-                            var icons = context.modules.Get<EditorTypeIconCatalog>();
-                            RefreshGlyph(context);
-                            if (icons.Get<QuestAsset>() != "{{iconID}}")
+                            get
                             {
-                                throw new InvalidOperationException("The active module could not read its icon.");
-                            }
-                            {{(failStart ? """throw new InvalidOperationException("Rejected after registering a glyph.");""" : string.Empty)}}
-                        }
-
-                        protected override void OnConfigurationChanged(EditorContext context) => RefreshGlyph(context);
-
-                        private void RefreshGlyph(EditorContext context)
-                        {
-                            var icons = context.modules.Get<EditorTypeIconCatalog>();
-                            if (font is { isMissing: false })
-                            {
-                                icons.RegisterGlyph("{{iconID}}", font, "A");
-                            }
-                            else
-                            {
-                                icons.UnregisterGlyph("{{iconID}}");
+                                var glyph = new AuthoringIcon(Guid.Parse("{{assetTypeID:D}}"), "{{iconID}}", "A", 1);
+                                {{(failStart ? """throw new InvalidOperationException("Rejected after registering a glyph.");""" : "return glyph;")}}
                             }
                         }
                     }
 
-                    [EditorPanel("fixture.icons.panel", "Quest Icons", defaultOpen: false)]
-                    [Icon("{{iconID}}")]
-                    public sealed class QuestIconsPanel : EditorContentPanel
+                    public sealed class QuestIconsPanel : IAuthoringPanel
                     {
-                        protected override void BuildContent(EditorPanelContent content, EditorContext context) { }
+                        public AuthoringPanel panel => new("fixture.icons.panel", "Quest Icons", false, [], "{{iconID}}");
                     }
                     """),
                 ["Assets/QuestIcons.editor.cs.imeta"] = CreateScriptSourceMeta(serialization, moduleScriptID)
@@ -300,23 +272,12 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static string? ReadPanelIcon(EditorInteractionRuntime runtime)
-        => Assert.Single(runtime.panels, panel => panel.id == "fixture.icons.panel").iconID;
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void RejectPluginCandidate(
-        ScriptingFixture fixture,
-        ScriptReloadHost reload
-    ) {
-        Exception? failure = Record.Exception(() => reload.ApplyPendingReload());
-        Assert.NotNull(failure);
-        Assert.Contains("Rejected after registering a glyph.", failure.ToString());
-        fixture.RejectPluginCandidate();
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static IReadOnlyList<(string id, Guid fontID, AssetArtifactKey fontKey, string text)> ReadIcons(
+    private IReadOnlyList<(string id, Guid fontID, AssetArtifactKey fontKey, string text)> ReadIcons(
         ScriptingFixture fixture,
         EditorTypeIconCatalog icons
-    ) => EditorFontIcons.Read(icons, fixture.assets, fixture.host.types.current);
+    ) => m_editorFontIcons.Read(icons, fixture.assets, fixture.host.types.current);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string? ReadPanelIcon(EditorInteractionRuntime runtime)
+        => Assert.Single(runtime.panels, panel => panel.id == "fixture.icons.panel").iconID;
 }

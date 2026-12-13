@@ -264,9 +264,8 @@ internal sealed partial class AnimationWorkspace
         IEnumerable<AnimationMotion> motions,
         Func<string, AnimationExtensionSegment> sample,
         bool pinned
-    ) => AnimationPreviewControls.CreateTracks(
+    ) => new AnimationPreviewControls(m_document is null ? [] : m_documents?.trackEditors ?? []).CreateTracks(
         motions,
-        m_document is null ? [] : m_documents?.trackEditors ?? [],
         editor => ClipTrackPreview(editor, () => sample(editor.bindingID), pinned)
     );
 

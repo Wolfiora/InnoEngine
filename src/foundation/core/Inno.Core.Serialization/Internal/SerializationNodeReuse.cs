@@ -4,8 +4,22 @@ using System.Runtime.CompilerServices;
 
 namespace Inno.Core.Serialization;
 
-internal static class SerializationNodeReuse
+internal readonly struct SerializationNodeReuse
 {
+    internal SerializationNode Scalar(
+        object value,
+        SerializationNode? previous
+    ) => previous is ScalarSerializationNode scalar && SameScalar(value, scalar.value)
+         ? scalar
+         : new ScalarSerializationNode(value);
+
+    internal SerializationNode Binary(
+        byte[] value,
+        SerializationNode? previous
+    ) => previous is BinarySerializationNode binary && value.AsSpan().SequenceEqual(binary.value)
+         ? binary
+         : new BinarySerializationNode((byte[])value.Clone());
+
     internal static ObjectSerializationNode WithCaptureKey(
         ObjectSerializationNode result,
         ObjectSerializationNode? previous,
@@ -78,18 +92,4 @@ internal static class SerializationNodeReuse
         }
         return result;
     }
-
-    internal static SerializationNode Scalar(
-        object value,
-        SerializationNode? previous
-    ) => previous is ScalarSerializationNode scalar && SameScalar(value, scalar.value)
-         ? scalar
-         : new ScalarSerializationNode(value);
-
-    internal static SerializationNode Binary(
-        byte[] value,
-        SerializationNode? previous
-    ) => previous is BinarySerializationNode binary && value.AsSpan().SequenceEqual(binary.value)
-         ? binary
-         : new BinarySerializationNode((byte[])value.Clone());
 }

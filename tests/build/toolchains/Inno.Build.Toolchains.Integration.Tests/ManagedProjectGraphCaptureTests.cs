@@ -12,6 +12,8 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class ManagedProjectGraphCaptureTests
 {
+    private readonly ManagedProjectGraphCapture m_managedProjectGraphCapture = new();
+
     [Fact]
     public async Task RootOutputsBelongToTheEvaluatedInstanceEvenWithNonrepeatableProperties()
     {
@@ -37,7 +39,7 @@ public sealed class ManagedProjectGraphCaptureTests
                 </Project>
                 """);
             using JsonDocument graph = JsonDocument.Parse(
-                await ManagedProjectGraphCapture.CaptureAsync(
+                await m_managedProjectGraphCapture.CaptureAsync(
                     root,
                     dotnet,
                     [project],
@@ -93,7 +95,7 @@ public sealed class ManagedProjectGraphCaptureTests
                 + (explicitVersion ? "<ItemGroup><FrameworkReference Update=\"Microsoft.NETCore.App\" TargetingPackVersion=\"99.0.1\" /></ItemGroup>" : string.Empty)
                 + "</Project>"
             );
-            string captured = await ManagedProjectGraphCapture.CaptureAsync(
+            string captured = await m_managedProjectGraphCapture.CaptureAsync(
                 root,
                 dotnet,
                 [project],
@@ -163,7 +165,7 @@ public sealed class ManagedProjectGraphCaptureTests
                     + "<ItemGroup><ProjectReference Include=\"../A/A.csproj\" AdditionalProperties=\"Flavor=" + flavor + "\" /></ItemGroup></Project>"
                 );
             }
-            string captured = await ManagedProjectGraphCapture.CaptureAsync(
+            string captured = await m_managedProjectGraphCapture.CaptureAsync(
                 root,
                 dotnet,
                 [first, Path.Combine(root, "B", "B.csproj"), Path.Combine(root, "C", "C.csproj")],
@@ -275,7 +277,7 @@ public sealed class ManagedProjectGraphCaptureTests
                   </Target>
                 </Project>
                 """);
-            string captured = await ManagedProjectGraphCapture.CaptureAsync(
+            string captured = await m_managedProjectGraphCapture.CaptureAsync(
                 root,
                 dotnet,
                 [first, second],

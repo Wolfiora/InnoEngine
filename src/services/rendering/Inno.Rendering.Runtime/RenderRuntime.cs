@@ -26,6 +26,8 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
 
     private static readonly RenderClearColor PRESENTATION_BACKGROUND_COLOR = new(0f, 0f, 0f, 1f);
 
+    private readonly InputExecutionContext m_inputExecutionContext = new();
+    private readonly GraphicsSettingsExecutionContext m_graphicsSettingsExecutionContext = new();
     private readonly object m_requestLock = new();
     private readonly object m_contributorLock = new();
     private readonly IRenderDevice m_device;
@@ -34,6 +36,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     private readonly Func<InputSnapshot>? m_inputSnapshotProvider;
     private readonly Func<RenderPresentationSize?>? m_primaryInputSurfaceSizeProvider;
     private readonly Func<RenderPresentationSize, RenderViewport>? m_primaryPresentationViewportProvider;
+    private readonly RenderTexture? m_modelOutputTarget;
     private readonly RenderResourceService m_resourceService;
     private readonly RenderFrameUploadService m_uploads;
     private readonly RenderLayerCompositor m_compositor;
@@ -104,6 +107,10 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     /// <param name="compositionProgramProvider">
     /// Backend-specific program provider used when the host composites multiple render layers.
     /// </param>
+    /// <param name="modelOutputTarget">
+    /// Optional persistent color target for the host's model output. The host controls its extent at frame boundaries.
+    /// When omitted, models use the device's primary presentation surface.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// The contributor sequence contains a null entry or the same contributor more than once.
     /// No rendering generation is registered in this case.
@@ -119,7 +126,8 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
         RenderResourceLimits? resourceLimits = null,
         Func<InputSnapshot>? inputSnapshotProvider = null,
         Func<RenderPresentationSize?>? primaryInputSurfaceSizeProvider = null,
-        IRenderLayerCompositionProgramProvider? compositionProgramProvider = null
+        IRenderLayerCompositionProgramProvider? compositionProgramProvider = null,
+        RenderTexture? modelOutputTarget = null
     ) {
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(device);
@@ -144,6 +152,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
         m_inputSnapshotProvider = inputSnapshotProvider;
         m_primaryInputSurfaceSizeProvider = primaryInputSurfaceSizeProvider;
         m_primaryPresentationViewportProvider = primaryPresentationViewportProvider;
+        m_modelOutputTarget = modelOutputTarget;
         m_extensions = new RenderExtensionRegistry(types);
         m_graphicsSettings = new GraphicsSettingsState(m_device.capabilities);
         m_resourceService = new RenderResourceService(m_device, m_diagnostics, targetArtifacts, resourceLimits);
@@ -171,6 +180,16 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     /// Gets the monotonic index of the current or most recently completed output frame.
     /// </summary>
     public ulong currentFrameIndex => m_frameIndex;
+
+    /// <summary>
+    /// Gets the last published frame statistics, or null when the host has no recorded frame.
+    /// </summary>
+    public RenderFrameStatistics? frameStatistics => m_graphicsSettings.frameStatistics;
+
+    /// <summary>
+    /// Gets the default pipeline type identifier, or null when no pipeline is selected.
+    /// </summary>
+    public string? defaultPipelineTypeID => m_graphicsSettings.defaultPipeline?.pipelineTypeId;
 
     /// <summary>
     /// Gets the non-zero rendering-device generation that owns persistent handles.
@@ -251,7 +270,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     public IDisposable EnterExecutionScope()
     {
         EnsureActive();
-        return GraphicsSettingsExecutionContext.Enter(m_graphicsSettings);
+        return m_graphicsSettingsExecutionContext.Enter(m_graphicsSettings);
     }
 
     /// <summary>

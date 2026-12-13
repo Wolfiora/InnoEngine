@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class RuntimeContentBoundaryValidator
+internal sealed class RuntimeContentBoundaryValidator
 {
     private static readonly HashSet<string> PHYSICAL_IO_TYPES = new(StringComparer.Ordinal)
     {
@@ -16,11 +16,7 @@ internal static class RuntimeContentBoundaryValidator
         "Inno.Core.IO.AtomicDirectory", "Inno.Core.IO.FileLease", "Inno.Core.IO.FileByteDocumentStore"
     };
 
-    internal static bool ShouldAudit(string relative)
-        => IsContentOwner(relative) || relative.StartsWith("build/", StringComparison.Ordinal)
-           || relative.EndsWith("/EditorHost.cs", StringComparison.Ordinal);
-
-    internal static void Validate(
+    internal void Validate(
         string relative,
         SemanticModel? model,
         ICollection<string> failures
@@ -50,6 +46,10 @@ internal static class RuntimeContentBoundaryValidator
             }
         }
     }
+
+    internal static bool ShouldAudit(string relative)
+        => IsContentOwner(relative) || relative.StartsWith("build/", StringComparison.Ordinal)
+           || relative.EndsWith("/EditorHost.cs", StringComparison.Ordinal);
 
     private static bool IsContentOwner(string relative)
         => relative.StartsWith("src/content/deployment/Inno.Content/", StringComparison.Ordinal)

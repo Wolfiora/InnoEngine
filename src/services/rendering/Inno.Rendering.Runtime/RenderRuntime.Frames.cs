@@ -24,7 +24,7 @@ public sealed partial class RenderRuntime
     /// </param>
     protected override void OnBeginFrame(RuntimeFrame frame)
     {
-        m_frameInput = InputExecutionContext.TryGet(out IInputService? input)
+        m_frameInput = m_inputExecutionContext.TryGet(out IInputService? input)
                        ? input!.snapshot
                        : InputSnapshot.empty;
         OwnFrameScope(EnterExecutionScope());
@@ -147,20 +147,9 @@ public sealed partial class RenderRuntime
             this,
             outputInput
         );
-        if (m_primaryModelOutputEnabled && m_primaryPresentationViewport is RenderViewport viewport)
+        if (m_primaryModelOutputEnabled)
         {
-            CollectModels(
-                new RenderOutputSession(
-                    "primary",
-                    content,
-                    viewport,
-                    m_frameIndex,
-                    deltaTime,
-                    this,
-                    outputInput,
-                    m_primaryRoute
-                )
-            );
+            CollectModelOutput(content, input, outputInput, deltaTime);
         }
         foreach (RenderExtensionRegistry.RequestProviderEntry entry in m_requestProviders.providers)
         {

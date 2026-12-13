@@ -10,12 +10,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Modules/Inno.Extensibility.Modules.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../Inno.Editor.ScriptExecution/Inno.Editor.ScriptExecution.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/framework/Inno.Editor.Diagnostics/Inno.Editor.Diagnostics.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/project/Inno.Editor.Project/Inno.Editor.Project.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../adapters/storage/Inno.Adapter.Storage/Inno.Adapter.Storage.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/features/Inno.Editor.Scripting/Inno.Editor.Scripting.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/automation/Inno.Editor.Automation/Inno.Editor.Automation.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../Inno.Editor.Application/Inno.Editor.Application.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../adapters/common/Inno.Adapter/Inno.Adapter.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../default/Inno.Engine.Default/Inno.Engine.Default.csproj" PrivateAssets="compile" />
@@ -52,6 +54,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../Inno.Editor.Application/Inno.Editor.Application.csproj" />
     <ProjectReference Include="../../../editor/framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" />
     <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Serialization/Inno.Core.Serialization.csproj" />
@@ -62,7 +65,6 @@
     <ProjectReference Include="../../../runtime/engine/Inno.Runtime/Inno.Runtime.csproj" />
     <ProjectReference Include="../../../../build/pipeline/Inno.Build/Inno.Build.csproj" />
     <ProjectReference Include="../../../services/rendering/Inno.Rendering/Inno.Rendering.csproj" />
-    <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Modules/Inno.Extensibility.Modules.csproj" />
     <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" />
     <ProjectReference Include="../../../editor/framework/Inno.Editor.Core/Inno.Editor.Core.csproj" />
   </ItemGroup>

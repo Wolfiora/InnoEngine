@@ -2,11 +2,11 @@ using System;
 
 namespace Inno.Core.Serialization;
 
-internal static partial class BinarySerializationFormat
+internal readonly partial struct BinarySerializationFormat
 {
     private const int MAX_CAPTURE_BLOCK_BYTES = 64 * 1024;
 
-    private static byte[]? TryGetEncodedCapture(ObjectSerializationNode node)
+    private byte[]? TryGetEncodedCapture(ObjectSerializationNode node)
     {
         if (node.encodedCapture is { } encoded)
         {

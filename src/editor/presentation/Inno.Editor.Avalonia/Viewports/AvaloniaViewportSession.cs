@@ -19,6 +19,21 @@ internal sealed class AvaloniaViewportSession(
     private long m_settingsRevision = -1;
     private GamePresentationSettings m_presentation = new();
 
+    internal bool playing => playMode.isPlaying;
+
+    internal Guid sessionID => loop.sessionID;
+
+    internal long generation => loop.generation;
+
+    internal long acknowledgedFrame => loop.acknowledgedFrame;
+
+    internal (int width, int height)? presentedSize => loop.presentedSize;
+
+    internal void RequestGameOutput(
+        int width,
+        int height
+    ) => loop.RequestGameOutput(width, height);
+
     internal IDisposable EnterPresentationScope() => loop.EnterPresentationScope();
 
     internal GamePresentationViewport GetGameViewport(

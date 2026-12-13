@@ -9,8 +9,10 @@ namespace Inno.Testing.Processes;
 /// <summary>
 /// Executes isolated native contracts while retaining output and bounded process cleanup.
 /// </summary>
-public static class NativeProcessTestHost
+public sealed class NativeProcessTestHost
 {
+    private NativeProcessTestHost() {}
+
     /// <summary>
     /// Runs one contract in a separate main-thread host and reports all captured failure output.
     /// </summary>

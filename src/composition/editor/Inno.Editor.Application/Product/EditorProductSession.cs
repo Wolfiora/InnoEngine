@@ -18,6 +18,7 @@ using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
 using Inno.Scripting.Compiler;
+using Inno.Scripting.Reload;
 using Inno.UI.Runtime;
 
 namespace Inno.Editor.Application;
@@ -27,6 +28,8 @@ namespace Inno.Editor.Application;
 /// </summary>
 public sealed class EditorProductSession : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly ScriptWorkerBudget m_workerBudget = new();
     private readonly LifetimeScope m_resources;
     private readonly int m_ownerThread;
     private readonly EngineHost m_engine;
@@ -34,23 +37,91 @@ public sealed class EditorProductSession : IDisposable
     private readonly IEditorAudioHost? m_audio;
     private readonly Queue<Action> m_frameBoundary;
     private readonly object[] m_productServices;
-    private readonly Func<ScriptModuleDeployment, IModuleSource> m_createScriptModuleSource;
     private bool m_interactionRuntimeCreated;
     private bool m_retiring;
     private bool m_disposed;
 
     private EditorProductSession(
+        EditorHostOptions options,
         LifetimeScope resources,
-        EngineHost engine,
-        EditorProject project,
-        RuntimeSession session,
-        IEditorAudioHost? audio,
-        EditorContext context,
-        EditorReloadCoordinator reloads,
-        Queue<Action> frameBoundary,
-        object[] productServices,
-        Func<ScriptModuleDeployment, IModuleSource> createScriptModuleSource
+        CancellationToken cancellationToken
     ) {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(resources);
+        ArgumentNullException.ThrowIfNull(options.keyboard);
+        ArgumentNullException.ThrowIfNull(options.createEngineHost);
+        ArgumentNullException.ThrowIfNull(options.createSubsystems);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.projectDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.dotnetHost);
+        cancellationToken.ThrowIfCancellationRequested();
+        EngineHost engine = resources.Own(options.createEngineHost());
+        EditorProject project = resources.Own(
+            EditorProject.Open(
+                options.projectDirectory,
+                engine,
+                options.dotnetHost,
+                options.presentationCompiler,
+                cancellationToken
+            )
+        );
+        ScopedAssetLookup authoringAssets = project.assets.ForScope(AssetDeploymentScope.AuthoringOnly);
+        using IDisposable assetsScope = new AssetExecutionContext().EnterScope(authoringAssets);
+        using IDisposable settingsScope = project.settings.EnterExecutionScope();
+        var frameBoundary = new Queue<Action>();
+        EditorReloadCoordinator reloads = options.deferReloadsToFrameBoundary
+                                          ? new EditorReloadCoordinator(frameBoundary.Enqueue)
+                                          : new EditorReloadCoordinator();
+        ScriptExecutionSupervisor? execution = null;
+        if (options.executionWorker is { } worker)
+        {
+            ArgumentNullException.ThrowIfNull(worker.createStartInfo);
+            execution = new ScriptExecutionSupervisor(
+                worker.productBuildID,
+                () => worker.createStartInfo(project.projectDirectory),
+                m_workerBudget
+            );
+            _ = resources.Own(new ExecutionRetirement(execution));
+        }
+        IReadOnlyList<object> productServices = options.composeServices?.Invoke(
+            new EditorProjectComposition
+            {
+                engine = engine,
+                project = project,
+                reloads = reloads,
+                execution = execution,
+                workerBudget = m_workerBudget,
+                resources = resources
+            }
+        ) ?? [];
+        if (execution is not null && productServices.OfType<ScriptAuthoringSession>().SingleOrDefault() is { } authoring
+            && authoring.workerBudget != m_workerBudget
+        ) {
+            throw new InvalidOperationException("Authoring must use the Editor project's shared worker budget.");
+        }
+        IEditorAudioHost? audio = productServices.OfType<IEditorAudioHost>().SingleOrDefault();
+        var defaultSessionOptions = new RuntimeSessionOptions
+        {
+            kind = RuntimeSessionKind.Edit,
+            applicationID = "inno.editor",
+            jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+            createSubsystems = options.createSubsystems,
+            assetLookup = authoringAssets,
+            projectSettings = project.settings,
+            referenceResolvers = [project.assets]
+        };
+        RuntimeSessionOptions sessionOptions = options.configureEditSession(defaultSessionOptions);
+        sessionOptions = sessionOptions with
+        {
+            kind = RuntimeSessionKind.Edit,
+            applicationID = "inno.editor",
+            createSubsystems = options.createSubsystems,
+            assetLookup = authoringAssets,
+            projectSettings = project.settings,
+            referenceResolvers = [project.assets]
+        };
+        RuntimeSession session = resources.Own(engine.CreateSession(sessionOptions));
+        var context = new EditorContext(project.projectDirectory, options.keyboard, options.initialLayoutDocument);
+        cancellationToken.ThrowIfCancellationRequested();
         m_resources = resources;
         m_engine = engine;
         this.project = project;
@@ -58,9 +129,9 @@ public sealed class EditorProductSession : IDisposable
         m_audio = audio;
         this.context = context;
         this.reloads = reloads;
+        this.execution = execution;
         m_frameBoundary = frameBoundary;
-        m_productServices = productServices;
-        m_createScriptModuleSource = createScriptModuleSource;
+        m_productServices = [.. productServices];
         m_ownerThread = Environment.CurrentManagedThreadId;
     }
 
@@ -83,6 +154,11 @@ public sealed class EditorProductSession : IDisposable
     /// Gets the project reload coordinator shared by product extensions.
     /// </summary>
     public EditorReloadCoordinator reloads { get; }
+
+    /// <summary>
+    /// Gets the private script execution supervisor owned by this product session when available.
+    /// </summary>
+    public ScriptExecutionSupervisor? execution { get; }
 
     /// <summary>
     /// Gets the active scene world owned by the Edit runtime.
@@ -112,6 +188,7 @@ public sealed class EditorProductSession : IDisposable
         {
             throw new InvalidOperationException("An editor product session can create only one interaction runtime.");
         }
+        using IDisposable scope = EnterExecutionScope();
         List<object> services =
         [
             m_engine,
@@ -119,7 +196,7 @@ public sealed class EditorProductSession : IDisposable
             m_engine.diagnostics,
             m_engine.types,
             m_engine.serialization,
-            AssetSerializationContext.Create(project.assets.ForScope(AssetDeploymentScope.AuthoringOnly)),
+            m_assetSerializationContext.Create(project.assets.ForScope(AssetDeploymentScope.AuthoringOnly)),
             m_session,
             scenes,
             identities,
@@ -128,9 +205,16 @@ public sealed class EditorProductSession : IDisposable
             project.plugins,
             project.compiler,
             project.settings,
-            reloads,
-            m_createScriptModuleSource
+            reloads
         ];
+        if (m_productServices.OfType<ScriptAuthoringSession>().SingleOrDefault() is null)
+        {
+            services.Add(m_resources.Own(new ScriptAuthoringSession(project.projectDirectory, null, m_workerBudget)));
+        }
+        if (execution is not null)
+        {
+            services.Add(execution);
+        }
         foreach (object service in m_productServices)
         {
             services.Add(service);
@@ -140,7 +224,7 @@ public sealed class EditorProductSession : IDisposable
             ArgumentNullException.ThrowIfNull(service);
             services.Add(service);
         }
-        var runtime = new EditorInteractionRuntime(context, m_engine.types, m_engine.logs, services);
+        var runtime = new EditorInteractionRuntime(context, m_engine.types, m_engine.logs, services, EnterExecutionScope);
         m_interactionRuntimeCreated = true;
         return runtime;
     }
@@ -162,7 +246,10 @@ public sealed class EditorProductSession : IDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(deltaTime));
         }
-        project.Update(allowPluginRefresh: reloads.CanActivateReload(out _));
+        using (EnterExecutionScope())
+        {
+            project.Update(allowPluginRefresh: reloads.CanActivateReload(out _));
+        }
         EnsureActive();
         m_session.Tick(deltaTime);
     }
@@ -263,6 +350,11 @@ public sealed class EditorProductSession : IDisposable
     {
         EnsureOwner();
         EnsureActive();
+        if (m_frameBoundary.Count == 0)
+        {
+            return;
+        }
+        using IDisposable scope = EnterExecutionScope();
         while (m_frameBoundary.Count > 0)
         {
             EnsureActive();
@@ -292,14 +384,14 @@ public sealed class EditorProductSession : IDisposable
     /// Product-selected engine, session, script, and service composition.
     /// </param>
     /// <param name="resources">
-    /// Empty dedicated scope that remains caller-owned until this method returns successfully. Ownership then transfers to
+    /// Empty dedicated scope that remains caller-owned until construction succeeds. Ownership then transfers to
     /// the returned product; when startup fails, the caller retains the scope and must retire it.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels startup before ownership is transferred to the returned session.
     /// </param>
     /// <returns>
-    /// The product session that owns all successfully created common services.
+    /// The active session that now owns the supplied lifetime scope.
     /// </returns>
     /// <exception cref="TimeoutException">
     /// The project is already owned by another editor.
@@ -311,69 +403,7 @@ public sealed class EditorProductSession : IDisposable
         EditorHostOptions options,
         LifetimeScope resources,
         CancellationToken cancellationToken = default
-    ) {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(resources);
-        ArgumentNullException.ThrowIfNull(options.keyboard);
-        ArgumentNullException.ThrowIfNull(options.createEngineHost);
-        ArgumentNullException.ThrowIfNull(options.createScriptModuleSource);
-        ArgumentNullException.ThrowIfNull(options.createSubsystems);
-        ArgumentException.ThrowIfNullOrWhiteSpace(options.projectDirectory);
-        ArgumentException.ThrowIfNullOrWhiteSpace(options.dotnetHost);
-        cancellationToken.ThrowIfCancellationRequested();
-        EngineHost engine = resources.Own(options.createEngineHost());
-        EditorProject project = resources.Own(
-            EditorProject.Open(
-                options.projectDirectory,
-                engine,
-                options.dotnetHost,
-                options.presentationCompiler,
-                cancellationToken
-            )
-        );
-        _ = resources.Own(AssetExecutionContext.EnterScope(project.assets.ForScope(AssetDeploymentScope.AuthoringOnly)));
-        _ = resources.Own(ProjectSettingsExecutionContext.EnterScope(project.settings));
-        var frameBoundary = new Queue<Action>();
-        EditorReloadCoordinator reloads = options.deferReloadsToFrameBoundary
-                                          ? new EditorReloadCoordinator(frameBoundary.Enqueue)
-                                          : new EditorReloadCoordinator();
-        IReadOnlyList<object> productServices = options.composeServices?.Invoke(
-            new EditorProjectComposition { engine = engine, project = project, reloads = reloads, resources = resources }
-        ) ?? [];
-        IEditorAudioHost? audio = productServices.OfType<IEditorAudioHost>().SingleOrDefault();
-        var defaultSessionOptions = new RuntimeSessionOptions
-        {
-            kind = RuntimeSessionKind.Edit,
-            applicationID = "inno.editor",
-            jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createSubsystems = options.createSubsystems,
-            referenceResolvers = [project.assets]
-        };
-        RuntimeSessionOptions sessionOptions = options.configureEditSession(defaultSessionOptions);
-        sessionOptions = sessionOptions with
-        {
-            kind = RuntimeSessionKind.Edit,
-            applicationID = "inno.editor",
-            createSubsystems = options.createSubsystems,
-            referenceResolvers = [project.assets]
-        };
-        RuntimeSession session = resources.Own(engine.CreateSession(sessionOptions));
-        _ = resources.Own(session.EnterExecutionScope());
-        var context = new EditorContext(project.projectDirectory, options.keyboard, options.initialLayoutDocument);
-        cancellationToken.ThrowIfCancellationRequested();
-        return new EditorProductSession(
-            resources,
-            engine,
-            project,
-            session,
-            audio,
-            context,
-            reloads,
-            frameBoundary,
-            [.. productServices],
-            options.createScriptModuleSource
-        );
-    }
+    ) => new(options, resources, cancellationToken);
 
     private void EnsureActive() => ObjectDisposedException.ThrowIf(m_retiring || m_disposed, this);
 
@@ -382,6 +412,22 @@ public sealed class EditorProductSession : IDisposable
         if (Environment.CurrentManagedThreadId != m_ownerThread)
         {
             throw new InvalidOperationException("Editor product session operations must run on its owning thread.");
+        }
+    }
+
+    private sealed class ExecutionRetirement(ScriptExecutionSupervisor supervisor) : IDisposable
+    {
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            try
+            {
+                supervisor.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+            catch (Exception failure)
+            {
+                throw new RetirementPendingException("The Editor could not confirm retirement of its script execution workers.", failure);
+            }
         }
     }
 

@@ -35,4 +35,9 @@ public sealed record EditorPlayModeSnapshot(
     int? randomSeed,
     IReadOnlyList<EditorObjectReference> scenes,
     ulong outputGeneration
-);
+) {
+    /// <summary>
+    /// Gets the completed worker frame observed by this query. A paused receipt remains stable until a step or resume.
+    /// </summary>
+    public long acknowledgedFrame => frameCount;
+}

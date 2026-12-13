@@ -22,6 +22,7 @@ namespace Inno.Tooling.Architecture.Integration.Tests;
 [Collection("Architecture diagnostics")]
 public sealed class DocumentationExampleTests : IDisposable
 {
+    private readonly ManagedProjectGraphCapture m_managedProjectGraphCapture = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoDocumentationExamples", Guid.NewGuid().ToString("N"));
 
     public DocumentationExampleTests()
@@ -103,7 +104,7 @@ public sealed class DocumentationExampleTests : IDisposable
         Assert.Equal("Blocked", results["unspecified"].GetProperty("status").GetString());
         Assert.Equal("Unverified", report.RootElement.GetProperty("sourceApiStatus").GetString());
         string graphPath = Path.Combine(m_root, "resolved-graph.json");
-        string graph = await ManagedProjectGraphCapture.CaptureAsync(
+        string graph = await m_managedProjectGraphCapture.CaptureAsync(
             m_root,
             host,
             [Path.Combine(m_root, "src/Inno.Probe/Inno.Probe.csproj")],

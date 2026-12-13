@@ -27,7 +27,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
     public partial Sdl3PlatformWindow CreateWindow(PlatformWindowOptions options)
     {
         ValidateWindowRegistration();
-        nint handle = m_hostIntegration.CreateWindow(options);
+        nint handle = m_hostIntegration.CreateWindow(windowOperations, options);
         if (handle == 0)
         {
             throw new InvalidOperationException("The SDL host integration returned no window.");
@@ -39,7 +39,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
         }
         catch
         {
-            SDL.Raw.DestroyWindow(nativeWindow);
+            m_api.Raw.DestroyWindow(nativeWindow);
             throw;
         }
     }
@@ -70,7 +70,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
             throw new ArgumentException("A live SDL window is required.", nameof(windowHandle));
         }
         SDLWindow* window = (SDLWindow*)windowHandle;
-        return RegisterWindow(window, Sdl3NativeText.ReadWindowTitle(window) ?? string.Empty, ownsNativeWindow: false);
+        return RegisterWindow(window, windowOperations.text.ReadWindowTitle(window) ?? string.Empty, ownsNativeWindow: false);
     }
 
     /// <summary>
@@ -103,7 +103,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
         string title,
         bool ownsNativeWindow
     ) {
-        uint id = SDL.Raw.GetWindowId(nativeWindow);
+        uint id = m_api.Raw.GetWindowId(nativeWindow);
         if (id == 0 || m_windows.ContainsKey(id))
         {
             throw new ArgumentException("The SDL window is invalid or already registered.", nameof(nativeWindow));
@@ -112,6 +112,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
             nativeWindow,
             title,
             ownsNativeWindow,
+            windowOperations,
             m_hostIntegration,
             RemoveWindow,
             m_ownerThreadID

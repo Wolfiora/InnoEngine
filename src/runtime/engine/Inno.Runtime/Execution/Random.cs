@@ -10,7 +10,7 @@ namespace Inno.Runtime;
 /// <remarks>
 /// Each session owns one deterministic stream seeded by <see cref="RuntimeSessionOptions.randomSeed"/>, so the same
 /// seed and call order reproduce the same values on every platform. The stream belongs to the session's owner thread;
-/// jobs and other threads must receive values from it instead of calling this façade. The state is never persisted.
+/// jobs and other threads must receive values from it instead of calling this façade. Live session handoff preserves its position.
 /// </remarks>
 public static class Random
 {
@@ -20,7 +20,7 @@ public static class Random
     /// <exception cref="InvalidOperationException">
     /// Thrown when no runtime session is bound to the current thread.
     /// </exception>
-    public static int seed => RuntimeRandom.current.seed;
+    public static int seed => RuntimeSession.current.random.seed;
 
     /// <summary>
     /// Gets a uniformly distributed value in [0, 1).
@@ -28,7 +28,7 @@ public static class Random
     /// <exception cref="InvalidOperationException">
     /// Thrown when no runtime session is bound to the current thread.
     /// </exception>
-    public static float value => RuntimeRandom.current.NextSingle();
+    public static float value => RuntimeSession.current.random.NextSingle();
 
     /// <summary>
     /// Gets a uniformly distributed point inside or on the unit circle.
@@ -36,22 +36,7 @@ public static class Random
     /// <exception cref="InvalidOperationException">
     /// Thrown when no runtime session is bound to the current thread.
     /// </exception>
-    public static Vector2 insideUnitCircle
-    {
-        get
-        {
-            RuntimeRandom random = RuntimeRandom.current;
-            while (true)
-            {
-                float x = random.NextSingle() * 2f - 1f;
-                float y = random.NextSingle() * 2f - 1f;
-                if (x * x + y * y <= 1f)
-                {
-                    return new Vector2(x, y);
-                }
-            }
-        }
-    }
+    public static Vector2 insideUnitCircle => RuntimeSession.current.random.insideUnitCircle;
 
     /// <summary>
     /// Gets a uniformly distributed point on the unit circle.
@@ -59,14 +44,7 @@ public static class Random
     /// <exception cref="InvalidOperationException">
     /// Thrown when no runtime session is bound to the current thread.
     /// </exception>
-    public static Vector2 onUnitCircle
-    {
-        get
-        {
-            float angle = RuntimeRandom.current.NextSingle() * MathF.Tau;
-            return new Vector2(MathF.Cos(angle), MathF.Sin(angle));
-        }
-    }
+    public static Vector2 onUnitCircle => RuntimeSession.current.random.onUnitCircle;
 
     /// <summary>
     /// Returns a uniformly distributed integer.
@@ -89,7 +67,7 @@ public static class Random
     public static int Range(
         int minInclusive,
         int maxExclusive
-    ) => RuntimeRandom.current.NextInt32(minInclusive, maxExclusive);
+    ) => RuntimeSession.current.random.NextInt32(minInclusive, maxExclusive);
 
     /// <summary>
     /// Returns a uniformly distributed floating-point value.
@@ -112,12 +90,5 @@ public static class Random
     public static float Range(
         float min,
         float max
-    ) {
-        if (!float.IsFinite(min) || !float.IsFinite(max) || max < min)
-        {
-            throw new ArgumentOutOfRangeException(nameof(max), "Random bounds must be finite and ordered.");
-        }
-        float value = min + RuntimeRandom.current.NextSingle() * (max - min);
-        return value < max ? value : min;
-    }
+    ) => RuntimeSession.current.random.NextSingle(min, max);
 }

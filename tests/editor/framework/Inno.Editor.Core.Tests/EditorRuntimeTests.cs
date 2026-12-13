@@ -104,6 +104,32 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
+    public void RetiringOlderRuntimeDetachesItsJournalAndLeavesTheNewerRuntimeActive()
+    {
+        IEditorInteractionHost older = m_runtime.interactions;
+        using EventHub observations = older.events.CreateHub();
+        EditorActionCompletedEvent? completion = null;
+        observations.Listen<EditorActionCompletedEvent>(value => completion = value);
+        Assert.True(older.Execute(new EditorActionRequest("tests.deferred")).succeeded);
+        Assert.NotNull(completion);
+        Assert.True(older.eventJournal.latestCursor > 0);
+
+        using EditorInteractionRuntime newer = CreateRuntime(
+            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"))
+        );
+        newer.Start();
+        m_runtime.Dispose();
+        long retiredCursor = older.eventJournal.latestCursor;
+        older.events.Emit(completion);
+        Assert.Equal(retiredCursor, older.eventJournal.latestCursor);
+
+        long activeCursor = newer.interactions.eventJournal.latestCursor;
+        Assert.True(newer.interactions.Execute(new EditorActionRequest("tests.deferred")).succeeded);
+        Assert.True(newer.interactions.eventJournal.latestCursor > activeCursor);
+        Assert.Equal(retiredCursor, older.eventJournal.latestCursor);
+    }
+
+    [Fact]
     public void FeatureLookupReturnsOnlyStartedNonQuarantinedModules()
     {
         Assert.True(m_runtime.interactions.TryGetModule<TestModule>(out TestModule? first));

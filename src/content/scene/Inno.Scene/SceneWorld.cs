@@ -16,8 +16,6 @@ namespace Inno.Scene;
 /// </summary>
 public sealed class SceneWorld : IDisposable
 {
-    private static readonly ExecutionSlot<SceneWorld> CURRENT_SCOPE = new("scene world");
-
     private readonly List<GameScene> m_loadedScenes = [];
     private readonly HashSet<GameScene> m_preparingScenes = [];
     private readonly IdentityAllocator m_identities;
@@ -26,6 +24,7 @@ public sealed class SceneWorld : IDisposable
     private IAssetReferenceResolver? m_prefabAssets;
     private GameScene? m_activeScene;
     private GameScene[]? m_loadedSceneSnapshot;
+    private int m_lifecycleSuspensions;
     private bool m_disposed;
 
     /// <summary>
@@ -122,7 +121,57 @@ public sealed class SceneWorld : IDisposable
     {
         EnsureActive();
         IDisposable identityScope = m_identities.EnterScope();
-        return new Scope(CURRENT_SCOPE.Enter(this), identityScope);
+        return new Scope(ExecutionBindingManager.instance.Enter<BindingKey, SceneWorld>(this), identityScope);
+    }
+
+    /// <summary>
+    /// Suspends scene lifecycle dispatch while the world owner prepares its initial state.
+    /// </summary>
+    /// <returns>
+    /// A lease that allows queued activation on subsequent frame dispatch once all suspensions are released.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IDisposable SuspendLifecycle()
+    {
+        EnsureActive();
+        m_lifecycleSuspensions++;
+        return new LifecycleSuspension(this);
+    }
+
+    /// <summary>
+    /// Updates a suspended presentation scene from its simulation owner's serialized snapshot.
+    /// </summary>
+    /// <param name="scene">
+    /// The loaded presentation scene. Members keep their live identities when the graph can be refreshed in place.
+    /// </param>
+    /// <param name="snapshot">
+    /// Serialized state for the same persistent scene.
+    /// </param>
+    /// <param name="serialization">
+    /// The active serialization registry of the presentation owner.
+    /// </param>
+    /// <param name="context">
+    /// The asset and reference resolution services for this world.
+    /// </param>
+    /// <remarks>
+    /// Retire the presentation if restoration fails. Structural replacements invalidate previous member addresses.
+    /// </remarks>
+    [ScriptingApiIgnore]
+    public void RefreshPresentation(
+        GameScene scene,
+        ReadOnlySpan<byte> snapshot,
+        SerializationRegistry serialization,
+        SerializationContext context
+    ) {
+        EnsureActive();
+        ArgumentNullException.ThrowIfNull(serialization);
+        ArgumentNullException.ThrowIfNull(context);
+        if (canDispatchLifecycle || !m_loadedScenes.Contains(scene))
+        {
+            throw new InvalidOperationException("Presentation requires a loaded scene with lifecycle dispatch suspended.");
+        }
+        using IDisposable scope = EnterScope();
+        serialization.Restore(scene, snapshot, context.With(new GameSceneConverter.Presentation(scene)));
     }
 
     /// <summary>
@@ -510,9 +559,22 @@ public sealed class SceneWorld : IDisposable
     /// <exception cref="InvalidOperationException">
     /// Thrown when the caller is outside a scene execution scope.
     /// </exception>
-    internal static SceneWorld current => CURRENT_SCOPE.current;
+    internal static SceneWorld current
+    {
+        get
+        {
+            SceneWorld world = ExecutionBindingManager.instance.Resolve<BindingKey, SceneWorld>();
+            if (world.m_disposed)
+            {
+                throw new ObjectDisposedException(nameof(SceneWorld));
+            }
+            return world;
+        }
+    }
 
     internal SceneTypeCatalog typeCatalog => m_types;
+
+    internal bool canDispatchLifecycle => m_lifecycleSuspensions == 0;
 
     internal GameObject InstantiatePrefab(
         PrefabAsset prefab,
@@ -540,6 +602,23 @@ public sealed class SceneWorld : IDisposable
 
     private void EnsureActive() => ObjectDisposedException.ThrowIf(m_disposed, this);
 
+    private sealed class LifecycleSuspension(SceneWorld world) : IDisposable
+    {
+        private bool m_disposed;
+
+        /// <summary>
+        /// Releases this suspension without running scene callbacks on the caller's stack.
+        /// </summary>
+        public void Dispose()
+        {
+            if (!m_disposed)
+            {
+                world.m_lifecycleSuspensions--;
+                m_disposed = true;
+            }
+        }
+    }
+
     private sealed class Scope(
         IDisposable worldScope,
         IDisposable identityScope
@@ -557,8 +636,10 @@ public sealed class SceneWorld : IDisposable
                 return;
             }
             worldScope.Dispose();
-            m_disposed = true;
             identityScope.Dispose();
+            m_disposed = true;
         }
     }
+
+    private sealed class BindingKey;
 }

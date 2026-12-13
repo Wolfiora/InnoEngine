@@ -23,6 +23,12 @@ namespace Inno.Build;
 
 internal sealed class GameBuildPipeline
 {
+    private readonly BuildFileSystem m_buildFileSystem = new();
+    private readonly BuildSnapshotFingerprint m_buildSnapshotFingerprint = new();
+    private readonly ContentPackWriter m_contentPackWriter = new();
+    private readonly PlayerCodeCompositionWriter m_playerCodeCompositionWriter = new();
+    private readonly RuntimeManifestEnvelope m_envelope = new();
+    private readonly AssetSample m_assetSample = new();
     private readonly AssetPipeline m_assets;
     private readonly PluginEnvironment m_plugins;
     private readonly ProjectSettingsStore m_settings;
@@ -84,7 +90,7 @@ internal sealed class GameBuildPipeline
         {
             throw new InvalidOperationException($"Startup scene '{startupPath}' is not an imported Scene asset.");
         }
-        if (AssetSample.IsRuntimeExcluded(startupPath, isDirectory: false))
+        if (m_assetSample.IsRuntimeExcluded(startupPath, isDirectory: false))
         {
             throw new InvalidOperationException(
                 $"Startup scene '{startupPath}' belongs to an authoring-only '~' sample directory "
@@ -165,16 +171,14 @@ internal sealed class GameBuildPipeline
             string[] managedDependencies = assemblies.Select(static path => Path.GetFileNameWithoutExtension(path))
                 .Where(name => !moduleAssemblies.Contains(name))
                 .ToArray();
-            byte[] runtimeManifest = RuntimeManifestEnvelope.Encode(
-                CreateManifest(request.profile, plugins, runtimeModules),
-                serialization
-            );
+            GameRuntimeManifest manifest = CreateManifest(request.profile, plugins, runtimeModules);
+            byte[] runtimeManifest = m_envelope.Encode(manifest, serialization);
             EnsureGenerationUnchanged(assetRevision, pluginRevision, settingsRevision);
             progress?.Report(new BuildProgress("prepare", 0.28d, "Prepared the runtime script and manifest generation."));
 
             AssetRuntimeContentInfo assetInfo = await assetExportTask.ConfigureAwait(false);
             await targetContentTask.ConfigureAwait(false);
-            await BuildFileSystem.MergeDirectoryAsync(targetContent, rawContent, stagingToken)
+            await m_buildFileSystem.MergeDirectoryAsync(targetContent, rawContent, stagingToken)
                 .ConfigureAwait(false);
             EnsureGenerationUnchanged(assetRevision, pluginRevision, settingsRevision);
 
@@ -185,6 +189,7 @@ internal sealed class GameBuildPipeline
             for (int index = 0; index < assemblies.Length; index++)
             {
                 stagingToken.ThrowIfCancellationRequested();
+                PlayerSupportPackCatalog.ValidatePlayerFile(assemblies[index]);
                 string destination = Path.Combine(managed, Path.GetFileName(assemblies[index]));
                 if (File.Exists(destination))
                 {
@@ -194,7 +199,7 @@ internal sealed class GameBuildPipeline
                     .ConfigureAwait(false);
             }
 
-            string snapshotFingerprint = await BuildSnapshotFingerprint
+            string snapshotFingerprint = await m_buildSnapshotFingerprint
                 .ComputeAsync(assetRevision, assemblies, plugins, settings, stagingToken)
                 .ConfigureAwait(false);
             string packagedContent = Path.Combine(staging, "PackagedContent");
@@ -204,7 +209,7 @@ internal sealed class GameBuildPipeline
                 .ConfigureAwait(false);
 
             progress?.Report(new BuildProgress("pack", 0.55d, "Writing the deterministic content pack."));
-            (_, string contentHash) = await ContentPackWriter
+            (_, string contentHash) = await m_contentPackWriter
                 .WriteAsync(rawContent, packagedContent, serialization, stagingToken)
                 .ConfigureAwait(false);
             var catalog = new RuntimeContentCatalog
@@ -227,12 +232,12 @@ internal sealed class GameBuildPipeline
             EnsureGenerationUnchanged(assetRevision, pluginRevision, settingsRevision);
 
             string playerLink = Path.Combine(staging, "PlayerLink");
-            await BuildFileSystem.CopyDirectoryAsync(
+            await m_buildFileSystem.CopyDirectoryAsync(
                 Path.Combine(supportPack, "PlayerLink"),
                 playerLink,
                 stagingToken
             ).ConfigureAwait(false);
-            await PlayerCodeCompositionWriter.WriteAsync(
+            await m_playerCodeCompositionWriter.WriteAsync(
                 playerLink,
                 GameCodeDeployment.FromManifest(runtimeModules),
                 managedDependencies,
@@ -270,6 +275,11 @@ internal sealed class GameBuildPipeline
             if (!Directory.Exists(normalizedComposed))
             {
                 throw new DirectoryNotFoundException("The game target did not create its declared output directory.");
+            }
+            foreach (string file in Directory.EnumerateFiles(normalizedComposed, "*", SearchOption.AllDirectories))
+            {
+                stagingToken.ThrowIfCancellationRequested();
+                PlayerSupportPackCatalog.ValidatePlayerFile(file);
             }
             stagingToken.ThrowIfCancellationRequested();
             string final = Path.Combine(outputRoot, Path.GetFileName(normalizedComposed));
@@ -407,20 +417,6 @@ internal sealed class GameBuildPipeline
         }
     }
 
-    private static BuildDiagnostic ToBuildDiagnostic(ScriptDiagnostic diagnostic)
-    {
-        BuildDiagnosticSeverity severity = diagnostic.severity switch
-        {
-            DiagnosticSeverity.Error => BuildDiagnosticSeverity.Error,
-            DiagnosticSeverity.Warning => BuildDiagnosticSeverity.Warning,
-            _ => BuildDiagnosticSeverity.Information
-        };
-        string location = diagnostic.filePath is null
-                          ? string.Empty
-                          : $" ({diagnostic.filePath}:{diagnostic.line}:{diagnostic.column})";
-        return new BuildDiagnostic(severity, diagnostic.id, diagnostic.message + location);
-    }
-
     private static GameRuntimeManifest CreateManifest(
         BuildProfile profile,
         IReadOnlyList<PluginCandidate> plugins,
@@ -522,6 +518,20 @@ internal sealed class GameBuildPipeline
             visited.Add(module.name);
             ordered.Add(module);
         }
+    }
+
+    private static BuildDiagnostic ToBuildDiagnostic(ScriptDiagnostic diagnostic)
+    {
+        BuildDiagnosticSeverity severity = diagnostic.severity switch
+        {
+            DiagnosticSeverity.Error => BuildDiagnosticSeverity.Error,
+            DiagnosticSeverity.Warning => BuildDiagnosticSeverity.Warning,
+            _ => BuildDiagnosticSeverity.Information
+        };
+        string location = diagnostic.filePath is null
+                          ? string.Empty
+                          : $" ({diagnostic.filePath}:{diagnostic.line}:{diagnostic.column})";
+        return new BuildDiagnostic(severity, diagnostic.id, diagnostic.message + location);
     }
 
     private static bool IsWithin(

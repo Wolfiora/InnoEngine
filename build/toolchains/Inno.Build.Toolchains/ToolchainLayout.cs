@@ -3,7 +3,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Defines stable repository-relative names shared by native dependency toolchains.
 /// </summary>
-public static class ToolchainLayout
+public readonly struct ToolchainLayout
 {
     /// <summary>
     /// Identifies the repository marker used while resolving a toolchain workspace.

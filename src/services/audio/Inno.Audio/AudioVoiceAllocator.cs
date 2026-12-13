@@ -1,5 +1,5 @@
 using System;
-using System.Threading;
+using Inno.Core.Identity;
 
 namespace Inno.Audio;
 
@@ -8,7 +8,6 @@ namespace Inno.Audio;
 /// </summary>
 public sealed class AudioVoiceAllocator
 {
-    private static int s_nextGeneration;
     private readonly uint m_generation;
     private ulong m_nextIdentity;
 
@@ -20,12 +19,7 @@ public sealed class AudioVoiceAllocator
     /// </exception>
     public AudioVoiceAllocator()
     {
-        int generation = Interlocked.Increment(ref s_nextGeneration);
-        if (generation <= 0)
-        {
-            throw new InvalidOperationException("Audio playback owner generations are exhausted.");
-        }
-        m_generation = (uint)generation;
+        m_generation = (uint)IdentityDomainManager.instance.Allocate().value;
     }
 
     /// <summary>

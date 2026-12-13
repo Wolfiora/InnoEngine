@@ -17,6 +17,9 @@ internal sealed partial class EditorActionRouter(
     EditorInteractions interactions,
     Logger log
 ) {
+    private readonly EditorTypeDistance m_editorTypeDistance = new();
+    private readonly EditorValueCodec m_editorValueCodec = new();
+    private readonly EditorXmlDocumentation m_editorXmlDocumentation = new();
     private readonly Queue<PendingAction> m_pending = [];
     private readonly List<PendingCompletion> m_pendingCompletions = [];
     private readonly HashSet<string> m_queryFailures = new(StringComparer.Ordinal);
@@ -334,7 +337,7 @@ internal sealed partial class EditorActionRouter(
             Type? targetType = registration.targetType;
             if (targetType is not null)
             {
-                if (context.target is null || !EditorTypeDistance.TryGet(context.target.GetType(), targetType, out distance))
+                if (context.target is null || !m_editorTypeDistance.TryGet(context.target.GetType(), targetType, out distance))
                 {
                     continue;
                 }

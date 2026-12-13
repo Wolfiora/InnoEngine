@@ -20,6 +20,7 @@ namespace Inno.Benchmark.Content;
 [MemoryDiagnoser]
 public class ContentPackBenchmarks
 {
+    private readonly ContentPackReader m_contentPackReader = new();
     private readonly byte[] m_buffer = new byte[81_920];
     private EngineHost m_host = null!;
     private SerializationGeneration m_generation = null!;
@@ -96,7 +97,8 @@ public class ContentPackBenchmarks
         int count,
         int payloadBytes
     ) {
-        var random = new Random(17);
+        var contentPackIndexCodec = new ContentPackIndexCodec();
+        var random = new System.Random(17);
         var entries = new List<ContentEntry>(count);
         var keys = new ContentKey[count];
         var output = new MemoryStream();
@@ -113,7 +115,7 @@ public class ContentPackBenchmarks
                 destination.Write(payload);
             }
             using Stream indexStream = archive.CreateEntry(ContentPackIndex.INDEX_KEY).Open();
-            indexStream.Write(ContentPackIndexCodec.Encode(new ContentPackIndex(entries), generation));
+            indexStream.Write(contentPackIndexCodec.Encode(new ContentPackIndex(entries), generation));
         }
         byte[] bytes = output.ToArray();
         string hash = Convert.ToHexString(SHA256.HashData(bytes));
@@ -123,7 +125,7 @@ public class ContentPackBenchmarks
         return (path, descriptor, keys);
     }
 
-    private PackContentStore Open() => ContentPackReader.Open(File.OpenRead(m_packPath), m_descriptor, m_generation);
+    private PackContentStore Open() => m_contentPackReader.Open(File.OpenRead(m_packPath), m_descriptor, m_generation);
 
     private long ReadAll(PackContentStore store)
     {

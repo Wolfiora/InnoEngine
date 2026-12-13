@@ -13,16 +13,22 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Cli;
 
-internal static class NativePlatformInputs
+internal sealed class NativePlatformInputs
 {
-    internal static async Task PrepareAsync(
+    private readonly NativeArtifactTransfer m_nativeArtifactTransfer = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+
+    internal async Task PrepareAsync(
+        NativeDependenciesCommand command,
         BuildCommandContext request,
         string output,
         string previous,
         string[] configurations,
         CancellationToken cancellationToken
     ) {
-        output = PathBoundary.RequireUnlinkedPath(request.root, Path.GetFullPath(output));
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
+        output = paths.RequireUnlinkedPath(request.root, Path.GetFullPath(output));
         if (Directory.Exists(output) || configurations.Any(value => value is not ("Debug" or "Release"))
             || configurations.Length != configurations.Distinct(StringComparer.Ordinal).Count()
         ) {
@@ -62,7 +68,7 @@ internal static class NativePlatformInputs
                 {
                     try
                     {
-                        reusable = await NativeDependencyManifest.SelectAsync(
+                        reusable = await m_nativeDependencyManifest.SelectAsync(
                             request.root,
                             prior,
                             target,
@@ -90,7 +96,7 @@ internal static class NativePlatformInputs
                         foreach (string digest in Digests(seed.Value))
                         {
                             RequireDigest(digest);
-                            _ = await NativeArtifactTransfer.ImportAsync(
+                            _ = await m_nativeArtifactTransfer.ImportAsync(
                                 request.root,
                                 Path.Combine(previous, "native", digest + ".zip"),
                                 cancellationToken
@@ -98,7 +104,7 @@ internal static class NativePlatformInputs
                         }
                         imported = true;
                     }
-                    string fragment = await NativeDependenciesCommand.ProduceAsync(
+                    string fragment = await command.ProduceAsync(
                         request,
                         product,
                         configuration,
@@ -166,7 +172,7 @@ internal static class NativePlatformInputs
                 requests.Add(new ProductRequest(target, id, configuration, digests.Order(StringComparer.Ordinal).ToArray()));
             }
         }
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             Path.Combine(output, "selection.json"),
             JsonSerializer.SerializeToUtf8Bytes(
                 new { requests, assets = selected["assets"].Values, aggregates = selected["aggregates"].Values }

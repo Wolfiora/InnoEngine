@@ -14,6 +14,7 @@ namespace Inno.Player.BrowserWasm32;
 internal sealed class HttpPlayerContentSource : IPlayerContentSource
 {
     private const int METADATA_LIMIT = 16 * 1024 * 1024;
+    private readonly ContentPackReader m_contentPackReader = new();
     private readonly HttpClient m_client;
     private readonly ContentReadLimits m_limits = new(packBytes: 512L * 1024 * 1024);
 
@@ -81,7 +82,7 @@ internal sealed class HttpPlayerContentSource : IPlayerContentSource
             throw new ArgumentException("Content preparation requires an application namespace.", nameof(scope));
         }
         MemoryStream stream = await DownloadAsync(pack.fileName, m_limits.packBytes, cancellationToken);
-        return ContentPackReader.Open(stream, pack, serialization, m_limits, cancellationToken);
+        return m_contentPackReader.Open(stream, pack, serialization, m_limits, cancellationToken);
     }
 
     private async Task<MemoryStream> DownloadAsync(

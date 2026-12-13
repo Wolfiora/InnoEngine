@@ -1,13 +1,81 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
+using Inno.Assets;
 using Inno.Core.Execution;
+using Inno.Core.Settings;
 using Inno.Editor.Application;
+using Inno.Scripting.Execution;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Application.Tests;
 
 public sealed partial class EditorHostTests
 {
+    [Fact]
+    public void ProductExposesProjectBindingsOnlyDuringExecution()
+    {
+        using var resources = new LifetimeScope();
+        using EditorProductSession product = EditorProductSession.Open(CreateOptions(), resources);
+        Assert.Throws<InvalidOperationException>(() => AssetExecutionContext.current);
+        Assert.Throws<InvalidOperationException>(() => ProjectSettingsExecutionContext.current);
+        using (product.EnterExecutionScope())
+        {
+            Assert.Same(product.project.settings, ProjectSettingsExecutionContext.current);
+            IAssetLookup assets = AssetExecutionContext.current;
+            using (product.EnterExecutionScope())
+            {
+                Assert.Same(assets, AssetExecutionContext.current);
+            }
+            Assert.Same(assets, AssetExecutionContext.current);
+        }
+        Assert.Throws<InvalidOperationException>(() => AssetExecutionContext.current);
+        Assert.Throws<InvalidOperationException>(() => ProjectSettingsExecutionContext.current);
+    }
+
+    [Fact]
+    public async Task ProductOwnsThePrivateWorkerSupervisorUntilProjectClose()
+    {
+        Guid buildID = Guid.NewGuid();
+        EditorHostOptions defaults = CreateOptions();
+        ScriptExecutionSupervisor? composed = null;
+        var options = new EditorHostOptions
+        {
+            projectDirectory = defaults.projectDirectory,
+            dotnetHost = defaults.dotnetHost,
+            keyboard = defaults.keyboard,
+            createEngineHost = defaults.createEngineHost,
+            executionWorker = new EditorExecutionWorkerLaunch(
+                buildID,
+                static _ => throw new InvalidOperationException("Opening a project must not launch a worker.")
+            ),
+            composeServices = composition =>
+            {
+                composed = composition.execution;
+                return [];
+            }
+        };
+        using var resources = new LifetimeScope();
+        ScriptExecutionSupervisor supervisor;
+        using (EditorProductSession product = EditorProductSession.Open(options, resources))
+        {
+            supervisor = Assert.IsType<ScriptExecutionSupervisor>(product.execution);
+            Assert.Same(supervisor, composed);
+        }
+        var identity = new ScriptExecutionIdentity(buildID, Guid.NewGuid(), 1);
+        await Assert.ThrowsAsync<ObjectDisposedException>(
+            () => supervisor.StageAsync(
+                identity,
+                new LifetimeScope(),
+                static (
+                    _,
+                    _
+                ) => Task.CompletedTask
+            ).AsTask()
+        );
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -52,7 +120,6 @@ public sealed partial class EditorHostTests
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             createEngineHost = defaults.createEngineHost,
-            createScriptModuleSource = defaults.createScriptModuleSource,
             composeServices = composition =>
             {
                 _ = composition.resources.Own(resource);
@@ -79,7 +146,6 @@ public sealed partial class EditorHostTests
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             createEngineHost = defaults.createEngineHost,
-            createScriptModuleSource = defaults.createScriptModuleSource,
             composeServices = composition =>
             {
                 _ = composition.resources.Own(resource);
@@ -108,7 +174,6 @@ public sealed partial class EditorHostTests
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             createEngineHost = defaults.createEngineHost,
-            createScriptModuleSource = defaults.createScriptModuleSource,
             composeServices = _ =>
             {
                 cancellation.Cancel();

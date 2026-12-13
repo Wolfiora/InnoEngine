@@ -18,6 +18,11 @@ namespace Inno.Rendering.Assets.Authoring;
 [StableTypeID("8e87052c-6ea6-52d3-9201-8544c4f75013")]
 internal sealed class ShaderAssetImporter : AssetImporter<ShaderAsset>
 {
+    private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly GraphDocumentCodec m_graphCodec = new();
+
     /// <summary>
     /// Gets the normalized source extensions accepted by this importer.
     /// </summary>
@@ -43,13 +48,13 @@ internal sealed class ShaderAssetImporter : AssetImporter<ShaderAsset>
         AssetImportWriter<ShaderAsset> output,
         CancellationToken cancellationToken
     ) {
-        GraphDocument graph = GraphDocumentCodec.Decode(context.sourceBytes.Span, context.serialization);
+        GraphDocument graph = m_graphCodec.Decode(context.sourceBytes.Span, context.serialization);
         var dependencies = new AssetDependencyCollection();
-        SerializationContext owner = AssetSerializationContext.Create(context.references, dependencies);
+        SerializationContext owner = m_assetSerializationContext.Create(context.references, dependencies);
         byte[] captured;
         try
         {
-            captured = ShaderGraphArtifact.Capture(
+            captured = m_shaderGraphArtifact.Capture(
                 graph,
                 context.types,
                 context.serialization,
@@ -95,7 +100,7 @@ internal sealed class ShaderAssetImporter : AssetImporter<ShaderAsset>
                         throw new InvalidDataException($"Shader graph node '{id}' is unavailable. Its graph reference is preserved.");
                     }
                     using ArtifactLease graphLease = context.AcquireArtifact(node.identity.persistentID, ShaderGraphArtifact.OUTPUT_NAME);
-                    return ShaderGraphArtifact.ReadDocument(graphLease.ReadAllBytes(), context.serialization);
+                    return m_shaderGraphArtifact.ReadDocument(graphLease.ReadAllBytes(), context.serialization);
                 },
                 cancellationToken
             );
@@ -104,7 +109,7 @@ internal sealed class ShaderAssetImporter : AssetImporter<ShaderAsset>
         {
             throw new AssetImportExtensionUnavailableException("inno.rendering.shader-target", exception.targetID);
         }
-        ShaderDefinition definition = ShaderGraphArtifact.ReadDefinition(captured, context.serialization, owner);
+        ShaderDefinition definition = m_shaderGraphArtifact.ReadDefinition(captured, context.serialization, owner);
         // Function dependencies are authoring-only; texture defaults remain ordinary runtime references.
         _ = context.serialization.Serialize(definition, owner);
         foreach (AssetDependency dependency in dependencies.dependencies)
@@ -156,9 +161,9 @@ internal sealed class ShaderAssetImporter : AssetImporter<ShaderAsset>
     ) {
         cancellationToken.ThrowIfCancellationRequested();
         return ValueTask.FromResult<ReadOnlyMemory<byte>?>(
-            GraphDocumentCodec.Encode(
-                ShaderGraphArtifact.ReadDocument(
-                    ShaderGraphArtifact.Read(asset, context.artifacts),
+            m_graphCodec.Encode(
+                m_shaderGraphArtifact.ReadDocument(
+                    m_shaderGraphArtifact.Read(asset, context.artifacts),
                     context.serialization
                 ),
                 context.serialization

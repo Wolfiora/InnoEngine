@@ -23,6 +23,11 @@ internal sealed class CreateShaderOutput(
     AssetPipeline assets
 ) : EditorAction<AssetFileEntry, ShaderOutputCreation>
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderGraphPrograms m_shaderGraphPrograms = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
     /// </summary>
@@ -41,7 +46,7 @@ internal sealed class CreateShaderOutput(
             return EditorActionAvailability.Unavailable("The Shader is not open, is read-only, or the stage is invalid.");
         }
         GraphDocument graph = documents.Read(source).document;
-        if (ShaderGraphDocument.ReadTarget(graph, serialization, AssetSerializationContext.Create(assets)).Length != 0)
+        if (m_shaderGraphDocument.ReadTarget(graph, serialization, m_assetSerializationContext.Create(assets)).Length != 0)
         {
             return EditorActionAvailability.Unavailable("A Shader with a selected target cannot add stage outputs.");
         }
@@ -49,12 +54,12 @@ internal sealed class CreateShaderOutput(
             .Where(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
             .Any(
                 node => (
-                    ShaderGraphDocument.Read(
+                    m_shaderGraphDocument.Read(
                         node,
                         "settings",
                         new ShaderGraphStageSettings(),
                         serialization,
-                        AssetSerializationContext.Create(assets)
+                        m_assetSerializationContext.Create(assets)
                     ).stage == context.argument.stage
                 )
             );
@@ -89,16 +94,16 @@ internal sealed class CreateShaderOutput(
             return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "The output position must be finite.");
         }
         GraphDocument graph = controller.document.Clone();
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(
             graph,
             serialization,
-            AssetSerializationContext.Create(assets)
+            m_assetSerializationContext.Create(assets)
         );
         ShaderStage stage = context.argument.stage;
         ShaderProgramKind kind = stage == ShaderStage.Compute
                                  ? ShaderProgramKind.Compute
                                  : ShaderProgramKind.Raster;
-        ShaderGraphPassProgram[] programs = ShaderGraphPrograms.Read(graph, serialization, AssetSerializationContext.Create(assets));
+        ShaderGraphPassProgram[] programs = m_shaderGraphPrograms.Read(graph, serialization, m_assetSerializationContext.Create(assets));
         ShaderGraphPassProgram? incomplete = kind == ShaderProgramKind.Raster
                                              ? programs.FirstOrDefault(
                                                  program => (
@@ -108,12 +113,12 @@ internal sealed class CreateShaderOutput(
                                                          .OfType<GraphNodeRecord>()
                                                          .Any(
                                                              node => (
-                                                                 ShaderGraphDocument.Read(
+                                                                 m_shaderGraphDocument.Read(
                                                                      node,
                                                                      "settings",
                                                                      new ShaderGraphStageSettings(),
                                                                      serialization,
-                                                                     AssetSerializationContext.Create(assets)
+                                                                     m_assetSerializationContext.Create(assets)
                                                                  ).stage == context.argument.stage
                                                              )
                                                          )
@@ -138,10 +143,10 @@ internal sealed class CreateShaderOutput(
             definition.passes = [..definition.passes, new ShaderPassDefinition(name, kind)];
             graph.SetMetadata(
                 ShaderGraphDocument.DEFINITION_KEY,
-                ShaderGraphDocument.Encode(
-                    serialization.Serialize(definition, AssetSerializationContext.Create(assets)),
+                m_shaderGraphDocument.Encode(
+                    serialization.Serialize(definition, m_assetSerializationContext.Create(assets)),
                     serialization,
-                    AssetSerializationContext.Create(assets)
+                    m_assetSerializationContext.Create(assets)
                 )
             );
             stages = [];
@@ -154,7 +159,7 @@ internal sealed class CreateShaderOutput(
         };
         node.SetValue(
             "settings",
-            ShaderGraphDocument.Encode(
+            m_shaderGraphDocument.Encode(
                 new ShaderGraphStageSettings
                 {
                     stage = stage,
@@ -167,16 +172,16 @@ internal sealed class CreateShaderOutput(
                               }]
                 },
                 serialization,
-                AssetSerializationContext.Create(assets)
+                m_assetSerializationContext.Create(assets)
             )
         );
         graph.AddNode(node);
-        graph = ShaderGraphPrograms.Bind(
+        graph = m_shaderGraphPrograms.Bind(
             graph,
             name,
             stages.Select(static value => new GraphNodeID(value)).Append(id),
             serialization,
-            AssetSerializationContext.Create(assets)
+            m_assetSerializationContext.Create(assets)
         );
         var edit = new ShaderGraphEdit
         {

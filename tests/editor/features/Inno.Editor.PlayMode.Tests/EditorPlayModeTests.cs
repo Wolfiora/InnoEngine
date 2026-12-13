@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
@@ -30,6 +32,7 @@ namespace Inno.Editor.PlayMode.Tests;
 
 public sealed class EditorPlayModeTests : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly string m_projectRoot = Path.Combine(Path.GetTempPath(), "InnoEditorPlayModeTests", Guid.NewGuid().ToString("N"));
     private readonly EngineHost m_engineHost;
     private readonly RuntimeSession m_editSession;
@@ -64,7 +67,7 @@ public sealed class EditorPlayModeTests : IDisposable
             m_engineHost.types,
             m_engineHost.serialization,
             ProjectID.FromName(Path.GetFileName(m_projectRoot)),
-            AssetSerializationContext.Create(m_authoringAssets)
+            m_assetSerializationContext.Create(m_authoringAssets)
         );
     }
 
@@ -335,10 +338,52 @@ public sealed class EditorPlayModeTests : IDisposable
     }
 
     [Fact]
+    public void PlayStartCaptureIsBoundedAndDetachedFromEditableScenes()
+    {
+        using var host = new EditorSceneWorkspaceHost(
+            m_editSession,
+            m_authoringAssets,
+            m_projectSettings,
+            m_engineHost.types,
+            m_engineHost.serialization,
+            m_engineHost.logs
+        );
+        var first = new GameScene("First");
+        var second = new GameScene("Second");
+        GameObject source = second.CreateObject("Before capture");
+        m_editSession.scenes.LoadSceneAdditive(first);
+        m_editSession.scenes.LoadSceneAdditive(second, makeActive: true);
+        Assert.Throws<InvalidDataException>(() => host.playMode.CaptureStartSceneSet(1, int.MaxValue));
+        Assert.Throws<InvalidDataException>(() => host.playMode.CaptureStartSceneSet(2, 1));
+        Assert.True(host.workspace.canPersist);
+        Assert.Same(second, host.workspace.activeScene);
+
+        (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) = host.playMode.CaptureStartSceneSet(2, int.MaxValue);
+        source.name = "After capture";
+        using RuntimeSession destination = m_engineHost.CreateSession(CreateSessionOptions(RuntimeSessionKind.Play));
+        destination.RestoreSceneSet(payloads, activeSceneID);
+
+        Assert.Equal(first.identity.persistentID, destination.scenes.loadedScenes[0].identity.persistentID);
+        GameScene active = Assert.IsType<GameScene>(destination.scenes.activeScene);
+        Assert.Same(destination.scenes.loadedScenes[1], active);
+        Assert.Equal(second.identity.persistentID, active.identity.persistentID);
+        GameObject captured = Assert.Single(active.GetObjects());
+        Assert.Equal(source.identity.persistentID, captured.identity.persistentID);
+        Assert.Equal("Before capture", captured.name);
+        Assert.Same(second, host.workspace.activeScene);
+        IEditorSceneWorkspace workspace = host.workspace;
+        IEditorScenePlayMode playMode = host.playMode;
+        host.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => host.workspace);
+        Assert.Throws<ObjectDisposedException>(() => workspace.activeScene);
+        Assert.Throws<ObjectDisposedException>(() => playMode.CaptureStartSceneSet(2, int.MaxValue));
+    }
+
+    [Fact]
     public void SceneSessionRestoresGraphIdentitySelectionAndEditValues()
     {
         var selection = new FakeSelectionCoordinator();
-        using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
+        using var workspaceHost = new EditorSceneWorkspaceHost(
             m_editSession,
             m_authoringAssets,
             m_projectSettings,
@@ -397,7 +442,7 @@ public sealed class EditorPlayModeTests : IDisposable
     [Fact]
     public void DeletingTheLastRuntimeSceneRestoresTheEditSceneOnExit()
     {
-        using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
+        using var workspaceHost = new EditorSceneWorkspaceHost(
             m_editSession,
             m_authoringAssets,
             m_projectSettings,
@@ -432,7 +477,7 @@ public sealed class EditorPlayModeTests : IDisposable
         AssetPath assetPath = AssetPath.Project("Text/shared.txt");
         Assert.True(m_authoringAssets.Import(assetPath));
         TextAsset asset = m_authoringAssets.Load<TextAsset>(assetPath);
-        using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
+        using var workspaceHost = new EditorSceneWorkspaceHost(
             m_editSession,
             m_authoringAssets,
             m_projectSettings,
@@ -454,7 +499,7 @@ public sealed class EditorPlayModeTests : IDisposable
     [Fact]
     public void GamePresentationSwitchesFromEditToPlayAndBackWithoutSharingObjects()
     {
-        using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
+        using var workspaceHost = new EditorSceneWorkspaceHost(
             m_editSession,
             m_authoringAssets,
             m_projectSettings,
@@ -497,7 +542,7 @@ public sealed class EditorPlayModeTests : IDisposable
     [Fact]
     public void RejectedPlayWorldDoesNotReplaceTheEditPresentation()
     {
-        using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
+        using var workspaceHost = new EditorSceneWorkspaceHost(
             m_editSession,
             m_authoringAssets,
             m_projectSettings,
@@ -523,7 +568,7 @@ public sealed class EditorPlayModeTests : IDisposable
     [Fact]
     public void ScenePresentationScopeRejectsStalePlayRootsAfterStop()
     {
-        using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
+        using var workspaceHost = new EditorSceneWorkspaceHost(
             m_editSession,
             m_authoringAssets,
             m_projectSettings,
@@ -687,8 +732,22 @@ public sealed class EditorPlayModeTests : IDisposable
 
     private sealed class FakeScenePlayMode(Action<SceneWorld>? populate = null) : IEditorScenePlayMode
     {
-        public IDisposable BeginPlayMode(RuntimeSession runtimeSession)
-        {
+        public (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) CaptureStartSceneSet(
+            int maximumScenes,
+            int maximumBytes,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+
+        public void RefreshPlayMode(
+            IReadOnlyList<Guid> sceneIDs,
+            Guid? activeSceneID,
+            IReadOnlyList<ReadOnlyMemory<byte>> payloads
+        ) => throw new NotSupportedException();
+
+        public IDisposable BeginPlayMode(
+            RuntimeSession runtimeSession,
+            Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject = null
+        ) {
             beginCount++;
             populate?.Invoke(runtimeSession.scenes);
             return new Session(this);

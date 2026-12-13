@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Scripting.Api;
 
 namespace Inno.Animation;
 
@@ -12,6 +13,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
     private readonly Dictionary<Guid, bool> m_parameters = new();
     private readonly Dictionary<Guid, float> m_floats = new();
     private readonly HashSet<Guid> m_triggers = [];
+    private Guid m_playbackID = Guid.NewGuid();
     private AnimationTransition m_transition;
     private double m_transitionElapsed;
     private double m_destinationElapsed;
@@ -64,7 +66,96 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             m_transition.to,
             m_transition.id,
             m_transition.to == Guid.Empty ? 0f : (float)(m_transitionElapsed / m_transition.durationSeconds)
-        );
+        ) { playbackID = m_playbackID };
+
+    /// <summary>
+    /// Copies the clocks and parameter values without advancing the controller.
+    /// </summary>
+    /// <returns>
+    /// A serializable snapshot owned by the caller.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public AnimationPlaybackSnapshot Capture()
+        => new()
+    {
+        playbackID = m_playbackID,
+        state = state,
+        elapsed = m_elapsed,
+        transition = m_transition.id,
+        destination = m_transition.to,
+        transitionElapsed = m_transition.to == Guid.Empty ? 0d : m_transitionElapsed,
+        destinationElapsed = m_transition.to == Guid.Empty ? 0d : m_destinationElapsed,
+        flags = new(m_parameters),
+        floats = new(m_floats)
+    };
+
+    /// <summary>
+    /// Restores a snapshot captured from the same controller definition without evaluating transitions or sampling tracks.
+    /// </summary>
+    /// <param name="snapshot">
+    /// The detached clocks and values captured for this controller.
+    /// </param>
+    /// <returns>
+    /// False for inconsistent state or changed parameter contracts. Rejection preserves current playback.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public bool TryRestore(AnimationPlaybackSnapshot snapshot)
+    {
+        if (snapshot.playbackID == Guid.Empty
+            || (snapshot.state == Guid.Empty ? m_controller.states.Length != 0 : !m_controller.TryGetState(snapshot.state, out _))
+            || !ValidTime(snapshot.elapsed) || !ValidTime(snapshot.transitionElapsed) || !ValidTime(snapshot.destinationElapsed)
+            || snapshot.flags is null || snapshot.flags.Count != m_parameters.Count
+            || snapshot.floats is null || snapshot.floats.Count != m_floats.Count
+        ) {
+            return false;
+        }
+        AnimationTransition transition = default;
+        if (snapshot.transition != Guid.Empty)
+        {
+            transition = Array.Find(m_controller.transitions, item => item.id == snapshot.transition);
+            if (transition.id == Guid.Empty || transition.to != snapshot.destination
+                || transition.from != Guid.Empty && transition.from != snapshot.state
+                || snapshot.transitionElapsed >= transition.durationSeconds
+            ) {
+                return false;
+            }
+        }
+        else if (snapshot.destination != Guid.Empty || snapshot.transitionElapsed != 0d || snapshot.destinationElapsed != 0d)
+        {
+            return false;
+        }
+        foreach (Guid id in snapshot.flags.Keys)
+        {
+            if (!m_parameters.ContainsKey(id))
+            {
+                return false;
+            }
+        }
+        foreach ((Guid id, float value) in snapshot.floats)
+        {
+            if (!m_floats.ContainsKey(id) || !float.IsFinite(value))
+            {
+                return false;
+            }
+        }
+        foreach ((Guid id, bool value) in snapshot.flags)
+        {
+            m_parameters[id] = value;
+        }
+        foreach ((Guid id, float value) in snapshot.floats)
+        {
+            m_floats[id] = value;
+        }
+        m_playbackID = snapshot.playbackID;
+        state = snapshot.state;
+        m_elapsed = snapshot.elapsed;
+        m_transition = transition;
+        m_transitionElapsed = snapshot.transitionElapsed;
+        m_destinationElapsed = snapshot.destinationElapsed;
+        return true;
+
+        static bool ValidTime(double seconds) => double.IsFinite(seconds) && seconds >= 0d;
+    }
 
     /// <summary>
     /// Gets the dominant motion's current clip-local position using its authored looping rule.

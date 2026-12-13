@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
@@ -70,8 +71,8 @@ public sealed class UIServiceTests : IDisposable
         );
 
         Assert.Equal(MARKUP, Assert.IsType<UIDocumentSource>(document.source).text);
-        Assert.Equal(RmlUiIdentifiers.documentLanguage, document.source.language);
-        Assert.Equal(RmlUiIdentifiers.backend.value, document.implementationID);
+        Assert.Equal(RmlUiBackend.documentLanguage, document.source.language);
+        Assert.Equal(UIBackendID.rmlUI.value, document.implementationID);
     }
 
     [Fact]
@@ -305,7 +306,7 @@ public sealed class UIServiceTests : IDisposable
             )
         );
         Assert.Contains(backend.DrainEvents(context), value => (
-            value.type == UIEventType.Click && value.targetID == "action"
+            value.type == UIEventType.Click && value.targetID == "action" && value.document == document
         ));
 
         backend.CloseDocument(context, document);
@@ -380,6 +381,64 @@ public sealed class UIServiceTests : IDisposable
     }
 
     [Fact]
+    public void WrongThreadCannotUseOrRetireTheOwningSession()
+    {
+        using var backend = new RmlUiBackend();
+        UIContextHandle context = backend.CreateContext(new UIContextOptions("owner", 128, 128));
+        Exception? createFailure = null;
+        Exception? renderFailure = null;
+        Exception? disposeFailure = null;
+        var thread = new Thread(() =>
+        {
+            createFailure = Record.Exception(() =>
+            {
+                using var other = new RmlUiBackend();
+            });
+            renderFailure = Record.Exception(() => backend.Render(context));
+            disposeFailure = Record.Exception(backend.Dispose);
+        });
+        thread.Start();
+        thread.Join();
+
+        Assert.IsType<InvalidOperationException>(createFailure);
+        Assert.IsType<InvalidOperationException>(renderFailure);
+        Assert.IsType<InvalidOperationException>(disposeFailure);
+        backend.Update(context, EmptyInput());
+        backend.DestroyContext(context);
+        Assert.Throws<InvalidOperationException>(() => backend.DestroyContext(context));
+        Assert.Throws<InvalidOperationException>(() => backend.Update(context, EmptyInput()));
+    }
+
+    [Fact]
+    public void EarlierSessionCanCloseWhileAnotherStillRenders()
+    {
+        using var first = new RmlUiBackend();
+        using var second = new RmlUiBackend();
+        var shared = new UIFontRegistration(File.ReadAllBytes(FontPath()), 0, "Overlapping", TextFontStyle.Normal, 400);
+        first.RegisterFont(shared);
+        second.RegisterFont(shared);
+        UIContextHandle retired = first.CreateContext(new UIContextOptions("retiring", 128, 128));
+        UIContextHandle current = second.CreateContext(new UIContextOptions("active", 128, 128));
+        UIDocumentHandle document = second.LoadDocument(
+            current,
+            Rml("""
+            <rml><head><style>
+              body { margin: 0; font-family: Overlapping; font-size: 16px; }
+            </style></head><body>Active</body></rml>
+            """)
+        );
+        second.ShowDocument(current, document);
+        second.Update(current, EmptyInput());
+        Assert.NotEmpty(second.Render(current).commands);
+        Assert.Throws<InvalidOperationException>(() => first.ShowDocument(retired, document));
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => first.Render(retired));
+        Assert.Throws<InvalidOperationException>(() => second.Render(retired));
+        second.Update(current, EmptyInput());
+        Assert.NotEmpty(second.Render(current).commands);
+    }
+
+    [Fact]
     public void NativeBackendRetiresContextsWithLiveDocumentsAndTextures()
     {
         using var backend = new RmlUiBackend();
@@ -446,7 +505,7 @@ public sealed class UIServiceTests : IDisposable
 
     private static UIInputSnapshot EmptyInput() => new(InputSnapshot.empty);
 
-    private static UIDocumentSource Rml(string text) => new(RmlUiIdentifiers.documentLanguage, text);
+    private static UIDocumentSource Rml(string text) => new(RmlUiBackend.documentLanguage, text);
 
     private static string FontPath() => Path.Combine(AppContext.BaseDirectory, "TestData", "LatoLatin-Regular.ttf");
 

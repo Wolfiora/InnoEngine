@@ -6,7 +6,7 @@ using System.Text;
 
 namespace Inno.Core.Serialization;
 
-internal static partial class BinarySerializationFormat
+internal readonly partial struct BinarySerializationFormat
 {
     private static int GetEncodedSize(SerializationNode node)
     {

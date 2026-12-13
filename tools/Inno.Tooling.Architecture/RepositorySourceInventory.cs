@@ -6,12 +6,14 @@ using System.Xml.Linq;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class RepositorySourceInventory
+internal sealed class RepositorySourceInventory
 {
     private static readonly HashSet<string> EXCLUDED_DIRECTORIES = new(StringComparer.OrdinalIgnoreCase)
     {
         "bin", "obj", "Generated", "extern", "artifacts", ".git"
     };
+
+    private RepositorySourceInventory() {}
 
     internal static bool IsTestPath(string relative)
         => relative.Replace('\\', '/').StartsWith("tests/", StringComparison.Ordinal);

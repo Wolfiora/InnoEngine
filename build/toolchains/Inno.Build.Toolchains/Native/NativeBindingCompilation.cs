@@ -21,6 +21,8 @@ public sealed class NativeBindingCompilation
         RespectRequiredConstructorParameters = true
     };
 
+    private readonly PathBoundary m_paths = new();
+
     /// <summary>
     /// Gets root bindings whose identities are local to this component.
     /// </summary>
@@ -130,7 +132,7 @@ public sealed class NativeBindingCompilation
         foreach (NativeBindingSourceFile input in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string path = PathBoundary.Resolve(resolveRoot(input.rootId), input.relativePath);
+            string path = m_paths.Resolve(resolveRoot(input.rootId), input.relativePath);
             using FileStream stream = File.OpenRead(path);
             if (stream.Length != input.length || Convert.ToHexStringLower(SHA256.HashData(stream)) != input.sha256)
             {
@@ -156,7 +158,7 @@ public sealed class NativeBindingCompilation
         string nativeDirectory
     ) => files.Select(input => NativeBuildInput.FromPath(
         engineRoot,
-        PathBoundary.Resolve(ResolveRoot(engineRoot, nativeDirectory, input.rootId), input.relativePath)
+        m_paths.Resolve(ResolveRoot(engineRoot, nativeDirectory, input.rootId), input.relativePath)
     ));
 
     /// <summary>

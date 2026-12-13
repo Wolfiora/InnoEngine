@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Xml.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Inno.Tooling.Architecture;
 
-internal static partial class ArchitectureRules
+internal sealed partial class ArchitectureRules
 {
     private static readonly string[] SCAN_ROOTS = ["entry", "src", "backends", "platforms", "build", "tests"];
 
@@ -16,6 +19,7 @@ internal static partial class ArchitectureRules
         "Inno.Editor.",
         "Inno.Build",
         "Inno.Scripting.Compiler",
+        "Inno.Scripting.Execution.Contracts",
         "Inno.Scripting.Reload",
         "Inno.Assets.Pipeline",
         "Inno.Rendering.Assets.Authoring",
@@ -61,23 +65,32 @@ internal static partial class ArchitectureRules
         "MiniAudioDevice"
     ];
 
-    internal static void Validate(
+    internal void Validate(
         string repositoryRoot,
-        ICollection<string> failures
+        ICollection<string> failures,
+        IReadOnlyDictionary<string, SyntaxTree> sourceTrees,
+        string configuration,
+        string? ownershipBase,
+        CancellationToken cancellationToken
     ) {
         ValidateHostIsolation(repositoryRoot, failures);
-        EditorUIBoundaryValidator.Validate(repositoryRoot, failures);
-        PlatformOwnershipValidator.Validate(repositoryRoot, failures);
-        NativePlatformPolicyValidator.Validate(repositoryRoot, failures);
+        new EditorUIBoundaryValidator().Validate(repositoryRoot, failures);
+        new PlatformOwnershipValidator().Validate(repositoryRoot, failures);
+        new NativePlatformPolicyValidator().Validate(repositoryRoot, failures);
         string backendRoot = Path.Combine(repositoryRoot, "backends");
         if (Directory.Exists(backendRoot))
         {
-            NativeBindingOwnershipValidator.Validate(repositoryRoot, EnumerateFiles(backendRoot, "*.csproj"), failures);
+            new NativeBindingOwnershipValidator().Validate(repositoryRoot, EnumerateFiles(backendRoot, "*.csproj"), failures);
         }
         ValidateRepositorySources(repositoryRoot, failures);
         Dictionary<string, ProjectNode> graph = LoadProjectGraph(repositoryRoot, failures);
         ValidateCycles(repositoryRoot, graph, failures);
+        List<OwnershipFinding> findings = [];
+        var ownership = new SourceOwnershipAnalysis(graph.Values, repositoryRoot, findings, configuration);
+        ownership.Validate(sourceTrees, cancellationToken);
+        ReportOwnership(ownershipBase, configuration, findings, failures, cancellationToken);
         ValidateConceptualLayerReferences(graph, failures);
+        ValidateScriptExecutionContracts(graph, failures);
         ValidateCompositionShellBoundaries(graph, failures);
         ValidatePlayerClosure(repositoryRoot, graph, failures);
         ValidateRemovedProjects(repositoryRoot, failures);
@@ -87,6 +100,40 @@ internal static partial class ArchitectureRules
         => FORBIDDEN_PLAYER_PROJECT_FRAGMENTS.Any(fragment => assemblyName.Contains(fragment, StringComparison.Ordinal))
            || assemblyName.StartsWith("Inno.Integration.", StringComparison.Ordinal)
               && assemblyName.EndsWith(".Bgfx", StringComparison.Ordinal);
+
+    private static void ReportOwnership(
+        string? ownershipBase,
+        string configuration,
+        List<OwnershipFinding> findings,
+        ICollection<string> failures,
+        CancellationToken cancellationToken
+    ) {
+        var counts = new Dictionary<OwnershipFinding, int>();
+        if (ownershipBase is not null)
+        {
+            List<OwnershipFinding> baseline = [];
+            Dictionary<string, ProjectNode> graph = LoadProjectGraph(ownershipBase, []);
+            var analysis = new SourceOwnershipAnalysis(graph.Values, ownershipBase, baseline, configuration);
+            analysis.Validate(ArchitectureValidator.OwnershipSources(ownershipBase, null, cancellationToken), cancellationToken);
+            // Compare a multiset of symbol and rule identities. Line shifts are harmless, a second site still fails.
+            foreach (OwnershipFinding finding in baseline)
+            {
+                OwnershipFinding key = finding with { line = 0 };
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+            }
+        }
+        foreach (OwnershipFinding finding in findings)
+        {
+            OwnershipFinding key = finding with { line = 0 };
+            if (counts.GetValueOrDefault(key) > 0)
+            {
+                counts[key]--;
+                Console.WriteLine($"Merge-base finding: {finding.diagnostic}");
+                continue;
+            }
+            failures.Add(finding.diagnostic);
+        }
+    }
 
     private static void ValidateHostIsolation(
         string repositoryRoot,
@@ -112,7 +159,8 @@ internal static partial class ArchitectureRules
             {
                 XDocument document = XDocument.Load(project);
                 bool test = RepositorySourceInventory.IsTestPath(Relative(repositoryRoot, project));
-                if (document.Descendants("OutputType").Any(static value => value.Value == "Exe")
+                string relative = Relative(repositoryRoot, project);
+                if (document.Descendants("OutputType").Any(value => value.Value == "Exe" && !IsPrivateTaskHost(relative, value))
                     && !test
                     && Relative(repositoryRoot, project) != "tools/Inno.Tooling.Cli/Inno.Tooling.Cli.csproj"
                     && !executables.Contains(Path.GetFileNameWithoutExtension(project))
@@ -177,7 +225,7 @@ internal static partial class ArchitectureRules
             {
                 string relative = Relative(repositoryRoot, path);
                 string source = File.ReadAllText(path);
-                if (IsGenerated(source))
+                if (!StyleEngine.IsHandwritten(relative, source))
                 {
                     continue;
                 }
@@ -307,7 +355,7 @@ internal static partial class ArchitectureRules
                 continue;
             }
 
-            if (PublicNativeSignaturePattern().IsMatch(line) && !relative.StartsWith("native/", StringComparison.Ordinal))
+            if (PublicNativeSignaturePattern().IsMatch(line) && !IsNativeProject(relative))
             {
                 failures.Add($"{relative}:{lineNumber}: public or protected API leaks a native implementation type.");
             }
@@ -319,8 +367,11 @@ internal static partial class ArchitectureRules
         string source,
         ICollection<string> failures
     ) {
-        if (source.Contains("InternalsVisibleTo", StringComparison.Ordinal))
-        {
+        if (source.Contains("InternalsVisibleTo", StringComparison.Ordinal)
+            && SyntaxFactory.ParseCompilationUnit(source).DescendantTokens().Any(static token => (
+                token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText is "InternalsVisibleTo" or "InternalsVisibleToAttribute"
+            ))
+        ) {
             failures.Add($"{relative}: tests cannot introduce friend-assembly access.");
         }
         if (NonPublicReflectionPattern().IsMatch(source))
@@ -333,6 +384,7 @@ internal static partial class ArchitectureRules
         string repositoryRoot,
         ICollection<string> failures
     ) {
+        var packages = new PackageDependencyBoundaryValidator();
         var graph = new Dictionary<string, ProjectNode>(StringComparer.OrdinalIgnoreCase);
         foreach (string path in EnumerateFiles(repositoryRoot, "*.csproj"))
         {
@@ -356,7 +408,7 @@ internal static partial class ArchitectureRules
         {
             XDocument document = XDocument.Load(node.path);
             ValidateProjectProperties(node, document, failures);
-            PackageDependencyBoundaryValidator.Validate(node.relative, document, failures);
+            packages.Validate(node.relative, document, failures);
             foreach (XElement reference in document.Descendants("ProjectReference"))
             {
                 if (string.Equals((string? )reference.Attribute("ReferenceOutputAssembly"), "false", StringComparison.OrdinalIgnoreCase))
@@ -411,6 +463,14 @@ internal static partial class ArchitectureRules
             }
         }
     }
+
+    private static bool IsPrivateTaskHost(
+        string relative,
+        XElement output
+    ) => relative == "build/tasks/Inno.Build.Tasks/Inno.Build.Tasks.csproj"
+         && output.Parent?.Attribute("Condition")?.Value == "'$(InnoPrivateTaskRuntime)' == 'true'"
+         && output.Parent.Element("UseAppHost")?.Value == "false"
+         && output.Parent.Element("StartupObject")?.Value == "Inno.Build.Tasks.ShaderWorker";
 
     private static bool IsNativeProject(string path)
         => path.StartsWith("backends/", StringComparison.Ordinal) && path.Contains("/native/", StringComparison.Ordinal);
@@ -691,6 +751,26 @@ internal static partial class ArchitectureRules
         }
     }
 
+    private static void ValidateScriptExecutionContracts(
+        IReadOnlyDictionary<string, ProjectNode> graph,
+        ICollection<string> failures
+    ) {
+        const string CONTRACTS = "Inno.Scripting.Execution.Contracts";
+        foreach (ProjectNode project in graph.Values)
+        {
+            if (project.name == CONTRACTS && project.references.Count > 0)
+            {
+                failures.Add($"{project.relative}: execution contracts cannot reference engine implementation projects.");
+            }
+            if (project.references.Any(static target => target.name == CONTRACTS)
+                && !RepositorySourceInventory.IsTestPath(project.relative)
+                && project.name is not ("Inno.Scripting.Reload" or "Inno.Scripting.Compiler" or "Inno.Editor.ScriptExecution" or "InnoEngine.Editor")
+            ) {
+                failures.Add($"{project.relative}: private role transport belongs to Compiler, Reload and the Editor execution entries.");
+            }
+        }
+    }
+
     private static ConceptualLayer? ClassifyConceptualLayer(ProjectNode project)
     {
         if (!project.relative.StartsWith("src/", StringComparison.Ordinal))
@@ -768,10 +848,6 @@ internal static partial class ArchitectureRules
         string pattern
     ) => RepositorySourceInventory.Files(root, pattern);
 
-    private static bool IsGenerated(string source)
-        => source.Contains("<auto-generated>", StringComparison.OrdinalIgnoreCase)
-           || source.Contains("[GeneratedCode", StringComparison.Ordinal);
-
     private static string Relative(
         string repositoryRoot,
         string path
@@ -796,7 +872,7 @@ internal static partial class ArchitectureRules
     )]
     private static partial Regex NonPublicReflectionPattern();
 
-    private sealed class ProjectNode(
+    internal sealed class ProjectNode(
         string path,
         string relative,
         string name

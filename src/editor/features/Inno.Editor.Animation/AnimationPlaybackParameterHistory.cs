@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Text.Json;
 using Inno.Animation;
 using Inno.Editor.Interactions;
@@ -22,7 +21,8 @@ internal sealed class AnimationPlaybackParameterHistory(AnimationDocuments docum
         EditorHistoryDirection direction
     ) {
         Entry entry = Decode(change);
-        return FindPlayer(entry) is { } player && TryRead(player, entry.parameter, entry.isFloat, out _)
+        return FindTarget(entry) is { } target && documents.FindPlayer(target, entry.asset, entry.playbackID) is { } player
+               && TryRead(player, entry.parameter, entry.isFloat, out _)
                ? EditorHistoryAvailability.Available()
                : EditorHistoryAvailability.Unavailable("The running Animation parameter is unavailable.");
     }
@@ -35,7 +35,7 @@ internal sealed class AnimationPlaybackParameterHistory(AnimationDocuments docum
     ) {
         Entry entry = Decode(change);
         float value = direction == EditorHistoryDirection.Undo ? entry.before : entry.after;
-        return FindPlayer(entry) is { } player && entry.Set(player, value)
+        return FindTarget(entry) is { } target && entry.Set(documents, target, value)
                ? EditorHistoryResult.Success()
                : EditorHistoryResult.Failure("The running Animation parameter is unavailable.");
     }
@@ -56,25 +56,13 @@ internal sealed class AnimationPlaybackParameterHistory(AnimationDocuments docum
         return found;
     }
 
-    private AnimationLivePlayback? FindPlayer(Entry entry)
-    {
-        GameObject? target = documents.GetPlaySession()?.scenes.loadedScenes
-            .FirstOrDefault(scene => scene.identity.persistentID == entry.scene)
-            ?.GetObjects()
-            .FirstOrDefault(owner => owner.identity.persistentID == entry.target);
-        if (target is null || documents.FindPlayer(target, entry.asset) is not { } player)
-        {
-            return null;
-        }
-        return player.handle.runtimeGeneration == entry.generation && player.handle.value == entry.playback ? player : null;
-    }
+    private GameObject? FindTarget(Entry entry) => documents.FindPlayObject(entry.scene, entry.target);
 
     private static Entry Decode(EditorHistoryChange change)
     {
         Entry entry = JsonSerializer.Deserialize<Entry>(change.payload.ReadBytes());
         if (entry.scene == Guid.Empty || entry.target == Guid.Empty || entry.asset == Guid.Empty || entry.parameter == Guid.Empty
-            || entry.generation == 0 || entry.playback == 0
-            || !float.IsFinite(entry.before) || !float.IsFinite(entry.after)
+            || entry.playbackID == Guid.Empty || !float.IsFinite(entry.before) || !float.IsFinite(entry.after)
             || !entry.isFloat && (entry.before is not (0f or 1f) || entry.after is not (0f or 1f))
         ) {
             throw new InvalidOperationException("The Animation playback parameter history payload is invalid.");
@@ -86,16 +74,21 @@ internal sealed class AnimationPlaybackParameterHistory(AnimationDocuments docum
         Guid scene,
         Guid target,
         Guid asset,
-        uint generation,
-        ulong playback,
+        Guid playbackID,
         Guid parameter,
         bool isFloat,
         float before,
         float after
     ) {
         internal bool Set(
-            IAnimationPlaybackParameters player,
+            AnimationDocuments documents,
+            GameObject target,
             float value
-        ) => isFloat ? player.SetFloat(parameter, value) : player.SetBool(parameter, value == 1f);
+        ) => documents.SetPlaybackParameter(
+            target,
+            asset,
+            playbackID,
+            new AnimationParameter { id = parameter, isFloat = isFloat, defaultFloat = isFloat ? value : 0f, defaultBool = value == 1f }
+        ) is not null;
     }
 }

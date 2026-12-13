@@ -12,11 +12,13 @@ using EngineSeverity = Inno.Core.Diagnostics.DiagnosticSeverity;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptTypeAnalyzer
+internal sealed class ScriptTypeAnalyzer
 {
     private const string STABLE_TYPE_ID_ATTRIBUTE = "Inno.Extensibility.Types.StableTypeIDAttribute";
 
-    internal static ScriptTypeAnalysisResult Analyze(
+    private readonly ScriptTypeIdentity m_typeIdentity = new();
+
+    internal ScriptTypeAnalysisResult Analyze(
         CSharpCompilation compilation,
         IReadOnlyList<ScriptSourceInput> sources,
         IReadOnlyDictionary<string, string> attachableTypes,
@@ -161,7 +163,7 @@ internal static class ScriptTypeAnalyzer
             {
                 continue;
             }
-            Guid stableTypeID = ScriptTypeIdentity.CreateCanonical(canonical.source.persistentID);
+            Guid stableTypeID = m_typeIdentity.CreateCanonical(canonical.source.persistentID);
             mappings.Add(new ScriptTypeMapping(typeName, stableTypeID));
             manifestEntries.Add(
                 CreateManifestEntry(type, canonical, stableTypeID, explicitIdentity: false, canonicalSource: true)

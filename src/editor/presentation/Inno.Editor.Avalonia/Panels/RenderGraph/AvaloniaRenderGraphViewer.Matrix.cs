@@ -148,7 +148,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
         string kind = resource.texture is not null ? "Texture" : "Buffer";
         string scope = resource.imported ? "Imported" : "Transient";
         var label = new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 };
-        TextBlock glyph = EditorIcons.Create(EditorIcons.Resolve(resource.texture is not null ? IconIDs.IMAGE : IconIDs.DATA));
+        TextBlock glyph = EditorIcon.Create(EditorIcon.Resolve(resource.texture is not null ? IconIDs.IMAGE : IconIDs.DATA));
         glyph.VerticalAlignment = VerticalAlignment.Center;
         var content = new DockPanel { LastChildFill = true };
         glyph.Margin = new Thickness(0, 0, 7, 0);

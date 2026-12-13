@@ -4,6 +4,8 @@ namespace Inno.Editor.Core.Tests;
 
 public sealed class EditorDisplayNamesTests
 {
+    private readonly EditorDisplayNames m_editorDisplayNames = new();
+
     [Theory]
     [InlineData("drawMode", "Draw Mode")]
     [InlineData("pixelsPerUnit", "Pixels Per Unit")]
@@ -11,5 +13,5 @@ public sealed class EditorDisplayNamesTests
     public void PropertyIdentifiersBecomeReadableLabels(
         string identifier,
         string expected
-    ) => Assert.Equal(expected, EditorDisplayNames.Nicify(identifier));
+    ) => Assert.Equal(expected, m_editorDisplayNames.Nicify(identifier));
 }

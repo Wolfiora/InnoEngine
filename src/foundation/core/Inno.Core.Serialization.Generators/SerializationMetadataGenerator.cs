@@ -160,7 +160,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
     ) {
         StringBuilder accessors = scope.accessors;
         string typeName = Name(type);
-        string? collection = SerializationCollectionGenerator.Generate(type, compilation, pending, accessors, ref scope.index);
+        string? collection = new SerializationCollectionGenerator().Generate(type, compilation, pending, accessors, ref scope.index);
         if (collection is null && !IsSerializable(type) && type.TypeKind != TypeKind.Struct)
         {
             return;

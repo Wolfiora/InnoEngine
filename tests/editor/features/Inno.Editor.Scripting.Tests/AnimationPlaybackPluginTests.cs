@@ -1,13 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Text;
 using Xunit;
 using Inno.Core.Serialization;
-using Inno.Engine.Default;
 using Inno.Plugins;
-using Inno.Runtime;
-using Inno.Scene;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Reload;
 
@@ -16,7 +12,7 @@ namespace Inno.Editor.Scripting.Tests;
 public sealed class AnimationPlaybackPluginTests : ScriptingPipelineFixture
 {
     [Fact]
-    public void ProjectsControllerAndExtensionBindingIntoDeploymentAndRetiresReloadedProvider()
+    public void ProjectsControllerAndExtensionBindingIntoIsolatedWorkerAndRetiresReloadedProvider()
     {
         int revision = 1;
         Guid sourceID = Guid.NewGuid();
@@ -42,7 +38,8 @@ public sealed class AnimationPlaybackPluginTests : ScriptingPipelineFixture
         ScriptCompilationResult compiled = fixture.CompilePending(reload);
         Assert.True(compiled.success, FormatDiagnostics(compiled));
         Assert.True(reload.ApplyPendingReload());
-        WeakReference previous = RunPlayback(fixture, "tag:7:1");
+        using var worker = new PluginExecutionFixture(fixture);
+        Assert.Equal("tag:7:1", Assert.Single(worker.RunSnapshots(compiled, "animation")));
 
         revision = 2;
         Install(fixture.projectRoot, fixture.host.serialization);
@@ -51,26 +48,7 @@ public sealed class AnimationPlaybackPluginTests : ScriptingPipelineFixture
         Assert.True(updated.success, FormatDiagnostics(updated));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        Assert.False(previous.IsAlive);
-        _ = RunPlayback(fixture, "tag:7:2");
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference RunPlayback(
-        ScriptingFixture fixture,
-        string expected
-    ) {
-        using RuntimeSession session = fixture.host.CreateSession(new RuntimeSessionOptions
-        {
-            kind = RuntimeSessionKind.Play,
-            createSubsystems = owner => [AnimationSubsystem.Create(owner, fixture.host.serialization)]
-        });
-        using IDisposable scope = session.EnterExecutionScope();
-        GameObject owner = SceneManager.LoadNewScene("Animation").CreateObject("Before");
-        owner.AddComponent(fixture.ResolveActiveType("AnimationDriver"));
-        session.Tick(0.1f);
-        Assert.Equal(expected, owner.name);
-        return new WeakReference(fixture.ResolveActiveType("TagBinding"));
+        Assert.Equal("tag:7:2", Assert.Single(worker.RunSnapshots(updated, "animation")));
     }
 
     private static string Source(int revision) => $$"""

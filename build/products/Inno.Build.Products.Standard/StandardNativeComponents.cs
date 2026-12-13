@@ -13,8 +13,15 @@ namespace Inno.Build.Products.Standard;
 /// <summary>
 /// Declares the standard product closures while keeping backend selection out of shared build mechanisms.
 /// </summary>
-public static class StandardNativeComponents
+public sealed class StandardNativeComponents
 {
+    private readonly BgfxNativeBuild m_bgfx = new();
+    private readonly BgfxToolsBuild m_bgfxTools = new();
+    private readonly UIToolchain m_ui = new();
+    private readonly TextToolchain m_text = new();
+    private readonly Sdl3Toolchain m_sdl3 = new();
+    private readonly MiniAudioToolchain m_miniAudio = new();
+
     /// <summary>
     /// Composes the standard Player's reusable native components with explicit deployment policies.
     /// </summary>
@@ -30,7 +37,7 @@ public static class StandardNativeComponents
     /// <returns>
     /// A fresh immutable Player plan without resolving tools or touching source files.
     /// </returns>
-    public static ProductNativeBuildPlan CreatePlayer(
+    public ProductNativeBuildPlan CreatePlayer(
         BgfxNativeBuildProfile profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
@@ -51,7 +58,7 @@ public static class StandardNativeComponents
     /// <returns>
     /// An immutable tool product without runtime or Editor presentation dependencies.
     /// </returns>
-    public static ProductNativeBuildPlan CreateShaderTools(
+    public ProductNativeBuildPlan CreateShaderTools(
         BgfxNativeBuildProfile profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
@@ -72,7 +79,7 @@ public static class StandardNativeComponents
     /// <returns>
     /// A fresh immutable Editor plan.
     /// </returns>
-    public static ProductNativeBuildPlan CreateEditor(
+    public ProductNativeBuildPlan CreateEditor(
         BgfxNativeBuildProfile profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
@@ -94,7 +101,7 @@ public static class StandardNativeComponents
     /// <returns>
     /// A Player closure with static recipes and no unused standalone producers.
     /// </returns>
-    public static ProductNativeBuildPlan CreateStaticPlayer(
+    public ProductNativeBuildPlan CreateStaticPlayer(
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
     ) {
@@ -108,13 +115,7 @@ public static class StandardNativeComponents
         return new("player", steps);
     }
 
-    private static BgfxNativeBuildProfile RequireProfile(BgfxNativeBuildProfile profile)
-    {
-        ArgumentNullException.ThrowIfNull(profile);
-        return profile;
-    }
-
-    private static ProductNativeBuildStep CreateShaderToolsStep(
+    private ProductNativeBuildStep CreateShaderToolsStep(
         BgfxNativeBuildProfile profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
@@ -127,7 +128,7 @@ public static class StandardNativeComponents
             context,
             dependencies,
             token
-        ) => BgfxToolsBuild.BuildAsync(context, profile, token),
+        ) => m_bgfxTools.BuildAsync(context, profile, token),
         context => BgfxToolsBuild.CreateRecipe(context, profile),
         (
             relative,
@@ -136,7 +137,7 @@ public static class StandardNativeComponents
         configuration: "release"
     );
 
-    private static List<ProductNativeBuildStep> CreatePlayerSteps(
+    private List<ProductNativeBuildStep> CreatePlayerSteps(
         BgfxNativeBuildProfile? profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
@@ -150,7 +151,7 @@ public static class StandardNativeComponents
                 context,
                 dependencies,
                 token
-            ) => BgfxNativeBuild.BuildAsync(context, profile, token),
+            ) => m_bgfx.BuildAsync(context, profile, token),
             profile is null ? null : context => BgfxNativeBuild.CreateRecipe(context, profile),
             (
                 relative,
@@ -162,11 +163,11 @@ public static class StandardNativeComponents
             Sdl3Toolchain.componentDescriptor,
             options("sdl3"),
             [],
-            profile is null ? null : static (
+            profile is null ? null : (
                 context,
                 dependencies,
                 token
-            ) => Sdl3Toolchain.BuildAsync(context, token),
+            ) => m_sdl3.BuildAsync(context, token),
             profile is null ? null : Sdl3Toolchain.CreateRecipe,
             (
                 relative,
@@ -178,11 +179,11 @@ public static class StandardNativeComponents
             MiniAudioToolchain.componentDescriptor,
             options("miniaudio"),
             [],
-            profile is null ? null : static (
+            profile is null ? null : (
                 context,
                 dependencies,
                 token
-            ) => MiniAudioToolchain.BuildAsync(context, token),
+            ) => m_miniAudio.BuildAsync(context, token),
             profile is null ? null : MiniAudioToolchain.CreateRecipe,
             (
                 relative,
@@ -194,11 +195,11 @@ public static class StandardNativeComponents
             TextToolchain.componentDescriptor,
             options("text"),
             [],
-            profile is null ? null : static (
+            profile is null ? null : (
                 context,
                 dependencies,
                 token
-            ) => TextToolchain.BuildAsync(context, token),
+            ) => m_text.BuildAsync(context, token),
             profile is null ? null : TextToolchain.CreateRecipe,
             (
                 relative,
@@ -210,11 +211,11 @@ public static class StandardNativeComponents
             UIToolchain.componentDescriptor,
             options("ui"),
             [],
-            profile is null ? null : static (
+            profile is null ? null : (
                 context,
                 dependencies,
                 token
-            ) => UIToolchain.BuildAsync(context, token),
+            ) => m_ui.BuildAsync(context, token),
             profile is null ? null : UIToolchain.CreateRecipe,
             (
                 relative,
@@ -222,4 +223,10 @@ public static class StandardNativeComponents
             ) => layout("ui", relative, target)
         )
     ];
+
+    private static BgfxNativeBuildProfile RequireProfile(BgfxNativeBuildProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return profile;
+    }
 }

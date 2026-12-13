@@ -7,8 +7,16 @@ namespace Inno.Engine.Default;
 /// <summary>
 /// Provides explicit default product composition, independent of Editor and Player loop implementations.
 /// </summary>
-public static class DefaultEngine
+public sealed class DefaultEngine
 {
+    private readonly InputSubsystem m_input = new();
+    private readonly StorageSubsystem m_storage = new();
+    private readonly TextSubsystem m_text = new();
+    private readonly UISubsystem m_ui = new();
+    private readonly AnimationSubsystem m_animation = new();
+    private readonly AudioSubsystem m_audio = new();
+    private readonly RenderingSubsystem m_rendering = new();
+
     /// <summary>
     /// Creates the complete default session bindings from local subsystem declarations.
     /// </summary>
@@ -18,14 +26,14 @@ public static class DefaultEngine
     /// <returns>
     /// The bindings whose instances the receiving session owns.
     /// </returns>
-    public static IReadOnlyList<RuntimeSubsystemBinding> CreateSessionSubsystems(EngineSessionComposition context)
+    public IReadOnlyList<RuntimeSubsystemBinding> CreateSessionSubsystems(EngineSessionComposition context)
         => [
-            InputSubsystem.Create(context),
-            StorageSubsystem.Create(context),
-            TextSubsystem.Create(context),
-            UISubsystem.Create(context),
-            AnimationSubsystem.Create(context),
-            AudioSubsystem.Create(context)
+            m_input.Create(context),
+            m_storage.Create(context),
+            m_text.Create(context),
+            m_ui.Create(context),
+            m_animation.Create(context),
+            m_audio.Create(context)
         ];
 
     /// <summary>
@@ -37,6 +45,6 @@ public static class DefaultEngine
     /// <returns>
     /// The bindings owned by the host pipeline.
     /// </returns>
-    public static IReadOnlyList<RuntimeSubsystemBinding> CreateHostSubsystems(RenderRuntime context)
-        => [RenderingSubsystem.Create(context)];
+    public IReadOnlyList<RuntimeSubsystemBinding> CreateHostSubsystems(RenderRuntime context)
+        => [m_rendering.Create(context)];
 }

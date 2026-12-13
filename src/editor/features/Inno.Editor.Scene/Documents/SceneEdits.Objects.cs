@@ -14,6 +14,8 @@ namespace Inno.Editor.Scene;
 
 public sealed partial class SceneEdits
 {
+    private readonly SceneSubtreeSerialization m_sceneSubtreeSerialization = new();
+
     /// <summary>
     /// Creates a GameObject, optionally parents it, and records only the new subtree state.
     /// </summary>
@@ -51,7 +53,7 @@ public sealed partial class SceneEdits
                 {
                     gameObject.transform.SetParent(parent);
                 }
-                byte[] subtree = SceneSubtreeSerialization.Capture(
+                byte[] subtree = m_sceneSubtreeSerialization.Capture(
                     gameObject,
                     m_workspace.serialization,
                     m_workspace.assets
@@ -121,7 +123,7 @@ public sealed partial class SceneEdits
         RecordWithRollback(
             () =>
             {
-                byte[] subtree = SceneSubtreeSerialization.Capture(
+                byte[] subtree = m_sceneSubtreeSerialization.Capture(
                     instance,
                     m_workspace.serialization,
                     m_workspace.assets
@@ -173,8 +175,8 @@ public sealed partial class SceneEdits
             return false;
         }
         GameScene scene = gameObject.scene;
-        byte[] subtree = SceneSubtreeSerialization.Capture(gameObject, m_workspace.serialization, m_workspace.assets);
-        SceneIncomingReferenceState[] incoming = SceneReferenceIndex.CaptureIncoming(gameObject, m_workspace);
+        byte[] subtree = m_sceneSubtreeSerialization.Capture(gameObject, m_workspace.serialization, m_workspace.assets);
+        SceneIncomingReferenceState[] incoming = m_workspace.references.CaptureIncoming(gameObject);
         Guid? parentID = gameObject.transform.parent?.gameObject.identity.persistentID;
         int siblingIndex = gameObject.transform.siblingIndex;
         Guid rootID = gameObject.identity.persistentID;
@@ -210,7 +212,7 @@ public sealed partial class SceneEdits
                 Transform? parent = parentID is Guid id
                                     ? m_workspace.Find<GameObject>(id)?.transform
                                     : null;
-                _ = SceneSubtreeSerialization.Restore(
+                _ = m_sceneSubtreeSerialization.Restore(
                     scene,
                     subtree,
                     m_workspace.serialization,
@@ -218,7 +220,7 @@ public sealed partial class SceneEdits
                     parent,
                     siblingIndex
                 );
-                RequireReferenceRestore(SceneReferenceIndex.RestoreIncoming(incoming, m_workspace));
+                RequireReferenceRestore(m_workspace.references.RestoreIncoming(incoming));
             });
         }
         return true;

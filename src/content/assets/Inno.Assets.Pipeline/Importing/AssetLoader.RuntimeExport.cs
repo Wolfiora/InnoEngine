@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -25,6 +26,8 @@ namespace Inno.Assets.Pipeline;
 
 public sealed partial class AssetLoader
 {
+    private readonly AssetSample m_assetSample = new();
+
     /// <summary>
     /// Writes a source-free runtime catalog and its exact immutable artifact closure.
     /// </summary>
@@ -65,7 +68,7 @@ public sealed partial class AssetLoader
     public AssetRuntimeContentInfo ExportRuntimeArtifacts(
         string destinationLibraryRoot,
         CancellationToken cancellationToken
-    ) => Execute(() => ExportRuntimeArtifactsLocked(destinationLibraryRoot, cancellationToken: cancellationToken));
+    ) => Execute(() => ExportRuntimeArtifactsLocked(destinationLibraryRoot, cancellationToken: cancellationToken).content!);
 
     internal AssetRuntimeContentInfo ExportRuntimeArtifacts(
         string destinationLibraryRoot,
@@ -73,12 +76,29 @@ public sealed partial class AssetLoader
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(serialization);
-        return Execute(() => ExportRuntimeArtifactsLocked(destinationLibraryRoot, serialization, cancellationToken));
+        return Execute(
+            () => ExportRuntimeArtifactsLocked(destinationLibraryRoot, serialization, cancellationToken: cancellationToken).content!
+        );
     }
 
-    private AssetRuntimeContentInfo ExportRuntimeArtifactsLocked(
+    internal string ExportRuntimeArtifactsIfChanged(
+        string destinationLibraryRoot,
+        string? existingIdentity,
+        SerializationGeneration serialization,
+        CancellationToken cancellationToken
+    ) => Execute(() => ExportRuntimeArtifactsLocked(
+        destinationLibraryRoot,
+        serialization,
+        identify: true,
+        existingIdentity: existingIdentity,
+        cancellationToken: cancellationToken
+    ).identity!);
+
+    private (AssetRuntimeContentInfo? content, string? identity) ExportRuntimeArtifactsLocked(
         string destinationLibraryRoot,
         SerializationGeneration? serialization = null,
+        bool identify = false,
+        string? existingIdentity = null,
         CancellationToken cancellationToken = default
     ) {
         cancellationToken.ThrowIfCancellationRequested();
@@ -89,10 +109,10 @@ public sealed partial class AssetLoader
             throw new IOException("Runtime asset content destination must be empty.");
         }
         AssetRecord[] imported = m_recordsByID.Values
-            .Where(static record => (
+            .Where(record => (
                 !record.meta.isDirectory
                 && !record.meta.isTombstone
-                && !AssetSample.IsRuntimeExcluded(AssetPath.Parse(record.relativePath), isDirectory: false)
+                && !m_assetSample.IsRuntimeExcluded(AssetPath.Parse(record.relativePath), isDirectory: false)
                 && (record.meta.importStatus == (int)AssetImportStatus.Imported
                     || !string.IsNullOrEmpty(record.meta.artifactKey)
                     || (!string.IsNullOrEmpty(record.meta.importerId)
@@ -110,9 +130,9 @@ public sealed partial class AssetLoader
             );
         }
         AssetRecord[] exported = imported
-            .Where(static record => AssetScopeRules.CanReference(
+            .Where(record => AssetScopeRules.CanReference(
                 AssetDeploymentScope.Runtime,
-                AssetScopeRules.GetEffectiveScope(AssetPath.Parse(record.relativePath), (AssetDeploymentScope)record.meta.deploymentScope)
+                m_assetScopeRules.GetEffectiveScope(AssetPath.Parse(record.relativePath), (AssetDeploymentScope)record.meta.deploymentScope)
             ))
             .ToArray();
         var validated = new HashSet<Guid>();
@@ -150,6 +170,12 @@ public sealed partial class AssetLoader
                     + $"'{unavailable.lastKnownPath}'."
                 );
             }
+        }
+
+        string? identity = identify ? IdentifyRuntimeContent(exported, serialization!, cancellationToken) : null;
+        if (identity is not null && string.Equals(existingIdentity, identity, StringComparison.Ordinal))
+        {
+            return (null, identity);
         }
 
         Directory.CreateDirectory(destination);
@@ -194,7 +220,7 @@ public sealed partial class AssetLoader
         {
             Directory.CreateDirectory(Path.Combine(destination, "Sources", source.value));
         }
-        return new AssetRuntimeContentInfo(sources, exported.Length, keys.Length, totalBytes);
+        return (new AssetRuntimeContentInfo(sources, exported.Length, keys.Length, totalBytes), identity);
     }
 
     private void ValidateExportInputsLocked(
@@ -310,5 +336,23 @@ public sealed partial class AssetLoader
             failed.Select(record => $"{record.relativePath}: {string.Join(" | ", record.meta.diagnostics)}")
         );
         throw new InvalidDataException($"Read-only Asset Source candidate contains failed imports: {details}");
+    }
+
+    private static string IdentifyRuntimeContent(
+        AssetRecord[] exported,
+        SerializationGeneration serialization,
+        CancellationToken cancellationToken
+    ) {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Span<byte> length = stackalloc byte[sizeof(int)];
+        foreach (AssetRecord record in exported)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            byte[] bytes = serialization.Serialize(record.meta);
+            BinaryPrimitives.WriteInt32LittleEndian(length, bytes.Length);
+            hash.AppendData(length);
+            hash.AppendData(bytes);
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 }

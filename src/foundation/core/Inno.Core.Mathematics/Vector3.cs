@@ -397,9 +397,10 @@ public struct Vector3 : IEquatable<Vector3>
             Vector128<float> row2 = Vector128.Create(matrix.m21, matrix.m22, matrix.m23, matrix.m24);
             Vector128<float> row3 = Vector128.Create(matrix.m31, matrix.m32, matrix.m33, matrix.m34);
 
-            float x = SimdMath.Dot4(row1, v);
-            float y = SimdMath.Dot4(row2, v);
-            float z = SimdMath.Dot4(row3, v);
+            var simd = new SimdMath();
+            float x = simd.Dot4(row1, v);
+            float y = simd.Dot4(row2, v);
+            float z = simd.Dot4(row3, v);
             return new Vector3(x, y, z);
         }
 
@@ -469,9 +470,10 @@ public struct Vector3 : IEquatable<Vector3>
             Vector128<float> row2 = Vector128.Create(matrix.m21, matrix.m22, matrix.m23, 0f);
             Vector128<float> row3 = Vector128.Create(matrix.m31, matrix.m32, matrix.m33, 0f);
 
-            float x = SimdMath.Dot4(row1, v);
-            float y = SimdMath.Dot4(row2, v);
-            float z = SimdMath.Dot4(row3, v);
+            var simd = new SimdMath();
+            float x = simd.Dot4(row1, v);
+            float y = simd.Dot4(row2, v);
+            float z = simd.Dot4(row3, v);
             return new Vector3(x, y, z);
         }
 

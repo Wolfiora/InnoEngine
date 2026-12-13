@@ -22,6 +22,39 @@ public sealed class DiagnosticHubTests : IDisposable
     }
 
     [Fact]
+    public void RetiredHubRejectsNewObservers()
+    {
+        using var hub = new DiagnosticHub();
+        hub.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => hub.sinkFailed += _ => {});
+    }
+
+    [Fact]
+    public void RetiredHubRejectsStaleCallsAndReopeningDoesNotReplaySubscriptions()
+    {
+        using var previous = new DiagnosticHub();
+        var sink = new CountingSink();
+        previous.RegisterSink(sink);
+        Assert.Throws<InvalidOperationException>(() => previous.RegisterSink(sink));
+        using DiagnosticReporter reporter = previous.CreateReporter(new DiagnosticSource("project", "Project"));
+        using IDisposable scope = previous.EnterScope();
+        Diagnostic failure = Diagnostic.Error("BUILD", "Build failed.");
+        Diagnostics.Set(COMPILATION_DIAGNOSTICS, failure);
+
+        previous.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => reporter.Publish(failure));
+        Assert.Throws<ObjectDisposedException>(static () => Diagnostics.Clear(COMPILATION_DIAGNOSTICS));
+        Assert.Throws<ObjectDisposedException>(() => previous.RegisterSink(sink));
+
+        using var reopened = new DiagnosticHub();
+        using IDisposable reopenedScope = reopened.EnterScope();
+        Assert.Empty(reopened.Capture());
+        Diagnostics.Set(COMPILATION_DIAGNOSTICS, failure);
+        Assert.Single(reopened.Capture());
+        Assert.Equal(1, sink.replaceCount);
+    }
+
+    [Fact]
     public void CandidateOriginIsCopiedAndReplacesOnlyItsOwnPublication()
     {
         Guid contribution = Guid.NewGuid();
@@ -156,11 +189,12 @@ public sealed class DiagnosticHubTests : IDisposable
         var sink = new ProbeSink();
         m_hub.RegisterSink(sink);
         Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "Primary caller"));
-        OtherProducer.SetCompilation();
+        var other = new OtherProducer();
+        other.SetCompilation();
 
         Assert.Equal(2, sink.reports.Count);
 
-        OtherProducer.ClearCompilation();
+        other.ClearCompilation();
         Assert.Single(sink.reports);
         m_hub.UnregisterSink(sink);
     }
@@ -290,11 +324,11 @@ public sealed class DiagnosticHubTests : IDisposable
         internal int replaceCount { get; private set; }
     }
 
-    private static class OtherProducer
+    private sealed class OtherProducer
     {
-        internal static void SetCompilation()
+        internal void SetCompilation()
             => Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("B", "Other caller"));
 
-        internal static void ClearCompilation() => Diagnostics.Clear(COMPILATION_DIAGNOSTICS);
+        internal void ClearCompilation() => Diagnostics.Clear(COMPILATION_DIAGNOSTICS);
     }
 }

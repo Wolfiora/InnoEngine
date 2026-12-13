@@ -4,8 +4,10 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Graph;
 
-internal static class GraphHistoryTransition
+internal sealed class GraphHistoryTransition
 {
+    private readonly GraphHistoryDocumentCodec m_graphHistoryDocumentCodec = new();
+
     /// <summary>
     /// Applies a validated change atomically at the caller-controlled commit point.
     /// </summary>
@@ -21,7 +23,7 @@ internal static class GraphHistoryTransition
     /// <returns>
     /// The validated graph history transition result that represents the completed operation.
     /// </returns>
-    public static GraphHistoryTransitionResult Apply(
+    public GraphHistoryTransitionResult Apply(
         GraphEditorModule module,
         EditorHistoryChange change,
         EditorHistoryDirection direction
@@ -41,7 +43,7 @@ internal static class GraphHistoryTransition
             byte[] content = direction == EditorHistoryDirection.Undo ? data.before : data.after;
             try
             {
-                session.document.ReplaceContents(GraphHistoryDocumentCodec.Decode(content, module.serialization));
+                session.document.ReplaceContents(m_graphHistoryDocumentCodec.Decode(content, module.serialization));
                 session.Advance(content);
                 return new GraphHistoryTransitionResult(EditorHistoryResult.Success(), false);
             }

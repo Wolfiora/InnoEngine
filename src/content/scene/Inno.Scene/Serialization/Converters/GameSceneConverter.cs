@@ -10,6 +10,8 @@ namespace Inno.Scene;
 
 internal sealed class GameSceneConverter : SerializationConverter<GameScene>
 {
+    private readonly SceneGraphSerialization m_sceneGraphSerialization = new();
+
     /// <summary>
     /// Writes the supplied value through the owning subsystem's validated output boundary.
     /// </summary>
@@ -39,7 +41,7 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
         writer.Write(SceneGraphSerialization.NAME_KEY, value.name);
         using (references.Enter())
         {
-            SceneGraphSerialization.WriteObjects(
+            m_sceneGraphSerialization.WriteObjects(
                 writer,
                 snapshot.objects,
                 sourceIDs,
@@ -77,7 +79,7 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
         try
         {
             RestoreSceneGraph(scene, reader, preservePersistentIDs: !instantiateFromAsset);
-            SceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context);
+            m_sceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context);
             return scene;
         }
         catch
@@ -107,12 +109,25 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
         ArgumentNullException.ThrowIfNull(target);
         SceneGraphSerialization.ValidateScene(reader);
         Guid sceneID = reader.Read<Guid>(SceneGraphSerialization.SCENE_ID_KEY);
-        target.PrepareRestoreTarget(sceneID);
+        IReadOnlyDictionary<Guid, GameSystem>? retainedSystems = null;
+        if (sceneID == target.identity.persistentID
+            && reader.context.TryGet(out Presentation? presentation)
+            && ReferenceEquals(presentation?.scene, target)
+        ) {
+            retainedSystems = SceneGraphSerialization.PreparePresentation(reader, target);
+        }
+        else
+        {
+            target.PrepareRestoreTarget(sceneID);
+        }
         target.name = reader.Read<string>(SceneGraphSerialization.NAME_KEY);
         try
         {
-            RestoreSceneGraph(target, reader, preservePersistentIDs: true);
-            SceneGraphSerialization.ReconcilePrefabConnections(target, reader.context);
+            RestoreSceneGraph(target, reader, preservePersistentIDs: true, retainedSystems);
+            if (retainedSystems is null)
+            {
+                m_sceneGraphSerialization.ReconcilePrefabConnections(target, reader.context);
+            }
         }
         catch
         {
@@ -135,7 +150,8 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
     private static void RestoreSceneGraph(
         GameScene scene,
         SerializationReader reader,
-        bool preservePersistentIDs
+        bool preservePersistentIDs,
+        IReadOnlyDictionary<Guid, GameSystem>? retainedSystems = null
     ) {
         var references = new SceneGraphReferenceMap(scene);
         RestoredSceneGraph graph = SceneGraphSerialization.RestoreObjects(
@@ -145,7 +161,8 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
             references,
             SceneGraphSerialization.ReadMissingReferenceAliases(reader),
             reader.context,
-            restoreProperties: false
+            restoreProperties: false,
+            reconcile: retainedSystems is not null
         );
         IReadOnlyList<SerializationReader> systemReaders = reader.ReadObjectArray(SceneGraphSerialization.SYSTEMS_KEY);
         List<EngineObject> missingPlaceholders = graph.missingPlaceholders.ToList();
@@ -154,7 +171,8 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
             systemReaders,
             preservePersistentIDs,
             references,
-            missingPlaceholders
+            missingPlaceholders,
+            retainedSystems
         );
         SceneGraphSerialization.RestoreMissingReferenceAliases(
             graph with { missingPlaceholders = missingPlaceholders },
@@ -173,4 +191,6 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
             }
         }
     }
+
+    internal sealed record Presentation(GameScene scene);
 }

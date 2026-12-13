@@ -17,12 +17,13 @@ public sealed unsafe class TextEntryTests
         {
             return;
         }
+        using var module = new Sdl3NativeModule();
         using var app = new Sdl3PlatformApplication(NativeHostFixture.Create());
         using Sdl3PlatformWindow first = app.CreateWindow(new PlatformWindowOptions { visible = false, width = 40, height = 40 });
         using Sdl3PlatformWindow second = app.CreateWindow(new PlatformWindowOptions { visible = false, width = 40, height = 40 });
         while (app.PollEvent(out _)) { }
-        ObserveWindow(app, first, SDLEventType.WindowShown);
-        ObserveWindow(app, first, SDLEventType.WindowFocusGained);
+        ObserveWindow(module, app, first, SDLEventType.WindowShown);
+        ObserveWindow(module, app, first, SDLEventType.WindowFocusGained);
         var identities = new IdentityAllocator();
         var firstOwner = new TextOwner();
         var secondOwner = new TextOwner();
@@ -32,10 +33,10 @@ public sealed unsafe class TextEntryTests
         RuntimeIdentity secondID = secondOwner.identity.runtimeIdentity!.Value;
         var request = new PlatformTextInputRequest(first.windowID, firstID, new TextInputArea(10f, 12f, 1f, 18f));
         app.SetTextInput(request);
-        Assert.NotEqual(0, SDL.Raw.TextInputActive((SDLWindow*)first.sdlWindowHandle));
+        Assert.NotEqual(0, module.context.Raw.TextInputActive((SDLWindow*)first.sdlWindowHandle));
         SDLRect rectangle = default;
         int cursor = -1;
-        Assert.NotEqual(0, SDL.Raw.GetTextInputArea((SDLWindow*)first.sdlWindowHandle, &rectangle, &cursor));
+        Assert.NotEqual(0, module.context.Raw.GetTextInputArea((SDLWindow*)first.sdlWindowHandle, &rectangle, &cursor));
         Assert.Equal(10, rectangle.X);
         Assert.Equal(12, rectangle.Y);
         Assert.Equal(18, rectangle.H);
@@ -49,7 +50,7 @@ public sealed unsafe class TextEntryTests
             editing.Edit.Text = (sbyte*)text;
             editing.Edit.Start = 0;
             editing.Edit.Length = 5;
-            Assert.NotEqual(0, SDL.Raw.PushEvent(&editing));
+            Assert.NotEqual(0, module.context.Raw.PushEvent(&editing));
             bool composing = false;
             while (app.PollEvent(out Event? evnt))
             {
@@ -68,21 +69,22 @@ public sealed unsafe class TextEntryTests
                 canceled |= evnt is TextCompositionEvent { composition: null };
             }
             Assert.True(canceled);
-            Assert.NotEqual(0, SDL.Raw.TextInputActive((SDLWindow*)first.sdlWindowHandle));
+            Assert.NotEqual(0, module.context.Raw.TextInputActive((SDLWindow*)first.sdlWindowHandle));
         }
-        ObserveWindow(app, second, SDLEventType.WindowShown);
-        ObserveWindow(app, second, SDLEventType.WindowFocusGained);
+        ObserveWindow(module, app, second, SDLEventType.WindowShown);
+        ObserveWindow(module, app, second, SDLEventType.WindowFocusGained);
         app.SetTextInput(new PlatformTextInputRequest(second.windowID, secondID, new TextInputArea(4f, 5f, 1f, 12f)));
-        Assert.Equal(0, SDL.Raw.TextInputActive((SDLWindow*)first.sdlWindowHandle));
-        Assert.NotEqual(0, SDL.Raw.TextInputActive((SDLWindow*)second.sdlWindowHandle));
-        ObserveWindow(app, second, SDLEventType.WindowFocusLost);
-        Assert.Equal(0, SDL.Raw.TextInputActive((SDLWindow*)second.sdlWindowHandle));
+        Assert.Equal(0, module.context.Raw.TextInputActive((SDLWindow*)first.sdlWindowHandle));
+        Assert.NotEqual(0, module.context.Raw.TextInputActive((SDLWindow*)second.sdlWindowHandle));
+        ObserveWindow(module, app, second, SDLEventType.WindowFocusLost);
+        Assert.Equal(0, module.context.Raw.TextInputActive((SDLWindow*)second.sdlWindowHandle));
         app.SetTextInput(new PlatformTextInputRequest(second.windowID, secondID, request.area));
-        Assert.Equal(0, SDL.Raw.TextInputActive((SDLWindow*)second.sdlWindowHandle));
+        Assert.Equal(0, module.context.Raw.TextInputActive((SDLWindow*)second.sdlWindowHandle));
         app.SetTextInput(null);
     }
 
     private static void ObserveWindow(
+        Sdl3NativeModule module,
         Sdl3PlatformApplication app,
         Sdl3PlatformWindow window,
         SDLEventType type
@@ -90,7 +92,7 @@ public sealed unsafe class TextEntryTests
         SDLEvent evnt = default;
         evnt.Window.Type = type;
         evnt.Window.WindowID = window.windowID;
-        Assert.NotEqual(0, SDL.Raw.PushEvent(&evnt));
+        Assert.NotEqual(0, module.context.Raw.PushEvent(&evnt));
         while (app.PollEvent(out _)) { }
     }
 

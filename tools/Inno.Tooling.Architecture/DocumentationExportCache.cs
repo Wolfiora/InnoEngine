@@ -22,6 +22,10 @@ internal sealed class DocumentationExportCache : IDisposable
 {
     private static readonly string TOOL_IDENTITY = ToolIdentity();
     private static readonly JsonSerializerOptions JSON = new() { WriteIndented = true, NewLine = "\n" };
+
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly PathBoundary m_paths = new();
     private readonly string m_root;
     private readonly BuildCachePublisher m_publisher;
     private readonly FileLease m_activity;
@@ -32,12 +36,12 @@ internal sealed class DocumentationExportCache : IDisposable
         string engineRoot,
         CancellationToken cancellationToken
     ) {
-        m_root = PathBoundary.RequireUnlinkedPath(
+        m_root = m_paths.RequireUnlinkedPath(
             engineRoot,
             Path.Combine(engineRoot, "artifacts", "documentation-export", "extraction-cache")
         );
         m_publisher = new(m_root, BuildCacheArtifactRole.ImmutableArtifact);
-        BuildCacheOwnerCatalog.Register(engineRoot, m_root, "documentation-api-extraction", m_publisher.role, cancellationToken);
+        m_buildCacheOwnerCatalog.Register(engineRoot, m_root, "documentation-api-extraction", m_publisher.role, cancellationToken);
         m_activity = m_publisher.AcquireUseAsync(cancellationToken).AsTask().GetAwaiter().GetResult();
     }
 
@@ -50,8 +54,8 @@ internal sealed class DocumentationExportCache : IDisposable
         CancellationToken cancellationToken
     ) {
         string key = Hash(Encoding.UTF8.GetBytes(TOOL_IDENTITY + "\n" + inputIdentity));
-        string directory = PathBoundary.RequireUnlinkedPath(m_root, Path.Combine(m_root, "entries", key));
-        string leasePath = PathBoundary.RequireUnlinkedPath(m_root, Path.Combine(m_root, "leases", key + ".lock"));
+        string directory = m_paths.RequireUnlinkedPath(m_root, Path.Combine(m_root, "entries", key));
+        string leasePath = m_paths.RequireUnlinkedPath(m_root, Path.Combine(m_root, "leases", key + ".lock"));
         using FileLease ownership = FileLease.AcquireAsync(
             leasePath,
             Timeout.InfiniteTimeSpan,
@@ -81,8 +85,8 @@ internal sealed class DocumentationExportCache : IDisposable
     ) {
         cancellationToken.ThrowIfCancellationRequested();
         string key = Hash(Encoding.UTF8.GetBytes(TOOL_IDENTITY + "\n" + inputIdentity));
-        string directory = PathBoundary.RequireUnlinkedPath(m_root, Path.Combine(m_root, "entries", key));
-        string leasePath = PathBoundary.RequireUnlinkedPath(m_root, Path.Combine(m_root, "leases", key + ".lock"));
+        string directory = m_paths.RequireUnlinkedPath(m_root, Path.Combine(m_root, "entries", key));
+        string leasePath = m_paths.RequireUnlinkedPath(m_root, Path.Combine(m_root, "leases", key + ".lock"));
         using FileLease ownership = FileLease.AcquireAsync(
             leasePath,
             Timeout.InfiniteTimeSpan,
@@ -106,7 +110,7 @@ internal sealed class DocumentationExportCache : IDisposable
         }
         T captured = capture();
         cancellationToken.ThrowIfCancellationRequested();
-        string staging = PathBoundary.RequireUnlinkedPath(
+        string staging = m_paths.RequireUnlinkedPath(
             m_root,
             Path.Combine(m_root, "staging", Guid.NewGuid().ToString("N"))
         );
@@ -114,13 +118,13 @@ internal sealed class DocumentationExportCache : IDisposable
         {
             Directory.CreateDirectory(Path.Combine(staging, "facts"));
             File.WriteAllBytes(Path.Combine(staging, "facts", "project.json"), JsonSerializer.SerializeToUtf8Bytes(captured, JSON));
-            BuildArtifactManifest.Write(staging, key, ["facts"]);
+            m_buildArtifactManifest.Write(staging, key, ["facts"]);
             cancellationToken.ThrowIfCancellationRequested();
             Directory.CreateDirectory(Path.GetDirectoryName(directory)!);
             string? quarantine = null;
             if (Directory.Exists(directory))
             {
-                quarantine = PathBoundary.RequireUnlinkedPath(
+                quarantine = m_paths.RequireUnlinkedPath(
                     m_root,
                     Path.Combine(m_root, "quarantine", key + "-" + Guid.NewGuid().ToString("N"))
                 );

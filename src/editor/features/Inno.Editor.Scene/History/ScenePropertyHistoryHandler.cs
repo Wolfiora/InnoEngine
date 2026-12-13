@@ -12,6 +12,7 @@ namespace Inno.Editor.Scene;
 internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
 {
     private const double MERGE_WINDOW_SECONDS = 1.0;
+    private readonly ScenePropertySerialization m_scenePropertySerialization = new();
     private readonly EditorSceneWorkspace m_workspace;
 
     internal ScenePropertyHistoryHandler(EditorSceneWorkspace workspace)
@@ -26,8 +27,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
     /// <param name="change">
     /// The borrowed history payload.
     /// </param>
-    protected override void Validate(EditorHistoryChange change)
-        => _ = ScenePropertyHistoryData.Decode(change.payload.ReadBytes());
+    protected override void Validate(EditorHistoryChange change) => _ = ScenePropertyHistoryData.Decode(change.payload.ReadBytes());
 
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -51,6 +51,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
     ) {
         try
         {
+            using IDisposable scope = m_workspace.EnterSceneExecutionScope();
             ScenePropertyHistoryData data = ScenePropertyHistoryData.Decode(change.payload.ReadBytes());
             EngineObject? target = m_workspace.Find<EngineObject>(data.targetID);
             if (target is null || target.isDestroyed)
@@ -63,8 +64,10 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
                     $"Scene object '{data.targetID}' is not serializable in the current generation."
                 );
             }
-            HashSet<string> currentProperties = ScenePropertySerialization
-                .CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets)
+            IReadOnlyList<SerializationPropertySnapshot> snapshots = m_workspace.IsDetachedPlayTarget(target)
+                ? m_workspace.ReadDetachedPlayProperties(target)
+                : m_scenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets);
+            HashSet<string> currentProperties = snapshots
                 .Select(static property => property.name)
                 .ToHashSet(StringComparer.Ordinal);
             bool propertiesExist = data.deltas.All(delta => currentProperties.Contains(delta.propertyName));
@@ -101,6 +104,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         EditorHistoryChange change,
         EditorHistoryDirection direction
     ) {
+        using IDisposable scope = m_workspace.EnterSceneExecutionScope();
         ScenePropertyHistoryData data;
         EngineObject? target;
         try
@@ -120,8 +124,19 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         byte[][] rollback;
         try
         {
+            if (m_workspace.IsDetachedPlayTarget(target))
+            {
+                SerializationPropertySnapshot[] properties = data.deltas
+                    .Select(delta => m_workspace.serialization.DecodePropertySnapshots(
+                        direction == EditorHistoryDirection.Redo ? delta.after : delta.before
+                    ).Single(member => member.name == delta.propertyName))
+                    .ToArray();
+                m_workspace.InspectDetached(target, m_workspace.serialization.EncodePropertySnapshots(properties));
+                return EditorHistoryResult.Success();
+            }
+            m_workspace.RefreshPlayProperties(target);
             rollback = data.deltas
-                .Select(delta => ScenePropertySerialization.CaptureProperty(
+                .Select(delta => m_scenePropertySerialization.CaptureProperty(
                     target,
                     delta.propertyName,
                     m_workspace.serialization,
@@ -137,6 +152,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         try
         {
             RestoreDeltas(target, data.deltas, direction == EditorHistoryDirection.Redo);
+            m_workspace.PublishPlayProperties(target, data.deltas.Select(static delta => delta.propertyName));
             return EditorHistoryResult.Success();
         }
         catch (Exception exception)
@@ -257,7 +273,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         EngineObject target,
         ReadOnlySpan<byte> data
     ) {
-        SerializationPropertyRestoreResult result = ScenePropertySerialization.RestoreProperties(
+        SerializationPropertyRestoreResult result = m_scenePropertySerialization.RestoreProperties(
             target,
             data,
             m_workspace.serialization,

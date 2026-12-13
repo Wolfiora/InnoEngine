@@ -9,12 +9,19 @@ namespace Inno.Editor.Scene;
 internal sealed class EditorSceneDiagnosticPublisher : IDisposable
 {
     private const string RESTORE_GROUP = "Scene Workspace Restore";
-    private const string SYNCHRONIZATION_GROUP = "Scene Synchronization";
-    private const string DIRTY_CHECK_GROUP = "Scene Dirty Check";
+    private readonly Guid m_sourceID = Guid.NewGuid();
+    private readonly string m_synchronizationGroup;
+    private readonly string m_dirtyCheckGroup;
 
     private readonly Dictionary<Guid, string> m_synchronizationStates = [];
     private readonly Dictionary<Guid, string> m_dirtyCheckStates = [];
     private string m_restoreState = string.Empty;
+
+    internal EditorSceneDiagnosticPublisher()
+    {
+        m_synchronizationGroup = $"Scene Synchronization/{m_sourceID:N}";
+        m_dirtyCheckGroup = $"Scene Dirty Check/{m_sourceID:N}";
+    }
 
     /// <summary>
     /// Releases the resources owned by this instance.
@@ -43,7 +50,7 @@ internal sealed class EditorSceneDiagnosticPublisher : IDisposable
         {
             return false;
         }
-        Diagnostics.Set(RESTORE_GROUP, Diagnostic.Error(code, message));
+        Diagnostics.Set(m_sourceID, RESTORE_GROUP, Diagnostic.Error(code, message));
         m_restoreState = state;
         return true;
     }
@@ -54,7 +61,7 @@ internal sealed class EditorSceneDiagnosticPublisher : IDisposable
         {
             return;
         }
-        Diagnostics.Clear(RESTORE_GROUP);
+        Diagnostics.Clear(m_sourceID, RESTORE_GROUP);
         m_restoreState = string.Empty;
     }
 
@@ -73,7 +80,7 @@ internal sealed class EditorSceneDiagnosticPublisher : IDisposable
         }
         Diagnostics.Set(
             targetID,
-            SYNCHRONIZATION_GROUP,
+            m_synchronizationGroup,
             Diagnostic.Error("SCENE-SYNCHRONIZATION", exception.Message),
             scene.name
         );
@@ -94,7 +101,7 @@ internal sealed class EditorSceneDiagnosticPublisher : IDisposable
         }
         Diagnostics.Set(
             sceneID,
-            SYNCHRONIZATION_GROUP,
+            m_synchronizationGroup,
             Diagnostic.Warning(
                 "SCENE-SOURCE-MISSING",
                 $"Scene source '{sourcePath}' is unavailable; its assignment and current edits are preserved."
@@ -110,7 +117,7 @@ internal sealed class EditorSceneDiagnosticPublisher : IDisposable
         {
             return;
         }
-        Diagnostics.Clear(sceneID, SYNCHRONIZATION_GROUP);
+        Diagnostics.Clear(sceneID, m_synchronizationGroup);
     }
 
     internal bool PublishDirtyCheckFailure(
@@ -128,7 +135,7 @@ internal sealed class EditorSceneDiagnosticPublisher : IDisposable
         }
         Diagnostics.Set(
             targetID,
-            DIRTY_CHECK_GROUP,
+            m_dirtyCheckGroup,
             Diagnostic.Error("SCENE-DIRTY-CHECK", exception.Message),
             scene.name
         );
@@ -142,7 +149,7 @@ internal sealed class EditorSceneDiagnosticPublisher : IDisposable
         {
             return;
         }
-        Diagnostics.Clear(sceneID, DIRTY_CHECK_GROUP);
+        Diagnostics.Clear(sceneID, m_dirtyCheckGroup);
     }
 
     internal void RetainSynchronizationTargets(IReadOnlySet<Guid> sceneIDs)

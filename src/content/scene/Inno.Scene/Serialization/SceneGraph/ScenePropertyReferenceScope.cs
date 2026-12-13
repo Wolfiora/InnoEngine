@@ -89,7 +89,7 @@ internal sealed class ScenePropertyReferenceScope : SceneReferenceScope
     }
 
     private bool HasCurrentOwner()
-        => IdentityAllocator.hasCurrent && ReferenceEquals(IdentityAllocator.current, m_identities)
+        => m_identities.isCurrent
            && !scene.isDestroyed && ReferenceEquals(m_identities.Get<GameScene>(m_sceneIdentity), scene);
 
     private bool BelongsToScene(EngineObject value)

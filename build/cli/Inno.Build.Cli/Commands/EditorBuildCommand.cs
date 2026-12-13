@@ -5,9 +5,13 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Cli;
 
-internal static class EditorBuildCommand
+internal sealed class EditorBuildCommand
 {
-    internal static async Task RunAsync(
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ProductCleanExecutor m_productCleanExecutor = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
+    internal async Task RunAsync(
         BuildCommandContext context,
         BuildCommandLine options,
         CancellationToken cancellationToken
@@ -17,13 +21,13 @@ internal static class EditorBuildCommand
         if (options.Has("clean"))
         {
             ProductCleanPlan plan = await ProductCleanPlan.CreateAsync(context, project, cancellationToken).ConfigureAwait(false);
-            ProductCleanExecutor.Execute(plan, false, cancellationToken);
+            m_productCleanExecutor.Execute(plan, false, cancellationToken);
         }
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             context.composition.dotnetHost,
             ["build", ..context.ProductArguments(project), "-p:InnoSuppressBuildMaintenance=true"],
             context.root,
-            DotNetSdkEnvironment.Create(context.composition.dotnetHost),
+            m_dotNetSdkEnvironment.Create(context.composition.dotnetHost),
             cancellationToken
         ).ConfigureAwait(false);
     }

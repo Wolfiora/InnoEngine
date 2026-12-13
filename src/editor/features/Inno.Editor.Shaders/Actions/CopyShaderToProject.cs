@@ -21,6 +21,8 @@ internal sealed class CopyShaderToProject(
     SerializationRegistry serialization
 ) : ShaderGraphSelectionAction(owner, requiresNodes: false, writes: false)
 {
+    private readonly GraphDocumentCodec m_graphCodec = new();
+
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
     /// </summary>
@@ -45,10 +47,7 @@ internal sealed class CopyShaderToProject(
         ) {
             destination = AssetPath.Project(name + " " + index + ".ishader");
         }
-        AssetFileEntry entry = browser.CreateSource(
-            destination,
-            GraphDocumentCodec.Encode(snapshot.document, serialization)
-        );
+        AssetFileEntry entry = browser.CreateSource(destination, m_graphCodec.Encode(snapshot.document, serialization));
         return EditorActionResult.Success(EditorObjectReference.Capture(entry));
     }
 }

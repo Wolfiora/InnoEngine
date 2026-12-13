@@ -6,6 +6,7 @@ using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 using Inno.Scene.Components;
 using Inno.Scene.Layers;
+using Inno.Scripting.Api;
 
 namespace Inno.Scene;
 
@@ -15,11 +16,13 @@ namespace Inno.Scene;
 [RequiresSerializationConverter]
 public sealed class GameScene : EngineObject, ISerializable
 {
+    private readonly ComponentFactory m_componentFactory = new();
     private readonly SceneTypeCatalog m_types;
     private readonly SceneStore m_store;
     private readonly HierarchyService m_hierarchy;
     private readonly ActivationService m_activation = new();
     private readonly SceneSystemScheduler m_systems;
+    private ulong m_metadataRevision;
     private string m_name;
     private SceneWorld? m_ownerWorld;
     private bool m_isLoaded;
@@ -58,7 +61,12 @@ public sealed class GameScene : EngineObject, ISerializable
         set
         {
             EnsureNotDestroyed();
-            m_name = value ?? string.Empty;
+            string next = value ?? string.Empty;
+            if (next != m_name)
+            {
+                m_name = next;
+                m_metadataRevision++;
+            }
         }
     }
 
@@ -75,6 +83,14 @@ public sealed class GameScene : EngineObject, ISerializable
     /// identity, data format or guarantee that object properties remain unchanged.
     /// </remarks>
     public ulong hierarchyRevision => m_hierarchy.revision;
+
+    /// <summary>
+    /// Gets the scene-local revision of the hierarchy, object metadata, components and systems.
+    /// Compare only within this scene instance. Ordinary component property writes use separate inspection.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public ulong presentationRevision
+        => unchecked(hierarchyRevision + (ulong)structureRevision + m_metadataRevision + m_systems.revision);
 
     /// <summary>
     /// Creates a game object with a mandatory transform component.
@@ -414,10 +430,64 @@ public sealed class GameScene : EngineObject, ISerializable
         m_systems.SetIndex(system, systemIndex);
     }
 
+    /// <summary>
+    /// Attaches detached worker-owned component data with a new scene identity.
+    /// </summary>
+    /// <param name="owner">
+    /// The object in this scene receiving the component.
+    /// </param>
+    /// <param name="type">
+    /// Stable component identity from the published declaration.
+    /// </param>
+    /// <param name="name">
+    /// Qualified type name retained if the declaration disappears.
+    /// </param>
+    /// <param name="properties">
+    /// Serialized default properties from the authoring worker.
+    /// </param>
+    /// <returns>
+    /// The document representation, which preserves properties without running project code.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public MissingGameComponent AttachSerializedComponent(
+        GameObject owner,
+        TypeRef type,
+        string name,
+        ReadOnlySpan<byte> properties
+    ) {
+        EnsureNotDestroyed();
+        return AddMissingComponent(owner, type, name, properties, persistentID: null);
+    }
+
+    /// <summary>
+    /// Attaches detached worker-owned system data with a new scene identity.
+    /// </summary>
+    /// <param name="type">
+    /// Stable system identity from the published declaration.
+    /// </param>
+    /// <param name="name">
+    /// Qualified type name retained if the declaration disappears.
+    /// </param>
+    /// <param name="properties">
+    /// Serialized default properties from the authoring worker.
+    /// </param>
+    /// <returns>
+    /// The document representation without executable project code.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public MissingGameSystem AttachSerializedSystem(
+        TypeRef type,
+        string name,
+        ReadOnlySpan<byte> properties
+    ) {
+        EnsureNotDestroyed();
+        return AddMissingSystem(type, name, properties, persistentID: null);
+    }
+
     internal SceneTypeCatalog typeCatalog => m_types;
     internal long structureRevision => m_store.structureRevision;
 
-    internal bool canDispatch => m_isLoaded && !m_isUnloading && !isDestroyed;
+    internal bool canDispatch => m_isLoaded && !m_isUnloading && !isDestroyed && m_ownerWorld is { canDispatchLifecycle: true };
 
     internal GameSystem AddSystem(
         Type systemType,
@@ -439,6 +509,7 @@ public sealed class GameScene : EngineObject, ISerializable
     {
         EnsureOwned(gameObject);
         m_store.NotifyObjectMetadataChanged(gameObject);
+        m_metadataRevision++;
     }
 
     internal GameComponent AddComponent(
@@ -471,7 +542,7 @@ public sealed class GameScene : EngineObject, ISerializable
         }
 
         bool allowsMultiple = descriptor.allowsMultiple;
-        GameComponent component = ComponentFactory.Create(componentType, m_types.snapshot);
+        GameComponent component = m_componentFactory.Create(componentType, m_types.snapshot);
         if (component is GameBehavior createdBehavior)
         {
             createdBehavior.lifecyclePhases = descriptor.behaviorPhases;
@@ -821,6 +892,10 @@ public sealed class GameScene : EngineObject, ISerializable
         bool active
     ) {
         EnsureOwned(gameObject);
+        if (gameObject.activeSelf != active)
+        {
+            m_metadataRevision++;
+        }
         m_activation.SetActive(gameObject, active);
         m_systems.NotifyHierarchyActivationChanged();
     }

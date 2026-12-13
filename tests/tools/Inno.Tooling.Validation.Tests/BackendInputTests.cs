@@ -14,6 +14,8 @@ namespace Inno.Tooling.Validation.Tests;
 
 public sealed class BackendInputTests
 {
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+
     [Fact]
     public async Task BindingRejectsMissingOwnersAndChangedInventoryBeforeWritingTheNativeSelection()
     {
@@ -130,7 +132,7 @@ public sealed class BackendInputTests
             request.GetProperty("product").GetString() == "tool-only" && request.GetProperty("configuration").GetString() == "Debug"
         ));
         var digest = new string('a', 64);
-        string source = NativeBuildFingerprint.Create([repository.Git("ls-tree", "HEAD", "--", "Shared.props")], []);
+        string source = m_nativeBuildFingerprint.Create([repository.Git("ls-tree", "HEAD", "--", "Shared.props")], []);
         WriteSelection(digest);
         string output = repository.PathOf("artifacts/inputs.json");
         Assert.Equal(0, await EvaluateAsync());

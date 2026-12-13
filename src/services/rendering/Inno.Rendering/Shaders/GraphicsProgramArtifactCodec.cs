@@ -7,7 +7,7 @@ namespace Inno.Rendering;
 /// <summary>
 /// Transports compiled graphics programs and device binding facts independently of authored assets.
 /// </summary>
-public static class GraphicsProgramArtifactCodec
+public sealed class GraphicsProgramArtifactCodec
 {
     private const int MAX_STAGE_BYTES = 128 * 1024 * 1024;
     private const int MAX_BINDINGS = 4096;
@@ -31,7 +31,7 @@ public static class GraphicsProgramArtifactCodec
     /// <exception cref="InvalidDataException">
     /// A stage, binding, or reflected name exceeds the distribution limits.
     /// </exception>
-    public static byte[] Encode(GraphicsPipelineDescriptor descriptor)
+    public byte[] Encode(GraphicsPipelineDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         using var output = new MemoryStream();
@@ -74,7 +74,7 @@ public static class GraphicsProgramArtifactCodec
     /// <exception cref="InvalidDataException">
     /// The input is truncated, oversized, malformed, or contains trailing data.
     /// </exception>
-    public static GraphicsPipelineDescriptor Decode(
+    public GraphicsPipelineDescriptor Decode(
         ReadOnlySpan<byte> bytes,
         RenderVertexLayout? vertexLayout = null
     ) {

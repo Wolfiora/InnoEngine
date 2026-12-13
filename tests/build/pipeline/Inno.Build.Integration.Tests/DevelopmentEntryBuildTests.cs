@@ -12,6 +12,9 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class DevelopmentEntryBuildTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Theory]
     [InlineData("win-x64", false)]
     [InlineData("win-x64", true)]
@@ -24,7 +27,7 @@ public sealed class DevelopmentEntryBuildTests
         string root = TestRepository.GetRoot(typeof(DevelopmentEntryBuildTests).Assembly);
         string dotnet = ToolchainEnvironment.ResolveExecutable("dotnet");
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
-        string output = await ToolchainEnvironment.CaptureOutputAsync(
+        string output = await m_toolchainEnvironment.CaptureOutputAsync(
             dotnet,
             [
                 "msbuild",
@@ -39,7 +42,7 @@ public sealed class DevelopmentEntryBuildTests
                 "-getItem:ProjectReference"
             ],
             root,
-            DotNetSdkEnvironment.Create(dotnet),
+            m_dotNetSdkEnvironment.Create(dotnet),
             timeout.Token
         );
         using JsonDocument document = JsonDocument.Parse(output);
@@ -63,6 +66,10 @@ public sealed class DevelopmentEntryBuildTests
             Path.Combine(root, "platforms", platform, "editor", project, project + ".csproj"),
             product.GetProperty("FullPath").GetString()
         );
+        string[] roles = GetRoleNames(references);
+        Assert.Contains("Inno.Scripting.Compiler", roles);
+        Assert.Contains("Inno.Scripting.Reload", roles);
+        Assert.Contains("Inno.Editor.ScriptExecution", roles);
         foreach (JsonElement reference in references)
         {
             string declarations = reference.TryGetProperty("AdditionalProperties", out JsonElement value)
@@ -72,4 +79,66 @@ public sealed class DevelopmentEntryBuildTests
             Assert.Equal(!designTime, declarations.Split(';').Contains("BuildingInsideVisualStudio=false", StringComparer.Ordinal));
         }
     }
+
+    [Fact]
+    public async Task EditorPublicationRejectsAnAuthoringRoleFromAnotherBuild()
+    {
+        string root = TestRepository.GetRoot(typeof(DevelopmentEntryBuildTests).Assembly);
+        string dotnet = ToolchainEnvironment.ResolveExecutable("dotnet");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        string staging = Directory.CreateTempSubdirectory("InnoEditorRoles").FullName;
+        try
+        {
+            string built = Directory.CreateDirectory(Path.Combine(staging, "built")).FullName;
+            string published = Directory.CreateDirectory(Path.Combine(staging, "published")).FullName;
+            string[] arguments =
+            [
+                "msbuild",
+                "entry/InnoEngine.Editor/InnoEngine.Editor.csproj",
+                "-nologo",
+                "-t:VerifyPublishedEditorRoles",
+                "-p:TargetDir=" + built + Path.DirectorySeparatorChar,
+                "-p:PublishDir=" + published + Path.DirectorySeparatorChar
+            ];
+            string output = await m_toolchainEnvironment.CaptureOutputAsync(
+                dotnet,
+                ["msbuild", "entry/InnoEngine.Editor/InnoEngine.Editor.csproj", "-nologo", "-getItem:ProjectReference"],
+                root,
+                m_dotNetSdkEnvironment.Create(dotnet),
+                timeout.Token
+            );
+            using JsonDocument document = JsonDocument.Parse(output);
+            JsonElement[] references = document.RootElement.GetProperty("Items")
+                .GetProperty("ProjectReference")
+                .EnumerateArray()
+                .ToArray();
+            foreach (string role in GetRoleNames(references))
+            {
+                string file = role + ".dll";
+                File.WriteAllText(Path.Combine(built, file), file);
+                File.Copy(Path.Combine(built, file), Path.Combine(published, file));
+            }
+            await m_toolchainEnvironment.RunAsync(dotnet, arguments, root, m_dotNetSdkEnvironment.Create(dotnet), timeout.Token);
+            File.WriteAllText(Path.Combine(published, "Inno.Scripting.Reload.dll"), "another build");
+            string log = Path.Combine(staging, "publish.log");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => m_toolchainEnvironment.RunAsync(
+                dotnet,
+                [..arguments, "-flp:logfile=" + log + ";verbosity=normal"],
+                root,
+                m_dotNetSdkEnvironment.Create(dotnet),
+                timeout.Token
+            ));
+            Assert.Contains("Published Editor roles differ from the built product", File.ReadAllText(log));
+        }
+        finally
+        {
+            Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    private static string[] GetRoleNames(JsonElement[] references)
+        => references
+            .Where(static reference => reference.TryGetProperty("InnoEditorRole", out JsonElement role) && role.GetString() == "true")
+            .Select(static reference => reference.GetProperty("Filename").GetString()!)
+            .ToArray();
 }

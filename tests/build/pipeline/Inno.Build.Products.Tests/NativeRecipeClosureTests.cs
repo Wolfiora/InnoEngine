@@ -17,6 +17,8 @@ namespace Inno.Build.Products.Tests;
 
 public sealed class NativeRecipeClosureTests : IDisposable
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoRecipeClosureTests", Guid.NewGuid().ToString("N"));
 
     private readonly NativeComponentDescriptor m_owner = new(
@@ -42,7 +44,7 @@ public sealed class NativeRecipeClosureTests : IDisposable
         NativeBuildRecipe recipe = Recipe(Context());
         Assert.All(recipe.inputs, input => Assert.DoesNotContain("selected", input.physicalPath, StringComparison.Ordinal));
         Assert.DoesNotContain(recipe.declarations, declaration => declaration.StartsWith("bindings=", StringComparison.Ordinal));
-        Assert.NotEmpty(NativeBuildFingerprint.Create(recipe.declarations, recipe.inputs));
+        Assert.NotEmpty(m_nativeBuildFingerprint.Create(recipe.declarations, recipe.inputs));
         Assert.False(Directory.Exists(Path.Combine(m_root, "artifacts")));
         Assert.False(Directory.Exists(Path.Combine(m_root, "selected")));
     }
@@ -180,7 +182,7 @@ public sealed class NativeRecipeClosureTests : IDisposable
     {
         NativeBuildContext context = Context();
         bool produced = false;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => NativeArtifactPublisher.PublishAsync(
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m_nativeArtifactPublisher.PublishAsync(
             context,
             Recipe(context),
             (
@@ -215,7 +217,7 @@ public sealed class NativeRecipeClosureTests : IDisposable
             productions++;
             return File.WriteAllTextAsync(Path.Combine(output, "fixture.native"), File.ReadAllText(generated), cancellationToken);
         }
-        using NativeBuildProduct first = await NativeArtifactPublisher.PublishAsync(firstContext, Recipe(firstContext), ProduceAsync);
+        using NativeBuildProduct first = await m_nativeArtifactPublisher.PublishAsync(firstContext, Recipe(firstContext), ProduceAsync);
         DateTime timestamp = File.GetLastWriteTimeUtc(generated);
         if (changeBytes)
         {
@@ -228,7 +230,7 @@ public sealed class NativeRecipeClosureTests : IDisposable
             Path.GetDirectoryName(bridge)!
         );
         NativeBuildContext nextContext = Context().WithBindings(nextGeneration);
-        using NativeBuildProduct next = await NativeArtifactPublisher.PublishAsync(nextContext, Recipe(nextContext), ProduceAsync);
+        using NativeBuildProduct next = await m_nativeArtifactPublisher.PublishAsync(nextContext, Recipe(nextContext), ProduceAsync);
         Assert.NotEqual(first.fingerprint, next.fingerprint);
         Assert.Equal(2, productions);
         Assert.Equal("first", File.ReadAllText(first.files[0]));
@@ -239,7 +241,7 @@ public sealed class NativeRecipeClosureTests : IDisposable
             Path.GetDirectoryName(bridge)!
         );
         NativeBuildContext hotContext = Context().WithBindings(hotGeneration);
-        using NativeBuildProduct hot = await NativeArtifactPublisher.PublishAsync(hotContext, Recipe(hotContext), ProduceAsync);
+        using NativeBuildProduct hot = await m_nativeArtifactPublisher.PublishAsync(hotContext, Recipe(hotContext), ProduceAsync);
         Assert.Equal(next.fingerprint, hot.fingerprint);
         Assert.Equal(2, productions);
     }

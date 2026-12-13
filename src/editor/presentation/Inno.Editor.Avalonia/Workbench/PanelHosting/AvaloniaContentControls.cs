@@ -13,37 +13,34 @@ using DockEdge = Avalonia.Controls.Dock;
 
 namespace Inno.Editor.Avalonia;
 
-internal static class AvaloniaContentControls
+internal sealed class AvaloniaContentControls(IEditorInteractionHost interactions)
 {
     internal static readonly Thickness PANEL_CONTENT_INSET = new(12);
 
-    internal static StackPanel Create(
+    internal StackPanel Create(
         EditorPanelContent content,
-        IEditorInteractionHost interactions,
         Func<DragEventArgs, Guid?> resolveDrag,
         AssetDeploymentScope scope = AssetDeploymentScope.AuthoringOnly,
         Action<Action>? dispatch = null,
         Func<string, Control?>? createPropertyRow = null
     ) {
         var items = new StackPanel { Spacing = 8 };
-        Populate(items, content, interactions, resolveDrag, scope, dispatch, createPropertyRow);
+        Populate(items, content, resolveDrag, scope, dispatch, createPropertyRow);
         return items;
     }
 
-    internal static Control CreateWorkspace(
+    internal Control CreateWorkspace(
         EditorPanelContent content,
-        IEditorInteractionHost interactions,
         Func<DragEventArgs, Guid?> resolveDrag
     ) {
         var workspace = new DockPanel { LastChildFill = true };
-        Populate(workspace, content, interactions, resolveDrag, AssetDeploymentScope.AuthoringOnly, null, null);
+        Populate(workspace, content, resolveDrag, AssetDeploymentScope.AuthoringOnly, null, null);
         return workspace;
     }
 
-    private static void Populate(
+    private void Populate(
         Panel items,
         EditorPanelContent content,
-        IEditorInteractionHost interactions,
         Func<DragEventArgs, Guid?> resolveDrag,
         AssetDeploymentScope scope,
         Action<Action>? dispatch,
@@ -72,7 +69,7 @@ internal static class AvaloniaContentControls
             ) =>
             {
                 var declaredType = new WeakReference<Type>(type);
-                ComboBox picker = AvaloniaFormFields.SelectAssetReference(
+                ComboBox picker = new AvaloniaFormFields(resolveDrag).SelectAssetReference(
                     label,
                     token,
                     () => (
@@ -81,7 +78,6 @@ internal static class AvaloniaContentControls
                         ? assets.GetReferenceChoices(target, scope, owner)
                         : []
                     ),
-                    resolveDrag,
                     value => Dispatch(() => update(value))
                 );
                 Add(AvaloniaInspectorControls.CreatePropertyRow(label, picker));
@@ -96,16 +92,30 @@ internal static class AvaloniaContentControls
                 {
                     return null;
                 }
-                AvaloniaEditorPanel.TrackRetirement(type.Assembly);
+                if (!interactions.TryGetModule(out AvaloniaViewRetirement? retirement) || retirement is null)
+                {
+                    throw new InvalidOperationException("The presentation generation is unavailable.");
+                }
+                retirement.TrackRetirement(type.Assembly);
                 Control view = (Control)(create(action => Dispatch(() => queue(action)))
                                          ?? throw new InvalidOperationException("An editor view factory returned null."));
                 if (view.Parent is not null || TopLevel.GetTopLevel(view) is not null)
                 {
                     throw new InvalidOperationException("An editor view factory must return an unparented control.");
                 }
-                AvaloniaEditorPanel.TrackRetirement(view.GetType().Assembly);
-                var host = new Decorator { Child = view };
-                Add(host, hostedView: true);
+                var host = new Decorator();
+                try
+                {
+                    retirement.TrackRetirement(view.GetType().Assembly);
+                    host.Child = view;
+                    Add(host, hostedView: true);
+                }
+                catch
+                {
+                    host.Child = null;
+                    (view as IDisposable)?.Dispose();
+                    throw;
+                }
                 return () =>
                 {
                     try

@@ -8,15 +8,17 @@ namespace Inno.Core.IO.Tests;
 
 public sealed class CurrentUserDirectoryTests : IDisposable
 {
+    private readonly CurrentUserDirectory m_userDirectory = new();
+    private readonly AtomicFile m_atomicFile = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoPrivateDirectory", Guid.NewGuid().ToString("N"));
 
     [Fact]
     public void PrivatePublicationRestrictsAccessAndPreservesExistingContent()
     {
-        Assert.Equal(Path.GetFullPath(m_root), CurrentUserDirectory.Ensure(m_root));
+        Assert.Equal(Path.GetFullPath(m_root), m_userDirectory.Ensure(m_root));
         string content = Path.Combine(m_root, "session.json");
-        AtomicFile.WriteAllBytes(content, "private"u8, overwrite: false);
-        CurrentUserDirectory.Ensure(m_root);
+        m_atomicFile.WriteAllBytes(content, "private"u8, overwrite: false);
+        m_userDirectory.Ensure(m_root);
         Assert.Equal("private", File.ReadAllText(content));
         if (OperatingSystem.IsWindows())
         {
@@ -37,7 +39,7 @@ public sealed class CurrentUserDirectoryTests : IDisposable
                 File.GetUnixFileMode(m_root)
             );
         }
-        Assert.Throws<IOException>(() => CurrentUserDirectory.Ensure(content));
+        Assert.Throws<IOException>(() => m_userDirectory.Ensure(content));
         Assert.Equal("private", File.ReadAllText(content));
     }
 

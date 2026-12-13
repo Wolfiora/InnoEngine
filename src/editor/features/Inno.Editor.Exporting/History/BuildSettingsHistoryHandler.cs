@@ -8,6 +8,8 @@ namespace Inno.Editor.Exporting;
 [EditorHistoryHandler(BuildSettingsHistory.KIND)]
 internal sealed class BuildSettingsHistoryHandler(BuildSettingsStore settings) : EditorHistoryHandler
 {
+    private readonly BuildSettingsHistory m_buildSettingsHistory = new();
+
     /// <summary>
     /// Validates both serialized setting documents without changing current settings.
     /// </summary>
@@ -16,7 +18,7 @@ internal sealed class BuildSettingsHistoryHandler(BuildSettingsStore settings) :
     /// </param>
     protected override void Validate(EditorHistoryChange change)
     {
-        (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = BuildSettingsHistory.Read(change);
+        (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_buildSettingsHistory.Read(change);
         settings.ValidateDocument(before.Span);
         settings.ValidateDocument(after.Span);
     }
@@ -43,7 +45,7 @@ internal sealed class BuildSettingsHistoryHandler(BuildSettingsStore settings) :
     ) {
         try
         {
-            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = BuildSettingsHistory.Read(change);
+            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_buildSettingsHistory.Read(change);
             settings.ValidateDocument(before.Span);
             settings.ValidateDocument(after.Span);
             return EditorHistoryAvailability.Available();
@@ -78,7 +80,7 @@ internal sealed class BuildSettingsHistoryHandler(BuildSettingsStore settings) :
         byte[] original = settings.CaptureDocument();
         try
         {
-            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = BuildSettingsHistory.Read(change);
+            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_buildSettingsHistory.Read(change);
             settings.RestoreDocument(direction == EditorHistoryDirection.Undo ? before.Span : after.Span);
             return EditorHistoryResult.Success();
         }

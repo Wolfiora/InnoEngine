@@ -14,6 +14,7 @@ namespace Inno.Build.TaskHosting;
 /// </summary>
 public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
 {
+    private readonly AtomicFile m_atomicFile = new();
     private readonly object m_lifecycle = new();
     private readonly CancellationTokenSource m_cancellation = new();
     private bool m_completed;
@@ -99,7 +100,7 @@ public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
             cancellation.ThrowIfCancellationRequested();
             if (!File.Exists(destination) || !content.AsSpan().SequenceEqual(File.ReadAllBytes(destination)))
             {
-                AtomicFile.WriteAllBytes(destination, content);
+                m_atomicFile.WriteAllBytes(destination, content);
             }
             MaterializedSource = destination;
             return true;

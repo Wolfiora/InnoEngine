@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection;
 using Inno.Core.Execution;
 using Inno.Core.Identity;
 using Inno.Editor.Core;
 using Inno.Extensibility.Types;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
 
@@ -58,9 +60,15 @@ internal sealed partial class EditorExtensionCatalog
         );
     }
 
-    internal bool HasInspector(Type targetType)
-    {
+    internal bool HasInspector(
+        Type targetType,
+        Guid assetID
+    ) {
         Snapshot snapshot = extensions;
+        if (TryGetDataInspector(snapshot, assetID, out _, out _))
+        {
+            return true;
+        }
         return TryFindInspector(snapshot, targetType, out InspectorRegistration? registration)
                && !snapshot.quarantinedInspectors.Contains(registration.inspector);
     }
@@ -71,6 +79,16 @@ internal sealed partial class EditorExtensionCatalog
         Func<bool> isCurrent
     ) {
         Snapshot snapshot = extensions;
+        if (TryGetDataInspector(snapshot, target.assetID, out IEditorDataInspector? owner, out AuthoringInspector[]? fields))
+        {
+            Guid generation = snapshot.generation;
+            return OpenInspectorContent(
+                snapshot,
+                fields,
+                () => isCurrent() && snapshot.generation == generation,
+                content => owner.Build(content, target, fields)
+            );
+        }
         if (!TryFindInspector(snapshot, targetType, out InspectorRegistration? registration))
         {
             return null;
@@ -110,6 +128,22 @@ internal sealed partial class EditorExtensionCatalog
     {
         _ = m_active?.openDrawers.Remove(content);
         content.Retire();
+    }
+
+    private bool TryGetDataInspector(
+        Snapshot snapshot,
+        Guid assetID,
+        [NotNullWhen(true)] out IEditorDataInspector? owner,
+        [NotNullWhen(true)] out AuthoringInspector[]? fields
+    ) {
+        owner = null;
+        fields = null;
+        if (assetID == Guid.Empty || m_dataInspectors.Count == 0)
+        {
+            return false;
+        }
+        owner = snapshot.hostModules.Select(item => item.module).OfType<IEditorDataInspector>().SingleOrDefault();
+        return owner is not null && m_dataInspectors.TryGetValue(owner.GetDataType(assetID), out fields);
     }
 
     private IdentityObject? ResolveDrawerTarget(EditorObjectReference target)

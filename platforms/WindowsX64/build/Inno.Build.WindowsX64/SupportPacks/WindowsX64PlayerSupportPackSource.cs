@@ -39,7 +39,7 @@ public sealed class WindowsX64PlayerSupportPackSource : IPlayerSupportPackSource
         IPlayerSupportPackValidator supportPackValidator
     ) {
         m_preparation = new FilePlayerSupportPackPreparation(
-            WindowsX64BuildModule.target.id,
+            target,
             "win-x64",
             WindowsX64BuildModule.target.id.value,
             ".dll",

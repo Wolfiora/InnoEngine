@@ -9,8 +9,11 @@ namespace Inno.Rendering.Shaders;
 /// <summary>
 /// Provides small backend-neutral starting documents composed exclusively of ordinary graph nodes.
 /// </summary>
-public static class ShaderGraphTemplates
+public sealed class ShaderGraphTemplates
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderGraphPrograms m_shaderGraphPrograms = new();
+
     /// <summary>
     /// Creates a raster graph accepting clip-space XY positions and an exposed RGBA color.
     /// </summary>
@@ -23,7 +26,7 @@ public static class ShaderGraphTemplates
     /// <returns>
     /// A valid two-stage document; pipelines may replace its vertex transform or provide their own templates.
     /// </returns>
-    public static GraphDocument CreateRaster(
+    public GraphDocument CreateRaster(
         SerializationRegistry serialization,
         SerializationContext context
     ) {
@@ -42,7 +45,7 @@ public static class ShaderGraphTemplates
             ShaderStage.Fragment,
             MaterialValue.FromVector(new Vector4(1f, 1f, 1f, 1f))
         )], [], [pass]);
-        GraphDocument graph = ShaderGraphDocument.Create(definition, serialization, context);
+        GraphDocument graph = m_shaderGraphDocument.Create(definition, serialization, context);
         GraphNodeRecord vertex = Node("vertex", ShaderGraphDocument.OUTPUT_DEFINITION_ID, 770, 50);
         Set(
             vertex,
@@ -102,7 +105,7 @@ public static class ShaderGraphTemplates
             }
         );
         Connect(color, "value", fragment, "color");
-        return ShaderGraphPrograms.Bind(graph, "Main", [vertex.id, fragment.id], serialization, context);
+        return m_shaderGraphPrograms.Bind(graph, "Main", [vertex.id, fragment.id], serialization, context);
 
         GraphNodeRecord Node(
             string id,
@@ -123,7 +126,7 @@ public static class ShaderGraphTemplates
             GraphNodeRecord node,
             string key,
             T value
-        ) => node.SetValue(key, ShaderGraphDocument.Encode(value, serialization, context));
+        ) => node.SetValue(key, m_shaderGraphDocument.Encode(value, serialization, context));
         void Connect(
             GraphNodeRecord a,
             string output,

@@ -14,6 +14,7 @@ namespace Inno.Build.SupportPacks.Tests;
 public sealed class SupportPackPreparationCacheTests : IDisposable
 {
     private static readonly BuildTargetID TARGET = new("fixture-target");
+
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoPackPreparationCache", Guid.NewGuid().ToString("N"));
     private readonly Source m_source;
 
@@ -218,6 +219,7 @@ public sealed class SupportPackPreparationCacheTests : IDisposable
 
     private sealed class Source(string input) : IPlayerSupportPackSource
     {
+        private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
         private int m_preparations;
         public int preparations => m_preparations;
         public Action? onPlan { get; set; }
@@ -241,7 +243,7 @@ public sealed class SupportPackPreparationCacheTests : IDisposable
             onValidate?.Invoke();
         }
 
-        private string Identity() => NativeBuildFingerprint.Create(["fixture-preparation"], [new NativeBuildInput("source", input)]);
+        private string Identity() => m_nativeBuildFingerprint.Create(["fixture-preparation"], [new NativeBuildInput("source", input)]);
 
         private sealed class Plan(
             Source owner,

@@ -37,14 +37,14 @@ public sealed unsafe partial class Sdl3PlatformApplication
             W = Math.Max(1, checked((int)MathF.Ceiling(request.area.width))),
             H = Math.Max(1, checked((int)MathF.Ceiling(request.area.height)))
         };
-        if (SDL.Raw.SetTextInputArea(target.sdlWindow, &rectangle, 0) == 0)
+        if (m_api.Raw.SetTextInputArea(target.sdlWindow, &rectangle, 0) == 0)
         {
-            throw new InvalidOperationException(Sdl3NativeText.ReadError() ?? "SDL text-entry caret placement failed.");
+            throw new InvalidOperationException(windowOperations.text.ReadError() ?? "SDL text-entry caret placement failed.");
         }
         if (m_textInputWindowID == targetID) return;
-        if (SDL.Raw.StartTextInput(target.sdlWindow) == 0)
+        if (m_api.Raw.StartTextInput(target.sdlWindow) == 0)
         {
-            throw new InvalidOperationException(Sdl3NativeText.ReadError() ?? "SDL text-entry activation failed.");
+            throw new InvalidOperationException(windowOperations.text.ReadError() ?? "SDL text-entry activation failed.");
         }
         m_textInputWindowID = targetID;
         m_textInputOwner = request.owner;
@@ -54,9 +54,9 @@ public sealed unsafe partial class Sdl3PlatformApplication
     {
         if (m_textInputWindowID != 0 && m_windows.TryGetValue(m_textInputWindowID, out Sdl3PlatformWindow? previous))
         {
-            if (SDL.Raw.StopTextInput(previous.sdlWindow) == 0)
+            if (m_api.Raw.StopTextInput(previous.sdlWindow) == 0)
             {
-                throw new InvalidOperationException(Sdl3NativeText.ReadError() ?? "SDL text-entry cancellation failed.");
+                throw new InvalidOperationException(windowOperations.text.ReadError() ?? "SDL text-entry cancellation failed.");
             }
         }
         if (m_composingWindows.Remove(m_textInputWindowID))

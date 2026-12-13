@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Inno.Core.Events;
+using Inno.Native.Sdl3;
 using Inno.Platform;
 
 namespace Inno.Adapter.Platform.Sdl3;
@@ -24,8 +25,24 @@ public sealed unsafe partial class Sdl3PlatformApplication : IPlatformApplicatio
         ArgumentNullException.ThrowIfNull(hostIntegration);
         ArgumentNullException.ThrowIfNull(hostIntegration.capabilities);
         m_hostIntegration = hostIntegration;
-        Initialize();
+        m_module = new Sdl3NativeModule();
+        try
+        {
+            this.windowOperations = new Sdl3WindowOperations(m_module);
+            m_api = m_module.context;
+            Initialize();
+        }
+        catch
+        {
+            m_module.Dispose();
+            throw;
+        }
     }
+
+    /// <summary>
+    /// Gets window operations borrowed on the platform thread until application disposal.
+    /// </summary>
+    public Sdl3WindowOperations windowOperations { get; }
 
     /// <summary>
     /// Occurs after the observable redraw requested state changes.
@@ -69,8 +86,14 @@ public sealed unsafe partial class Sdl3PlatformApplication : IPlatformApplicatio
     /// The extension that receives native integration callbacks.
     /// </param>
     /// <returns>
-    /// A registration that removes the extension when disposed.
+    /// A registration that removes the extension when disposed on the owner thread.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The extension is already registered, the caller is on another thread, or application shutdown is in progress.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    /// The application has already retired its extensions.
+    /// </exception>
     public partial IDisposable RegisterExtension(ISdl3ApplicationExtension extension);
 
     /// <summary>

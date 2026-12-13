@@ -8,9 +8,9 @@ using System.Text;
 namespace Inno.Rendering.Shaders;
 
 // These bytes are a transient hash preimage, not an asset or IR persistence format.
-internal static class ShaderIrSemanticHash
+internal readonly struct ShaderIrSemanticHash
 {
-    internal static string Compute(ShaderIrStage stage)
+    internal string Compute(ShaderIrStage stage)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);

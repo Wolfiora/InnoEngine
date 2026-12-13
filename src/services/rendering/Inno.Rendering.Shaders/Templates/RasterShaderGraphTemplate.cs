@@ -3,9 +3,11 @@ using Inno.Core.Serialization;
 
 namespace Inno.Rendering.Shaders;
 
-[ShaderGraphTemplate(ShaderBuiltInIDs.RASTER_TEMPLATE, "Raster")]
+[ShaderGraphTemplate("inno.shader.raster", "Raster")]
 internal sealed class RasterShaderGraphTemplate : ShaderGraphTemplate
 {
+    private readonly ShaderGraphTemplates m_shaderGraphTemplates = new();
+
     /// <summary>
     /// Creates and validates a caller-owned value value.
     /// </summary>
@@ -21,5 +23,5 @@ internal sealed class RasterShaderGraphTemplate : ShaderGraphTemplate
 public override GraphDocument Create(
     SerializationRegistry serialization,
     SerializationContext context
-) => ShaderGraphTemplates.CreateRaster(serialization, context);
+) => m_shaderGraphTemplates.CreateRaster(serialization, context);
 }

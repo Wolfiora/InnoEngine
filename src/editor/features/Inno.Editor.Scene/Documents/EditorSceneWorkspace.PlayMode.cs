@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Identity;
@@ -25,8 +26,38 @@ namespace Inno.Editor.Scene;
 internal sealed partial class EditorSceneWorkspace
 
 {
-    IDisposable IEditorScenePlayMode.BeginPlayMode(RuntimeSession runtimeSession)
-    {
+    private readonly ScenePropertySerialization m_scenePropertySerialization = new();
+
+    (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) IEditorScenePlayMode.CaptureStartSceneSet(
+        int maximumScenes,
+        int maximumBytes,
+        CancellationToken cancellationToken
+    ) {
+        EnsureAvailable();
+        if (m_isPreparingPlayMode || m_playModeSession is not null)
+        {
+            throw new InvalidOperationException("An editor Play Mode scene session is already active.");
+        }
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumScenes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
+        cancellationToken.ThrowIfCancellationRequested();
+        m_isPreparingPlayMode = true;
+        try
+        {
+            Refresh();
+            return m_runtimeSession.CaptureSceneSet(maximumScenes, maximumBytes, cancellationToken);
+        }
+        finally
+        {
+            m_isPreparingPlayMode = false;
+        }
+    }
+
+    IDisposable IEditorScenePlayMode.BeginPlayMode(
+        RuntimeSession runtimeSession,
+        Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject
+    ) {
+        EnsureAvailable();
         ArgumentNullException.ThrowIfNull(runtimeSession);
         if (runtimeSession.options.kind != RuntimeSessionKind.Play)
         {
@@ -61,6 +92,7 @@ internal sealed partial class EditorSceneWorkspace
                 snapshots,
                 activeSceneID,
                 selectedSceneObjectID,
+                inspectObject,
                 m_selection?.RegisterIdentityDomain(runtimeSession.identities)
             );
             try
@@ -96,6 +128,122 @@ internal sealed partial class EditorSceneWorkspace
         }
     }
 
+    void IEditorScenePlayMode.RefreshPlayMode(
+        IReadOnlyList<Guid> sceneIDs,
+        Guid? activeSceneID,
+        IReadOnlyList<ReadOnlyMemory<byte>> payloads
+    ) {
+        if (m_playModeSession?.inspectObject is null)
+        {
+            throw new InvalidOperationException("The remote Play presentation is unavailable.");
+        }
+        using IDisposable scope = EnterSceneExecutionScope();
+        HashSet<Guid> retained = sceneIDs.ToHashSet();
+        if (payloads.Count != sceneIDs.Count || retained.Count != sceneIDs.Count || retained.Contains(Guid.Empty)
+            || activeSceneID is { } id && !retained.Contains(id)
+        ) {
+            throw new InvalidDataException("The Play hierarchy does not match the captured scene set.");
+        }
+        SerializationContext context = m_assetSerializationContext.Create(m_assets);
+        foreach (GameScene scene in world.loadedScenes)
+        {
+            if (!retained.Contains(scene.identity.persistentID))
+            {
+                _ = world.UnloadScene(scene);
+            }
+        }
+        for (int index = 0; index < sceneIDs.Count; index++)
+        {
+            ReadOnlySpan<byte> payload = payloads[index].Span;
+            GameScene? scene = world.Find<GameScene>(sceneIDs[index]);
+            if (scene is null)
+            {
+                scene = m_serialization.Deserialize<GameScene>(payload, context);
+                world.LoadSceneAdditive(scene, makeActive: false);
+            }
+            else
+            {
+                world.RefreshPresentation(scene, payload, m_serialization, context);
+            }
+            world.SetSceneIndex(scene, index);
+            if (scene.identity.persistentID == activeSceneID)
+            {
+                world.SetActiveScene(scene);
+            }
+        }
+    }
+
+    internal bool IsDetachedPlayTarget(EngineObject target)
+        => target is MissingGameComponent or MissingGameSystem
+           && m_playModeSession?.inspectObject is not null
+           && world.Find<EngineObject>(target.identity.persistentID) == target;
+
+    internal IReadOnlyList<SerializationPropertySnapshot> ReadDetachedPlayProperties(EngineObject target)
+        => m_serialization.DecodePropertySnapshots(InspectDetached(target, default).Span);
+
+    internal ReadOnlyMemory<byte> InspectDetached(
+        EngineObject target,
+        ReadOnlyMemory<byte> changes
+    ) {
+        if (!IsDetachedPlayTarget(target))
+        {
+            throw new InvalidOperationException("The detached target has left the current Play world.");
+        }
+        return m_playModeSession!.inspectObject!(target.identity.persistentID, changes);
+    }
+
+    internal void RefreshPlayProperties(EngineObject target)
+    {
+        if (m_playModeSession?.inspectObject is not { } inspect
+            || world.Find<EngineObject>(target.identity.persistentID) != target
+        ) {
+            return;
+        }
+        ReadOnlyMemory<byte> properties = inspect(target.identity.persistentID, default);
+        if (target is MissingGameComponent component)
+        {
+            component.ReplaceSerializedState(properties.Span);
+            return;
+        }
+        if (target is MissingGameSystem system)
+        {
+            system.ReplaceSerializedState(properties.Span);
+            return;
+        }
+        SerializationPropertyRestoreResult result = m_scenePropertySerialization.RestoreProperties(
+            target,
+            properties.Span,
+            m_serialization,
+            m_assets,
+            SerializationPropertyRestoreMode.CollectFailures
+        );
+        if (!result.success)
+        {
+            throw new InvalidOperationException("The Play properties cannot be represented by the current Inspector.");
+        }
+    }
+
+    internal void PublishPlayProperties(
+        EngineObject target,
+        IEnumerable<string> names,
+        IReadOnlyList<SerializationPropertySnapshot>? snapshots = null
+    ) {
+        if (m_playModeSession?.inspectObject is not { } inspect)
+        {
+            return;
+        }
+        HashSet<string> changed = names.ToHashSet(StringComparer.Ordinal);
+        snapshots ??= m_scenePropertySerialization.CapturePropertySnapshots(target, m_serialization, m_assets);
+        SerializationPropertySnapshot[] values = snapshots
+            .Where(snapshot => changed.Contains(snapshot.name))
+            .ToArray();
+        if (changed.Count != values.Length)
+        {
+            throw new InvalidOperationException("The Play property selection is no longer available.");
+        }
+        inspect(target.identity.persistentID, m_serialization.EncodePropertySnapshots(values));
+    }
+
     private void ReleasePlayModeLease(PlayModeLease session)
     {
         if (!ReferenceEquals(m_playModeSession, session))
@@ -127,45 +275,16 @@ internal sealed partial class EditorSceneWorkspace
 
     private void MaterializeRuntimeSceneSet(PlayModeLease session)
     {
-        RuntimeSession runtimeSession = session.runtimeSession;
-        SceneWorld runtimeWorld = runtimeSession.scenes;
-        using IDisposable runtimeScope = runtimeSession.EnterExecutionScope();
         try
         {
-            IReadOnlyList<SceneDocumentSnapshot> snapshots = session.snapshots;
-            SerializationContext serializationContext = AssetSerializationContext.Create(m_assets);
-            for (int i = 0; i < snapshots.Count; i++)
-            {
-                SceneDocumentSnapshot snapshot = snapshots[i];
-                GameScene runtimeScene = m_serialization.Deserialize<GameScene>(snapshot.payload, serializationContext);
-                runtimeWorld.LoadSceneAdditive(runtimeScene, makeActive: false);
-                runtimeWorld.SetSceneIndex(runtimeScene, snapshot.sceneIndex);
-            }
-            if (session.activeSceneID is Guid activeSceneID)
-            {
-                GameScene? activeScene = runtimeWorld.loadedScenes.FirstOrDefault(
-                    scene => scene.identity.persistentID == activeSceneID
-                );
-                if (activeScene is not null)
-                {
-                    runtimeWorld.SetActiveScene(activeScene);
-                }
-            }
+            session.runtimeSession.RestoreSceneSet(
+                session.snapshots.Select(static snapshot => (ReadOnlyMemory<byte>)snapshot.payload).ToArray(),
+                session.activeSceneID,
+                m_assetSerializationContext.Create(m_assets)
+            );
         }
         catch (Exception exception)
         {
-            try
-            {
-                runtimeWorld.UnloadAllScenes();
-            }
-            catch (Exception cleanupFailure)
-            {
-                throw new AggregateException(
-                    "The Play Mode scene set could not be constructed and its partial state could not be released.",
-                    exception,
-                    cleanupFailure
-                );
-            }
             throw new InvalidOperationException(
                 "The Play Mode start snapshot could not be materialized in its isolated runtime world.",
                 exception
@@ -179,6 +298,7 @@ internal sealed partial class EditorSceneWorkspace
         SceneDocumentSnapshot[] sceneSnapshots,
         Guid? activeScene,
         Guid? selectedSceneObject,
+        Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspector,
         IDisposable? identityDomain
     ) : IDisposable
     {
@@ -209,6 +329,8 @@ internal sealed partial class EditorSceneWorkspace
         internal Guid? editSelectionID { get; } = selectedSceneObject;
 
         internal RuntimeSession runtimeSession { get; } = playSession;
+
+        internal Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject { get; } = inspector;
 
         internal SceneWorld runtimeWorld => runtimeSession.scenes;
 

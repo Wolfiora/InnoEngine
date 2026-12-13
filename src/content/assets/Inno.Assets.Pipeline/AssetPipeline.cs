@@ -29,8 +29,10 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     IAssetPropertyStateResolver,
     IAssetArtifactLookup,
     IAssetResidency,
-    IAssetSourceSnapshot
+    IAssetSourceSnapshot,
+    IAuthoringAssetLookup
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly Lock m_lifecycleLock = new();
     private readonly AssetCatalogParticipant m_catalogParticipant;
     private readonly AssetPipelineDiagnosticPublisher m_diagnostics;
@@ -39,7 +41,9 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     private readonly TypeCatalog m_types;
     private readonly IdentityAllocator m_identities;
     private readonly GenerationCoordinator m_generations;
-
+    private Action<AssetChangeSet>? m_changed;
+    private Action<AssetObject>? m_assetReloaded;
+    private Action? m_sourceMountsChanged;
     private AssetLoader? m_loader;
     private AssetFileSystem? m_fileSystem;
     private IDisposable? m_catalogParticipantRegistration;
@@ -224,20 +228,39 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     public IdentityAllocator identities => m_identities;
 
     /// <summary>
+    /// Gets native source templates of the published worker.
+    /// </summary>
+    public IReadOnlyList<AuthoringDataType> dataTypes => authoringSource?.dataTypes ?? [];
+
+    AssetPipeline IAuthoringAssetLookup.authoringPipeline => this;
+
+    /// <summary>
     /// Occurs after an asset database transaction has committed.
     /// </summary>
-    public event Action<AssetChangeSet>? changed;
+    public event Action<AssetChangeSet>? changed
+    {
+        add => Subscribe(ref m_changed, value);
+        remove => Unsubscribe(ref m_changed, value);
+    }
 
     /// <summary>
     /// Occurs after a canonical loaded asset has been updated in place.
     /// </summary>
-    public event Action<AssetObject>? assetReloaded;
+    public event Action<AssetObject>? assetReloaded
+    {
+        add => Subscribe(ref m_assetReloaded, value);
+        remove => Unsubscribe(ref m_assetReloaded, value);
+    }
 
     /// <summary>
     /// Occurs after a complete isolated source-mount generation is atomically replaced.
     /// </summary>
     [ScriptingApiIgnore]
-    public event Action? sourceMountsChanged;
+    public event Action? sourceMountsChanged
+    {
+        add => Subscribe(ref m_sourceMountsChanged, value);
+        remove => Unsubscribe(ref m_sourceMountsChanged, value);
+    }
 
     /// <summary>
     /// Creates a detached source editor sharing this owner's mounts, native converters and references.
@@ -299,7 +322,7 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
         {
             reader.RestoreProperties(target);
             return true;
-        }, AssetSerializationContext.Create(this));
+        }, m_assetSerializationContext.Create(this));
     }
 
     /// <summary>
@@ -317,6 +340,76 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
         }
         GetLoader().WaitForIdle();
         CollectArtifactsIfDue(GetLoader(), force: true);
+    }
+
+    /// <summary>
+    /// Creates a native source from worker-owned default properties.
+    /// </summary>
+    /// <param name="typeID">
+    /// The stable type of an available template.
+    /// </param>
+    /// <returns>
+    /// An encoded source ready for a normal asset creation transaction.
+    /// </returns>
+    public byte[] CreateDataSource(Guid typeID)
+    {
+        IAuthoringImportSource source = authoringSource ?? throw new InvalidOperationException("Authoring is unavailable.");
+        _ = source.dataTypes.Single(item => item.id == typeID);
+        byte[] state = source.CreateDataAsync(typeID).GetAwaiter().GetResult();
+        if (source != authoringSource)
+        {
+            throw new InvalidOperationException("The selected template retired during creation.");
+        }
+        var asset = new AuthoringImportTable.DetachedAsset { typeID = typeID, state = state };
+        return CreateSourceStore().Encode(asset);
+    }
+
+    /// <summary>
+    /// Checks remote declarations against built-in importers before the generation transaction starts.
+    /// </summary>
+    /// <param name="declarations">
+    /// All project and plugin importers for the candidate.
+    /// </param>
+    /// <param name="source">
+    /// The candidate worker endpoint.
+    /// </param>
+    /// <returns>
+    /// The reversible registry change shared by the active and candidate source mounts.
+    /// </returns>
+    public IGenerationChange PrepareAuthoringImporters(
+        IEnumerable<AuthoringImporter> declarations,
+        IAuthoringImportSource source
+    ) {
+        ArgumentNullException.ThrowIfNull(declarations);
+        ArgumentNullException.ThrowIfNull(source);
+        AssetLoader loader = GetLoader();
+        loader.ValidateContributors(source);
+        return loader.importerRegistry.PrepareAuthoring(declarations, source);
+    }
+
+    internal IAuthoringImportSource? authoringSource => m_loader?.importerRegistry.authoring.active.source;
+
+    private void Subscribe<THandler>(
+        ref THandler? observers,
+        THandler? observer
+    ) where THandler : Delegate
+    {
+        lock (m_lifecycleLock)
+        {
+            ObjectDisposedException.ThrowIf(m_shutdown is not null, this);
+            observers = (THandler?)Delegate.Combine(observers, observer);
+        }
+    }
+
+    private void Unsubscribe<THandler>(
+        ref THandler? observers,
+        THandler? observer
+    ) where THandler : Delegate
+    {
+        lock (m_lifecycleLock)
+        {
+            observers = (THandler?)Delegate.Remove(observers, observer);
+        }
     }
 
     private IDisposable AcquireOperation()
