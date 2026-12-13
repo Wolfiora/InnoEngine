@@ -21,6 +21,7 @@ internal sealed class ScriptSourceDiscovery
     private readonly AssetSample m_assetSample = new();
     private readonly ScriptManagedReferenceReader m_referenceReader = new();
     private readonly ScriptSourceScope m_scope = new();
+    private readonly ScriptInputCache<AssetArtifactKey, SourceText> m_sources = new(16_384, 16L * 1_024 * 1_024);
 
     internal ScriptSourceSet Discover(
         AssetPipeline assets,
@@ -350,17 +351,20 @@ internal sealed class ScriptSourceDiscovery
         }
         IReadOnlyList<AssetSourceMount> mounts = candidateAssets?.sourceMounts ?? assets.sourceMounts;
         AssetSourceMount mount = mounts.Single(candidate => candidate.id == entry.assetPath.source);
+        string path = mount.Resolve(entry.assetPath.localPath);
+        // Only the decoded payload belongs to the immutable bundle. A remount or rename can change every other field.
+        using ScriptInputCache<AssetArtifactKey, SourceText>.Borrow sources = m_sources.BeginBorrow();
+        if (!info.artifactKey.isEmpty && sources.TryGet(info.artifactKey, out SourceText? cached))
+        {
+            return new ScriptSourceInput(entry.assetPath, path, cached.text, info.persistentID, cached.hash);
+        }
         using ArtifactLease lease = candidateAssets is null
                                     ? assets.AcquireArtifact(info.persistentID, "source")
                                     : candidateAssets.AcquireArtifact(info.persistentID, "source");
         using var reader = new StreamReader(lease.OpenRead(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return new ScriptSourceInput(
-            entry.assetPath,
-            mount.Resolve(entry.assetPath.localPath),
-            reader.ReadToEnd(),
-            info.persistentID,
-            lease.info.contentHash
-        );
+        string text = reader.ReadToEnd();
+        sources.Store(lease.info.key, new SourceText(text, lease.info.contentHash), sizeof(char) * (long)text.Length);
+        return new ScriptSourceInput(entry.assetPath, path, text, info.persistentID, lease.info.contentHash);
     }
 
     private string ComputeDefinitionHash(ScriptAssemblyDefinitionAsset asset)
@@ -708,6 +712,11 @@ internal sealed class ScriptSourceDiscovery
         internal List<ScriptSourceInput> presentationSources { get; } = [];
         internal List<string> references { get; } = [];
     }
+
+    private sealed record SourceText(
+        string text,
+        string hash
+    );
 
     private readonly record struct PluginDefaultNames(
         string runtime,
