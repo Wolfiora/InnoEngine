@@ -505,6 +505,9 @@ public static class ScriptExecutionFrame
     /// <param name="changes">
     /// A single bounded property payload, or empty to read.
     /// </param>
+    /// <param name="control">
+    /// The ordered operation owner for this worker generation.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the connection on an interrupted exchange.
     /// </param>
@@ -515,26 +518,33 @@ public static class ScriptExecutionFrame
         ScriptExecutionChannel channel,
         Guid target,
         ReadOnlyMemory<byte> changes,
+        ScriptExecutionControl control,
         CancellationToken cancellationToken
     ) {
         if (target == Guid.Empty || changes.Length > ScriptExecutionChannel.FRAME_LIMIT)
         {
             throw new ArgumentException("A live object and a bounded property payload are required.");
         }
-        var request = new byte[1 + GUID_SIZE];
+        ArgumentNullException.ThrowIfNull(control);
+        var request = new byte[1 + ScriptExecutionControl.STAMP_SIZE + GUID_SIZE];
         request[0] = changes.IsEmpty ? INSPECT_OBJECT : EDIT_OBJECT;
-        target.TryWriteBytes(request.AsSpan(1));
+        control.Issue(request.AsSpan(1));
+        target.TryWriteBytes(request.AsSpan(1 + ScriptExecutionControl.STAMP_SIZE));
         await channel.WriteAsync(request, cancellationToken).ConfigureAwait(false);
         if (!changes.IsEmpty)
         {
             await channel.WriteAsync(changes, cancellationToken).ConfigureAwait(false);
         }
-        byte[]? response = await channel.ReadAsync(1, cancellationToken).ConfigureAwait(false);
-        if (response is [PROPERTY_UNAVAILABLE])
+        byte[]? response = await channel.ReadAsync(1 + sizeof(long), cancellationToken).ConfigureAwait(false);
+        if (response is not { Length: 1 + sizeof(long) } || BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(1)) != control.sequence)
+        {
+            throw new InvalidDataException("The Inspector receipt is missing or out of order.");
+        }
+        if (response[0] == PROPERTY_UNAVAILABLE)
         {
             return null;
         }
-        if (response is not [PROPERTY])
+        if (response[0] != PROPERTY)
         {
             throw new InvalidDataException("Invalid object property response.");
         }
@@ -555,6 +565,9 @@ public static class ScriptExecutionFrame
     /// <param name="result">
     /// Property bytes for a read, empty memory for a committed write, or null for rejection.
     /// </param>
+    /// <param name="control">
+    /// The ordered operation owner for this worker generation.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the response.
     /// </param>
@@ -564,14 +577,20 @@ public static class ScriptExecutionFrame
     public static async ValueTask ReplyToInspectionAsync(
         ScriptExecutionChannel channel,
         ReadOnlyMemory<byte>? result,
+        ScriptExecutionControl control,
         CancellationToken cancellationToken
     ) {
+        ArgumentNullException.ThrowIfNull(control);
+        var response = new byte[1 + sizeof(long)];
+        BinaryPrimitives.WriteInt64LittleEndian(response.AsSpan(1), control.sequence);
         if (result is not { } data || data.Length > ScriptExecutionChannel.FRAME_LIMIT)
         {
-            await channel.WriteAsync(new byte[] { PROPERTY_UNAVAILABLE }, cancellationToken).ConfigureAwait(false);
+            response[0] = PROPERTY_UNAVAILABLE;
+            await channel.WriteAsync(response, cancellationToken).ConfigureAwait(false);
             return;
         }
-        await channel.WriteAsync(new byte[] { PROPERTY }, cancellationToken).ConfigureAwait(false);
+        response[0] = PROPERTY;
+        await channel.WriteAsync(response, cancellationToken).ConfigureAwait(false);
         if (!data.IsEmpty)
         {
             await channel.WriteAsync(data, cancellationToken).ConfigureAwait(false);
@@ -636,9 +655,9 @@ public static class ScriptExecutionFrame
         {
             return (ScriptExecutionWorldCommand.ReadProperty, 0, request, default);
         }
-        if (request.Length == 1 + GUID_SIZE && request[0] is INSPECT_OBJECT or EDIT_OBJECT)
+        if (request.Length == 1 + ScriptExecutionControl.STAMP_SIZE + GUID_SIZE && request[0] is INSPECT_OBJECT or EDIT_OBJECT)
         {
-            if (new Guid(request.AsSpan(1)) == Guid.Empty)
+            if (new Guid(request.AsSpan(1 + ScriptExecutionControl.STAMP_SIZE)) == Guid.Empty)
             {
                 throw new InvalidDataException("An inspection target must have a persistent identity.");
             }
@@ -647,9 +666,9 @@ public static class ScriptExecutionFrame
             {
                 byte[] changes = await channel.ReadAsync(cancellationToken).ConfigureAwait(false)
                                  ?? throw new EndOfStreamException("Missing object property changes.");
-                var combined = new byte[GUID_SIZE + changes.Length];
+                var combined = new byte[inspection.Length + changes.Length];
                 inspection.CopyTo(combined);
-                changes.CopyTo(combined, GUID_SIZE);
+                changes.CopyTo(combined, inspection.Length);
                 inspection = combined;
             }
             return (ScriptExecutionWorldCommand.InspectObject, 0, inspection, default);

@@ -30,7 +30,9 @@ public sealed record ScriptExecutionSceneSet(
     private const int HEIGHT_OFFSET = WIDTH_OFFSET + sizeof(int);
     private const int BASE_OFFSET = HEIGHT_OFFSET + sizeof(int);
     private const int REVISION_OFFSET = BASE_OFFSET + ID_SIZE;
-    private const int HEADER_SIZE = REVISION_OFFSET + ID_SIZE;
+    private const int ANIMATION_OFFSET = REVISION_OFFSET + ID_SIZE;
+    private const int INPUT_OFFSET = ANIMATION_OFFSET + sizeof(int);
+    private const int HEADER_SIZE = INPUT_OFFSET + sizeof(int);
     private const int SIMULATION_STATE_LIMIT = 256;
     private const int CHUNK_SIZE = 256 * 1024;
 
@@ -53,6 +55,21 @@ public sealed record ScriptExecutionSceneSet(
     /// Gets the bounded simulation state carried by a live checkpoint. Authored scene sets carry no simulation state.
     /// </summary>
     public ReadOnlyMemory<byte> simulationState { get; init; }
+
+    /// <summary>
+    /// Maximum size of a detached session playback snapshot in bytes.
+    /// </summary>
+    public const int ANIMATION_BYTES_LIMIT = 1024 * 1024;
+
+    /// <summary>
+    /// Gets the independent Animation snapshot to rebind after restoring Scene targets.
+    /// </summary>
+    public ReadOnlyMemory<byte> animationState { get; init; }
+
+    /// <summary>
+    /// Gets the last sampled input. Only held controls carry over to the next frame.
+    /// </summary>
+    public ReadOnlyMemory<byte> inputState { get; init; }
 
     /// <summary>
     /// Gets the last requested output extent so the candidate can prepare its device before publication.
@@ -127,7 +144,7 @@ public sealed record ScriptExecutionSceneSet(
         ArgumentNullException.ThrowIfNull(channel);
         byte[]? header = await channel.ReadAsync(
             HEADER_SIZE + SCENE_LIMIT * (sizeof(int) + 1) + SIMULATION_STATE_LIMIT
-            + ScriptExecutionSceneJournal.MaskSize(SCENE_BYTES_LIMIT),
+            + ScriptExecutionSceneJournal.MaskSize(SCENE_BYTES_LIMIT) + ANIMATION_BYTES_LIMIT + ScriptExecutionFrame.INPUT_BYTES_LIMIT,
             cancellationToken
         ).ConfigureAwait(false);
         if (header is null)
@@ -140,6 +157,8 @@ public sealed record ScriptExecutionSceneSet(
         }
         int count = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(1 + ID_SIZE));
         int stateLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(STATE_LENGTH_OFFSET));
+        int animationLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(ANIMATION_OFFSET));
+        int inputLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(INPUT_OFFSET));
         byte hasSeed = header[SEED_FLAG_OFFSET];
         int seed = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(SEED_OFFSET));
         int width = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(WIDTH_OFFSET));
@@ -148,6 +167,8 @@ public sealed record ScriptExecutionSceneSet(
         var basis = new Guid(header.AsSpan(BASE_OFFSET, ID_SIZE));
         var revision = new Guid(header.AsSpan(REVISION_OFFSET, ID_SIZE));
         if (count is < 0 or > SCENE_LIMIT || stateLength is < 0 or > SIMULATION_STATE_LIMIT
+            || animationLength is < 0 or > ANIMATION_BYTES_LIMIT || inputLength is < 0 or > ScriptExecutionFrame.INPUT_BYTES_LIMIT
+            || stateLength == 0 && (animationLength != 0 || inputLength != 0)
             || header.Length < HEADER_SIZE + count * sizeof(int) + stateLength
             || basis != (journal?.revision ?? Guid.Empty)
             || basis != Guid.Empty && (revision == Guid.Empty || revision == basis)
@@ -179,7 +200,7 @@ public sealed record ScriptExecutionSceneSet(
                 dataEnd += ScriptExecutionSceneJournal.MaskSize(length);
             }
         }
-        if (header.Length != dataEnd + stateLength)
+        if (header.Length != dataEnd + stateLength + animationLength + inputLength)
         {
             throw new InvalidDataException("The checkpoint block map has an invalid length.");
         }
@@ -218,7 +239,9 @@ public sealed record ScriptExecutionSceneSet(
         {
             randomSeed = hasSeed == 1 ? seed : null,
             outputSize = width == 0 ? null : (width, height),
-            simulationState = header.AsMemory(header.Length - stateLength, stateLength)
+            simulationState = header.AsMemory(dataEnd, stateLength),
+            animationState = header.AsMemory(dataEnd + stateLength, animationLength),
+            inputState = header.AsMemory(dataEnd + stateLength + animationLength, inputLength)
         };
     }
 
@@ -250,6 +273,8 @@ public sealed record ScriptExecutionSceneSet(
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentNullException.ThrowIfNull(scenes);
         if (scenes.Count > SCENE_LIMIT || simulationState.Length > SIMULATION_STATE_LIMIT
+            || animationState.Length > ANIMATION_BYTES_LIMIT || inputState.Length > ScriptExecutionFrame.INPUT_BYTES_LIMIT
+            || simulationState.IsEmpty && (!animationState.IsEmpty || !inputState.IsEmpty)
             || activeSceneID == Guid.Empty || scenes.Count == 0 && activeSceneID is not null
             || randomSeed.HasValue && !simulationState.IsEmpty
             || outputSize is { } output && ScriptExecutionRenderedFrame.GetPixelSize(output.width, output.height) == 0
@@ -260,7 +285,7 @@ public sealed record ScriptExecutionSceneSet(
         Guid basis = journal?.revision ?? Guid.Empty;
         Guid revision = journal is null ? Guid.Empty : Guid.NewGuid();
         int maskOffset = HEADER_SIZE + scenes.Count * sizeof(int);
-        int headerLength = maskOffset + simulationState.Length;
+        int headerLength = maskOffset + simulationState.Length + animationState.Length + inputState.Length;
         int remaining = SCENE_BYTES_LIMIT;
         foreach (ReadOnlyMemory<byte> scene in scenes)
         {
@@ -299,7 +324,11 @@ public sealed record ScriptExecutionSceneSet(
                 cursor += size;
             }
         }
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(ANIMATION_OFFSET), animationState.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(INPUT_OFFSET), inputState.Length);
         simulationState.CopyTo(header.AsMemory(cursor));
+        animationState.CopyTo(header.AsMemory(cursor + simulationState.Length));
+        inputState.CopyTo(header.AsMemory(cursor + simulationState.Length + animationState.Length));
 
         await channel.WriteAsync(header, cancellationToken).ConfigureAwait(false);
         foreach (ReadOnlyMemory<byte> scene in scenes)

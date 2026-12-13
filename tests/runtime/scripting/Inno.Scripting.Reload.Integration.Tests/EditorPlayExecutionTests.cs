@@ -210,14 +210,30 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal("7", playQueries.GetProperties(counter).Single(row => row.inspection.name == "count").json);
             Assert.Equal(first, world.active);
             Execute("resume");
+            long startFrame = loop.acknowledgedFrame;
+            // Block the Editor update loop while the worker drives the simulation.
+            Thread.Sleep(250);
+            Execute("pause");
+            long stopped = State().acknowledgedFrame;
+            Assert.True(stopped > startFrame);
+            Assert.Equal(stopped, loop.acknowledgedFrame);
+            EditorActionResult stepped = actions.Execute(
+                actions.CreateRequest("play-mode/step", new EditorFrameStep { frames = 4 }, [])
+            );
+            Assert.True(stepped.succeeded, stepped.message);
+            Assert.Equal(stopped + 4, State().acknowledgedFrame);
+            Assert.Equal(stopped + 4, loop.acknowledgedFrame);
+            Execute("resume");
             WriteScript("invalid +");
             PumpUntil(() => scripting!.state == EditorScriptCompilationState.Failed);
             Assert.Equal(first, world.active);
             Assert.False(Directory.Exists(expired));
             Assert.True(Directory.Exists(activeDirectory));
+            Execute("pause");
             long before = State().frameCount;
             Assert.True(before > 1);
             Assert.Equal(before.ToString(), File.ReadAllText(trace));
+            Execute("resume");
             string gate = Path.Combine(project, "Library", "IDE", "References", "projection.lock");
             string solution = Path.Combine(project, "InnoProject.sln");
             IScriptCompilationTicket queued;

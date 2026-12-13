@@ -28,7 +28,10 @@ namespace Inno.Editor.ScriptExecution;
 /// <summary>
 /// Composes the shipped Editor entry's headless script execution role.
 /// </summary>
-public sealed class EditorScriptExecution
+/// <param name="animation">
+/// The runtime playback owner when the installed Animation service supports session checkpoints.
+/// </param>
+public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation = null)
 {
     /// <summary>
     /// Gets the private argument that selects this role before any desktop initialization.
@@ -240,7 +243,7 @@ public sealed class EditorScriptExecution
                 RuntimeSession session,
                 (int width, int height)? size
             ) {
-                ScriptExecutionSceneSet? checkpoint = Capture(session, size, cancellationToken);
+                ScriptExecutionSceneSet? checkpoint = Capture(session, size, session == world ? input : null, cancellationToken);
                 ScriptExecutionFrame.ReplyToCaptureAsync(
                     channel,
                     checkpoint,
@@ -322,6 +325,15 @@ public sealed class EditorScriptExecution
                 if (!snapshot.simulationState.IsEmpty)
                 {
                     world.RestoreSimulationState(snapshot.simulationState.Span);
+                    input.Restore(snapshot.inputState);
+                    if (!snapshot.animationState.IsEmpty)
+                    {
+                        if (animation is null)
+                        {
+                            throw new InvalidDataException("The worker cannot bind this Animation checkpoint.");
+                        }
+                        animation.Restore(world, snapshot.animationState);
+                    }
                 }
             }
 
@@ -481,8 +493,8 @@ public sealed class EditorScriptExecution
                     }
                     if (request.command == ScriptExecutionWorldCommand.InspectObject)
                     {
-                        ReadOnlyMemory<byte>? result = InspectObject(host, world, request.input);
-                        ScriptExecutionFrame.ReplyToInspectionAsync(channel, result, cancellationToken).AsTask().GetAwaiter().GetResult();
+                        ReadOnlyMemory<byte>? result = InspectObject(host, world, control.AdmitInspection(request.input));
+                        ScriptExecutionFrame.ReplyToInspectionAsync(channel, result, control, cancellationToken).AsTask().GetAwaiter().GetResult();
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.RestorePreparation)
@@ -542,6 +554,7 @@ public sealed class EditorScriptExecution
     private ScriptExecutionSceneSet? Capture(
         RuntimeSession world,
         (int width, int height)? outputSize,
+        FrameInputBackend? input,
         CancellationToken cancellationToken
     ) {
         try
@@ -551,9 +564,16 @@ public sealed class EditorScriptExecution
                 ScriptExecutionSceneSet.SCENE_BYTES_LIMIT,
                 cancellationToken
             );
+            ReadOnlyMemory<byte> playback = animation?.Capture(world, ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT) ?? default;
+            if (playback.Length > ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT)
+            {
+                return null;
+            }
             return new ScriptExecutionSceneSet(activeSceneID, payloads)
             {
                 simulationState = world.CaptureSimulationState(),
+                animationState = playback,
+                inputState = input?.CaptureHeld() ?? default,
                 outputSize = outputSize
             };
         }
@@ -701,6 +721,12 @@ public sealed class EditorScriptExecution
 
         InputSnapshot IInputBackend.Capture(long frameIndex)
             => m_previous = m_codec.Decode(pending, frameIndex, retainHeld ? m_previous : null);
+
+        internal ReadOnlyMemory<byte> CaptureHeld()
+            => m_previous is null ? default : m_codec.Encode(m_codec.Decode(default, 0, m_previous));
+
+        internal void Restore(ReadOnlyMemory<byte> input)
+            => m_previous = m_codec.Decode(input, 0);
 
         void IInputBackend.AttachDevices(IInputDeviceSource source) {}
 

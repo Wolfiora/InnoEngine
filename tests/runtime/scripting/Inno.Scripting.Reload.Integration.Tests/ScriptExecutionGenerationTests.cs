@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -166,7 +167,14 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.HasAuthority(first));
             Assert.True(await supervisor.RetireInactiveAsync());
             Assert.True(await StageAsync(third, sceneSet, checkpoint: checkpoint));
-            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
+            ReadOnlyMemory<byte> pressed = new EditorExecutionInput().Encode(
+                new InputSnapshot(2, keysDown: [KeyCode.A], keysPressed: [KeyCode.A])
+            );
+            Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f, pressed));
+            ScriptExecutionWorldState changed = Assert.IsType<ScriptExecutionWorldState>(await supervisor.ReadWorldStateAsync(first));
+            Assert.Equal(3, changed.frameCount);
+            Assert.Equal(sceneSet.activeSceneID, changed.sceneIDs[0]);
+            Assert.Equal(sceneSet.activeSceneID, changed.activeSceneID);
             Assert.False(supervisor.TryPublish(third, first));
             Assert.True(supervisor.HasAuthority(first));
             checkpoint = Assert.IsType<ScriptExecutionCheckpoint>(await supervisor.CaptureCheckpointAsync(first));
@@ -175,7 +183,13 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.TryPublish(third, first));
             Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.Null(await supervisor.CaptureCheckpointAsync(first));
-            Assert.True(await supervisor.AdvanceFrameAsync(third, 0.02f));
+            ScriptExecutionWorldState restored = Assert.IsType<ScriptExecutionWorldState>(await supervisor.ReadWorldStateAsync(third));
+            Assert.Equal(changed.sceneIDs, restored.sceneIDs);
+            Assert.Equal(changed.activeSceneID, restored.activeSceneID);
+            Assert.Equal(changed.frameCount, restored.frameCount);
+            Assert.True(await supervisor.AdvanceFrameAsync(third, 0.009f));
+            Assert.Equal(new[] { "1:False", "2:False", "3:True", "4:False" }, File.ReadAllLines(trace + ".input"));
+            Assert.Equal("4", File.ReadAllText(trace + ".fixed"));
             Assert.Equal("Awake:worker text:3|Update", await File.ReadAllTextAsync(trace));
             string[] simulation = await File.ReadAllLinesAsync(trace + ".simulation");
             Assert.Equal(5, simulation.Length);
@@ -417,7 +431,8 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Throws<InvalidOperationException>(() => world.Prepare(broken));
             ScriptCompilationResult repaired = Compile("10");
             Assert.True(repaired.success, string.Join(Environment.NewLine, repaired.diagnostics));
-            Assert.Throws<InvalidOperationException>(() => world.Prepare(repaired));
+            world.Prepare(repaired);
+            Assert.Throws<InvalidOperationException>(() => SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
             Assert.True(supervisor.HasAuthority(original));
             Assert.False(world.isPreparing);
             Assert.Equal(1, world.ReadState().frameCount);
@@ -439,6 +454,34 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(SpinWait.SpinUntil(() => world.retirement.IsCompleted, TimeSpan.FromSeconds(10)));
             Assert.True(world.retirement.IsCompletedSuccessfully);
             Assert.Single(Directory.GetDirectories(Path.Combine(project, "Library", "Artifacts", "ScriptExecution")));
+            world.Pause();
+            world.Step(2, default, null);
+            Assert.Equal(7, world.acknowledgedFrame);
+            Assert.Equal("34", world.ReadProperty(counter, "count"));
+            ScriptExecutionIdentity crashed = world.active!.Value;
+            Assert.False(world.RecoverIfFailed());
+            using (Process process = Process.GetProcessById(int.Parse(File.ReadAllText(trace + ".pid"), System.Globalization.CultureInfo.InvariantCulture)))
+            {
+                process.Kill();
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            try
+            {
+                Assert.True(world.RecoverIfFailed());
+            }
+            catch (InvalidDataException failure) when (File.Exists(Path.Combine(project, "worker-failure.log")))
+            {
+                throw new InvalidDataException(await File.ReadAllTextAsync(Path.Combine(project, "worker-failure.log")), failure);
+            }
+            Assert.False(supervisor.HasAuthority(crashed));
+            Assert.Equal(crashed.sessionID, world.active!.Value.sessionID);
+            Assert.True(world.active.Value.generation > crashed.generation);
+            Assert.Equal(7, world.acknowledgedFrame);
+            Assert.Equal("34", world.ReadProperty(counter, "count"));
+            Assert.Equal("34", File.ReadAllText(trace));
+            world.Step(1, default, null);
+            Assert.Equal("44", File.ReadAllText(trace));
+            Assert.Equal(8, world.acknowledgedFrame);
             world.Dispose();
             Assert.Null(world.active);
 
@@ -473,6 +516,7 @@ public sealed class ScriptExecutionGenerationTests
                         {
                             count += {{increment}};
                             System.IO.File.WriteAllText({{path}}, count.ToString());
+                            System.IO.File.WriteAllText({{path}} + ".pid", System.Environment.ProcessId.ToString());
                         }
                     }
                     """);
@@ -684,6 +728,7 @@ public sealed class ScriptExecutionGenerationTests
         GameScene second = session.scenes.LoadNewSceneAdditive("Active");
         ActivationProbe probe = first.CreateObject("Probe").AddComponent<ActivationProbe>();
         probe.trace = trace;
+        probe.payload = new string('x', 1024 * 1024 + 1);
         probe.asset = authoring.assets.Load<TextAsset>(AssetPath.Project("probe.txt"));
         SerializationContext context = AssetSerializationContext.Create(authoring.assets);
         var sceneSet = new ScriptExecutionSceneSet(
@@ -793,6 +838,9 @@ public sealed class ScriptExecutionGenerationTests
         public string trace { get; set; } = string.Empty;
 
         [SerializableProperty]
+        public string payload { get; set; } = string.Empty;
+
+        [SerializableProperty]
         public TextAsset? asset { get; set; }
 
         [SerializableProperty]
@@ -811,6 +859,24 @@ public sealed class ScriptExecutionGenerationTests
         protected override void Update()
         {
             ticks++;
+            if (ticks == 2)
+            {
+                SessionCoroutines.Start(this, Move());
+            }
+
+            System.Collections.IEnumerator Move()
+            {
+                GameScene destination = SceneManager.loadedScenes[1];
+                SceneManager.MoveGameObjectToScene(gameObject, destination);
+                SceneManager.SetSceneIndex(destination, 0);
+                yield break;
+            }
+            if (payload.Length != 1024 * 1024 + 1 || ticks == 4 && gameObject.scene != SceneManager.activeScene)
+            {
+                throw new InvalidOperationException("The moved subtree was not restored.");
+            }
+            File.AppendAllText(trace + ".input", $"{Time.frameCount}:{Inno.Input.Input.snapshot.WasKeyPressed(KeyCode.A)}\n");
+            File.WriteAllText(trace + ".fixed", $"{Math.Round(Time.fixedTime / Time.fixedDeltaTime)}");
             File.AppendAllText(trace, "|Update");
             File.AppendAllText(trace + ".simulation", $"{Time.frameCount}:{Runtime.Random.Range(0, int.MaxValue)}\n");
         }

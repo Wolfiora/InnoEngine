@@ -18,7 +18,42 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
     internal const int HEADER_SIZE = 1 + 16 + 2 * sizeof(long) + 1 + 4 * sizeof(int);
     private const int RECEIPT_SIZE = 2 * sizeof(long) + 2 * sizeof(int) + 1;
 
+    internal const int STAMP_SIZE = 16 + 2 * sizeof(long);
+
     private long m_sequence;
+
+    internal long sequence => m_sequence;
+
+    internal void Issue(Span<byte> stamp)
+    {
+        identity.sessionID.TryWriteBytes(stamp);
+        BinaryPrimitives.WriteInt64LittleEndian(stamp[16..], identity.generation);
+        BinaryPrimitives.WriteInt64LittleEndian(stamp[24..], checked(++m_sequence));
+    }
+
+    /// <summary>
+    /// Admits the next Inspector request and returns its payload only after checking generation and operation identity.
+    /// </summary>
+    /// <param name="message">
+    /// The stamped inspection received from the private connection.
+    /// </param>
+    /// <returns>
+    /// The persistent target and any serialized changes.
+    /// </returns>
+    public ReadOnlyMemory<byte> AdmitInspection(ReadOnlyMemory<byte> message)
+    {
+        if (message.Length < STAMP_SIZE + 16 || !Matches(message.Span))
+        {
+            throw new InvalidDataException("Stale or duplicated inspection request.");
+        }
+        m_sequence++;
+        return message[STAMP_SIZE..];
+    }
+
+    private bool Matches(ReadOnlySpan<byte> stamp)
+        => new Guid(stamp[..16]) == identity.sessionID
+           && BinaryPrimitives.ReadInt64LittleEndian(stamp[16..]) == identity.generation
+           && BinaryPrimitives.ReadInt64LittleEndian(stamp[24..]) == checked(m_sequence + 1);
 
     /// <summary>
     /// Sends one request and validates the exact receipt before admitting the next operation.
@@ -56,9 +91,7 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         Validate(operation, frames, size, input.Length);
         var message = new byte[HEADER_SIZE];
         message[0] = COMMAND;
-        identity.sessionID.TryWriteBytes(message.AsSpan(1));
-        BinaryPrimitives.WriteInt64LittleEndian(message.AsSpan(17), identity.generation);
-        BinaryPrimitives.WriteInt64LittleEndian(message.AsSpan(25), checked(++m_sequence));
+        Issue(message.AsSpan(1));
         message[33] = (byte)operation;
         BinaryPrimitives.WriteInt32LittleEndian(message.AsSpan(34), frames);
         BinaryPrimitives.WriteInt32LittleEndian(message.AsSpan(38), size.width);
@@ -111,16 +144,18 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
     ) Admit(ReadOnlyMemory<byte> message)
     {
         ReadOnlySpan<byte> bytes = message.Span;
-        if (bytes.Length < HEADER_SIZE || bytes[0] != COMMAND || new Guid(bytes.Slice(1, 16)) != identity.sessionID
-            || BinaryPrimitives.ReadInt64LittleEndian(bytes[17..]) != identity.generation
-            || BinaryPrimitives.ReadInt64LittleEndian(bytes[25..]) != checked(m_sequence + 1)
-        ) {
+        if (bytes.Length < HEADER_SIZE || bytes[0] != COMMAND || !Matches(bytes[1..]))
+        {
             throw new InvalidDataException("The operation does not address the next Play barrier.");
         }
         var operation = (ScriptExecutionOperation)bytes[33];
         int frames = BinaryPrimitives.ReadInt32LittleEndian(bytes[34..]);
         int width = BinaryPrimitives.ReadInt32LittleEndian(bytes[38..]);
         int height = BinaryPrimitives.ReadInt32LittleEndian(bytes[42..]);
+        if (BinaryPrimitives.ReadInt32LittleEndian(bytes[46..]) != bytes.Length - HEADER_SIZE)
+        {
+            throw new InvalidDataException("The Play barrier input does not match its declared size.");
+        }
         Validate(operation, frames, (width, height), bytes.Length - HEADER_SIZE);
         m_sequence++;
         return (operation, frames, message[HEADER_SIZE..], (width, height));

@@ -66,6 +66,7 @@ public sealed class EditorPlayModeController :
     private float m_playTime;
     private long m_frameCount;
     private bool m_paused;
+    private bool m_startClock;
     private int? m_randomSeed;
     private string? m_lastFailure;
     private LogSessionID m_activeSessionID;
@@ -302,6 +303,10 @@ public sealed class EditorPlayModeController :
     [ScriptingApiIgnore]
     public void Tick(float deltaTime)
     {
+        if (world is { } current && Recover(current))
+        {
+            return;
+        }
         if (!m_paused)
         {
             Simulate(deltaTime);
@@ -323,6 +328,7 @@ public sealed class EditorPlayModeController :
         }
         if (world is { } current)
         {
+            m_startClock = false;
             current.Pause();
             Synchronize(current);
         }
@@ -502,6 +508,29 @@ public sealed class EditorPlayModeController :
 
     private bool isLive => isPlaying && m_execution is not null;
 
+    private bool Recover(ScriptExecutionSession current)
+    {
+        try
+        {
+            if (!current.RecoverIfFailed())
+            {
+                return false;
+            }
+            m_paused = true;
+            m_startClock = false;
+            Synchronize(current);
+            m_lastFailure = $"Execution restarted paused at committed frame {m_frameCount}.";
+            m_log.Write(LogLevel.Warn, m_lastFailure);
+        }
+        catch (Exception failure)
+        {
+            m_lastFailure = $"Play Mode recovery failed: {failure.Message}";
+            m_log.Write(LogLevel.Error, "Play Mode recovery failed: {0}", [failure]);
+            SetState(EditorPlayModeState.Stopping);
+        }
+        return true;
+    }
+
     private void Synchronize(ScriptExecutionSession current)
     {
         m_frameCount = current.acknowledgedFrame;
@@ -525,6 +554,11 @@ public sealed class EditorPlayModeController :
         {
             if (m_execution is { } current)
             {
+                if (m_startClock)
+                {
+                    m_startClock = false;
+                    current.Resume();
+                }
                 if (frames == 0 && !current.Poll())
                 {
                     return;
@@ -556,6 +590,10 @@ public sealed class EditorPlayModeController :
         }
         catch (Exception exception)
         {
+            if (world is { } failed && Recover(failed))
+            {
+                return;
+            }
             m_lastFailure = $"Play Mode frame update failed: {exception.Message}";
             m_log.Write(LogLevel.Error, "Play Mode frame update failed: {0}", [exception]);
             SetState(EditorPlayModeState.Stopping);
@@ -627,7 +665,7 @@ public sealed class EditorPlayModeController :
                 m_input = new EditorExecutionInputBridge();
                 m_liveCompilation = ((IEditorLiveCompilation)m_scripting).BindExecution(m_execution);
                 m_activeSessionID = LogSessionID.Create();
-                m_execution.Resume();
+                m_startClock = true;
             }
             else
             {

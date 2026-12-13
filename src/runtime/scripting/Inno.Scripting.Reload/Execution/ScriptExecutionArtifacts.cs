@@ -21,25 +21,86 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
     private const string CONTENT_SUFFIX = ".pack";
 
     private readonly string m_root;
+    private readonly ScriptExecutionArtifacts m_owner;
+    private readonly IDisposable m_compilation;
+    private ScriptExecutionGeneration? m_generation;
     private string? m_directory;
+    private string? m_recoveryDirectory;
+    private int m_references = 1;
+    private bool m_released;
 
-    internal ScriptExecutionArtifacts(string projectDirectory)
-    {
+    internal ScriptExecutionArtifacts(
+        string projectDirectory,
+        ScriptCompilationResult compilation
+    ) {
         m_root = GetRoot(projectDirectory);
+        m_compilation = compilation.AcquireLease();
+        m_owner = this;
+    }
+
+    private ScriptExecutionArtifacts(ScriptExecutionArtifacts owner)
+    {
+        m_root = owner.m_root;
+        m_compilation = owner.m_compilation;
+        m_owner = owner;
+    }
+
+    // The session and each process hold independent references to the exact verified deployment.
+    internal ScriptExecutionArtifacts Retain()
+    {
+        lock (m_owner)
+        {
+            ObjectDisposedException.ThrowIf(m_released, this);
+            m_owner.m_references++;
+            return new ScriptExecutionArtifacts(m_owner);
+        }
+    }
+
+    internal async Task RestoreAsync(
+        ScriptExecutionChannel channel,
+        ScriptExecutionSceneSet snapshot,
+        CancellationToken cancellationToken
+    ) {
+        ScriptExecutionGeneration generation = m_owner.m_generation
+                                               ?? throw new InvalidOperationException("No verified deployment is available.");
+        // A crashed module loader can leave generated files in its private directory.
+        // Rebuild only the fingerprinted closure and have the fresh worker verify every byte.
+        Guid directoryID = Guid.NewGuid();
+        string path = await ProcessOwnedDirectory
+            .CreateForProcessAsync(m_root, directoryID.ToString("N"), cancellationToken)
+            .ConfigureAwait(false);
+        m_recoveryDirectory = path;
+        await DeployAsync(generation with { directoryID = directoryID }, m_owner.m_directory!, null, channel, cancellationToken)
+            .ConfigureAwait(false);
+        await snapshot.RestoreAsync(channel, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (m_directory is not string directory)
+        lock (m_owner)
         {
-            return;
+            if (m_released)
+            {
+                return;
+            }
+            if (m_recoveryDirectory is string recovery)
+            {
+                ProcessOwnedDirectory.RetireForCurrentProcessAsync(recovery).AsTask().GetAwaiter().GetResult();
+                m_recoveryDirectory = null;
+            }
+            if (m_owner.m_references == 1)
+            {
+                if (m_owner.m_directory is string directory)
+                {
+                    ProcessOwnedDirectory.RetireForCurrentProcessAsync(directory).AsTask().GetAwaiter().GetResult();
+                    m_owner.m_directory = null;
+                }
+                m_compilation.Dispose();
+            }
+            m_owner.m_references--;
+            m_released = true;
         }
-        ProcessOwnedDirectory.RetireForCurrentProcessAsync(directory)
-            .AsTask()
-            .GetAwaiter()
-            .GetResult();
-        m_directory = null;
     }
 
     internal async Task PrepareAsync(
@@ -86,13 +147,25 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
             )).ToArray(),
             packName
         );
+        await DeployAsync(generation, source, contentPackPath, channel, cancellationToken).ConfigureAwait(false);
+        m_generation = generation;
+    }
+
+    private async Task DeployAsync(
+        ScriptExecutionGeneration generation,
+        string source,
+        string? contentPackPath,
+        ScriptExecutionChannel channel,
+        CancellationToken cancellationToken
+    ) {
         Validate(generation);
+        string path = Path.Combine(m_root, generation.directoryID.ToString("N"));
         long remaining = BYTE_LIMIT;
         var buffer = new byte[COPY_BUFFER_SIZE];
         foreach (string file in generation.artifacts.Keys)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string input = file == packName
+            string input = contentPackPath is not null && file == generation.contentPack
                            ? PathBoundary.RequireUnlinkedPath(Path.GetDirectoryName(contentPackPath!)!, contentPackPath!)
                            : PathBoundary.RequireUnlinkedPath(source, Path.Combine(source, file));
             using var reader = new FileStream(

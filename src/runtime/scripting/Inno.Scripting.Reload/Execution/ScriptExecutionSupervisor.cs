@@ -533,6 +533,16 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
     }
 
+    internal ScriptExecutionArtifacts RetainDeployment(ScriptExecutionIdentity identity)
+    {
+        if (Volatile.Read(ref m_active) is not { } active || active.identity != identity
+            || active.artifactLease is not ScriptExecutionArtifacts artifacts
+        ) {
+            throw new InvalidOperationException("The published deployment is no longer available.");
+        }
+        return artifacts.Retain();
+    }
+
     internal bool TryPublishWithRetirement(
         ScriptExecutionIdentity candidate,
         ScriptExecutionIdentity? expectedActive,
@@ -703,7 +713,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(compilation);
-        var artifacts = new ScriptExecutionArtifacts(projectDirectory);
+        var artifacts = new ScriptExecutionArtifacts(projectDirectory, compilation);
         return StageCoreAsync(identity, artifacts, PrepareAsync, checkpoint, cancellationToken);
 
         async Task PrepareAsync(
@@ -923,7 +933,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     state = await ScriptExecutionFrame.ReadStateAsync(active.channel!, exchange.Token).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.InspectObject:
-                    inspection = await ScriptExecutionFrame.InspectObjectAsync(active.channel!, target, input, exchange.Token)
+                    inspection = await ScriptExecutionFrame.InspectObjectAsync(active.channel!, target, input, active.control, exchange.Token)
                         .ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.ReadProperty:
