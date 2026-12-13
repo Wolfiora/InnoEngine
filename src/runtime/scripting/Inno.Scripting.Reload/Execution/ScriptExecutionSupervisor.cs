@@ -335,7 +335,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     public bool TryPublish(
         ScriptExecutionIdentity candidate,
         ScriptExecutionIdentity? expectedActive
-    ) => TryPublishWithRetirement(candidate, expectedActive, out _);
+    ) => TryPublishWithRetirement(candidate, expectedActive, out _, out _);
 
     /// <summary>
     /// Determines whether this generation may submit authoritative changes.
@@ -499,7 +499,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         try
         {
             ProcessSlot? active = m_active?.identity.sessionID == sessionID ? m_active : null;
-            if (active is not null && !active.TryCloseExchanges(expectedVersion: null, sameSession: false))
+            if (active is not null && !active.TryCloseExchanges(expectedVersion: null, sameSession: false, out _))
             {
                 return false;
             }
@@ -568,9 +568,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     internal bool TryPublishWithRetirement(
         ScriptExecutionIdentity candidate,
         ScriptExecutionIdentity? expectedActive,
-        out Task retirement
+        out Task retirement,
+        out bool requiresRefresh
     ) {
         retirement = Task.CompletedTask;
+        requiresRefresh = false;
         if (!m_changes.Wait(0))
         {
             return false;
@@ -583,8 +585,13 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ) {
                 return false;
             }
-            if (m_active is { } active && !active.TryCloseExchanges(next.sourceVersion, active.identity.sessionID == candidate.sessionID))
-            {
+            if (m_active is { } active
+                && !active.TryCloseExchanges(
+                    next.sourceVersion,
+                    active.identity.sessionID == candidate.sessionID,
+                    out requiresRefresh
+                )
+            ) {
                 return false;
             }
             // Publication ends the candidate restore stream. Live capture starts with a full checkpoint.
@@ -1120,13 +1127,21 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 
         internal bool TryCloseExchanges(
             long? expectedVersion,
-            bool sameSession
+            bool sameSession,
+            out bool requiresRefresh
         ) {
             lock (m_exchanges)
             {
+                requiresRefresh = false;
                 if (m_exchangeInFlight || sameSession && m_running && !process.hasExited
-                    || expectedVersion is long version && (m_version != version || m_faulted || process.hasExited)
+                    || expectedVersion.HasValue && (m_faulted || process.hasExited)
                 ) {
+                    return false;
+                }
+                // Only a live, quiescent source can issue a replacement for a stale checkpoint.
+                if (expectedVersion is long version && m_version != version)
+                {
+                    requiresRefresh = true;
                     return false;
                 }
                 if (sameSession && expectedVersion is null && m_version != 0 && !m_faulted && !process.hasExited)

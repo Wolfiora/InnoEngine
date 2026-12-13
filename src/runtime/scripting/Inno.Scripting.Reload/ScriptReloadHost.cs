@@ -449,6 +449,88 @@ public sealed class ScriptReloadHost : IDisposable
     }
 
     /// <summary>
+    /// Advances a live replacement on the owner thread while keeping the authoring generation pinned.
+    /// </summary>
+    /// <param name="session">
+    /// The published Play session bound to this project.
+    /// </param>
+    /// <param name="compilation">
+    /// The exact completed result returned by <see cref="TryCompilePending"/>.
+    /// </param>
+    /// <returns>
+    /// The publication outcome. Revisit a preparing candidate at the next owner boundary.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The session belongs to another project, has a conflicting preparation or cannot publish the requested generation.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// The current request was canceled before publication.
+    /// </exception>
+    public ScriptExecutionPublication ApplyPendingExecution(
+        ScriptExecutionSession session,
+        ScriptCompilationResult compilation
+    ) {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(compilation);
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (Path.GetRelativePath(m_compiler.projectDirectory, session.projectDirectory) != ".")
+        {
+            throw new InvalidOperationException("The Play session belongs to another project.");
+        }
+
+        PendingReload? pending = null;
+        lock (m_sync)
+        {
+            ThrowIfFaultedLocked();
+            if (m_requestedReload == ScriptReloadRequest.None
+                && !isCompiling
+                && ReferenceEquals(m_lastCompilation, compilation)
+            ) {
+                if (m_progress.cancellationRequested)
+                {
+                    throw new OperationCanceledException("The Play compilation was canceled.");
+                }
+                if (!compilation.success) return ScriptExecutionPublication.Failed;
+                pending = m_pendingCompilation;
+            }
+        }
+
+        if (pending is not null && ReferenceEquals(pending.compilation, compilation))
+        {
+            // Content capture runs on the owner thread and can itself enqueue a newer request.
+            if (!session.isPreparing)
+            {
+                SetCompilationProgress(STAGING_PROGRESS, "Preparing Play generation...", pending.operationID);
+                session.Prepare(compilation);
+            }
+            else if (!ReferenceEquals(session.pendingCompilation, compilation))
+            {
+                throw new InvalidOperationException("Another compilation owns the Play candidate.");
+            }
+
+            lock (m_sync)
+            {
+                if (ReferenceEquals(m_pendingCompilation, pending) && pending.operationID == m_progress.operationID
+                    && m_requestedReload == ScriptReloadRequest.None && !isCompiling
+                ) {
+                    if (!session.TryPublish()) return ScriptExecutionPublication.Preparing;
+
+                    m_pendingCompilation = null;
+                    SetCompilationProgress(1f, "Play generation published.", pending.operationID);
+                    return ScriptExecutionPublication.Published;
+                }
+            }
+        }
+
+        // A delayed callback may only retire its own candidate.
+        if (ReferenceEquals(session.pendingCompilation, compilation) && !session.Discard(wait: false))
+        {
+            return ScriptExecutionPublication.Preparing;
+        }
+        return ScriptExecutionPublication.Superseded;
+    }
+
+    /// <summary>
     /// Starts isolated staging before entering the frame boundary for activation.
     /// </summary>
     /// <returns>

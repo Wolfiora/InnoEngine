@@ -21,11 +21,10 @@ public sealed class ScriptExecutionSession : IDisposable
     private readonly ScriptExecutionSupervisor m_supervisor;
     private readonly Guid m_sessionID = Guid.NewGuid();
     private long m_generation;
-    private long m_version;
-    private long m_capturedVersion;
     private string? m_revision;
-    private string? m_pendingRevision;
+    private ScriptCompilationResult? m_pendingCompilation;
     private Task<bool>? m_preparation;
+    private Task<bool>? m_discard;
     private CancellationTokenSource? m_cancellation;
     private ScriptExecutionIdentity? m_active;
     private bool m_presentationDirty;
@@ -172,8 +171,7 @@ public sealed class ScriptExecutionSession : IDisposable
         }
 
         ScriptExecutionIdentity? source = m_active;
-        m_capturedVersion = m_version;
-        m_pendingRevision = compilation.outputDirectory;
+        m_pendingCompilation = compilation;
         m_generation = checked(m_generation + 1);
         ScriptExecutionIdentity candidate = next;
         m_cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(PREPARATION_SECONDS));
@@ -243,44 +241,41 @@ public sealed class ScriptExecutionSession : IDisposable
             m_cancellation!.Token.ThrowIfCancellationRequested();
             if (m_running && !m_frozen)
             {
-                if (m_sample is { IsCompleted: false })
-                {
-                    return false;
-                }
-                CompleteSample();
                 m_frozen = true;
                 ScriptExecutionIdentity source = RequireActive();
-                m_sample = m_supervisor.ControlAsync(source, ScriptExecutionOperation.Pause);
-                // Refresh as soon as the worker stops, without waiting for another Editor frame.
-                // Only the pause receipt is covered. Intervening edits still require a fresh checkpoint.
-                m_capturedVersion = m_version + 1;
+                m_sample = ChangeClockAsync(source, ScriptExecutionOperation.Pause, m_sample);
                 m_refreshes++;
                 m_preparation = RefreshAsync(source, next, m_sample, m_cancellation.Token);
                 return false;
             }
-            if (m_sample is { IsCompleted: false })
+            if (m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false })
             {
                 return false;
             }
+            CompleteCapture();
             CompleteSample();
-            if (m_version != m_capturedVersion)
+            if (!m_supervisor.TryPublishWithRetirement(next, m_active, out Task previousExit, out bool requiresRefresh))
             {
+                if (!requiresRefresh)
+                {
+                    throw new InvalidOperationException("The prepared generation lost its publication boundary.");
+                }
                 if (++m_refreshes > REFRESH_LIMIT)
                 {
                     throw new InvalidOperationException("The active world exceeded the checkpoint catch-up budget.");
                 }
-                m_capturedVersion = m_version;
                 m_preparation = RefreshAsync(RequireActive(), next, null, m_cancellation.Token);
                 return false;
-            }
-            if (!m_supervisor.TryPublishWithRetirement(next, m_active, out Task previousExit))
-            {
-                throw new InvalidOperationException("The prepared generation lost its publication boundary.");
             }
             m_active = next;
             ScriptExecutionArtifacts? previous = m_deployment;
             m_deployment = m_supervisor.RetainDeployment(next);
             m_committed = m_pendingSnapshot;
+            if (m_committed?.capturedState is { } inherited)
+            {
+                acknowledgedFrame = inherited.frameCount;
+                m_lastCaptureFrame = inherited.frameCount;
+            }
             if (m_presentationDirty || m_readyPresentation is not null)
             {
                 m_readyPresentation = m_committed;
@@ -290,11 +285,12 @@ public sealed class ScriptExecutionSession : IDisposable
             presentedSize = m_committed?.outputSize;
             textInput = null;
             retirement = previousExit;
-            m_revision = m_pendingRevision;
+            m_revision = m_pendingCompilation!.outputDirectory;
             ClearPreparation();
             if (m_running)
             {
-                Resume();
+                // The worker has already acknowledged its first surface. Poll observes the clock receipt.
+                m_sample = m_supervisor.ControlAsync(RequireActive(), ScriptExecutionOperation.Resume);
             }
             return true;
         }
@@ -350,7 +346,7 @@ public sealed class ScriptExecutionSession : IDisposable
         // A pending presentation capture precedes the latest sample on the worker channel.
         CompleteCapture();
         CompleteSample();
-        if (!m_running || m_frozen || m_preparation is { IsCompleted: true })
+        if (!m_running || m_frozen || m_discard is null && m_preparation is { IsCompleted: true })
         {
             return false;
         }
@@ -468,7 +464,6 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             throw new InvalidOperationException("The published world rejected the frame.");
         }
-        m_version++;
         acknowledgedFrame++;
         textInput = request;
         m_presentationDirty |= changed;
@@ -552,7 +547,6 @@ public sealed class ScriptExecutionSession : IDisposable
             .GetResult();
         if (!changes.IsEmpty)
         {
-            m_version++;
             CompleteCapture();
             // A rejected recapture must never reinstate the pre-edit recovery receipt.
             m_committed = null;
@@ -613,33 +607,7 @@ public sealed class ScriptExecutionSession : IDisposable
     /// <summary>
     /// Cancels a superseded preparation and confirms its retirement before another can start.
     /// </summary>
-    public void Discard()
-    {
-        if (m_preparation is null)
-        {
-            return;
-        }
-        m_cancellation!.Cancel();
-        try
-        {
-            _ = m_preparation.GetAwaiter().GetResult();
-        }
-        catch (Exception) when (m_preparation.IsCanceled || m_preparation.IsFaulted)
-        {
-            // The staging failure belongs to the superseded request. Confirm cleanup below.
-        }
-        if ((m_refreshes != 0 || m_preparation.IsCompletedSuccessfully && m_preparation.Result)
-            && !m_supervisor.RetireInactiveAsync().AsTask().GetAwaiter().GetResult()
-        ) {
-            throw new RetirementPendingException("The execution candidate is still retiring.");
-        }
-        bool restart = m_frozen && m_running;
-        ClearPreparation();
-        if (restart && m_active is { } active && m_supervisor.HasAuthority(active))
-        {
-            Resume();
-        }
-    }
+    public void Discard() => _ = Discard(wait: true);
 
     /// <inheritdoc/>
     public void Dispose()
@@ -663,7 +631,52 @@ public sealed class ScriptExecutionSession : IDisposable
         m_disposed = true;
     }
 
+    internal string projectDirectory => m_project.projectDirectory;
+    internal ScriptCompilationResult? pendingCompilation => m_pendingCompilation;
+
+    internal bool Discard(bool wait)
+    {
+        if (m_preparation is null) return true;
+
+        m_discard ??= DiscardAsync(m_preparation);
+        if (!wait && !m_discard.IsCompleted) return false;
+        try
+        {
+            if (!m_discard.GetAwaiter().GetResult())
+            {
+                throw new RetirementPendingException("The execution candidate is still retiring.");
+            }
+            ClearPreparation();
+            return true;
+        }
+        finally
+        {
+            m_discard = null;
+        }
+    }
+
     private ScriptExecutionIdentity next => new(m_supervisor.productBuildID, m_sessionID, m_generation);
+
+    private async Task<bool> DiscardAsync(Task<bool> preparation)
+    {
+        m_cancellation!.Cancel();
+        if (m_frozen && m_running && m_active is { } current && m_supervisor.HasAuthority(current))
+        {
+            // The live worker can resume while the rejected candidate releases its process slot.
+            m_sample = ChangeClockAsync(current, ScriptExecutionOperation.Resume, m_sample);
+            m_frozen = false;
+        }
+        bool staged = m_refreshes != 0;
+        try
+        {
+            staged |= await preparation.ConfigureAwait(false);
+        }
+        catch (Exception) when (preparation.IsCanceled || preparation.IsFaulted)
+        {
+            // The staging failure belongs to the superseded request. Confirm cleanup below.
+        }
+        return !staged || await m_supervisor.RetireInactiveAsync().ConfigureAwait(false);
+    }
 
     private void CommitSnapshot()
     {
@@ -739,7 +752,17 @@ public sealed class ScriptExecutionSession : IDisposable
         presentedSize = receipt.presentedSize;
         textInput = receipt.textInput;
         m_presentationDirty |= receipt.changed;
-        m_version++;
+    }
+
+    // Preserve hierarchy notifications from an outstanding sample or pause across the clock barrier.
+    private async Task<ScriptExecutionReceipt> ChangeClockAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionOperation operation,
+        Task<ScriptExecutionReceipt>? previous
+    ) {
+        bool changed = previous is not null && (await previous.ConfigureAwait(false)).changed;
+        ScriptExecutionReceipt receipt = await m_supervisor.ControlAsync(identity, operation).ConfigureAwait(false);
+        return receipt with { changed = changed || receipt.changed };
     }
 
     private ScriptExecutionIdentity RequireActive()
@@ -771,7 +794,7 @@ public sealed class ScriptExecutionSession : IDisposable
         m_cancellation!.Dispose();
         m_cancellation = null;
         m_preparation = null;
-        m_pendingRevision = null;
+        m_pendingCompilation = null;
         m_refreshes = 0;
         m_frozen = false;
         m_pendingSnapshot = null;

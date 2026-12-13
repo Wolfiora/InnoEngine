@@ -479,7 +479,8 @@ public sealed class ScriptExecutionGenerationTests
             using (Process process = Process.GetProcessById(workerID))
             {
                 process.Kill();
-                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                // Subsequent content exports must remain on the asset pipeline's initialization thread.
+                Assert.True(process.WaitForExit(10_000));
             }
             try
             {
@@ -500,6 +501,36 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Equal("44", File.ReadAllText(trace));
             Assert.Equal("14,24,34,44,", File.ReadAllText(trace + ".saves"));
             Assert.Equal(8, world.acknowledgedFrame);
+
+            // Supersede after the pause has been queued behind an outstanding input sample.
+            ScriptExecutionIdentity recovered = world.active.Value;
+            world.Resume();
+            Assert.True(world.Poll());
+            world.Prepare(first);
+            world.WaitForPreparation(CancellationToken.None);
+            world.Sample(default, null);
+            Assert.False(world.TryPublish());
+            world.Discard();
+            Assert.True(supervisor.HasAuthority(recovered));
+            Assert.True(SpinWait.SpinUntil(world.Poll, TimeSpan.FromSeconds(10)));
+            long resumed = world.acknowledgedFrame;
+            Assert.True(SpinWait.SpinUntil(() => world.ReadState().frameCount > resumed, TimeSpan.FromSeconds(10)));
+            world.Pause();
+
+            // An admitted worker frame can invalidate a prepared checkpoint independently of owner polling.
+            long paused = world.acknowledgedFrame;
+            int count = int.Parse(world.ReadProperty(counter, "count")!, System.Globalization.CultureInfo.InvariantCulture);
+            world.Prepare(first);
+            world.WaitForPreparation(CancellationToken.None);
+            Assert.True(await supervisor.AdvanceFrameAsync(recovered, 0.02f));
+            Assert.False(world.TryPublish());
+            Assert.True(supervisor.HasAuthority(recovered));
+            Assert.True(SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
+            Assert.Equal(paused + 1, world.acknowledgedFrame);
+            Assert.Equal((count + 10).ToString(), world.ReadProperty(counter, "count"));
+            world.Step(1, default, null);
+            Assert.Equal(paused + 2, world.acknowledgedFrame);
+            Assert.Equal((count + 11).ToString(), world.ReadProperty(counter, "count"));
             world.Dispose();
             Assert.Null(world.active);
 

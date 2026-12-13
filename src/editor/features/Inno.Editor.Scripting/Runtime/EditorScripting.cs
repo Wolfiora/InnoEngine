@@ -333,9 +333,8 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         m_reportedReloadWait = false;
         if (m_compilation is { IsCompleted: true })
         {
-            // A staged Play worker has its own publication gate. Poll it before the viewport
-            // reads the generation so a ready checkpoint can appear in this frame.
-            if (m_binding?.session is { isPreparing: true })
+            // Play has its own publication boundary before the viewport reads the generation.
+            if (m_binding is not null)
             {
                 CompleteCompilation();
             }
@@ -405,33 +404,29 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         {
             return;
         }
-        m_manager.ReconcileInputs();
         ScriptCompilationTicket? ticket = m_compilationTicket;
         bool preparing = false;
         try
         {
             ScriptCompilationResult result = compilation.GetAwaiter().GetResult();
-            if (WaitForLatestInputs(ticket))
-            {
-                m_binding?.session?.Discard();
-                return;
-            }
             if (m_binding?.session is { } execution)
             {
-                if (!execution.isPreparing)
-                {
-                    m_reports.PublishCompilation(result);
-                    if (!result.success)
-                    {
-                        m_plugins.RollbackPending();
-                        ticket?.MarkFailed(result, "Compilation failed. Play continues with the published generation.");
-                        return;
-                    }
-                    execution.Prepare(result);
-                }
-                if (!execution.TryPublish())
+                ScriptExecutionPublication publication = m_manager.ApplyPendingExecution(execution, result);
+                if (publication == ScriptExecutionPublication.Preparing)
                 {
                     preparing = true;
+                    return;
+                }
+                if (publication == ScriptExecutionPublication.Superseded)
+                {
+                    _ = WaitForLatestInputs(ticket);
+                    return;
+                }
+                m_reports.PublishCompilation(result);
+                if (publication == ScriptExecutionPublication.Failed)
+                {
+                    m_plugins.RollbackPending();
+                    ticket?.MarkFailed(result, "Compilation failed. Play continues with the published generation.");
                     return;
                 }
                 m_refreshAuthoring = true;
@@ -444,6 +439,12 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
                                    ? execution.retirement
                                    : Task.WhenAll(m_playRetirement, execution.retirement);
                 m_liveProjection = new LiveProjection(ticket, result, cancellation, work);
+                return;
+            }
+            // Authoring activation can be deferred until after other features have committed new inputs.
+            m_manager.ReconcileInputs();
+            if (WaitForLatestInputs(ticket))
+            {
                 return;
             }
             if (!m_manager.PreparePendingReloadAsync().IsCompleted)
