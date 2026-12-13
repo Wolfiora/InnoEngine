@@ -281,7 +281,7 @@ public sealed class ScriptExecutionSession : IDisposable
                 m_presentationDirty = false;
             }
             previous?.Dispose();
-            presentedSize = null;
+            presentedSize = m_committed?.outputSize;
             textInput = null;
             retirement = previousExit;
             m_revision = m_pendingRevision;

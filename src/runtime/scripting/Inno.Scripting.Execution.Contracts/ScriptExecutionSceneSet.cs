@@ -77,7 +77,8 @@ public sealed record ScriptExecutionSceneSet(
     public ReadOnlyMemory<byte> inputState { get; init; }
 
     /// <summary>
-    /// Gets the last requested output extent so the candidate can prepare its device before publication.
+    /// Gets the native viewport extent the candidate must present before acknowledging restoration.
+    /// Hidden and offscreen worlds leave this unset.
     /// </summary>
     public (int width, int height)? outputSize { get; init; }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Content;
@@ -30,6 +31,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     private readonly RenderRuntime m_runtime;
     private PersistentTextureHandle m_shared;
     private long m_presentedFrame = -1;
+    private long m_renderFrame;
     private (int width, int height) m_size;
     private RenderTextureDescriptor? m_readbackDescriptor;
     private PersistentTextureHandle m_readback;
@@ -206,6 +208,30 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
 
     internal IDisposable EnterExecutionScope() => m_runtime.EnterExecutionScope();
 
+    internal void PresentCheckpoint(
+        RuntimeSession world,
+        long frameNumber,
+        (int width, int height) size,
+        CancellationToken cancellationToken
+    ) {
+        if (frameNumber < m_presentedFrame)
+        {
+            throw new InvalidOperationException("A restored viewport cannot move to an earlier simulation frame.");
+        }
+        // A new device can need several submissions before its targets are ready. Keep the prior
+        // generation authoritative if the candidate exhausts the bounded preparation attempts.
+        const int SUBMISSION_LIMIT = 4;
+        for (int index = 0; index < SUBMISSION_LIMIT; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Present(world, frameNumber, size))
+            {
+                return;
+            }
+        }
+        throw new InvalidOperationException("The restored Game View could not present its first frame.");
+    }
+
     internal bool Present(
         RuntimeSession world,
         long frameNumber,
@@ -215,7 +241,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         {
             throw new InvalidOperationException("Interactive output requires a native presentation surface.");
         }
-        if (frameNumber <= m_presentedFrame || size.width <= 0 || size.height <= 0)
+        if (frameNumber < m_presentedFrame || size.width <= 0 || size.height <= 0)
         {
             return false;
         }
@@ -278,7 +304,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     {
         using IDisposable scope = world.EnterExecutionScope();
         var frame = new RuntimeFrame(
-            Time.frameCount - 1,
+            m_renderFrame++,
             Time.time,
             Time.unscaledTime,
             Time.deltaTime,

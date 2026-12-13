@@ -137,7 +137,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             _ = UpdateHierarchy();
             try
             {
-                sceneReceiver.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                AcknowledgePreparation();
                 ServeFrames();
             }
             finally
@@ -354,6 +354,24 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 }
             }
 
+            void AcknowledgePreparation()
+            {
+                presentedSize = null;
+                if (outputSize is { } size)
+                {
+                    // Render the suspended checkpoint without ticking scripts or consuming input. A refresh
+                    // can change visible data even when the paused simulation frame has not advanced.
+                    PrepareRendering(present: true);
+                    if (rendering is null)
+                    {
+                        throw new InvalidOperationException("The visible Play generation requires a presentation device.");
+                    }
+                    rendering.PresentCheckpoint(world, ReadFrame(), size, cancellationToken);
+                    presentedSize = size;
+                }
+                sceneReceiver.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+            }
+
             bool UpdateHierarchy()
             {
                 IReadOnlyList<GameScene> scenes = world.scenes.loadedScenes;
@@ -507,7 +525,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     }
                     if (request.command == ScriptExecutionWorldCommand.Capture)
                     {
-                        ReplyCapture(world, outputSize);
+                        ReplyCapture(world, interactive && rendering is not null ? outputSize : null);
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.ReadState)
@@ -543,7 +561,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         Restore(sceneSet);
                         _ = UpdateHierarchy();
                         outputSize = sceneSet.outputSize;
-                        sceneReceiver.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                        AcknowledgePreparation();
                         continue;
                     }
                     if (preparationJournal is not null)

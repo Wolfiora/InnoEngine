@@ -166,6 +166,13 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.HasAuthority(first));
             await Assert.ThrowsAsync<InvalidDataException>(() => StageAsync(second, sceneSet, corruptPack: true));
             Assert.True(supervisor.HasAuthority(first));
+            // This worker has no presentation device. It must reject a visible checkpoint before publication.
+            await Assert.ThrowsAsync<InvalidDataException>(
+                () => StageAsync(second, sceneSet with { outputSize = (640, 360) })
+            );
+            Assert.False(supervisor.TryPublish(second, first));
+            Assert.True(supervisor.HasAuthority(first));
+            Assert.Equal("Awake:worker text:0|Update|Update", await File.ReadAllTextAsync(trace));
             Assert.True(await StageAsync(second, sceneSet));
             Assert.False(supervisor.TryPublish(second, first));
             Assert.True(supervisor.HasAuthority(first));
