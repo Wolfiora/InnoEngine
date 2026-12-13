@@ -16,11 +16,18 @@ using DesktopComposition = Inno.Editor.WindowsX64.WindowsX64EditorComposition;
 
 namespace InnoEngine.Editor;
 
-internal static class EditorExecutionEntry
+internal sealed class EditorExecutionEntry
 {
-    internal static EditorExecutionWorkerLaunch launch { get; } = new(typeof(Program).Module.ModuleVersionId, CreateStartInfo);
+    private readonly DesktopComposition m_desktop = new();
 
-    internal static int Run(
+    internal EditorExecutionEntry()
+    {
+        this.launch = new EditorExecutionWorkerLaunch(typeof(Program).Module.ModuleVersionId, CreateStartInfo);
+    }
+
+    internal EditorExecutionWorkerLaunch launch { get; }
+
+    internal int Run(
         string projectDirectory,
         CancellationToken cancellationToken
     ) {
@@ -28,9 +35,9 @@ internal static class EditorExecutionEntry
         new EditorScriptExecution().Run(
             launch.productBuildID,
             projectDirectory,
-            DesktopComposition.CreateEngineHost,
+            m_desktop.CreateEngineHost,
             CreateModuleSource,
-            DesktopComposition.CreateExecutionRendering,
+            m_desktop.CreateExecutionRendering,
             (
                 identity,
                 size
@@ -40,7 +47,7 @@ internal static class EditorExecutionEntry
         return 0;
     }
 
-    private static ProcessStartInfo CreateStartInfo(string projectDirectory)
+    private ProcessStartInfo CreateStartInfo(string projectDirectory)
     {
         string executable = Environment.ProcessPath ?? throw new InvalidOperationException("The Editor executable path is unavailable.");
         var start = new ProcessStartInfo(executable) { CreateNoWindow = true };
@@ -53,7 +60,7 @@ internal static class EditorExecutionEntry
         return start;
     }
 
-    private static IModuleSource CreateModuleSource(
+    private IModuleSource CreateModuleSource(
         ScriptExecutionModule module,
         string directory
     ) => new DotNetModuleSource
@@ -70,7 +77,7 @@ internal static class EditorExecutionEntry
             static entry => entry.Value ? AssemblyScope.Editor : AssemblyScope.Runtime,
             StringComparer.OrdinalIgnoreCase
         ),
-        editorSharedAssemblies = DesktopComposition.editorSharedAssemblies,
+        editorSharedAssemblies = m_desktop.editorSharedAssemblies,
         managedDependencyNames = module.managedDependencies
     };
 }

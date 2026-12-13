@@ -17,11 +17,13 @@ namespace InnoEngine.Editor;
 
 internal sealed class EditorAuthoringEntry
 {
+    private readonly DesktopComposition m_desktop = new();
+
     internal int Run(
         string directory,
         CancellationToken cancellationToken
     ) {
-        using EngineHost host = DesktopComposition.CreateEngineHost();
+        using EngineHost host = m_desktop.CreateEngineHost();
         new ScriptAuthoringWorker().Run(
             directory,
             host.modules,
@@ -50,7 +52,7 @@ internal sealed class EditorAuthoringEntry
             static entry => entry.Value ? AssemblyScope.Editor : AssemblyScope.Runtime,
             StringComparer.OrdinalIgnoreCase
         ),
-        editorSharedAssemblies = DesktopComposition.editorSharedAssemblies,
+        editorSharedAssemblies = m_desktop.editorSharedAssemblies,
         managedDependencyNames = module.managedDependencies
     };
 }

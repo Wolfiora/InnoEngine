@@ -73,22 +73,23 @@ internal sealed class Program
                 {
                     return new EditorAuthoringEntry().Run(authoringDirectory, cancellation.Token);
                 }
+                var execution = new EditorExecutionEntry();
                 if (arguments is ["--script-execution-project", string project, EditorScriptExecution.WORKER_ARGUMENT])
                 {
-                    return EditorExecutionEntry.Run(project, cancellation.Token);
+                    return execution.Run(project, cancellation.Token);
                 }
                 var projects = new EditorProjectLauncher(arguments);
 #if INNO_HOST_WINDOWS_X64
                 return new WindowsX64EditorComposition().Run(
                     arguments,
-                    EditorExecutionEntry.launch,
+                    execution.launch,
                     projects.LaunchAsync,
                     cancellation.Token
                 );
 #elif INNO_HOST_MACOS_ARM64
                 return new MacOSArm64EditorComposition().Run(
                     arguments,
-                    EditorExecutionEntry.launch,
+                    execution.launch,
                     projects.LaunchAsync,
                     cancellation.Token
                 );

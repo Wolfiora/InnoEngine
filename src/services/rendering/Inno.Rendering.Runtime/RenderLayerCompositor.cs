@@ -273,19 +273,6 @@ internal sealed class RenderLayerCompositor : IDisposable
         }
     }
 
-    private static void DrawFullscreen(
-        PassData value,
-        RenderPassContext context
-    ) {
-        context.commands.SetViewport(value.viewport.x, value.viewport.y, value.viewport.width, value.viewport.height);
-        context.commands.SetScissor(value.viewport.x, value.viewport.y, value.viewport.width, value.viewport.height);
-        context.commands.BindGraphicsPipeline(value.pipeline);
-        context.commands.BindVertexBuffer(value.vertices);
-        context.commands.BindIndexBuffer(value.indices);
-        context.commands.BindTexture(TEXTURE, value.source);
-        context.commands.DrawIndexed(6);
-    }
-
     private sealed record PassData(
         GraphicsPipelineHandle pipeline,
         PersistentBufferHandle vertices,

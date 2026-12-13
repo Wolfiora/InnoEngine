@@ -48,7 +48,7 @@ public sealed class MacOSArm64EditorComposition
     /// <summary>
     /// Gets the host-owned presentation contracts shared by authoring and worker modules.
     /// </summary>
-    public static IReadOnlyList<Assembly> editorSharedAssemblies => AvaloniaScriptPresentationCompiler.hostAssemblies;
+    public IReadOnlyList<Assembly> editorSharedAssemblies => AvaloniaScriptPresentationCompiler.hostAssemblies;
 
     /// <summary>
     /// Runs the platform Editor on the caller's main thread; no directory opens the native folder dialog.
@@ -110,7 +110,7 @@ public sealed class MacOSArm64EditorComposition
     /// <returns>
     /// A host owned by the calling role.
     /// </returns>
-    public static EngineHost CreateEngineHost()
+    public EngineHost CreateEngineHost()
         => new EngineHostBuilder().UseMetadataSources(
             new DotNetAssemblyCatalogSource(typeof(MacOSArm64EditorComposition).Assembly),
             new ReflectionTypeCatalogSource(),
@@ -123,7 +123,7 @@ public sealed class MacOSArm64EditorComposition
     /// <returns>
     /// The device and the corresponding layer composition programs.
     /// </returns>
-    public static (IRenderDevice device, IRenderLayerCompositionProgramProvider programs) CreateExecutionRendering()
+    public (IRenderDevice device, IRenderLayerCompositionProgramProvider programs) CreateExecutionRendering()
     {
         var backend = new BgfxRenderingBackendProvider(new MacOSArm64BgfxSurfaceIntegration());
         IRenderLayerCompositionProgramProvider programs = backend.CreateCompositionProgramProvider();
