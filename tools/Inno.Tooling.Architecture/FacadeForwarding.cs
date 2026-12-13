@@ -59,23 +59,25 @@ internal sealed class FacadeForwarding(CSharpCompilation compilation)
         if (body is null || body.Statements.Count == 0) return false;
 
         // A facade may use a local to perform several operations on the same resolved owner (e.g. level check and dispatch).
-        // Permit argument preparation and early exits only if the owner is resolved before the guard.
         var owners = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         foreach (StatementSyntax statement in body.Statements.Take(body.Statements.Count - 1))
         {
-            if (model.GetOperation(statement) is IVariableDeclarationGroupOperation group)
-            {
-                foreach (IVariableDeclaratorOperation variable in group.Declarations.SelectMany(static item => item.Declarators))
-                {
-                    if (Resolves(variable.Initializer?.Value, owners)) owners.Add(variable.Symbol);
-                }
+            // A disposed owner must fail before the getter exposes it to a facade.
+            if (statement is IfStatementSyntax { Else: null } guard
+                && guard.Statement is ThrowStatementSyntax or BlockSyntax { Statements: [ThrowStatementSyntax] }
+            ) {
+                IOperation? condition = model.GetOperation(guard.Condition);
+                if (!Resolves(condition is IIsPatternOperation match ? match.Value : condition, owners)) return false;
+
                 continue;
             }
-            if (owners.Count == 0 || statement is not IfStatementSyntax { Else: null } guard
-                || guard.Statement is not (ReturnStatementSyntax { Expression: null } or ThrowStatementSyntax
-                or BlockSyntax { Statements: [ReturnStatementSyntax { Expression: null } or ThrowStatementSyntax] })
-            ) {
-                return false;
+            if (model.GetOperation(statement) is not IVariableDeclarationGroupOperation group) return false;
+
+            foreach (IVariableDeclaratorOperation variable in group.Declarations.SelectMany(static item => item.Declarators))
+            {
+                if (!Resolves(variable.Initializer?.Value, owners)) return false;
+
+                owners.Add(variable.Symbol);
             }
         }
         ExpressionSyntax? expression = body.Statements.Last() switch

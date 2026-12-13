@@ -36,17 +36,22 @@ internal sealed class StaticOwnershipRule(
             INamedTypeSymbol? type = model.GetDeclaredSymbol(declaration, cancellationToken);
             if (type is null || !m_seen.Add(type)) continue;
 
-            ISymbol? singleton = null;
-            if (!type.IsStatic && type.Name.EndsWith("Manager", StringComparison.Ordinal))
+            if (!type.IsStatic)
             {
-                singleton = ValidateManager(type);
+                ISymbol? singleton = type.Name.EndsWith("Manager", StringComparison.Ordinal) ? ValidateManager(type) : null;
+                ValidateSingletonStorage(type, singleton);
+                continue;
+            }
+
+            if (!type.GetMembers().Any(static member => (
+                !member.IsImplicitlyDeclared
+                && member is IMethodSymbol or IPropertySymbol or IEventSymbol or IFieldSymbol { IsConst: false }
+            ))) {
+                Report(type, "A static type must provide a forwarding facade such as Time or Log.");
             }
             foreach (ISymbol member in type.GetMembers())
             {
-                if (!member.IsStatic || member.IsImplicitlyDeclared || SymbolEqualityComparer.Default.Equals(member, singleton))
-                {
-                    continue;
-                }
+                if (!member.IsStatic || member.IsImplicitlyDeclared) continue;
 
                 switch (member)
                 {
@@ -66,7 +71,7 @@ internal sealed class StaticOwnershipRule(
                         }
                         break;
                     case IMethodSymbol { AssociatedSymbol: null } method:
-                        if (!IsRequired(method) && !m_facades.Forwards(method))
+                        if (!m_facades.Forwards(method))
                         {
                             Report(member, "Static operation must forward through the live execution scope or move to its instance owner.");
                         }
@@ -98,6 +103,98 @@ internal sealed class StaticOwnershipRule(
         }
     }
 
+    private void ValidateSingletonStorage(
+        INamedTypeSymbol type,
+        ISymbol? admitted
+    ) {
+        // Inspect storage once, including auto-property backing fields. A forwarding getter owns no slot.
+        foreach (IFieldSymbol field in type.GetMembers().OfType<IFieldSymbol>())
+        {
+            ISymbol member = field.AssociatedSymbol ?? field;
+            if (!field.IsStatic || field.IsConst || member is IEventSymbol || SymbolEqualityComparer.Default.Equals(member, admitted))
+            {
+                continue;
+            }
+
+            ITypeSymbol stored = field.Type;
+            if (stored is INamedTypeSymbol { TypeArguments: [var value] } && IsType(stored, "System.Lazy`1"))
+            {
+                stored = value;
+            }
+            if (stored.TypeKind is not (TypeKind.Class or TypeKind.Interface)) continue;
+
+            bool self = SymbolEqualityComparer.Default.Equals(stored, type);
+            bool named = member.Name.Equals("instance", StringComparison.OrdinalIgnoreCase)
+                         || member.Name.Equals("shared", StringComparison.OrdinalIgnoreCase)
+                         || member.Name.Equals("singleton", StringComparison.OrdinalIgnoreCase);
+            bool restricted = type.TypeKind == TypeKind.Class && type.InstanceConstructors.All(static ctor => (
+                ctor.DeclaredAccessibility == Accessibility.Private
+            ));
+            bool manager = stored.TypeKind == TypeKind.Class && stored.Name.EndsWith("Manager", StringComparison.Ordinal);
+            if (manager
+                || named && (self || stored.SpecialType == SpecialType.None && stored.Locations.Any(static site => site.IsInSource))
+                || restricted && (self || StoresOwner(type, member, stored)) && !CreatesIndependentValues(type)
+            ) {
+                Report(member, "Static singleton storage requires a process XxxManager with a declared lifetime.");
+            }
+        }
+    }
+
+    // A private constructor may enforce value invariants while a factory or copy operation creates independent values.
+    private bool CreatesIndependentValues(INamedTypeSymbol type)
+    {
+        foreach (IMethodSymbol method in type.GetMembers().OfType<IMethodSymbol>())
+        {
+            if (method.DeclaredAccessibility == Accessibility.Private || !SymbolEqualityComparer.Default.Equals(method.ReturnType, type))
+            {
+                continue;
+            }
+            foreach (SyntaxReference part in method.DeclaringSyntaxReferences)
+            {
+                SemanticModel model = compilation.GetSemanticModel(part.SyntaxTree);
+                SyntaxNode syntax = part.GetSyntax();
+                foreach (BaseObjectCreationExpressionSyntax site in syntax.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
+                {
+                    if (site.Parent is not (ReturnStatementSyntax or ArrowExpressionClauseSyntax)) continue;
+                    if (SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(site).Type, type)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private bool StoresOwner(
+        INamedTypeSymbol type,
+        ISymbol member,
+        ITypeSymbol stored
+    ) {
+        if (!compilation.ClassifyConversion(type, stored).IsImplicit) return false;
+
+        foreach (SyntaxReference part in type.DeclaringSyntaxReferences)
+        {
+            SemanticModel model = compilation.GetSemanticModel(part.SyntaxTree);
+            SyntaxNode syntax = part.GetSyntax();
+            foreach (BaseObjectCreationExpressionSyntax site in syntax.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
+            {
+                if (!SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(site).Type, type)) continue;
+
+                // A lazy factory can construct the service behind an interface in a different partial declaration.
+                SyntaxNode? storage = site.Ancestors().FirstOrDefault(static node => (
+                    node is AssignmentExpressionSyntax or VariableDeclaratorSyntax or PropertyDeclarationSyntax
+                ));
+                ISymbol? target = storage switch
+                {
+                    AssignmentExpressionSyntax assignment => model.GetSymbolInfo(assignment.Left).Symbol,
+                    VariableDeclaratorSyntax variable => model.GetDeclaredSymbol(variable),
+                    PropertyDeclarationSyntax property => model.GetDeclaredSymbol(property),
+                    _ => null
+                };
+                if (SymbolEqualityComparer.Default.Equals(target, member)) return true;
+            }
+        }
+        return false;
+    }
+
     private void ValidateField(IFieldSymbol field)
     {
         ITypeSymbol type = field.Type;
@@ -118,38 +215,6 @@ internal sealed class StaticOwnershipRule(
         string metadataName
     ) => type is not null
          && SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, compilation.GetTypeByMetadataName(metadataName));
-
-    private bool IsRequired(IMethodSymbol method)
-    {
-        if (method.MethodKind is MethodKind.UserDefinedOperator or MethodKind.Conversion || method.IsAbstract)
-        {
-            return true;
-        }
-
-        if (method.GetDllImportData() is not null || method.GetAttributes().Any(attribute => (
-            IsType(attribute.AttributeClass, "System.Runtime.InteropServices.LibraryImportAttribute")
-            || method.IsPartialDefinition && IsType(attribute.AttributeClass, "System.Runtime.InteropServices.JavaScript.JSImportAttribute")
-            || IsType(attribute.AttributeClass, "System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute")
-            || IsType(attribute.AttributeClass, "System.Runtime.CompilerServices.ModuleInitializerAttribute")
-        ))) {
-            return true;
-        }
-        if (method.Name != "Main" || method.ContainingType.IsGenericType) return false;
-
-        string source = method.Locations[0].SourceTree!.FilePath;
-        bool entry = source.StartsWith("entry/", StringComparison.Ordinal)
-                     || (source.Split('/') is ["platforms", var target, "player", var player, "Program.cs"]
-                         && player == "Inno.Player." + target && method.ContainingType.Name == "Program")
-                     || source == "build/tasks/Inno.Build.Tasks/ShaderWorker.cs" && method.ContainingType.Name == "ShaderWorker";
-        return entry
-               && method.Parameters.Length <= 1 && !method.IsGenericMethod
-               && (method.Parameters.Length == 0
-                   || method.Parameters[0].Type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_String })
-               && (method.ReturnsVoid || method.ReturnType.SpecialType == SpecialType.System_Int32
-                   || IsType(method.ReturnType, "System.Threading.Tasks.Task")
-                   || (IsType(method.ReturnType, "System.Threading.Tasks.Task`1")
-                       && method.ReturnType is INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Int32 }] }));
-    }
 
     private ISymbol? ValidateManager(INamedTypeSymbol type)
     {
@@ -179,14 +244,11 @@ internal sealed class StaticOwnershipRule(
         }
         if (scope != "process") return null;
 
-        ISymbol[] slots = type.GetMembers().Where(member => (
-            member.IsStatic && !member.IsImplicitlyDeclared && member switch
-            {
-                IFieldSymbol { IsReadOnly: true } field => SymbolEqualityComparer.Default.Equals(field.Type, type),
-                IPropertySymbol { SetMethod: null } property => SymbolEqualityComparer.Default.Equals(property.Type, type),
-                _ => false
-            }
-        )).ToArray();
+        ISymbol[] slots = type.GetMembers()
+            .OfType<IFieldSymbol>()
+            .Where(field => field.IsStatic && field.IsReadOnly && SymbolEqualityComparer.Default.Equals(field.Type, type))
+            .Select(static field => field.AssociatedSymbol ?? field)
+            .ToArray();
         BaseObjectCreationExpressionSyntax? admitted = null;
         if (slots.Length == 1)
         {

@@ -3,7 +3,7 @@ namespace Inno.Editor.Scene;
 /// <summary>
 /// Identifies scene authoring actions shared by presentation and automation.
 /// </summary>
-public static class SceneActionIDs
+public sealed class SceneActionIDs
 {
     /// <summary>
     /// Identifies changing the lifecycle enabled state of a behavior or system.
@@ -169,4 +169,6 @@ public static class SceneActionIDs
     /// Names the result value that reports the source-relative path written by a save action.
     /// </summary>
     public const string PATH_VALUE = "path";
+
+    private SceneActionIDs() {}
 }

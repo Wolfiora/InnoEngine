@@ -135,6 +135,115 @@ public sealed class OwnershipCommandTests : IDisposable
     }
 
     [Fact]
+    public void VerifyAllowsOrdinaryStaticMembersAndFrameworkPropertyRegistrations()
+    {
+        Write(PROBE, "Probe.cs", """
+            namespace Inno.Core.Probe;
+            internal sealed class Probe
+            {
+                private static readonly object PROPERTY = new();
+                private static readonly System.Collections.Generic.List<int> VALUES = new();
+                private static readonly System.Lazy<object> LOCK = new(() => new object());
+                internal static readonly StyledProperty<double> INDENT = StyledProperty<double>.Register();
+                internal static Probe empty { get; } = new();
+                internal static event System.Action Changed;
+                static Probe() { Register(PROPERTY); }
+                private static void Register(object key) {}
+                public static int count => VALUES.Count;
+                public static Probe Create() => new();
+            }
+            internal sealed class StyledProperty<T>
+            {
+                private StyledProperty() {}
+                public static StyledProperty<T> Register() => new();
+            }
+            internal sealed class Catalog
+            {
+                private Catalog(int revision) {}
+                public static Catalog empty { get; } = new(0);
+                public static Catalog Create(int revision) => new Catalog(revision);
+            }
+            internal sealed class Context
+            {
+                private Context(string value) {}
+                public static Context empty { get; } = new("");
+                public Context With(string value) => new(value);
+            }
+            """);
+
+        (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only", "--strict-ownership");
+
+        Assert.Empty(Findings(output, "R02"));
+    }
+
+    [Fact]
+    public void VerifyRejectsSingletonStorageEvenWhenReadonlyOrLazy()
+    {
+        Write(PROBE, "Probe.cs", """
+            namespace Inno.Core.Probe;
+            internal sealed class Probe
+            {
+                private Probe() {}
+                internal static readonly Probe SHARED = new();
+                internal static readonly System.Lazy<Probe> DEFERRED = new(() => new Probe());
+                public static Probe instance { get; } = new();
+            }
+            """);
+
+        (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only", "--strict-ownership");
+
+        Assert.Equal(3, Findings(output, "R02").Length);
+    }
+
+    [Fact]
+    public void VerifyFollowsSingletonStorageThroughInterfacesAndPartialAccessors()
+    {
+        Write(PROBE, "Service.cs", """
+            namespace Inno.Core.Probe;
+            internal interface IService {}
+            internal sealed partial class Service : IService
+            {
+                private Service() {}
+                private static readonly IService OWNER = new Service();
+                private static readonly System.Lazy<IService> DEFERRED = new(() => new Service());
+                private static IService pending;
+            }
+            """);
+        Write(PROBE, "Access.cs", """
+            namespace Inno.Core.Probe;
+            internal sealed partial class Service
+            {
+                public static IService instance => pending ??= new Service();
+                internal static IService shared => OWNER;
+                internal static IService lazy => DEFERRED.Value;
+            }
+            """);
+
+        (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only", "--strict-ownership");
+
+        string[] storage = Findings(output, "R02");
+        Assert.Equal(3, storage.Length);
+        Assert.Contains(storage, line => line.Contains("Service.OWNER", StringComparison.Ordinal));
+        Assert.Contains(storage, line => line.Contains("Service.DEFERRED", StringComparison.Ordinal));
+        Assert.Contains(storage, line => line.Contains("Service.pending", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void VerifyRejectsNonForwardingStaticTypes()
+    {
+        Write(PROBE, "Probe.cs", """
+            namespace Inno.Core.Probe;
+            internal static class Empty {}
+            internal static class Names { internal const string NAME = "probe"; }
+            internal static class Utility { internal static int Add(int value) => value + 1; }
+            """);
+
+        (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only", "--strict-ownership");
+
+        Assert.Equal(3, Findings(output, "R02").Length);
+    }
+
+    [Fact]
     public void VerifyDetectsAmbientWritesThroughAliasedFrameworkSymbols()
     {
         Write(PROBE, "Probe.cs", """
@@ -291,6 +400,7 @@ public sealed class OwnershipCommandTests : IDisposable
             internal sealed class Binding
             {
                 internal static Binding current => new Inno.Core.Execution.ExecutionSlot<Binding>().current;
+                internal bool disposed => false;
                 internal int Read() => 1;
             }
             internal static class Probe
@@ -299,10 +409,17 @@ public sealed class OwnershipCommandTests : IDisposable
                 internal static int value => Service.current.Read();
                 internal static int Read() => value;
                 internal static int Forward() { Service owner = Service.current; return owner.Read(); }
+                internal static int Guarded()
+                {
+                    Service owner = Service.current;
+                    if (owner.disposed) throw new System.ObjectDisposedException(nameof(Service));
+                    return owner.Read();
+                }
                 internal static int Resolve() => Manager.instance.Resolve<object, Service>().Read();
                 internal static int WrongOwner() => new Manager().Resolve<object, Service>().Read();
                 internal static int Match() => Service.current is Service owner ? owner.Read() : throw new System.Exception();
                 internal static int Bad() { _ = Service.current; return VALUE; }
+                internal static int SideEffect() { var ignored = System.Console.ReadLine(); return Service.current.Read(); }
                 internal static System.Func<int> Cache() => Service.current.Read;
             }
             """);
@@ -317,7 +434,8 @@ public sealed class OwnershipCommandTests : IDisposable
         (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only");
 
         string[] probe = Findings(output, "R02").Where(line => line.Contains(".Probe.Probe.", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(3, probe.Length);
+        Assert.Equal(4, probe.Length);
+        Assert.Contains(probe, line => line.Contains("SideEffect()", StringComparison.Ordinal));
         Assert.Contains(probe, line => line.Contains("WrongOwner()", StringComparison.Ordinal));
         Assert.Contains(probe, line => line.Contains("Bad()", StringComparison.Ordinal));
         Assert.Contains(probe, line => line.Contains("Cache()", StringComparison.Ordinal));
@@ -332,7 +450,8 @@ public sealed class OwnershipCommandTests : IDisposable
             namespace Inno.Core.Probe;
             internal sealed class Probe
             {
-                private static int m_count;
+                private static readonly Probe INSTANCE = new();
+                private Probe() {}
                 private void Queue() { _ = Task.Run(() => {}); }
             }
             """;

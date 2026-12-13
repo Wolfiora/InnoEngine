@@ -16,14 +16,14 @@ tags: [naming, members, xml, errors, formatting, identity-naming, csharp-standar
 
 ## Static ownership
 
-Handwritten engine code permits two business uses of `static`. Apply this rule to declarations and to the objects they retain, including private and partial declarations. Naming examples illustrate spelling only.
+The ownership restriction applies to static types and static singletons. Ordinary static members on non-static types are allowed, including `static readonly` fields, static constructors, methods and properties. Keep native framework conventions such as Avalonia styled-property identifiers, render invalidation registration and dynamic resource bindings.
 
-1. A scripting facade such as `Time`, `Input` or `Log` resolves the live execution scope on every call and forwards to its owner. Keep it stateless. Never cache an owner, a delegate, a subscription or a lookup result. Reject a missing, revoked or mismatched binding. Never redirect a stale call to another world.
-2. A sealed `XxxManager` is a singleton within one explicitly documented lifetime (process, Shell, project, session or world). Restrict construction. The lifetime owner admits one instance, rejects duplicate registration, revokes access before retirement and releases resources after the last use. Only a process singleton may store its instance statically. Resolve narrower lifetimes through their owner. Put operations and mutable state on the instance. The name alone grants no exemption.
+1. A static type must be a pure forwarding facade such as `Time`, `Input` or `Log`. It resolves the live execution scope on every call and forwards to its owner. Keep it stateless. Never cache an owner, a delegate, a subscription or a lookup result. Reject a missing, revoked or mismatched binding. Never redirect a stale call to another world.
+2. Only a sealed `XxxManager` may own a singleton. Every such manager must be a singleton within one explicitly documented lifetime (process, Shell, project, session or world). Restrict construction. The lifetime owner admits one instance, rejects duplicate registration, revokes access before retirement and releases resources after the last use. Only a process singleton may store its instance statically. Resolve narrower lifetimes through their owner. Put operations and mutable state on the instance. The name alone grants no exemption.
 
-Keep general computation on the owning value or service. Utility classes, factories, extension methods and caches have no blanket exemption. Audit events, tasks, delegates, native handles, identity counters, thread-local and async-local storage, and mutable objects reachable through readonly fields. A process-wide resource must share its ownership guard across assembly load contexts.
+Check static types across all partial declarations. Keep static facades free of retained runtime state. A readonly field, get-only property or lazy initializer that owns a singleton still follows the manager lifetime rule. A process-wide resource must share its ownership guard across assembly load contexts.
 
-Account for declarations required by the language or native ABI separately, with the specific requirement and source owner. Keep them free of business state. Preserve generated sources at their generator. Use the architecture validation command to check declarations and allocation sites and focused lifecycle tests to prove registration, isolation and retirement.
+Keep language and native ABI requirements on the specific members that require them. Keep them free of business state. Preserve generated sources at their generator. Use the architecture validation command to check declarations and allocation sites and focused lifecycle tests to prove registration, isolation and retirement.
 
 ## Work allocation
 

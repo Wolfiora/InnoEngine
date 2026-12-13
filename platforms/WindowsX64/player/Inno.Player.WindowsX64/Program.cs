@@ -1,7 +1,9 @@
 namespace Inno.Player.WindowsX64;
 
-internal static class Program
+internal sealed class Program
 {
+    private Program() {}
+
     private static int Main(string[] arguments)
     {
         var player = new WindowsX64PlayerComposition();
