@@ -45,9 +45,10 @@ internal sealed class ProcessClaim : IDisposable
         SemaphoreSlim launch,
         bool wait
     ) {
-        // Serialize multi-permit reservations to avoid deadlock between two partially admitted requests.
+        // Only two partially admitted requests can deadlock. Single-unit roles reserve
+        // atomically and need not fail while another child holds the multi-unit gate.
         int timeout = wait ? Timeout.Infinite : 0;
-        if (!await launch.WaitAsync(timeout, cancellationToken).ConfigureAwait(false))
+        if (quota > 1 && !await launch.WaitAsync(timeout, cancellationToken).ConfigureAwait(false))
         {
             throw new InvalidOperationException("Another child is reserving process capacity.");
         }
@@ -64,7 +65,7 @@ internal sealed class ProcessClaim : IDisposable
         }
         finally
         {
-            launch.Release();
+            if (quota > 1) launch.Release();
         }
     }
 }
