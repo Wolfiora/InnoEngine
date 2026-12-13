@@ -16,6 +16,9 @@ public sealed partial class RenderRuntime
         internal readonly List<RenderExtensionRegistry.RenderModelEntry> orderedModels = [];
         internal readonly List<RenderRequest> modelRequests = [];
         internal readonly RenderPresentationComposer presentation = new();
+        internal readonly List<RenderOverlay> overlayCandidates = [];
+        internal readonly List<RenderLayerCompositor.OverlayLayer> overlays = [];
+        internal readonly List<OverlayVersionKey> staleOverlayVersions = [];
 
         internal void Clear()
         {
@@ -27,6 +30,9 @@ public sealed partial class RenderRuntime
             applicableModels.Clear();
             orderedModels.Clear();
             modelRequests.Clear();
+            overlayCandidates.Clear();
+            overlays.Clear();
+            staleOverlayVersions.Clear();
         }
     }
 }

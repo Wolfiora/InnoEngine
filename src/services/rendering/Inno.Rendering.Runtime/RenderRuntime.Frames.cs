@@ -72,7 +72,9 @@ public sealed partial class RenderRuntime
         lock (m_contributorLock)
         {
             m_frameContributors = m_contributorSnapshot;
+            m_frameOverlaySources = m_overlaySnapshot;
         }
+        PruneOverlayVersions();
         try
         {
             m_resourceService.BeginFrame(m_frameIndex);
@@ -101,6 +103,7 @@ public sealed partial class RenderRuntime
         catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             m_frameContributors = RenderContributorSnapshot.EMPTY;
+            m_frameOverlaySources = [];
             m_scratch.Clear();
             throw;
         }
@@ -116,6 +119,7 @@ public sealed partial class RenderRuntime
                 m_resourceService.EndMutation();
                 m_frameOpen = false;
                 m_frameContributors = RenderContributorSnapshot.EMPTY;
+                m_frameOverlaySources = [];
                 m_scratch.Clear();
             }
             throw;
@@ -275,14 +279,23 @@ public sealed partial class RenderRuntime
                 if (work.composition is CompositionRequest composition)
                 {
                     target = composition.target;
-                    built = BuildComposition(graph, composition, ref requestIndex);
+                    _ = CollectOverlays(composition.outputID, composition.viewport);
+                    built = BuildComposition(graph, composition, m_scratch.overlays, ref requestIndex);
                 }
                 else
                 {
                     RenderRequest request = work.request!;
                     target = request.target;
-                    bool preservePresentationTarget = presentation.MustPreserve(request);
-                    built = TryBuildRequest(graph, request, requestIndex++, preservePresentationTarget);
+                    if (CollectOverlays(request.outputID, request.viewport)
+                        && TryCreateOverlayComposition(request, out CompositionRequest overlaid)
+                    ) {
+                        built = BuildComposition(graph, overlaid, m_scratch.overlays, ref requestIndex);
+                    }
+                    else
+                    {
+                        bool preservePresentationTarget = presentation.MustPreserve(request);
+                        built = TryBuildRequest(graph, request, requestIndex++, preservePresentationTarget);
+                    }
                     if (built)
                     {
                         presentation.Commit(request);
@@ -353,6 +366,7 @@ public sealed partial class RenderRuntime
             {
                 m_scratch.Clear();
                 m_frameContributors = RenderContributorSnapshot.EMPTY;
+                m_frameOverlaySources = [];
             }
         }
     }

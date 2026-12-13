@@ -655,6 +655,32 @@ public abstract class RenderRuntimeFixture : IDisposable
         }
     }
 
+    protected sealed class TestCompositionProgramProvider : IRenderLayerCompositionProgramProvider
+    {
+        public GraphicsPipelineDescriptor CreateDescriptor(
+            GraphicsCapabilities capabilities,
+            RenderVertexLayout vertexLayout
+        ) {
+            _ = capabilities;
+            return new GraphicsPipelineDescriptor(
+                [1],
+                [1],
+                [new RenderShaderBindingDescriptor(
+                    new RenderBindingID("s_tex"),
+                    RenderShaderBindingKind.Texture,
+                    0,
+                    nativeName: "s_tex"
+                )],
+                vertexLayout
+            );
+        }
+
+        public GraphicsPipelineDescriptor CreateOutputTransferDescriptor(
+            GraphicsCapabilities capabilities,
+            RenderVertexLayout vertexLayout
+        ) => CreateDescriptor(capabilities, vertexLayout);
+    }
+
     protected sealed class TestDiagnosticSink : IDiagnosticReporter
     {
         public void Publish(Diagnostic diagnostic) => items.Add(diagnostic);

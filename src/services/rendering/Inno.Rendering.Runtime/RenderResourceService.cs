@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -357,6 +358,28 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
             throw new ArgumentException("Texture update data cannot be empty.", nameof(data));
         }
         m_device.UpdateTextureRegion(texture, region, data.Span);
+    }
+
+    internal bool TryBorrowTexture(
+        RenderPersistentResourceID id,
+        long revision,
+        out PersistentTextureHandle texture,
+        [NotNullWhen(true)] out RenderTextureDescriptor? descriptor
+    ) {
+        ThrowIfDisposed();
+        if (m_textures.TryGetValue(id, out TextureEntry? entry)
+            && entry.kind == TextureEntryKind.Raw
+            && entry.revision == revision
+            && entry.descriptor is { } current
+        ) {
+            entry.lastUsedFrame = m_frameIndex;
+            texture = entry.handle;
+            descriptor = current;
+            return true;
+        }
+        texture = default;
+        descriptor = null;
+        return false;
     }
 
     /// <summary>

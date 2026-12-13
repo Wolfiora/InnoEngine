@@ -121,7 +121,11 @@ public sealed partial class RenderRuntime
                     m_contributors.Clear();
                     m_contributorSnapshot = RenderContributorSnapshot.EMPTY;
                     m_frameContributors = RenderContributorSnapshot.EMPTY;
+                    m_overlaySources.Clear();
+                    m_overlaySnapshot = [];
+                    m_frameOverlaySources = [];
                 }
+                m_overlayVersions.Clear();
                 m_scratch.Clear();
             });
             m_retirement.Add(() =>

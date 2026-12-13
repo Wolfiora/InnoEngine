@@ -49,11 +49,15 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     private readonly List<CompositionRequest> m_pendingCompositions = [];
     private readonly List<CompositionRequest> m_currentCompositions = [];
     private readonly List<IRenderFrameGraphContributor> m_contributors = [];
+    private readonly List<IRenderOverlaySource> m_overlaySources = [];
+    private readonly Dictionary<OverlayVersionKey, OverlayVersion> m_overlayVersions = [];
     private readonly RenderFrameScratch m_scratch = new();
     private readonly Dictionary<FrameIssueKey, Diagnostic> m_previousFrameIssues = [];
     private readonly Dictionary<FrameIssueKey, Diagnostic> m_currentFrameIssues = [];
     private RenderContributorSnapshot m_contributorSnapshot = RenderContributorSnapshot.EMPTY;
     private RenderContributorSnapshot m_frameContributors = RenderContributorSnapshot.EMPTY;
+    private IRenderOverlaySource[] m_overlaySnapshot = [];
+    private IRenderOverlaySource[] m_frameOverlaySources = [];
     private long m_prunedTypeCacheVersion = -1;
     private ulong m_frameIndex;
     private uint m_graphGeneration;

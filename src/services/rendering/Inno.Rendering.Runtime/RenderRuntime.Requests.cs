@@ -41,11 +41,21 @@ public sealed partial class RenderRuntime
     /// Replace the last request with the same target and name in this frame's open queue.
     /// Use only for complete output replacements, such as a viewport resized before presentation.
     /// </param>
+    /// <param name="outputID">
+    /// Optional stable output view identity; registered <see cref="IRenderOverlaySource"/> submissions for this
+    /// identity are composed over the request's world color before presentation.
+    /// </param>
     public void Submit(
         RenderRequest request,
-        bool replaceQueued
+        bool replaceQueued,
+        string? outputID = null
     ) {
         ArgumentNullException.ThrowIfNull(request);
+        if (outputID is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(outputID);
+            request = request.ForOutput(outputID);
+        }
         lock (m_requestLock)
         {
             EnsureActive();
@@ -87,8 +97,12 @@ public sealed partial class RenderRuntime
     /// <param name="priority">
     /// Ascending scheduling priority relative to ordinary requests.
     /// </param>
+    /// <param name="outputID">
+    /// Optional stable output view identity; registered <see cref="IRenderOverlaySource"/> submissions for this
+    /// identity are composed after every model layer and before presentation.
+    /// </param>
     /// <exception cref="ArgumentException">
-    /// The layer set or format is invalid.
+    /// The layer set, format or output identity is invalid.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The bounded frame queue is full or retirement has started.
@@ -99,10 +113,15 @@ public sealed partial class RenderRuntime
         RenderViewport viewport,
         RenderTextureFormat format,
         IReadOnlyList<RenderRequest> layers,
-        int priority = 0
+        int priority = 0,
+        string? outputID = null
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(layers);
+        if (outputID is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(outputID);
+        }
         if (layers.Count == 0 || layers.Any(static layer => layer is null))
         {
             throw new ArgumentException("A composition requires at least one non-null model layer.", nameof(layers));
@@ -116,7 +135,7 @@ public sealed partial class RenderRuntime
         ) {
             throw new ArgumentException($"The device cannot sample and render model layers in '{format}'.", nameof(format));
         }
-        var composition = new CompositionRequest(name, target, viewport, format, layers.ToArray(), priority);
+        var composition = new CompositionRequest(name, target, viewport, format, layers.ToArray(), priority, outputID);
         lock (m_requestLock)
         {
             EnsureActive();
@@ -247,7 +266,8 @@ public sealed partial class RenderRuntime
         RenderViewport viewport,
         RenderTextureFormat format,
         RenderRequest[] layers,
-        int priority
+        int priority,
+        string? outputID
     );
 
     private readonly record struct ScheduledWork(

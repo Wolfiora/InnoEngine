@@ -11,6 +11,7 @@ namespace Inno.Rendering.Runtime;
 internal sealed class RenderLayerCompositor : IDisposable
 {
     private static readonly RenderPhaseID PHASE = new("inno.runtime.model-composition");
+    private static readonly RenderPhaseID OVERLAY_PHASE = new("inno.runtime.output-overlay");
     private static readonly RenderBindingID TEXTURE = new("s_tex");
 
     private static readonly float[] IDENTITY =
@@ -28,6 +29,8 @@ internal sealed class RenderLayerCompositor : IDisposable
             new RenderVertexAttribute(RenderVertexSemantic.Color0, RenderVertexFormat.UInt8Normalized4)
         ]
     );
+
+    private static readonly RenderBufferUploadDescriptor OVERLAY_VERTICES = new(20, RenderBufferUsage.Vertex, VERTEX_LAYOUT);
 
     private readonly IRenderDevice m_device;
     private readonly IRenderLayerCompositionProgramProvider? m_programProvider;
@@ -82,14 +85,18 @@ internal sealed class RenderLayerCompositor : IDisposable
         RenderGraphBuilder graph,
         string name,
         IReadOnlyList<RenderTextureHandle> layers,
+        IReadOnlyList<OverlayLayer> overlays,
         RenderTextureHandle output,
         RenderViewport viewport,
-        RenderTextureFormat layerFormat
+        RenderTextureFormat layerFormat,
+        IRenderFrameUploadService uploads
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(layers);
+        ArgumentNullException.ThrowIfNull(overlays);
+        ArgumentNullException.ThrowIfNull(uploads);
         if (layers.Count == 0)
         {
             throw new ArgumentException("Composition requires at least one layer.", nameof(layers));
@@ -100,7 +107,7 @@ internal sealed class RenderLayerCompositor : IDisposable
         {
             EnsureOutputTransferPipeline();
         }
-        if (needsOutputTransfer && layers.Count == 1)
+        if (needsOutputTransfer && layers.Count == 1 && overlays.Count == 0)
         {
             AddOutputTransfer(graph, name, layers[0], viewport);
             return;
@@ -157,9 +164,56 @@ internal sealed class RenderLayerCompositor : IDisposable
                 pass.HasSideEffect();
             }
         }
+        for (int index = 0; index < overlays.Count; index++)
+        {
+            AddOverlay(graph, $"{name}/Overlay {index + 1}", overlays[index], compositionTarget, compositionViewport, uploads);
+        }
         if (needsOutputTransfer)
         {
             AddOutputTransfer(graph, name, compositionTarget, viewport);
+        }
+    }
+
+    private void AddOverlay(
+        RenderGraphBuilder graph,
+        string name,
+        OverlayLayer overlay,
+        RenderTextureHandle compositionTarget,
+        RenderViewport compositionViewport,
+        IRenderFrameUploadService uploads
+    ) {
+        RenderTextureHandle source = graph.ImportTexture(name, overlay.texture, overlay.descriptor);
+        uint tint = 0x00FF_FFFFu | ((uint)MathF.Round(overlay.opacity * byte.MaxValue) << 24);
+        RenderBufferSlice vertices = uploads.UploadBuffer(
+            OVERLAY_VERTICES,
+            CreateVertices(m_device.capabilities.originBottomLeft, tint),
+            $"{name} Vertices"
+        );
+        var destination = new RenderViewport(
+            compositionViewport.x + overlay.destination.x,
+            compositionViewport.y + overlay.destination.y,
+            overlay.destination.width,
+            overlay.destination.height
+        );
+        var data = new OverlayPassData(m_pipeline, vertices, m_indices, source, destination);
+        RasterPassBuilder pass = graph.AddRasterPass(
+            name,
+            OVERLAY_PHASE,
+            data,
+            static (
+                value,
+                context
+            ) => DrawOverlay(value, context)
+        );
+        pass.SetViewTransform(IDENTITY, IDENTITY);
+        pass.ReadTexture(source);
+        if (compositionTarget.isValid)
+        {
+            pass.UseColorAttachment(compositionTarget, 0, RenderLoadAction.Load, RenderStoreAction.Store, default);
+        }
+        else
+        {
+            pass.HasSideEffect();
         }
     }
 
@@ -179,7 +233,7 @@ internal sealed class RenderLayerCompositor : IDisposable
         {
             vertices = m_device.CreateBuffer(
                 new PersistentBufferDescriptor(new RenderBufferDescriptor(4, 20, RenderBufferUsage.Vertex), VERTEX_LAYOUT),
-                CreateVertices(m_device.capabilities.originBottomLeft),
+                CreateVertices(m_device.capabilities.originBottomLeft, uint.MaxValue),
                 "Render Model Composition Vertices"
             );
             indices = m_device.CreateBuffer(
@@ -259,8 +313,23 @@ internal sealed class RenderLayerCompositor : IDisposable
         context.commands.DrawIndexed(6);
     }
 
-    private static byte[] CreateVertices(bool originBottomLeft)
-    {
+    private static void DrawOverlay(
+        OverlayPassData value,
+        RenderPassContext context
+    ) {
+        context.commands.SetViewport(value.viewport.x, value.viewport.y, value.viewport.width, value.viewport.height);
+        context.commands.SetScissor(value.viewport.x, value.viewport.y, value.viewport.width, value.viewport.height);
+        context.commands.BindGraphicsPipeline(value.pipeline);
+        context.commands.BindVertexBuffer(value.vertices);
+        context.commands.BindIndexBuffer(value.indices);
+        context.commands.BindTexture(TEXTURE, value.source);
+        context.commands.DrawIndexed(6);
+    }
+
+    private static byte[] CreateVertices(
+        bool originBottomLeft,
+        uint color
+    ) {
         var bytes = new byte[4 * 20];
         float top = originBottomLeft ? 1f : 0f;
         float bottom = originBottomLeft ? 0f : 1f;
@@ -282,9 +351,24 @@ internal sealed class RenderLayerCompositor : IDisposable
             BinaryPrimitives.WriteSingleLittleEndian(value[4..], y);
             BinaryPrimitives.WriteSingleLittleEndian(value[8..], u);
             BinaryPrimitives.WriteSingleLittleEndian(value[12..], v);
-            BinaryPrimitives.WriteUInt32LittleEndian(value[16..], uint.MaxValue);
+            BinaryPrimitives.WriteUInt32LittleEndian(value[16..], color);
         }
     }
+
+    internal readonly record struct OverlayLayer(
+        PersistentTextureHandle texture,
+        RenderTextureDescriptor descriptor,
+        RenderViewport destination,
+        float opacity
+    );
+
+    private sealed record OverlayPassData(
+        GraphicsPipelineHandle pipeline,
+        RenderBufferSlice vertices,
+        PersistentBufferHandle indices,
+        RenderTextureHandle source,
+        RenderViewport viewport
+    );
 
     private sealed record PassData(
         GraphicsPipelineHandle pipeline,

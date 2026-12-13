@@ -205,7 +205,7 @@ public sealed partial class RenderRuntime
                           : m_device.primaryPresentationEncodesSrgb && !requiresTextureTarget;
             if (requests.Count == 1 && direct)
             {
-                Submit(requests[0]);
+                Submit(requests[0], replaceQueued: false, session.id);
             }
             else
             {
@@ -215,7 +215,8 @@ public sealed partial class RenderRuntime
                     session.viewport,
                     format!.Value,
                     requests,
-                    priority: 1000
+                    priority: 1000,
+                    outputID: session.id
                 );
             }
         }
