@@ -46,10 +46,10 @@ internal sealed class ScriptCompilerEngine
     private readonly ScriptTypeAnalyzer m_typeAnalyzer = new();
     private readonly AtomicDirectory m_atomicDirectory = new();
 
-    private readonly object m_cacheSync = new();
     private readonly DiagnosticComparer m_diagnosticComparer = new();
     private readonly ScriptCompilerCacheSerialization m_serialization = new();
-    private readonly ScriptSyntaxCache m_syntax = new();
+    private readonly ScriptInputCache<SyntaxKey, SyntaxTree> m_syntax = new(16_384, 16L * 1_024 * 1_024);
+    private readonly ScriptInputCache<ReferenceKey, MetadataReference> m_metadata = new(2_048, 512L * 1_024 * 1_024);
 
     internal async ValueTask<ScriptCompilationResult> CompileAsync(
         ScriptCompilerOptions options,
@@ -277,18 +277,25 @@ internal sealed class ScriptCompilerEngine
         ScriptProjectInputs? projection = editorApi is null
                                           ? null
                                           : new ScriptProjectInputs(options, sources, environment, runtimeApi, editorApi);
-        if (TryCreateCachedResult(
-            outputDirectory,
-            sources,
-            generationFiles,
-            dependencyFingerprints,
-            out ScriptCompilationResult? cachedResult,
-            cancellationToken
-        )) {
+        var artifacts = new ScriptArtifactCache(options.outputDirectory);
+        ScriptCompilationResult? cachedResult;
+        using (await artifacts.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            TryCreateCachedResult(
+                outputDirectory,
+                sources,
+                generationFiles,
+                dependencyFingerprints,
+                out cachedResult,
+                cancellationToken
+            );
+        }
+        if (cachedResult is not null)
+        {
             progress.Complete("Reused cached script assembly artifact.");
             return new ScriptCompilationResult(
                 true,
-                cachedResult!.diagnostics,
+                cachedResult.diagnostics,
                 cachedResult.outputDirectory,
                 cachedResult.moduleDeployments,
                 compiledAssemblies: [],
@@ -305,6 +312,7 @@ internal sealed class ScriptCompilerEngine
 
         string stagingRoot = Path.Combine(options.outputDirectory, ".staging");
         using var generationStaging = new TemporaryDirectory(stagingRoot, DeleteStagingDirectory);
+        using FileLease stagingLease = artifacts.AcquireReader(generationStaging.path);
         string stagingDirectory = generationStaging.path;
         List<ScriptDiagnostic> diagnostics = [];
         List<string> compiledAssemblies = [];
@@ -352,13 +360,20 @@ internal sealed class ScriptCompilerEngine
                               ? assemblyKeys[assembly.name]
                               : ComputeKey(null);
             string assemblyCacheDirectory = Path.Combine(options.outputDirectory, ".assemblies", cacheKey);
-            if (TryCopyCachedAssembly(
-                assemblyCacheDirectory,
-                assembly.name,
-                stagingDirectory,
-                out ScriptDiagnostic[] cachedDiagnostics,
-                cancellationToken
-            )) {
+            bool reused;
+            ScriptDiagnostic[] cachedDiagnostics;
+            using (await artifacts.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+            {
+                reused = TryCopyCachedAssembly(
+                    assemblyCacheDirectory,
+                    assembly.name,
+                    stagingDirectory,
+                    out cachedDiagnostics,
+                    cancellationToken
+                );
+            }
+            if (reused)
+            {
                 diagnostics.AddRange(cachedDiagnostics);
                 RecordAssembly();
                 reusedAssemblies.Add(assembly.name);
@@ -367,9 +382,10 @@ internal sealed class ScriptCompilerEngine
             }
 
             IScriptPresentationCompiler? presentation = assembly.editorPresentation ? options.presentationCompiler : null;
+            using ScriptInputCache<ReferenceKey, MetadataReference>.Borrow references = m_metadata.BeginBorrow();
             MetadataReference[] dependencyReferences = assembly.references
                 .Select(reference => MetadataReference.CreateFromFile(compiledPaths[reference]))
-                .Concat(sources.GetCompilationReferences(assembly).Select(static reference => reference.CreateReference()))
+                .Concat(sources.GetCompilationReferences(assembly).Select(reference => ResolveMetadata(reference, references)))
                 .Concat(presentation?.referencePaths.Select(static path => MetadataReference.CreateFromFile(path)) ?? [])
                 .ToArray();
             string assemblyStagingRoot = Path.Combine(options.outputDirectory, ".assembly-staging");
@@ -408,11 +424,13 @@ internal sealed class ScriptCompilerEngine
                 m_serialization.EncodeDiagnostics(result.diagnostics)
             );
             _ = m_inventory.Write(assemblyStagingDirectory, GetAssemblyFiles(assembly.name), cancellationToken);
-            CommitAssemblyCache(assemblyStagingDirectory, assemblyCacheDirectory, assembly.name, cancellationToken);
-            if (!TryCopyCachedAssembly(assemblyCacheDirectory, assembly.name, stagingDirectory, out _, cancellationToken))
+            using (await artifacts.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
             {
-                DeleteStagingDirectory(stagingDirectory);
-                throw new IOException($"Committed script assembly cache '{assembly.name}' is incomplete.");
+                CommitAssemblyCache(artifacts, assemblyStagingDirectory, assemblyCacheDirectory, assembly.name, cancellationToken);
+                if (!TryCopyCachedAssembly(assemblyCacheDirectory, assembly.name, stagingDirectory, out _, cancellationToken))
+                {
+                    throw new IOException($"Committed script assembly cache '{assembly.name}' is incomplete.");
+                }
             }
             RecordAssembly();
             compiledAssemblies.Add(assembly.name);
@@ -430,15 +448,19 @@ internal sealed class ScriptCompilerEngine
             generationFiles,
             cancellationToken
         );
-        fingerprints = CommitGenerationCache(
-            stagingDirectory,
-            outputDirectory,
-            sources,
-            generationFiles,
-            dependencyFingerprints,
-            fingerprints,
-            cancellationToken
-        );
+        using (await artifacts.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            fingerprints = CommitGenerationCache(
+                artifacts,
+                stagingDirectory,
+                outputDirectory,
+                sources,
+                generationFiles,
+                dependencyFingerprints,
+                fingerprints,
+                cancellationToken
+            );
+        }
 
         progress.Begin("Preparing the script reload...");
         IReadOnlyList<ScriptModuleDeployment> requests = CreateModuleDeployments(outputDirectory, sources);
@@ -456,6 +478,20 @@ internal sealed class ScriptCompilerEngine
             artifactFingerprints = fingerprints,
             projectInputs = projection
         };
+    }
+
+    private MetadataReference ResolveMetadata(
+        ScriptManagedReference reference,
+        ScriptInputCache<ReferenceKey, MetadataReference>.Borrow metadata
+    ) {
+        // Manifest verification checked the digest against these immutable bytes before admission.
+        var key = new ReferenceKey(reference.sourcePath, reference.fingerprint);
+        if (metadata.TryGet(key, out MetadataReference? cached)) return cached;
+
+        MetadataReference created = reference.CreateReference();
+        long bytes = reference.image.Length + sizeof(char) * ((long)key.path.Length + key.fingerprint.Length);
+        metadata.Store(key, created, bytes);
+        return created;
     }
 
     private async ValueTask<CompilationResult> CompileAssemblyWithPresentationAsync(
@@ -551,6 +587,8 @@ internal sealed class ScriptCompilerEngine
             SourceCodeKind.Regular,
             preprocessorSymbols: defines
         );
+        using ScriptInputCache<SyntaxKey, SyntaxTree>.Borrow syntax = m_syntax.BeginBorrow();
+        long symbolCharacters = parseOptions.PreprocessorSymbolNames.Sum(static symbol => (long)symbol.Length);
         var syntaxTrees = new List<SyntaxTree>(sources.Count + 1);
         for (int sourceIndex = 0; sourceIndex < sources.Count; sourceIndex++)
         {
@@ -558,7 +596,8 @@ internal sealed class ScriptCompilerEngine
             cancellationToken.ThrowIfCancellationRequested();
             string label = $"{assemblyName} source {sourceIndex + 1}/{sources.Count}";
             progress.Begin($"Checking syntax for {label}...");
-            if (m_syntax.TryGet(sourceInput, parseOptions, out SyntaxTree? cached))
+            var key = new SyntaxKey(sourceInput.sourcePath, sourceInput.snapshotSource, parseOptions);
+            if (syntax.TryGet(key, out SyntaxTree? cached))
             {
                 syntaxTrees.Add(cached);
                 progress.Complete($"Reused syntax for {label}.");
@@ -571,7 +610,7 @@ internal sealed class ScriptCompilerEngine
                 sourceInput.sourcePath,
                 cancellationToken
             );
-            m_syntax.Store(sourceInput, tree);
+            syntax.Store(key, tree, sizeof(char) * (symbolCharacters + key.path.Length + key.text.Length));
             syntaxTrees.Add(tree);
             progress.Complete($"Prepared {label}.");
         }
@@ -1020,27 +1059,27 @@ internal sealed class ScriptCompilerEngine
     }
 
     private void CommitAssemblyCache(
+        ScriptArtifactCache artifacts,
         string stagingDirectory,
         string cacheDirectory,
         string assemblyName,
         CancellationToken cancellationToken
     ) {
-        lock (m_cacheSync)
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Directory.Exists(cacheDirectory))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Directory.Exists(cacheDirectory))
+            if (IsCachedAssemblyComplete(cacheDirectory, assemblyName, cancellationToken))
             {
-                if (IsCachedAssemblyComplete(cacheDirectory, assemblyName, cancellationToken))
-                {
-                    DeleteStagingDirectory(stagingDirectory);
-                    TryTouchCacheDirectory(cacheDirectory);
-                    return;
-                }
-                m_atomicDirectory.Install(stagingDirectory, cacheDirectory, cancellationToken);
+                DeleteStagingDirectory(stagingDirectory);
+                TryTouchCacheDirectory(cacheDirectory);
                 return;
             }
-            m_atomicDirectory.Publish(stagingDirectory, cacheDirectory, cancellationToken);
+            artifacts.Reserve(stagingDirectory, cacheDirectory);
+            m_atomicDirectory.Install(stagingDirectory, cacheDirectory, cancellationToken);
+            return;
         }
+        artifacts.Reserve(stagingDirectory, cacheDirectory);
+        m_atomicDirectory.Publish(stagingDirectory, cacheDirectory, cancellationToken);
     }
 
     private bool IsCachedAssemblyComplete(
@@ -1076,6 +1115,7 @@ internal sealed class ScriptCompilerEngine
     }
 
     private IReadOnlyDictionary<string, string> CommitGenerationCache(
+        ScriptArtifactCache artifacts,
         string stagingDirectory,
         string outputDirectory,
         ScriptSourceSet sources,
@@ -1084,31 +1124,28 @@ internal sealed class ScriptCompilerEngine
         IReadOnlyDictionary<string, string> fingerprints,
         CancellationToken cancellationToken
     ) {
-        lock (m_cacheSync)
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Directory.Exists(outputDirectory))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Directory.Exists(outputDirectory))
-            {
-                if (TryCreateCachedResult(
-                    outputDirectory,
-                    sources,
-                    generationFiles,
-                    dependencyFingerprints,
-                    out ScriptCompilationResult? existing,
-                    cancellationToken
-                )) {
-                    DeleteStagingDirectory(stagingDirectory);
-                    TryTouchCacheDirectory(outputDirectory);
-                    return existing!.artifactFingerprints;
-                }
-                using FileLease replacement = new ScriptArtifactCache(Path.GetDirectoryName(outputDirectory)!)
-                    .AcquireExclusive(outputDirectory);
-                m_atomicDirectory.Install(stagingDirectory, outputDirectory, cancellationToken);
-                return fingerprints;
+            if (TryCreateCachedResult(
+                outputDirectory,
+                sources,
+                generationFiles,
+                dependencyFingerprints,
+                out ScriptCompilationResult? existing,
+                cancellationToken
+            )) {
+                DeleteStagingDirectory(stagingDirectory);
+                return existing!.artifactFingerprints;
             }
-            m_atomicDirectory.Publish(stagingDirectory, outputDirectory, cancellationToken);
+            using FileLease replacement = artifacts.AcquireExclusive(outputDirectory);
+            artifacts.Reserve(stagingDirectory, outputDirectory);
+            m_atomicDirectory.Install(stagingDirectory, outputDirectory, cancellationToken);
             return fingerprints;
         }
+        artifacts.Reserve(stagingDirectory, outputDirectory);
+        m_atomicDirectory.Publish(stagingDirectory, outputDirectory, cancellationToken);
+        return fingerprints;
     }
 
     private bool TryCreateCachedResult(
@@ -1419,6 +1456,17 @@ internal sealed class ScriptCompilerEngine
             location.IsValid ? location.StartLinePosition.Character + 1 : 0
         );
     }
+
+    private readonly record struct SyntaxKey(
+        string path,
+        string text,
+        CSharpParseOptions options
+    );
+
+    private readonly record struct ReferenceKey(
+        string path,
+        string fingerprint
+    );
 
     private sealed class CompilationProgress
     {

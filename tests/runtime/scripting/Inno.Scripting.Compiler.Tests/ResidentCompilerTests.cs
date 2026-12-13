@@ -176,6 +176,42 @@ public sealed class ResidentCompilerTests
     }
 
     [Fact]
+    public void PublicationRejectsFullLeasedBucketsAndRetriesAfterReadersRetire()
+    {
+        using var fixture = new CompilerFixture();
+        fixture.Write("Probe.cs", "public class Probe { public int Value => 1; }");
+        ScriptCompilationResult first = fixture.Compile();
+        Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
+        string generation = first.outputDirectory!;
+        string root = Path.GetDirectoryName(generation)!;
+        string prefix = Path.GetFileName(generation)[..3];
+        string assembly = Path.Combine(generation, "Inno.GameScripts.dll");
+        byte[] original = File.ReadAllBytes(assembly);
+        DateTime stamp = DateTime.UtcNow.AddHours(-1);
+        using (first.AcquireLease())
+        {
+            for (int index = 0; index < 1_023; index++)
+            {
+                string path = Path.Combine(root, prefix + index.ToString("X61"));
+                Directory.CreateDirectory(path);
+                Directory.SetLastWriteTimeUtc(path, stamp);
+            }
+            fixture.Write("Probe.cs", "public class Probe { public int Value => 2; }");
+            IOException failure = Assert.Throws<IOException>(() => fixture.Compile());
+            Assert.Contains("insufficient idle capacity", failure.Message, StringComparison.Ordinal);
+            Assert.Equal(original, File.ReadAllBytes(assembly));
+            Assert.True(Directory.Exists(Path.Combine(root, prefix + 0.ToString("X61"))));
+        }
+
+        ScriptCompilationResult retry = fixture.Compile();
+        Assert.True(retry.success, string.Join(Environment.NewLine, retry.diagnostics));
+        Assert.NotEqual(generation, retry.outputDirectory);
+        Assert.False(Directory.Exists(Path.Combine(root, prefix + 0.ToString("X61"))));
+        Assert.True(Directory.Exists(Path.Combine(root, prefix + 1_022.ToString("X61"))));
+        Assert.Equal(0, fixture.compiler.CollectArtifacts([]));
+    }
+
+    [Fact]
     public async Task PrivateChannelBoundsAdmissionAndDiscardsCancelledWorkers()
     {
         using var client = new ScriptRoleClient(

@@ -29,6 +29,7 @@ internal sealed class ScriptApiArtifactCache
             .Select(TryCreateEntry)
             .OfType<Entry>()
             .OrderBy(static entry => entry.lastWriteUtc)
+            .ThenBy(static entry => entry.path, StringComparer.Ordinal)
             .ToArray();
         long totalSize = entries.Sum(static entry => entry.size);
         DateTime cutoff = DateTime.UtcNow - m_gracePeriod;

@@ -70,6 +70,27 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         Assert.Equal(resolved.outputDirectory, repaired.outputDirectory);
         Assert.Equal(archive, Assert.Single(Directory.EnumerateFiles(directory, "*.snapshot")));
         Assert.Equal(originalArchive, File.ReadAllBytes(archive));
+
+        DateTime stamp = DateTime.UtcNow.AddHours(-1);
+        for (int index = 0; index < 18; index++)
+        {
+            string path = Path.Combine(directory, index.ToString("x64") + ".snapshot");
+            using (FileStream pressure = File.Create(path))
+            {
+                pressure.SetLength(index < 4 ? 128L * 1024 * 1024 : 1);
+            }
+            File.SetLastWriteTimeUtc(path, stamp);
+        }
+        File.WriteAllText(archive, "interrupted package snapshot");
+        ScriptCompilationResult pressured = await reopened.CompileAuthoringGenerationAsync();
+        Assert.True(pressured.success, FormatDiagnostics(pressured));
+        FileInfo[] retained = new DirectoryInfo(directory).GetFiles("*.snapshot");
+        Assert.Equal(16, retained.Length);
+        Assert.True(retained.Sum(static file => file.Length) <= 512L * 1024 * 1024);
+        Assert.False(File.Exists(Path.Combine(directory, 3.ToString("x64") + ".snapshot")));
+        Assert.True(File.Exists(Path.Combine(directory, 15.ToString("x64") + ".snapshot")));
+        Assert.False(File.Exists(Path.Combine(directory, 16.ToString("x64") + ".snapshot")));
+        Assert.Equal(originalArchive, File.ReadAllBytes(archive));
     }
 
     [Fact]
@@ -262,6 +283,28 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         ));
         Assert.False(reload.ApplyPendingReload());
         AssertActiveVersion(reload, m_fixture, "NuGetBehavior", 7);
+    }
+
+    [Fact]
+    public void WarmCompilerRebindsManagedMetadataAtTheSamePath()
+    {
+        string runtime = Directory.CreateDirectory(Path.Combine(m_fixture.projectRoot, "Assets", "Runtime")).FullName;
+        string library = Path.Combine(runtime, "Fixture.Library.dll");
+        WriteAssembly(library, "public static class Library { public static int Value => 7; }");
+        WriteDefinition(runtime, "Consumer", ScriptAssemblyScope.Runtime, Path.GetFileName(library));
+        m_fixture.Write("Runtime/Caller.cs", "public static class Caller { public static int Read() => Library.Value; }");
+        ScriptCompilationResult first = m_fixture.Compile();
+        Assert.True(first.success, FormatDiagnostics(first));
+
+        m_fixture.Write("Runtime/Caller.cs", "public static class Caller { public static int Read() => Library.Value + 1; }");
+        ScriptCompilationResult edited = m_fixture.Compile();
+        Assert.True(edited.success, FormatDiagnostics(edited));
+        Assert.Contains("Consumer", edited.compiledAssemblyNames);
+
+        WriteAssembly(library, "public static class Library { public static int Other => 7; }");
+        ScriptCompilationResult rejected = m_fixture.Compile();
+        Assert.False(rejected.success);
+        Assert.Contains(rejected.diagnostics, static diagnostic => diagnostic.id == "CS0117");
     }
 
     [Fact]

@@ -2,10 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Inno.Core.IO;
 
 namespace Inno.Scripting.Compiler;
 
+/// <summary>
+/// Coordinates short cache transactions across compiler processes. Generation readers retain their own
+/// shared leases after lookup. Publication reserves both an entry and its staged bytes before installation.
+/// </summary>
 internal sealed class ScriptArtifactCache
 {
     private const int BUILD_KEY_LENGTH = 64;
@@ -21,6 +27,9 @@ internal sealed class ScriptArtifactCache
         m_root = Path.GetFullPath(root);
         Directory.CreateDirectory(m_root);
     }
+
+    internal ValueTask<FileLease> BeginTransactionAsync(CancellationToken cancellationToken)
+        => m_leases.AcquireAsync(Path.Combine(m_root, ".leases", "publication.lock"), Timeout.InfiniteTimeSpan, cancellationToken);
 
     internal FileLease AcquireExclusive(string directory)
         => m_leases.AcquireAsync(LeasePath(directory), TimeSpan.Zero).AsTask().GetAwaiter().GetResult();
@@ -43,6 +52,33 @@ internal sealed class ScriptArtifactCache
 
     internal int Collect(IEnumerable<string?> protectedDirectories)
     {
+        using FileLease transaction = BeginTransactionAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        int removed = CollectEntries(protectedDirectories, null, 0);
+        DateTime cutoff = DateTime.UtcNow - m_gracePeriod;
+        removed += CollectStaleStaging(Path.Combine(m_root, ".staging"), cutoff);
+        removed += CollectStaleStaging(Path.Combine(m_root, ".assembly-staging"), cutoff);
+        return removed;
+    }
+
+    /// <summary>
+    /// Called within the publication transaction. A replacement owns its destination exclusively.
+    /// </summary>
+    internal void Reserve(
+        string staging,
+        string destination
+    ) {
+        if (!TryCreateEntry(staging, out Entry entry) || entry.size > DEFAULT_MAXIMUM_SIZE)
+        {
+            throw new IOException("The staged script artifacts cannot fit in the cache.");
+        }
+        CollectEntries([], Path.GetFullPath(destination), entry.size);
+    }
+
+    private int CollectEntries(
+        IEnumerable<string?> protectedDirectories,
+        string? destination,
+        long reservedBytes
+    ) {
         HashSet<string> protectedPaths = protectedDirectories
             .Where(static value => !string.IsNullOrWhiteSpace(value))
             .Select(static value => Path.GetFullPath(value!))
@@ -57,36 +93,49 @@ internal sealed class ScriptArtifactCache
         List<Entry> discoveredEntries = [];
         foreach (string path in candidates.Where(IsArtifactDirectory))
         {
+            if (path == destination) continue;
+
             if (TryCreateEntry(path, out Entry entry))
             {
                 discoveredEntries.Add(entry);
             }
+            else if (destination is not null)
+            {
+                throw new IOException($"Cannot account for script artifacts at '{path}'.");
+            }
         }
         Entry[] entries = discoveredEntries
             .OrderBy(static entry => entry.lastWriteUtc)
+            .ThenBy(static entry => entry.path, StringComparer.Ordinal)
             .ToArray();
-        long totalSize = entries.Sum(static entry => entry.size);
+        long totalSize = reservedBytes + entries.Sum(static entry => entry.size);
+        int count = entries.Length + (destination is null ? 0 : 1);
         int removed = 0;
+        HashSet<string> busyBuckets = [];
         foreach (Entry entry in entries)
         {
             if (protectedPaths.Contains(entry.path))
             {
                 continue;
             }
-            if (entry.lastWriteUtc > cutoff && totalSize <= DEFAULT_MAXIMUM_SIZE && entries.Length - removed <= MAXIMUM_ENTRIES)
-            {
-                continue;
+            if ((destination is not null || entry.lastWriteUtc > cutoff)
+                && totalSize <= DEFAULT_MAXIMUM_SIZE && count - removed <= MAXIMUM_ENTRIES
+            ) {
+                break;
             }
+            string bucket = LeasePath(entry.path);
+            if (busyBuckets.Contains(bucket)) continue;
+
             try
             {
-                using FileLease eviction = AcquireExclusive(entry.path);
+                using FileLease eviction = m_leases.AcquireAsync(bucket, TimeSpan.Zero).AsTask().GetAwaiter().GetResult();
                 Directory.Delete(entry.path, recursive: true);
                 totalSize -= entry.size;
                 removed++;
             }
             catch (TimeoutException)
             {
-                // This bucket includes a leased generation.
+                busyBuckets.Add(bucket);
             }
             catch (IOException)
             {
@@ -97,15 +146,18 @@ internal sealed class ScriptArtifactCache
                 // Read-only cache entries are retried during a later editor idle cycle.
             }
         }
-        removed += CollectStaleStaging(Path.Combine(m_root, ".staging"), cutoff);
-        removed += CollectStaleStaging(Path.Combine(m_root, ".assembly-staging"), cutoff);
+        if (destination is not null && (totalSize > DEFAULT_MAXIMUM_SIZE || count - removed > MAXIMUM_ENTRIES))
+        {
+            throw new IOException("The script artifact cache has insufficient idle capacity for publication.");
+        }
         return removed;
     }
 
     private string LeasePath(string directory)
     {
         string key = Path.GetFileName(directory);
-        return Path.Combine(m_root, ".leases", key[..3] + ".lock");
+        string bucket = key.Length == BUILD_KEY_LENGTH ? key[..3] : "staging";
+        return Path.Combine(m_root, ".leases", bucket + ".lock");
     }
 
     private int CollectStaleStaging(
@@ -126,8 +178,13 @@ internal sealed class ScriptArtifactCache
                 {
                     continue;
                 }
+                using FileLease eviction = AcquireExclusive(path);
                 Directory.Delete(path, recursive: true);
                 removed++;
+            }
+            catch (TimeoutException)
+            {
+                // Another compiler is still staging a generation.
             }
             catch (IOException)
             {

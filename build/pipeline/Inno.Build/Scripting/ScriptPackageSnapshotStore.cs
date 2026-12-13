@@ -11,6 +11,10 @@ using Inno.Scripting.Compiler;
 
 namespace Inno.Build;
 
+/// <summary>
+/// Shares immutable package images after materialization. A shared publication lease pins the archive
+/// until its contents are copied. Only an exclusive publisher may replace or evict snapshots.
+/// </summary>
 internal sealed class ScriptPackageSnapshotStore(string directory)
 {
     private const int ENTRY_LIMIT = 16;
@@ -54,7 +58,16 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
             {
                 try
                 {
-                    ScriptPackageSnapshot? previous = Read(selection, refresh, out ScriptPackageAssets? assets, cancellationToken);
+                    ScriptPackageSnapshot? previous = null;
+                    ScriptPackageAssets? assets = null;
+                    if (File.Exists(SnapshotPath(selection)))
+                    {
+                        string gate = PublicationPath();
+                        using FileLease reader = File.Exists(gate)
+                            ? await m_leases.AcquireSharedAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false)
+                            : await m_leases.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+                        previous = Read(selection, refresh, out assets, cancellationToken);
+                    }
                     if (assets is null)
                     {
                         ScriptPackageSnapshot snapshot;
@@ -96,12 +109,11 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
         ScriptPackageSnapshot? snapshot = null;
         try
         {
-            // The open file pins this archive across atomic replacement and eviction.
             using var stream = new FileStream(
                 m_paths.RequireUnlinkedPath(directory, SnapshotPath(selection)),
                 FileMode.Open,
                 FileAccess.Read,
-                FileShare.Read | FileShare.Delete
+                FileShare.Read
             );
             if (stream.Length is > 0 and <= ScriptPackageSnapshot.MAXIMUM_BYTES)
             {
@@ -128,7 +140,7 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
         byte[] payload = snapshot.Serialize(assets);
         Directory.CreateDirectory(directory);
         string path = m_paths.RequireUnlinkedPath(directory, SnapshotPath(snapshot.selection));
-        string gate = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "publication.lock"));
+        string gate = PublicationPath();
         using FileLease ownership = await m_leases.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
         ScriptPackageSnapshot? previous = Read(snapshot.selection, refresh: true, out _, cancellationToken);
         if (previous is not null)
@@ -145,6 +157,7 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
         foreach (FileInfo entry in entries
             .Where(file => file.FullName != path && IsOwnedEntry(file))
             .OrderByDescending(static file => file.LastWriteTimeUtc)
+            .ThenBy(static file => file.Name, StringComparer.Ordinal)
         ) {
             cancellationToken.ThrowIfCancellationRequested();
             if (retainedEntries >= ENTRY_LIMIT || entry.Length > CACHE_BYTE_LIMIT - retainedBytes)
@@ -159,6 +172,9 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
     }
 
     private string SnapshotPath(string selection) => Path.Combine(directory, selection + EXTENSION);
+
+    private string PublicationPath()
+        => m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "publication.lock"));
 
     private bool IsOwnedEntry(FileInfo file)
         => file.Name.Length == 64 + EXTENSION.Length

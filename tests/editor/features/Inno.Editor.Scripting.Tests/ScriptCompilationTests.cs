@@ -73,29 +73,33 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         ScriptCompilationResult revoked = m_fixture.Compile();
         Assert.Contains(revoked.diagnostics, static diagnostic => diagnostic.id == "CS0122");
 
-        ScriptCompilationResult friend = CompileFriend("Combat", "short", 5);
-        Assert.True(friend.success, FormatDiagnostics(friend));
-        ScriptCompilationResult body = CompileFriend("Combat", "a different implementation", 55_555);
+        ScriptCompilationResult annotated = CompileAnnotated("Combat", "short", 5, "int");
+        Assert.True(annotated.success, FormatDiagnostics(annotated));
+        ScriptCompilationResult body = CompileAnnotated("Combat", "a different implementation", 55_555, "int");
         Assert.True(body.success, FormatDiagnostics(body));
         Assert.Contains("Foundation", body.compiledAssemblyNames);
         Assert.Contains("Combat", body.reusedAssemblyNames);
 
-        ScriptCompilationResult denied = CompileFriend("Other", "a different implementation", 55_555);
-        Assert.False(denied.success);
-        Assert.Contains(denied.diagnostics, static diagnostic => diagnostic.id == "CS0122");
+        ScriptCompilationResult attribute = CompileAnnotated("Other", "a different implementation", 55_555, "int");
+        Assert.True(attribute.success, FormatDiagnostics(attribute));
+        Assert.Contains("Combat", attribute.compiledAssemblyNames);
+        ScriptCompilationResult signature = CompileAnnotated("Other", "a different implementation", 55_555, "long");
+        Assert.True(signature.success, FormatDiagnostics(signature));
+        Assert.Contains("Combat", signature.compiledAssemblyNames);
 
-        ScriptCompilationResult CompileFriend(
+        ScriptCompilationResult CompileAnnotated(
             string consumer,
             string text,
-            int value
+            int value,
+            string returnType
         ) {
             m_fixture.Write("Foundation/Shared.cs", $$"""
-                [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("{{consumer}}")]
-                internal static class Shared
+                [assembly: System.Reflection.AssemblyMetadata("Consumer", "{{consumer}}")]
+                public static class Shared
                 {
                     internal static string Describe() => "{{text}}";
-                    internal static int Read() => {{value}};
-                    internal static int Next() => Read() + 1;
+                    public static int Read() => {{value}};
+                    internal static {{returnType}} Next() => Read() + 1;
                 }
                 """);
             return m_fixture.Compile();
