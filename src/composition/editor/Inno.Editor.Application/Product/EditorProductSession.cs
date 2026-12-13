@@ -29,6 +29,7 @@ namespace Inno.Editor.Application;
 public sealed class EditorProductSession : IDisposable
 {
     private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly ScriptWorkerBudget m_workerBudget = new();
     private readonly LifetimeScope m_resources;
     private readonly int m_ownerThread;
     private readonly EngineHost m_engine;
@@ -95,7 +96,8 @@ public sealed class EditorProductSession : IDisposable
             ArgumentNullException.ThrowIfNull(worker.createStartInfo);
             execution = new ScriptExecutionSupervisor(
                 worker.productBuildID,
-                () => worker.createStartInfo(project.projectDirectory)
+                () => worker.createStartInfo(project.projectDirectory),
+                m_workerBudget
             );
             _ = resources.Own(new ExecutionRetirement(execution));
         }
@@ -106,9 +108,15 @@ public sealed class EditorProductSession : IDisposable
                 project = project,
                 reloads = reloads,
                 execution = execution,
+                workerBudget = m_workerBudget,
                 resources = resources
             }
         ) ?? [];
+        if (execution is not null && productServices.OfType<ScriptAuthoringSession>().SingleOrDefault() is { } authoring
+            && authoring.workerBudget != m_workerBudget
+        ) {
+            throw new InvalidOperationException("Authoring must use the Editor project's shared worker budget.");
+        }
         IEditorAudioHost? audio = productServices.OfType<IEditorAudioHost>().SingleOrDefault();
         var defaultSessionOptions = new RuntimeSessionOptions
         {
@@ -220,7 +228,7 @@ public sealed class EditorProductSession : IDisposable
         ];
         if (m_productServices.OfType<ScriptAuthoringSession>().SingleOrDefault() is null)
         {
-            services.Add(m_resources.Own(new ScriptAuthoringSession(project.projectDirectory)));
+            services.Add(m_resources.Own(new ScriptAuthoringSession(project.projectDirectory, null, m_workerBudget)));
         }
         if (execution is not null)
         {

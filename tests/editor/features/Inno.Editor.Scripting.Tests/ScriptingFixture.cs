@@ -120,6 +120,7 @@ internal sealed class ScriptingFixture : IDisposable
     internal EngineHost host { get; }
     internal AssetPipeline assets { get; }
     internal ScriptCompiler compiler { get; }
+    internal ScriptWorkerBudget workerBudget { get; } = new();
     internal IReadOnlyList<PluginCandidate> activePlugins => m_plugins.activePlugins;
 
     internal RuntimeSession editorSession
@@ -230,7 +231,7 @@ internal sealed class ScriptingFixture : IDisposable
         host.modules,
         reloads ?? new EditorReloadCoordinator(),
         host.diagnostics,
-        new ScriptAuthoringSession(projectRoot, typeof(AuthoringTestHost).Assembly.Location)
+        new ScriptAuthoringSession(projectRoot, typeof(AuthoringTestHost).Assembly.Location, workerBudget)
     );
 
     internal ScriptCompilationResult CompilePending(ScriptReloadHost reload)
@@ -281,7 +282,7 @@ internal sealed class ScriptingFixture : IDisposable
             m_plugins,
             m_settings,
             compiler,
-            new ScriptAuthoringSession(projectRoot, typeof(AuthoringTestHost).Assembly.Location),
+            new ScriptAuthoringSession(projectRoot, typeof(AuthoringTestHost).Assembly.Location, workerBudget),
             editorSession,
             reloads
         ];

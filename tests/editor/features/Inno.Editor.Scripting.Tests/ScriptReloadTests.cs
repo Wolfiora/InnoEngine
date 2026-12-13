@@ -352,7 +352,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         string file = workspace.Save(scene, string.Empty);
         Assert.False(retiring.HasExited);
         Assert.False(session.retirement.IsCompleted);
-        Assert.InRange(session.workerCount, 2, 3);
+        Assert.Equal(2, session.workerCount);
         Assert.True(runtime.context.modules.Get<SceneEdits>().CloseScene(scene));
         GameScene reopened = workspace.Open(file);
         GameObject restoredOwner = reopened.GetObjects().Single(item => item.GetComponents().OfType<MissingGameComponent>().Any());

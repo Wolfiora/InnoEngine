@@ -10,6 +10,7 @@ using Inno.Assets;
 using Inno.Plugins;
 using Inno.Scripting.Api;
 using Inno.Scripting.Compiler;
+using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scripting.Tests;
@@ -129,7 +130,62 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
     }
 
     [Fact]
-    public void FourthWorkerWaitsForAClaimAndShutdownDrainsAllLeases()
+    public void AuthoringAndExecutionWaitForTheSameReplacementUntilExit()
+    {
+        using var project = new PreviewExecutionProject(m_fixture);
+        ScriptExecutionSupervisor execution = project.supervisor;
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost();
+        m_fixture.WriteVersionedBehavior(1);
+        reload.Start();
+        ScriptCompilationResult first = m_fixture.CompilePending(reload);
+        Assert.True(first.success, FormatDiagnostics(first));
+        Assert.True(reload.ApplyPendingReload());
+        int? published = reload.authoring.processID;
+        var active = new ScriptExecutionIdentity(execution.productBuildID, Guid.NewGuid(), 1);
+        ScriptExecutionIdentity next = active with { generation = 2 };
+        Assert.True(Stage(active, first));
+        Assert.True(execution.TryPublish(active, null));
+        Assert.True(Stage(next, first));
+
+        m_fixture.WriteVersionedBehavior(2);
+        ScriptCompilationResult second = m_fixture.CompilePending(reload);
+        Assert.True(second.success, FormatDiagnostics(second));
+        Task staging = reload.PreparePendingReloadAsync();
+        Assert.True(SpinWait.SpinUntil(() => reload.authoring.workerCount == 2, TimeSpan.FromSeconds(5)));
+        Assert.False(staging.IsCompleted);
+        Assert.Equal(published, reload.authoring.processID);
+        AdvanceActive();
+        RetireCandidate();
+        Assert.True(SpinWait.SpinUntil(() => staging.IsCompleted, TimeSpan.FromSeconds(15)));
+        Assert.True(staging.IsCompletedSuccessfully, staging.Exception?.ToString());
+
+        using var stop = new CancellationTokenSource();
+        Task<bool> blocked = execution.StageCompilationAsync(next, project.projectDirectory, first, stop.Token).AsTask();
+        AdvanceActive();
+        Assert.False(blocked.IsCompleted);
+        Assert.Equal(2, project.launchCount);
+        stop.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => blocked.GetAwaiter().GetResult());
+        Assert.True(execution.HasAuthority(active));
+        Assert.True(reload.ApplyPendingReload());
+        CompleteUnloadVerification(reload);
+        Assert.NotEqual(published, reload.authoring.processID);
+        Assert.True(Stage(next, second));
+        Assert.Equal(3, project.launchCount);
+        RetireCandidate();
+
+        void AdvanceActive() => Assert.True(execution.AdvanceFrameAsync(active, 1f / 60f).AsTask().GetAwaiter().GetResult());
+
+        void RetireCandidate() => Assert.True(execution.RetireInactiveAsync().AsTask().GetAwaiter().GetResult());
+
+        bool Stage(
+            ScriptExecutionIdentity identity,
+            ScriptCompilationResult compilation
+        ) => execution.StageCompilationAsync(identity, project.projectDirectory, compilation).AsTask().GetAwaiter().GetResult();
+    }
+
+    [Fact]
+    public void ThirdWorkerWaitsForAClaimAndShutdownDrainsAllLeases()
     {
         m_fixture.Write("Delayed.editor.cs", """
             using InnoEditor.Authoring;
@@ -146,22 +202,20 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         ScriptAuthoringSession session = reload.authoring;
         using Process first = Publish();
         using Process second = Publish();
-        using Process third = Publish();
-        Assert.Equal(3, session.workerCount);
+        Assert.Equal(2, session.workerCount);
 
         reload.ReloadScripting();
         ScriptCompilationResult result = m_fixture.CompilePending(reload);
         Assert.True(result.success, FormatDiagnostics(result));
-        Task fourth = reload.PreparePendingReloadAsync();
-        Assert.False(SpinWait.SpinUntil(() => fourth.IsCompleted, TimeSpan.FromMilliseconds(250)));
-        Assert.Equal(3, session.workerCount);
-        Assert.Equal(third.Id, session.processID);
+        Task third = reload.PreparePendingReloadAsync();
+        Assert.False(SpinWait.SpinUntil(() => third.IsCompleted, TimeSpan.FromMilliseconds(250)));
+        Assert.Equal(2, session.workerCount);
+        Assert.Equal(second.Id, session.processID);
         Stopwatch shutdown = Stopwatch.StartNew();
         reload.Dispose();
         Assert.Null(session.processID);
         Assert.False(first.HasExited);
         Assert.False(second.HasExited);
-        Assert.False(third.HasExited);
 
         string directory = result.outputDirectory!;
         Directory.SetLastWriteTimeUtc(directory, DateTime.UtcNow.AddDays(-10));
@@ -169,10 +223,9 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         Assert.True(Directory.Exists(directory));
         CompleteUnloadVerification(reload);
         Assert.True(shutdown.Elapsed >= TimeSpan.FromSeconds(5));
-        Assert.True(fourth.IsCanceled);
+        Assert.True(third.IsCanceled);
         Assert.True(first.HasExited);
         Assert.True(second.HasExited);
-        Assert.True(third.HasExited);
         Assert.Equal(0, session.workerCount);
         m_fixture.compiler.CollectArtifacts([]);
         Assert.False(Directory.Exists(directory));

@@ -59,7 +59,7 @@ internal sealed class Program
             deferReloadsToFrameBoundary = true,
             composeServices = owner =>
             [
-                owner.resources.Own(new ScriptAuthoringSession(directory, typeof(Program).Assembly.Location))
+                owner.resources.Own(new ScriptAuthoringSession(directory, typeof(Program).Assembly.Location, owner.workerBudget))
             ],
             executionWorker = new EditorExecutionWorkerLaunch(
                 ScriptExecutionTestHost.buildID,

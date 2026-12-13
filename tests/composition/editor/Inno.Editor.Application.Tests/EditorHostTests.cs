@@ -101,7 +101,11 @@ public sealed partial class EditorHostTests : IDisposable
         composeServices = owner =>
         [
             owner.resources.Own(
-                new ScriptAuthoringSession(owner.project.projectDirectory, typeof(EditorHostTests).Assembly.Location)
+                new ScriptAuthoringSession(
+                    owner.project.projectDirectory,
+                    typeof(EditorHostTests).Assembly.Location,
+                    owner.workerBudget
+                )
             )
         ],
         createEngineHost = () =>

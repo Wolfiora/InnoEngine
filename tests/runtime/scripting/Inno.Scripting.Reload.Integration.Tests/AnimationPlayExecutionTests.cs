@@ -289,7 +289,11 @@ public sealed class AnimationPlayExecutionTests
         composeServices = owner =>
         [
             owner.resources.Own(
-                new ScriptAuthoringSession(owner.project.projectDirectory, typeof(ScriptExecutionTestHost).Assembly.Location)
+                new ScriptAuthoringSession(
+                    owner.project.projectDirectory,
+                    typeof(ScriptExecutionTestHost).Assembly.Location,
+                    owner.workerBudget
+                )
             )
         ],
         executionWorker = new EditorExecutionWorkerLaunch(

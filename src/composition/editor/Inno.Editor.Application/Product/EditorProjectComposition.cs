@@ -32,6 +32,11 @@ public sealed class EditorProjectComposition
     public ScriptExecutionSupervisor? execution { get; init; }
 
     /// <summary>
+    /// Gets the project budget to pass to a custom Authoring session so both script roles share replacement capacity.
+    /// </summary>
+    public required ScriptWorkerBudget workerBudget { get; init; }
+
+    /// <summary>
     /// Gets the host lifetime that owns product resources; they retire after the Editor modules and sessions, in reverse order.
     /// </summary>
     public required LifetimeScope resources { get; init; }

@@ -22,7 +22,7 @@ internal sealed class PluginExecutionFixture : IDisposable
     internal PluginExecutionFixture(ScriptingFixture fixture)
     {
         m_fixture = fixture;
-        m_supervisor = new ScriptExecutionSupervisor(typeof(PluginExecutionWorker).Module.ModuleVersionId, Launch);
+        m_supervisor = new ScriptExecutionSupervisor(typeof(PluginExecutionWorker).Module.ModuleVersionId, Launch, fixture.workerBudget);
     }
 
     public void Dispose()

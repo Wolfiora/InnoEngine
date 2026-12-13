@@ -17,7 +17,7 @@ internal sealed class PreviewExecutionProject : IScriptExecutionProject, IDispos
     internal PreviewExecutionProject(ScriptingFixture fixture)
     {
         m_fixture = fixture;
-        m_supervisor = new ScriptExecutionSupervisor(typeof(AuthoringTestHost).Module.ModuleVersionId, Launch);
+        m_supervisor = new ScriptExecutionSupervisor(typeof(AuthoringTestHost).Module.ModuleVersionId, Launch, fixture.workerBudget);
     }
 
     /// <inheritdoc/>
@@ -40,10 +40,15 @@ internal sealed class PreviewExecutionProject : IScriptExecutionProject, IDispos
     /// <inheritdoc/>
     public void Dispose() => m_supervisor.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
+    internal ScriptExecutionSupervisor supervisor => m_supervisor;
+
+    internal int launchCount { get; private set; }
+
     internal ScriptExecutionSession CreateSession() => new(this, m_supervisor);
 
     private ProcessStartInfo Launch()
     {
+        launchCount++;
         var launch = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet");
         launch.ArgumentList.Add(typeof(AuthoringTestHost).Assembly.Location);
         launch.ArgumentList.Add("--preview");

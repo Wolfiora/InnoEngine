@@ -21,11 +21,8 @@ namespace Inno.Scripting.Reload;
 /// </summary>
 public sealed class ScriptAuthoringSession : IDisposable
 {
-    private const int WORKER_LIMIT = 3;
-
     private readonly Guid m_sessionID = Guid.NewGuid();
     private readonly object m_sync = new();
-    private readonly SemaphoreSlim m_claims = new(WORKER_LIMIT, WORKER_LIMIT);
     private readonly string m_directory;
     private readonly string? m_entryAssembly;
     private Task m_retirement = Task.CompletedTask;
@@ -45,15 +42,40 @@ public sealed class ScriptAuthoringSession : IDisposable
     public ScriptAuthoringSession(
         string projectDirectory,
         string? entryAssembly = null
+    ) : this(projectDirectory, entryAssembly, new ScriptWorkerBudget()) {}
+
+    /// <summary>
+    /// Shares the Editor's replacement capacity between Authoring and Execution until worker exit.
+    /// </summary>
+    /// <param name="projectDirectory">
+    /// The Editor's selected project.
+    /// </param>
+    /// <param name="entryAssembly">
+    /// Explicit managed entry assembly for a hosted Editor, or null for the running executable.
+    /// </param>
+    /// <param name="workerBudget">
+    /// The project-owned budget shared with the Execution role.
+    /// </param>
+    public ScriptAuthoringSession(
+        string projectDirectory,
+        string? entryAssembly,
+        ScriptWorkerBudget workerBudget
     ) {
+        ArgumentNullException.ThrowIfNull(workerBudget);
         m_directory = Path.GetFullPath(projectDirectory);
         m_entryAssembly = entryAssembly;
+        this.workerBudget = workerBudget;
     }
 
     /// <summary>
-    /// Gets the total number of staged, published and retiring worker claims.
+    /// Gets the budget that the host must share across the project's script roles.
     /// </summary>
-    public int workerCount => WORKER_LIMIT - m_claims.CurrentCount;
+    public ScriptWorkerBudget workerBudget { get; }
+
+    /// <summary>
+    /// Gets the number of Authoring claims, including preparation waiting for shared capacity and retiring workers.
+    /// </summary>
+    public int workerCount => workerBudget.authoringCount;
 
     /// <summary>
     /// Gets the active process identity for lifecycle diagnostics.
@@ -278,7 +300,7 @@ public sealed class ScriptAuthoringSession : IDisposable
         IReadOnlyList<ScriptModuleDeployment> modules,
         CancellationToken cancellationToken
     ) {
-        await m_claims.WaitAsync(cancellationToken).ConfigureAwait(false);
+        IDisposable claim = await workerBudget.ReserveAuthoringAsync(cancellationToken).ConfigureAwait(false);
         Worker? worker = null;
         IDisposable? lease = null;
         try
@@ -290,7 +312,7 @@ public sealed class ScriptAuthoringSession : IDisposable
                 new ScriptRoleClient(ScriptWorkerRole.Authoring, m_directory, m_sessionID, m_entryAssembly),
                 revision,
                 lease,
-                m_claims
+                claim
             );
             var deployment = new AuthoringDeployment(
                 compilation.outputDirectory ?? throw new InvalidOperationException("Missing authoring artifacts."),
@@ -314,8 +336,8 @@ public sealed class ScriptAuthoringSession : IDisposable
         {
             if (worker is null)
             {
+                claim.Dispose();
                 lease?.Dispose();
-                m_claims.Release();
             }
             else
             {
@@ -396,19 +418,19 @@ public sealed class ScriptAuthoringSession : IDisposable
         private readonly SemaphoreSlim m_requests = new(1, 1);
         private readonly TaskCompletionSource m_revoked = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly IDisposable m_lease;
-        private readonly SemaphoreSlim m_claims;
+        private readonly IDisposable m_claim;
         private byte[]? m_manifest;
 
         internal Worker(
             ScriptRoleClient client,
             long revision,
             IDisposable lease,
-            SemaphoreSlim claims
+            IDisposable claim
         ) {
             this.client = client;
             this.revision = revision;
             m_lease = lease;
-            m_claims = claims;
+            m_claim = claim;
 
             // Reserve shutdown admission before launch so publication can always revoke a live worker.
             this.retirement = JobResourceManager.instance.RunShutdownAsync(RetireAsync);
@@ -598,7 +620,7 @@ public sealed class ScriptAuthoringSession : IDisposable
                 }
                 finally
                 {
-                    m_claims.Release();
+                    m_claim.Dispose();
                 }
             }
         }

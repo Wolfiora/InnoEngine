@@ -19,6 +19,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private const int FRAME_MILLISECONDS = 5_000;
 
     private readonly ScriptExecutionFrame m_frames = new();
+    private readonly ScriptWorkerBudget m_workerBudget;
     private readonly Func<ProcessStartInfo> m_launch;
     private readonly SemaphoreSlim m_commands = new(1, 1);
     private readonly SemaphoreSlim m_changes = new(1, 1);
@@ -42,8 +43,28 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     public ScriptExecutionSupervisor(
         Guid productBuildID,
         Func<ProcessStartInfo> launch
+    ) : this(productBuildID, launch, new ScriptWorkerBudget()) {}
+
+    /// <summary>
+    /// Creates a supervisor that shares an Editor's replacement capacity with Authoring.
+    /// </summary>
+    /// <param name="productBuildID">
+    /// The shipped Editor entry's build identity.
+    /// </param>
+    /// <param name="launch">
+    /// Creates fresh launch options for the matching product entry.
+    /// </param>
+    /// <param name="workerBudget">
+    /// The project-owned budget shared with the Authoring role.
+    /// </param>
+    public ScriptExecutionSupervisor(
+        Guid productBuildID,
+        Func<ProcessStartInfo> launch,
+        ScriptWorkerBudget workerBudget
     ) {
         ArgumentNullException.ThrowIfNull(launch);
+        ArgumentNullException.ThrowIfNull(workerBudget);
+        m_workerBudget = workerBudget;
         m_productBuildID = productBuildID;
         m_launch = launch;
     }
@@ -738,6 +759,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     ) {
         ArgumentNullException.ThrowIfNull(artifactLease);
         bool leaseOwnsSlot = false;
+        IDisposable? claim = null;
         try
         {
             ArgumentNullException.ThrowIfNull(prepare);
@@ -762,7 +784,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 cancellationToken.ThrowIfCancellationRequested();
                 using CancellationTokenSource preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 preparation.CancelAfter(PREPARATION_MILLISECONDS);
-                var slot = new ProcessSlot(identity, new ScriptExecutionProcess(m_launch()), artifactLease)
+                claim = await m_workerBudget.ReserveExecutionAsync(preparation.Token).ConfigureAwait(false);
+                preparation.Token.ThrowIfCancellationRequested();
+                var slot = new ProcessSlot(identity, new ScriptExecutionProcess(m_launch()), artifactLease, claim)
                 {
                     checkpointSource = checkpoint?.source,
                     sourceVersion = checkpoint?.version
@@ -808,6 +832,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         {
             if (!leaseOwnsSlot)
             {
+                claim?.Dispose();
                 artifactLease.Dispose();
             }
         }
@@ -1017,6 +1042,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private async Task RetireSlotAsync(ProcessSlot slot)
     {
         await slot.process.RetireAsync().ConfigureAwait(false);
+        slot.claim.Dispose();
         slot.artifactLease.Dispose();
     }
 
@@ -1036,7 +1062,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private sealed class ProcessSlot(
         ScriptExecutionIdentity identity,
         ScriptExecutionProcess process,
-        IDisposable artifactLease
+        IDisposable artifactLease,
+        IDisposable claim
     ) {
         private readonly object m_exchanges = new();
         private bool m_exchangeInFlight;
@@ -1054,6 +1081,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         internal ScriptExecutionProcess process { get; } = process;
 
         internal IDisposable artifactLease { get; } = artifactLease;
+
+        internal IDisposable claim { get; } = claim;
 
         internal object captureSource { get; } = new();
 
