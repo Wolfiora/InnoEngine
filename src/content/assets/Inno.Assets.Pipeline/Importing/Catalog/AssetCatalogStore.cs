@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Security.Cryptography;
 using Inno.Core.IO;
 using Inno.Core.Serialization;
 
@@ -42,8 +43,24 @@ internal sealed class AssetCatalogStore
         Bind(libraryRoot);
     }
 
+    internal string? committedHash { get; private set; }
+
+    internal bool MatchesSnapshot(string hash)
+    {
+        if (!string.Equals(hash, committedHash, StringComparison.Ordinal)
+            || IOFile.Exists(m_journalPath)
+            || !IOFile.Exists(m_snapshotPath)
+        ) {
+            return false;
+        }
+
+        using FileStream stream = IOFile.OpenRead(m_snapshotPath);
+        return string.Equals(hash, Convert.ToHexString(SHA256.HashData(stream)), StringComparison.Ordinal);
+    }
+
     internal AssetMeta[] Load()
     {
+        committedHash = null;
         string path = IOFile.Exists(m_journalPath) ? m_journalPath : m_snapshotPath;
         if (!IOFile.Exists(path))
         {
@@ -74,6 +91,7 @@ internal sealed class AssetCatalogStore
             entries = SerializeEntries(entries)
         };
         byte[] bytes = Serialize(snapshot);
+        string hash = Convert.ToHexString(SHA256.HashData(bytes));
         byte[]? previousJournal = IOFile.Exists(m_journalPath) ? IOFile.ReadAllBytes(m_journalPath) : null;
         m_atomicFile.WriteAllBytes(m_journalPath, bytes);
         try
@@ -100,6 +118,7 @@ internal sealed class AssetCatalogStore
             throw;
         }
         m_revision = snapshot.revision;
+        committedHash = hash;
         try
         {
             IOFile.Delete(m_journalPath);

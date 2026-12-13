@@ -326,6 +326,97 @@ public sealed class AssetImportTests : AssetLoaderFixture
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void WarmRescanReconcilesSameStampEditOnceBeforeDelayedWatcherEvent(bool atomicReplace)
+    {
+        using var workspace = new TestWorkspace();
+        const string PATH = "Text/edit.mutableasset";
+        workspace.WriteText(PATH, "one");
+        workspace.WriteText("Text/unchanged.mutableasset", "stable");
+        using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
+        loader.Rescan();
+        var path = new AssetPath(new AssetSourceID(), PATH);
+        MutableAsset asset = Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset)));
+        Guid persistentID = asset.identity.persistentID;
+        string catalog = Path.Combine(workspace.libraryRoot, "AssetDatabase", "Catalog.snapshot");
+        byte[] snapshot = File.ReadAllBytes(catalog);
+        int imports = MutableAssetImporter.attempts;
+
+        loader.Rescan();
+        Assert.Equal(snapshot, File.ReadAllBytes(catalog));
+        Assert.Equal(imports, MutableAssetImporter.attempts);
+
+        string source = workspace.SourcePath(PATH);
+        DateTime timestamp = File.GetLastWriteTimeUtc(source);
+        if (atomicReplace)
+        {
+            string temporary = source + ".tmp";
+            File.WriteAllText(temporary, "two");
+            File.SetLastWriteTimeUtc(temporary, timestamp);
+            File.Move(temporary, source, overwrite: true);
+        }
+        else
+        {
+            workspace.WriteText(PATH, "two");
+            File.SetLastWriteTimeUtc(source, timestamp);
+        }
+        loader.Rescan();
+        Assert.Equal("two", asset.value);
+        Assert.Equal(persistentID, asset.identity.persistentID);
+        Assert.Equal(imports + 1, MutableAssetImporter.attempts);
+        byte[] updated = File.ReadAllBytes(catalog);
+        Assert.NotEqual(snapshot, updated);
+
+        loader.ApplySourceChanges([new AssetChangedEvent(PATH, WatcherChangeTypes.Changed)]);
+        Assert.Equal(imports + 1, MutableAssetImporter.attempts);
+        Assert.Equal(updated, File.ReadAllBytes(catalog));
+
+        workspace.WriteText(PATH, "six");
+        File.SetLastWriteTimeUtc(source, timestamp);
+        loader.ApplySourceChanges([new AssetChangedEvent(PATH, WatcherChangeTypes.Changed)]);
+        Assert.Equal("six", asset.value);
+        Assert.Equal(imports + 2, MutableAssetImporter.attempts);
+    }
+
+    [Fact]
+    public void WarmRescanDiscoversChangedDependencyRenameAndRemovalWithoutEvents()
+    {
+        using var workspace = new TestWorkspace();
+        workspace.WriteText("schema.inc", "first");
+        workspace.WriteText("root.importgraph", "schema.inc");
+        workspace.WriteText("old.txt", "unique");
+        using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
+        loader.Rescan();
+        var graphPath = new AssetPath(new AssetSourceID(), "root.importgraph");
+        var oldPath = new AssetPath(new AssetSourceID(), "old.txt");
+        ImportGraphAsset graph = Assert.IsType<ImportGraphAsset>(loader.Load(graphPath, typeof(ImportGraphAsset)));
+        TextAsset text = Assert.IsType<TextAsset>(loader.Load(oldPath, typeof(TextAsset)));
+        Guid persistentID = text.identity.persistentID;
+        long version = graph.contentVersion;
+        loader.Rescan();
+
+        string dependency = workspace.SourcePath("schema.inc");
+        DateTime timestamp = File.GetLastWriteTimeUtc(dependency);
+        workspace.WriteText("schema.inc", "other");
+        File.SetLastWriteTimeUtc(dependency, timestamp);
+        loader.Rescan();
+        Assert.Equal(version + 1, graph.contentVersion);
+
+        workspace.Move("old.txt", "new.txt");
+        loader.Rescan();
+        Assert.Equal("new.txt", text.assetPath.ToString());
+        Assert.Equal(persistentID, text.identity.persistentID);
+        Assert.False(loader.TryGetInfo(oldPath, out _));
+
+        workspace.DeleteSource("new.txt");
+        loader.Rescan();
+        Assert.True(text.isMissing);
+        Assert.True(loader.TryGetInfo(persistentID, out AssetInfo? tombstone));
+        Assert.Equal(AssetImportStatus.Missing, tombstone!.status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void StaleSourceReimportsAndUpdatesCanonicalInstanceInPlace(bool preserveTimestamp)
     {
         using var workspace = new TestWorkspace();

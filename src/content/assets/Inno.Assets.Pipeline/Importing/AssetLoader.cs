@@ -85,6 +85,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
     private AssetSourceMetadataStage? m_sourceMetadataStage;
     private long m_importerRegistryVersion = -1;
     private long m_buildProcessorRegistryVersion = -1;
+    private string? m_scannedCatalogHash;
 
     /// <summary>
     /// Creates an asset loader for one source and Library root pair.

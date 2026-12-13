@@ -247,9 +247,13 @@ public sealed partial class AssetLoader
     private bool TryReadSourceMeta(
         string metaPath,
         out AssetSourceMeta sourceMeta
+    ) => TryDecodeSourceMeta(ReadMetadata(metaPath), out sourceMeta);
+
+    private bool TryDecodeSourceMeta(
+        byte[]? bytes,
+        out AssetSourceMeta sourceMeta
     ) {
         sourceMeta = null!;
-        byte[]? bytes = ReadMetadata(metaPath);
         if (bytes is null)
         {
             return false;

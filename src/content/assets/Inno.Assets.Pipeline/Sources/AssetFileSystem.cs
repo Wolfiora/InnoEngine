@@ -218,6 +218,16 @@ public sealed class AssetFileSystem : IDisposable
             List<SourceEntry> candidate = CollectEntries();
             AssetFileEntry[] previous = m_entries.All().ToArray();
             Dictionary<Guid, AssetFileEntry> existing = previous.ToDictionary(static entry => entry.identity.persistentID);
+            if (candidate.Count == existing.Count && candidate.TrueForAll(
+                source => (
+                    existing.TryGetValue(source.persistentID, out AssetFileEntry? entry)
+                    && entry.assetPath == source.path
+                    && entry.isDirectory == source.isDirectory
+                    && entry.isReadOnly == source.isReadOnly
+                )
+            )) {
+                return;
+            }
             var prepared = new List<(SourceEntry source, AssetFileEntry entry)>(candidate.Count);
             List<AssetFileEntry> registered = [];
             try
