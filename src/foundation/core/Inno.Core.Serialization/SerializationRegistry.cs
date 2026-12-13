@@ -256,6 +256,53 @@ public sealed class SerializationRegistry : IDisposable
     }
 
     /// <summary>
+    /// Reads selected scalar properties from an independent snapshot without constructing its declaring type.
+    /// </summary>
+    /// <param name="data">
+    /// Property bytes produced by <see cref="CapturePropertiesData"/>.
+    /// </param>
+    /// <param name="declarations">
+    /// Exact serialized keys and their scalar types. Unselected keys remain opaque.
+    /// </param>
+    /// <returns>
+    /// The selected values present in the snapshot.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IReadOnlyDictionary<string, object?> ReadScalarProperties(
+        ReadOnlySpan<byte> data,
+        IReadOnlyDictionary<string, Type> declarations
+    ) {
+        EnsureInitialized();
+        ArgumentNullException.ThrowIfNull(declarations);
+        using ConverterRegistryLease converters = m_converters.Capture();
+        var operation = new SerializationOperation(CreateContext(null), converters);
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal);
+        try
+        {
+            foreach (SerializationPropertySnapshot snapshot in PropertySnapshotBinaryFormat.Decode(data))
+            {
+                if (!declarations.TryGetValue(snapshot.name, out Type? type))
+                {
+                    continue;
+                }
+                if (!type.IsPrimitive && type != typeof(string) && type != typeof(decimal))
+                {
+                    throw new ArgumentException("A scalar property declaration is required.", nameof(declarations));
+                }
+                SerializationNode node = BinarySerializationFormat.Decode(snapshot.dataSpan);
+                values.Add(snapshot.name, ValuePipeline.Read(node, type, operation, snapshot.name, allowDefaultObject: false));
+            }
+            operation.Complete();
+            return values;
+        }
+        catch
+        {
+            operation.Fail();
+            throw;
+        }
+    }
+
+    /// <summary>
     /// Restores independently captured properties into an existing object.
     /// </summary>
     /// <param name="target">

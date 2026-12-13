@@ -8,9 +8,7 @@ namespace Inno.Editor.Scene;
     "authoring/commands",
     description = "Lists versioned authoring commands available for the selected scene target."
 )]
-internal sealed class AuthoringCommandsQuery(
-    SceneQueries scenes
-) : EditorQuery<IReadOnlyList<AuthoringCommandSnapshot>>
+internal sealed class AuthoringCommandsQuery(SceneQueries scenes) : EditorQuery<IReadOnlyList<AuthoringCommandSnapshot>>
 {
     /// <inheritdoc/>
     protected override IReadOnlyList<AuthoringCommandSnapshot> Capture(EditorQueryContext context)

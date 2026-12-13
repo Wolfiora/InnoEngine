@@ -7,6 +7,7 @@ using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Scene;
 using Inno.Scripting.Api;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scene;
 
@@ -51,6 +52,15 @@ public sealed partial class SceneQueries
         GameScene scene = OwnerScene(target);
         using IDisposable world = EnterWorld(scene);
         var references = new ScenePropertyReferences(scene, m_workspace, m_interactions);
+        if (target is MissingGameComponent component
+            && FindDeclaration(component.missingType, SceneObjectKind.Component) is { } behavior
+        ) {
+            return CaptureDetached(behavior, component.CaptureSerializedState(), references, offset, count);
+        }
+        if (target is MissingGameSystem system && FindDeclaration(system.missingType, SceneObjectKind.System) is { } declaration)
+        {
+            return CaptureDetached(declaration, system.CaptureSerializedState(), references, offset, count);
+        }
         return Array.AsReadOnly(
             m_workspace.serialization.GetProperties(serializable)
                 .Where(static property => property.canRead)
@@ -89,6 +99,65 @@ public sealed partial class SceneQueries
                && !(hasActivationControl && name is "activeSelf" or "enabled")
                && !(kind == SceneObjectKind.Object && name is "tag" or "layer");
     }
+
+    private IReadOnlyList<ScenePropertySnapshot> CaptureDetached(
+        AuthoringType declaration,
+        byte[] state,
+        ScenePropertyReferences references,
+        int offset,
+        int count
+    ) {
+        var types = new Dictionary<string, Type>(StringComparer.Ordinal);
+        foreach ((string name, string contract) in declaration.properties)
+        {
+            Type? type = ScalarType(contract);
+            if (type is not null)
+            {
+                types.Add(name, type);
+            }
+        }
+        SerializationRegistry serialization = m_workspace.serialization;
+        var values = new Dictionary<string, object?>(serialization.ReadScalarProperties(declaration.defaults, types));
+        foreach ((string name, object? value) in serialization.ReadScalarProperties(state, types))
+        {
+            values[name] = value;
+        }
+        List<ScenePropertySnapshot> properties = [];
+        foreach ((string name, object? value) in values.Skip(offset).Take(count))
+        {
+            Type type = types[name];
+            EditorValueInspection captured = EditorValueCodec.InspectValue(value, type, serialization, references);
+            var property = new ScenePropertySnapshot(
+                new InspectionPropertyState(name),
+                EditorValueCodec.Describe(type, serialization),
+                captured.json,
+                string.Empty,
+                captured
+            );
+            properties.Add(property);
+        }
+        return properties;
+    }
+
+    private Type? ScalarType(string contract)
+        => contract switch
+    {
+        "System.Boolean" => typeof(bool),
+        "System.Byte" => typeof(byte),
+        "System.SByte" => typeof(sbyte),
+        "System.Int16" => typeof(short),
+        "System.UInt16" => typeof(ushort),
+        "System.Int32" => typeof(int),
+        "System.UInt32" => typeof(uint),
+        "System.Int64" => typeof(long),
+        "System.UInt64" => typeof(ulong),
+        "System.Single" => typeof(float),
+        "System.Double" => typeof(double),
+        "System.Decimal" => typeof(decimal),
+        "System.Char" => typeof(char),
+        "System.String" => typeof(string),
+        _ => null
+    };
 
     private InspectionPropertyState DescribeInspection(
         EngineObject target,

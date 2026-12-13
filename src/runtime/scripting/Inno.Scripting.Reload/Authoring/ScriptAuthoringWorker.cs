@@ -227,11 +227,7 @@ public sealed class ScriptAuthoringWorker
             throw new InvalidDataException("Editing would discard serialized properties.");
         }
         Dictionary<string, SerializedProperty> properties = serialization.GetProperties(target)
-            .Where(static property => (
-                property.canRead && property.canWrite && (property.visibility & PropertyVisibility.Serialize) != 0
-                && (property.visibility & PropertyVisibility.Deserialize) != 0
-                && (property.propertyType.IsPrimitive || property.propertyType == typeof(string) || property.propertyType == typeof(decimal))
-            ))
+            .Where(IsEditable)
             .ToDictionary(static property => property.name, StringComparer.Ordinal);
         foreach (AuthoringEdit edit in edits)
         {
@@ -247,6 +243,14 @@ public sealed class ScriptAuthoringWorker
                 StringComparer.Ordinal
             )
         );
+    }
+
+    private bool IsEditable(SerializedProperty property)
+    {
+        const PropertyVisibility REQUIRED = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
+        Type type = property.propertyType;
+        return property.canRead && property.canWrite && (property.visibility & REQUIRED) == REQUIRED
+               && (type.IsPrimitive || type == typeof(string) || type == typeof(decimal));
     }
 
     private async Task<string> VerifyAsync(
