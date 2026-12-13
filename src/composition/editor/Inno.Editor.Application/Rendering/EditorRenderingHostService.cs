@@ -114,6 +114,12 @@ public sealed class EditorRenderingHostService :
     public ulong currentFrameIndex => m_runtime.currentFrameIndex;
 
     /// <inheritdoc/>
+    public RenderFrameStatistics? frameStatistics => m_runtime.frameStatistics;
+
+    /// <inheritdoc/>
+    public string? defaultPipelineTypeID => m_runtime.defaultPipelineTypeID;
+
+    /// <inheritdoc/>
     public RenderGraphSnapshot? latestGraphCapture
     {
         get

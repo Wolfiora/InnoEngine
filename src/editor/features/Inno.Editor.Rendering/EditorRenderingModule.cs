@@ -693,7 +693,7 @@ public sealed class EditorRenderingModule : EditorModule
     /// </param>
     protected override void OnUpdate(EditorContext context)
     {
-        RenderFrameStatistics? statistics = GraphicsSettings.frameStatistics;
+        RenderFrameStatistics? statistics = m_host.frameStatistics;
         if (statistics is null)
         {
             return;
@@ -853,9 +853,9 @@ public sealed class EditorRenderingModule : EditorModule
         {
             string pipeline = string.Join(
                 ", ",
-                contributions.Select(static contribution => (
+                contributions.Select(contribution => (
                     string.IsNullOrWhiteSpace(contribution.contribution.pipeline?.pipelineTypeId)
-                    ? GraphicsSettings.defaultPipeline?.pipelineTypeId ?? "Project Default"
+                    ? m_host.defaultPipelineTypeID ?? "Project Default"
                     : contribution.contribution.pipeline.pipelineTypeId
                 ))
             );

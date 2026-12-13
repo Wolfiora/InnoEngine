@@ -186,6 +186,16 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     public ulong currentFrameIndex => m_frameIndex;
 
     /// <summary>
+    /// Gets the last published frame statistics, or null when the host has no recorded frame.
+    /// </summary>
+    public RenderFrameStatistics? frameStatistics => m_graphicsSettings.frameStatistics;
+
+    /// <summary>
+    /// Gets the default pipeline type identifier, or null when no pipeline is selected.
+    /// </summary>
+    public string? defaultPipelineTypeID => m_graphicsSettings.defaultPipeline?.pipelineTypeId;
+
+    /// <summary>
     /// Gets the non-zero rendering-device generation that owns persistent handles.
     /// </summary>
     public uint deviceGeneration => m_device.generation;
