@@ -8,9 +8,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class EditorUIBoundaryValidator
+internal sealed class EditorUIBoundaryValidator
 {
-    internal static void Validate(
+    internal void Validate(
         string repositoryRoot,
         ICollection<string> failures
     ) {

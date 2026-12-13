@@ -15,6 +15,9 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class TaskPublisherBootstrapTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Theory]
     [InlineData("Debug")]
     [InlineData("Release")]
@@ -104,7 +107,7 @@ public sealed class TaskPublisherBootstrapTests
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             using var output = new StringWriter();
             using var errors = new StringWriter();
-            Exception? failure = await Record.ExceptionAsync(() => ToolchainEnvironment.RunAsync(
+            Exception? failure = await Record.ExceptionAsync(() => m_toolchainEnvironment.RunAsync(
                 dotnet,
                 [
                     "msbuild",
@@ -123,7 +126,7 @@ public sealed class TaskPublisherBootstrapTests
                     "-p:WasmBuildNative=true"
                 ],
                 repository,
-                DotNetSdkEnvironment.Create(dotnet),
+                m_dotNetSdkEnvironment.Create(dotnet),
                 output,
                 errors,
                 timeout.Token

@@ -16,6 +16,7 @@ namespace Inno.Tooling.Architecture;
 
 internal sealed class DocumentationProjectReferences
 {
+    private readonly ManagedProjectGraphCapture m_managedProjectGraphCapture = new();
     private readonly string m_root;
     private readonly string m_configuration;
     private readonly string m_dotnetHost;
@@ -327,7 +328,7 @@ internal sealed class DocumentationProjectReferences
                 }
             }
             // One SDK process resolves the entire requested reference set; no build or native preparation targets run.
-            string captured = ManagedProjectGraphCapture.CaptureAsync(
+            string captured = m_managedProjectGraphCapture.CaptureAsync(
                 m_root,
                 m_dotnetHost,
                 projects,

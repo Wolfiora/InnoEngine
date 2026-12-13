@@ -7,9 +7,9 @@ using Inno.Scene;
 
 namespace Inno.Scene;
 
-internal static class SceneRestoreCompensation
+internal sealed class SceneRestoreCompensation
 {
-    internal static void RethrowAfterRemovingCreatedObjects(
+    internal void RethrowAfterRemovingCreatedObjects(
         Exception restoreFailure,
         GameScene scene,
         IReadOnlySet<GameObject> existing,

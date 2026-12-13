@@ -3,13 +3,13 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Scripting;
 
 [EditorAction(
-    ScriptingInteractionIDs.RELOAD_SCRIPTING,
-    ScriptingInteractionIDs.MAIN_MENU_AREA,
+    EditorScripting.RELOAD_SCRIPTING,
+    EditorScripting.MAIN_MENU_AREA,
     description = "Recompiles and reloads project scripts."
 )]
 [EditorMenu(
-    ScriptingInteractionIDs.RELOAD_SCRIPTING,
-    ScriptingInteractionIDs.MAIN_MENU_AREA,
+    EditorScripting.RELOAD_SCRIPTING,
+    EditorScripting.MAIN_MENU_AREA,
     "Tools/Scripting/Reload Scripts",
     order: 100
 )]

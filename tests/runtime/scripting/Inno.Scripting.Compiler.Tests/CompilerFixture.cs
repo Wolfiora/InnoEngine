@@ -18,6 +18,7 @@ namespace Inno.Scripting.Compiler.Tests;
 
 internal sealed class CompilerFixture : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly IdentityAllocator m_identities = new();
     private readonly IDisposable m_identityScope;
     private readonly IDisposable m_diagnosticScope;
@@ -28,7 +29,8 @@ internal sealed class CompilerFixture : IDisposable
 
     internal CompilerFixture(
         Action<string, SerializationRegistry>? configure = null,
-        IScriptCompilationEnvironmentProvider? compilationEnvironment = null
+        IScriptCompilationEnvironmentProvider? compilationEnvironment = null,
+        bool resident = false
     ) {
         this.projectRoot = Path.Combine(Path.GetTempPath(), "InnoCompilerTests", Guid.NewGuid().ToString("N"));
         string assetsRoot = Path.Combine(projectRoot, "Assets");
@@ -70,7 +72,7 @@ internal sealed class CompilerFixture : IDisposable
             m_host.types,
             m_host.serialization,
             new ProjectID("tests.compiler"),
-            AssetSerializationContext.Create(m_assets)
+            m_assetSerializationContext.Create(m_assets)
         );
         m_plugins = new PluginEnvironment(
             m_assets,
@@ -81,24 +83,13 @@ internal sealed class CompilerFixture : IDisposable
             scan,
             m_host.modules.generations
         );
-        string dotnetHost = Path.Combine(
-            Path.GetFullPath("../../..", RuntimeEnvironment.GetRuntimeDirectory()),
-            OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
-        );
-        this.compiler = new ScriptCompiler(
-            new ScriptCompilerOptions
-            {
-                projectRootDirectory = projectRoot,
-                compilationEnvironment = compilationEnvironment ?? new SdkScriptCompilationEnvironment(dotnetHost, projectRoot)
-            },
-            m_assets,
-            m_plugins
-        );
+        this.compiler = CreateCompiler(resident, compilationEnvironment);
     }
 
     /// <inheritdoc/>
     public void Dispose()
     {
+        compiler.Dispose();
         m_plugins.Dispose();
         m_assets.Dispose();
         m_settings.Dispose();
@@ -112,10 +103,37 @@ internal sealed class CompilerFixture : IDisposable
 
     internal ScriptCompiler compiler { get; }
 
+    internal ScriptCompiler CreateCompiler(
+        bool resident,
+        IScriptCompilationEnvironmentProvider? compilationEnvironment = null
+    ) {
+        string dotnetHost = Path.Combine(
+            Path.GetFullPath("../../..", RuntimeEnvironment.GetRuntimeDirectory()),
+            OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
+        );
+        return new ScriptCompiler(
+            new ScriptCompilerOptions
+            {
+                projectRootDirectory = projectRoot,
+                workerHost = resident ? dotnetHost : null,
+                workerEntryAssembly = resident ? typeof(CompilerTestHost).Assembly.Location : null,
+                compilationEnvironment = compilationEnvironment ?? new SdkScriptCompilationEnvironment(dotnetHost, projectRoot)
+            },
+            m_assets,
+            m_plugins
+        );
+    }
+
     internal void Write(
         string relativePath,
         string source
     ) => File.WriteAllText(Path.Combine(projectRoot, "Assets", relativePath), source);
+
+    internal void WriteDefinition(ScriptAssemblyDefinitionAsset definition)
+        => File.WriteAllBytes(
+            Path.Combine(projectRoot, "Assets", definition.assemblyName + ".iasmdef"),
+            m_assets.CreateSourceStore().Encode(definition)
+        );
 
     internal void Rescan() => m_assets.Rescan();
 

@@ -29,14 +29,40 @@ public sealed partial class RenderRuntime
     /// <exception cref="ObjectDisposedException">
     /// The rendering owner has retired.
     /// </exception>
-    public void Submit(RenderRequest request)
-    {
+    public void Submit(RenderRequest request) => Submit(request, replaceQueued: false);
+
+    /// <summary>
+    /// Submits a request, optionally coalescing repeated updates of the same output before recording.
+    /// </summary>
+    /// <param name="request">
+    /// The immutable request to record.
+    /// </param>
+    /// <param name="replaceQueued">
+    /// Replace the last request with the same target and name in this frame's open queue.
+    /// Use only for complete output replacements, such as a viewport resized before presentation.
+    /// </param>
+    public void Submit(
+        RenderRequest request,
+        bool replaceQueued
+    ) {
         ArgumentNullException.ThrowIfNull(request);
         lock (m_requestLock)
         {
             EnsureActive();
+            List<RenderRequest> queue = m_acceptingCurrentFrame ? m_currentRequests : m_pendingRequests;
+            if (replaceQueued)
+            {
+                for (int index = queue.Count - 1; index >= 0; index--)
+                {
+                    if (queue[index].target == request.target && queue[index].name == request.name)
+                    {
+                        queue[index] = request;
+                        return;
+                    }
+                }
+            }
             EnsureRequestCapacity(1);
-            (m_acceptingCurrentFrame ? m_currentRequests : m_pendingRequests).Add(request);
+            queue.Add(request);
         }
     }
 

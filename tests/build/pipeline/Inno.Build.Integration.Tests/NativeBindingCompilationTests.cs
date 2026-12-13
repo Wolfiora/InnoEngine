@@ -23,6 +23,8 @@ namespace Inno.Build.Integration.Tests;
 [Trait("ExternalDependency", "BGCS")]
 public sealed class NativeBindingCompilationTests
 {
+    private readonly StandardBuildHosts m_standardBuildHosts = new();
+
     [Fact]
     public async Task TargetCompilationReplacesHostSourceAndRejectsAMissingSelection()
     {
@@ -47,7 +49,7 @@ public sealed class NativeBindingCompilationTests
                 })
             );
             string engine = TestRepository.GetRoot(typeof(NativeBindingCompilationTests).Assembly);
-            BuildHostDescriptor host = StandardBuildHosts.Capture();
+            BuildHostDescriptor host = m_standardBuildHosts.Capture();
             PlatformTargetDescriptor[] targets = [WindowsX64BuildModule.target, MacOSArm64BuildModule.target];
             string targetID = Assert.Single(
                 targets.Where(target => (target.platform == host.system && target.architecture == host.architecture))

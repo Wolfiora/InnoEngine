@@ -45,7 +45,8 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
             fixture.logs,
             options
         );
-        m_assetSerializationContext = AssetSerializationContext.Create(m_assets);
+        var contexts = new AssetSerializationContext();
+        m_assetSerializationContext = contexts.Create(m_assets);
     }
 
     public void Dispose()

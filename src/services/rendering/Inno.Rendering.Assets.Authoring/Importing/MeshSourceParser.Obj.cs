@@ -6,9 +6,9 @@ using Inno.Core.Mathematics;
 
 namespace Inno.Rendering.Assets.Authoring;
 
-internal static partial class MeshSourceParser
+internal sealed partial class MeshSourceParser
 {
-    internal static GeometryData ParseObj(
+    internal GeometryData ParseObj(
         string sourcePath,
         string text
     ) {

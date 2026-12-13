@@ -18,6 +18,8 @@ namespace Inno.Tooling.Validation.Tests;
 [Collection(nameof(ValidationPlanFixture))]
 public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+
     [Fact]
     public async Task SdkSelectedReferencePackContentInvalidatesEvidenceDespitePreservedTimestamp()
     {
@@ -57,6 +59,8 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
 
     [Theory]
     [InlineData("tests/Example.Tests/Changed.cs", "global using System;")]
+    [InlineData("benchmark/Example/Changed.cs", "internal sealed class Probe;")]
+    [InlineData("benchmark/Example/Example.csproj", "<Project />")]
     [InlineData("docs/Example.cs.txt", "global using System;")]
     [InlineData("Shared.props", "<Project><PropertyGroup><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>")]
     public async Task RepositoryWideSourcePolicyInputsParticipateInEvidenceIdentity(
@@ -219,7 +223,7 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
         using FileLease writer = await FileLease.AcquireAsync(artifacts + ".lock", TimeSpan.FromSeconds(5));
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         Task<int> competing = repository.RunAsync(cancellationToken: cancellation.Token);
-        while (!BuildCacheOwnerCatalog.ReadOwners(repository.PathOf(".")).Any(owner => owner.directory == parent))
+        while (!m_buildCacheOwnerCatalog.ReadOwners(repository.PathOf(".")).Any(owner => owner.directory == parent))
         {
             cancellation.Token.ThrowIfCancellationRequested();
             Assert.False(competing.IsCompleted);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -12,6 +13,32 @@ namespace Inno.Extensibility.Modules.Tests;
 
 public sealed class HostLoadContextTests
 {
+    [Fact]
+    public void RetiringOneCatalogRevokesItsAccessAndReleasesItsObserverBeforeReopening()
+    {
+        Assembly root = typeof(ModuleHost).Assembly;
+        using var first = new DotNetAssemblyCatalogSource(root);
+        using var second = new DotNetAssemblyCatalogSource(root);
+        WeakReference observer = Subscribe(first);
+
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => first.GetAssemblies());
+        Assert.Throws<ObjectDisposedException>(() => first.GetSharedAssemblies());
+        Assert.Throws<ObjectDisposedException>(() => first.IsFrameworkReference("System"));
+        Assert.Throws<ObjectDisposedException>(() => first.IsFrameworkAssembly(root));
+        Assert.Throws<ObjectDisposedException>(() => first.changed += second.Dispose);
+        Assert.Contains(root, second.GetSharedAssemblies());
+
+        using var reopened = new DotNetAssemblyCatalogSource(root);
+        second.Dispose();
+        Assert.Contains(root, reopened.GetSharedAssemblies());
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(observer.IsAlive);
+        GC.KeepAlive(first);
+    }
+
     [Fact]
     public void IsolatedHostDiscoversItsOwnTypesAndReleasesItsContext()
     {
@@ -35,6 +62,15 @@ public sealed class HostLoadContextTests
                 Directory.Delete(cache, recursive: true);
             }
         }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private WeakReference Subscribe(DotNetAssemblyCatalogSource source)
+    {
+        List<int> observer = [];
+        source.changed += observer.Clear;
+        Assert.Throws<InvalidOperationException>(() => source.changed += observer.Clear);
+        return new WeakReference(observer);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

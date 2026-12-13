@@ -19,6 +19,18 @@ namespace Inno.Audio.Runtime.Tests;
 public sealed class AudioPlaybackTests : AudioRuntimeFixture
 {
     [Fact]
+    public void DeviceAndVoiceOwnersDoNotReuseGenerationsOnReopen()
+    {
+        using var first = new MutedAudioDevice();
+        var voices = new AudioVoiceAllocator();
+        first.Dispose();
+        using var next = new MutedAudioDevice();
+        Assert.NotEqual(first.generation, next.generation);
+        Assert.NotEqual(next.generation, voices.generation);
+        Assert.NotEqual(voices.Allocate(), new AudioVoiceAllocator().Allocate());
+    }
+
+    [Fact]
     public void InvalidPlaybackOptionsDoNotStealOrAcquireAnArtifact()
     {
         using AudioRuntime runtime = CreateRuntime(maxVoices: 1);

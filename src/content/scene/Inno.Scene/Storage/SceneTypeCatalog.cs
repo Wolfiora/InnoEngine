@@ -3,6 +3,7 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Inno.Extensibility.Catalogs;
 using Inno.Extensibility.Types;
 
@@ -28,6 +29,8 @@ internal sealed class SceneTypeCatalog : IDisposable
     internal TypeCacheSnapshot snapshot => m_types.current;
 
     internal long generation => m_registry.snapshot.generation;
+
+    internal void Track(SceneStore store) => m_registry.Track(store);
 
     internal bool TryGetComponent(
         Type type,
@@ -90,6 +93,8 @@ internal sealed class SceneTypeCatalog : IDisposable
 
     private sealed class SceneTypeRegistry : TypeRegistry<SceneTypeSnapshot>
     {
+        private readonly ConditionalWeakTable<SceneStore, SceneStore> m_stores = new();
+
         internal SceneTypeRegistry(TypeCatalog types)
             : base(types) {}
 
@@ -172,7 +177,7 @@ internal sealed class SceneTypeCatalog : IDisposable
         protected override void OnActivating(
             SceneTypeSnapshot? previous,
             SceneTypeSnapshot candidate
-        ) => SceneStore.InvalidateAllTypeCaches();
+        ) => InvalidateTypeCaches();
 
         /// <summary>
         /// Restores state retained for the previous snapshot after candidate activation fails.
@@ -186,7 +191,17 @@ internal sealed class SceneTypeCatalog : IDisposable
         protected override void OnActivationRolledBack(
             SceneTypeSnapshot? previous,
             SceneTypeSnapshot candidate
-        ) => SceneStore.InvalidateAllTypeCaches();
+        ) => InvalidateTypeCaches();
+
+        internal void Track(SceneStore store) => m_stores.Add(store, store);
+
+        private void InvalidateTypeCaches()
+        {
+            foreach ((SceneStore store, _) in m_stores)
+            {
+                store.InvalidateTypeCaches();
+            }
+        }
 
         private static GameBehaviorLifecyclePhase GetBehaviorPhases(TypeCatalogMetadata metadata)
         {

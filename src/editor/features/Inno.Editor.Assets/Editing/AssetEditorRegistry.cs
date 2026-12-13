@@ -9,7 +9,8 @@ namespace Inno.Editor.Assets;
 
 internal sealed class AssetEditorRegistry : TypeRegistry<AssetEditorRegistry.Snapshot>
 {
-    private static readonly AssetEditor DEFAULT_EDITOR = new DefaultAssetEditor();
+    private readonly EditorTypeSpecificity m_editorTypeSpecificity = new();
+    private readonly AssetEditor m_defaultEditor = new DefaultAssetEditor();
 
     internal AssetEditorRegistry(TypeCatalog types)
         : base(types) {}
@@ -67,13 +68,13 @@ internal sealed class AssetEditorRegistry : TypeRegistry<AssetEditorRegistry.Sna
     {
         if (assetType is null)
         {
-            return DEFAULT_EDITOR;
+            return m_defaultEditor;
         }
         Registration? best = null;
         int bestDistance = int.MaxValue;
         foreach (Registration registration in current.registrations)
         {
-            if (!EditorTypeSpecificity.TryGet(assetType, registration.assetType, out int distance))
+            if (!m_editorTypeSpecificity.TryGet(assetType, registration.assetType, out int distance))
             {
                 continue;
             }
@@ -88,7 +89,7 @@ internal sealed class AssetEditorRegistry : TypeRegistry<AssetEditorRegistry.Sna
             }
         }
 
-        return best?.editor ?? DEFAULT_EDITOR;
+        return best?.editor ?? m_defaultEditor;
     }
 
     internal sealed record Snapshot(Registration[] registrations);

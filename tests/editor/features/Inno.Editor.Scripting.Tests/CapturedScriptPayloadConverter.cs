@@ -9,7 +9,7 @@ internal sealed class CapturedScriptPayloadConverter : SerializationConverter<Ca
     public override void Write(
         SerializationWriter writer,
         CapturedScriptPayload value
-    ) => writer.WritePropertiesData("state", value.payload);
+    ) => writer.Write("state", value.payload);
 
     public override CapturedScriptPayload Read(SerializationReader reader)
         => throw new NotSupportedException("This fixture only captures an existing generation.");

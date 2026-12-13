@@ -18,6 +18,9 @@ namespace Inno.Build.WindowsX64.Integration.Tests;
 [SupportedOSPlatform("windows")]
 public sealed class NativeBindingCMakeTests
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
+
     [WindowsCompilerFact]
     public async Task WindowsCompilationUsesFrozenHeadersAndKeepsBindingDefinesOutOfUpstreamSources()
     {
@@ -132,7 +135,7 @@ public sealed class NativeBindingCMakeTests
                 new[] { source }.Concat(tools.inputPaths).Select(path => NativeBuildInput.FromPath(root, path)),
                 tools.declarations
             );
-            using NativeBuildProduct product = await NativeArtifactPublisher.PublishAsync(
+            using NativeBuildProduct product = await m_nativeArtifactPublisher.PublishAsync(
                 context,
                 recipe,
                 async (
@@ -148,7 +151,7 @@ public sealed class NativeBindingCMakeTests
                     string build;
                     try
                     {
-                        build = await NativeCMakeExecutor.BuildAsync(operation, owner, source, "fixture", [], cancellation);
+                        build = await m_nativeCMakeExecutor.BuildAsync(operation, owner, source, "fixture", [], cancellation);
                     }
                     catch (InvalidOperationException exception)
                     {

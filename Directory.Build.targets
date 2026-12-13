@@ -322,17 +322,25 @@
     </ItemGroup>
   </Target>
 
-  <!-- RAR can resolve a reference beside the host while its explicit runtime closure supplies
-       the original file. Retain the original only when it has the same destination and bytes.
-       Other collisions stay in the SDK publish list for its normal conflict diagnostics. -->
+  <!-- RAR can find an indirect dependency beside any project reference. The host
+       itself can also export such a copy when the entry references the dependency
+       directly. Prefer direct references, then host exports, then indirect copies.
+       Only matching destinations and bytes can be reconciled. -->
   <Target Name="CollectInnoStagedHostCopies" AfterTargets="CollectInnoPublishingHosts"
-          Outputs="%(_InnoPublishingHost.Identity)" Condition="'@(_InnoPublishingHost)' != ''">
-    <PropertyGroup>
-      <_InnoPublishingHostDirectory>%(_InnoPublishingHost.RootDir)%(_InnoPublishingHost.Directory)</_InnoPublishingHostDirectory>
-    </PropertyGroup>
+          Condition="'@(_InnoPublishingHost)' != ''">
     <ItemGroup>
-      <_InnoStagedCopy Include="@(ResolvedFileToPublish)"
-          Condition="'%(ResolvedFileToPublish.FullPath)' == $([MSBuild]::NormalizePath('$(_InnoPublishingHostDirectory)', '%(ResolvedFileToPublish.RelativePath)'))" />
+      <_InnoStagedCopy
+        Include="@(ResolvedFileToPublish)"
+        Condition="'%(ResolvedFileToPublish.ReferenceSourceTarget)' == 'ProjectReference'
+          and '%(ResolvedFileToPublish.ResolvedFrom)' != ''
+          and '%(ResolvedFileToPublish.FullPath)' == $([MSBuild]::NormalizePath('%(ResolvedFileToPublish.ResolvedFrom)', '%(ResolvedFileToPublish.RelativePath)'))" />
+      <_InnoDirectReference Include="@(ResolvedFileToPublish)" Exclude="@(_InnoStagedCopy)"
+          Condition="'%(ResolvedFileToPublish.ReferenceSourceTarget)' == 'ProjectReference'" />
+      <_InnoHostContent Include="@(ResolvedFileToPublish)"
+          Condition="'%(ResolvedFileToPublish.TargetPath)' != '' and '%(ResolvedFileToPublish.ReferenceSourceTarget)' == ''" />
+      <_InnoUniqueContent Include="@(_InnoHostContent)" />
+      <_InnoUniqueContent Remove="@(_InnoDirectReference)" MatchOnMetadata="RelativePath" MatchOnMetadataOptions="PathLike" />
+      <_InnoStagedCopy Include="@(_InnoHostContent)" Exclude="@(_InnoUniqueContent)" />
     </ItemGroup>
   </Target>
 

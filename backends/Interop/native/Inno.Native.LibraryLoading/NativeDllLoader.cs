@@ -7,9 +7,20 @@ namespace Inno.Native.LibraryLoading;
 /// <summary>
 /// Resolves explicitly deployed native binaries and files without consulting repository caches.
 /// </summary>
-public static class NativeDllLoader
+public sealed class NativeDllLoader
 {
+    private const string NATIVE_DIR_NAME = "native";
     private static readonly string S_OUTPUT_ROOT = ResolveOutputRoot();
+
+    private readonly string m_nativeRoot;
+
+    /// <summary>
+    /// Binds lookups to this assembly's deployment directory, using the application directory for bundled products.
+    /// </summary>
+    public NativeDllLoader()
+    {
+        m_nativeRoot = Path.Combine(S_OUTPUT_ROOT, NATIVE_DIR_NAME);
+    }
 
     /// <summary>
     /// Resolves one logical module from the product's explicit deployment index without loading it.
@@ -29,11 +40,10 @@ public static class NativeDllLoader
     /// <exception cref="InvalidDataException">
     /// The deployment index is malformed.
     /// </exception>
-    public static string FindNativeLibrary(string libraryName)
+    public string FindNativeLibrary(string libraryName)
     {
         ValidateFileName(libraryName, nameof(libraryName));
-        string nativeRoot = Path.Combine(S_OUTPUT_ROOT, NativeDllConstants.NATIVE_DIR_NAME);
-        return ReadIndex(nativeRoot).ResolveLibrary(nativeRoot, libraryName);
+        return ReadIndex(m_nativeRoot).ResolveLibrary(m_nativeRoot, libraryName);
     }
 
     /// <summary>
@@ -54,11 +64,10 @@ public static class NativeDllLoader
     /// <exception cref="InvalidDataException">
     /// The product's explicit deployment index is malformed.
     /// </exception>
-    public static string FindNativeFile(string fileName)
+    public string FindNativeFile(string fileName)
     {
         ValidateFileName(fileName, nameof(fileName));
-        string nativeRoot = Path.Combine(S_OUTPUT_ROOT, NativeDllConstants.NATIVE_DIR_NAME);
-        return ReadIndex(nativeRoot).ResolveFile(nativeRoot, fileName);
+        return ReadIndex(m_nativeRoot).ResolveFile(m_nativeRoot, fileName);
     }
 
     private static NativeDeploymentIndex ReadIndex(string nativeRoot)

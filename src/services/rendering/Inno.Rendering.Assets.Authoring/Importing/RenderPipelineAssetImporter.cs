@@ -15,6 +15,8 @@ namespace Inno.Rendering.Assets.Authoring;
 [StableTypeID("6753d2fb-9773-518d-9673-beae57f6daa7")]
 internal sealed class RenderPipelineAssetImporter : AssetImporter<RenderPipelineAsset>
 {
+    private readonly NativeAssetSourceSerialization m_nativeAssetSourceSerialization = new();
+
     /// <summary>
     /// Gets the normalized source extensions accepted by this importer.
     /// </summary>
@@ -40,7 +42,7 @@ internal sealed class RenderPipelineAssetImporter : AssetImporter<RenderPipeline
         AssetImportWriter<RenderPipelineAsset> output,
         CancellationToken cancellationToken
     ) {
-        RenderPipelineAsset asset = NativeAssetSourceSerialization.Import<RenderPipelineAsset>(
+        RenderPipelineAsset asset = m_nativeAssetSourceSerialization.Import<RenderPipelineAsset>(
             context.sourceBytes.Span,
             context.services,
             out IReadOnlyList<AssetDependency> dependencies
@@ -78,7 +80,7 @@ internal sealed class RenderPipelineAssetImporter : AssetImporter<RenderPipeline
         cancellationToken.ThrowIfCancellationRequested();
         Validate(asset);
         return ValueTask.FromResult<ReadOnlyMemory<byte>?>(
-            NativeAssetSourceSerialization.Export(asset, context.services)
+            m_nativeAssetSourceSerialization.Export(asset, context.services)
         );
     }
 

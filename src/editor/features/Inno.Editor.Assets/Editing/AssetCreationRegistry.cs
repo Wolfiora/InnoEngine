@@ -11,6 +11,8 @@ namespace Inno.Editor.Assets;
 
 internal sealed class AssetCreationRegistry : TypeRegistry<AssetCreationRegistry.Snapshot>
 {
+    private readonly AssemblyClassifier m_classifier = new();
+
     internal AssetCreationRegistry(TypeCatalog types)
         : base(types) {}
 
@@ -74,7 +76,7 @@ internal sealed class AssetCreationRegistry : TypeRegistry<AssetCreationRegistry
                 || type.ContainsGenericParameters
                 || explicitTypes.Contains(type)
                 || type.GetConstructor(Type.EmptyTypes) is null
-                || !type.Assembly.TryGetInnoAssemblyClassification(out AssemblyDomain domain, out AssemblyScope scope)
+                || !m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out AssemblyScope scope)
                 || domain is not (AssemblyDomain.InnoScripting or AssemblyDomain.InnoPlugin)
             ) {
                 continue;

@@ -20,6 +20,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
 {
     private readonly SettingsEditSession m_session;
     private readonly IEditorInteractionHost m_interactions;
+    private readonly AvaloniaContentControls m_contentControls;
     private readonly Func<DragEventArgs, Guid?> m_resolveAssetDrag;
     private readonly Action<Action> m_enqueue;
     private readonly TreeView m_navigation = new();
@@ -41,6 +42,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
     ) {
         m_session = session;
         m_interactions = interactions;
+        m_contentControls = new AvaloniaContentControls(interactions);
         m_resolveAssetDrag = resolveAssetDrag;
         m_enqueue = enqueue;
         Classes.Add("editor-dialog");
@@ -241,7 +243,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
         }
 
         content.Complete();
-        StackPanel controls = AvaloniaContentControls.Create(content, m_interactions, m_resolveAssetDrag, scope, Change);
+        StackPanel controls = m_contentControls.Create(content, m_resolveAssetDrag, scope, Change);
         if (controls.Children.Count == 0)
         {
             content.Retire();

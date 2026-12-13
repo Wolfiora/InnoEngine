@@ -76,7 +76,7 @@ public sealed class ShaderParameterPresentation : ISerializable
         ArgumentNullException.ThrowIfNull(graph);
         return graph.metadata.TryGetValue(PREFIX + propertyID.value, out GraphSerializedValue? encoded)
                ? serialization.Deserialize<ShaderParameterPresentation>(
-                   ShaderGraphDocument.Decode<byte[]>(encoded!, serialization, context),
+                   new ShaderGraphDocument().Decode<byte[]>(encoded!, serialization, context),
                    context
                )
                : new ShaderParameterPresentation();
@@ -120,7 +120,7 @@ public sealed class ShaderParameterPresentation : ISerializable
         }
         graph.SetMetadata(
             PREFIX + propertyID.value,
-            ShaderGraphDocument.Encode(serialization.Serialize(presentation, context), serialization, context)
+            new ShaderGraphDocument().Encode(serialization.Serialize(presentation, context), serialization, context)
         );
     }
 }

@@ -5,7 +5,7 @@ using System.Runtime.Intrinsics.X86;
 
 namespace Inno.Core.Mathematics;
 
-internal static class SimdMath
+internal readonly struct SimdMath
 {
     /// <summary>
     /// Calculates a four-component scalar dot product.
@@ -20,7 +20,7 @@ internal static class SimdMath
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float Dot4(
+    public float Dot4(
         Vector128<float> a,
         Vector128<float> b
     ) {

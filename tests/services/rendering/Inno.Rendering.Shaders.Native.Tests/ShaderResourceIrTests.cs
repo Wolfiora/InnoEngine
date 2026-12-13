@@ -14,6 +14,8 @@ namespace Inno.Rendering.Shaders.Native.Tests;
 
 public sealed class ShaderResourceIrTests
 {
+    private readonly MacOSArm64BgfxShaderProfiles m_shaderProfiles = new();
+
     [Fact]
     public void AggregateNamesCannotImpersonateGpuScalarVectorOrResourceTypes()
     {
@@ -228,15 +230,7 @@ public sealed class ShaderResourceIrTests
         }
     }
 
-    private static ShaderSourceType Buffer(
-        string element,
-        RenderStorageAccess access
-    ) => ShaderSourceType.Storage(ShaderStorageType.Buffer(ShaderSourceType.Atomic(element), access));
-
-    private static ShaderSourceType Image()
-        => ShaderSourceType.Storage(ShaderStorageType.Image(RenderTextureFormat.RGBA8, RenderStorageAccess.ReadWrite));
-
-    private static async Task<ShaderStageToolResult> CompileAsync(
+    private async Task<ShaderStageToolResult> CompileAsync(
         ShaderIrStage stage,
         GraphicsCapability features = GraphicsCapability.Compute
                                       | GraphicsCapability.StorageBuffer
@@ -244,7 +238,7 @@ public sealed class ShaderResourceIrTests
                                       | GraphicsCapability.Texture2DArray
                                       | GraphicsCapability.Texture3D
     ) {
-        var toolchain = new BgfxShadercToolchain(MacOSArm64BgfxShaderProfiles.target);
+        var toolchain = new BgfxShadercToolchain(m_shaderProfiles.target);
         var capabilities = new GraphicsCapabilities(
             GraphicsApi.metal,
             features,
@@ -258,6 +252,14 @@ public sealed class ShaderResourceIrTests
         );
         return await new ShaderCompiler(toolchain).CompileAsync(stage, toolchain.CreateTarget(capabilities));
     }
+
+    private static ShaderSourceType Buffer(
+        string element,
+        RenderStorageAccess access
+    ) => ShaderSourceType.Storage(ShaderStorageType.Buffer(ShaderSourceType.Atomic(element), access));
+
+    private static ShaderSourceType Image()
+        => ShaderSourceType.Storage(ShaderStorageType.Image(RenderTextureFormat.RGBA8, RenderStorageAccess.ReadWrite));
 
     private static void Success(ShaderStageToolResult result)
         => Assert.True(result.succeeded, string.Join("\n", result.diagnostics.Select(static value => value.message)));

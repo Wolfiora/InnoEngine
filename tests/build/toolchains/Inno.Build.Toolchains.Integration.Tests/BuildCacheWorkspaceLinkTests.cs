@@ -12,6 +12,8 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class BuildCacheWorkspaceLinkTests
 {
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [UnixFileLinksFact]
     [SupportedOSPlatform("macos")]
     [SupportedOSPlatform("linux")]
@@ -99,7 +101,7 @@ public sealed class BuildCacheWorkspaceLinkTests
         string link = Path.Combine(workspace, "alias");
         if (OperatingSystem.IsWindows())
         {
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchainEnvironment.RunAsync(
                 "cmd.exe",
                 ["/d", "/c", "mklink", "/J", link, target],
                 root,

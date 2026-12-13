@@ -7,8 +7,10 @@ using Inno.Benchmark.Runner;
 
 namespace Inno.Benchmark.Assets;
 
-internal static class Probes
+internal sealed class Probes
 {
+    private Probes() {}
+
     internal static void Assets(ProbeReport report)
     {
         long baseline = ProbeReport.Settle();

@@ -7,6 +7,15 @@ namespace Inno.Editor.Inspection;
 /// </summary>
 public sealed class InspectionPropertyState
 {
+    /// <summary>
+    /// Describes a detached property whose writes require a versioned command.
+    /// </summary>
+    /// <param name="name">
+    /// Exact serialized property key.
+    /// </param>
+    public InspectionPropertyState(string name)
+        : this(name, name, string.Empty, true, true, null, null, []) {}
+
     internal InspectionPropertyState(
         string name,
         string label,

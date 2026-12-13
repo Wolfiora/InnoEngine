@@ -47,14 +47,13 @@ internal sealed record ScenePropertyHistoryData(
 
     internal static ScenePropertyHistoryData Decode(ReadOnlySpan<byte> bytes)
     {
-        using var stream = new MemoryStream(bytes.ToArray(), writable: false);
-        using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: false);
+        using var reader = new SceneHistoryReader(bytes.ToArray(), "property");
         var targetID = new Guid(reader.ReadBytes(16));
         string propertyName = reader.ReadString();
-        int count = reader.ReadInt32();
-        if (count <= 0)
+        int count = reader.ReadCount(1 + 2 * sizeof(int));
+        if (count == 0)
         {
-            throw new InvalidDataException("Scene property history delta count must be positive.");
+            throw new InvalidDataException("Scene property history delta count is invalid.");
         }
         var deltas = new ScenePropertyValueDelta[count];
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -67,15 +66,12 @@ internal sealed record ScenePropertyHistoryData(
             }
             deltas[index] = new ScenePropertyValueDelta(
                 affectedProperty,
-                ReadBytes(reader, $"{affectedProperty} before"),
-                ReadBytes(reader, $"{affectedProperty} after")
+                reader.ReadPayload($"{affectedProperty} before"),
+                reader.ReadPayload($"{affectedProperty} after")
             );
         }
         long timestamp = reader.ReadInt64();
-        if (stream.Position != stream.Length)
-        {
-            throw new InvalidDataException("Scene property history payload contains trailing data.");
-        }
+        reader.EnsureComplete();
         return new ScenePropertyHistoryData(targetID, propertyName, deltas, timestamp);
     }
 
@@ -85,23 +81,6 @@ internal sealed record ScenePropertyHistoryData(
     ) {
         writer.Write(bytes.Length);
         writer.Write(bytes);
-    }
-
-    private static byte[] ReadBytes(
-        BinaryReader reader,
-        string name
-    ) {
-        int length = reader.ReadInt32();
-        if (length < 0 || length > reader.BaseStream.Length - reader.BaseStream.Position)
-        {
-            throw new InvalidDataException($"Scene property history {name} value length is invalid.");
-        }
-        byte[] bytes = reader.ReadBytes(length);
-        if (bytes.Length != length)
-        {
-            throw new EndOfStreamException($"Scene property history {name} value is truncated.");
-        }
-        return bytes;
     }
 }
 

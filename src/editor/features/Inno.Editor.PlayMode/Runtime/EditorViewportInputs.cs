@@ -28,6 +28,7 @@ public sealed class EditorViewportInputs : IDisposable
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private readonly Func<uint, uint?> m_resolveWindow;
     private readonly Dictionary<string, Endpoint> m_endpoints = new(StringComparer.Ordinal);
+    private readonly HashSet<string> m_transitioning = new(StringComparer.Ordinal);
     private readonly HashSet<Guid> m_physicalGamepads = [];
     private string? m_presentationFocusedEndpointID;
     private uint m_presentationFocusedWindowID;
@@ -64,7 +65,10 @@ public sealed class EditorViewportInputs : IDisposable
     /// A lease that removes routing and releases held input before returning.
     /// </returns>
     /// <exception cref="InvalidOperationException">
-    /// The identity is already registered or the calling thread is wrong.
+    /// The identity is registered, being registered or retiring, or the calling thread is wrong.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    /// The host has disposed its input endpoints.
     /// </exception>
     public IDisposable Register(
         string viewportID,
@@ -76,29 +80,38 @@ public sealed class EditorViewportInputs : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
         ArgumentNullException.ThrowIfNull(deliver);
         ArgumentNullException.ThrowIfNull(readTextInput);
-        if (m_endpoints.ContainsKey(viewportID))
+
+        if (m_endpoints.ContainsKey(viewportID) || !m_transitioning.Add(viewportID))
         {
-            throw new InvalidOperationException("The viewport already owns an input endpoint.");
+            throw new InvalidOperationException($"The viewport '{viewportID}' already owns an input endpoint.");
         }
-        var endpoint = new Endpoint(
-            this,
-            viewportID,
-            new EditorViewportInputCapture(m_resolveWindow),
-            deliver,
-            readTextInput,
-            readConnectedGamepads
-        );
-        IReadOnlyList<Guid>? connectedGamepads = readConnectedGamepads?.Invoke();
-        deliver(new WindowFocusChangedEvent(0, false));
-        m_endpoints.Add(viewportID, endpoint);
-        if (connectedGamepads is not null)
+
+        // Reserve the identity while calling borrowed sources, but admit input only after initialization.
+        try
         {
-            foreach (Guid gamepad in connectedGamepads)
+            var endpoint = new Endpoint(
+                this,
+                viewportID,
+                new EditorViewportInputCapture(m_resolveWindow),
+                deliver,
+                readTextInput,
+                readConnectedGamepads
+            );
+            Guid[]? connectedGamepads = readConnectedGamepads?.Invoke().ToArray();
+            deliver(new WindowFocusChangedEvent(0, false));
+            ObjectDisposedException.ThrowIf(m_disposed, this);
+
+            if (connectedGamepads is not null)
             {
-                m_physicalGamepads.Add(gamepad);
+                m_physicalGamepads.UnionWith(connectedGamepads);
             }
+            m_endpoints.Add(viewportID, endpoint);
+            return endpoint.registration;
         }
-        return endpoint;
+        finally
+        {
+            m_transitioning.Remove(viewportID);
+        }
     }
 
     /// <summary>
@@ -468,7 +481,7 @@ public sealed class EditorViewportInputs : IDisposable
                 }
                 continue;
             }
-            TrackPhysicalHeldInput(endpoint, routed);
+            endpoint.TrackPhysicalHeldInput(routed);
             if (routed is KeyReleasedEvent key && endpoint.virtualKeysDown.Contains(key.key)) continue;
             if (routed is MouseButtonReleasedEvent button
                 && endpoint.virtualButtonsDown.Contains(button.button)
@@ -571,16 +584,35 @@ public sealed class EditorViewportInputs : IDisposable
     /// <summary>
     /// Releases every endpoint on the owner thread; sources remain owned by their original lifetimes.
     /// </summary>
+    /// <exception cref="AggregateException">
+    /// One or more borrowed sources failed to release held input. All routes have been revoked.
+    /// </exception>
     public void Dispose()
     {
         if (m_disposed) return;
         EnsureOwner();
+
+        m_disposed = true;
+        List<Exception>? failures = null;
         foreach (Endpoint endpoint in m_endpoints.Values)
         {
-            Reset(endpoint);
+            endpoint.registration.Revoke();
+            try
+            {
+                Reset(endpoint);
+            }
+            catch (Exception exception)
+            {
+                failures ??= [];
+                failures.Add(exception);
+            }
         }
         m_endpoints.Clear();
-        m_disposed = true;
+        m_physicalGamepads.Clear();
+        if (failures is not null)
+        {
+            throw new AggregateException("Viewport input release failed.", failures);
+        }
     }
 
     internal ulong GetOutputGeneration(string viewportID)
@@ -660,7 +692,6 @@ public sealed class EditorViewportInputs : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
         ArgumentNullException.ThrowIfNull(evnt);
         EnsureOwner();
-        ObjectDisposedException.ThrowIf(m_disposed, this);
         if (clientID == Guid.Empty
             || !m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint)
             || endpoint.virtualFocusClient != clientID
@@ -691,7 +722,7 @@ public sealed class EditorViewportInputs : IDisposable
                 if (m_physicalGamepads.Contains(gamepad.connection)
                     || (
                         !endpoint.virtualGamepads.Contains(gamepad.connection)
-                        && IsConnected(endpoint, gamepad.connection)
+                        && endpoint.IsConnected(gamepad.connection)
                     )
                 ) {
                     return false;
@@ -709,13 +740,25 @@ public sealed class EditorViewportInputs : IDisposable
         return true;
     }
 
-    private void Remove(Endpoint endpoint)
+    private void Remove(Registration registration)
     {
         if (m_disposed) return;
         EnsureOwner();
-        if (!m_endpoints.TryGetValue(endpoint.id, out Endpoint? current) || !ReferenceEquals(current, endpoint)) return;
-        Reset(endpoint);
-        m_endpoints.Remove(endpoint.id);
+
+        string id = registration.id;
+        if (!m_endpoints.TryGetValue(id, out Endpoint? endpoint) || endpoint.registration != registration) return;
+
+        registration.Revoke();
+        m_endpoints.Remove(id);
+        m_transitioning.Add(id);
+        try
+        {
+            Reset(endpoint);
+        }
+        finally
+        {
+            m_transitioning.Remove(id);
+        }
     }
 
     private void EnsureOwner()
@@ -729,6 +772,11 @@ public sealed class EditorViewportInputs : IDisposable
 
     private void Reset(Endpoint endpoint)
     {
+        if (StringComparer.Ordinal.Equals(m_presentationFocusedEndpointID, endpoint.id))
+        {
+            m_presentationFocusedEndpointID = null;
+            m_presentationFocusedWindowID = 0;
+        }
         ReleaseVirtualFocus(endpoint);
         endpoint.capture.BeginFrame();
         _ = endpoint.capture.CompleteFrame();
@@ -740,11 +788,6 @@ public sealed class EditorViewportInputs : IDisposable
         endpoint.automationFocused = false;
         endpoint.physicalKeysDown.Clear();
         endpoint.physicalButtonsDown.Clear();
-        if (StringComparer.Ordinal.Equals(m_presentationFocusedEndpointID, endpoint.id))
-        {
-            m_presentationFocusedEndpointID = null;
-            m_presentationFocusedWindowID = 0;
-        }
     }
 
     private void ReleaseVirtualFocus(Endpoint endpoint)
@@ -805,42 +848,20 @@ public sealed class EditorViewportInputs : IDisposable
         }
     }
 
-    private static void TrackPhysicalHeldInput(
-        Endpoint endpoint,
-        Event evnt
-    ) {
-        switch (evnt)
-        {
-            case KeyPressedEvent key:
-                endpoint.physicalKeysDown.Add(key.key);
-                break;
-            case KeyReleasedEvent key:
-                endpoint.physicalKeysDown.Remove(key.key);
-                break;
-            case MouseButtonPressedEvent button:
-                endpoint.physicalButtonsDown.Add(button.button);
-                break;
-            case MouseButtonReleasedEvent button:
-                endpoint.physicalButtonsDown.Remove(button.button);
-                break;
-            case WindowFocusChangedEvent { isFocused: false }:
-            case ApplicationSuspensionChangedEvent { isSuspended: true }:
-                endpoint.physicalKeysDown.Clear();
-                endpoint.physicalButtonsDown.Clear();
-                break;
-        }
-    }
+    // A retained lease must not keep a closed project's event sinks or window resolver alive.
+    private sealed class Registration(
+        EditorViewportInputs owner,
+        string id
+    ) : IDisposable
+    {
+        private EditorViewportInputs? m_owner = owner;
 
-    private static bool IsConnected(
-        Endpoint endpoint,
-        Guid gamepad
-    ) {
-        if (endpoint.readConnectedGamepads?.Invoke() is not { } connected) return false;
-        foreach (Guid connection in connected)
-        {
-            if (connection == gamepad) return true;
-        }
-        return false;
+        /// <inheritdoc/>
+        public void Dispose() => m_owner?.Remove(this);
+
+        internal string id { get; } = id;
+
+        internal void Revoke() => m_owner = null;
     }
 
     private sealed class Endpoint(
@@ -850,12 +871,9 @@ public sealed class EditorViewportInputs : IDisposable
         Action<Event> deliver,
         Func<TextInputRequest?> readTextInput,
         Func<IReadOnlyList<Guid>>? readConnectedGamepads
-    ) : IDisposable
-    {
-        /// <inheritdoc/>
-        public void Dispose() => owner.Remove(this);
-
-        internal string id { get; } = id;
+    ) {
+        internal Registration registration { get; } = new(owner, id);
+        internal string id => registration.id;
         internal EditorViewportInputCapture capture { get; } = capture;
         internal Action<Event> deliver { get; } = deliver;
         internal Func<TextInputRequest?> readTextInput { get; } = readTextInput;
@@ -874,6 +892,40 @@ public sealed class EditorViewportInputs : IDisposable
         internal Vector2 size { get; set; }
         internal bool reported { get; set; }
         internal bool hovered { get; set; }
+
+        internal void TrackPhysicalHeldInput(Event evnt)
+        {
+            switch (evnt)
+            {
+                case KeyPressedEvent key:
+                    physicalKeysDown.Add(key.key);
+                    break;
+                case KeyReleasedEvent key:
+                    physicalKeysDown.Remove(key.key);
+                    break;
+                case MouseButtonPressedEvent button:
+                    physicalButtonsDown.Add(button.button);
+                    break;
+                case MouseButtonReleasedEvent button:
+                    physicalButtonsDown.Remove(button.button);
+                    break;
+                case WindowFocusChangedEvent { isFocused: false }:
+                case ApplicationSuspensionChangedEvent { isSuspended: true }:
+                    physicalKeysDown.Clear();
+                    physicalButtonsDown.Clear();
+                    break;
+            }
+        }
+
+        internal bool IsConnected(Guid gamepad)
+        {
+            if (readConnectedGamepads?.Invoke() is not { } connected) return false;
+            foreach (Guid connection in connected)
+            {
+                if (connection == gamepad) return true;
+            }
+            return false;
+        }
     }
 
     internal enum InputValidation

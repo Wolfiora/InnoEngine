@@ -9,9 +9,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class UsingPolicyValidator
+internal sealed class UsingPolicyValidator
 {
-    internal static void Validate(
+    internal void Validate(
         string root,
         ICollection<string> failures,
         IReadOnlyDictionary<string, SyntaxTree> sourceTrees

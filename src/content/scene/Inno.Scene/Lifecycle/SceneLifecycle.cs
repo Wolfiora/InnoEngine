@@ -1,8 +1,8 @@
 namespace Inno.Scene;
 
-internal static class SceneLifecycle
+internal sealed class SceneLifecycle
 {
-    internal static bool Prepare(
+    internal bool Prepare(
         ISceneLifecycleObject target,
         GameScene scene
     ) {
@@ -25,9 +25,9 @@ internal static class SceneLifecycle
         return PrepareActivation(target, scene);
     }
 
-    internal static void DisableForReload(ISceneLifecycleObject target) => Disable(target);
+    internal void DisableForReload(ISceneLifecycleObject target) => Disable(target);
 
-    internal static void Destroy(ISceneLifecycleObject target)
+    internal void Destroy(ISceneLifecycleObject target)
     {
         if (target.lifecycleDestroyCalled)
         {

@@ -107,7 +107,7 @@ public sealed class NativeBindingGenerationDescriptor
             return;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        AtomicFile.WriteAllBytes(destination, content);
+        new AtomicFile().WriteAllBytes(destination, content);
     }
 
     /// <summary>

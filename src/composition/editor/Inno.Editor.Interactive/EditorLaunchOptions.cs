@@ -97,11 +97,6 @@ public sealed class EditorLaunchOptions
     public required Func<EngineHost> createEngineHost { get; init; }
 
     /// <summary>
-    /// Gets the factory transferring a candidate script module source to the existing reload transaction.
-    /// </summary>
-    public required Func<ScriptModuleDeployment, IModuleSource> createScriptModuleSource { get; init; }
-
-    /// <summary>
     /// Gets the installed Editor's private execution entry supplied by the product.
     /// </summary>
     public EditorExecutionWorkerLaunch? executionWorker { get; init; }

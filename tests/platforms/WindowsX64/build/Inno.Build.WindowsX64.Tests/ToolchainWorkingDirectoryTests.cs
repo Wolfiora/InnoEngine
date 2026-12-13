@@ -11,6 +11,7 @@ namespace Inno.Build.WindowsX64.Tests;
 
 public sealed class ToolchainWorkingDirectoryTests : IDisposable
 {
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoToolchainDirectoryTests", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -53,7 +54,7 @@ public sealed class ToolchainWorkingDirectoryTests : IDisposable
         Directory.CreateDirectory(outputs);
         File.WriteAllText(Path.Combine(outputs, "tool.bin"), "immutable");
         var fingerprint = new string('c', 64);
-        BuildArtifactManifest.Write(artifact, fingerprint, ["Outputs"]);
+        m_buildArtifactManifest.Write(artifact, fingerprint, ["Outputs"]);
         Assert.True(BuildArtifactManifest.IsComplete(artifact, fingerprint, ["Outputs"]));
         using (ToolchainWorkingDirectory owner = await CreateProvider().OpenAsync(outputs))
         {

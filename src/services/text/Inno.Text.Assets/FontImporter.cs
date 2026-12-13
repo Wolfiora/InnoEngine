@@ -21,6 +21,8 @@ public sealed class FontImporter : AssetImporter<FontAsset>
     /// </summary>
     public const string IMPORTER_ID = "inno.text.font";
 
+    private readonly FontMetadataCodec m_fontMetadataCodec = new();
+
     /// <summary>
     /// Gets the supported OpenType source extensions.
     /// </summary>
@@ -53,7 +55,7 @@ public sealed class FontImporter : AssetImporter<FontAsset>
         output.SetAsset(new FontAsset());
         await output.WriteArtifactAsync(
             "runtime",
-            FontMetadataCodec.Encode(metadata),
+            m_fontMetadataCodec.Encode(metadata),
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
         await output.WriteArtifactAsync("font-data", context.sourceBytes, cancellationToken: cancellationToken).ConfigureAwait(false);

@@ -14,9 +14,9 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Build.Bindings;
 
-internal static class BindingNativeCompilation
+internal sealed class BindingNativeCompilation
 {
-    internal static void Write(
+    internal void Write(
         NativeSourceManifest manifest,
         GenerationResult result,
         GenerationRequest request,

@@ -13,6 +13,8 @@ namespace Inno.Editor.Assets;
 /// </summary>
 public sealed partial class AssetEditingModule
 {
+    private readonly AtomicFile m_atomicFile = new();
+
     /// <summary>
     /// Creates a uniquely named directory and records its removal and restoration in shared History.
     /// </summary>
@@ -106,11 +108,11 @@ public sealed partial class AssetEditingModule
         {
             throw new IOException("The new asset path already has an identity sidecar.");
         }
-        AtomicFile.WriteAllBytes(destination, bytes, overwrite: false);
+        m_atomicFile.WriteAllBytes(destination, bytes, overwrite: false);
         try
         {
             _ = m_pipeline.Import(path);
-            byte[] archive = AssetSourceArchive.Capture(m_pipeline, path.ToString(), out bool isDirectory);
+            byte[] archive = m_assetSourceArchive.Capture(m_pipeline, path.ToString(), out bool isDirectory);
             var data = new AssetHistoryData(
                 AssetHistoryOperationKind.CreateAsset,
                 path.ToString(),

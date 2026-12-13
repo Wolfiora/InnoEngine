@@ -22,6 +22,16 @@ public interface IEditorRenderingHost
     ulong currentFrameIndex { get; }
 
     /// <summary>
+    /// Gets the last published frame statistics, or null when the host has no recorded frame.
+    /// </summary>
+    RenderFrameStatistics? frameStatistics { get; }
+
+    /// <summary>
+    /// Gets the default pipeline type identifier, or null when no pipeline is selected.
+    /// </summary>
+    string? defaultPipelineTypeID { get; }
+
+    /// <summary>
     /// Gets the dependency outcome of this viewport's most recent recorded frame.
     /// </summary>
     /// <param name="output">

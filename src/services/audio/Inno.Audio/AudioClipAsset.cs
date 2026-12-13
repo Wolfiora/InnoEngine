@@ -10,6 +10,8 @@ namespace Inno.Audio;
 [StableTypeID("c64bbcb2-f7ee-48f2-85df-4506dc7b86d5")]
 public sealed class AudioClipAsset : AssetObject
 {
+    private readonly AudioClipMetadataCodec m_audioClipMetadataCodec = new();
+
     private AudioClipMetadata? m_metadata;
 
     /// <summary>
@@ -36,5 +38,5 @@ public sealed class AudioClipAsset : AssetObject
         ReadOnlyMemory<byte> currentPayload
     ) => m_metadata = currentPayload.IsEmpty
                       ? null
-                      : AudioClipMetadataCodec.Decode(currentPayload.Span);
+                      : m_audioClipMetadataCodec.Decode(currentPayload.Span);
 }

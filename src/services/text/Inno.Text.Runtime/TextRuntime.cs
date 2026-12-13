@@ -13,6 +13,8 @@ namespace Inno.Text.Runtime;
 [RuntimeSubsystem("inno.runtime.text", order = -800)]
 public sealed class TextRuntime : RuntimeSubsystem, ITextService
 {
+    private readonly TextExecutionContext m_textExecutionContext = new();
+
     private readonly ITextBackend m_backend;
     private readonly IAssetArtifactLookup m_artifacts;
     private readonly Dictionary<FontKey, LoadedFont> m_fonts = [];
@@ -46,7 +48,7 @@ public sealed class TextRuntime : RuntimeSubsystem, ITextService
     public IDisposable EnterExecutionScope()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        return TextExecutionContext.EnterScope(this);
+        return m_textExecutionContext.EnterScope(this);
     }
 
     /// <summary>

@@ -21,8 +21,8 @@ public sealed partial class ShaderDocuments
     /// </returns>
     [ScriptingApiIgnore]
     public (string name, string targetID) ReadGraphSettings(GraphDocument graph)
-        => (ShaderGraphDocument.ReadDefinition(graph, m_serialization, context).name,
-            ShaderGraphDocument.ReadTarget(graph, m_serialization, context));
+        => (m_shaderGraphDocument.ReadDefinition(graph, m_serialization, context).name,
+            m_shaderGraphDocument.ReadTarget(graph, m_serialization, context));
 
     /// <summary>
     /// Reads the authored color property default referenced by a stage input.
@@ -75,7 +75,7 @@ public sealed partial class ShaderDocuments
         definition.properties[property.index].defaultValue = next;
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
+            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
         );
     }
 
@@ -94,11 +94,11 @@ public sealed partial class ShaderDocuments
         string name
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, m_serialization, context);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, context);
         definition.name = name;
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
+            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
         );
     }
 
@@ -121,7 +121,7 @@ public sealed partial class ShaderDocuments
         {
             throw new InvalidOperationException("A graph-authored node cannot select a Shader Target.");
         }
-        ShaderGraphDocument.SetTarget(graph, targetID, m_serialization, context);
+        m_shaderGraphDocument.SetTarget(graph, targetID, m_serialization, context);
     }
 
     private (ShaderDefinition definition, int index)? ResolveColorProperty(
@@ -136,7 +136,7 @@ public sealed partial class ShaderDocuments
         ) {
             return null;
         }
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, m_serialization, context);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, context);
         int index = Array.FindIndex(
             definition.properties ?? [],
             property => property.type == ShaderPropertyType.Color && property.id.value == input.id

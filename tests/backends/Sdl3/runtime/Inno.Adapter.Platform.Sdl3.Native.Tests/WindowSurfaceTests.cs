@@ -27,7 +27,7 @@ public sealed class WindowSurfaceTests
             height = 40,
             visible = false
         });
-        Assert.Equal(host.ResolveNativeSurface(window.sdlWindowHandle), window.nativeHandles);
+        Assert.Equal(host.ResolveNativeSurface(app.windowOperations, window.sdlWindowHandle), window.nativeHandles);
         Assert.Equal(
             OperatingSystem.IsWindows() ? PlatformNativeHandleID.win32 : PlatformNativeHandleID.cocoa,
             window.nativeHandles.handleKind

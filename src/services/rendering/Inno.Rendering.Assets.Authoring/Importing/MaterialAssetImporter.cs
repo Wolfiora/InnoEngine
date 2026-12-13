@@ -15,6 +15,8 @@ namespace Inno.Rendering.Assets.Authoring;
 [StableTypeID("64229f7a-85a7-5d65-9a50-3c8ea5bc3585")]
 internal sealed class MaterialAssetImporter : AssetImporter<MaterialAsset>
 {
+    private readonly NativeAssetSourceSerialization m_nativeAssetSourceSerialization = new();
+
     /// <summary>
     /// Gets the normalized source extensions accepted by this importer.
     /// </summary>
@@ -40,7 +42,7 @@ internal sealed class MaterialAssetImporter : AssetImporter<MaterialAsset>
         AssetImportWriter<MaterialAsset> output,
         CancellationToken cancellationToken
     ) {
-        MaterialAsset asset = NativeAssetSourceSerialization.Import<MaterialAsset>(
+        MaterialAsset asset = m_nativeAssetSourceSerialization.Import<MaterialAsset>(
             context.sourceBytes.Span,
             context.services,
             out IReadOnlyList<AssetDependency> dependencies
@@ -78,7 +80,7 @@ internal sealed class MaterialAssetImporter : AssetImporter<MaterialAsset>
         cancellationToken.ThrowIfCancellationRequested();
         Validate(asset, allowUnassigned: true);
         return ValueTask.FromResult<ReadOnlyMemory<byte>?>(
-            NativeAssetSourceSerialization.Export(asset, context.services)
+            m_nativeAssetSourceSerialization.Export(asset, context.services)
         );
     }
 

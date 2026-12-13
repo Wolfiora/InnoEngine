@@ -7,23 +7,16 @@ using Inno.Core.Serialization;
 
 namespace Inno.Adapter.Serialization.DotNet;
 
-internal static class ReflectionObjectMetadata
+internal sealed class ReflectionObjectMetadata
 {
     private const BindingFlags DECLARED_MEMBERS = BindingFlags.Instance
                                                   | BindingFlags.Public
                                                   | BindingFlags.NonPublic
                                                   | BindingFlags.DeclaredOnly;
 
-    private static readonly ConditionalWeakTable<Type, MembersBox> MEMBERS = new();
     private static readonly ConditionalWeakTable<Type, RestoreHooksBox> RESTORE_HOOKS = new();
 
-    internal static SerializationMemberMetadata[] GetSerializableMembers(Type type)
-    {
-        ArgumentNullException.ThrowIfNull(type);
-        return MEMBERS.GetValue(type, static value => new MembersBox(BuildSerializableMembers(value))).members;
-    }
-
-    internal static Action<object, SerializationContext>? CreateRestoreHandler(Type type)
+    internal Action<object, SerializationContext>? CreateRestoreHandler(Type type)
     {
         MethodInfo[] hooks = GetRestoreHooks(type);
         if (hooks.Length == 0)
@@ -42,7 +35,7 @@ internal static class ReflectionObjectMetadata
         };
     }
 
-    private static SerializationMemberMetadata[] BuildSerializableMembers(Type runtimeType)
+    internal static SerializationMemberMetadata[] BuildSerializableMembers(Type runtimeType)
     {
         var hierarchy = new List<Type>(8);
         for (Type? current = runtimeType; current is not null && current != typeof(object); current = current.BaseType)
@@ -208,8 +201,6 @@ internal static class ReflectionObjectMetadata
 
     private static bool RequiresWrite(PropertyVisibility visibility)
         => (visibility & (PropertyVisibility.Deserialize | PropertyVisibility.RuntimeSet)) != 0;
-
-    private sealed record MembersBox(SerializationMemberMetadata[] members);
 
     private sealed record RestoreHooksBox(MethodInfo[] hooks);
 }

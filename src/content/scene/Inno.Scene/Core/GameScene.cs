@@ -16,6 +16,7 @@ namespace Inno.Scene;
 [RequiresSerializationConverter]
 public sealed class GameScene : EngineObject, ISerializable
 {
+    private readonly ComponentFactory m_componentFactory = new();
     private readonly SceneTypeCatalog m_types;
     private readonly SceneStore m_store;
     private readonly HierarchyService m_hierarchy;
@@ -429,6 +430,60 @@ public sealed class GameScene : EngineObject, ISerializable
         m_systems.SetIndex(system, systemIndex);
     }
 
+    /// <summary>
+    /// Attaches detached worker-owned component data with a new scene identity.
+    /// </summary>
+    /// <param name="owner">
+    /// The object in this scene receiving the component.
+    /// </param>
+    /// <param name="type">
+    /// Stable component identity from the published declaration.
+    /// </param>
+    /// <param name="name">
+    /// Qualified type name retained if the declaration disappears.
+    /// </param>
+    /// <param name="properties">
+    /// Serialized default properties from the authoring worker.
+    /// </param>
+    /// <returns>
+    /// The document representation, which preserves properties without running project code.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public MissingGameComponent AttachSerializedComponent(
+        GameObject owner,
+        TypeRef type,
+        string name,
+        ReadOnlySpan<byte> properties
+    ) {
+        EnsureNotDestroyed();
+        return AddMissingComponent(owner, type, name, properties, persistentID: null);
+    }
+
+    /// <summary>
+    /// Attaches detached worker-owned system data with a new scene identity.
+    /// </summary>
+    /// <param name="type">
+    /// Stable system identity from the published declaration.
+    /// </param>
+    /// <param name="name">
+    /// Qualified type name retained if the declaration disappears.
+    /// </param>
+    /// <param name="properties">
+    /// Serialized default properties from the authoring worker.
+    /// </param>
+    /// <returns>
+    /// The document representation without executable project code.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public MissingGameSystem AttachSerializedSystem(
+        TypeRef type,
+        string name,
+        ReadOnlySpan<byte> properties
+    ) {
+        EnsureNotDestroyed();
+        return AddMissingSystem(type, name, properties, persistentID: null);
+    }
+
     internal SceneTypeCatalog typeCatalog => m_types;
     internal long structureRevision => m_store.structureRevision;
 
@@ -487,7 +542,7 @@ public sealed class GameScene : EngineObject, ISerializable
         }
 
         bool allowsMultiple = descriptor.allowsMultiple;
-        GameComponent component = ComponentFactory.Create(componentType, m_types.snapshot);
+        GameComponent component = m_componentFactory.Create(componentType, m_types.snapshot);
         if (component is GameBehavior createdBehavior)
         {
             createdBehavior.lifecyclePhases = descriptor.behaviorPhases;

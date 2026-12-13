@@ -8,9 +8,9 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Toolchains;
 
-internal static class NativeBindingCMake
+internal sealed class NativeBindingCMake
 {
-    internal static void Write(
+    internal void Write(
         NativeBuildContext context,
         NativeCMakeSource sources,
         string path,
@@ -18,6 +18,8 @@ internal static class NativeBindingCMake
         string? target,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         var text = new StringBuilder("include_guard(GLOBAL)\nfunction(inno_apply_binding target owner)\n");
         foreach (KeyValuePair<string, NativeBindingGenerationDescriptor> entry in context.selectedBindings
             .Where(entry => target is null || entry.Key == owner.nativeProject)
@@ -42,7 +44,7 @@ internal static class NativeBindingCMake
                 text.AppendLine("set_property(TARGET ${binding_target} PROPERTY POSITION_INDEPENDENT_CODE ON)");
                 foreach (NativeBindingSourceFile file in units)
                 {
-                    string source = Literal(PathBoundary.Resolve(ResolveRoot(file.rootId), file.relativePath));
+                    string source = Literal(paths.Resolve(ResolveRoot(file.rootId), file.relativePath));
                     text.AppendLine("target_sources(${binding_target} PRIVATE " + source + ")");
                 }
                 foreach (string define in compilation.defines)
@@ -60,7 +62,7 @@ internal static class NativeBindingCMake
                     string directory = include.relativePath.Length == 0
                                        ? ResolveRoot(include.rootId)
                                        : sources.ResolvePath(
-                                           PathBoundary.Resolve(
+                                           paths.Resolve(
                                                compilation.ResolveRoot(context.engineRoot, generation.nativeDirectory, include.rootId),
                                                include.relativePath
                                            )
@@ -106,7 +108,7 @@ internal static class NativeBindingCMake
                 + Literal(target) + " " + Literal(Path.GetFileNameWithoutExtension(owner.nativeProject)) + ")"
             );
         }
-        AtomicFile.WriteAllBytes(path, Encoding.UTF8.GetBytes(text.ToString()));
+        atomicFile.WriteAllBytes(path, Encoding.UTF8.GetBytes(text.ToString()));
     }
 
     private static string Literal(string value)

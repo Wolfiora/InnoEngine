@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 
 namespace Inno.Assets;
 
@@ -57,6 +58,41 @@ public record struct AssetPath
         => source == AssetSourceID.project
            ? localPath ?? string.Empty
            : $"{source}{SOURCE_SEPARATOR}{localPath}";
+
+    /// <summary>
+    /// Rebases the local path relative to the Asset source that owns the calling script.
+    /// </summary>
+    /// <param name="sourceFile">
+    /// The compiler-supplied canonical Asset path of the calling source file; callers normally omit it.
+    /// </param>
+    /// <returns>
+    /// A mount-qualified path that follows the script from Project development into an installed Plugin.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The caller does not provide a canonical source location produced by the scripting compiler.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// The local path or source location is null.
+    /// </exception>
+    public readonly AssetPath WithCallerSource([CallerFilePath] string sourceFile = "")
+    {
+        ArgumentNullException.ThrowIfNull(localPath);
+        ArgumentNullException.ThrowIfNull(sourceFile);
+        if (!sourceFile.Contains("::", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Source-local Asset paths require a compiler-supplied canonical source location.");
+        }
+        AssetSourceID callerSource;
+        try
+        {
+            callerSource = AssetPath.Parse(sourceFile).source;
+        }
+        catch (ArgumentException exception)
+        {
+            throw new InvalidOperationException("The caller's canonical Asset source location is invalid.", exception);
+        }
+        return new AssetPath(callerSource, localPath);
+    }
 
     /// <summary>
     /// Creates a path in the writable project source.

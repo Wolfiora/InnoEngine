@@ -8,7 +8,7 @@ namespace Inno.Build.WindowsX64;
 /// <summary>
 /// Owns the implemented Windows target facts and complete publication contribution.
 /// </summary>
-public static class WindowsX64BuildModule
+public sealed class WindowsX64BuildModule
 {
     /// <summary>
     /// Gets the explicit implemented product target, independent of the tool execution host.
@@ -46,7 +46,7 @@ public static class WindowsX64BuildModule
     /// <returns>
     /// A complete immutable contribution without starting tools or creating files.
     /// </returns>
-    public static BuildPlatformContribution CreateContribution(
+    public BuildPlatformContribution CreateContribution(
         BuildCompositionContext context,
         NativeProductContribution nativePlan,
         NativeProductContribution editorNativePlan,

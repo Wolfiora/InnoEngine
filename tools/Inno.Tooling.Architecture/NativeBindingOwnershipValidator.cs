@@ -7,9 +7,9 @@ using System.Xml.Linq;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class NativeBindingOwnershipValidator
+internal sealed class NativeBindingOwnershipValidator
 {
-    internal static void Validate(
+    internal void Validate(
         string repositoryRoot,
         IEnumerable<string> projects,
         ICollection<string> failures

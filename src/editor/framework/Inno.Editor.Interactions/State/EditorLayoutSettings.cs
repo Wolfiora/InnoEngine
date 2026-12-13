@@ -14,6 +14,7 @@ namespace Inno.Editor.Interactions;
 internal sealed class EditorLayoutSettings
 {
     private const string SECTION_PREFIX = "[InnoEditor][";
+    private readonly AtomicFile m_atomicFile = new();
 
     private readonly object m_sync = new();
     private readonly string m_path;
@@ -218,7 +219,7 @@ internal sealed class EditorLayoutSettings
 
     private void WriteDocument(string document)
     {
-        AtomicFile.WriteAllBytes(m_path, Encoding.UTF8.GetBytes(document));
+        m_atomicFile.WriteAllBytes(m_path, Encoding.UTF8.GetBytes(document));
         m_lastSavedDocument = document;
     }
 
@@ -234,7 +235,7 @@ internal sealed class EditorLayoutSettings
         }
         try
         {
-            AtomicFile.WriteAllBytes(m_path, Encoding.UTF8.GetBytes(initialDocument), overwrite: false);
+            m_atomicFile.WriteAllBytes(m_path, Encoding.UTF8.GetBytes(initialDocument), overwrite: false);
         }
         catch (IOException) when (File.Exists(m_path))
         {

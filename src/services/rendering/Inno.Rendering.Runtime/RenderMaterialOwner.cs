@@ -11,6 +11,9 @@ namespace Inno.Rendering.Runtime;
 
 internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
 {
+    private readonly MaterialPassResolver m_materialPassResolver = new();
+    private readonly ShaderDefinitionValidator m_shaderDefinitionValidator = new();
+
     private readonly IRenderDevice m_device;
     private readonly IDiagnosticReporter m_diagnostics;
     private readonly IRenderTargetArtifactProvider? m_targetArtifacts;
@@ -177,7 +180,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
             {
                 ShaderDefinition definition = m_targetArtifacts!.ReadShaderDefinition(artifact);
                 ValidatePublication(artifact, definition, variant);
-                MaterialPassResolution? selected = MaterialPassResolver.Resolve(
+                MaterialPassResolution? selected = m_materialPassResolver.Resolve(
                     definition,
                     material.techniqueId,
                     contractID,
@@ -426,7 +429,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
         IDiagnosticReporter diagnostics
     ) {
         result = null;
-        MaterialPassResolution? resolution = MaterialPassResolver.Resolve(
+        MaterialPassResolution? resolution = m_materialPassResolver.Resolve(
             publication.definition,
             material.techniqueId,
             contract,
@@ -562,7 +565,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
                 "The shader program publication does not match its requested variant and captured definition."
             );
         }
-        foreach (ShaderDiagnostic diagnostic in ShaderDefinitionValidator.Validate(definition, m_device.capabilities))
+        foreach (ShaderDiagnostic diagnostic in m_shaderDefinitionValidator.Validate(definition, m_device.capabilities))
         {
             if (diagnostic.severity == DiagnosticSeverity.Error)
             {

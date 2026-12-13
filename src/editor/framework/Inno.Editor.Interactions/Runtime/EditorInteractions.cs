@@ -17,6 +17,7 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 internal sealed partial class EditorInteractions : IEditorInteractionHost
 {
+    private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly EditorContext m_editor;
     private readonly Dictionary<IdentityDomainID, IdentityAllocator> m_identityDomains;
     private readonly int m_identityOwnerThread = Environment.CurrentManagedThreadId;
@@ -42,7 +43,8 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         IEnumerable<IdentityAllocator> identityDomains,
         Logger log,
         SerializationRegistry? serialization,
-        DiagnosticHub? diagnostics
+        DiagnosticHub? diagnostics,
+        Func<IDisposable>? enterExecution
     ) {
         ArgumentNullException.ThrowIfNull(editor);
         ArgumentNullException.ThrowIfNull(log);
@@ -52,6 +54,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         m_log = log;
         m_actionSerialization = serialization;
         m_queryDiagnostics = diagnostics;
+        m_enterExecution = enterExecution;
         this.selection = new EditorSelectionState(this);
         m_documents = new EditorDocumentService(this);
         m_history = new EditorHistory(
@@ -632,6 +635,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
 
     internal void Shutdown()
     {
+        events.dispatched -= m_journal.Record;
         actions.Clear();
         m_menus?.InvalidateDiscovery();
         drops.Cancel();

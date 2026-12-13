@@ -32,6 +32,9 @@ public sealed class PluginSourceService
         ".DS_Store", "Thumbs.db", "desktop.ini"
     };
 
+    private readonly AtomicDirectory m_atomicDirectory = new();
+    private readonly PortableManagedLibrary m_managedLibrary = new();
+    private readonly PathBoundary m_paths = new();
     private readonly string m_pluginRoot;
     private readonly string m_cacheRoot;
     private readonly PluginSourceLimits m_limits;
@@ -341,7 +344,7 @@ public sealed class PluginSourceService
             {
                 try
                 {
-                    AtomicDirectory.Publish(stagingRoot, destinationRoot);
+                    m_atomicDirectory.Publish(stagingRoot, destinationRoot);
                 }
                 catch (IOException) when (Directory.Exists(destinationRoot))
                 {
@@ -360,16 +363,7 @@ public sealed class PluginSourceService
         }
     }
 
-    private static void ValidateSourceExtension(string path)
-    {
-        if (!path.EndsWith("/", StringComparison.Ordinal)
-            && FORBIDDEN_BINARY_EXTENSIONS.Contains(Path.GetExtension(path))
-        ) {
-            throw new InvalidDataException($"Plugin source '{path}' is a forbidden prebuilt binary.");
-        }
-    }
-
-    private static void ValidateManagedDependencies(
+    private void ValidateManagedDependencies(
         IReadOnlyList<ValidatedPackageEntry> entries,
         IReadOnlyList<string> managedDependencies
     ) {
@@ -396,12 +390,73 @@ public sealed class PluginSourceService
             using var reader = new PEReader(image);
             try
             {
-                _ = PortableManagedLibrary.ReadName(reader, library.path, Path.GetFileNameWithoutExtension(library.path));
+                _ = m_managedLibrary.ReadName(reader, library.path, Path.GetFileNameWithoutExtension(library.path));
             }
             catch (BadImageFormatException exception)
             {
                 throw new InvalidDataException($"Invalid managed library '{library.path}'.", exception);
             }
+        }
+    }
+
+    private void ValidateMaterializedSnapshot(
+        IReadOnlyList<ValidatedPackageEntry> entries,
+        string destinationRoot
+    ) {
+        ValidatedPackageEntry[] files = entries.Where(static item => !item.path.EndsWith("/", StringComparison.Ordinal))
+            .OrderBy(static item => item.path, StringComparer.Ordinal)
+            .ToArray();
+        string[] actual = m_paths.EnumerateFiles(destinationRoot)
+            .Select(path => Path.GetRelativePath(destinationRoot, path).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        if (!actual.SequenceEqual(files.Select(static item => item.path), StringComparer.Ordinal))
+        {
+            throw new InvalidDataException($"Plugin cache snapshot '{destinationRoot}' has an incomplete or unexpected file set.");
+        }
+        foreach (ValidatedPackageEntry item in entries.Where(static item => item.path.EndsWith("/", StringComparison.Ordinal)))
+        {
+            if (!Directory.Exists(ResolveContainedPath(destinationRoot, item.path.TrimEnd('/'))))
+            {
+                throw new InvalidDataException($"Plugin cache snapshot '{destinationRoot}' is missing directory '{item.path}'.");
+            }
+        }
+        foreach (ValidatedPackageEntry item in files)
+        {
+            string physical = ResolveContainedPath(destinationRoot, item.path);
+            if (new FileInfo(physical).Length != item.entry.Length)
+            {
+                throw new InvalidDataException($"Plugin cache snapshot '{destinationRoot}' has an invalid length for '{item.path}'.");
+            }
+            using Stream expected = item.entry.Open();
+            using var materialized = new FileStream(physical, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            if (!SHA256.HashData(materialized).AsSpan().SequenceEqual(SHA256.HashData(expected)))
+            {
+                throw new InvalidDataException($"Plugin cache snapshot '{destinationRoot}' has invalid bytes for '{item.path}'.");
+            }
+        }
+    }
+
+    private string ResolveContainedPath(
+        string root,
+        string relativePath
+    ) {
+        try
+        {
+            return m_paths.Resolve(root, relativePath);
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException)
+        {
+            throw new InvalidDataException("Plugin source entry escaped its generation snapshot root.", exception);
+        }
+    }
+
+    private static void ValidateSourceExtension(string path)
+    {
+        if (!path.EndsWith("/", StringComparison.Ordinal)
+            && FORBIDDEN_BINARY_EXTENSIONS.Contains(Path.GetExtension(path))
+        ) {
+            throw new InvalidDataException($"Plugin source '{path}' is a forbidden prebuilt binary.");
         }
     }
 
@@ -620,58 +675,6 @@ public sealed class PluginSourceService
     }
 
     private static bool IsSymbolicLink(ZipArchiveEntry entry) => ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000;
-
-    private static void ValidateMaterializedSnapshot(
-        IReadOnlyList<ValidatedPackageEntry> entries,
-        string destinationRoot
-    ) {
-        ValidatedPackageEntry[] files = entries.Where(static item => !item.path.EndsWith("/", StringComparison.Ordinal))
-            .OrderBy(static item => item.path, StringComparer.Ordinal)
-            .ToArray();
-        string[] actual = PathBoundary.EnumerateFiles(destinationRoot)
-            .Select(path => Path.GetRelativePath(destinationRoot, path).Replace('\\', '/'))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-        if (!actual.SequenceEqual(files.Select(static item => item.path), StringComparer.Ordinal))
-        {
-            throw new InvalidDataException($"Plugin cache snapshot '{destinationRoot}' has an incomplete or unexpected file set.");
-        }
-        foreach (ValidatedPackageEntry item in entries.Where(static item => item.path.EndsWith("/", StringComparison.Ordinal)))
-        {
-            if (!Directory.Exists(ResolveContainedPath(destinationRoot, item.path.TrimEnd('/'))))
-            {
-                throw new InvalidDataException($"Plugin cache snapshot '{destinationRoot}' is missing directory '{item.path}'.");
-            }
-        }
-        foreach (ValidatedPackageEntry item in files)
-        {
-            string physical = ResolveContainedPath(destinationRoot, item.path);
-            if (new FileInfo(physical).Length != item.entry.Length)
-            {
-                throw new InvalidDataException($"Plugin cache snapshot '{destinationRoot}' has an invalid length for '{item.path}'.");
-            }
-            using Stream expected = item.entry.Open();
-            using var materialized = new FileStream(physical, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            if (!SHA256.HashData(materialized).AsSpan().SequenceEqual(SHA256.HashData(expected)))
-            {
-                throw new InvalidDataException($"Plugin cache snapshot '{destinationRoot}' has invalid bytes for '{item.path}'.");
-            }
-        }
-    }
-
-    private static string ResolveContainedPath(
-        string root,
-        string relativePath
-    ) {
-        try
-        {
-            return PathBoundary.Resolve(root, relativePath);
-        }
-        catch (Exception exception) when (exception is ArgumentException or IOException)
-        {
-            throw new InvalidDataException("Plugin source entry escaped its generation snapshot root.", exception);
-        }
-    }
 
     private static string ComputePackageContentHash(IReadOnlyList<ValidatedPackageEntry> entries)
     {

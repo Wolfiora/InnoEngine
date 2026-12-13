@@ -106,7 +106,7 @@ public sealed partial class RenderRuntime
             m_retirement.Add(m_extensions.Dispose);
             m_retirement.Add(() =>
             {
-                m_graphicsSettings.Clear();
+                m_graphicsSettings.Retire();
                 m_requestProviders = null;
                 lock (m_requestLock)
                 {

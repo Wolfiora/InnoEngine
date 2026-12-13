@@ -10,6 +10,8 @@ namespace Inno.Adapter.Platform.Sdl3;
 /// </summary>
 public sealed unsafe partial class Sdl3PlatformWindow
 {
+    private readonly SDLContext m_api;
+    private readonly Sdl3NativeText m_text;
     private readonly Action<Sdl3PlatformWindow> m_onDisposed;
     private readonly int m_ownerThreadID;
     private readonly uint m_windowID;
@@ -32,32 +34,35 @@ public sealed unsafe partial class Sdl3PlatformWindow
         SDLWindow* window,
         string title,
         bool ownsNativeWindow,
+        Sdl3WindowOperations operations,
         ISdl3HostIntegration hostIntegration,
         Action<Sdl3PlatformWindow> onDisposed,
         int ownerThreadID
     ) {
+        m_api = operations.api;
+        m_text = operations.text;
         m_onDisposed = onDisposed;
         m_ownerThreadID = ownerThreadID;
         m_window = window;
         m_sdlWindowHandle = (nint)window;
         m_title = title;
         m_ownsNativeWindow = ownsNativeWindow;
-        m_windowID = SDL.Raw.GetWindowId(m_window);
+        m_windowID = m_api.Raw.GetWindowId(m_window);
 
         int currentWidth = 0;
         int currentHeight = 0;
-        if (SDL.Raw.GetWindowSize(m_window, &currentWidth, &currentHeight) == 0)
+        if (m_api.Raw.GetWindowSize(m_window, &currentWidth, &currentHeight) == 0)
         {
-            throw new InvalidOperationException(Sdl3NativeText.ReadError() ?? "SDL_GetWindowSize failed.");
+            throw new InvalidOperationException(m_text.ReadError() ?? "SDL_GetWindowSize failed.");
         }
         m_width = currentWidth;
         m_height = currentHeight;
         RefreshPixelSize();
-        SDLWindowFlags flags = (SDLWindowFlags)SDL.Raw.GetWindowFlags(m_window);
-        m_isFocused = hostIntegration.GetInitialFocus(m_sdlWindowHandle);
+        SDLWindowFlags flags = (SDLWindowFlags)m_api.Raw.GetWindowFlags(m_window);
+        m_isFocused = hostIntegration.GetInitialFocus(operations, m_sdlWindowHandle);
         m_hidden = (flags & SDLWindowFlags.Hidden) != 0;
         m_minimized = (flags & SDLWindowFlags.Minimized) != 0;
-        m_nativeHandles = hostIntegration.ResolveNativeSurface(m_sdlWindowHandle);
+        m_nativeHandles = hostIntegration.ResolveNativeSurface(operations, m_sdlWindowHandle);
     }
 
     /// <summary>
@@ -81,7 +86,7 @@ public sealed unsafe partial class Sdl3PlatformWindow
 
         if (m_window is not null && m_ownsNativeWindow)
         {
-            SDL.Raw.DestroyWindow(m_window);
+            m_api.Raw.DestroyWindow(m_window);
         }
 
         m_window = null;
@@ -141,9 +146,9 @@ public sealed unsafe partial class Sdl3PlatformWindow
     {
         int pixelWidth = 0;
         int pixelHeight = 0;
-        if (SDL.Raw.GetWindowSizeInPixels(m_window, &pixelWidth, &pixelHeight) == 0)
+        if (m_api.Raw.GetWindowSizeInPixels(m_window, &pixelWidth, &pixelHeight) == 0)
         {
-            throw new InvalidOperationException(Sdl3NativeText.ReadError() ?? "SDL_GetWindowSizeInPixels failed.");
+            throw new InvalidOperationException(m_text.ReadError() ?? "SDL_GetWindowSizeInPixels failed.");
         }
         UpdatePixelSize(pixelWidth, pixelHeight);
     }

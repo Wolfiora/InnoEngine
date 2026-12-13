@@ -13,6 +13,8 @@ namespace Inno.Core.Serialization;
 /// </remarks>
 public sealed class SerializationSnapshot
 {
+    private readonly BinarySerializationFormat m_binaryFormat = new();
+
     internal SerializationSnapshot(SerializationNode root)
     {
         this.root = root;
@@ -24,7 +26,7 @@ public sealed class SerializationSnapshot
     /// <returns>
     /// A new caller-owned byte array; changing it cannot modify this snapshot.
     /// </returns>
-    public byte[] ToArray() => BinarySerializationFormat.Encode(root);
+    public byte[] ToArray() => m_binaryFormat.Encode(root);
 
     /// <summary>
     /// Encodes this capture after measuring its payload against a byte budget.
@@ -41,7 +43,7 @@ public sealed class SerializationSnapshot
     public byte[] ToArray(int maximumBytes)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
-        return BinarySerializationFormat.Encode(root, maximumBytes);
+        return m_binaryFormat.Encode(root, maximumBytes);
     }
 
     /// <summary>
@@ -70,7 +72,7 @@ public sealed class SerializationSnapshot
         {
             throw new ArgumentException("A writable serialization destination is required.", nameof(destination));
         }
-        BinarySerializationFormat.WriteTo(destination, root);
+        m_binaryFormat.WriteTo(destination, root);
     }
 
     internal SerializationNode root { get; }

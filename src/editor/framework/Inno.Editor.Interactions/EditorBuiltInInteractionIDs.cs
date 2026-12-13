@@ -1,6 +1,6 @@
 namespace Inno.Editor.Interactions;
 
-internal static class EditorBuiltInInteractionIDs
+internal sealed class EditorBuiltInInteractionIDs
 {
     internal const string CLEAR_SELECTION = "editor/clear-selection";
     internal const string GLOBAL_AREA = "editor/global";
@@ -11,4 +11,6 @@ internal static class EditorBuiltInInteractionIDs
     internal const string UNDO = "editor/undo";
     internal const string REDO = "editor/redo";
     internal const string TOGGLE_PANEL = "editor/toggle-panel";
+
+    private EditorBuiltInInteractionIDs() {}
 }

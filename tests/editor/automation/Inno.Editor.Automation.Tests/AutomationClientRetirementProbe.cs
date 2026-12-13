@@ -9,13 +9,15 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Automation.Tests;
 
-internal static class AutomationClientRetirementProbe
+internal sealed class AutomationClientRetirementProbe
 {
     private static readonly Lock GATE = new();
     private static readonly Dictionary<Guid, int> PENDING_ATTEMPTS = [];
     private static readonly HashSet<Guid> HELD = [];
     private static readonly HashSet<Guid> RETIRED = [];
     private static Guid s_lastHeld;
+
+    private AutomationClientRetirementProbe() {}
 
     internal static Guid lastHeld
     {

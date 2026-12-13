@@ -17,11 +17,27 @@ namespace Inno.Editor.Scripting;
 
 internal sealed class CSharpSemanticRevision(
     Document document,
-    EditorTextSnapshot snapshot
+    EditorTextSnapshot snapshot,
+    CSharpScriptWorkspace workspace
 ) : IEditorTextSemanticRevision
 {
     /// <inheritdoc/>
-    public async Task<EditorTextAnalysis> AnalyzeAsync(CancellationToken cancellationToken)
+    public Task<EditorTextAnalysis> AnalyzeAsync(CancellationToken cancellationToken)
+        => workspace.RunAsync(AnalyzeDraftAsync, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<EditorTextCompletion>> CompleteAsync(
+        int offset,
+        CancellationToken cancellationToken
+    ) => workspace.RunAsync(token => CompleteDraftAsync(offset, token), cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<string?> HoverAsync(
+        int offset,
+        CancellationToken cancellationToken
+    ) => workspace.RunAsync(token => ReadHoverAsync(offset, token), cancellationToken);
+
+    private async ValueTask<EditorTextAnalysis> AnalyzeDraftAsync(CancellationToken cancellationToken)
     {
         EditorTextAnalysis syntax = CSharpTextLanguage.AnalyzeSyntax(snapshot, cancellationToken);
         IEnumerable<ClassifiedSpan> classified = await Classifier.GetClassifiedSpansAsync(
@@ -34,16 +50,17 @@ internal sealed class CSharpSemanticRevision(
             .ToList();
         foreach (ClassifiedSpan span in classified)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (Style(span.ClassificationType) is { } style)
             {
-                spans.Add(new EditorTextSpan(ToRange(span.TextSpan), style));
+                spans.Add(new EditorTextSpan(CSharpTextLanguage.ToRange(span.TextSpan), style));
             }
         }
         SemanticModel model = (await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false))!;
         EditorTextDiagnostic[] diagnostics = model.GetDiagnostics(cancellationToken: cancellationToken)
             .Where(static diagnostic => diagnostic.Location.IsInSource && diagnostic.Severity >= DiagnosticSeverity.Warning)
             .Select(static diagnostic => new EditorTextDiagnostic(
-                ToRange(diagnostic.Location.SourceSpan),
+                CSharpTextLanguage.ToRange(diagnostic.Location.SourceSpan),
                 diagnostic.GetMessage(),
                 diagnostic.Severity == DiagnosticSeverity.Error
             ))
@@ -51,8 +68,7 @@ internal sealed class CSharpSemanticRevision(
         return new EditorTextAnalysis(spans.OrderBy(static span => span.range.offset).ToArray(), syntax.symbols, diagnostics);
     }
 
-    /// <inheritdoc/>
-    public async Task<IReadOnlyList<EditorTextCompletion>> CompleteAsync(
+    private async ValueTask<IReadOnlyList<EditorTextCompletion>> CompleteDraftAsync(
         int offset,
         CancellationToken cancellationToken
     ) {
@@ -93,9 +109,9 @@ internal sealed class CSharpSemanticRevision(
                 .ConfigureAwait(false);
             ISymbol? symbol = symbols[item.FilterText].FirstOrDefault();
             EditorTextEdit[] edits = (change.TextChanges.IsDefaultOrEmpty ? [change.TextChange] : change.TextChanges)
-                .Select(static edit => new EditorTextEdit(ToRange(edit.Span), edit.NewText ?? string.Empty))
+                .Select(static edit => new EditorTextEdit(CSharpTextLanguage.ToRange(edit.Span), edit.NewText ?? string.Empty))
                 .ToArray();
-            EditorTextRange range = ToRange(list.Span);
+            EditorTextRange range = CSharpTextLanguage.ToRange(list.Span);
             var completion = new EditorTextCompletion(
                 item.DisplayText,
                 WithDocumentation(description?.Text ?? string.Empty, symbol, cancellationToken),
@@ -111,8 +127,7 @@ internal sealed class CSharpSemanticRevision(
         return results;
     }
 
-    /// <inheritdoc/>
-    public async Task<string?> HoverAsync(
+    private async ValueTask<string?> ReadHoverAsync(
         int offset,
         CancellationToken cancellationToken
     ) {
@@ -189,8 +204,6 @@ internal sealed class CSharpSemanticRevision(
                             ?? string.Concat(element.Nodes().Select(DocumentationText)),
         _ => string.Empty
     };
-
-    private static EditorTextRange ToRange(TextSpan span) => new(span.Start, span.Length);
 
     private static EditorTextStyle? Style(string classification)
         => classification switch

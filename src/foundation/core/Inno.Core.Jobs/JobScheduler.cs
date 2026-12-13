@@ -3,11 +3,12 @@ using System;
 namespace Inno.Core.Jobs;
 
 /// <summary>
-/// Owns one isolated frame-scoped job scheduler and hides its concrete execution strategy.
+/// Owns an isolated frame domain. Jobs and owner callbacks borrow the submitting execution slots.
+/// Worker domains share a pool sized to the largest active worker request.
 /// </summary>
 public sealed class JobScheduler : IDisposable
 {
-    private readonly IJobSystem m_implementation;
+    private readonly JobDomain m_domain;
 
     /// <summary>
     /// Creates a scheduler using the requested execution strategy.
@@ -26,33 +27,34 @@ public sealed class JobScheduler : IDisposable
         JobExecutionMode mode,
         JobSchedulerOptions options = default
     ) {
-        m_implementation = mode switch
+        int workers = mode switch
         {
-            JobExecutionMode.SingleThread => new SingleThreadJobSystem(options),
-            JobExecutionMode.WorkerPool => new WorkStealingJobSystem(options),
+            JobExecutionMode.SingleThread => 0,
+            JobExecutionMode.WorkerPool => options.ResolveWorkerCount(),
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown job execution mode.")
         };
+        m_domain = new JobDomain(workers, options);
     }
 
     /// <summary>
-    /// Gets the number of background workers owned by this scheduler.
+    /// Gets the number of shared background workers eligible to execute this domain.
     /// </summary>
-    public int workerCount => m_implementation.workerCount;
+    public int workerCount => m_domain.workerCount;
 
     /// <summary>
     /// Gets detached admission and owner-thread queue measurements.
     /// </summary>
-    public JobSchedulerStatistics statistics => m_implementation.statistics;
+    public JobSchedulerStatistics statistics => m_domain.statistics;
 
     /// <summary>
     /// Opens a frame scheduling scope on the owner thread.
     /// </summary>
-    public void BeginFrame() => m_implementation.BeginFrame();
+    public void BeginFrame() => m_domain.BeginFrame();
 
     /// <summary>
     /// Completes every frame job and closes the current frame scheduling scope.
     /// </summary>
-    public void EndFrame() => m_implementation.EndFrame();
+    public void EndFrame() => m_domain.EndFrame();
 
     /// <summary>
     /// Schedules one parameterless job in the current frame.
@@ -63,7 +65,7 @@ public sealed class JobScheduler : IDisposable
     /// <returns>
     /// A generation-safe handle representing the scheduled operation.
     /// </returns>
-    public JobHandle Schedule(Action job) => m_implementation.Schedule(job);
+    public JobHandle Schedule(Action job) => m_domain.Schedule(job);
 
     /// <summary>
     /// Schedules one stateful job after all supplied dependencies complete.
@@ -80,11 +82,17 @@ public sealed class JobScheduler : IDisposable
     /// <returns>
     /// A generation-safe handle representing the scheduled operation.
     /// </returns>
+    /// <exception cref="ArgumentException">
+    /// A supplied handle is uninitialized.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A supplied handle belongs to another scheduler or a retired frame.
+    /// </exception>
     public JobHandle Schedule(
         Action<object?> job,
         object? state,
         ReadOnlySpan<JobHandle> dependencies
-    ) => m_implementation.Schedule(job, state, dependencies);
+    ) => m_domain.Schedule(job, state, dependencies);
 
     /// <summary>
     /// Creates one handle that completes after every supplied dependency.
@@ -95,7 +103,13 @@ public sealed class JobScheduler : IDisposable
     /// <returns>
     /// A generation-safe combined handle.
     /// </returns>
-    public JobHandle CombineDependencies(ReadOnlySpan<JobHandle> dependencies) => m_implementation.CombineDependencies(dependencies);
+    /// <exception cref="ArgumentException">
+    /// A supplied handle is uninitialized.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A supplied handle belongs to another scheduler or a retired frame.
+    /// </exception>
+    public JobHandle CombineDependencies(ReadOnlySpan<JobHandle> dependencies) => m_domain.CombineDependencies(dependencies);
 
     /// <summary>
     /// Schedules a range as independent contiguous batches.
@@ -116,7 +130,7 @@ public sealed class JobScheduler : IDisposable
         int length,
         int batchSize,
         Action<int, int> body
-    ) => m_implementation.ParallelFor(length, batchSize, body);
+    ) => m_domain.ParallelFor(length, batchSize, body);
 
     /// <summary>
     /// Blocks the calling thread until one scheduled operation completes.
@@ -124,7 +138,13 @@ public sealed class JobScheduler : IDisposable
     /// <param name="handle">
     /// The generation-safe operation handle to complete.
     /// </param>
-    public void Complete(JobHandle handle) => m_implementation.Complete(handle);
+    /// <exception cref="ArgumentException">
+    /// A supplied handle is uninitialized.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A supplied handle belongs to another scheduler or a retired frame.
+    /// </exception>
+    public void Complete(JobHandle handle) => m_domain.Complete(handle);
 
     /// <summary>
     /// Blocks the calling thread until every supplied operation completes.
@@ -132,7 +152,13 @@ public sealed class JobScheduler : IDisposable
     /// <param name="handles">
     /// The generation-safe operation handles to complete.
     /// </param>
-    public void CompleteAll(ReadOnlySpan<JobHandle> handles) => m_implementation.CompleteAll(handles);
+    /// <exception cref="ArgumentException">
+    /// A supplied handle is uninitialized.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A supplied handle belongs to another scheduler or a retired frame.
+    /// </exception>
+    public void CompleteAll(ReadOnlySpan<JobHandle> handles) => m_domain.CompleteAll(handles);
 
     /// <summary>
     /// Enqueues an operation that must run on the scheduler owner thread.
@@ -140,15 +166,15 @@ public sealed class JobScheduler : IDisposable
     /// <param name="action">
     /// The owner-thread operation.
     /// </param>
-    public void EnqueueMainThread(Action action) => m_implementation.EnqueueMainThread(action);
+    public void EnqueueMainThread(Action action) => m_domain.EnqueueMainThread(action);
 
     /// <summary>
     /// Attempts at most the configured drain budget from the current queue snapshot; reentrant posts wait for a later drain.
     /// </summary>
-    public void DrainMainThreadQueue() => m_implementation.DrainMainThreadQueue();
+    public void DrainMainThreadQueue() => m_domain.DrainMainThreadQueue();
 
     /// <summary>
-    /// Stops worker threads and releases every pending scheduling resource.
+    /// Drains the frame and releases this domain. Workers still serving other schedulers remain available.
     /// </summary>
-    public void Dispose() => m_implementation.Dispose();
+    public void Dispose() => m_domain.Dispose();
 }

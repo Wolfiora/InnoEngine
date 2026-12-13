@@ -22,7 +22,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
 
         fixed (float* matrix = columnMajorMatrix)
         {
-            bgfx.Raw.encoder_set_transform(m_encoder, matrix, 1);
+            m_device.nativeContext.Raw.encoder_set_transform(m_encoder, matrix, 1);
         }
     }
 
@@ -88,7 +88,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         ArgumentOutOfRangeException.ThrowIfNegative(y);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        bgfx.set_view_rect(
+        m_device.nativeContext.set_view_rect(
             m_viewID,
             checked((ushort)x),
             checked((ushort)y),
@@ -122,7 +122,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         ArgumentOutOfRangeException.ThrowIfNegative(y);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        bgfx.Raw.encoder_set_scissor(
+        m_device.nativeContext.Raw.encoder_set_scissor(
             m_encoder,
             checked((ushort)x),
             checked((ushort)y),

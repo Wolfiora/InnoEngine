@@ -52,15 +52,14 @@ public sealed partial class AssetLoader
             }
             m_retirementActive = true;
         }
-        AssetLoader? previous = s_activeLoader;
-        s_activeLoader = this;
+        m_operationThreadID = Environment.CurrentManagedThreadId;
         try
         {
             DisposeLocked();
         }
         finally
         {
-            s_activeLoader = previous;
+            m_operationThreadID = 0;
             if (m_disposed)
             {
                 m_operationGate.Dispose();

@@ -9,11 +9,12 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Inno.Core.Jobs;
 
 namespace Inno.Tooling.Architecture;
 
 // Checks handwritten C# against the style rulebook and applies the automatic fixes.
-internal static class StyleEngine
+internal sealed class StyleEngine
 {
     private const int MAX_ROUNDS = 40;
 
@@ -25,7 +26,7 @@ internal static class StyleEngine
 
     private static readonly string[] SKIPPED_DIRECTORIES = [".git", "bin", "obj", "extern", "artifacts", "node_modules"];
 
-    internal static readonly IReadOnlyList<StyleRule> RULES =
+    private readonly IReadOnlyList<StyleRule> m_rules =
     [
         new FileTextStyleRule(),
         new UsingOrderStyleRule(),
@@ -84,6 +85,95 @@ internal static class StyleEngine
         new FileTypeNameStyleRule()
     ];
 
+    private readonly StyleSuppressions m_suppressions;
+
+    internal StyleEngine()
+    {
+        m_suppressions = new StyleSuppressions(m_rules);
+    }
+
+    internal StyleReport Run(
+        string root,
+        IReadOnlyCollection<string> paths,
+        IReadOnlyCollection<string> ruleIDs,
+        bool fix
+    ) {
+        StyleRule[] rules = m_rules.Where(rule => ruleIDs.Count == 0 || ruleIDs.Any(rule.Covers)).ToArray();
+        var findings = new ConcurrentBag<StyleFinding>();
+        var rejections = new ConcurrentBag<StyleRejection>();
+        var suppressions = new ConcurrentBag<StyleSuppression>();
+        int files = 0;
+        int changedFiles = 0;
+        JobResourceManager.instance.ForEach(
+            paths,
+            new ParallelOptions(),
+            path =>
+            {
+                string relativePath = Path.GetRelativePath(root, path).Replace('\\', '/');
+                string original = ENCODING.GetString(File.ReadAllBytes(path));
+                if (!IsHandwritten(relativePath, original)) return;
+                Interlocked.Increment(ref files);
+                string content = fix ? Fix(relativePath, original, rules, rejections) : original;
+                if (!string.Equals(content, original, StringComparison.Ordinal))
+                {
+                    File.WriteAllBytes(path, ENCODING.GetBytes(content));
+                    Interlocked.Increment(ref changedFiles);
+                }
+
+                var source = new StyleSource(relativePath, content);
+                List<StyleFinding> local = [];
+                foreach (StyleRule rule in rules)
+                {
+                    rule.Check(source, local);
+                }
+
+                List<StyleSuppression> localSuppressions = [];
+                foreach (StyleFinding finding in m_suppressions.Apply(source, local, rules, localSuppressions))
+                {
+                    if (ruleIDs.Count == 0 || ruleIDs.Contains(finding.rule)) findings.Add(finding);
+                }
+
+                foreach (StyleSuppression suppression in localSuppressions)
+                {
+                    suppressions.Add(suppression);
+                }
+            }
+        );
+        StyleFinding[] ordered = findings
+            .OrderBy(static finding => finding.rule, StringComparer.Ordinal)
+            .ThenBy(static finding => finding.path, StringComparer.Ordinal)
+            .ThenBy(static finding => finding.line)
+            .ToArray();
+        StyleRejection[] rejected = rejections
+            .OrderBy(static rejection => rejection.path, StringComparer.Ordinal)
+            .ThenBy(static rejection => rejection.rule, StringComparer.Ordinal)
+            .ToArray();
+        StyleSuppression[] suppressed = suppressions
+            .OrderBy(static suppression => suppression.rule, StringComparer.Ordinal)
+            .ThenBy(static suppression => suppression.path, StringComparer.Ordinal)
+            .ThenBy(static suppression => suppression.line)
+            .ToArray();
+        return new StyleReport(files, changedFiles, ordered, rejected, suppressed);
+    }
+
+    // Reports every finding of every rule for one source and collects its suppressions; a generated source has none.
+    internal IReadOnlyList<StyleFinding> Check(
+        string relativePath,
+        string content,
+        ICollection<StyleSuppression>? suppressions = null
+    ) {
+        List<StyleFinding> findings = [];
+        if (!IsHandwritten(relativePath, content)) return findings;
+        var source = new StyleSource(relativePath, content);
+        if (source.hasSyntaxErrors) return findings;
+        foreach (StyleRule rule in m_rules)
+        {
+            rule.Check(source, findings);
+        }
+
+        return m_suppressions.Apply(source, findings, m_rules, suppressions);
+    }
+
     internal static IEnumerable<string> EnumerateSources(string root)
     {
         var pending = new Stack<string>();
@@ -119,87 +209,6 @@ internal static class StyleEngine
         SyntaxNode root = new StyleSource(relativePath, content).root;
         if (hasHeader && root.GetFirstToken(includeZeroWidth: true).LeadingTrivia.Any(IsGeneratedHeader)) return false;
         return !hasAttribute || !root.DescendantNodes().OfType<AttributeSyntax>().Any(IsGeneratedAttribute);
-    }
-
-    internal static StyleReport Run(
-        string root,
-        IReadOnlyCollection<string> paths,
-        IReadOnlyCollection<string> ruleIDs,
-        bool fix
-    ) {
-        StyleRule[] rules = RULES.Where(rule => ruleIDs.Count == 0 || ruleIDs.Any(rule.Covers)).ToArray();
-        var findings = new ConcurrentBag<StyleFinding>();
-        var rejections = new ConcurrentBag<StyleRejection>();
-        var suppressions = new ConcurrentBag<StyleSuppression>();
-        int files = 0;
-        int changedFiles = 0;
-        Parallel.ForEach(
-            paths,
-            path =>
-            {
-                string relativePath = Path.GetRelativePath(root, path).Replace('\\', '/');
-                string original = ENCODING.GetString(File.ReadAllBytes(path));
-                if (!IsHandwritten(relativePath, original)) return;
-                Interlocked.Increment(ref files);
-                string content = fix ? Fix(relativePath, original, rules, rejections) : original;
-                if (!string.Equals(content, original, StringComparison.Ordinal))
-                {
-                    File.WriteAllBytes(path, ENCODING.GetBytes(content));
-                    Interlocked.Increment(ref changedFiles);
-                }
-
-                var source = new StyleSource(relativePath, content);
-                List<StyleFinding> local = [];
-                foreach (StyleRule rule in rules)
-                {
-                    rule.Check(source, local);
-                }
-
-                List<StyleSuppression> localSuppressions = [];
-                foreach (StyleFinding finding in StyleSuppressions.Apply(source, local, rules, localSuppressions))
-                {
-                    if (ruleIDs.Count == 0 || ruleIDs.Contains(finding.rule)) findings.Add(finding);
-                }
-
-                foreach (StyleSuppression suppression in localSuppressions)
-                {
-                    suppressions.Add(suppression);
-                }
-            }
-        );
-        StyleFinding[] ordered = findings
-            .OrderBy(static finding => finding.rule, StringComparer.Ordinal)
-            .ThenBy(static finding => finding.path, StringComparer.Ordinal)
-            .ThenBy(static finding => finding.line)
-            .ToArray();
-        StyleRejection[] rejected = rejections
-            .OrderBy(static rejection => rejection.path, StringComparer.Ordinal)
-            .ThenBy(static rejection => rejection.rule, StringComparer.Ordinal)
-            .ToArray();
-        StyleSuppression[] suppressed = suppressions
-            .OrderBy(static suppression => suppression.rule, StringComparer.Ordinal)
-            .ThenBy(static suppression => suppression.path, StringComparer.Ordinal)
-            .ThenBy(static suppression => suppression.line)
-            .ToArray();
-        return new StyleReport(files, changedFiles, ordered, rejected, suppressed);
-    }
-
-    // Reports every finding of every rule for one source and collects its suppressions; a generated source has none.
-    internal static IReadOnlyList<StyleFinding> Check(
-        string relativePath,
-        string content,
-        ICollection<StyleSuppression>? suppressions = null
-    ) {
-        List<StyleFinding> findings = [];
-        if (!IsHandwritten(relativePath, content)) return findings;
-        var source = new StyleSource(relativePath, content);
-        if (source.hasSyntaxErrors) return findings;
-        foreach (StyleRule rule in RULES)
-        {
-            rule.Check(source, findings);
-        }
-
-        return StyleSuppressions.Apply(source, findings, RULES, suppressions);
     }
 
     // Applies every fix until the text is stable. A fix is kept only when it provably preserves the tokens.

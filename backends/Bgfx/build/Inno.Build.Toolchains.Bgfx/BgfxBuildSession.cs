@@ -6,16 +6,25 @@ using System.Threading.Tasks;
 
 namespace Inno.Build.Toolchains.Bgfx;
 
-internal static class BgfxBuildSession
-{
-    internal static async Task<NativeBuildProduct> PublishAsync(
+internal sealed class BgfxBuildSession(
+    NativeComponentDescriptor descriptor,
+    bool includeTools
+) {
+    internal BgfxBuildRequest CreateRequest(
+        NativeBuildContext context,
+        BgfxNativeBuildProfile profile
+    ) => new(context, profile, descriptor, includeTools);
+
+    internal async Task<NativeBuildProduct> PublishAsync(
         NativeBuildContext context,
         BgfxNativeBuildProfile profile,
-        bool includeTools,
         CancellationToken cancellationToken
     ) {
-        var request = new BgfxBuildRequest(context, profile, includeTools);
-        return await NativeArtifactPublisher.PublishAsync(
+        var buildArtifactCopier = new BuildArtifactCopier();
+        var nativeArtifactPublisher = new NativeArtifactPublisher();
+        var toolchainEnvironment = new ToolchainEnvironment();
+        BgfxBuildRequest request = CreateRequest(context, profile);
+        return await nativeArtifactPublisher.PublishAsync(
             request.context,
             request.recipe,
             async (
@@ -33,11 +42,12 @@ internal static class BgfxBuildSession
                 string[] generatorArguments = request.generatorArguments;
                 if (!includeTools)
                 {
-                    string script = await BgfxBindingProject.PrepareAsync(scoped, request, profile, source, token).ConfigureAwait(false);
+                    var project = new BgfxBindingProject(request, profile);
+                    string script = await project.PrepareAsync(scoped, source, token).ConfigureAwait(false);
                     generatorArguments = ["--file=" + script, .. generatorArguments];
                 }
-                await ToolchainEnvironment.RunAsync(scoped, request.genie, generatorArguments, source, token).ConfigureAwait(false);
-                await ToolchainEnvironment.RunAsync(
+                await toolchainEnvironment.RunAsync(scoped, request.genie, generatorArguments, source, token).ConfigureAwait(false);
+                await toolchainEnvironment.RunAsync(
                     scoped,
                     request.compiler,
                     request.invocation.arguments,
@@ -51,7 +61,7 @@ internal static class BgfxBuildSession
                 }
                 else
                 {
-                    BuildArtifactCopier.CopyArtifacts(
+                    buildArtifactCopier.CopyArtifacts(
                         source,
                         output,
                         scoped.configuration,

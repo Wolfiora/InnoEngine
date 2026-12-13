@@ -10,6 +10,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class EditorWorkbench
 {
+    private readonly EditorTextDocuments m_editorTextDocuments = new();
     private Guid m_shaderDocumentToOpen;
 
     internal AvaloniaShaderGraphPanel CreateShaderGraph()
@@ -48,7 +49,7 @@ internal sealed partial class EditorWorkbench
             return;
         }
         EditorDocumentContext? document = m_interactions.documents.documents.FirstOrDefault(
-            candidate => candidate.assetPath == path.ToString() && EditorTextDocuments.Find(m_interactions, candidate) is not null
+            candidate => candidate.assetPath == path.ToString() && m_editorTextDocuments.Find(m_interactions, candidate) is not null
         );
         if (document is not null)
         {

@@ -52,6 +52,12 @@ public sealed class NativeDeploymentIndexTests : IDisposable
     {
         Assert.Throws<InvalidDataException>(() => NativeDeploymentIndex.Decode("{}"u8));
         Assert.Throws<InvalidDataException>(() => NativeDeploymentIndex.Decode(
+            """{"targetId":" ","libraries":{},"files":{}}"""u8
+        ));
+        Assert.Throws<InvalidDataException>(() => NativeDeploymentIndex.Decode(
+            """{"targetId":"fixture","libraries":{"lib":"../escape"},"files":{}}"""u8
+        ));
+        Assert.Throws<InvalidDataException>(() => NativeDeploymentIndex.Decode(
             "{\"targetId\":\"fixture\",\"libraries\":{},\"files\":{},\"oldLayout\":true}"u8
         ));
     }

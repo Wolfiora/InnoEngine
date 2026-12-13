@@ -2,7 +2,9 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
+using Inno.Assets;
 using Inno.Core.Execution;
+using Inno.Core.Settings;
 using Inno.Editor.Application;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
@@ -11,6 +13,27 @@ namespace Inno.Editor.Application.Tests;
 
 public sealed partial class EditorHostTests
 {
+    [Fact]
+    public void ProductExposesProjectBindingsOnlyDuringExecution()
+    {
+        using var resources = new LifetimeScope();
+        using EditorProductSession product = EditorProductSession.Open(CreateOptions(), resources);
+        Assert.Throws<InvalidOperationException>(() => AssetExecutionContext.current);
+        Assert.Throws<InvalidOperationException>(() => ProjectSettingsExecutionContext.current);
+        using (product.EnterExecutionScope())
+        {
+            Assert.Same(product.project.settings, ProjectSettingsExecutionContext.current);
+            IAssetLookup assets = AssetExecutionContext.current;
+            using (product.EnterExecutionScope())
+            {
+                Assert.Same(assets, AssetExecutionContext.current);
+            }
+            Assert.Same(assets, AssetExecutionContext.current);
+        }
+        Assert.Throws<InvalidOperationException>(() => AssetExecutionContext.current);
+        Assert.Throws<InvalidOperationException>(() => ProjectSettingsExecutionContext.current);
+    }
+
     [Fact]
     public async Task ProductOwnsThePrivateWorkerSupervisorUntilProjectClose()
     {
@@ -23,7 +46,6 @@ public sealed partial class EditorHostTests
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             createEngineHost = defaults.createEngineHost,
-            createScriptModuleSource = defaults.createScriptModuleSource,
             executionWorker = new EditorExecutionWorkerLaunch(
                 buildID,
                 static _ => throw new InvalidOperationException("Opening a project must not launch a worker.")
@@ -98,7 +120,6 @@ public sealed partial class EditorHostTests
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             createEngineHost = defaults.createEngineHost,
-            createScriptModuleSource = defaults.createScriptModuleSource,
             composeServices = composition =>
             {
                 _ = composition.resources.Own(resource);
@@ -125,7 +146,6 @@ public sealed partial class EditorHostTests
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             createEngineHost = defaults.createEngineHost,
-            createScriptModuleSource = defaults.createScriptModuleSource,
             composeServices = composition =>
             {
                 _ = composition.resources.Own(resource);
@@ -154,7 +174,6 @@ public sealed partial class EditorHostTests
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             createEngineHost = defaults.createEngineHost,
-            createScriptModuleSource = defaults.createScriptModuleSource,
             composeServices = _ =>
             {
                 cancellation.Cancel();

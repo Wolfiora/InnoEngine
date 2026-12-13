@@ -9,9 +9,9 @@ using Inno.Core.IO;
 
 namespace Inno.Adapter.Content.FileSystem;
 
-internal static class ContentCacheValidator
+internal sealed class ContentCacheValidator
 {
-    internal static bool Validate(
+    internal bool Validate(
         string root,
         ContentPackIndex index,
         CancellationToken cancellationToken
@@ -94,7 +94,10 @@ internal static class ContentCacheValidator
     internal static string Resolve(
         string root,
         ContentKey key
-    ) => PathBoundary.Resolve(root, key.value!);
+    ) {
+        var paths = new PathBoundary();
+        return paths.Resolve(root, key.value!);
+    }
 
     private static string ComputeHash(
         Stream input,

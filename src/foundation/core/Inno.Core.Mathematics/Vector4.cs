@@ -278,10 +278,11 @@ public struct Vector4 : IEquatable<Vector4>
             Vector128<float> row3 = Vector128.Create(m.m31, m.m32, m.m33, m.m34);
             Vector128<float> row4 = Vector128.Create(m.m41, m.m42, m.m43, m.m44);
 
-            float tx = SimdMath.Dot4(row1, vec);
-            float ty = SimdMath.Dot4(row2, vec);
-            float tz = SimdMath.Dot4(row3, vec);
-            float tw = SimdMath.Dot4(row4, vec);
+            var simd = new SimdMath();
+            float tx = simd.Dot4(row1, vec);
+            float ty = simd.Dot4(row2, vec);
+            float tz = simd.Dot4(row3, vec);
+            float tw = simd.Dot4(row4, vec);
             return new Vector4(tx, ty, tz, tw);
         }
 

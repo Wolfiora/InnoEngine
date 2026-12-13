@@ -39,7 +39,7 @@ public sealed class MacOSArm64PlayerSupportPackSource : IPlayerSupportPackSource
         IPlayerSupportPackValidator supportPackValidator
     ) {
         m_preparation = new FilePlayerSupportPackPreparation(
-            MacOSArm64BuildModule.target.id,
+            target,
             "osx-arm64",
             MacOSArm64BuildModule.target.id.value,
             ".dylib",

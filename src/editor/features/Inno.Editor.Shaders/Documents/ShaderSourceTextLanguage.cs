@@ -65,7 +65,7 @@ internal sealed partial class ShaderSourceTextLanguage(
         ) {
             bool hasPreamble = snapshot.text.StartsWith('\uFEFF');
             var source = new ShaderSourceFile(snapshot.assetPath, hasPreamble ? snapshot.text[1..] : snapshot.text);
-            var resolver = new IncludeResolver(assets.CreateSourceStore(), assets.sourceMounts, path);
+            var resolver = new IncludeResolver(assets.CreateSourceStore(), assets.sourceMounts, path, UTF8);
             foreach (string export in settings.exports ?? [])
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -135,7 +135,8 @@ internal sealed partial class ShaderSourceTextLanguage(
     private sealed class IncludeResolver(
         AssetSourceStore sources,
         IReadOnlyList<AssetSourceMount> mounts,
-        AssetPath root
+        AssetPath root,
+        UTF8Encoding encoding
     ) : IShaderSourceResolver
     {
         /// <inheritdoc/>
@@ -162,7 +163,7 @@ internal sealed partial class ShaderSourceTextLanguage(
             {
                 bytes = bytes[Encoding.UTF8.Preamble.Length..];
             }
-            return new ShaderSourceFile(path.ToString(), UTF8.GetString(bytes));
+            return new ShaderSourceFile(path.ToString(), encoding.GetString(bytes));
         }
     }
 }

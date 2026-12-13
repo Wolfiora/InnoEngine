@@ -16,6 +16,10 @@ namespace Inno.Build.Products.Tests;
 
 public sealed class ShaderBuildInputsTests : IDisposable
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly StandardBuildCaches m_standardBuildCaches = new();
+    private readonly WindowsX64BgfxShaderProfiles m_profiles = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoShaderInputs", Guid.NewGuid().ToString("N"));
 
     public ShaderBuildInputsTests()
@@ -77,9 +81,9 @@ public sealed class ShaderBuildInputsTests : IDisposable
         string candidate = Path.Combine(m_root, "source.staging-" + Guid.NewGuid().ToString("N"));
         File.WriteAllText(candidate, "first");
         NativeBuildInput[] explicitInputs = [new NativeBuildInput("explicit-input", candidate)];
-        string before = NativeBuildFingerprint.Create([], explicitInputs);
+        string before = m_nativeBuildFingerprint.Create([], explicitInputs);
         File.WriteAllText(candidate, "other");
-        Assert.NotEqual(before, NativeBuildFingerprint.Create([], explicitInputs));
+        Assert.NotEqual(before, m_nativeBuildFingerprint.Create([], explicitInputs));
         string sourceIdentity = ShaderBuildInputs.Capture(m_root).fingerprint;
         File.WriteAllText(candidate, "again");
         Assert.Equal(sourceIdentity, ShaderBuildInputs.Capture(m_root).fingerprint);
@@ -111,11 +115,11 @@ public sealed class ShaderBuildInputsTests : IDisposable
         byte[] bytes = File.ReadAllBytes(original.Single());
         ShaderBuildInputs inputs = ShaderBuildInputs.Capture(sources);
         using ProcessOwnedDirectory compilation = await ProcessOwnedDirectory.CreateAsync(Path.Combine(m_root, "requests"));
-        Assert.Throws<InvalidDataException>(() => ShaderArtifactBuilder.CompileGraphicsProgram(
-            inputs,
+        var builder = new ShaderArtifactBuilder(inputs);
+        Assert.Throws<InvalidDataException>(() => builder.CompileGraphicsProgram(
             compilation,
             "invalid.ishader",
-            WindowsX64BgfxIntegration.shaderProfile,
+            m_profiles.target,
             GraphicsApi.direct3D12,
             output
         ));
@@ -135,11 +139,11 @@ public sealed class ShaderBuildInputsTests : IDisposable
         string output = Path.Combine(m_root, "program.bin");
         File.WriteAllText(output, "last good artifact");
         using ProcessOwnedDirectory compilation = await ProcessOwnedDirectory.CreateAsync(Path.Combine(m_root, "requests"));
-        Assert.Throws<OperationCanceledException>(() => ShaderArtifactBuilder.CompileGraphicsProgram(
-            inputs,
+        var builder = new ShaderArtifactBuilder(inputs);
+        Assert.Throws<OperationCanceledException>(() => builder.CompileGraphicsProgram(
             compilation,
             "graph.ishader",
-            WindowsX64BgfxIntegration.shaderProfile,
+            m_profiles.target,
             GraphicsApi.direct3D12,
             output,
             cancellationToken: canceled.Token
@@ -151,11 +155,11 @@ public sealed class ShaderBuildInputsTests : IDisposable
     public async Task CompilationWorkspaceMetadataUsesTheExistingRegisteredRetirementProtocol()
     {
         string directory;
-        using (ProcessOwnedDirectory workspace = await StandardBuildCaches.CreateShaderWorkspaceAsync(m_root))
+        using (ProcessOwnedDirectory workspace = await m_standardBuildCaches.CreateShaderWorkspaceAsync(m_root))
         {
             directory = workspace.directory;
             Assert.True(Directory.Exists(directory));
-            BuildCacheOwnerDescriptor registration = Assert.Single(BuildCacheOwnerCatalog.ReadOwners(m_root));
+            BuildCacheOwnerDescriptor registration = Assert.Single(m_buildCacheOwnerCatalog.ReadOwners(m_root));
             Assert.Equal("shader-requests", registration.id);
             Assert.Equal(Path.GetDirectoryName(directory), registration.directory);
         }

@@ -11,9 +11,9 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Validation;
 
-internal static class BackendPackageInventory
+internal sealed class BackendPackageInventory
 {
-    internal static void Assemble(
+    internal void Assemble(
         string stage,
         string planList,
         string selection,
@@ -21,6 +21,9 @@ internal static class BackendPackageInventory
         string archive,
         CancellationToken cancellationToken
     ) {
+        var backendPrebuiltArchive = new BackendPrebuiltArchive();
+        var pathsService = new PathBoundary();
+        var atomicFile = new AtomicFile();
         string[] paths = JsonSerializer.Deserialize<string[]>(File.ReadAllBytes(planList))!;
         Dictionary<string, BackendInputPlan> plans = paths.Select(path =>
             JsonSerializer.Deserialize<BackendInputPlan>(File.ReadAllBytes(path))!).ToDictionary(
@@ -108,8 +111,8 @@ internal static class BackendPackageInventory
             {
                 continue;
             }
-            string source = PathBoundary.RequireUnlinkedPath(nativeRoot, Path.Combine(nativeRoot, asset));
-            File.Copy(source, PathBoundary.RequireUnlinkedPath(stage, Path.Combine(stage, path)), true);
+            string source = pathsService.RequireUnlinkedPath(nativeRoot, Path.Combine(nativeRoot, asset));
+            File.Copy(source, pathsService.RequireUnlinkedPath(stage, Path.Combine(stage, path)), true);
             Add(
                 item.GetProperty("component").GetString()!,
                 item.GetProperty("configuration").GetString()!,
@@ -123,12 +126,12 @@ internal static class BackendPackageInventory
             throw new InvalidDataException("A certified native product references a missing payload.");
         }
         byte[] manifest = JsonSerializer.SerializeToUtf8Bytes(new { requests, assets, aggregates });
-        AtomicFile.WriteAllBytes(Path.Combine(directory, "selection.json"), manifest);
+        atomicFile.WriteAllBytes(Path.Combine(directory, "selection.json"), manifest);
         string manifestHash = Convert.ToHexStringLower(SHA256.HashData(manifest));
         Add(target, "all", manifestHash, "native/selection.json", manifestHash);
         string inventory = Path.Combine(stage, "package-inventory.json");
-        AtomicFile.WriteAllBytes(inventory, JsonSerializer.SerializeToUtf8Bytes(new { version = 1, target, files = files.Values }));
-        BackendPrebuiltArchive.Create(stage, inventory, archive, cancellationToken);
+        atomicFile.WriteAllBytes(inventory, JsonSerializer.SerializeToUtf8Bytes(new { version = 1, target, files = files.Values }));
+        backendPrebuiltArchive.Create(stage, inventory, archive, cancellationToken);
 
         void Add(
             string owner,

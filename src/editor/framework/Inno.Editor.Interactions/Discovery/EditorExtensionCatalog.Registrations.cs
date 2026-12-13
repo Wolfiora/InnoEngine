@@ -10,28 +10,34 @@ internal sealed partial class EditorExtensionCatalog
 {
     internal sealed record Snapshot(
         WeakReference<TypeCacheSnapshot> typeSnapshot,
-        ModuleRegistration[] modules,
-        ActionRegistration[] actions,
+        ModuleRegistration[] hostModules,
+        ActionRegistration[] hostActions,
         MenuSourceRegistration[] menuSources,
         DropRegistration[] drops,
-        PanelRegistration[] panels,
+        PanelRegistration[] hostPanels,
         ModalRegistration[] modals,
         HistoryHandlerRegistration[] historyHandlers,
-        QueryRegistration[] queries,
+        QueryRegistration[] hostQueries,
         Dictionary<(Type target, string property), DrawerRegistration> drawers,
         Dictionary<Type, InspectorRegistration> inspectors,
         IReadOnlyDictionary<string, TextLanguageRegistration> textLanguages,
         (EditorSceneModeAttribute metadata, IEditorSceneMode mode)[] sceneModes,
         (EditorSceneToolAttribute metadata, IEditorSceneTool tool)[] sceneTools,
-        StateRegistration[] state,
+        StateRegistration[] hostState,
         object[] instances,
         IReadOnlyDictionary<Type, EditorShortcutArguments> shortcutArguments
     ) {
-        internal Guid generation { get; } = Guid.NewGuid();
+        internal Guid generation { get; set; } = Guid.NewGuid();
 
-        internal IReadOnlyList<EditorPanelAttribute> panelDeclarations { get; } = Array.AsReadOnly(
-            panels.Select(static registration => registration.attribute).ToArray()
-        );
+        internal ActionRegistration[] actions { get; set; } = hostActions;
+        internal QueryRegistration[] queries { get; set; } = hostQueries;
+
+        internal ModuleRegistration[] modules { get; set; } = hostModules;
+        internal StateRegistration[] state { get; set; } = hostState;
+        internal PanelRegistration[] panels { get; set; } = hostPanels;
+
+        internal IReadOnlyList<EditorPanelAttribute> panelDeclarations
+            => Array.AsReadOnly(panels.Select(static registration => registration.attribute).ToArray());
 
         internal HashSet<EditorModule> quarantinedModules { get; } = new(ReferenceEqualityComparer.Instance);
         internal HashSet<EditorPanel> quarantinedPanels { get; } = new(ReferenceEqualityComparer.Instance);
@@ -47,7 +53,8 @@ internal sealed partial class EditorExtensionCatalog
         Type type,
         EditorModule module,
         bool isBuiltIn,
-        string? pluginID
+        string? pluginID,
+        string? projectName = null
     );
 
     internal sealed record TextLanguageRegistration(

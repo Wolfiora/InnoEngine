@@ -24,7 +24,7 @@ public sealed partial class ShaderDocuments
     {
         ArgumentNullException.ThrowIfNull(graph);
         return graph.metadata.TryGetValue(ShaderGraphGroup.METADATA_KEY, out GraphSerializedValue? value)
-               ? ShaderGraphDocument.Decode<ShaderGraphGroup[]>(value, m_serialization, context)
+               ? m_shaderGraphDocument.Decode<ShaderGraphGroup[]>(value, m_serialization, context)
                : [];
     }
 
@@ -68,7 +68,7 @@ public sealed partial class ShaderDocuments
         }
         GraphNodeID[] nodes = action.argument.nodeIDs.Select(static id => new GraphNodeID(id)).ToArray();
         IReadOnlyDictionary<string, string>? values = copy ? CopyValues(source, snapshot.document, nodes) : null;
-        GraphDocument graph = ShaderGraphBindings.RemoveNodes(snapshot.document, nodes, m_serialization, context);
+        GraphDocument graph = m_shaderGraphBindings.RemoveNodes(snapshot.document, nodes, m_serialization, context);
         if (action.argument.edgeID.Length != 0)
         {
             graph.RemoveEdge(new GraphEdgeID(action.argument.edgeID));
@@ -78,7 +78,7 @@ public sealed partial class ShaderDocuments
             group.nodes = group.nodes.Where(id => graph.FindNode(new GraphNodeID(id)) is not null).ToArray();
             return group;
         }).Where(static group => group.nodes.Length != 0).ToArray();
-        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, ShaderGraphDocument.Encode(groups, m_serialization, context));
+        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, m_shaderGraphDocument.Encode(groups, m_serialization, context));
         return CompleteSelection(action, source, snapshot, graph, copy ? "Cut Shader Nodes" : "Delete Shader Nodes", values);
     }
 
@@ -131,7 +131,7 @@ public sealed partial class ShaderDocuments
             nodes = (string[])action.argument.nodeIDs.Clone()
         };
         groups = [..groups, group];
-        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, ShaderGraphDocument.Encode(groups, m_serialization, context));
+        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, m_shaderGraphDocument.Encode(groups, m_serialization, context));
         return CompleteSelection(
             action,
             source,
@@ -156,7 +156,7 @@ public sealed partial class ShaderDocuments
             ? group.id != action.argument.groupID
             : !group.nodes.All(selected.Contains)
         )).ToArray();
-        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, ShaderGraphDocument.Encode(groups, m_serialization, context));
+        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, m_shaderGraphDocument.Encode(groups, m_serialization, context));
         return CompleteSelection(action, source, snapshot, graph, "Ungroup Shader Nodes");
     }
 
@@ -167,7 +167,7 @@ public sealed partial class ShaderDocuments
             action,
             source,
             snapshot,
-            ShaderGraphAutoLayout.Apply(snapshot.document, m_serialization, context, m_definitions.Describe),
+            m_shaderGraphAutoLayout.Apply(snapshot.document, m_serialization, context, m_definitions.Describe),
             "Format Shader Graph"
         );
     }
@@ -217,7 +217,7 @@ public sealed partial class ShaderDocuments
     ) => new Dictionary<string, string>
     {
         ["clipboard"] = Convert.ToBase64String(
-            GraphDocumentCodec.Encode(ShaderGraphClipboard.Copy(graph, nodes, m_serialization, context), m_serialization)
+            m_graphCodec.Encode(m_shaderGraphClipboard.Copy(graph, nodes, m_serialization, context), m_serialization)
         ),
         ["sourceAssetID"] = source.id.ToString("D")
     };

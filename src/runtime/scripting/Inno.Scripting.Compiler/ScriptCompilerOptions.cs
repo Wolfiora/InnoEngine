@@ -22,6 +22,17 @@ public sealed class ScriptCompilerOptions
     /// </summary>
     public IScriptPresentationCompiler? presentationCompiler { get; init; }
 
+    /// <summary>
+    /// Gets the SDK host for a resident Compiler launched through the Editor executable.
+    /// Headless build owners omit this to compile in their own workspace.
+    /// </summary>
+    public string? workerHost { get; init; }
+
+    /// <summary>
+    /// Gets the managed role entry assembly for applications whose worker composition differs from their executable.
+    /// </summary>
+    public string? workerEntryAssembly { get; init; }
+
     internal string ideDirectory => Path.Combine(projectRootDirectory, "Library", "IDE");
 
     internal string outputDirectory => Path.Combine(projectRootDirectory, "Library", "Artifacts", "ScriptAssemblies");

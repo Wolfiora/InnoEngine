@@ -13,8 +13,10 @@ namespace Inno.Testing.Processes;
 /// <summary>
 /// Requests a normal close of an Editor window for an owned test process.
 /// </summary>
-public static class EditorWindowClose
+public sealed class EditorWindowClose
 {
+    private EditorWindowClose() {}
+
     /// <summary>
     /// Requests close using the host's window system without terminating the process.
     /// </summary>

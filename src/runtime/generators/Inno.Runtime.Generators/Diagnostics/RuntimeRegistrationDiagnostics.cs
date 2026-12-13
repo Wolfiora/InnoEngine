@@ -2,7 +2,7 @@ using Microsoft.CodeAnalysis;
 
 namespace Inno.Runtime.Generators;
 
-internal static class RuntimeRegistrationDiagnostics
+internal sealed class RuntimeRegistrationDiagnostics
 {
     private static readonly DiagnosticDescriptor UNAVAILABLE_CONSTRUCTION = new(
         "INNORUN002",
@@ -13,7 +13,7 @@ internal static class RuntimeRegistrationDiagnostics
         true
     );
 
-    internal static void ReportUnavailable(
+    internal void ReportUnavailable(
         SourceProductionContext output,
         INamedTypeSymbol type,
         string reason

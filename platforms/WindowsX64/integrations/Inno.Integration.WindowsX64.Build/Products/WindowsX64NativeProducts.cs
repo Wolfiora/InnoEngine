@@ -2,10 +2,10 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Integration.WindowsX64.Build;
 
-internal static class WindowsX64NativeProducts
+internal sealed class WindowsX64NativeProducts
 {
     private const string INPUT = "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Build/Products/WindowsX64NativeProducts.cs";
 
-    internal static NativeComponentBuildOptions Options(string component)
+    internal NativeComponentBuildOptions Options(string component)
         => new(NativeLibraryKind.Shared, inputPaths: [INPUT]);
 }

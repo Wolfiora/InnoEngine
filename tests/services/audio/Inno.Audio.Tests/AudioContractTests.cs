@@ -10,13 +10,16 @@ namespace Inno.Audio.Tests;
 
 public sealed class AudioContractTests
 {
+    private readonly AudioExecutionContext m_audioExecutionContext = new();
+    private readonly AudioClipMetadataCodec m_audioClipMetadataCodec = new();
+
     [Fact]
     public void ExecutionContextForwardsFacadeAndEnforcesLifoDisposal()
     {
         var outer = new FakeAudioService(1);
         var inner = new FakeAudioService(2);
-        IDisposable outerScope = AudioExecutionContext.EnterScope(outer);
-        IDisposable innerScope = AudioExecutionContext.EnterScope(inner);
+        IDisposable outerScope = m_audioExecutionContext.EnterScope(outer);
+        IDisposable innerScope = m_audioExecutionContext.EnterScope(inner);
 
         Assert.Same(inner.capabilities, Audio.capabilities);
         Assert.Throws<InvalidOperationException>(outerScope.Dispose);
@@ -68,12 +71,12 @@ public sealed class AudioContractTests
     {
         var expected = new AudioClipMetadata(AudioCodecID.flac, 2, 48_000, 96_000, 123_456);
 
-        byte[] payload = AudioClipMetadataCodec.Encode(expected);
-        AudioClipMetadata actual = AudioClipMetadataCodec.Decode(payload);
+        byte[] payload = m_audioClipMetadataCodec.Encode(expected);
+        AudioClipMetadata actual = m_audioClipMetadataCodec.Decode(payload);
 
         Assert.Equal(expected, actual);
         Assert.Equal(TimeSpan.FromSeconds(2), actual.duration);
-        Assert.Throws<InvalidOperationException>(() => AudioClipMetadataCodec.Decode(payload.AsSpan(1)));
+        Assert.Throws<InvalidOperationException>(() => m_audioClipMetadataCodec.Decode(payload.AsSpan(1)));
     }
 
     [Fact]

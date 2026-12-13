@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Execution;
+using Inno.Core.Jobs;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Extensibility.Reload;
@@ -615,7 +616,7 @@ public sealed class PluginEnvironment : IDisposable
         }
         string pluginRoot = m_pluginRoot;
         m_lastReconciliationTimestamp = now;
-        m_reconciliation = m_background.RunAsync<string?>(async cancellation => await Task.Run(() =>
+        m_reconciliation = m_background.RunAsync<string?>(async cancellation => await JobResourceManager.instance.RunAsync(() =>
         {
             cancellation.ThrowIfCancellationRequested();
             try
@@ -761,7 +762,7 @@ public sealed class PluginEnvironment : IDisposable
             }
 
             var discovery = new PluginScanResult(
-                initialScan.candidates,
+                PluginSourceService.GetActivatableCandidates(initialScan),
                 [
                     .. initialScan.diagnostics,
                     new PluginDiagnostic(

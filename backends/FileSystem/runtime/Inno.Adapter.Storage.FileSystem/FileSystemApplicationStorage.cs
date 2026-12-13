@@ -14,6 +14,7 @@ namespace Inno.Adapter.Storage.FileSystem;
 /// </summary>
 public sealed class FileSystemApplicationStorage : IApplicationStorage, IDisposable
 {
+    private readonly PathBoundary m_paths = new();
     private readonly SemaphoreSlim m_gate = new(1, 1);
     private readonly string m_root;
     private bool m_disposed;
@@ -294,7 +295,7 @@ public sealed class FileSystemApplicationStorage : IApplicationStorage, IDisposa
         {
             throw new ArgumentException("A valid storage key is required.", nameof(key));
         }
-        return PathBoundary.Resolve(m_root, key.value.Replace('/', Path.DirectorySeparatorChar));
+        return m_paths.Resolve(m_root, key.value.Replace('/', Path.DirectorySeparatorChar));
     }
 
     private void ValidateExistingPath(

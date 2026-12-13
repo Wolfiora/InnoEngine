@@ -9,7 +9,7 @@ using Inno.Core.IO;
 
 namespace Inno.Build.TaskHosting;
 
-internal static class TaskRuntimePackageInputs
+internal sealed class TaskRuntimePackageInputs
 {
     private static readonly string[] ASSET_GROUPS =
     [
@@ -17,11 +17,12 @@ internal static class TaskRuntimePackageInputs
         "build", "buildMultiTargeting", "buildTransitive", "contentFiles"
     ];
 
-    internal static bool Collect(
+    internal bool Collect(
         ProjectInstance project,
         ISet<string> inputs,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
         string assets = project.GetPropertyValue("ProjectAssetsFile");
         if (assets.Length == 0)
         {
@@ -60,7 +61,7 @@ internal static class TaskRuntimePackageInputs
             JsonElement library = libraries.GetProperty(dependency.Name);
             string relative = library.GetProperty("path").GetString()
                               ?? throw new InvalidDataException("A restored task package has no location.");
-            string? directory = folders.Select(folder => PathBoundary.Resolve(folder, relative))
+            string? directory = folders.Select(folder => paths.Resolve(folder, relative))
                 .FirstOrDefault(Directory.Exists);
             if (directory is null)
             {
@@ -98,7 +99,7 @@ internal static class TaskRuntimePackageInputs
                 {
                     continue;
                 }
-                string input = PathBoundary.Resolve(directory, relativeInput);
+                string input = paths.Resolve(directory, relativeInput);
                 if (!File.Exists(input))
                 {
                     throw new FileNotFoundException(

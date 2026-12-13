@@ -6,11 +6,11 @@ namespace Inno.Editor.ProjectTests;
 
 [EditorQuery(
     "test/list",
-    description = "Lists project [EditorTest] and [PlayTest] methods with their kind, previewed scene and declaring assembly."
+    description = "Lists project [EditorTest] and [PlayTest] methods with their generation, kind, scene and assembly."
 )]
 internal sealed class TestListQuery(EditorTestModule tests) : EditorQuery<IReadOnlyList<EditorTestSnapshot>>
 {
     /// <inheritdoc/>
     protected override IReadOnlyList<EditorTestSnapshot> Capture(EditorQueryContext context)
-        => tests.Discover().Select(static test => test.snapshot).Skip(context.offset).Take(context.count).ToArray();
+        => tests.Discover().Skip(context.offset).Take(context.count).ToArray();
 }

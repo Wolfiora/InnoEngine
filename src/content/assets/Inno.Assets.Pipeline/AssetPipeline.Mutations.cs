@@ -186,7 +186,7 @@ public sealed partial class AssetPipeline
             loader.ApplySourceChanges([change]);
             fileSystem.Refresh();
             AssetChange[] committed = CreateCommittedChanges(loader, [change], previousIDs, requiresFullRescan: false);
-            InvokeObservers(changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
+            InvokeObservers(m_changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
         }
         catch
         {
@@ -273,7 +273,7 @@ public sealed partial class AssetPipeline
             }
         }
         DeleteTransactionDirectorySafely(transactionRoot);
-        InvokeObservers(changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
+        InvokeObservers(m_changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
         CollectArtifactsIfDue(loader, force: true);
     }
 
@@ -329,7 +329,7 @@ public sealed partial class AssetPipeline
                 new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase),
                 requiresFullRescan: false
             );
-            InvokeObservers(changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
+            InvokeObservers(m_changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
         }
         catch
         {
@@ -352,6 +352,31 @@ public sealed partial class AssetPipeline
                 fileSystem.Start();
             }
         }
+    }
+
+    internal AssetImportSettingsSnapshot GetChildSettings(
+        AssetPath path,
+        string contributorID
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(contributorID);
+        return GetImportSettings(path, contributorID);
+    }
+
+    internal bool SaveChildSettings(
+        AssetPath path,
+        ISerializable? settings,
+        string expectedFingerprint,
+        string contributorID
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(contributorID);
+        return SaveImportSettings(path, settings, expectedFingerprint, contributorID);
+    }
+
+    internal TAsset DecodeNative<TAsset>(byte[] bytes)
+        where TAsset : AssetObject
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        return CreateSourceStore().Decode<TAsset>(bytes);
     }
 
     internal AssetImportSettingsSnapshot GetImportSettings(
@@ -385,6 +410,7 @@ public sealed partial class AssetPipeline
         byte[] bytes,
         string expectedFingerprint
     ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedFingerprint);
         EnsureOwnerThread();
         using IDisposable operationScope = AcquireOperation();
         string contentHash = CreateSourceStore().Save(path, bytes, expectedFingerprint);

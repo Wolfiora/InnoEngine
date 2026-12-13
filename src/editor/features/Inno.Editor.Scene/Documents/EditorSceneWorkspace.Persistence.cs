@@ -36,6 +36,7 @@ internal sealed partial class EditorSceneWorkspace
     /// </returns>
     public bool IsDirty(GameScene scene)
     {
+        EnsureAvailable();
         ArgumentNullException.ThrowIfNull(scene);
         if (m_playModeSession is not null)
         {
@@ -296,6 +297,7 @@ internal sealed partial class EditorSceneWorkspace
         GameScene scene,
         out string relativePath
     ) {
+        EnsureAvailable();
         ArgumentNullException.ThrowIfNull(scene);
         if (m_playModeSession is PlayModeLease playModeSession)
         {
@@ -383,7 +385,7 @@ internal sealed partial class EditorSceneWorkspace
         SceneDocument? document = null
     ) {
         var dependencies = new AssetDependencyCollection(includeLastKnownPaths: false);
-        SerializationContext context = AssetSerializationContext.Create(m_assets, dependencies);
+        SerializationContext context = m_assetSerializationContext.Create(m_assets, dependencies);
         SerializationSnapshot captured = m_serialization.CaptureSnapshot(scene, context, document?.observedSnapshot);
         if (document is not null && ReferenceEquals(captured, document.observedSnapshot))
         {

@@ -8,23 +8,26 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.IO;
+using Inno.Core.Jobs;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationInputs
+internal sealed class ValidationInputs
 {
-    internal static async Task<Dictionary<string, string>> CaptureAsync(
+    private readonly ValidationProcess m_process = new();
+
+    internal async Task<Dictionary<string, string>> CaptureAsync(
         string root,
         CancellationToken cancellationToken
     ) {
-        Task<string> fileCapture = ValidationProcess.RunAsync(
+        Task<string> fileCapture = m_process.RunAsync(
             "git",
             ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
             root,
             null,
             cancellationToken: cancellationToken
         );
-        Task<string> stageCapture = ValidationProcess.RunAsync(
+        Task<string> stageCapture = m_process.RunAsync(
             "git",
             ["ls-files", "--stage", "-z"],
             root,
@@ -55,9 +58,8 @@ internal static class ValidationInputs
         string[] paths = files.Split('\0', StringSplitOptions.RemoveEmptyEntries).Distinct().Order(StringComparer.Ordinal).ToArray();
         var identities = new string[paths.Length];
         // Independent owners may read concurrently, but every scan still reads current bytes and drains all workers.
-        await Parallel.ForAsync(
-            0,
-            paths.Length,
+        await JobResourceManager.instance.ForEachAsync(
+            Enumerable.Range(0, paths.Length),
             new ParallelOptions
             {
                 MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4),
@@ -95,13 +97,13 @@ internal static class ValidationInputs
             .ToDictionary(StringComparer.Ordinal);
     }
 
-    internal static async Task<string[]> FindContentChangesAsync(
+    internal async Task<string[]> FindContentChangesAsync(
         string root,
         string commit,
         IReadOnlyDictionary<string, string> inputs,
         CancellationToken cancellationToken
     ) {
-        string tree = await ValidationProcess.RunAsync(
+        string tree = await m_process.RunAsync(
             "git",
             ["ls-tree", "-r", "-z", commit],
             root,
@@ -146,7 +148,7 @@ internal static class ValidationInputs
                 }
                 else
                 {
-                    string identity = await ValidationProcess.RunAsync(
+                    string identity = await m_process.RunAsync(
                         "git",
                         ["hash-object", "--stdin", "--no-filters"],
                         root,
@@ -172,7 +174,7 @@ internal static class ValidationInputs
         if (blobs.Count != 0)
         {
             // Read actual bytes through Git's clean filters; diff alone can reuse stale size/time index metadata.
-            string content = await ValidationProcess.RunAsync(
+            string content = await m_process.RunAsync(
                 "git",
                 ["hash-object", "--stdin-paths"],
                 root,
@@ -192,7 +194,7 @@ internal static class ValidationInputs
             if (different.Length != 0)
             {
                 // A committed CRLF blob can already equal its checkout, even when today's clean filter normalizes it.
-                string raw = await ValidationProcess.RunAsync(
+                string raw = await m_process.RunAsync(
                     "git",
                     ["hash-object", "--no-filters", "--stdin-paths"],
                     root,
@@ -293,6 +295,7 @@ internal static class ValidationInputs
         string root,
         string relative
     ) {
+        var paths = new PathBoundary();
         string path = Path.GetFullPath(relative, root);
         if (!path.StartsWith(
             Path.GetFullPath(root) + Path.DirectorySeparatorChar,
@@ -300,7 +303,46 @@ internal static class ValidationInputs
         )) {
             throw new InvalidDataException($"Validation input escapes the repository: {relative}");
         }
-        return PathBoundary.RequireUnlinkedPath(Path.GetFullPath(root), path);
+        return paths.RequireUnlinkedPath(Path.GetFullPath(root), path);
+    }
+
+    private async Task<string> CaptureSubmoduleAsync(
+        string path,
+        string expectedRevision,
+        CancellationToken cancellationToken
+    ) {
+        // Check checkout contents, never the mutable Git object store or its size/time index cache.
+        if (!File.Exists(Path.Combine(path, ".git")) && !Directory.Exists(Path.Combine(path, ".git")))
+        {
+            return "unavailable:" + expectedRevision;
+        }
+        string revision = (await m_process.RunAsync(
+            "git",
+            ["rev-parse", "HEAD"],
+            path,
+            null,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false)).Trim();
+        string dirty = await m_process.RunAsync(
+            "git",
+            ["status", "--porcelain"],
+            path,
+            null,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
+        if (dirty.Length != 0
+            || (await FindContentChangesAsync(
+                path,
+                revision,
+                new Dictionary<string, string>(),
+                cancellationToken
+            ).ConfigureAwait(false)).Length != 0
+        ) {
+            throw new InvalidDataException(
+                $"Submodule '{path}' has uncommitted inputs; commit or restore its explicit owner before certifying evidence."
+            );
+        }
+        return revision;
     }
 
     private static IEnumerable<KeyValuePair<string, string>> BackendPayloads(
@@ -351,45 +393,6 @@ internal static class ValidationInputs
         }
     }
 
-    private static async Task<string> CaptureSubmoduleAsync(
-        string path,
-        string expectedRevision,
-        CancellationToken cancellationToken
-    ) {
-        // Check checkout contents, never the mutable Git object store or its size/time index cache.
-        if (!File.Exists(Path.Combine(path, ".git")) && !Directory.Exists(Path.Combine(path, ".git")))
-        {
-            return "unavailable:" + expectedRevision;
-        }
-        string revision = (await ValidationProcess.RunAsync(
-            "git",
-            ["rev-parse", "HEAD"],
-            path,
-            null,
-            cancellationToken: cancellationToken
-        ).ConfigureAwait(false)).Trim();
-        string dirty = await ValidationProcess.RunAsync(
-            "git",
-            ["status", "--porcelain"],
-            path,
-            null,
-            cancellationToken: cancellationToken
-        ).ConfigureAwait(false);
-        if (dirty.Length != 0
-            || (await FindContentChangesAsync(
-                path,
-                revision,
-                new Dictionary<string, string>(),
-                cancellationToken
-            ).ConfigureAwait(false)).Length != 0
-        ) {
-            throw new InvalidDataException(
-                $"Submodule '{path}' has uncommitted inputs; commit or restore its explicit owner before certifying evidence."
-            );
-        }
-        return revision;
-    }
-
     private static string QuoteGitPath(string path)
     {
         var quoted = new StringBuilder("\"");
@@ -415,16 +418,17 @@ internal static class ValidationInputs
         string root,
         string relative
     ) {
+        var paths = new PathBoundary();
         // Git stores the link text, not the target's bytes. Never traverse the final entry.
-        string path = PathBoundary.Resolve(root, relative);
-        PathBoundary.RequireUnlinkedPath(root, Path.GetDirectoryName(path)!);
+        string path = paths.Resolve(root, relative);
+        paths.RequireUnlinkedPath(root, Path.GetDirectoryName(path)!);
         string? target = new FileInfo(path).LinkTarget;
         if (target is not null)
         {
             // Git for Windows stores slash-separated link text but creates native backslash-separated targets.
             return Encoding.UTF8.GetBytes(OperatingSystem.IsWindows() ? target.Replace('\\', '/') : target);
         }
-        PathBoundary.RequireUnlinkedPath(root, path);
+        paths.RequireUnlinkedPath(root, path);
         return File.Exists(path) ? File.ReadAllBytes(path) : null;
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Core.Identity;
 
 namespace Inno.Audio.Runtime;
 
@@ -11,7 +12,6 @@ namespace Inno.Audio.Runtime;
 /// </remarks>
 public sealed class MutedAudioDevice : AudioDevice, IAudioDevice
 {
-    private static uint s_nextGeneration;
     private readonly AudioDeviceLimits m_limits;
 
     private readonly Dictionary<ulong, AudioClipDescriptor> m_clips = [];
@@ -32,17 +32,16 @@ public sealed class MutedAudioDevice : AudioDevice, IAudioDevice
     /// <param name="limits">
     /// Optional finite device resource capacities.
     /// </param>
+    /// <exception cref="InvalidOperationException">
+    /// The process has exhausted its device generations.
+    /// </exception>
     public MutedAudioDevice(
         int sampleRate = 48_000,
         AudioDeviceLimits? limits = null
     ) {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
         m_limits = limits ?? new AudioDeviceLimits();
-        this.generation = unchecked(++s_nextGeneration);
-        if (generation == 0)
-        {
-            this.generation = unchecked(++s_nextGeneration);
-        }
+        this.generation = (uint)IdentityDomainManager.instance.Allocate().value;
         this.capabilities = new AudioCapabilities(true, true, true, 4, sampleRate);
     }
 

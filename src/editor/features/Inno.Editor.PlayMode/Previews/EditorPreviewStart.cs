@@ -31,6 +31,15 @@ public sealed class EditorPreviewStart : ISerializable
     public bool paused { get; set; }
 
     /// <summary>
+    /// Gets or sets the automatic simulation rate in hertz from 1 to 240, or zero to follow the Editor.
+    /// </summary>
+    /// <remarks>
+    /// A slow host coalesces elapsed intervals into one tick. Paused previews advance only on explicit steps.
+    /// </remarks>
+    [SerializableProperty]
+    public int frameRate { get; set; }
+
+    /// <summary>
     /// Gets or sets the seed of the preview session's random stream, or null to draw one from operating system entropy.
     /// </summary>
     [SerializableProperty]

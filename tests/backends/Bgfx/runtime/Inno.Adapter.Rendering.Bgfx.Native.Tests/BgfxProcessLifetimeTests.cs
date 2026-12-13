@@ -1,4 +1,6 @@
 using System;
+using System.Reflection;
+using System.Runtime.Loader;
 using System.Runtime.Versioning;
 using Xunit;
 using Inno.Rendering;
@@ -8,6 +10,59 @@ namespace Inno.Adapter.Rendering.Bgfx.Native.Tests;
 [Trait("ProcessIsolation", "Required")]
 public sealed class BgfxProcessLifetimeTests
 {
+    [Fact]
+    public void IsolatedAdapterCannotAcquireTheNativeProcessRuntime()
+    {
+        var isolated = new AssemblyLoadContext("Isolated BGFX adapter", isCollectible: true);
+        try
+        {
+            Assembly adapter = isolated.LoadFromAssemblyPath(typeof(BgfxDevice).Assembly.Location);
+            Type deviceType = adapter.GetType(typeof(BgfxDevice).FullName!, throwOnError: true)!;
+            object options = adapter.CreateInstance(typeof(BgfxDeviceOptions).FullName!)!;
+            GraphicsApi backend = GraphicsApi.noop;
+            options.GetType().GetProperty(nameof(BgfxDeviceOptions.preferredBackend))!.SetValue(options, backend);
+
+            TargetInvocationException failure = Assert.Throws<TargetInvocationException>(
+                () => Activator.CreateInstance(deviceType, options)
+            );
+            InvalidOperationException rejected = Assert.IsType<InvalidOperationException>(failure.InnerException);
+            Assert.Contains("default load context", rejected.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            isolated.Unload();
+        }
+    }
+
+    [Fact]
+    public void RetiredDeviceCannotReleaseOrUseItsSuccessor()
+    {
+        if (NativeWindowTestHost.RunIfRequired(
+            nameof(BgfxProcessLifetimeTests) + "." + nameof(RetiredDeviceCannotReleaseOrUseItsSuccessor)
+        )) {
+            return;
+        }
+
+        var options = new BgfxDeviceOptions { preferredBackend = GraphicsApi.noop };
+        using var first = new BgfxDevice(options);
+        uint generation = first.generation;
+        Assert.Throws<InvalidOperationException>(() => new BgfxDevice(options));
+        first.BeginFrame();
+        var descriptor = new RenderTextureDescriptor(4, 4, RenderTextureFormat.RGBA8, RenderTextureUsage.Sampled);
+        PersistentTextureHandle texture = first.CreateTexture(descriptor, "Previous generation");
+        first.EndFrame();
+        first.Dispose();
+
+        using var successor = new BgfxDevice(options);
+        Assert.NotEqual(generation, successor.generation);
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => first.BeginFrame());
+        Assert.Throws<InvalidOperationException>(() => new BgfxDevice(options));
+        successor.BeginFrame();
+        Assert.Throws<ArgumentException>(() => successor.DestroyTexture(texture));
+        successor.EndFrame();
+    }
+
     [Fact]
     public void SingleThreadedRuntimeCannotRestartWithEitherThreadingPolicy()
     {

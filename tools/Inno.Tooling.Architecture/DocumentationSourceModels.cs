@@ -13,6 +13,7 @@ namespace Inno.Tooling.Architecture;
 
 internal sealed class DocumentationSourceModels
 {
+    private readonly DocumentationPackageReferences m_packages = new();
     private readonly IReadOnlyList<MetadataReference> m_references;
     private readonly IReadOnlyList<MetadataReference> m_frameworkReferences;
     private readonly HashSet<string> m_projectNames;
@@ -220,7 +221,7 @@ internal sealed class DocumentationSourceModels
             StringComparer.OrdinalIgnoreCase
         );
         // Compile-only package contracts are intentionally absent from runtime deployment outputs.
-        foreach (string path in DocumentationPackageReferences.Read(projectDirectory))
+        foreach (string path in m_packages.Read(projectDirectory))
         {
             string documentationPath = Path.ChangeExtension(path, ".xml");
             DocumentationProvider? documentation = File.Exists(documentationPath)

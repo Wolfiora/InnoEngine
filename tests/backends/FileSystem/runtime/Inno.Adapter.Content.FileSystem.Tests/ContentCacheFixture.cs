@@ -18,6 +18,11 @@ internal sealed class ContentCacheFixture : IDisposable
         ["Artifacts/aa/bb/data"] = [4, 5, 6]
     });
 
+    internal ContentCacheFixture()
+    {
+        this.preparation = new FileContentPreparation(new FileContentCacheOptions(root));
+    }
+
     public void Dispose()
     {
         source.Dispose();
@@ -29,7 +34,7 @@ internal sealed class ContentCacheFixture : IDisposable
 
     internal string cache => Path.Combine(root, "Content", source.descriptor.contentHash);
     internal string current => Path.Combine(cache, "generations", File.ReadAllText(Path.Combine(cache, "current")));
-    internal FileContentCacheOptions options => new(root);
+    internal FileContentPreparation preparation { get; }
 
     internal sealed class MemoryContentStore : IRuntimeContentStore
     {

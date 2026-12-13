@@ -14,6 +14,8 @@ namespace Inno.Build.WindowsX64.Integration.Tests;
 
 public sealed class WindowsNativeWorkspaceTests : IDisposable
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoWorkspaceTests", Guid.NewGuid().ToString("N"));
     private readonly string m_bindingRoot = Path.Combine(Path.GetTempPath(), "InnoWorkspaceBindings", Guid.NewGuid().ToString("N"));
     private readonly NativeComponentDescriptor m_owner = new("fixture", "native/fixture.csproj", "build/fixture.csproj");
@@ -68,7 +70,7 @@ public sealed class WindowsNativeWorkspaceTests : IDisposable
                 Assert.Equal(workspace, physical);
             }
             workspace = physical;
-            string build = await NativeCMakeExecutor.BuildAsync(scoped, m_owner, source, "fixture", [], cancellationToken);
+            string build = await m_nativeCMakeExecutor.BuildAsync(scoped, m_owner, source, "fixture", [], cancellationToken);
             File.Copy(NativeCMakeExecutor.FindOutput(scoped, build, "fixture.dll"), Path.Combine(output, "fixture.dll"));
             string objectPath = Directory.EnumerateFiles(physical, "*.obj", SearchOption.AllDirectories)
                 .Single(path => Path.GetFileName(path) is "stable.obj" or "stable.c.obj");
@@ -94,16 +96,16 @@ public sealed class WindowsNativeWorkspaceTests : IDisposable
                 new[] { source }.Concat(tools.inputPaths).Select(path => NativeBuildInput.FromPath(m_root, path)),
                 tools.declarations.Concat(new[] { "shared", "fixture" })
             );
-        using NativeBuildProduct first = await NativeArtifactPublisher.PublishAsync(Context(), Recipe(), ProduceAsync);
+        using NativeBuildProduct first = await m_nativeArtifactPublisher.PublishAsync(Context(), Recipe(), ProduceAsync);
         Assert.Equal(41, Read(first));
         File.WriteAllText(changed, "__declspec(dllexport) int value(void) { return 42; }\n");
         File.SetLastWriteTimeUtc(changed, originalTime);
-        using NativeBuildProduct second = await NativeArtifactPublisher.PublishAsync(Context(), Recipe(), ProduceAsync);
+        using NativeBuildProduct second = await m_nativeArtifactPublisher.PublishAsync(Context(), Recipe(), ProduceAsync);
         Assert.NotEqual(first.fingerprint, second.fingerprint);
         Assert.Equal(42, Read(second));
         Assert.Equal(41, Read(first));
         NativeBuildContext hitContext = Context();
-        using NativeBuildProduct hit = await NativeArtifactPublisher.PublishAsync(hitContext, Recipe(), ProduceAsync);
+        using NativeBuildProduct hit = await m_nativeArtifactPublisher.PublishAsync(hitContext, Recipe(), ProduceAsync);
         Assert.Equal(second.fingerprint, hit.fingerprint);
         Assert.Equal(2, compilations);
         Assert.Equal(0, hitContext.statistics.nativeProcesses);

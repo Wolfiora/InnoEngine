@@ -65,7 +65,7 @@ internal sealed class AnimationPlaybackParameterHistory(SceneEdits edits) : Edit
     {
         Entry entry = JsonSerializer.Deserialize<Entry>(change.payload.ReadBytes());
         if (entry.scene == Guid.Empty || entry.component == Guid.Empty || entry.asset == Guid.Empty || entry.parameter == Guid.Empty
-            || !float.IsFinite(entry.before) || !float.IsFinite(entry.after)
+            || entry.playbackID == Guid.Empty || !float.IsFinite(entry.before) || !float.IsFinite(entry.after)
             || !entry.isFloat && (entry.before is not (0f or 1f) || entry.after is not (0f or 1f))
         ) {
             throw new InvalidOperationException("The Animation playback parameter history payload is invalid.");
@@ -77,6 +77,7 @@ internal sealed class AnimationPlaybackParameterHistory(SceneEdits edits) : Edit
         Guid scene,
         Guid component,
         Guid asset,
+        Guid playbackID,
         Guid parameter,
         bool isFloat,
         float before,
@@ -84,8 +85,8 @@ internal sealed class AnimationPlaybackParameterHistory(SceneEdits edits) : Edit
     ) {
         internal bool Matches(GameComponent target)
             => target.gameObject.scene.identity.persistentID == scene
-               && target is IAnimationControllerPlayer { controller: { isMissing: false } controller }
-               && controller.identity.persistentID == asset;
+               && target is IAnimationControllerPlayer { controller: { isMissing: false } controller } player
+               && controller.identity.persistentID == asset && player.playbackStatus.playbackID == playbackID;
 
         internal bool Set(
             SceneEdits edits,

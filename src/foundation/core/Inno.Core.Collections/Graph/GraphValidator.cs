@@ -7,7 +7,7 @@ namespace Inno.Core.Collections;
 /// <summary>
 /// Validates neutral graph topology against generation-scoped node definitions.
 /// </summary>
-public static class GraphValidator
+public readonly struct GraphValidator
 {
     /// <summary>
     /// Validates node availability, ports, edge types, capacity, required inputs and cycles.
@@ -27,7 +27,7 @@ public static class GraphValidator
     /// <returns>
     /// A deterministic validation result. Missing definitions remain warnings so documents stay editable.
     /// </returns>
-    public static GraphValidationResult Validate(
+    public GraphValidationResult Validate(
         GraphDocument document,
         IGraphNodeDefinitionResolver resolver,
         IGraphTypeConversion? conversion = null,

@@ -6,11 +6,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Audio;
 using Inno.Core.IO;
+using Inno.Core.Jobs;
 
 namespace Inno.Adapter.Audio.MiniAudio;
 
 internal sealed class MiniAudioClipPreparation : IDisposable
 {
+    private readonly AtomicFile m_atomicFile = new();
     private readonly CancellationTokenSource m_cancellation = new();
 
     internal MiniAudioClipPreparation(
@@ -26,7 +28,7 @@ internal sealed class MiniAudioClipPreparation : IDisposable
             using AsyncFlowControl? suppression = ExecutionContext.IsFlowSuppressed()
                                                   ? null
                                                   : ExecutionContext.SuppressFlow();
-            this.completion = Task.Run(() => PrepareAsync(source, slots), CancellationToken.None);
+            this.completion = JobResourceManager.instance.RunIOAsync(() => PrepareAsync(source, slots), CancellationToken.None);
         }
         catch
         {
@@ -104,7 +106,7 @@ internal sealed class MiniAudioClipPreparation : IDisposable
                     await output.FlushAsync(cancellationToken).ConfigureAwait(false);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
-                AtomicFile.Install(candidate, path, overwrite: false);
+                m_atomicFile.Install(candidate, path, overwrite: false);
             }
             finally
             {

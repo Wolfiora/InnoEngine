@@ -15,12 +15,14 @@ using Inno.Tooling.Documentation;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class DocumentationScriptApi
+internal sealed class DocumentationScriptApi
 {
-    internal static int Export(
+    internal int Export(
         string[] arguments,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         var sources = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         for (int index = 0; index < arguments.Length; index += 2)
@@ -71,7 +73,7 @@ internal static class DocumentationScriptApi
         }
         var owners = new HashSet<string>(StringComparer.Ordinal)
         {
-            PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(root, options["--framework-project"]))
+            paths.RequireUnlinkedPath(root, paths.Resolve(root, options["--framework-project"]))
         };
         var sdk = new DocumentationProjectReferences(
             root,
@@ -94,7 +96,7 @@ internal static class DocumentationScriptApi
         HashSet<string> inventory = RepositorySourceInventory.Projects(root).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (Project project in capture.projects)
         {
-            if (!inventory.Contains(PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(root, project.project))))
+            if (!inventory.Contains(paths.RequireUnlinkedPath(root, paths.Resolve(root, project.project))))
             {
                 throw new InvalidDataException("Projected owner is absent from the actual project inventory: " + project.project);
             }
@@ -112,7 +114,7 @@ internal static class DocumentationScriptApi
             throw new ArgumentException("Script API output cannot replace its source reference.");
         }
         cancellationToken.ThrowIfCancellationRequested();
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             output,
             JsonSerializer.SerializeToUtf8Bytes(
                 capture,
@@ -123,6 +125,129 @@ internal static class DocumentationScriptApi
             $"Exported {capture.projects.Sum(static project => project.symbols.Count)} actual {capture.model} declarations; source certification remains separate."
         );
         return 0;
+    }
+
+    internal async Task<IReadOnlyList<Comparison>> CompareAsync(
+        DocumentationSnapshot snapshot,
+        DocumentationCatalogReport catalog,
+        IReadOnlySet<string> modes,
+        string configuration,
+        string? target,
+        string? runtimePath,
+        string? editorPath,
+        Func<IReadOnlyList<MetadataReference>> frameworkReferences,
+        CancellationToken cancellationToken
+    ) {
+        // A compile-only snapshot can contain no API facts. Its receipt has no projection
+        // proof and cannot satisfy publication's separate API evidence requirements.
+        if (!catalog.references.Any(reference => reference.model is "runtime-script" or "editor-script")) return [];
+        DocumentationReferenceInfo[] selected = catalog.references.Where(reference => (
+            reference.configuration == configuration
+            && (reference.target is null || reference.target == target)
+        )).Where(reference => (
+                reference.model == "runtime-script" && (modes.Contains("runtime-script") || modes.Contains("editor-script"))
+                || reference.model == "editor-script" && modes.Contains("editor-script")
+            )).ToArray();
+        if ((modes.Contains("runtime-script") || modes.Contains("editor-script"))
+            && !selected.Any(reference => reference.model == "runtime-script")
+            || modes.Contains("editor-script") && !selected.Any(reference => reference.model == "editor-script")
+        ) {
+            throw new InvalidDataException("Required script projection facts are absent for the selected configuration and target.");
+        }
+        if (selected.Length == 0) return [];
+        List<byte[]> sourceFacts = [];
+        HashSet<string> requiredOwners = selected.SelectMany(static reference => reference.projects).ToHashSet(StringComparer.Ordinal);
+        foreach (DocumentationReferenceInfo source in catalog.references.Where(reference => (
+            reference.model == "source-clr"
+            && reference.configuration == configuration && (reference.target is null || reference.target == target)
+            && reference.projects.Any(requiredOwners.Contains)
+        ))) {
+            sourceFacts.Add(await snapshot.ReadReferenceAsync(source.path, cancellationToken).ConfigureAwait(false));
+        }
+        List<Comparison> results = [];
+        foreach (DocumentationReferenceInfo reference in selected)
+        {
+            List<string> differences = [];
+            IReadOnlyDictionary<string, string> identities = new Dictionary<string, string>();
+            string? xmlIdentity = null;
+            string status;
+            try
+            {
+                if (reference.configuration != configuration || reference.target is not null && reference.target != target)
+                {
+                    throw new InvalidDataException("The projected reference context differs from the selected script compiler context.");
+                }
+                Capture actual = Read(
+                    reference.model,
+                    configuration,
+                    runtimePath
+                    ?? throw new InvalidDataException("The current logical Runtime reference is unavailable."),
+                    editorPath,
+                    frameworkReferences(),
+                    sourceFacts,
+                    reference.projects.ToHashSet(StringComparer.Ordinal),
+                    cancellationToken
+                );
+                identities = actual.projectionIdentities;
+                xmlIdentity = actual.documentationIdentity;
+                using JsonDocument expected = JsonDocument.Parse(
+                    await snapshot.ReadReferenceAsync(reference.path, cancellationToken).ConfigureAwait(false)
+                );
+                Dictionary<string, JsonElement> previous = expected.RootElement.GetProperty("projects")
+                    .EnumerateArray()
+                    .ToDictionary(static project => project.GetProperty("name").GetString()!, StringComparer.Ordinal);
+                foreach (Project project in actual.projects)
+                {
+                    if (!previous.Remove(project.name, out JsonElement old))
+                    {
+                        differences.Add("Missing projected owner: " + project.name);
+                        continue;
+                    }
+                    if (old.GetProperty("project").GetString() != project.project)
+                    {
+                        differences.Add("Projected owner path changed: " + project.name);
+                    }
+                    Dictionary<string, JsonElement> symbols = old.GetProperty("symbols")
+                        .EnumerateArray()
+                        .ToDictionary(static symbol => symbol.GetProperty("id").GetString()!, StringComparer.Ordinal);
+                    foreach (DocumentationApiExtractor.DocumentationApiEntry symbol in project.symbols)
+                    {
+                        if (!symbols.Remove(symbol.id, out JsonElement previousSymbol))
+                        {
+                            differences.Add("Missing projected declaration: " + symbol.id);
+                        }
+                        else if (DocumentationReferences.ComparableSymbol(previousSymbol)
+                                 != DocumentationReferences.ComparableSymbol(JsonSerializer.SerializeToElement(symbol))
+                        ) {
+                            differences.Add("Projected declaration or contract changed: " + symbol.id);
+                        }
+                    }
+                    differences.AddRange(symbols.Keys.Select(static id => "Declaration is no longer projected: " + id));
+                }
+                differences.AddRange(previous.Keys.Select(static owner => "Owner is no longer projected: " + owner));
+                status = differences.Count == 0 ? "Passed" : "Failed";
+            }
+            catch (Exception failure) when (failure is IOException or InvalidDataException or InvalidOperationException or JsonException)
+            {
+                status = "Blocked";
+                differences.Add(failure.Message);
+            }
+            results.Add(
+                new Comparison(
+                    reference.path,
+                    reference.identity,
+                    reference.model,
+                    configuration,
+                    reference.target,
+                    reference.projects,
+                    status,
+                    identities,
+                    xmlIdentity,
+                    differences
+                )
+            );
+        }
+        return results;
     }
 
     internal static Capture Read(
@@ -394,129 +519,6 @@ internal static class DocumentationScriptApi
             }
             return member with { documentation = xml, scriptingScope = scope };
         }
-    }
-
-    internal static async Task<IReadOnlyList<Comparison>> CompareAsync(
-        DocumentationSnapshot snapshot,
-        DocumentationCatalogReport catalog,
-        IReadOnlySet<string> modes,
-        string configuration,
-        string? target,
-        string? runtimePath,
-        string? editorPath,
-        Func<IReadOnlyList<MetadataReference>> frameworkReferences,
-        CancellationToken cancellationToken
-    ) {
-        // A compile-only snapshot can contain no API facts. Its receipt has no projection
-        // proof and cannot satisfy publication's separate API evidence requirements.
-        if (!catalog.references.Any(reference => reference.model is "runtime-script" or "editor-script")) return [];
-        DocumentationReferenceInfo[] selected = catalog.references.Where(reference => (
-            reference.configuration == configuration
-            && (reference.target is null || reference.target == target)
-        )).Where(reference => (
-                reference.model == "runtime-script" && (modes.Contains("runtime-script") || modes.Contains("editor-script"))
-                || reference.model == "editor-script" && modes.Contains("editor-script")
-            )).ToArray();
-        if ((modes.Contains("runtime-script") || modes.Contains("editor-script"))
-            && !selected.Any(reference => reference.model == "runtime-script")
-            || modes.Contains("editor-script") && !selected.Any(reference => reference.model == "editor-script")
-        ) {
-            throw new InvalidDataException("Required script projection facts are absent for the selected configuration and target.");
-        }
-        if (selected.Length == 0) return [];
-        List<byte[]> sourceFacts = [];
-        HashSet<string> requiredOwners = selected.SelectMany(static reference => reference.projects).ToHashSet(StringComparer.Ordinal);
-        foreach (DocumentationReferenceInfo source in catalog.references.Where(reference => (
-            reference.model == "source-clr"
-            && reference.configuration == configuration && (reference.target is null || reference.target == target)
-            && reference.projects.Any(requiredOwners.Contains)
-        ))) {
-            sourceFacts.Add(await snapshot.ReadReferenceAsync(source.path, cancellationToken).ConfigureAwait(false));
-        }
-        List<Comparison> results = [];
-        foreach (DocumentationReferenceInfo reference in selected)
-        {
-            List<string> differences = [];
-            IReadOnlyDictionary<string, string> identities = new Dictionary<string, string>();
-            string? xmlIdentity = null;
-            string status;
-            try
-            {
-                if (reference.configuration != configuration || reference.target is not null && reference.target != target)
-                {
-                    throw new InvalidDataException("The projected reference context differs from the selected script compiler context.");
-                }
-                Capture actual = Read(
-                    reference.model,
-                    configuration,
-                    runtimePath
-                    ?? throw new InvalidDataException("The current logical Runtime reference is unavailable."),
-                    editorPath,
-                    frameworkReferences(),
-                    sourceFacts,
-                    reference.projects.ToHashSet(StringComparer.Ordinal),
-                    cancellationToken
-                );
-                identities = actual.projectionIdentities;
-                xmlIdentity = actual.documentationIdentity;
-                using JsonDocument expected = JsonDocument.Parse(
-                    await snapshot.ReadReferenceAsync(reference.path, cancellationToken).ConfigureAwait(false)
-                );
-                Dictionary<string, JsonElement> previous = expected.RootElement.GetProperty("projects")
-                    .EnumerateArray()
-                    .ToDictionary(static project => project.GetProperty("name").GetString()!, StringComparer.Ordinal);
-                foreach (Project project in actual.projects)
-                {
-                    if (!previous.Remove(project.name, out JsonElement old))
-                    {
-                        differences.Add("Missing projected owner: " + project.name);
-                        continue;
-                    }
-                    if (old.GetProperty("project").GetString() != project.project)
-                    {
-                        differences.Add("Projected owner path changed: " + project.name);
-                    }
-                    Dictionary<string, JsonElement> symbols = old.GetProperty("symbols")
-                        .EnumerateArray()
-                        .ToDictionary(static symbol => symbol.GetProperty("id").GetString()!, StringComparer.Ordinal);
-                    foreach (DocumentationApiExtractor.DocumentationApiEntry symbol in project.symbols)
-                    {
-                        if (!symbols.Remove(symbol.id, out JsonElement previousSymbol))
-                        {
-                            differences.Add("Missing projected declaration: " + symbol.id);
-                        }
-                        else if (DocumentationReferences.ComparableSymbol(previousSymbol)
-                                 != DocumentationReferences.ComparableSymbol(JsonSerializer.SerializeToElement(symbol))
-                        ) {
-                            differences.Add("Projected declaration or contract changed: " + symbol.id);
-                        }
-                    }
-                    differences.AddRange(symbols.Keys.Select(static id => "Declaration is no longer projected: " + id));
-                }
-                differences.AddRange(previous.Keys.Select(static owner => "Owner is no longer projected: " + owner));
-                status = differences.Count == 0 ? "Passed" : "Failed";
-            }
-            catch (Exception failure) when (failure is IOException or InvalidDataException or InvalidOperationException or JsonException)
-            {
-                status = "Blocked";
-                differences.Add(failure.Message);
-            }
-            results.Add(
-                new Comparison(
-                    reference.path,
-                    reference.identity,
-                    reference.model,
-                    configuration,
-                    reference.target,
-                    reference.projects,
-                    status,
-                    identities,
-                    xmlIdentity,
-                    differences
-                )
-            );
-        }
-        return results;
     }
 
     private static Regex IdentityPattern(IEnumerable<string> names)

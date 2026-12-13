@@ -14,6 +14,11 @@ namespace Inno.Build.Bindings;
 
 internal sealed class BindingGenerationOperation : IDisposable
 {
+    private readonly BindingDefinitionReader m_bindingDefinitionReader = new();
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly HostBindingGeneration m_hostBindingGeneration = new();
+    private readonly NativeBindingGenerationIdentity m_nativeBindingGenerationIdentity = new();
+    private readonly TargetBindingGeneration m_targetBindingGeneration = new();
     private readonly NativeBindingProfile m_profile;
     private readonly NativeBuildContext m_context;
     private readonly NativeBindingGenerationRequest m_request;
@@ -79,7 +84,7 @@ internal sealed class BindingGenerationOperation : IDisposable
     internal async ValueTask<NativeBindingGenerationResult> ExecuteAsync(CancellationToken cancellationToken)
     {
         BindingGenerationConfiguration[] definitions = m_request.components.Select(component =>
-            BindingDefinitionReader.Read(m_context, component, m_request, m_profile)).ToArray();
+            m_bindingDefinitionReader.Read(m_context, component, m_request, m_profile)).ToArray();
         string[] fingerprints = definitions.Select(definition => Compute(definition, m_context, cancellationToken)).ToArray();
         for (int index = 0; index < definitions.Length; index++)
         {
@@ -89,7 +94,7 @@ internal sealed class BindingGenerationOperation : IDisposable
                 throw new InvalidOperationException("Binding inputs changed after their generation was selected.");
             }
         }
-        BuildCacheOwnerCatalog.Register(
+        m_buildCacheOwnerCatalog.Register(
             m_context.engineRoot,
             Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
             "bindings",
@@ -167,7 +172,7 @@ internal sealed class BindingGenerationOperation : IDisposable
                     cancellationToken
                 );
                 m_publications.Add(publication);
-                TargetBindingGeneration.Generate(m_context, definition, loaded, publication, fingerprint, cancellationToken);
+                m_targetBindingGeneration.Generate(m_context, definition, loaded, publication, fingerprint, cancellationToken);
                 results.Add(
                     definition.component.nativeProject,
                     TargetBindingGeneration.Describe(
@@ -187,7 +192,7 @@ internal sealed class BindingGenerationOperation : IDisposable
                     cancellationToken
                 );
                 m_publications.Add(publication);
-                HostBindingGeneration.Generate(m_context, definition, loaded, publication, fingerprint, cancellationToken);
+                m_hostBindingGeneration.Generate(m_context, definition, loaded, publication, fingerprint, cancellationToken);
                 results.Add(definition.component.nativeProject, new NativeBindingGenerationDescriptor
                 {
                     fingerprint = fingerprint,
@@ -278,7 +283,7 @@ internal sealed class BindingGenerationOperation : IDisposable
     ) {
         for (int index = 0; index < definitions.Count; index++)
         {
-            BindingGenerationConfiguration current = BindingDefinitionReader.Read(
+            BindingGenerationConfiguration current = m_bindingDefinitionReader.Read(
                 verification,
                 definitions[index].component,
                 m_request,
@@ -299,6 +304,6 @@ internal sealed class BindingGenerationOperation : IDisposable
         CancellationToken cancellationToken
     ) {
         GenerationRequest loaded = definition.Load(context, cancellationToken);
-        return NativeBindingGenerationIdentity.Compute(loaded, definition, context, cancellationToken);
+        return m_nativeBindingGenerationIdentity.Compute(loaded, definition, context, cancellationToken);
     }
 }

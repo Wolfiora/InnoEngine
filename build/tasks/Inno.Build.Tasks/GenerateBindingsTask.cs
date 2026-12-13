@@ -18,6 +18,8 @@ namespace Inno.Build.Tasks;
 /// </summary>
 public sealed class GenerateBindingsTask : BuildTask, ICancelableTask
 {
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+    private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
     private readonly object m_lifecycle = new();
     private readonly CancellationTokenSource m_cancellation = new();
     private bool m_completed;
@@ -172,7 +174,7 @@ public sealed class GenerateBindingsTask : BuildTask, ICancelableTask
             string definition = Path.GetRelativePath(root, Path.GetFullPath(BindingDefinition)).Replace('\\', '/');
             var owner = new NativeComponentDescriptor(ComponentId, project, project, bindingDefinition: definition);
             var context = new NativeBuildContext(root, "release");
-            BuildCompositionContext captured = StandardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(TargetId));
+            BuildCompositionContext captured = m_standardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(TargetId));
             var execution = new BuildCompositionContext(
                 DotnetHost,
                 captured.applicationDirectory,
@@ -193,7 +195,7 @@ public sealed class GenerateBindingsTask : BuildTask, ICancelableTask
                 ))) {
                     throw new InvalidDataException("The selected product does not own this binding component: " + project);
                 }
-                using ProductNativeBuildResult products = NativeDependencyManifest.AcquireAsync(
+                using ProductNativeBuildResult products = m_nativeDependencyManifest.AcquireAsync(
                     root,
                     NativeDependencyManifestPath,
                     TargetId,

@@ -14,7 +14,16 @@ public sealed class MiniAudioBackendProvider : AudioBackendProvider
     public MiniAudioBackendProvider()
         : base(AudioBackendID.miniAudio) {}
 
+    /// <summary>
+    /// Gets the host permission check for starting hardware playback, or null for immediate playback.
+    /// </summary>
+    public Func<bool>? canStartPlayback { get; init; }
+
     /// <inheritdoc/>
     public override IAudioDevice CreateDevice(AudioBackendOptions options)
-        => new MiniAudioDevice(new MiniAudioDeviceOptions { noDevice = options.noDevice });
+        => new MiniAudioDevice(new MiniAudioDeviceOptions
+        {
+            noDevice = options.noDevice,
+            canStartPlayback = canStartPlayback
+        });
 }

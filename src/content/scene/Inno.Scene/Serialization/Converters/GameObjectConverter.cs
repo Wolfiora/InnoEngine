@@ -14,6 +14,9 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
 {
     private const string SOURCE_ROOT_ID_KEY = "sourceRootId";
 
+    private readonly SceneGraphSerialization m_sceneGraphSerialization = new();
+    private readonly PrefabOverrideProcessor m_prefabOverrideProcessor = new();
+
     /// <summary>
     /// Writes the supplied value through the owning subsystem's validated output boundary.
     /// </summary>
@@ -78,7 +81,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
         writer.Write(SOURCE_ROOT_ID_KEY, sourceIDs[value]);
         using (references.Enter())
         {
-            SceneGraphSerialization.WriteObjects(
+            m_sceneGraphSerialization.WriteObjects(
                 writer,
                 entries,
                 sourceIDs,
@@ -141,7 +144,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
                                                && root.prefabInstance?.isRoot == true;
                 if (sourceRepresentsVariant)
                 {
-                    PrefabOverrideProcessor.Reconcile(embeddedConnection!, root, reader.context);
+                    m_prefabOverrideProcessor.Reconcile(embeddedConnection!, root, reader.context);
                 }
                 var connection = new PrefabConnectionRecord(sourceAsset, sourceRootID, sourceRepresentsVariant);
                 foreach ((Guid sourceObjectID, GameObject gameObject) in restored.objects)
@@ -201,7 +204,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
                     );
                 }
             }
-            SceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context, root);
+            m_sceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context, root);
             if (parent is not null)
             {
                 scene.SetParent(root.transform, parent, worldPositionStays: false);

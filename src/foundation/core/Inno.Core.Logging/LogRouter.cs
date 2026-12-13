@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Inno.Core.Execution;
+using Inno.Core.Jobs;
 using Inno.Extensibility.Modules;
 
 namespace Inno.Core.Logging;
@@ -13,8 +17,8 @@ namespace Inno.Core.Logging;
 /// </summary>
 public sealed class LogRouter : IDisposable
 {
-    private static readonly ExecutionSlot<LogRouter> CURRENT_SCOPE = new("router");
-
+    private const string DEFAULT_CATEGORY = "Unknown";
+    private readonly AssemblyClassifier m_classifier = new();
     private readonly List<ILogSink> m_sinks = [];
     private readonly Lock m_sinksLock = new();
     private readonly ConcurrentQueue<WorkItem> m_queue = new();
@@ -24,10 +28,11 @@ public sealed class LogRouter : IDisposable
     private readonly int m_queueCapacity;
     private readonly int m_drainBudget;
     private readonly SemaphoreSlim m_signal = new(0);
-    private readonly Thread? m_worker;
+    private readonly IDedicatedThreadLease? m_worker;
     private volatile bool m_running = true;
     private volatile LogLevel m_minimumLevel = LogLevel.Debug;
     private volatile bool m_disposed;
+    private Action<ILogSink, Exception>? m_sinkFailed;
     private int m_deliveryThreadID;
     private ILogSink[] m_sinkSnapshot = [];
 
@@ -61,12 +66,8 @@ public sealed class LogRouter : IDisposable
         m_drainBudget = drainBudget;
         if (deliveryMode == LogDeliveryMode.Background)
         {
-            m_worker = new Thread(ProcessQueue)
-            {
-                IsBackground = true,
-                Name = $"Inno.LogRouter.{Guid.NewGuid():N}"
-            };
-            m_worker.Start();
+            IDedicatedThreads threads = JobResourceManager.instance;
+            m_worker = threads.StartThread($"Inno.LogRouter.{Guid.NewGuid():N}", ProcessQueue);
         }
     }
 
@@ -78,7 +79,24 @@ public sealed class LogRouter : IDisposable
     /// responsibility for safely releasing a removed sink. Observers run within delivery and
     /// must not flush or dispose this router from their callback.
     /// </remarks>
-    public event Action<ILogSink, Exception>? sinkFailed;
+    public event Action<ILogSink, Exception>? sinkFailed
+    {
+        add
+        {
+            lock (m_sinksLock)
+            {
+                ObjectDisposedException.ThrowIf(m_disposed, this);
+                m_sinkFailed += value;
+            }
+        }
+        remove
+        {
+            lock (m_sinksLock)
+            {
+                m_sinkFailed -= value;
+            }
+        }
+    }
 
     /// <summary>
     /// Binds this router to the current asynchronous execution context.
@@ -92,7 +110,7 @@ public sealed class LogRouter : IDisposable
     public IDisposable EnterScope()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        return CURRENT_SCOPE.Enter(this);
+        return ExecutionBindingManager.instance.Enter<BindingKey, LogRouter>(this);
     }
 
     /// <summary>
@@ -107,6 +125,9 @@ public sealed class LogRouter : IDisposable
     /// <exception cref="ObjectDisposedException">
     /// Thrown after this router has been disposed.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// This sink is already registered with the router.
+    /// </exception>
     public void RegisterSink(ILogSink sink)
     {
         ArgumentNullException.ThrowIfNull(sink);
@@ -114,11 +135,12 @@ public sealed class LogRouter : IDisposable
         lock (m_sinksLock)
         {
             ObjectDisposedException.ThrowIf(m_disposed, this);
-            if (!m_sinks.Contains(sink))
+            if (m_sinks.Contains(sink))
             {
-                m_sinks.Add(sink);
-                Volatile.Write(ref m_sinkSnapshot, m_sinks.ToArray());
+                throw new InvalidOperationException("The log sink is already registered.");
             }
+            m_sinks.Add(sink);
+            Volatile.Write(ref m_sinkSnapshot, m_sinks.ToArray());
         }
     }
 
@@ -181,8 +203,8 @@ public sealed class LogRouter : IDisposable
         Type ownerType = typeof(TOwner);
         return new Logger(
             this,
-            ownerType.Assembly.GetInnoAssemblyDomain(),
-            ownerType.Assembly.GetInnoAssemblyScope(),
+            m_classifier.GetDomain(ownerType.Assembly),
+            m_classifier.GetScope(ownerType.Assembly),
             ownerType.Name
         );
     }
@@ -293,10 +315,53 @@ public sealed class LogRouter : IDisposable
         }
     }
 
-    internal static LogRouter current => CURRENT_SCOPE.current;
+    internal static LogRouter current
+    {
+        get
+        {
+            LogRouter router = ExecutionBindingManager.instance.Resolve<BindingKey, LogRouter>();
+            if (router.m_disposed)
+            {
+                throw new ObjectDisposedException(nameof(LogRouter));
+            }
+            return router;
+        }
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool IsEnabled(LogLevel level) => level >= m_minimumLevel;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal void Write(
+        LogLevel level,
+        string message,
+        IReadOnlyList<object?>? arguments,
+        string filePath,
+        int lineNumber
+    ) {
+        if (!IsEnabled(level))
+        {
+            return;
+        }
+
+        string category = GetCategory(filePath);
+        string rendered = arguments is null || arguments.Count == 0
+                          ? message
+                          : string.Format(message, arguments.ToArray());
+        Dispatch(
+            new LogEntry(
+                level,
+                null,
+                null,
+                category,
+                rendered,
+                string.IsNullOrWhiteSpace(filePath) ? DEFAULT_CATEGORY : filePath,
+                lineNumber,
+                new StackTrace(2, true).ToString(),
+                LogSessionContext.current
+            )
+        );
+    }
 
     private void DisposeCore()
     {
@@ -310,7 +375,7 @@ public sealed class LogRouter : IDisposable
             m_running = false;
             m_signal.Release();
         }
-        m_worker?.Join();
+        m_worker?.Join(Timeout.InfiniteTimeSpan);
         if (m_worker is null)
         {
             DrainInline();
@@ -321,7 +386,7 @@ public sealed class LogRouter : IDisposable
             sinks = m_sinks.ToArray();
             m_sinks.Clear();
             Volatile.Write(ref m_sinkSnapshot, []);
-            sinkFailed = null;
+            m_sinkFailed = null;
         }
         List<Exception>? failures = null;
         for (int index = 0; index < sinks.Length; index++)
@@ -448,7 +513,7 @@ public sealed class LogRouter : IDisposable
         ILogSink sink,
         Exception exception
     ) {
-        Action<ILogSink, Exception>? handlers = sinkFailed;
+        Action<ILogSink, Exception>? handlers = m_sinkFailed;
         if (handlers is null)
         {
             ReportFailureToConsole($"Log sink '{sink.GetType().FullName}' failed and was quarantined: {exception}");
@@ -467,6 +532,18 @@ public sealed class LogRouter : IDisposable
                 );
             }
         }
+    }
+
+    private static string GetCategory(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return DEFAULT_CATEGORY;
+        }
+
+        // Compiler source paths belong to the authoring host, which can differ from the runtime host.
+        int fileNameStart = Math.Max(filePath.LastIndexOf('/'), filePath.LastIndexOf('\\')) + 1;
+        return Path.GetFileNameWithoutExtension(filePath.AsSpan(fileNameStart)).ToString();
     }
 
     private static void ReportFailureToConsole(string message)
@@ -489,4 +566,6 @@ public sealed class LogRouter : IDisposable
 
         internal static WorkItem ForBarrier(ManualResetEventSlim completion) => new(default, completion);
     }
+
+    private sealed class BindingKey;
 }

@@ -8,9 +8,9 @@ using System.Text.Json;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationApiNavigation
+internal sealed class DocumentationApiNavigation
 {
-    internal static IReadOnlyDictionary<string, string> Create(
+    internal IReadOnlyDictionary<string, string> Create(
         IEnumerable<DocumentationApiContentEntry> entries,
         IReadOnlyDictionary<string, DocumentationApiFact[]> facts,
         IReadOnlyDictionary<string, string> descriptions,

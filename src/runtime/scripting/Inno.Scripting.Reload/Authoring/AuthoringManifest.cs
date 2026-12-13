@@ -1,0 +1,120 @@
+using System;
+using System.Collections.Generic;
+using Inno.Assets.Pipeline;
+using Inno.Scripting.Api;
+
+namespace Inno.Scripting.Reload;
+
+/// <summary>
+/// Freezes the contributions owned by one authenticated worker.
+/// </summary>
+/// <param name="revision">
+/// The candidate generation used to reject stale commands.
+/// </param>
+/// <param name="commands">
+/// Action descriptions available to the workbench.
+/// </param>
+/// <param name="importers">
+/// Import declarations routed through the asset pipeline.
+/// </param>
+/// <param name="types">
+/// Stable type and property declarations without runtime assembly references.
+/// </param>
+/// <param name="panels">
+/// Host-rendered panel declarations.
+/// </param>
+/// <param name="languages">
+/// Text completion services.
+/// </param>
+/// <param name="historyKinds">
+/// History protocols supported by the worker.
+/// </param>
+/// <param name="inspectors">
+/// Host-rendered property captions by stable target identity.
+/// </param>
+/// <param name="modules">
+/// Project feature configuration declarations and verified plugin ownership.
+/// </param>
+/// <param name="actions">
+/// Targetless commands with their presentation and input requirements.
+/// </param>
+/// <param name="queries">
+/// Read-only text query declarations.
+/// </param>
+/// <param name="contributors">
+/// Child producers dispatched alongside parent import.
+/// </param>
+/// <param name="dataTypes">
+/// Native source creation templates.
+/// </param>
+/// <param name="settings">
+/// Editor settings backed by the host document.
+/// </param>
+public sealed record AuthoringManifest(
+    long revision,
+    IReadOnlyList<AuthoringCommand> commands,
+    IReadOnlyList<AuthoringImporter> importers,
+    IReadOnlyList<AuthoringType> types,
+    IReadOnlyList<AuthoringPanel> panels,
+    IReadOnlyList<AuthoringLanguage> languages,
+    IReadOnlyList<string> historyKinds,
+    IReadOnlyList<AuthoringInspector> inspectors,
+    IReadOnlyList<AuthoringModule> modules,
+    IReadOnlyList<AuthoringAction> actions,
+    IReadOnlyList<AuthoringTextQuery> queries,
+    IReadOnlyList<AuthoringContributor> contributors,
+    IReadOnlyList<AuthoringDataType> dataTypes,
+    IReadOnlyList<AuthoringSetting> settings
+);
+
+/// <summary>
+/// Describes a project type without exposing its runtime metadata.
+/// </summary>
+/// <param name="id">
+/// Stable type identity.
+/// </param>
+/// <param name="name">
+/// Full display name.
+/// </param>
+/// <param name="properties">
+/// Serialized property names and declared type names.
+/// </param>
+/// <param name="kind">
+/// Scene role of a document type, or none for other contributions.
+/// </param>
+/// <param name="defaults">
+/// Detached serialized properties for a new scene element or the effective project setting.
+/// </param>
+/// <param name="settingID">
+/// Stable setting key for a project setting, otherwise null.
+/// </param>
+public sealed record AuthoringType(
+    Guid id,
+    string name,
+    IReadOnlyDictionary<string, string> properties,
+    AuthoringElementKind kind,
+    byte[] defaults,
+    string? settingID
+);
+
+/// <summary>
+/// Describes one isolated Editor configuration owner.
+/// </summary>
+/// <param name="id">
+/// Stable configuration key.
+/// </param>
+/// <param name="name">
+/// Unqualified module name.
+/// </param>
+/// <param name="pluginID">
+/// Owning plugin package, or null for project code.
+/// </param>
+/// <param name="icon">
+/// Optional font glyph binding.
+/// </param>
+public sealed record AuthoringModule(
+    string id,
+    string name,
+    string? pluginID,
+    AuthoringIcon? icon
+);

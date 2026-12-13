@@ -6,9 +6,9 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Integration.WindowsX64.Bgfx;
 
-internal static class WindowsX64BgfxToolContribution
+internal sealed class WindowsX64BgfxToolContribution
 {
-    internal static NativeToolchainSelection Select(
+    internal NativeToolchainSelection Select(
         NativeBuildContext context,
         bool includeTools
     ) {

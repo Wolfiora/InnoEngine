@@ -11,6 +11,47 @@ namespace Inno.Adapter.Platform.Sdl3.Native.Tests;
 public sealed unsafe class WindowOwnershipTests
 {
     [Fact]
+    public void ClosingOutOfOrderRetiresOnlyTheOwningApplicationRegistrations()
+    {
+        if (NativeWindowTestHost.RunIfRequired(
+            nameof(WindowOwnershipTests) + "." + nameof(ClosingOutOfOrderRetiresOnlyTheOwningApplicationRegistrations)
+        )) {
+            return;
+        }
+
+        using var first = new Sdl3PlatformApplication(NativeHostFixture.Create());
+        using var second = new Sdl3PlatformApplication(NativeHostFixture.Create());
+        var extension = new Extension();
+        using IDisposable old = first.RegisterExtension(extension);
+        Assert.Throws<InvalidOperationException>(() => first.RegisterExtension(extension));
+        Assert.Throws<InvalidOperationException>(() => Task.Run(old.Dispose).GetAwaiter().GetResult());
+        Sdl3WindowOperations operations = first.windowOperations;
+        using var module = new Sdl3NativeModule();
+        int retiredRedraws = 0;
+        uint liveRedraw = 0;
+        first.redrawRequested += _ => retiredRedraws++;
+        second.redrawRequested += id => liveRedraw = id;
+        QueueRedraw(module);
+        first.Dispose();
+        module.context.PumpEvents();
+        Assert.Equal(0, retiredRedraws);
+        Assert.Equal(13u, liveRedraw);
+        Assert.Equal(1, extension.disposals);
+        Assert.Throws<ObjectDisposedException>(() => first.RegisterExtension(extension));
+        Assert.Throws<ObjectDisposedException>(() => operations.CreateWindow(new PlatformWindowOptions(), false));
+        Assert.Empty(second.GetWindows());
+
+        using var reopened = new Sdl3PlatformApplication(NativeHostFixture.Create());
+        using IDisposable current = reopened.RegisterExtension(extension);
+        old.Dispose();
+        Assert.Throws<InvalidOperationException>(() => reopened.RegisterExtension(extension));
+        second.Dispose();
+        Assert.Equal(1, extension.disposals);
+        reopened.Dispose();
+        Assert.Equal(2, extension.disposals);
+    }
+
+    [Fact]
     public void ApplicationDirectoryContainsOnlyCreatedOrAdoptedWindows()
     {
         if (NativeWindowTestHost.RunIfRequired(
@@ -19,6 +60,7 @@ public sealed unsafe class WindowOwnershipTests
             return;
         }
 
+        using var module = new Sdl3NativeModule();
         using var first = new Sdl3PlatformApplication(NativeHostFixture.Create());
         using var second = new Sdl3PlatformApplication(NativeHostFixture.Create());
         using Sdl3PlatformWindow window = first.CreateWindow(new PlatformWindowOptions
@@ -32,7 +74,7 @@ public sealed unsafe class WindowOwnershipTests
         Assert.Empty(second.GetWindows());
         window.Dispose();
         Assert.Empty(first.GetWindows());
-        Assert.True(SDL.Raw.GetWindowFromId(window.windowID) is null);
+        Assert.True(module.context.Raw.GetWindowFromId(window.windowID) is null);
     }
 
     [Fact]
@@ -44,15 +86,16 @@ public sealed unsafe class WindowOwnershipTests
             return;
         }
 
+        using var module = new Sdl3NativeModule();
         using var app = new Sdl3PlatformApplication(NativeHostFixture.Create());
         ReadOnlySpan<byte> title = "Borrowed surface\0"u8;
         SDLWindow* native;
         fixed (byte* bytes = title)
         {
-            native = SDL.Raw.CreateWindow((sbyte*)bytes, 40, 40, (ulong)SDLWindowFlags.Hidden);
+            native = module.context.Raw.CreateWindow((sbyte*)bytes, 40, 40, (ulong)SDLWindowFlags.Hidden);
         }
         Assert.True(native is not null);
-        uint id = SDL.Raw.GetWindowId(native);
+        uint id = module.context.Raw.GetWindowId(native);
         try
         {
             Sdl3PlatformWindow borrowed = app.AdoptWindow((nint)native);
@@ -63,15 +106,15 @@ public sealed unsafe class WindowOwnershipTests
             Assert.True(borrowed.isClosed);
             Assert.Equal(0, borrowed.sdlWindowHandle);
             Assert.Throws<ObjectDisposedException>(() => borrowed.nativeHandles);
-            Assert.True(SDL.Raw.GetWindowFromId(id) is not null);
+            Assert.True(module.context.Raw.GetWindowFromId(id) is not null);
             borrowed.Dispose();
-            Assert.True(SDL.Raw.GetWindowFromId(id) is not null);
+            Assert.True(module.context.Raw.GetWindowFromId(id) is not null);
         }
         finally
         {
-            SDL.Raw.DestroyWindow(native);
+            module.context.Raw.DestroyWindow(native);
         }
-        Assert.True(SDL.Raw.GetWindowFromId(id) is null);
+        Assert.True(module.context.Raw.GetWindowFromId(id) is null);
     }
 
     [Fact]
@@ -97,5 +140,32 @@ public sealed unsafe class WindowOwnershipTests
             () => Task.Run(() => first.CreateWindow(new PlatformWindowOptions())).GetAwaiter().GetResult()
         );
         Assert.Single(first.GetWindows());
+    }
+
+    private static void QueueRedraw(Sdl3NativeModule module)
+        => Task.Run(() =>
+        {
+            SDLEvent exposed = default;
+            exposed.Window.Type = SDLEventType.WindowExposed;
+            exposed.Window.WindowID = 13;
+            exposed.Window.Data1 = 1;
+            Assert.NotEqual(0, module.context.Raw.PushEvent(&exposed));
+        }).GetAwaiter().GetResult();
+
+    private sealed class Extension : ISdl3ApplicationExtension
+    {
+        internal int disposals;
+
+        public void ProcessNativeEvent(
+            Sdl3PlatformApplication application,
+            scoped ReadOnlySpan<byte> nativeEventData
+        ) {}
+
+        public void PrepareLiveResizeWindow(
+            Sdl3PlatformApplication application,
+            uint windowID
+        ) {}
+
+        public void OnApplicationDisposing(Sdl3PlatformApplication application) => disposals++;
     }
 }

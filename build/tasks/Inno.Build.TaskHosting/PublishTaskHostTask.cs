@@ -19,6 +19,8 @@ namespace Inno.Build.TaskHosting;
 /// </summary>
 public sealed partial class PublishTaskHostTask : Task, ICancelableTask
 {
+    private readonly TaskRuntimePreparation m_taskRuntimePreparation = new();
+    private readonly PathBoundary m_paths = new();
     private readonly object m_cancellationGate = new();
     private readonly CancellationTokenSource m_cancellation = new();
     private bool m_finished;
@@ -70,12 +72,12 @@ public sealed partial class PublishTaskHostTask : Task, ICancelableTask
             string load = RequireAbsolute(LoadDirectory);
             string owner = Path.GetDirectoryName(cache)!;
             string loads = Path.Combine(owner, "loads");
-            PathBoundary.RequireUnlinkedPath(owner, cache);
-            PathBoundary.RequireUnlinkedPath(loads, load);
+            m_paths.RequireUnlinkedPath(owner, cache);
+            m_paths.RequireUnlinkedPath(loads, load);
             if (PublisherDirectory.Length > 0)
             {
                 string publisher = RequireAbsolute(PublisherDirectory);
-                PathBoundary.RequireUnlinkedPath(Path.Combine(owner, "publishers"), publisher);
+                m_paths.RequireUnlinkedPath(Path.Combine(owner, "publishers"), publisher);
                 RegisterProcessOwner(publisher);
             }
             TaskRuntimePreparation.RuntimeFile[] files = FreezeFiles();
@@ -83,15 +85,15 @@ public sealed partial class PublishTaskHostTask : Task, ICancelableTask
             string destination = Path.Combine(cache, fingerprint);
             var publisherCache = new BuildCachePublisher(cache, BuildCacheArtifactRole.ImmutableArtifact);
             using FileLease activity = publisherCache.AcquireUseAsync(cancellation).AsTask().GetAwaiter().GetResult();
-            bool prepared = BuildEngine is IBuildEngine4 engine
-                            && TaskRuntimeBuildScope.Read(
-                                engine,
-                                "publication:" + cache + "/" + fingerprint,
-                                load,
-                                verifyOutputs: false,
-                                cancellationToken: cancellation
-                            )
-                                is ITaskItem[] publication
+            TaskRuntimeBuildScope? scope = BuildEngine is IBuildEngine4 engine
+                                           ? new TaskRuntimeBuildScope(engine)
+                                           : null;
+            bool prepared = scope?.Read(
+                "publication:" + cache + "/" + fingerprint,
+                load,
+                verifyOutputs: false,
+                cancellationToken: cancellation
+            ) is ITaskItem[] publication
                             && publication.Length == files.Length
                             && publication.Zip(files).All(static pair => (
                                 pair.First.ItemSpec == pair.Second.source
@@ -108,7 +110,7 @@ public sealed partial class PublishTaskHostTask : Task, ICancelableTask
                 TaskRuntimePreparation.ValidateSources(files, cancellation);
                 if (!TaskRuntimePreparation.IsComplete(Path.Combine(destination, "Runtime"), files, cancellation))
                 {
-                    TaskRuntimePreparation.PublishCandidate(destination, files, cancellation);
+                    m_taskRuntimePreparation.PublishCandidate(destination, files, cancellation);
                 }
                 TaskRuntimePreparation.ValidateSources(files, cancellation);
             }

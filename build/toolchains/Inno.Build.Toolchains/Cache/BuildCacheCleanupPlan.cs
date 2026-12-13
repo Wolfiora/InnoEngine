@@ -98,7 +98,7 @@ public sealed class BuildCacheCleanupPlan
                        false
                    )
                )
-               : BuildCacheRetirement.ExecuteAsync(
+               : new BuildCacheRetirement().ExecuteAsync(
                    m_workspace,
                    m_owners,
                    new BuildCachePolicy(m_policy.maximumBytes, m_policy.minimumFreeBytes, remaining),
@@ -186,7 +186,7 @@ public sealed class BuildCacheCleanupPlan
         ) {
             throw new IOException($"Cache path '{path}' is not a child of owner '{root}'.");
         }
-        PathBoundary.RequireUnlinkedPath(root, path);
+        new PathBoundary().RequireUnlinkedPath(root, path);
     }
 
     internal static bool IsContained(

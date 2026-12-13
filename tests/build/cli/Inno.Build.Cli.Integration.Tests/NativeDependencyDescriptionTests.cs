@@ -11,6 +11,8 @@ namespace Inno.Build.Cli.Integration.Tests;
 
 public sealed class NativeDependencyDescriptionTests
 {
+    private readonly BuildApplication m_buildApplication = new();
+
     [Theory]
     [InlineData("windows-x64", "editor,player,shader-tools")]
     [InlineData("macos-arm64", "editor,player,shader-tools")]
@@ -24,7 +26,7 @@ public sealed class NativeDependencyDescriptionTests
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
             ?? Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
-        int result = await BuildApplication.RunAsync([
+        int result = await m_buildApplication.RunAsync([
             "native-dependencies",
             "--operation",
             "describe",

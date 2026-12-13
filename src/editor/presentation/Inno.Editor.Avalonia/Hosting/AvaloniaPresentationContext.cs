@@ -14,6 +14,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed class AvaloniaPresentationContext(
     AvaloniaPlatformWindow window,
     AvaloniaViewportPresenter presenter,
+    AvaloniaGameSurface gameSurface,
     bool raiseSettingsDuringAssetDrag
 ) : IPresentationContext
 {
@@ -21,6 +22,7 @@ internal sealed class AvaloniaPresentationContext(
     private readonly List<PresentationViewportInput> m_inputs = new(2);
     private readonly HashSet<AvaloniaPreviewControl> m_previews = [];
     private AvaloniaViewport? m_currentViewport;
+    private PresentationViewportSlot? m_game;
     private ulong m_nextTexture;
     private string m_previousLayout = string.Empty;
     private AvaloniaWorkbenchLayout? m_restoredLayout;
@@ -33,11 +35,7 @@ internal sealed class AvaloniaPresentationContext(
     public bool TryGetWindowID(
         uint viewportID,
         out uint windowID
-    ) {
-        bool known = window.ContainsWindowID(viewportID);
-        windowID = known ? viewportID : 0;
-        return known;
-    }
+    ) => window.TryGetWindowID(viewportID, out windowID);
 
     /// <inheritdoc/>
     public void SetLayoutFile(string? filePath)
@@ -124,7 +122,10 @@ internal sealed class AvaloniaPresentationContext(
         {
             throw new InvalidOperationException("A registered texture must be drawn within an active Avalonia viewport.");
         }
-        presenter.Draw(viewport, texture, source);
+        if (TopLevel.GetTopLevel(viewport) is Window host && window.TryGetViewportID(host, out _))
+        {
+            presenter.Draw(viewport, texture, source);
+        }
     }
 
     /// <inheritdoc/>
@@ -138,21 +139,9 @@ internal sealed class AvaloniaPresentationContext(
             throw new InvalidOperationException($"Viewport '{id}' is outside its current draw scope.");
         }
         DrawImage(texture, size);
-        if (TopLevel.GetTopLevel(viewport) is Window host
-            && window.TryGetWindowID(host, out uint windowID)
-            && viewport.TranslatePoint(viewport.imageRegion.TopLeft, host) is Point origin
-            && viewport.TranslatePoint(viewport.imageRegion.BottomRight, host) is Point end
-        ) {
-            m_inputs.Add(
-                new PresentationViewportInput(
-                    id,
-                    windowID,
-                    new Vector2((float)origin.X, (float)origin.Y),
-                    new Vector2((float)(end.X - origin.X), (float)(end.Y - origin.Y)),
-                    host.IsActive && viewport.IsFocused,
-                    host.IsActive && viewport.isImageHovered
-                )
-            );
+        if (CaptureInput(viewport) is { } input)
+        {
+            m_inputs.Add(input);
         }
     }
 
@@ -171,6 +160,7 @@ internal sealed class AvaloniaPresentationContext(
     /// <inheritdoc/>
     public async Task RetireAsync()
     {
+        DetachGame();
         m_workbench?.CloseFloatingWindows();
         await presenter.RetireAsync();
 
@@ -186,11 +176,16 @@ internal sealed class AvaloniaPresentationContext(
     /// <inheritdoc/>
     public void Dispose()
     {
+        DetachGame();
+        gameSurface.Dispose();
         presenter.Dispose();
         m_textures.Clear();
         window.window.Content = null;
         m_workbench = null;
+        theme.Retire();
     }
+
+    internal AvaloniaTheme theme { get; } = new(Application.Current);
 
     internal AvaloniaPlatformWindow window { get; } = window;
 
@@ -228,4 +223,95 @@ internal sealed class AvaloniaPresentationContext(
     internal void AttachPreview(AvaloniaPreviewControl preview) => m_previews.Add(preview);
 
     internal void DetachPreview(AvaloniaPreviewControl preview) => m_previews.Remove(preview);
+
+    internal bool PresentGame(
+        AvaloniaViewport viewport,
+        AvaloniaViewportSession session,
+        bool inputBlocked
+    ) {
+        if (TopLevel.GetTopLevel(viewport) is not Window host || CaptureInput(viewport) is not { } input)
+        {
+            HideGame();
+            return false;
+        }
+        Guid sessionID = session.sessionID;
+        long generation = session.generation;
+        PresentationViewportSlot? slot = m_game?.current?.sessionID == sessionID ? m_game : null;
+
+        // A resize or reveal can precede the next size receipt. Only an already
+        // installed generation may move its last completed image in the meantime.
+        bool ready = session.presentedSize.HasValue;
+        if (sessionID == Guid.Empty || generation <= 0 || !ready && slot?.current?.generation != generation)
+        {
+            if (slot is null)
+            {
+                HideGame();
+            }
+            gameSurface.Refresh();
+            return false;
+        }
+        var attachment = new PresentationViewportAttachment(
+            sessionID,
+            generation,
+            input.viewportID,
+            input.origin,
+            input.size,
+            host.RenderScaling,
+            true,
+            ready && !inputBlocked && input.focused
+        );
+        slot ??= new PresentationViewportSlot(sessionID);
+        bool refresh = slot.current == attachment;
+        if (!slot.Present(attachment, session.acknowledgedFrame, Install))
+        {
+            return false;
+        }
+        m_game = slot;
+        if (refresh)
+        {
+            gameSurface.Refresh();
+        }
+        if (ready && !inputBlocked)
+        {
+            m_inputs.Add(input);
+        }
+        return true;
+
+        void Install(PresentationViewportAttachment layout) => gameSurface.Present(host, layout);
+    }
+
+    internal void HideGame()
+    {
+        if (m_game?.current is { visible: true })
+        {
+            gameSurface.Hide();
+            m_game.Hide();
+        }
+    }
+
+    internal void DetachGame()
+    {
+        // A frame can own a pending surface before the first worker receipt.
+        gameSurface.Detach();
+        m_game = null;
+    }
+
+    private PresentationViewportInput? CaptureInput(AvaloniaViewport viewport)
+    {
+        if (TopLevel.GetTopLevel(viewport) is Window host
+            && window.TryGetViewportID(host, out uint viewportID)
+            && viewport.TranslatePoint(viewport.imageRegion.TopLeft, host) is Point origin
+            && viewport.TranslatePoint(viewport.imageRegion.BottomRight, host) is Point end
+        ) {
+            return new PresentationViewportInput(
+                viewport.id,
+                viewportID,
+                new Vector2((float)origin.X, (float)origin.Y),
+                new Vector2((float)(end.X - origin.X), (float)(end.Y - origin.Y)),
+                host.IsActive && viewport.IsFocused,
+                host.IsActive && viewport.isImageHovered
+            );
+        }
+        return null;
+    }
 }

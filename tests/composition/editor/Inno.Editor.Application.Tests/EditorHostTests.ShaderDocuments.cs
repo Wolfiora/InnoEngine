@@ -20,6 +20,8 @@ namespace Inno.Editor.Application.Tests;
 
 public sealed partial class EditorHostTests
 {
+    private readonly GraphDocumentCodec m_graphCodec = new();
+
     [Fact]
     public void ImportSettingActionsPersistFailureStatesAndCancelWithoutPresentation()
     {
@@ -434,7 +436,7 @@ public sealed partial class EditorHostTests
         Assert.NotNull(documents.Read(source).document.FindNode(node.id));
         var save = new EditorActionRequest(ShaderActionIDs.SAVE, [identity]);
         Assert.True(host.interactions.Execute(save).succeeded);
-        GraphDocument saved = GraphDocumentCodec.Decode(
+        GraphDocument saved = m_graphCodec.Decode(
             File.ReadAllBytes(Path.Combine(m_project, "Assets", "New Shader.ishader")),
             engine!.serialization
         );
@@ -458,7 +460,7 @@ public sealed partial class EditorHostTests
         var graph = new GraphDocument();
         var node = new GraphNodeRecord(new GraphNodeID("value"), "inno.shader.constant");
         graph.AddNode(node);
-        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), GraphDocumentCodec.Encode(graph, engine!.serialization));
+        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), m_graphCodec.Encode(graph, engine!.serialization));
         host.project.assets.Rescan();
         _ = host.project.assets.Import(path);
         Assert.True(host.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
@@ -481,7 +483,7 @@ public sealed partial class EditorHostTests
                                    : host.interactions.CreateRequest(EditorDocumentActionIDs.SAVE, source.documentID);
         Assert.True(host.interactions.Execute(save).succeeded);
         Assert.False(documents.Read(source).isDirty);
-        GraphDocument saved = GraphDocumentCodec.Decode(
+        GraphDocument saved = m_graphCodec.Decode(
             File.ReadAllBytes(Path.Combine(m_project, "Assets", path.localPath)),
             engine.serialization
         );
@@ -514,7 +516,7 @@ public sealed partial class EditorHostTests
             oldOwner = documents!;
             var graph = new GraphDocument();
             graph.AddNode(new GraphNodeRecord(nodeID, "inno.shader.constant"));
-            disk = GraphDocumentCodec.Encode(graph, engine!.serialization);
+            disk = m_graphCodec.Encode(graph, engine!.serialization);
             File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), disk);
             host.project.assets.Rescan();
             _ = host.project.assets.Import(path);
@@ -546,7 +548,7 @@ public sealed partial class EditorHostTests
         var graph = new GraphDocument();
         var id = new GraphNodeID("constant");
         graph.AddNode(new GraphNodeRecord(id, "inno.shader.constant"));
-        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), GraphDocumentCodec.Encode(graph, engine!.serialization));
+        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), m_graphCodec.Encode(graph, engine!.serialization));
         host.project.assets.Rescan();
         Assert.True(host.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
         ShaderDocument source = documents!.Open(entry);
@@ -575,7 +577,7 @@ public sealed partial class EditorHostTests
         var graph = new GraphDocument();
         var nodeID = new GraphNodeID("value");
         graph.AddNode(new GraphNodeRecord(nodeID, "inno.shader.constant"));
-        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), GraphDocumentCodec.Encode(graph, engine!.serialization));
+        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), m_graphCodec.Encode(graph, engine!.serialization));
         host.project.assets.Rescan();
         Assert.True(host.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
         ShaderDocument source = documents!.Open(entry);

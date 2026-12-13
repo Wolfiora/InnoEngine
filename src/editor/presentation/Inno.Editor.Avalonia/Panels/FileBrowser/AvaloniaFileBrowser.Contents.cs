@@ -90,7 +90,7 @@ internal sealed partial class AvaloniaFileBrowser
     private StackPanel CreateEntryTile(EntryRow entry)
     {
         var tile = new StackPanel { Spacing = 4 };
-        TextBlock icon = EditorIcons.Create(entry.icon);
+        TextBlock icon = EditorIcon.Create(entry.icon);
         icon.Classes.Add("asset-tile-icon");
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.Bind(TextBlock.FontSizeProperty, new ReflectionBinding(nameof(Slider.Value))

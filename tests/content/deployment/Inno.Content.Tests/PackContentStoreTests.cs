@@ -14,6 +14,8 @@ namespace Inno.Content.Tests;
 
 public sealed class PackContentStoreTests
 {
+    private readonly ContentPackReader m_contentPackReader = new();
+
     [Fact]
     public async Task IndependentReadersRetainPackAfterStoreAndLeaseClose()
     {
@@ -25,7 +27,7 @@ public sealed class PackContentStoreTests
             generation,
             new Dictionary<string, byte[]> { ["a"] = firstBytes, ["b"] = secondBytes }
         );
-        PackContentStore store = ContentPackReader.Open(pack, descriptor, generation);
+        PackContentStore store = m_contentPackReader.Open(pack, descriptor, generation);
         ContentReadLease first = store.Acquire(new ContentKey("a"));
         ContentReadLease second = store.Acquire(new ContentKey("b"));
         using Stream inputA = first.OpenRead();
@@ -65,7 +67,7 @@ public sealed class PackContentStoreTests
             new Dictionary<string, byte[]> { ["a"] = [1, 2, 3] },
             fault
         );
-        Assert.Throws<InvalidDataException>(() => ContentPackReader.Open(pack, descriptor, generation));
+        Assert.Throws<InvalidDataException>(() => m_contentPackReader.Open(pack, descriptor, generation));
         Assert.False(pack.CanRead);
     }
 
@@ -78,7 +80,7 @@ public sealed class PackContentStoreTests
             generation,
             new Dictionary<string, byte[]> { ["a"] = [1, 2, 3] }
         );
-        Assert.Throws<InvalidDataException>(() => ContentPackReader.Open(
+        Assert.Throws<InvalidDataException>(() => m_contentPackReader.Open(
             pack,
             descriptor,
             generation,
@@ -88,7 +90,7 @@ public sealed class PackContentStoreTests
             generation,
             new Dictionary<string, byte[]> { ["a"] = [] }
         );
-        Assert.Throws<OperationCanceledException>(() => ContentPackReader.Open(
+        Assert.Throws<OperationCanceledException>(() => m_contentPackReader.Open(
             canceled,
             canceledDescriptor,
             generation,
@@ -112,6 +114,7 @@ public sealed class PackContentStoreTests
         Dictionary<string, byte[]> payloads,
         string fault = ""
     ) {
+        var contentPackIndexCodec = new ContentPackIndexCodec();
         List<ContentEntry> entries = payloads.Select(pair => new ContentEntry(
             new ContentKey(pair.Key),
             pair.Value.Length + (fault == "length" ? 1 : 0),
@@ -140,7 +143,7 @@ public sealed class PackContentStoreTests
                 using Stream extra = archive.CreateEntry(fault == "extra" ? "other" : "A").Open();
             }
             using Stream index = archive.CreateEntry(ContentPackIndex.INDEX_KEY).Open();
-            index.Write(ContentPackIndexCodec.Encode(new ContentPackIndex(entries), generation));
+            index.Write(contentPackIndexCodec.Encode(new ContentPackIndex(entries), generation));
         }
         byte[] bytes = output.ToArray();
         string hash = fault == "hash" ? new string('F', 64) : Convert.ToHexString(SHA256.HashData(bytes));

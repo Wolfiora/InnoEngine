@@ -9,17 +9,20 @@ internal sealed class SceneStateDiagnosticTracker
 {
     private readonly SceneWorld m_world;
     private readonly TypeCatalog m_types;
+    private readonly SceneStateDiagnosticPublisher m_publisher;
     private WeakReference<GameScene>[] m_scenes = [];
     private long m_typeCacheVersion = -1;
 
     internal SceneStateDiagnosticTracker(
         SceneWorld world,
-        TypeCatalog types
+        TypeCatalog types,
+        SceneStateDiagnosticPublisher publisher
     ) {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(types);
         m_world = world;
         m_types = types;
+        m_publisher = publisher;
     }
 
     internal void Reconcile(bool force = false)
@@ -47,7 +50,7 @@ internal sealed class SceneStateDiagnosticTracker
             return;
         }
 
-        SceneStateDiagnosticPublisher.PublishMissingElements(scenes);
+        m_publisher.PublishMissingElements(scenes);
         var references = new WeakReference<GameScene>[scenes.Count];
         for (int i = 0; i < scenes.Count; i++)
         {

@@ -11,6 +11,7 @@ internal sealed class AssetHistoryHandler(
     LogRouter logs
 ) : EditorHistoryHandler
 {
+    private readonly AssetSourceArchive m_assetSourceArchive = new();
     private readonly Logger m_log = (logs ?? throw new ArgumentNullException(nameof(logs))).CreateLogger<AssetHistoryHandler>();
 
     /// <summary>
@@ -213,7 +214,7 @@ internal sealed class AssetHistoryHandler(
         {
             if (shouldExist)
             {
-                AssetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
+                m_assetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
             }
             else
             {
@@ -237,7 +238,7 @@ internal sealed class AssetHistoryHandler(
                 }
                 else if (!shouldExist && !exists)
                 {
-                    AssetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
+                    m_assetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
                 }
             }
             catch (Exception rollbackException)
@@ -260,7 +261,7 @@ internal sealed class AssetHistoryHandler(
         {
             if (shouldExist)
             {
-                AssetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
+                m_assetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
             }
             else
             {
@@ -284,7 +285,7 @@ internal sealed class AssetHistoryHandler(
                 }
                 else if (!shouldExist && !exists)
                 {
-                    AssetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
+                    m_assetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
                 }
             }
             catch (Exception rollbackException)

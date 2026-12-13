@@ -17,6 +17,10 @@ namespace Inno.Rendering.Shaders;
 /// </summary>
 public sealed class ShaderGraphProgramCompiler
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderDefinitionValidator m_shaderDefinitionValidator = new();
+    private readonly ShaderGraphPrograms m_shaderGraphPrograms = new();
+
     private readonly ShaderNodeCompilerRegistry m_nodes;
 
     /// <summary>
@@ -71,9 +75,9 @@ public sealed class ShaderGraphProgramCompiler
         try
         {
             GraphDocument graph = document.Clone();
-            ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, serialization, context);
+            ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, serialization, context);
             diagnostics.AddRange(
-                ShaderDefinitionValidator.Validate(definition).Select(static value =>
+                m_shaderDefinitionValidator.Validate(definition).Select(static value =>
                     new ShaderGraphDiagnostic(value.code, value.severity, value.message))
             );
             if (diagnostics.Any(static value => value.severity == DiagnosticSeverity.Error))
@@ -89,7 +93,7 @@ public sealed class ShaderGraphProgramCompiler
             {
                 throw new InvalidOperationException("A shader graph requires at least one pass.");
             }
-            ShaderGraphPassProgram[] programs = ShaderGraphPrograms.Read(graph, serialization, context);
+            ShaderGraphPassProgram[] programs = m_shaderGraphPrograms.Read(graph, serialization, context);
             if (programs.Select(static value => value.pass).Distinct(StringComparer.Ordinal).Count() != programs.Length
                 || programs.Any(value => !definitions.ContainsKey(value.pass))
             ) {
@@ -103,7 +107,7 @@ public sealed class ShaderGraphProgramCompiler
                 .Where(static node => node.definitionID != ShaderGraphDocument.OUTPUT_DEFINITION_ID)
                 .ToDictionary(
                     static node => node.id,
-                    node => ShaderGraphDocument.Read(node, ShaderGraphDocument.STAGE_KEY, string.Empty, serialization, context)
+                    node => m_shaderGraphDocument.Read(node, ShaderGraphDocument.STAGE_KEY, string.Empty, serialization, context)
                 );
             HashSet<string> outputIDs = outputs.Select(static node => node.id.value).ToHashSet(StringComparer.Ordinal);
             foreach ((GraphNodeID node, string owner) in owners)
@@ -121,7 +125,7 @@ public sealed class ShaderGraphProgramCompiler
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 activeNode = output.id;
-                ShaderGraphStageSettings settings = ShaderGraphDocument.Read<ShaderGraphStageSettings?>(
+                ShaderGraphStageSettings settings = m_shaderGraphDocument.Read<ShaderGraphStageSettings?>(
                     output,
                     ShaderGraphDocument.SETTINGS_KEY,
                     null,
@@ -175,7 +179,7 @@ public sealed class ShaderGraphProgramCompiler
                 Dictionary<GraphNodeID, ShaderIrStageInput> inputs = region.nodes
                     .Where(static node => node.definitionID == "inno.shader.stage-input")
                     .ToDictionary(static node => node.id, node =>
-                        (ShaderGraphDocument.Read<ShaderGraphInputSettings?>(
+                        (m_shaderGraphDocument.Read<ShaderGraphInputSettings?>(
                             node,
                             ShaderGraphDocument.SETTINGS_KEY,
                             null,
@@ -293,7 +297,7 @@ public sealed class ShaderGraphProgramCompiler
         Dictionary<string, GraphNodeRecord> outputByID = outputs.ToDictionary(static node => node.id.value, StringComparer.Ordinal);
         Dictionary<string, ShaderStage> stageByID = outputs.ToDictionary(
             static node => node.id.value,
-            node => ShaderGraphDocument.Read(
+            node => m_shaderGraphDocument.Read(
                 node,
                 ShaderGraphDocument.SETTINGS_KEY,
                 new ShaderGraphStageSettings(),
@@ -306,7 +310,7 @@ public sealed class ShaderGraphProgramCompiler
         string Owner(GraphNodeRecord node)
             => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID
                ? node.id.value
-               : ShaderGraphDocument.Read(node, ShaderGraphDocument.STAGE_KEY, string.Empty, serialization, context);
+               : m_shaderGraphDocument.Read(node, ShaderGraphDocument.STAGE_KEY, string.Empty, serialization, context);
 
         (
             GraphEdgeRecord edge,
@@ -344,7 +348,7 @@ public sealed class ShaderGraphProgramCompiler
         {
             sources.TryGetValue(node.id, out ShaderSourceModuleAnalysis? source);
             ShaderIrStageInput? input = node.definitionID == "inno.shader.stage-input"
-                                        ? ShaderGraphDocument.Read(
+                                        ? m_shaderGraphDocument.Read(
                                             node,
                                             ShaderGraphDocument.SETTINGS_KEY,
                                             new ShaderGraphInputSettings(),
@@ -360,7 +364,7 @@ public sealed class ShaderGraphProgramCompiler
 
         Dictionary<string, HashSet<int>> occupiedLocations = outputs.ToDictionary(
             static node => node.id.value,
-            node => ShaderGraphDocument.Read(
+            node => m_shaderGraphDocument.Read(
                 node,
                 ShaderGraphDocument.SETTINGS_KEY,
                 new ShaderGraphStageSettings(),
@@ -439,7 +443,7 @@ public sealed class ShaderGraphProgramCompiler
                 occupied.Add(location);
 
                 GraphNodeRecord sourceOutput = outputByID[sourceOwner];
-                ShaderGraphStageSettings outputSettings = ShaderGraphDocument.Read(
+                ShaderGraphStageSettings outputSettings = m_shaderGraphDocument.Read(
                     sourceOutput,
                     ShaderGraphDocument.SETTINGS_KEY,
                     new ShaderGraphStageSettings(),
@@ -459,7 +463,7 @@ public sealed class ShaderGraphProgramCompiler
                 ];
                 sourceOutput.SetValue(
                     ShaderGraphDocument.SETTINGS_KEY,
-                    ShaderGraphDocument.Encode(outputSettings, serialization, context)
+                    m_shaderGraphDocument.Encode(outputSettings, serialization, context)
                 );
                 graph.AddEdge(
                     new GraphEdgeRecord(new GraphEdgeID(edgeID), edge.output, new GraphEndpoint(sourceOutput.id, new GraphPortID(portID)))
@@ -486,11 +490,11 @@ public sealed class ShaderGraphProgramCompiler
                 inputNode = new(new GraphNodeID(id), "inno.shader.stage-input");
                 inputNode.SetValue(
                     ShaderGraphDocument.STAGE_KEY,
-                    ShaderGraphDocument.Encode(destinationOwner, serialization, context)
+                    m_shaderGraphDocument.Encode(destinationOwner, serialization, context)
                 );
                 inputNode.SetValue(
                     ShaderGraphDocument.SETTINGS_KEY,
-                    ShaderGraphDocument.Encode(new ShaderGraphInputSettings
+                    m_shaderGraphDocument.Encode(new ShaderGraphInputSettings
                     {
                         id = sourceBridge.portID,
                         type = ShaderGraphType.Capture(sourcePort.type),

@@ -7,17 +7,25 @@ namespace Inno.Integration.BrowserWasm32.Bgfx;
 /// <summary>
 /// Owns explicit Browser shader dialects and offline product capabilities.
 /// </summary>
-public static class BrowserWasm32BgfxShaderProfiles
+public sealed class BrowserWasm32BgfxShaderProfiles
 {
+    /// <summary>
+    /// Creates the shader target and its compiler profiles for one product composition.
+    /// </summary>
+    public BrowserWasm32BgfxShaderProfiles()
+    {
+        this.target = new BgfxShaderTargetProfile(
+            BrowserWasm32BuildModule.target.id.value,
+            [
+                new BgfxShaderCompilerProfile(CreateCapabilities(), "asm.js", "300_es", "300_es", string.Empty)
+            ]
+        );
+    }
+
     /// <summary>
     /// Gets the immutable configuration shared by this platform's products and publication module.
     /// </summary>
-    public static BgfxShaderTargetProfile target { get; } = new(
-        BrowserWasm32BuildModule.target.id.value,
-        [
-            new BgfxShaderCompilerProfile(CreateCapabilities(), "asm.js", "300_es", "300_es", string.Empty)
-        ]
-    );
+    public BgfxShaderTargetProfile target { get; }
 
     private static GraphicsCapabilities CreateCapabilities()
     {

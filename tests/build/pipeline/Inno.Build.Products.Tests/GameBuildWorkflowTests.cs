@@ -37,6 +37,10 @@ namespace Inno.Build.Products.Tests;
 
 public sealed class GameBuildWorkflowTests : BuildPipelineFixture
 {
+    private readonly RuntimeManifestEnvelope m_envelope = new();
+
+    private readonly ContentPackReader m_contentPackReader = new();
+
     [Theory]
     [InlineData("macos-arm64")]
     [InlineData("windows-x64")]
@@ -55,7 +59,7 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
             outputDirectory = Path.Combine(m_root, "Builds", targetValue)
         });
 
-        Assert.True(result.succeeded);
+        Assert.True(result.succeeded, string.Join(Environment.NewLine, result.diagnostics.Select(static diagnostic => diagnostic.message)));
         string outputPath = Assert.IsType<string>(result.outputPath);
         string contentHash = Assert.IsType<string>(result.contentHash);
         string packagedContent = target == new BuildTargetID("macos-arm64")
@@ -111,9 +115,9 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
         );
 
         byte[] envelope = File.ReadAllBytes(Path.Combine(packagedContent, "runtime.manifest"));
-        Assert.Equal("tests.game", RuntimeManifestEnvelope.ReadApplicationID(envelope));
-        Assert.Equal("studio/testgame", RuntimeManifestEnvelope.ReadPersistentDataPath(envelope));
-        GameRuntimeManifest manifest = RuntimeManifestEnvelope.Decode(envelope, serialization);
+        Assert.Equal("tests.game", m_envelope.ReadApplicationID(envelope));
+        Assert.Equal("studio/testgame", m_envelope.ReadPersistentDataPath(envelope));
+        GameRuntimeManifest manifest = m_envelope.Decode(envelope, serialization);
         Assert.Equal("studio/testgame", manifest.persistentDataPath);
         Assert.Equal("Scenes/Startup.iscene", manifest.startupScene);
         GameRuntimeModule runtimeModule = Assert.Single(manifest.modules);
@@ -126,15 +130,13 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
             File.ReadAllBytes(Path.Combine(packagedContent, "catalog.inno"))
         );
         contentCatalog.Validate();
-        using PackContentStore packStore = ContentPackReader.Open(
+        using PackContentStore packStore = m_contentPackReader.Open(
             File.OpenRead(Path.Combine(packagedContent, contentCatalog.packFileName)),
             new ContentPackDescriptor(contentCatalog.contentHash, contentCatalog.packFileName),
             serialization
         );
-        using FileContentStore contentStore = await FileContentPreparation.PrepareAsync(
-            packStore,
-            new FileContentCacheOptions(persistentRoot)
-        );
+        var preparation = new FileContentPreparation(new FileContentCacheOptions(persistentRoot));
+        using FileContentStore contentStore = await preparation.PrepareAsync(packStore);
         using var runtimeAssets = new AssetDatabase(
             contentStore,
             serialization,
@@ -235,6 +237,10 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
             inspectRequest = request =>
             {
                 Assert.True(File.Exists(Path.Combine(request.codeInputDirectory, libraryFileName)));
+                string references = Path.Combine(Path.GetDirectoryName(request.projectPath)!, "References");
+                Assert.True(File.Exists(Path.Combine(references, "Inno.Player.Runtime.dll")));
+                Assert.False(File.Exists(Path.Combine(references, "Inno.Scripting.Compiler.dll")));
+                Assert.False(File.Exists(Path.Combine(references, "Inno.Scripting.Execution.Contracts.dll")));
                 XDocument project = XDocument.Load(request.projectPath);
                 Assert.Contains(project.Descendants("TrimmerRootAssembly"), item => (string?)item.Attribute("Include") == libraryName);
             }
@@ -252,7 +258,7 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
         RuntimeContentCatalog catalog = serialization.Deserialize<RuntimeContentCatalog>(
             File.ReadAllBytes(Path.Combine(content, "catalog.inno"))
         );
-        GameRuntimeManifest manifest = RuntimeManifestEnvelope.Decode(
+        GameRuntimeManifest manifest = m_envelope.Decode(
             File.ReadAllBytes(Path.Combine(content, "runtime.manifest")),
             serialization
         );

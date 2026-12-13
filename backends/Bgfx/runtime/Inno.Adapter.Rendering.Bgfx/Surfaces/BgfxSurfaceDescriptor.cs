@@ -1,4 +1,5 @@
 using System;
+using Inno.Native.Bgfx;
 
 namespace Inno.Adapter.Rendering.Bgfx;
 
@@ -54,4 +55,18 @@ public readonly record struct BgfxSurfaceDescriptor
     /// Gets whether this primary surface permits sRGB reset.
     /// </summary>
     public bool supportsSrgbReset { get; }
+
+    internal void Validate()
+    {
+        if (windowHandle == 0)
+        {
+            throw new ArgumentException("The surface integration returned an invalid window descriptor.");
+        }
+    }
+
+    internal unsafe void Apply(ref bgfx.Init initialization)
+    {
+        initialization.platformData.nwh = windowHandle.ToPointer();
+        initialization.platformData.ndt = displayHandle.ToPointer();
+    }
 }

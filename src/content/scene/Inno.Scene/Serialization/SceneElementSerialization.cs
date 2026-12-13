@@ -12,8 +12,10 @@ namespace Inno.Scene;
 /// <summary>
 /// Recreates individual scene components and systems from stable type and object identities.
 /// </summary>
-public static class SceneElementSerialization
+public sealed class SceneElementSerialization
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
     /// <summary>
     /// Captures one element's logical type, neutral properties, asset dependencies and scene-reference aliases.
     /// </summary>
@@ -35,7 +37,7 @@ public static class SceneElementSerialization
     /// <exception cref="InvalidOperationException">
     /// The element is not live in a loaded scene.
     /// </exception>
-    public static byte[] CaptureState(
+    public byte[] CaptureState(
         EngineObject target,
         SerializationRegistry serialization,
         IAssetReferenceResolver assets
@@ -74,12 +76,12 @@ public static class SceneElementSerialization
             {
                 state.properties = serialization.CapturePropertiesData(
                     (ISerializable)target,
-                    AssetSerializationContext.Create(assets, dependencies)
+                    m_assetSerializationContext.Create(assets, dependencies)
                 );
             }
             state.SetDependencies(dependencies.dependencies);
         }
-        return serialization.Serialize(state, AssetSerializationContext.Create(assets));
+        return serialization.Serialize(state, m_assetSerializationContext.Create(assets));
     }
 
     /// <summary>
@@ -103,7 +105,7 @@ public static class SceneElementSerialization
     /// <exception cref="InvalidOperationException">
     /// Property or reference restoration is incomplete.
     /// </exception>
-    public static void RestoreState(
+    public void RestoreState(
         EngineObject target,
         ReadOnlySpan<byte> stateData,
         SerializationRegistry serialization,
@@ -136,7 +138,7 @@ public static class SceneElementSerialization
                         (ISerializable)target,
                         state.properties,
                         SerializationPropertyRestoreMode.Strict,
-                        AssetSerializationContext.Create(assets)
+                        m_assetSerializationContext.Create(assets)
                     ),
                     "element"
                 );
@@ -181,7 +183,7 @@ public static class SceneElementSerialization
     /// Thrown when the identity or component multiplicity conflicts, property restoration is incomplete,
     /// or a failed restoration cannot remove its partially created component.
     /// </exception>
-    public static GameComponent RestoreComponent(
+    public GameComponent RestoreComponent(
         GameObject owner,
         TypeRef type,
         Guid persistentID,
@@ -256,7 +258,7 @@ public static class SceneElementSerialization
     /// Thrown when the identity or system multiplicity conflicts, property restoration is incomplete,
     /// or a failed restoration cannot remove its partially created system.
     /// </exception>
-    public static GameSystem RestoreSystem(
+    public GameSystem RestoreSystem(
         GameScene scene,
         TypeRef type,
         Guid persistentID,
@@ -327,6 +329,19 @@ public static class SceneElementSerialization
         );
     }
 
+    private SceneElementState ReadState(
+        ReadOnlySpan<byte> bytes,
+        SerializationRegistry serialization,
+        IAssetReferenceResolver assets
+    ) {
+        ArgumentNullException.ThrowIfNull(serialization);
+        ArgumentNullException.ThrowIfNull(assets);
+        SceneElementState state = serialization.Deserialize<SceneElementState>(bytes, m_assetSerializationContext.Create(assets))
+                                  ?? throw new InvalidDataException("Scene element state is null.");
+        state.Validate();
+        return state;
+    }
+
     private static void RequireComplete(
         SerializationPropertyRestoreResult result,
         string kind
@@ -340,19 +355,6 @@ public static class SceneElementSerialization
             + $"{result.restoredCount} restored, {result.ignoredCount} ignored, "
             + $"{result.failures.Count} failed."
         );
-    }
-
-    private static SceneElementState ReadState(
-        ReadOnlySpan<byte> bytes,
-        SerializationRegistry serialization,
-        IAssetReferenceResolver assets
-    ) {
-        ArgumentNullException.ThrowIfNull(serialization);
-        ArgumentNullException.ThrowIfNull(assets);
-        SceneElementState state = serialization.Deserialize<SceneElementState>(bytes, AssetSerializationContext.Create(assets))
-                                  ?? throw new InvalidDataException("Scene element state is null.");
-        state.Validate();
-        return state;
     }
 
     private static void RequireType(

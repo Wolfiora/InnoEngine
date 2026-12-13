@@ -23,6 +23,7 @@ namespace Inno.Editor.Features.Tests;
 
 public sealed class AssetHistoryTests : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly IdentityAllocator m_identities = new();
     private readonly IDisposable m_identityScope;
     private readonly string m_projectRoot = Path.Combine(Path.GetTempPath(), "InnoAssetHistoryTests", Guid.NewGuid().ToString("N"));
@@ -63,7 +64,7 @@ public sealed class AssetHistoryTests : IDisposable
             m_types,
             m_serialization,
             new ProjectID("tests.editor"),
-            AssetSerializationContext.Create(m_assets)
+            m_assetSerializationContext.Create(m_assets)
         );
         m_plugins = new PluginEnvironment(
             m_assets,

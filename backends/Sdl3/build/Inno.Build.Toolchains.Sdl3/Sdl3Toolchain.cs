@@ -10,9 +10,12 @@ namespace Inno.Build.Toolchains.Sdl3;
 /// <summary>
 /// Owns this backend's native recipe while SDK selection remains with the platform provider.
 /// </summary>
-public static class Sdl3Toolchain
+public sealed class Sdl3Toolchain
 {
     private static readonly string[] ARGUMENTS = ["-DSDL_SHARED=ON", "-DSDL_STATIC=OFF", "-DSDL_TESTS=OFF", "-DSDL_EXAMPLES=OFF"];
+
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
 
     /// <summary>
     /// Gets the component's sole source, binding and intermediate owner.
@@ -47,7 +50,7 @@ public static class Sdl3Toolchain
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled before publication.
     /// </exception>
-    public static async Task<NativeBuildProduct> BuildAsync(
+    public async Task<NativeBuildProduct> BuildAsync(
         NativeBuildContext context,
         CancellationToken cancellationToken = default
     ) {
@@ -55,7 +58,7 @@ public static class Sdl3Toolchain
         NativeToolchainSelection selection = context.RequireToolchain();
         string source = Path.Combine(context.engineRoot, "extern", "SDL");
         NativeBuildRecipe recipe = CreateRecipe(context);
-        return await NativeArtifactPublisher.PublishAsync(
+        return await m_nativeArtifactPublisher.PublishAsync(
             context,
             recipe,
             async (
@@ -64,7 +67,7 @@ public static class Sdl3Toolchain
                 token
             ) =>
             {
-                string build = await NativeCMakeExecutor.BuildAsync(
+                string build = await m_nativeCMakeExecutor.BuildAsync(
                     scoped,
                     componentDescriptor,
                     source,

@@ -168,9 +168,8 @@ public sealed class EditorViewportInputCapture
         }
         if (evnt.isGlobalHandled)
         {
-            if (m_deliveredWindowID != 0 && IsReleaseFromWindow(evnt, m_deliveredWindowID)
-                || IsWindowExit(evnt, m_targetWindowID)
-            ) {
+            if (IsConsumedRelease(evnt))
+            {
                 uint formerWindowID = m_deliveredWindowID;
                 ReleaseCapture();
                 return formerWindowID != 0 ? new WindowFocusChangedEvent(formerWindowID, false) : null;
@@ -258,25 +257,18 @@ public sealed class EditorViewportInputCapture
 
     private Event? RouteRelease(MouseButtonReleasedEvent released) => m_pressedButtons.Remove(released.button) ? released : null;
 
-    private static bool IsReleaseFromWindow(
-        Event evnt,
-        uint windowID
-    ) => evnt switch
+    private bool IsConsumedRelease(Event evnt)
+        => evnt switch
     {
-        GamepadEvent => true,
-        KeyReleasedEvent key => key.windowID == windowID,
-        MouseButtonReleasedEvent button => button.windowID == windowID,
-        _ => IsWindowExit(evnt, windowID)
-    };
-
-    private static bool IsWindowExit(
-        Event evnt,
-        uint windowID
-    ) => evnt switch
-    {
-        WindowFocusChangedEvent { isFocused: false } focus => focus.windowID == windowID,
-        WindowCloseEvent close => close.windowID == windowID,
-        WindowVisibilityChangedEvent { isVisible: false } visibility => visibility.windowID == windowID,
+        GamepadEvent => m_deliveredWindowID != 0,
+        KeyReleasedEvent key => m_deliveredWindowID != 0 && key.windowID == m_deliveredWindowID,
+        MouseButtonReleasedEvent button => m_deliveredWindowID != 0 && button.windowID == m_deliveredWindowID,
+        WindowFocusChangedEvent { isFocused: false } focus => IsCapturedWindow(focus.windowID),
+        WindowCloseEvent close => IsCapturedWindow(close.windowID),
+        WindowVisibilityChangedEvent { isVisible: false } visibility => IsCapturedWindow(visibility.windowID),
         _ => false
     };
+
+    private bool IsCapturedWindow(uint windowID)
+        => windowID == m_targetWindowID || m_deliveredWindowID != 0 && windowID == m_deliveredWindowID;
 }

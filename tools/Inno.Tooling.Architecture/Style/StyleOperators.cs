@@ -6,8 +6,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Inno.Tooling.Architecture;
 
 // The operator chains whose continuation lines begin with an operator and align with the first operand.
-internal static class StyleOperators
+internal sealed class StyleOperators
 {
+    private StyleOperators() {}
+
     // Each chain is one run of operators of the same precedence, with the token its continuation lines align with.
     // An operand of another precedence is a chain of its own, so breaking 'a == b && c' never separates 'a == b'.
     internal static IEnumerable<(SyntaxNode chain, SyntaxToken anchor, IReadOnlyList<SyntaxToken> operators)> Chains(SyntaxNode root)

@@ -12,8 +12,10 @@ namespace Inno.Build.Distribution.Standard;
 /// <summary>
 /// Registers the standard distribution's actual immutable artifact publishers for coordinated cleanup.
 /// </summary>
-public static class StandardBuildCaches
+public sealed class StandardBuildCaches
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+
     /// <summary>
     /// Creates a shader compilation workspace in the registered process-owned build cache.
     /// </summary>
@@ -36,7 +38,7 @@ public static class StandardBuildCaches
     /// <exception cref="ArgumentException">
     /// The checkout root is blank or relative.
     /// </exception>
-    public static ValueTask<ProcessOwnedDirectory> CreateShaderWorkspaceAsync(
+    public ValueTask<ProcessOwnedDirectory> CreateShaderWorkspaceAsync(
         string engineRoot,
         CancellationToken cancellationToken = default
     ) {
@@ -46,7 +48,7 @@ public static class StandardBuildCaches
             throw new ArgumentException("Shader workspaces require an absolute checkout root.", nameof(engineRoot));
         }
         string root = Path.Combine(engineRoot, "artifacts", "build-tools", "shaders", "requests");
-        BuildCacheOwnerCatalog.Register(
+        m_buildCacheOwnerCatalog.Register(
             engineRoot,
             root,
             "shader-requests",
@@ -72,7 +74,7 @@ public static class StandardBuildCaches
     /// <exception cref="ArgumentException">
     /// The root is blank or relative.
     /// </exception>
-    public static IReadOnlyList<BuildCacheOwnerDescriptor> CreateOwners(
+    public IReadOnlyList<BuildCacheOwnerDescriptor> CreateOwners(
         string engineRoot,
         IReadOnlyList<NativeComponentDescriptor> components
     ) {
@@ -197,7 +199,7 @@ public static class StandardBuildCaches
             string id
         ) {
             BuildCacheOwnerDescriptor owner = publisher.Describe(id);
-            BuildCacheOwnerCatalog.Register(engineRoot, owner.directory, id, publisher.role);
+            m_buildCacheOwnerCatalog.Register(engineRoot, owner.directory, id, publisher.role);
             return owner;
         }
     }

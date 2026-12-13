@@ -11,8 +11,7 @@ namespace Inno.Build.Managed.DotNet;
 /// </summary>
 public sealed class NativeAotDeploymentCompiler : IManagedDeploymentCompiler
 {
-    private readonly string m_hostPath;
-    private readonly IToolchainWorkspaceProvider m_workspaces;
+    private readonly DotNetDeploymentPublisher m_publisher;
 
     /// <summary>
     /// Selects the project-scoped .NET SDK host that invokes the installed native compiler toolchain.
@@ -39,8 +38,7 @@ public sealed class NativeAotDeploymentCompiler : IManagedDeploymentCompiler
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostPath);
         ArgumentNullException.ThrowIfNull(workspaces);
-        m_hostPath = hostPath;
-        m_workspaces = workspaces;
+        m_publisher = new DotNetDeploymentPublisher(hostPath, workspaces);
         this.capabilities = new ManagedDeploymentCapabilities(
             runtimeIdentifiers,
             dynamicCode: false,
@@ -59,11 +57,9 @@ public sealed class NativeAotDeploymentCompiler : IManagedDeploymentCompiler
     public ValueTask<ManagedDeploymentResult> CompileAsync(
         ManagedDeploymentRequest request,
         CancellationToken cancellationToken = default
-    ) => DotNetDeploymentPublisher.PublishAsync(
+    ) => m_publisher.PublishAsync(
         id,
         capabilities,
-        m_hostPath,
-        m_workspaces,
         request,
         ["SelfContained=true", "PublishAot=true", "PublishTrimmed=true", "TrimMode=full"],
         cancellationToken

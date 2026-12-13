@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace Inno.Scripting.Compiler;
@@ -8,7 +9,8 @@ namespace Inno.Scripting.Compiler;
 /// </summary>
 public sealed partial class ScriptPackageReference
 {
-    private ScriptPackageReference(
+    [JsonConstructor]
+    internal ScriptPackageReference(
         string id,
         string version
     ) {
