@@ -322,7 +322,8 @@ public sealed partial class RuntimeSession : IDisposable
             },
             new JobSchedulerOptions
             {
-                workerCount = options.jobWorkerCount
+                workerCount = options.jobWorkerCount,
+                inlineBatchThreshold = 1
             }
         );
         scenes = new SceneWorld(m_identities, m_host.types);
