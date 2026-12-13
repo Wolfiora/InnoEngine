@@ -174,7 +174,7 @@ internal sealed class Program
                         StringSplitOptions.RemoveEmptyEntries
                     ),
                     editor,
-                    graphicsApi = options["--graphics-api"],
+                    graphicsApi = options.GetValueOrDefault("--graphics-api"),
                     frameLimit = frames,
                     exitCode,
                     scenario,

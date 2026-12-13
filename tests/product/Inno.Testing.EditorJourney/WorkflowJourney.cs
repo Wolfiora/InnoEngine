@@ -194,14 +194,16 @@ internal sealed class WorkflowJourney(EditorSession session)
         await m_document.VerifySavedAsync();
         await SelectAsync(m_document.first);
         await session.ExecuteAsync("scene/unload-scene", null, m_document.scene);
-        Require((await session.QueryAsync<Selection>("editor/selection")).references.Length == 0, "Closing retained a live selection.");
+        // A selection snapshot can retain an address. Prove it no longer resolves in the Editor.
+        Selection selection = await session.QueryAsync<Selection>("editor/selection");
+        Require(selection.references.SequenceEqual([m_document.first]), "Closing changed the retained selection identity.");
+        await session.RejectAsync(new Command("scene/rename", "Stale", m_document.first), "InvalidArguments");
         SceneItem[] remaining = await session.QueryAsync<SceneItem[]>("scene/scenes");
         Require(
             remaining.All(item => item.reference.persistentID != m_document.scene.persistentID)
             && remaining.Any(item => item.name == "UI Workflow Baseline"),
             "Closing disturbed the baseline scene."
         );
-        await session.RejectAsync(new Command("scene/rename", "Stale", m_document.first), "InvalidArguments");
         Target? asset;
         do
         {

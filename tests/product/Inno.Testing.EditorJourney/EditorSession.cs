@@ -123,6 +123,34 @@ internal sealed class EditorSession(
         Request request,
         string expected = "Succeeded"
     ) {
+        CliResponse response = await ExchangeAsync(request);
+        // Initial script publication can replace the catalog between description and dispatch.
+        // Only reissue reads and idempotent panel commands after confirming a new generation.
+        if (response.status == "Conflict" && expected == "Succeeded"
+            && (request.operation == "query"
+                || request is { operation: "execute", action: "editor/open-panel" or "editor/close-panel" })
+        ) {
+            Request describe = request.operation == "query"
+                               ? new Request("queries") { query = request.query }
+                               : new Request("describe") { action = request.action };
+            Descriptor current = await DescribeAsync(describe, request.arguments);
+            if (current.generation != request.expectedGeneration
+                && (request.argumentContract is null || request.argumentContract == current.argumentContract)
+            ) {
+                response = await ExchangeAsync(request with { requestID = Guid.NewGuid(), expectedGeneration = current.generation });
+            }
+        }
+        if (response.status != expected)
+        {
+            throw new InvalidDataException(
+                $"{request.operation} {request.action}{request.query}{request.name} expected {expected}, got {response.status}: {response.message}"
+            );
+        }
+        return response.data;
+    }
+
+    private async Task<CliResponse> ExchangeAsync(Request request)
+    {
         string line = JsonSerializer.Serialize(request with { sessionID = sessionID });
         await input.WriteLineAsync(line.AsMemory(), cancellationToken);
         await input.FlushAsync(cancellationToken);
@@ -133,17 +161,11 @@ internal sealed class EditorSession(
         {
             throw new InvalidDataException("CLI receipt belongs to a different session, request or protocol.");
         }
-        if (response.status != expected)
-        {
-            throw new InvalidDataException(
-                $"{request.operation} {request.action}{request.query}{request.name} expected {expected}, got {response.status}: {response.message}"
-            );
-        }
         if (response.status != "Succeeded")
         {
             expectedExitCode = 1;
         }
-        return response.data;
+        return response;
     }
 
     private sealed record Descriptor(

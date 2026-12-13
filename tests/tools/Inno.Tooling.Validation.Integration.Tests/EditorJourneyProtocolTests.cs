@@ -72,6 +72,7 @@ public sealed class EditorJourneyProtocolTests
             ("timeout", "Workflows", "exceeded its deadline"),
             ("extension-failure", "Workflows", "Original source failure"),
             ("valid", "Lifecycle", null),
+            ("republish", "Lifecycle", null),
             ("missing-cycle", "Lifecycle", "must complete one open/close cycle"),
             ("appkit-exit", "Workflows", null),
             ("appkit-retirement-failure", "Workflows", "did not retire its real product resources"),

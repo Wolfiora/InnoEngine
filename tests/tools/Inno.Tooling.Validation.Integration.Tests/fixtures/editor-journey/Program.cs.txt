@@ -52,6 +52,7 @@ int sceneIndex = 0;
 int objectIndex = 0;
 int componentIndex = 0;
 int historyReads = 0;
+bool republish = mode == "republish";
 int exitCode = 0;
 while (Console.ReadLine() is string line)
 {
@@ -129,7 +130,13 @@ while (Console.ReadLine() is string line)
         foreach (JsonElement step in request.GetProperty("steps").EnumerateArray()) Apply(step);
         if (status != "Succeeded") state = undo.Pop();
     }
-    if (operation == "execute") Apply(request);
+    if (republish && operation == "execute" && action == "editor/open-panel")
+    {
+        republish = false;
+        generation = Guid.NewGuid();
+        status = "Conflict";
+    }
+    else if (operation == "execute") Apply(request);
     if (status != "Succeeded") exitCode = 1;
     Console.WriteLine(JsonSerializer.Serialize(new { protocolVersion = 3, sessionID, requestID, status, message, data }));
 
@@ -175,7 +182,7 @@ while (Console.ReadLine() is string line)
                 else { undo.Push(state); state = state with { number = 8 }; }
                 break;
             case "scene/save-scene-to-directory": data = new { values = new { path = "example.iscene" } }; break;
-            case "scene/unload-scene": closed = true; selection = []; break;
+            case "scene/unload-scene": closed = true; break;
             case "scene/rename" when closed: status = "InvalidArguments"; break;
             case "scene/load-scene-asset": closed = false; break;
             case "play-mode/enter": playing = true; break;
