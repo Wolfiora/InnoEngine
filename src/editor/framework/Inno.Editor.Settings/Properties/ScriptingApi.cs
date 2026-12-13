@@ -10,4 +10,3 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorSettingsEdit), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SettingsActionIDs), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ProjectSettingsEdit), ScriptingApiScope.Editor)]
-[assembly: ScriptingApiExport(typeof(ProjectSettingsEditor), ScriptingApiScope.Editor)]

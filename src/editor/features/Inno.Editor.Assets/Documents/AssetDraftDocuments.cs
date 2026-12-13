@@ -119,6 +119,30 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
     public Draft GetDraft(Guid assetID) => m_drafts[assetID];
 
     /// <summary>
+    /// Copies the open draft's native bytes and revision for an explicit edit batch on the workspace thread.
+    /// </summary>
+    /// <param name="assetID">
+    /// Persistent source identity.
+    /// </param>
+    /// <returns>
+    /// A caller-owned assignment invalidated by edits, history transitions or closing the document.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The source is not open in this provider.
+    /// </exception>
+    public AssetDraftAssignment CaptureDraft(Guid assetID)
+    {
+        Draft draft = RequireOpen(assetID);
+        return new AssetDraftAssignment
+        {
+            assetID = assetID,
+            documentID = draft.documentID,
+            revision = draft.revision,
+            data = draft.bytes.ToArray()
+        };
+    }
+
+    /// <summary>
     /// Opens a native asset source in the shared document service without revealing a second Inspector.
     /// </summary>
     /// <param name="path">
@@ -415,6 +439,11 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         m_provider?.Dispose();
         m_provider = null;
     }
+
+    internal Draft RequireOpen(Guid assetID)
+        => m_drafts.TryGetValue(assetID, out Draft? draft)
+           ? draft
+           : throw new InvalidOperationException($"Open the {m_label} document before querying its draft.");
 
     private void RecordReplace(
         Draft draft,

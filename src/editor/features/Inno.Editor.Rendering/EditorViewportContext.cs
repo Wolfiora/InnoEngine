@@ -2,6 +2,7 @@ using System;
 using Inno.Editor.Interactions;
 using Inno.References;
 using Inno.Rendering.Runtime;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Rendering;
 
@@ -39,6 +40,7 @@ public sealed class EditorViewportContext
     /// <summary>
     /// Gets the current Editor context.
     /// </summary>
+    [ScriptingApiIgnore]
     public EditorContext editor { get; }
 
     /// <summary>

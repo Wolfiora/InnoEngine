@@ -13,17 +13,22 @@ using System.Xml.Linq;
 using Xunit;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Collections;
 using Inno.Core.Diagnostics;
 using Inno.Core.IO;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Editor.Annotations;
+using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
+using Inno.Editor.Shaders;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.Plugins;
+using Inno.Rendering;
+using Inno.Rendering.Shaders;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
@@ -512,6 +517,88 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void ShaderDraftQueryEditsUndoAndReopenThroughTheActionCatalog()
+    {
+        SerializationRegistry serialization = m_fixture.host.serialization;
+        var references = new AssetSerializationContext();
+        SerializationContext context = references.Create(m_fixture.assets);
+        var path = new AssetPath(new AssetSourceID(), "Presentation.ishader");
+        var templates = new ShaderGraphTemplates();
+        var codec = new GraphDocumentCodec();
+        File.WriteAllBytes(
+            Path.Combine(m_fixture.projectRoot, "Assets", path.localPath),
+            codec.Encode(templates.CreateRaster(serialization, context), serialization)
+        );
+        Assert.True(m_fixture.assets.Import(path));
+        Assert.True(m_fixture.assets.TryGetPersistentID(path, out Guid assetID));
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        using IDisposable scope = m_fixture.editorSession.EnterExecutionScope();
+        IEditorInteractionHost actions = runtime.interactions;
+        EditorQueryDescriptor descriptor = Assert.Single(actions.DescribeQueries("shader/draft"));
+        var query = new EditorQueryRequest(
+            descriptor.query,
+            argumentJson: $"\"{assetID}\"",
+            expectedGeneration: descriptor.generation
+        );
+        var retired = new EditorQueryRequest(descriptor.query, argumentJson: query.argumentJson, expectedGeneration: Guid.NewGuid());
+        Assert.Equal(EditorActionStatus.Conflict, actions.CaptureQuery(retired).status);
+        Assert.Equal(EditorActionStatus.Unavailable, actions.CaptureQuery(query).status);
+        Open();
+        ShaderDraftSnapshot draft = Read();
+        Assert.NotEmpty(draft.ports);
+        var payload = System.Text.Json.JsonSerializer.SerializeToElement(draft);
+        Assert.Equal(draft.assignment.revision, payload.GetProperty("assignment").GetProperty("revision").GetGuid());
+        Assert.Equal(draft.ports.Count, payload.GetProperty("ports").EnumerateObject().Count());
+        GraphDocument graph = draft.Read(serialization);
+        var metadata = new ShaderParameterMetadata();
+        var property = new ShaderPropertyID("gain");
+        var presentation = new ShaderParameterPresentation { group = "Surface", hasRange = true, maximum = 2 };
+        metadata.Write(graph, property, presentation, serialization, context);
+        Assert.False(ReadPresentation().hasRange);
+        EditorActionRequest edit = actions.CreateRequest(
+            ShaderActionIDs.EDIT_DRAFT,
+            draft.CreateEdit(graph, "Edit gain", serialization)
+        );
+        Execute(edit);
+        Assert.Equal("Surface", ReadPresentation().group);
+        Assert.Equal(EditorActionStatus.Conflict, actions.Execute(edit).status);
+        Execute(new EditorActionRequest("editor/undo"));
+        Assert.False(ReadPresentation().hasRange);
+        Assert.Equal(EditorActionStatus.Conflict, actions.Execute(edit).status);
+        Execute(new EditorActionRequest("editor/redo"));
+        Execute(actions.CreateRequest(EditorDocumentActionIDs.SAVE, draft.assignment.documentID));
+        Assert.True(actions.documents.Close(draft.assignment.documentID, EditorDocumentCloseMode.Discard));
+        Open();
+        Assert.NotEqual(draft.assignment.documentID, Read().assignment.documentID);
+        Assert.Equal(2, ReadPresentation().maximum);
+        Assert.Equal(EditorActionStatus.TargetUnavailable, actions.Execute(edit).status);
+
+        void Open()
+        {
+            Assert.True(m_fixture.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
+            Execute(new EditorActionRequest(AssetActionIDs.OPEN, [new EditorObjectReference(entry)]));
+            runtime.Flush();
+        }
+
+        void Execute(EditorActionRequest request)
+        {
+            EditorActionResult result = actions.Execute(request);
+            Assert.True(result.succeeded, result.message);
+        }
+
+        ShaderDraftSnapshot Read()
+        {
+            EditorQueryResult result = actions.CaptureQuery(query);
+            Assert.True(result.succeeded, result.message);
+            return Assert.IsType<ShaderDraftSnapshot>(result.value);
+        }
+
+        ShaderParameterPresentation ReadPresentation()
+            => metadata.Read(Read().Read(serialization), property, serialization, context);
+    }
+
+    [Fact]
     public void ShaderNodeExtensionsCompileThroughTheEditorOnlyLogicalApi()
     {
         m_fixture.Write("ShaderNodeProbe.editor.cs", """
@@ -528,147 +615,126 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             using InnoEditor.Shaders;
             using InnoEditor.Rendering;
 
-            [EditorShortcut("probe/shortcut", InnoEngine.Input.KeyCode.F9, arguments = typeof(ProbeShortcutArguments))]
-            public sealed class ProbeShortcutBinding { }
-
-            public sealed class ProbeShortcutArguments : EditorShortcutArguments
+            public sealed class PipelineSettingsProbe(SerializationRegistry serialization)
             {
-                public override object Capture(EditorShortcutContext context) => context.area;
-            }
+                private readonly NativeAssetSourceSerialization m_sources = new();
 
-            public static class PipelineSettingsProbe
-            {
-                public static IReadOnlyList<InnoEditor.Scene.SceneObjectSnapshot> ReadScene(
-                    InnoEditor.Scene.SceneQueries queries,
-                    EditorObjectReference scene
-                ) => queries.GetObjects(scene);
+                public EditorQueryRequest ReadScene(EditorQueryDescriptor query, EditorObjectReference scene)
+                    => new(query.query, [scene], expectedGeneration: query.generation);
 
-                public static IReadOnlyList<InnoEditor.Scene.SceneTypeSnapshot> ReadComponentTypes(
-                    InnoEditor.Scene.SceneQueries queries
-                ) => queries.GetTypes(InnoEditor.Scene.SceneObjectKind.Component);
+                public EditorQueryRequest ReadComponentTypes(EditorQueryDescriptor query)
+                    => new(query.query, argumentJson: $"\"{InnoEditor.Scene.SceneObjectKind.Component}\"",
+                        expectedGeneration: query.generation);
 
-                public static EditorActionRequest ChangeProperty(
-                    IEditorActions actions,
-                    InnoEditor.Scene.SceneQueries queries,
-                    EditorObjectReference target,
-                    string json
+                public EditorQueryRequest ReadDraft(EditorQueryDescriptor query, System.Guid assetID)
+                    => new(query.query, argumentJson: $"\"{assetID}\"", expectedGeneration: query.generation);
+
+                public EditorActionRequest StructuredRequest(
+                    EditorActionDescriptor action,
+                    ISerializable value,
+                    IReadOnlyList<EditorObjectReference> targets
                 )
                 {
-                    InnoEditor.Scene.ScenePropertySnapshot property = queries.GetProperties(target)[0];
-                    return actions.CreateRequest(InnoEditor.Scene.SceneActionIDs.SET_PROPERTY,
+                    byte[] data = serialization.Encode(writer =>
+                        writer.WriteObject("argument", child => child.WriteProperties(value)));
+                    return new(action.action, action.argumentContract, data, targets, expectedGeneration: action.generation);
+                }
+
+                public InnoEditor.Scene.ScenePropertyAssignments ChangeProperty(
+                    InnoEditor.Scene.ScenePropertySnapshot property,
+                    string json
+                ) => new()
+                {
+                    assignments =
+                    [
                         new InnoEditor.Scene.ScenePropertyAssignment
                         {
                             property = property.inspection.name,
                             valueContract = property.contracts[0].contract,
                             json = json
-                        }, new[] { target });
-                }
+                        }
+                    ]
+                };
 
-                public static EditorActionRequest StructuredRequest(
-                    EditorActionDescriptor action,
-                    string json,
-                    IReadOnlyList<EditorObjectReference> targets
-                ) => new EditorActionRequest(action.action, action.argumentContract, json, targets, expectedGeneration: action.generation);
-
-                public static EditorActionResult SelectRange(
-                    IEditorActions actions,
-                    IReadOnlyList<EditorObjectReference> targets,
-                    EditorSelectionRange range
-                ) => actions.Execute(actions.CreateRequest("editor/select-range", range, targets));
-
-                public static EditorActionResult CreateNode(
-                    IEditorActions actions,
+                public EditorActionRequest[] Stage(
+                    IReadOnlyDictionary<string, EditorActionDescriptor> catalog,
                     EditorObjectReference target,
-                    ShaderNodeCreation creation
-                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.CREATE_NODE, creation, new[] { target }));
-
-                public static EditorActionResult ApplyEditorSettings(
-                    IEditorActions actions,
-                    InnoEditor.Settings.EditorSettingsEdit edit
-                ) => actions.Execute(actions.CreateRequest(InnoEditor.Settings.SettingsActionIDs.APPLY_EDITOR, edit));
-
-                public static EditorActionResult ApplyProjectSettings(
-                    IEditorActions actions,
-                    InnoEditor.Settings.ProjectSettingsEdit edit
-                ) => actions.Execute(actions.CreateRequest(InnoEditor.Settings.SettingsActionIDs.APPLY_PROJECT, edit));
-
-                public static EditorActionResult ApplyBuildSettings(
-                    IEditorActions actions,
-                    InnoEditor.Exporting.BuildSettingsEdits edits
+                    ShaderNodeCreation creation,
+                    ShaderRerouteCreation reroute,
+                    ShaderGraphSelection selection,
+                    ShaderGraphPaste paste,
+                    EditorSelectionRange range,
+                    InnoEditor.Settings.EditorSettingsEdit editor,
+                    InnoEditor.Settings.ProjectSettingsEdit project,
+                    InnoEditor.Exporting.BuildSettingsEdit build
                 )
                 {
-                    InnoEditor.Exporting.BuildSettingsEdit edit = edits.Capture();
-                    edit.value.gameProductName = "Probe";
-                    edit.value.gameTarget = new InnoEditor.Build.BuildTargetID("tests-target");
-                    edit.value.gameManagedDeployment = new InnoEditor.Build.Managed.ManagedDeploymentID("tests-deployment");
-                    return actions.Execute(actions.CreateRequest(InnoEditor.Exporting.BuildSettingsActionIDs.APPLY, edit));
+                    build.value.gameProductName = "Probe";
+                    build.value.gameTarget = new InnoEditor.Build.BuildTargetID("tests-target");
+                    build.value.gameManagedDeployment = new InnoEditor.Build.Managed.ManagedDeploymentID("tests-deployment");
+                    return
+                    [
+                        Stage("editor/select-range", range, [target]),
+                        Stage(ShaderActionIDs.CREATE_NODE, creation, [target]),
+                        Stage(ShaderActionIDs.REROUTE, reroute, [target]),
+                        Stage(ShaderActionIDs.COPY, selection, [target]),
+                        Stage(ShaderActionIDs.PASTE, paste, [target]),
+                        Stage(InnoEditor.Settings.SettingsActionIDs.APPLY_EDITOR, editor, []),
+                        Stage(InnoEditor.Settings.SettingsActionIDs.APPLY_PROJECT, project, []),
+                        Stage(InnoEditor.Exporting.BuildSettingsActionIDs.APPLY, build, [])
+                    ];
+
+                    EditorActionRequest Stage(string id, ISerializable value, EditorObjectReference[] targets)
+                        => StructuredRequest(catalog[id], value, targets);
                 }
 
-                public static AssetImportSettingsRequest CaptureImporter(
-                    AssetImportSettingsEdits edits,
-                    ISerializable settings,
+                public AssetImportSettingsRequest CaptureImporter<T>(
+                    AssetSerializationServices services,
+                    T settings,
                     string fingerprint
-                ) => edits.CaptureRequest(settings, fingerprint);
-
-                public static EditorActionResult Reroute(
-                    IEditorActions actions,
-                    EditorObjectReference target,
-                    ShaderRerouteCreation creation
-                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.REROUTE, creation, new[] { target }));
-
-                public static EditorActionResult CopyNodes(
-                    IEditorActions actions,
-                    EditorObjectReference target,
-                    ShaderGraphSelection selection
-                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.COPY, selection, new[] { target }));
-
-                public static EditorActionResult PasteNodes(
-                    IEditorActions actions,
-                    EditorObjectReference target,
-                    ShaderGraphPaste paste
-                ) => actions.Execute(actions.CreateRequest(ShaderActionIDs.PASTE, paste, new[] { target }));
-
-                public static IReadOnlyList<ShaderNodePort> Ports(ShaderGraphDefinitions definitions, GraphNodeRecord node)
-                    => definitions.Describe(node);
-
-                public static ShaderGraphInspection Inspect(ShaderDocuments documents, ShaderDocument source)
-                    => documents.Inspect(source);
-
-                public static EditorActionResult EditShader(IEditorActions actions, ShaderDocuments documents, ShaderDocument source)
+                ) where T : class, ISerializable
                 {
-                    ShaderGraphSnapshot snapshot = documents.Read(source);
-                    var edit = new ShaderGraphEdit
+                    AssetPropertySnapshot properties = services.CaptureProperties(settings);
+                    return new AssetImportSettingsRequest
                     {
-                        assignment = documents.CaptureAssignment(source, snapshot.document, snapshot.token),
-                        name = "Edit Shader source"
+                        typeID = properties.stableTypeID,
+                        fingerprint = fingerprint,
+                        data = properties.data.ToArray()
                     };
-                    return actions.Execute(actions.CreateRequest(ShaderActionIDs.EDIT_DRAFT, edit));
                 }
-                public static SerializedRenderExtensionState Capture<T>(T settings) where T : class, ISerializable
-                    => new(EditorAssets.CaptureProperties(settings));
 
-                public static (string contentHash, bool imported) SaveSource(AssetPath path)
+                public IReadOnlyList<ShaderNodePort> Ports(ShaderDraftSnapshot draft, GraphNodeRecord node)
+                    => draft.ports[node.id.value];
+
+                public EditorActionRequest EditShader(
+                    EditorActionDescriptor action,
+                    ShaderDraftSnapshot draft,
+                    SerializationContext context
+                )
                 {
-                    AssetSourceSnapshot snapshot = EditorAssets.ReadNativeSource(path);
-                    return EditorAssets.SaveNativeSource(path, snapshot.bytes, snapshot.contentHash);
+                    GraphDocument graph = draft.Read(serialization);
+                    var document = new ShaderGraphDocument();
+                    document.SetTarget(graph, "tests.script-target", serialization, context);
+                    ShaderGraphEdit edit = draft.CreateEdit(graph, "Edit Shader source", serialization);
+                    return StructuredRequest(action, edit, []);
                 }
 
-                public static InnoEditor.Interactions.EditorActionResult Edit<T>(
-                    InnoEditor.Interactions.IEditorActions actions,
-                    PipelineDocuments documents,
-                    AssetPath path,
+                public EditorActionRequest SaveSource(EditorActionDescriptor action, AssetDraftAssignment draft)
+                    => new(EditorDocumentActionIDs.SAVE, action.argumentContract, $"\"{draft.documentID}\"",
+                        expectedGeneration: action.generation);
+
+                public EditorActionRequest Edit<T>(
+                    EditorActionDescriptor action,
+                    AssetSerializationServices services,
+                    AssetDraftAssignment draft,
                     T settings
                 ) where T : class, ISerializable
                 {
-                    System.Guid id = documents.Open(path);
-                    System.Guid revision = documents.GetRevision(id);
-                    RenderPipelineAsset candidate = documents.Read(id);
-                    candidate.pipelineState = Capture(settings);
-                    var edit = new AssetDraftEdit
-                    {
-                        entries = [documents.CaptureAssignment(id, candidate, revision)]
-                    };
-                    return actions.Execute(actions.CreateRequest(PipelineActionIDs.EDIT_DRAFT, edit));
+                    RenderPipelineAsset candidate = m_sources.Import<RenderPipelineAsset>(draft.data, services, out _);
+                    candidate.pipelineState = new SerializedRenderExtensionState(services.CaptureProperties(settings));
+                    draft.data = m_sources.Export(candidate, services);
+                    var edit = new AssetDraftEdit { entries = [draft] };
+                    return StructuredRequest(action, edit, []);
                 }
             }
 
@@ -707,14 +773,25 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             [ShaderGraphTemplate("tests.script-template", "Script Surface")]
             public sealed class ShaderTemplateProbe : ShaderGraphTemplate
             {
+                private readonly ShaderParameterMetadata m_metadata = new();
+
                 public override GraphDocument Create(SerializationRegistry serialization, SerializationContext context)
                 {
                     var templates = new ShaderGraphTemplates();
                     var document = new ShaderGraphDocument();
                     var bindings = new ShaderGraphBindings();
                     GraphDocument graph = templates.CreateRaster(serialization, context);
-                    ShaderParameterPresentation.Write(graph, new("gain"), new()
-                    { group = "Surface", description = "Preview gain", hasRange = true, minimum = 0, maximum = 2 }, serialization, context);
+                    var property = new ShaderPropertyID("gain");
+                    m_metadata.Write(graph, property, new ShaderParameterPresentation
+                    {
+                        group = "Surface",
+                        description = "Preview gain",
+                        hasRange = true,
+                        minimum = 0,
+                        maximum = 2
+                    }, serialization, context);
+                    ShaderParameterPresentation gain = m_metadata.Read(graph, property, serialization, context);
+                    if (!gain.hasRange || gain.maximum != 2) throw new System.InvalidOperationException();
                     document.SetTarget(graph, "tests.script-target", serialization, context);
                     return bindings.RemoveNodes(graph, [], serialization, context);
                 }
@@ -1061,7 +1138,22 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             using InnoEditor.Interactions;
             using InnoEditor.Assets;
             using InnoEditor.Settings;
+            using InnoEditor.Rendering;
+            using InnoEditor.Shaders;
+            using InnoEditor.Scene;
 
+            public abstract class HostDocuments
+            {
+                public abstract ShaderDocuments Shaders();
+                public abstract ShaderDocument Open();
+                public abstract ShaderGraphDefinitions Definitions();
+                public abstract MaterialDocuments Materials();
+                public abstract PipelineDocuments Pipelines();
+                public abstract DataAssetDocuments Data();
+                public abstract AssetImportSettingsEdits Importers();
+                public abstract SceneQueries Scenes();
+                public abstract AssetEditorContext Assets();
+            }
             public abstract class HostPanel : EditorContentPanel {}
             [EditorModuleAttribute("legacy")]
             public abstract class HostModule : EditorModule {}
@@ -1076,6 +1168,15 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.False(result.success);
         string[] removed =
         [
+            "ShaderDocuments",
+            "ShaderDocument",
+            "ShaderGraphDefinitions",
+            "MaterialDocuments",
+            "PipelineDocuments",
+            "DataAssetDocuments",
+            "AssetImportSettingsEdits",
+            "SceneQueries",
+            "AssetEditorContext",
             "EditorContentPanel",
             "EditorModuleAttribute",
             "AssetImporter",
@@ -1087,7 +1188,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         ];
         foreach (string name in removed)
         {
-            Assert.Contains(result.diagnostics, item => item.id == "CS0246" && item.message.Contains(name, StringComparison.Ordinal));
+            Assert.Contains(result.diagnostics, item => item.id == "CS0246" && item.message.Contains($"'{name}'", StringComparison.Ordinal));
         }
     }
 

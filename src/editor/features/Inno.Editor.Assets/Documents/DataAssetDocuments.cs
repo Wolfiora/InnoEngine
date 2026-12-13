@@ -75,7 +75,7 @@ public sealed class DataAssetDocuments : EditorModule, IEditorDataInspector
     /// </returns>
     public DataAssetInspection Inspect(Guid assetID)
     {
-        AssetDraftDocuments<AssetObject>.Draft draft = m_drafts.GetDraft(assetID);
+        AssetDraftDocuments<AssetObject>.Draft draft = m_drafts.RequireOpen(assetID);
         try
         {
             AssetObject asset = m_drafts.Read(assetID);
