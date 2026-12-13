@@ -7,7 +7,11 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using Xunit;
 using Inno.Adapter.Input;
+using Inno.Adapter.Storage.FileSystem;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Core.Events;
+using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
@@ -18,6 +22,7 @@ using Inno.Runtime.Contracts;
 using Inno.Scene;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
+using Inno.Storage.Runtime;
 
 namespace Inno.Editor.Scripting.Tests;
 
@@ -150,7 +155,11 @@ internal sealed class PluginExecutionWorker(
             }
 
             Assert.Equal(ScriptExecutionWorldCommand.Advance, request.command);
-            if (scenario == "input")
+            if (scenario is "snapshots" or "storage")
+            {
+                RunSnapshots(host, trace);
+            }
+            else if (scenario == "input")
             {
                 CheckInput(host, session, input);
             }
@@ -179,6 +188,71 @@ internal sealed class PluginExecutionWorker(
             IModuleSource source = createSource(module, directory);
             sources.Add(source);
             return source;
+        }
+    }
+
+    private void RunSnapshots(
+        EngineHost host,
+        string trace
+    ) {
+        string[] commands = File.ReadAllLines(Path.Combine(project, "commands"));
+        string[] stores = ["first", "second"];
+        var identities = new IdentityAllocator();
+        using IDisposable identityScope = identities.EnterScope();
+        using IDisposable diagnostics = host.diagnostics.EnterScope();
+        using var assets = new AssetPipeline(
+            host.modules,
+            host.types,
+            host.serialization,
+            identities,
+            host.diagnostics,
+            host.logs,
+            new AssetPipelineOptions(Path.Combine(project, "Assets"), Path.Combine(project, "SnapshotLibrary"))
+            {
+                enableFileSystemWatcher = false
+            }
+        );
+        string systemName = scenario == "snapshots" ? "SnapshotSystem" : "StoredSnapshotSystem";
+        Assert.Equal(scenario == "snapshots" ? 1 : stores.Length, commands.Length);
+        TypeCacheSnapshot types = host.types.current;
+        Type system = types.types.Select(reference => reference.Resolve(types)).Single(type => type.Name == systemName);
+        var assetContext = new AssetExecutionContext();
+        List<RuntimeSession> sessions = [];
+        try
+        {
+            foreach (string store in stores.Take(commands.Length))
+            {
+                string storage = Path.Combine(project, "PlayerData", store);
+                sessions.Add(
+                    host.CreateSession(new RuntimeSessionOptions
+                    {
+                        kind = RuntimeSessionKind.Play,
+                        jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+                        referenceResolvers = [assets],
+                        createSubsystems = _ =>
+                        [
+                            new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(new FileSystemApplicationStorage(storage)))
+                        ]
+                    })
+                );
+            }
+            for (int index = 0; index < sessions.Count; index++)
+            {
+                using IDisposable scope = sessions[index].EnterExecutionScope();
+                using IDisposable lookup = assetContext.EnterScope(assets);
+                GameScene scene = SceneManager.LoadNewScene(commands[index]);
+                scene.AddSystem(system);
+                sessions[index].Tick(0.01f);
+                commands[index] = scene.name;
+            }
+            File.WriteAllLines(trace + ".results", commands);
+        }
+        finally
+        {
+            foreach (RuntimeSession session in sessions)
+            {
+                session.Dispose();
+            }
         }
     }
 

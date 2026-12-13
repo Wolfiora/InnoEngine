@@ -1,13 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Text;
 using Xunit;
-using Inno.Assets;
 using Inno.Core.Serialization;
 using Inno.Plugins;
-using Inno.Runtime;
-using Inno.Scene;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Reload;
 
@@ -42,7 +38,8 @@ public sealed class RuntimeSnapshotPluginTests : ScriptingPipelineFixture
         ScriptCompilationResult compiled = fixture.CompilePending(reload);
         Assert.True(compiled.success, FormatDiagnostics(compiled));
         Assert.True(reload.ApplyPendingReload());
-        (string bytes, WeakReference oldType) = RunSystem(fixture, "capture");
+        using var worker = new PluginExecutionFixture(fixture);
+        string bytes = Assert.Single(worker.RunSnapshots(compiled, "snapshots", "capture"));
         Assert.NotEqual("capture", bytes);
         revision = 2;
         Install(fixture.projectRoot, fixture.host.serialization);
@@ -51,30 +48,8 @@ public sealed class RuntimeSnapshotPluginTests : ScriptingPipelineFixture
         Assert.True(updated.success, FormatDiagnostics(updated));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        Assert.False(oldType.IsAlive);
-        (string restored, _) = RunSystem(fixture, bytes);
+        string restored = Assert.Single(worker.RunSnapshots(updated, "snapshots", bytes));
         Assert.Equal("7:3:Inventory definition:2", restored);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (string result, WeakReference type) RunSystem(
-        ScriptingFixture fixture,
-        string name
-    ) {
-        var assetExecutionContext = new AssetExecutionContext();
-        using RuntimeSession session = fixture.host.CreateSession(new RuntimeSessionOptions
-        {
-            kind = RuntimeSessionKind.Play,
-            jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            referenceResolvers = [fixture.assets]
-        });
-        using IDisposable scope = session.EnterExecutionScope();
-        using IDisposable assets = assetExecutionContext.EnterScope(fixture.assets);
-        GameScene scene = SceneManager.LoadNewScene(name);
-        Type type = fixture.ResolveActiveType("SnapshotSystem");
-        scene.AddSystem(type);
-        session.Tick(0.01f);
-        return (scene.name, new WeakReference(type));
     }
 
     private static string Source(int revision) => $$"""

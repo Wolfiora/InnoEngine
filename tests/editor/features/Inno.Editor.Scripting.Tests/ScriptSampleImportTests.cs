@@ -461,7 +461,8 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
             );
         });
         using var control = new ControlledSampleAssetImporter.Control();
-        ControlledSampleAssetImporter.current = control;
+        using IDisposable binding = ExecutionBindingManager.instance
+            .Enter<ControlledSampleAssetImporter, ControlledSampleAssetImporter.Control>(control);
         AssetSampleImportTransaction import = fixture.assets.PrepareSampleImport(
             new AssetPath(new AssetSourceID("tests.samples"), "~Starter")
         );
@@ -490,7 +491,6 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         finally
         {
             new RetirementBarrier("Test sample preimport").Wait(import.Dispose);
-            ControlledSampleAssetImporter.current = null;
         }
 
         Assert.False(Directory.Exists(Path.Combine(fixture.projectRoot, "Assets", "~Starter")));

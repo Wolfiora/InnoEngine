@@ -4,14 +4,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Execution;
 
 namespace Inno.Editor.Scripting.Tests;
 
 [AssetImporter("tests.scripting.controlled-sample-asset")]
 internal sealed class ControlledSampleAssetImporter : AssetImporter<TextAsset>
 {
-    private static readonly AsyncLocal<Control?> CURRENT = new();
-
     /// <summary>
     /// Creates a discoverable importer that uses only test-owned synchronization state.
     /// </summary>
@@ -21,12 +20,6 @@ internal sealed class ControlledSampleAssetImporter : AssetImporter<TextAsset>
     /// Gets the unique source extension used by the real importer cancellation test.
     /// </summary>
     public override IReadOnlyList<string> supportedExtensions { get; } = [".samplebusy"];
-
-    internal static Control? current
-    {
-        get => CURRENT.Value;
-        set => CURRENT.Value = value;
-    }
 
     /// <summary>
     /// Suspends a Project clone until the transaction's cancellation reaches its importer.
@@ -48,9 +41,9 @@ internal sealed class ControlledSampleAssetImporter : AssetImporter<TextAsset>
         AssetImportWriter<TextAsset> output,
         CancellationToken cancellationToken
     ) {
-        Control? control = CURRENT.Value;
-        if (control is not null && context.assetPath.source == new AssetSourceID())
+        if (context.assetPath.source == new AssetSourceID())
         {
+            Control control = ExecutionBindingManager.instance.Resolve<ControlledSampleAssetImporter, Control>();
             control.workerThread = Environment.CurrentManagedThreadId;
             control.started.Set();
             using CancellationTokenRegistration cancellation = cancellationToken.Register(control.canceled.Set);

@@ -75,6 +75,16 @@ internal sealed class PluginExecutionFixture : IDisposable
         Advance();
     }
 
+    internal string[] RunSnapshots(
+        ScriptCompilationResult compilation,
+        string scenario,
+        params string[] commands
+    ) {
+        File.WriteAllLines(Path.Combine(m_fixture.projectRoot, "commands"), commands);
+        Publish(compilation, scenario);
+        return File.ReadAllLines(Trace(m_active!.Value) + ".results");
+    }
+
     internal double ReadControl()
         => double.Parse(File.ReadAllText(Trace(m_active!.Value) + ".left"), CultureInfo.InvariantCulture);
 
