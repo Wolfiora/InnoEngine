@@ -249,7 +249,13 @@ public sealed class ScriptExecutionSession : IDisposable
                 }
                 CompleteSample();
                 m_frozen = true;
-                m_sample = m_supervisor.ControlAsync(RequireActive(), ScriptExecutionOperation.Pause);
+                ScriptExecutionIdentity source = RequireActive();
+                m_sample = m_supervisor.ControlAsync(source, ScriptExecutionOperation.Pause);
+                // Refresh as soon as the worker stops, without waiting for another Editor frame.
+                // Only the pause receipt is covered. Intervening edits still require a fresh checkpoint.
+                m_capturedVersion = m_version + 1;
+                m_refreshes++;
+                m_preparation = RefreshAsync(source, next, m_sample, m_cancellation.Token);
                 return false;
             }
             if (m_sample is { IsCompleted: false })
@@ -264,7 +270,7 @@ public sealed class ScriptExecutionSession : IDisposable
                     throw new InvalidOperationException("The active world exceeded the checkpoint catch-up budget.");
                 }
                 m_capturedVersion = m_version;
-                m_preparation = RefreshAsync(RequireActive(), next, m_cancellation.Token);
+                m_preparation = RefreshAsync(RequireActive(), next, null, m_cancellation.Token);
                 return false;
             }
             if (!m_supervisor.TryPublishWithRetirement(next, m_active, out Task previousExit))
@@ -742,8 +748,14 @@ public sealed class ScriptExecutionSession : IDisposable
     private async Task<bool> RefreshAsync(
         ScriptExecutionIdentity source,
         ScriptExecutionIdentity candidate,
+        Task<ScriptExecutionReceipt>? pause,
         CancellationToken cancellationToken
     ) {
+        if (pause is not null)
+        {
+            await pause.ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
         ScriptExecutionCheckpoint checkpoint = await CaptureAsync(source).ConfigureAwait(false);
         m_pendingSnapshot = checkpoint.sceneSet;
         return await m_supervisor.RefreshHandoffAsync(candidate, checkpoint, cancellationToken).ConfigureAwait(false);
