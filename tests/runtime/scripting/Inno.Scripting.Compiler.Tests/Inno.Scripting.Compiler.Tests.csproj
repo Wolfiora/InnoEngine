@@ -4,6 +4,9 @@
     <LangVersion>14.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <OutputType>Exe</OutputType>
+    <GenerateProgramFile>false</GenerateProgramFile>
+    <StartupObject>Inno.Scripting.Compiler.Tests.CompilerTestHost</StartupObject>
     <IsTestProject>true</IsTestProject>
     <InnoValidationLayer>domain</InnoValidationLayer>
     <InnoValidationEnvironment>windows;macos;linux</InnoValidationEnvironment>

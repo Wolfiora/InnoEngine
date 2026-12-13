@@ -755,9 +755,9 @@ internal static partial class ArchitectureRules
             }
             if (project.references.Any(static target => target.name == CONTRACTS)
                 && !RepositorySourceInventory.IsTestPath(project.relative)
-                && project.name is not ("Inno.Scripting.Reload" or "Inno.Editor.ScriptExecution" or "InnoEngine.Editor")
+                && project.name is not ("Inno.Scripting.Reload" or "Inno.Scripting.Compiler" or "Inno.Editor.ScriptExecution" or "InnoEngine.Editor")
             ) {
-                failures.Add($"{project.relative}: execution contracts belong to the reload owner and Editor execution entry.");
+                failures.Add($"{project.relative}: private role transport belongs to Compiler, Reload and the Editor execution entries.");
             }
         }
     }

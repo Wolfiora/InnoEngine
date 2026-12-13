@@ -10,34 +10,15 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Text;
+using Inno.Core.IO;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptApiReferenceBuilder
+internal sealed class ScriptApiReferenceBuilder
 {
-    private static readonly ConditionalWeakTable<ScriptApiProfile, string> CONTRACT_FINGERPRINTS = new();
-    private static readonly SemaphoreSlim BUILD_GATE = new(1, 1);
+    private readonly ConditionalWeakTable<ScriptApiProfile, string> m_contracts = new();
 
-    internal static ScriptApiReferenceSet Build(
-        ScriptCompilerOptions options,
-        ScriptApiProfile profile,
-        ScriptCompilationEnvironment environment,
-        ScriptApiProfile? baseProfile = null,
-        ScriptApiReferenceSet? baseReferences = null,
-        CancellationToken cancellationToken = default
-    ) {
-        BUILD_GATE.Wait(cancellationToken);
-        try
-        {
-            return BuildLocked(options, profile, environment, baseProfile, baseReferences, cancellationToken);
-        }
-        finally
-        {
-            BUILD_GATE.Release();
-        }
-    }
-
-    internal static string[] GetImplementationPaths(
+    internal string[] GetImplementationPaths(
         ScriptApiProfile profile,
         ScriptCompilationEnvironment environment
     ) {
@@ -54,20 +35,20 @@ internal static class ScriptApiReferenceBuilder
             .ToArray();
     }
 
-    private static ScriptApiReferenceSet BuildLocked(
+    internal ScriptApiReferenceSet Build(
         ScriptCompilerOptions options,
         ScriptApiProfile profile,
         ScriptCompilationEnvironment environment,
-        ScriptApiProfile? baseProfile,
-        ScriptApiReferenceSet? baseReferences,
-        CancellationToken cancellationToken
+        ScriptApiProfile? baseProfile = null,
+        ScriptApiReferenceSet? baseReferences = null,
+        CancellationToken cancellationToken = default
     ) {
         cancellationToken.ThrowIfCancellationRequested();
         ScriptApiTypeExport[] allExports = profile.exports
             .SelectMany(static export => export.exports)
             .ToArray();
         ScriptApiDocumentationBuilder.Inputs documentationInputs = ScriptApiDocumentationBuilder.Capture(allExports);
-        string contractFingerprint = CONTRACT_FINGERPRINTS.GetValue(profile, CreateFingerprint);
+        string contractFingerprint = m_contracts.GetValue(profile, CreateFingerprint);
         string fingerprint = Convert.ToHexStringLower(
             SHA256.HashData(
                 Encoding.UTF8.GetBytes(
@@ -82,6 +63,11 @@ internal static class ScriptApiReferenceBuilder
             )
         );
         string directory = Path.Combine(options.scriptApiDirectory, profile.name, fingerprint);
+        Directory.CreateDirectory(Path.GetDirectoryName(directory)!);
+        using FileLease generation = FileLease.AcquireAsync(directory + ".lock", TimeSpan.FromMinutes(2), cancellationToken)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
         Directory.CreateDirectory(directory);
         string[] implementationPaths = GetImplementationPaths(profile, environment);
         HashSet<Type> exportedTypes = allExports
@@ -168,7 +154,7 @@ internal static class ScriptApiReferenceBuilder
         );
     }
 
-    private static void EmitImplementationReferenceAssembly(
+    private void EmitImplementationReferenceAssembly(
         ScriptApiAssembly export,
         string referencePath,
         IReadOnlyList<string> implementationPaths,
@@ -227,7 +213,7 @@ internal static class ScriptApiReferenceBuilder
         );
     }
 
-    private static void EmitLogicalReferenceAssembly(
+    private void EmitLogicalReferenceAssembly(
         string assemblyName,
         string referencePath,
         IReadOnlyList<ScriptApiTypeExport> exports,
@@ -287,7 +273,7 @@ internal static class ScriptApiReferenceBuilder
         );
     }
 
-    private static void EmitReferenceAssembly(
+    private void EmitReferenceAssembly(
         CSharpCompilation compilation,
         string referencePath,
         string source,
@@ -329,7 +315,7 @@ internal static class ScriptApiReferenceBuilder
         }
     }
 
-    private static void InstallReference(
+    private void InstallReference(
         string temporaryPath,
         string referencePath
     ) {
@@ -350,7 +336,7 @@ internal static class ScriptApiReferenceBuilder
         }
     }
 
-    private static void WriteLogicalDocumentation(
+    private void WriteLogicalDocumentation(
         string referencePath,
         string assemblyName,
         IReadOnlyList<ScriptApiTypeExport> exports,
@@ -375,7 +361,7 @@ internal static class ScriptApiReferenceBuilder
         );
     }
 
-    private static string CreateFingerprint(ScriptApiProfile profile)
+    private string CreateFingerprint(ScriptApiProfile profile)
     {
         ScriptApiTypeExport[] allExports = profile.exports
             .SelectMany(static export => export.exports)

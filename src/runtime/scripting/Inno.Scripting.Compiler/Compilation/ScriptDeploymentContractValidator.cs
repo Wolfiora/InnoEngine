@@ -52,7 +52,7 @@ internal static class ScriptDeploymentContractValidator
             "Inno.ScriptContract.Projection",
             references: api.environment.frameworkReferences.Concat(expectedReferences)
         );
-        MetadataReference[] implementationReferences = ScriptApiReferenceBuilder.GetImplementationPaths(profile, api.environment)
+        MetadataReference[] implementationReferences = api.environment.builder.GetImplementationPaths(profile, api.environment)
             .Select(static path => MetadataReference.CreateFromFile(path))
             .ToArray();
         CSharpCompilation expected = CSharpCompilation.Create(

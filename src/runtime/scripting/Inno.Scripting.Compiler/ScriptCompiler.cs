@@ -12,8 +12,9 @@ namespace Inno.Scripting.Compiler;
 /// <summary>
 /// Produces deterministic runtime and editor script artifacts from one authoring snapshot.
 /// </summary>
-public sealed class ScriptCompiler
+public sealed class ScriptCompiler : IDisposable
 {
+    private readonly ScriptCompilerSession? m_session;
     private readonly ScriptApiCatalog m_api = new();
     private readonly AssetPipeline m_assets;
     private readonly ScriptArtifactCache m_artifacts;
@@ -54,8 +55,14 @@ public sealed class ScriptCompiler
         {
             projectRootDirectory = Path.GetFullPath(options.projectRootDirectory),
             compilationEnvironment = options.compilationEnvironment,
+            workerHost = options.workerHost,
+            workerEntryAssembly = options.workerEntryAssembly,
             presentationCompiler = options.presentationCompiler
         };
+        if (m_options.workerHost is not null)
+        {
+            m_session = new ScriptCompilerSession(m_options);
+        }
         m_assets = assets;
         m_plugins = plugins;
         m_artifacts = new ScriptArtifactCache(m_options.outputDirectory);
@@ -88,12 +95,28 @@ public sealed class ScriptCompiler
         ScriptCompilationResult? compilation = null,
         CancellationToken cancellationToken = default
     ) {
+        if (m_session is not null)
+        {
+            if (compilation is not null && (!ReferenceEquals(compilation.owner, m_options)
+                || compilation.manifest is not { sources.includesEditor: true } || !compilation.success)
+            ) {
+                throw new ArgumentException("Expected an authoring generation from this project.", nameof(compilation));
+            }
+            ScriptCompilationManifest manifest = compilation?.manifest ?? new ScriptManifestCapture(m_options)
+                .CaptureAsync(
+                    ScriptSourceSet.Discover(m_assets, m_plugins, true, presentationCompiler: m_options.presentationCompiler),
+                    null,
+                    cancellationToken
+                ).AsTask().GetAwaiter().GetResult();
+            m_session.ProjectAsync(manifest, cancellationToken).GetAwaiter().GetResult();
+            return;
+        }
         if (compilation is not null && compilation.projectInputs is null)
         {
             throw new ArgumentException("IDE projection requires successful authoring compilation inputs.", nameof(compilation));
         }
 
-        ScriptProjectGenerator.Generate(m_options, m_assets, m_plugins, m_framework, m_api, compilation?.projectInputs, cancellationToken);
+        new ScriptProjectGenerator().Generate(m_options, m_assets, m_plugins, m_framework, m_api, compilation?.projectInputs, cancellationToken);
     }
 
     /// <summary>
@@ -149,6 +172,7 @@ public sealed class ScriptCompiler
             fraction,
             stage
         ) => progress.Report(new ScriptCompilationProgress(fraction, stage)),
+        m_session,
         sourceSnapshot,
         cancellationToken
     );
@@ -209,6 +233,7 @@ public sealed class ScriptCompiler
                 fraction,
                 stage
             ) => progress.Report(new ScriptCompilationProgress(fraction, stage)),
+            session: m_session,
             cancellationToken: cancellationToken
         );
     }
@@ -227,4 +252,23 @@ public sealed class ScriptCompiler
         ArgumentNullException.ThrowIfNull(retainedDirectories);
         return m_artifacts.Collect(retainedDirectories);
     }
+    /// <summary>
+    /// Gets the canonical project directory used for private worker authentication.
+    /// </summary>
+    public string projectDirectory => m_options.projectRootDirectory;
+
+    /// <summary>
+    /// Gets the current resident compiler process identifier while connected.
+    /// </summary>
+    public int? processID => m_session?.processID;
+
+    /// <summary>
+    /// Starts preparing SDK metadata and API profiles for the open project.
+    /// </summary>
+    public void Prewarm() => m_session?.Prewarm();
+
+    /// <summary>
+    /// Retires this project's resident compiler and cancels startup work.
+    /// </summary>
+    public void Dispose() => m_session?.Dispose();
 }

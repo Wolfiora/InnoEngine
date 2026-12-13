@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -12,6 +13,7 @@ namespace Inno.Scripting.Compiler;
 /// </summary>
 public sealed class ScriptModuleDeployment
 {
+    [JsonConstructor]
     internal ScriptModuleDeployment(
         string moduleName,
         string mainAssemblyPath,

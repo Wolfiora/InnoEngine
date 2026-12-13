@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Inno.Core.IO;
 
 namespace Inno.Scripting.Compiler;
 
@@ -10,7 +11,7 @@ internal sealed class ScriptArtifactCache
     private const int BUILD_KEY_LENGTH = 64;
     private const int MAXIMUM_ENTRIES = 1_024;
     private const long DEFAULT_MAXIMUM_SIZE = 4L * 1024 * 1024 * 1024;
-    private static readonly TimeSpan DEFAULT_GRACE_PERIOD = TimeSpan.FromDays(7);
+    private readonly TimeSpan m_gracePeriod = TimeSpan.FromDays(7);
 
     private readonly string m_root;
 
@@ -20,13 +21,38 @@ internal sealed class ScriptArtifactCache
         Directory.CreateDirectory(m_root);
     }
 
+    internal FileLease AcquireExclusive(string directory)
+        => FileLease.AcquireAsync(LeasePath(directory), TimeSpan.Zero).AsTask().GetAwaiter().GetResult();
+
+    internal FileLease AcquireReader(string directory)
+    {
+        string path = LeasePath(directory);
+        if (!File.Exists(path))
+        {
+            using FileLease creation = FileLease.AcquireAsync(path, TimeSpan.FromSeconds(5)).AsTask().GetAwaiter().GetResult();
+        }
+        FileLease reader = FileLease.AcquireSharedAsync(path, TimeSpan.FromSeconds(5)).AsTask().GetAwaiter().GetResult();
+        if (!Directory.Exists(directory))
+        {
+            reader.Dispose();
+            throw new DirectoryNotFoundException(directory);
+        }
+        return reader;
+    }
+
+    private string LeasePath(string directory)
+    {
+        string key = Path.GetFileName(directory);
+        return Path.Combine(m_root, ".leases", key[..3] + ".lock");
+    }
+
     internal int Collect(IEnumerable<string?> protectedDirectories)
     {
         HashSet<string> protectedPaths = protectedDirectories
             .Where(static value => !string.IsNullOrWhiteSpace(value))
             .Select(static value => Path.GetFullPath(value!))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        DateTime cutoff = DateTime.UtcNow - DEFAULT_GRACE_PERIOD;
+        DateTime cutoff = DateTime.UtcNow - m_gracePeriod;
         string assemblyRoot = Path.Combine(m_root, ".assemblies");
         IEnumerable<string> candidates = Directory.EnumerateDirectories(m_root);
         if (Directory.Exists(assemblyRoot))
@@ -58,9 +84,14 @@ internal sealed class ScriptArtifactCache
             }
             try
             {
+                using FileLease eviction = AcquireExclusive(entry.path);
                 Directory.Delete(entry.path, recursive: true);
                 totalSize -= entry.size;
                 removed++;
+            }
+            catch (TimeoutException)
+            {
+                // This bucket includes a leased generation.
             }
             catch (IOException)
             {
@@ -76,7 +107,7 @@ internal sealed class ScriptArtifactCache
         return removed;
     }
 
-    private static int CollectStaleStaging(
+    private int CollectStaleStaging(
         string root,
         DateTime cutoff
     ) {
@@ -109,14 +140,14 @@ internal sealed class ScriptArtifactCache
         return removed;
     }
 
-    private static bool IsArtifactDirectory(string path)
+    private bool IsArtifactDirectory(string path)
     {
         string name = Path.GetFileName(path);
         return name.Length == BUILD_KEY_LENGTH
                && name.All(static character => char.IsAsciiHexDigit(character));
     }
 
-    private static bool TryCreateEntry(
+    private bool TryCreateEntry(
         string path,
         out Entry entry
     ) {

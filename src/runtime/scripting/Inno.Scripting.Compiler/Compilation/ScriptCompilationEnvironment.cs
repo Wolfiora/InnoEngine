@@ -8,6 +8,8 @@ namespace Inno.Scripting.Compiler;
 /// </summary>
 internal sealed class ScriptCompilationEnvironment
 {
+    internal ScriptApiReferenceBuilder builder { get; } = new();
+
     internal const string TARGET_FRAMEWORK = "net10.0";
     internal const string LANGUAGE_VERSION = "14.0";
 

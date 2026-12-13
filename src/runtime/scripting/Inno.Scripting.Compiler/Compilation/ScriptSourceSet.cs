@@ -791,7 +791,7 @@ internal sealed record ScriptAssemblyDefinition(
     bool allowUnsafe,
     string configurationHash
 ) {
-    internal bool editorPresentation { get; init; }
+    public bool editorPresentation { get; init; }
 }
 
 internal sealed record ScriptAssemblyInput(
@@ -808,11 +808,11 @@ internal sealed record ScriptAssemblyInput(
     bool allowUnsafe,
     string definitionHash
 ) {
-    internal bool editorPresentation { get; init; }
-    internal string presentationRoot { get; init; } = string.Empty;
-    internal IReadOnlyList<ScriptSourceInput> presentationSources { get; init; } = [];
-    internal IReadOnlyList<ScriptManagedReference> packageCompileReferences { get; init; } = [];
-    internal IReadOnlyList<ScriptManagedReference> packageRuntimeReferences { get; init; } = [];
+    public bool editorPresentation { get; init; }
+    public string presentationRoot { get; init; } = string.Empty;
+    public IReadOnlyList<ScriptSourceInput> presentationSources { get; init; } = [];
+    public IReadOnlyList<ScriptManagedReference> packageCompileReferences { get; init; } = [];
+    public IReadOnlyList<ScriptManagedReference> packageRuntimeReferences { get; init; } = [];
     internal IEnumerable<ScriptManagedReference> managedArtifacts => managedReferences.Concat(packageRuntimeReferences);
 }
 

@@ -21,6 +21,7 @@ using Microsoft.CodeAnalysis.Text;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.IO;
+using Inno.Core.Jobs;
 using Inno.Core.Serialization.Generators;
 using Inno.Extensibility.Modules;
 using Inno.Plugins.Authoring;
@@ -37,7 +38,7 @@ internal sealed class ScriptCompilerEngine
     private const string RUNTIME_MODULE_NAME = "RuntimeScripts";
     private const string EDITOR_MODULE_NAME = "EditorScripts";
     private const string EDITOR_COMPILATION_SYMBOL = "INNO_EDITOR";
-    private static readonly object CACHE_SYNC = new();
+    private readonly object m_cacheSync = new();
 
     private readonly ScriptSyntaxCache m_syntax = new();
 
@@ -50,6 +51,7 @@ internal sealed class ScriptCompilerEngine
         bool includeEditor,
         ScriptRuntimeDeploymentInputs? deploymentInputs,
         Action<float, string>? reportProgress,
+        ScriptCompilerSession? session,
         IAssetSourceSnapshot? sourceSnapshot = null,
         CancellationToken cancellationToken = default
     ) {
@@ -73,34 +75,57 @@ internal sealed class ScriptCompilerEngine
             options.presentationCompiler
         );
         TimeSpan sourceCapture = Stopwatch.GetElapsedTime(sourceCaptureStart);
-        return await Task.Run(
-            () => CompileCapturedAsync(
+        return await JobResourceManager.instance.RunIOAsync(async () =>
+        {
+            ScriptCompilationInputs selection = options.compilationEnvironment.Capture(cancellationToken);
+            ScriptCompilationManifest manifest;
+            try
+            {
+                manifest = await new ScriptManifestCapture(options)
+                    .CaptureAsync(sources, deploymentInputs, selection, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException
+                                              or InvalidDataException
+                                              or InvalidOperationException
+                                              or BadImageFormatException
+                                              or NotSupportedException)
+            {
+                return ScriptCompilationResult.Failure(
+                    new ScriptDiagnostic("INNO2014", EngineSeverity.Error, exception.Message, null, 0, 0)
+                );
+            }
+            if (session is not null)
+            {
+                reportProgress?.Invoke(0.1f, "Compiling captured script inputs...");
+                return await session.CompileAsync(manifest, sourceCapture, cancellationToken).ConfigureAwait(false);
+            }
+            return await CompileCapturedAsync(
                 options,
-                sources,
+                manifest,
                 framework,
                 apiCatalog,
                 sourceCapture,
-                includeEditor,
-                deploymentInputs,
                 reportProgress,
                 cancellationToken
-            ).AsTask(),
-            cancellationToken
-        ).ConfigureAwait(false);
+            ).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
-    private async ValueTask<ScriptCompilationResult> CompileCapturedAsync(
+    internal async ValueTask<ScriptCompilationResult> CompileCapturedAsync(
         ScriptCompilerOptions options,
-        ScriptSourceSet sources,
+        ScriptCompilationManifest manifest,
         FrameworkReferenceResolver framework,
         ScriptApiCatalog apiCatalog,
         TimeSpan sourceCapture,
-        bool includeEditor,
-        ScriptRuntimeDeploymentInputs? deploymentInputs,
         Action<float, string>? reportProgress,
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
+        manifest.Verify(options.presentationCompiler);
+        ScriptSourceSet sources = manifest.sources;
+        bool includeEditor = sources.includesEditor;
+        ScriptRuntimeDeploymentInputs? deploymentInputs = manifest.deployment;
         var progress = new CompilationProgress(
             sources.assemblies.Sum(static assembly => assembly.sources.Count)
             + sources.assemblies.Count * 6
@@ -118,36 +143,9 @@ internal sealed class ScriptCompilerEngine
                                       : null;
         progress.Complete("Script API profile built.");
         progress.Begin("Evaluating the script SDK framework...");
-        ScriptCompilationInputs inputs = options.compilationEnvironment.Capture(cancellationToken);
-        progress.Measure("Preparing SDK reference metadata...");
-        ScriptCompilationEnvironment environment = framework.Resolve(inputs, cancellationToken);
-        progress.Measure("Resolving script packages...");
-        try
-        {
-            sources = await ScriptPackageResolver.ResolveAsync(
-                options.compilationEnvironment,
-                sources,
-                deploymentInputs?.runtimeIdentifier ?? RuntimeInformation.RuntimeIdentifier,
-                refresh: !includeEditor,
-                cancellationToken
-            ).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is IOException
-                                          or InvalidDataException
-                                          or InvalidOperationException
-                                          or BadImageFormatException
-                                          or NotSupportedException)
-        {
-            return new ScriptCompilationResult(
-                false,
-                [new ScriptDiagnostic("INNO2014", EngineSeverity.Error, exception.Message, null, 0, 0)],
-                outputDirectory: null,
-                moduleDeployments: null,
-                stageTimings: progress.Snapshot()
-            );
-        }
+        ScriptCompilationEnvironment environment = framework.Resolve(manifest, cancellationToken);
         progress.Measure("Preparing script API references...");
-        ScriptApiReferenceSet runtimeApiReferences = ScriptApiReferenceBuilder.Build(
+        ScriptApiReferenceSet runtimeApiReferences = environment.builder.Build(
             options,
             runtimeApi,
             environment,
@@ -155,7 +153,7 @@ internal sealed class ScriptCompilerEngine
         );
         ScriptApiReferenceSet? editorApiReferences = editorApi is null
                                                      ? null
-                                                     : ScriptApiReferenceBuilder.Build(
+                                                     : environment.builder.Build(
                                                          options,
                                                          editorApi,
                                                          environment,
@@ -286,7 +284,7 @@ internal sealed class ScriptCompilerEngine
         IReadOnlyList<MetadataReference> platformReferences = environment.frameworkReferences;
 
         string stagingRoot = Path.Combine(options.outputDirectory, ".staging");
-        using var generationStaging = new TemporaryDirectory(stagingRoot);
+        using var generationStaging = new TemporaryDirectory(stagingRoot, DeleteStagingDirectory);
         string stagingDirectory = generationStaging.path;
         List<ScriptDiagnostic> diagnostics = [];
         List<string> compiledAssemblies = [];
@@ -355,7 +353,7 @@ internal sealed class ScriptCompilerEngine
                 .Concat(presentation?.referencePaths.Select(static path => MetadataReference.CreateFromFile(path)) ?? [])
                 .ToArray();
             string assemblyStagingRoot = Path.Combine(options.outputDirectory, ".assembly-staging");
-            using var assemblyStaging = new TemporaryDirectory(assemblyStagingRoot);
+            using var assemblyStaging = new TemporaryDirectory(assemblyStagingRoot, DeleteStagingDirectory);
             string assemblyStagingDirectory = assemblyStaging.path;
             string assemblyStagingPath = Path.Combine(assemblyStagingDirectory, assembly.name + ".dll");
             CompilationResult result = await CompileAssemblyWithPresentationAsync(
@@ -495,7 +493,7 @@ internal sealed class ScriptCompilerEngine
                 await presentation!.CompleteAsync(
                     outputPath,
                     platformReferences.Select(static reference => reference.Display!)
-                        .Concat(ScriptApiReferenceBuilder.GetImplementationPaths(api, apiReferences.environment))
+                        .Concat(apiReferences.environment.builder.GetImplementationPaths(api, apiReferences.environment))
                         .Distinct(StringComparer.OrdinalIgnoreCase)
                         .ToArray(),
                     cancellationToken
@@ -688,7 +686,7 @@ internal sealed class ScriptCompilerEngine
                 static reference => reference.Display!,
                 StringComparer.OrdinalIgnoreCase
             );
-            foreach (string path in ScriptApiReferenceBuilder.GetImplementationPaths(api, apiReferences.environment))
+            foreach (string path in apiReferences.environment.builder.GetImplementationPaths(api, apiReferences.environment))
             {
                 implementationReferences[path] = MetadataReference.CreateFromFile(path);
             }
@@ -815,7 +813,7 @@ internal sealed class ScriptCompilerEngine
         return new CompilationResult(emit.Success, diagnostics);
     }
 
-    private static string? ReadReferenceFingerprint(string assemblyPath)
+    private string? ReadReferenceFingerprint(string assemblyPath)
     {
         using FileStream stream = File.OpenRead(assemblyPath);
         using var image = new PEReader(stream);
@@ -834,7 +832,7 @@ internal sealed class ScriptCompilerEngine
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    private static string ComputeAssemblyBuildKey(
+    private string ComputeAssemblyBuildKey(
         ScriptAssemblyInput assembly,
         ScriptApiReferenceSet api,
         string? deploymentReferenceFingerprint,
@@ -899,7 +897,7 @@ internal sealed class ScriptCompilerEngine
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    private static IReadOnlyList<string> GetCompilationDefines(
+    private IReadOnlyList<string> GetCompilationDefines(
         ScriptAssemblyInput assembly,
         bool includeEditor,
         IReadOnlyList<string> predefinedSymbols
@@ -914,7 +912,7 @@ internal sealed class ScriptCompilerEngine
                : assembly.defines.Concat(predefinedSymbols).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
     }
 
-    private static string ComputeGenerationBuildKey(
+    private string ComputeGenerationBuildKey(
         ScriptSourceSet sources,
         IReadOnlyDictionary<string, string> assemblyKeys
     ) {
@@ -928,7 +926,7 @@ internal sealed class ScriptCompilerEngine
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    private static bool TryCopyCachedAssembly(
+    private bool TryCopyCachedAssembly(
         string cacheDirectory,
         string assemblyName,
         string destinationDirectory,
@@ -971,13 +969,13 @@ internal sealed class ScriptCompilerEngine
         }
     }
 
-    private static void CommitAssemblyCache(
+    private void CommitAssemblyCache(
         string stagingDirectory,
         string cacheDirectory,
         string assemblyName,
         CancellationToken cancellationToken
     ) {
-        lock (CACHE_SYNC)
+        lock (m_cacheSync)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (Directory.Exists(cacheDirectory))
@@ -995,7 +993,7 @@ internal sealed class ScriptCompilerEngine
         }
     }
 
-    private static bool IsCachedAssemblyComplete(
+    private bool IsCachedAssemblyComplete(
         string cacheDirectory,
         string assemblyName,
         CancellationToken cancellationToken
@@ -1029,7 +1027,7 @@ internal sealed class ScriptCompilerEngine
         }
     }
 
-    private static IReadOnlyDictionary<string, string> CommitGenerationCache(
+    private IReadOnlyDictionary<string, string> CommitGenerationCache(
         string stagingDirectory,
         string outputDirectory,
         ScriptSourceSet sources,
@@ -1038,7 +1036,7 @@ internal sealed class ScriptCompilerEngine
         IReadOnlyDictionary<string, string> fingerprints,
         CancellationToken cancellationToken
     ) {
-        lock (CACHE_SYNC)
+        lock (m_cacheSync)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (Directory.Exists(outputDirectory))
@@ -1055,6 +1053,8 @@ internal sealed class ScriptCompilerEngine
                     TryTouchCacheDirectory(outputDirectory);
                     return existing!.artifactFingerprints;
                 }
+                using FileLease replacement = new ScriptArtifactCache(Path.GetDirectoryName(outputDirectory)!)
+                    .AcquireExclusive(outputDirectory);
                 AtomicDirectory.Install(stagingDirectory, outputDirectory, cancellationToken);
                 return fingerprints;
             }
@@ -1063,7 +1063,7 @@ internal sealed class ScriptCompilerEngine
         }
     }
 
-    private static bool TryCreateCachedResult(
+    private bool TryCreateCachedResult(
         string outputDirectory,
         ScriptSourceSet sources,
         string[] generationFiles,
@@ -1109,7 +1109,7 @@ internal sealed class ScriptCompilerEngine
         return true;
     }
 
-    private static string[] GetGenerationFiles(
+    private string[] GetGenerationFiles(
         ScriptSourceSet sources,
         IEnumerable<string> dependencyFiles
     ) {
@@ -1128,7 +1128,7 @@ internal sealed class ScriptCompilerEngine
         return files.ToArray();
     }
 
-    private static string[] GetAssemblyFiles(string assemblyName)
+    private string[] GetAssemblyFiles(string assemblyName)
     {
         string dll = assemblyName + ".dll";
         return
@@ -1141,7 +1141,7 @@ internal sealed class ScriptCompilerEngine
         ];
     }
 
-    private static void DeleteStagingDirectory(string path)
+    private void DeleteStagingDirectory(string path)
     {
         try
         {
@@ -1160,7 +1160,7 @@ internal sealed class ScriptCompilerEngine
         }
     }
 
-    private static void TryTouchCacheDirectory(string path)
+    private void TryTouchCacheDirectory(string path)
     {
         try
         {
@@ -1176,7 +1176,7 @@ internal sealed class ScriptCompilerEngine
         }
     }
 
-    private static bool HasExpectedAssemblyIdentity(
+    private bool HasExpectedAssemblyIdentity(
         string assemblyPath,
         string assemblyName
     ) {
@@ -1191,11 +1191,11 @@ internal sealed class ScriptCompilerEngine
         }
     }
 
-    private static string GetDiagnosticsPath(string outputDirectory) => Path.Combine(outputDirectory, "diagnostics.cache");
+    private string GetDiagnosticsPath(string outputDirectory) => Path.Combine(outputDirectory, "diagnostics.cache");
 
-    private static string GetTypeManifestPath(string assemblyPath) => Path.ChangeExtension(assemblyPath, ".types.cache");
+    private string GetTypeManifestPath(string assemblyPath) => Path.ChangeExtension(assemblyPath, ".types.cache");
 
-    private static void AppendHash(
+    private void AppendHash(
         IncrementalHash hash,
         string value
     ) {
@@ -1204,7 +1204,7 @@ internal sealed class ScriptCompilerEngine
         hash.AppendData(bytes);
     }
 
-    private static string CreateGeneratedSource(
+    private string CreateGeneratedSource(
         string assemblyName,
         ScriptAssemblyScope scriptScope,
         AssemblyDomain domain,
@@ -1221,7 +1221,7 @@ internal sealed class ScriptCompilerEngine
             """;
     }
 
-    private static IReadOnlyList<ScriptModuleDeployment> CreateModuleDeployments(
+    private IReadOnlyList<ScriptModuleDeployment> CreateModuleDeployments(
         string outputDirectory,
         ScriptSourceSet sources
     ) {
@@ -1337,7 +1337,7 @@ internal sealed class ScriptCompilerEngine
         return requests;
     }
 
-    private static Dictionary<string, AssemblyScope> GetManagedDependencyScopes(IEnumerable<ScriptAssemblyInput> assemblies)
+    private Dictionary<string, AssemblyScope> GetManagedDependencyScopes(IEnumerable<ScriptAssemblyInput> assemblies)
         => assemblies
             .SelectMany(static assembly => assembly.managedArtifacts.Select(reference => (
                 reference.name,
@@ -1354,7 +1354,7 @@ internal sealed class ScriptCompilerEngine
                 StringComparer.OrdinalIgnoreCase
             );
 
-    private static ScriptDiagnostic ToDiagnostic(Diagnostic diagnostic)
+    private ScriptDiagnostic ToDiagnostic(Diagnostic diagnostic)
     {
         FileLinePositionSpan location = diagnostic.Location.GetLineSpan();
         return new ScriptDiagnostic(
@@ -1436,8 +1436,13 @@ internal sealed class ScriptCompilerEngine
 
     private sealed class TemporaryDirectory : IDisposable
     {
-        internal TemporaryDirectory(string root)
-        {
+        private readonly Action<string> m_delete;
+
+        internal TemporaryDirectory(
+            string root,
+            Action<string> delete
+        ) {
+            m_delete = delete;
             Directory.CreateDirectory(root);
             this.path = Path.Combine(root, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(path);
@@ -1446,7 +1451,7 @@ internal sealed class ScriptCompilerEngine
         /// <summary>
         /// Releases the resources owned by this instance.
         /// </summary>
-        public void Dispose() => DeleteStagingDirectory(path);
+        public void Dispose() => m_delete(path);
 
         internal string path { get; }
     }

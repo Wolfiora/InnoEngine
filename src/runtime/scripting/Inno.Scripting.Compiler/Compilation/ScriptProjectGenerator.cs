@@ -15,16 +15,16 @@ using Inno.Plugins.Authoring;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptProjectGenerator
+internal sealed class ScriptProjectGenerator
 {
     private const string EDITOR_COMPILATION_SYMBOL = "INNO_EDITOR";
 
-    private static readonly IReadOnlyList<string> IDE_CONTENT_FILE_EXTENSIONS =
+    private readonly IReadOnlyList<string> m_ideContentFileExtensions =
     [
         ".ishadersource"
     ];
 
-    internal static void Generate(
+    internal void Generate(
         ScriptCompilerOptions options,
         AssetPipeline assets,
         PluginEnvironment plugins,
@@ -45,20 +45,25 @@ internal static class ScriptProjectGenerator
                 includeEditor: true,
                 presentationCompiler: options.presentationCompiler
             );
-            ScriptSourceSet resolved = ScriptPackageResolver.ResolveAsync(
-                options.compilationEnvironment,
-                discovered,
-                RuntimeInformation.RuntimeIdentifier,
-                cancellationToken: cancellationToken
-            ).AsTask().GetAwaiter().GetResult();
+            ScriptCompilationManifest manifest = new ScriptManifestCapture(options)
+                .CaptureAsync(discovered, null, cancellationToken)
+                .AsTask().GetAwaiter().GetResult();
             projectInputs = new ScriptProjectInputs(
                 options,
-                resolved,
-                framework.Resolve(options.compilationEnvironment.Capture(cancellationToken), cancellationToken),
+                manifest.sources,
+                framework.Resolve(manifest, cancellationToken),
                 apiCatalog.GetProfile(includeEditor: false),
                 apiCatalog.GetProfile(includeEditor: true)
             );
         }
+        Publish(projectInputs, cancellationToken);
+    }
+
+    internal void Publish(
+        ScriptProjectInputs projectInputs,
+        CancellationToken cancellationToken
+    ) {
+        ScriptCompilerOptions options = projectInputs.owner;
         ScriptSourceSet sources = projectInputs.sources;
         Directory.CreateDirectory(options.projectRootDirectory);
         string referenceRoot = Path.Combine(options.ideDirectory, "References");
@@ -74,13 +79,13 @@ internal static class ScriptProjectGenerator
         ScriptApiProfile runtimeApi = projectInputs.runtimeApi;
         ScriptApiProfile editorApi = projectInputs.editorApi;
         ScriptCompilationEnvironment environment = projectInputs.environment;
-        ScriptApiReferenceSet runtimeApiReferences = ScriptApiReferenceBuilder.Build(
+        ScriptApiReferenceSet runtimeApiReferences = environment.builder.Build(
             options,
             runtimeApi,
             environment,
             cancellationToken: cancellationToken
         );
-        ScriptApiReferenceSet editorApiReferences = ScriptApiReferenceBuilder.Build(
+        ScriptApiReferenceSet editorApiReferences = environment.builder.Build(
             options,
             editorApi,
             environment,
@@ -156,7 +161,7 @@ internal static class ScriptProjectGenerator
         ScriptApiArtifactCache.Collect(referenceRoot, packagePaths.Values.Select(Path.GetDirectoryName));
     }
 
-    private static string[] ResolvePluginReferences(
+    private string[] ResolvePluginReferences(
         ScriptSourceSet sources,
         ScriptAssemblyInput userAssembly,
         IReadOnlyDictionary<string, string> pluginReferences
@@ -195,7 +200,7 @@ internal static class ScriptProjectGenerator
             .ToArray();
     }
 
-    private static void RemoveStalePluginProjectionFiles(ScriptCompilerOptions options)
+    private void RemoveStalePluginProjectionFiles(ScriptCompilerOptions options)
     {
         foreach (string path in Directory.EnumerateFiles(
             options.projectRootDirectory,
@@ -218,7 +223,7 @@ internal static class ScriptProjectGenerator
         }
     }
 
-    private static string CopyCodeAnalysisAssembly(string ideDirectory)
+    private string CopyCodeAnalysisAssembly(string ideDirectory)
     {
         string analyzerDirectory = Path.Combine(ideDirectory, "Analyzers");
         Directory.CreateDirectory(analyzerDirectory);
@@ -228,7 +233,7 @@ internal static class ScriptProjectGenerator
         return destinationPath;
     }
 
-    private static XDocument CreateProject(
+    private XDocument CreateProject(
         string assemblyName,
         IReadOnlyList<string> sourcePaths,
         ScriptApiProfile api,
@@ -280,7 +285,7 @@ internal static class ScriptProjectGenerator
         );
         var contentGroup = new XElement(
             "ItemGroup",
-            IDE_CONTENT_FILE_EXTENSIONS.Select(static extension =>
+            m_ideContentFileExtensions.Select(static extension =>
                 new XElement("None", new XAttribute("Include", $"Assets/**/*{extension}")))
         );
 
@@ -386,7 +391,7 @@ internal static class ScriptProjectGenerator
         return new XDocument(project);
     }
 
-    private static string[] ToProjectRelativePaths(
+    private string[] ToProjectRelativePaths(
         ScriptCompilerOptions options,
         IReadOnlyList<string> absolutePaths
     ) => absolutePaths
@@ -394,7 +399,7 @@ internal static class ScriptProjectGenerator
         .OrderBy(static path => path, StringComparer.Ordinal)
         .ToArray();
 
-    private static string PublishPackageReference(
+    private string PublishPackageReference(
         string root,
         ScriptManagedReference reference
     ) {
@@ -414,7 +419,7 @@ internal static class ScriptProjectGenerator
         return path;
     }
 
-    private static void AddReference(
+    private void AddReference(
         XElement group,
         string path,
         string? documentationSource = null
@@ -433,7 +438,7 @@ internal static class ScriptProjectGenerator
         group.Add(reference);
     }
 
-    private static string CreateSolution(IReadOnlyList<ScriptAssemblyInput> assemblies)
+    private string CreateSolution(IReadOnlyList<ScriptAssemblyInput> assemblies)
     {
         var builder = new StringBuilder();
         builder.AppendLine("Microsoft Visual Studio Solution File, Format Version 12.00");
@@ -465,7 +470,7 @@ internal static class ScriptProjectGenerator
         return builder.ToString();
     }
 
-    private static string FormatProjectID(string assemblyName)
+    private string FormatProjectID(string assemblyName)
     {
         byte[] bytes = SHA256.HashData(Encoding.UTF8.GetBytes("Inno.ScriptProject:" + assemblyName));
         return "{" + new Guid(bytes.AsSpan(0, 16)).ToString().ToUpperInvariant() + "}";

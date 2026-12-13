@@ -1,0 +1,110 @@
+using System;
+using System.Collections.Frozen;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Inno.Core.Jobs;
+
+namespace Inno.Scripting.Compiler;
+
+internal sealed class ScriptCompilerSession(ScriptCompilerOptions options) : IDisposable
+{
+    private readonly ScriptRoleClient m_client = new(
+        ScriptWorkerRole.Compiler,
+        options.projectRootDirectory,
+        Guid.NewGuid(),
+        options.workerEntryAssembly
+    );
+    private readonly CancellationTokenSource m_lifetime = new();
+    private Task? m_warmup;
+    private long m_revision;
+    private int m_disposed;
+
+    internal int? processID => m_client.processID;
+
+    internal void Prewarm()
+    {
+        CancellationToken token = m_lifetime.Token;
+        m_warmup ??= JobResourceManager.instance.RunIOAsync(async () =>
+        {
+            ScriptCompilationManifest manifest = await new ScriptManifestCapture(options)
+                .CaptureAsync(new ScriptSourceSet([], [], [], [], true), null, token)
+                .ConfigureAwait(false);
+            await SendAsync(new ScriptCompilerRequest(ScriptCompilerOperation.Prewarm, manifest, default), token)
+                .ConfigureAwait(false);
+        }, token);
+    }
+
+    internal async Task<ScriptCompilationResult> CompileAsync(
+        ScriptCompilationManifest manifest,
+        TimeSpan capture,
+        CancellationToken cancellationToken
+    ) {
+        await AwaitStartupAsync(cancellationToken).ConfigureAwait(false);
+        byte[] response = await SendAsync(
+            new ScriptCompilerRequest(ScriptCompilerOperation.Compile, manifest, capture),
+            cancellationToken
+        ).ConfigureAwait(false);
+        ScriptCompilerReply reply = JsonSerializer.Deserialize(response, ScriptCompilerJsonContext.Default.ScriptCompilerReply)
+                                    ?? throw new InvalidDataException("Missing compiler result.");
+        return new ScriptCompilationResult(
+            reply.success,
+            reply.diagnostics,
+            reply.outputDirectory,
+            reply.modules,
+            reply.compiled,
+            reply.reused,
+            reply.timings
+        )
+        {
+            artifactFingerprints = reply.fingerprints.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+            owner = options,
+            manifest = manifest
+        };
+    }
+
+    internal async Task ProjectAsync(
+        ScriptCompilationManifest manifest,
+        CancellationToken cancellationToken
+    ) {
+        await AwaitStartupAsync(cancellationToken).ConfigureAwait(false);
+        await SendAsync(new ScriptCompilerRequest(ScriptCompilerOperation.Project, manifest, default), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref m_disposed, 1) != 0)
+        {
+            return;
+        }
+        m_lifetime.Cancel();
+        m_client.Dispose();
+        m_lifetime.Dispose();
+    }
+
+    private async Task AwaitStartupAsync(CancellationToken cancellationToken)
+    {
+        if (m_warmup is { } startup)
+        {
+            try
+            {
+                await startup.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception) when (startup.IsFaulted && !cancellationToken.IsCancellationRequested)
+            {
+                // Retry with the actual selection. A failed speculative request has no publication rights.
+            }
+        }
+    }
+
+    private Task<byte[]> SendAsync(
+        ScriptCompilerRequest request,
+        CancellationToken cancellationToken
+    ) => m_client.RequestAsync(
+        Interlocked.Increment(ref m_revision),
+        JsonSerializer.SerializeToUtf8Bytes(request, ScriptCompilerJsonContext.Default.ScriptCompilerRequest),
+        cancellationToken
+    );
+}
