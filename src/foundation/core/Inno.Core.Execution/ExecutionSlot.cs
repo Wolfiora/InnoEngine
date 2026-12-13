@@ -1,6 +1,6 @@
 using System;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
-using System.Threading;
 
 namespace Inno.Core.Execution;
 
@@ -12,7 +12,7 @@ namespace Inno.Core.Execution;
 /// </typeparam>
 public sealed class ExecutionSlot<TValue>
 {
-    private readonly AsyncLocal<Binding?> m_current = new();
+    private readonly ExecutionScopeManager m_manager = ExecutionScopeManager.instance;
     private readonly string m_name;
 
     /// <summary>
@@ -61,8 +61,8 @@ public sealed class ExecutionSlot<TValue>
         bool threadAffine = false
     ) {
         ArgumentNullException.ThrowIfNull(value);
-        var binding = new Binding(this, value, m_current.Value, threadAffine);
-        m_current.Value = binding;
+        var binding = new Binding(this, value, bindingTop, threadAffine);
+        bindingTop = binding;
         return binding;
     }
 
@@ -74,8 +74,8 @@ public sealed class ExecutionSlot<TValue>
     /// </returns>
     public IDisposable Suspend()
     {
-        var binding = new Binding(this, default!, m_current.Value, false, assigned: false);
-        m_current.Value = binding;
+        var binding = new Binding(this, default!, bindingTop, false, assigned: false);
+        bindingTop = binding;
         return binding;
     }
 
@@ -90,7 +90,7 @@ public sealed class ExecutionSlot<TValue>
     /// </returns>
     public bool TryGet([MaybeNullWhen(false)] out TValue value)
     {
-        Binding? binding = m_current.Value;
+        Binding? binding = bindingTop;
         if (binding is not null)
         {
             return binding.TryGet(out value);
@@ -99,7 +99,17 @@ public sealed class ExecutionSlot<TValue>
         return false;
     }
 
-    private sealed class Binding : IDisposable
+    private Binding? bindingTop
+    {
+        get => m_manager.bindings.TryGetValue(this, out IExecutionBinding? binding) ? (Binding)binding : null;
+        set
+        {
+            ImmutableDictionary<object, IExecutionBinding> bindings = m_manager.bindings;
+            m_manager.bindings = value is null ? bindings.Remove(this) : bindings.SetItem(this, value);
+        }
+    }
+
+    private sealed class Binding : IDisposable, IExecutionBinding
     {
         private readonly ExecutionSlot<TValue> m_slot;
         private readonly object m_sync = new();
@@ -107,7 +117,7 @@ public sealed class ExecutionSlot<TValue>
         private readonly bool m_assigned;
         private Binding? m_parent;
         private TValue m_value;
-        private bool m_active = true;
+        private volatile bool m_active = true;
 
         internal Binding(
             ExecutionSlot<TValue> slot,
@@ -123,6 +133,9 @@ public sealed class ExecutionSlot<TValue>
             m_assigned = assigned;
         }
 
+        public bool isAccessible
+            => m_active && m_assigned && (m_threadID == 0 || m_threadID == Environment.CurrentManagedThreadId);
+
         /// <summary>
         /// Revokes this binding only at the top of its execution stack and clears retained values.
         /// </summary>
@@ -137,7 +150,7 @@ public sealed class ExecutionSlot<TValue>
                 {
                     return;
                 }
-                if (!ReferenceEquals(m_slot.m_current.Value, this))
+                if (!ReferenceEquals(m_slot.bindingTop, this))
                 {
                     throw new InvalidOperationException($"'{m_slot.m_name}' scopes must retire in last-in-first-out order.");
                 }
@@ -145,7 +158,7 @@ public sealed class ExecutionSlot<TValue>
                 {
                     throw new InvalidOperationException($"'{m_slot.m_name}' must retire on its owner thread.");
                 }
-                m_slot.m_current.Value = m_parent;
+                m_slot.bindingTop = m_parent;
                 m_active = false;
                 m_value = default!;
                 m_parent = null;
@@ -156,7 +169,7 @@ public sealed class ExecutionSlot<TValue>
         {
             lock (m_sync)
             {
-                if (m_active && m_assigned && (m_threadID == 0 || m_threadID == Environment.CurrentManagedThreadId))
+                if (isAccessible)
                 {
                     value = m_value;
                     return true;
