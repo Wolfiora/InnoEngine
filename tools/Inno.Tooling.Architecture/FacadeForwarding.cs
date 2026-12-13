@@ -98,12 +98,24 @@ internal sealed class FacadeForwarding(CSharpCompilation compilation)
             => IsScopeLookup(property),
         ILocalReferenceOperation local => owners?.Contains(local.Local) == true,
         IPropertyReferenceOperation property => Resolves(property.Instance, owners) || ForwardsLocal(property.Property),
-        IInvocationOperation call => IsBindingResolution(call) || Resolves(call.Instance, owners) || ForwardsLocal(call.TargetMethod),
+        IInvocationOperation call => (IsBindingResolution(call) || Resolves(call.Instance, owners) || ForwardsLocal(call.TargetMethod))
+                                     && call.Arguments.All(argument => IsInput(argument.Value, owners)),
         IFieldReferenceOperation field => Resolves(field.Instance, owners),
-        ISimpleAssignmentOperation assignment => Resolves(assignment.Target, owners),
+        ISimpleAssignmentOperation assignment => Resolves(assignment.Target, owners) && IsInput(assignment.Value, owners),
         IConversionOperation conversion => Resolves(conversion.Operand, owners),
         IConditionalOperation conditional => ResolvesConditional(conditional, owners),
         _ => false
+    };
+
+    // A live receiver does not justify an unrelated operation hidden inside an argument or a branch condition.
+    private bool IsInput(
+        IOperation operation,
+        HashSet<ISymbol>? owners
+    ) => operation switch
+    {
+        IInvocationOperation => Resolves(operation, owners),
+        IAssignmentOperation or IIncrementOrDecrementOperation or IDelegateCreationOperation or IAwaitOperation => false,
+        _ => operation.ChildOperations.All(child => IsInput(child, owners))
     };
 
     private bool ResolvesConditional(
@@ -117,7 +129,8 @@ internal sealed class FacadeForwarding(CSharpCompilation compilation)
             return Resolves(conditional.WhenTrue, matched)
                    && conditional.WhenFalse is IConversionOperation { Operand: IThrowOperation } or IThrowOperation;
         }
-        return Resolves(conditional.WhenTrue, owners) && Resolves(conditional.WhenFalse, owners);
+        return IsInput(conditional.Condition, owners)
+               && Resolves(conditional.WhenTrue, owners) && Resolves(conditional.WhenFalse, owners);
     }
 
     private bool IsBindingResolution(IInvocationOperation call)

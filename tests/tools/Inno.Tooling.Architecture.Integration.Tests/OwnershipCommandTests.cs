@@ -402,6 +402,7 @@ public sealed class OwnershipCommandTests : IDisposable
                 internal static Binding current => new Inno.Core.Execution.ExecutionSlot<Binding>().current;
                 internal bool disposed => false;
                 internal int Read() => 1;
+                internal void Write(int value) {}
             }
             internal static class Probe
             {
@@ -409,6 +410,10 @@ public sealed class OwnershipCommandTests : IDisposable
                 internal static int value => Service.current.Read();
                 internal static int Read() => value;
                 internal static int Forward() { Service owner = Service.current; return owner.Read(); }
+                internal static void ForwardValue(int input) => Service.current.Write(input);
+                internal static void NestedOwner() => Service.current.Write(Service.current.Read());
+                internal static void NestedEffect() => Service.current.Write(System.Console.Read());
+                internal static int ConditionalEffect() => System.Console.Read() > 0 ? value : Forward();
                 internal static int Guarded()
                 {
                     Service owner = Service.current;
@@ -434,7 +439,9 @@ public sealed class OwnershipCommandTests : IDisposable
         (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only");
 
         string[] probe = Findings(output, "R02").Where(line => line.Contains(".Probe.Probe.", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(4, probe.Length);
+        Assert.Equal(6, probe.Length);
+        Assert.Contains(probe, line => line.Contains("NestedEffect()", StringComparison.Ordinal));
+        Assert.Contains(probe, line => line.Contains("ConditionalEffect()", StringComparison.Ordinal));
         Assert.Contains(probe, line => line.Contains("SideEffect()", StringComparison.Ordinal));
         Assert.Contains(probe, line => line.Contains("WrongOwner()", StringComparison.Ordinal));
         Assert.Contains(probe, line => line.Contains("Bad()", StringComparison.Ordinal));
