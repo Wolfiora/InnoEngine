@@ -36,7 +36,13 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         bool extendClientArea,
         bool useWindowIcon
     ) {
-        m_enqueue = enqueue;
+        m_enqueue = evnt =>
+        {
+            if (!m_disposed)
+            {
+                enqueue(evnt);
+            }
+        };
         m_redraw = redraw;
         m_normalWidth = options.width;
         m_normalHeight = options.height;
@@ -68,6 +74,10 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
                 args
             ) =>
             {
+                if (args.Property == Window.WindowStateProperty || args.Property == Window.IsVisibleProperty)
+                {
+                    m_enqueue(new WindowVisibilityChangedEvent(windowID, IsPresentable(window)));
+                }
                 if (args.Property == Window.WindowStateProperty && window.WindowState != WindowState.Minimized)
                 {
                     m_lastVisibleState = window.WindowState;
@@ -93,7 +103,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
                 _,
                 _
             ) => ReportResize(redraw);
-            _ = new AvaloniaWindowInput(window, windowID, m_enqueue);
+            this.input = new AvaloniaWindowInput(window, windowID, m_enqueue);
             (this.nativeHandles, m_surfaceOwner) = createSurface(window);
             if (options.visible)
             {
@@ -160,6 +170,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         try
         {
             SetTextInput(null);
+            m_floatingWindows.Clear();
             window.Close();
         }
         finally
@@ -169,6 +180,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
     }
 
     internal Window window { get; }
+    internal AvaloniaWindowInput input { get; }
 
     internal (int width, int height) normalSize => (m_normalWidth, m_normalHeight);
 
@@ -198,6 +210,11 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         Window host,
         out uint id
     ) {
+        if (m_disposed)
+        {
+            id = 0;
+            return false;
+        }
         if (ReferenceEquals(host, window))
         {
             id = windowID;
@@ -206,7 +223,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         return m_floatingWindows.TryGetValue(host, out id);
     }
 
-    internal bool ContainsWindowID(uint id) => id == windowID || m_floatingWindows.ContainsValue(id);
+    internal bool ContainsWindowID(uint id) => !m_disposed && (id == windowID || m_floatingWindows.ContainsValue(id));
 
     internal void SetTextInput(PlatformTextInputRequest? request)
     {
@@ -240,34 +257,49 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
 
     internal void TrackFloatingWindow(Window host)
     {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
         if (ReferenceEquals(host, window) || m_floatingWindows.ContainsKey(host))
         {
             return;
         }
         uint id = checked(++m_nextWindowID);
         m_floatingWindows.Add(host, id);
-        _ = new AvaloniaWindowInput(host, id, m_enqueue);
+        _ = new AvaloniaWindowInput(host, id, Enqueue);
         host.Activated += (
             _,
             _
-        ) => m_enqueue(new WindowFocusChangedEvent(id, true));
+        ) => Enqueue(new WindowFocusChangedEvent(id, true));
         host.Deactivated += (
             _,
             _
-        ) => m_enqueue(new WindowFocusChangedEvent(id, false));
+        ) => Enqueue(new WindowFocusChangedEvent(id, false));
         host.SizeChanged += (
             _,
             _
-        ) => m_redraw();
+        ) => ReportSize();
         host.ScalingChanged += (
             _,
             _
-        ) => m_redraw();
+        ) => ReportSize();
+        host.PropertyChanged += (
+            _,
+            args
+        ) =>
+        {
+            if (args.Property == Window.WindowStateProperty || args.Property == Window.IsVisibleProperty)
+            {
+                Enqueue(new WindowVisibilityChangedEvent(id, IsPresentable(host)));
+            }
+        };
         host.Closed += (
             _,
             _
         ) =>
         {
+            if (!IsCurrent())
+            {
+                return;
+            }
             if (m_textInput?.host == host)
             {
                 SetTextInput(null);
@@ -277,9 +309,30 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         };
         if (host.IsActive)
         {
-            m_enqueue(new WindowFocusChangedEvent(id, true));
+            Enqueue(new WindowFocusChangedEvent(id, true));
+        }
+
+        bool IsCurrent() => m_floatingWindows.TryGetValue(host, out uint current) && current == id;
+
+        void Enqueue(Event evnt)
+        {
+            if (IsCurrent())
+            {
+                m_enqueue(evnt);
+            }
+        }
+
+        void ReportSize()
+        {
+            if (IsCurrent())
+            {
+                m_enqueue(new WindowResizeEvent(id, (int)Math.Ceiling(host.ClientSize.Width), (int)Math.Ceiling(host.ClientSize.Height)));
+                m_redraw();
+            }
         }
     }
+
+    private bool IsPresentable(Window host) => host.IsVisible && host.WindowState != WindowState.Minimized;
 
     private void OnClosing(
         object? sender,
@@ -357,7 +410,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         }
     }
 
-    private static int ToDimension(
+    private int ToDimension(
         double current,
         double initial
     ) => checked((int)Math.Ceiling(current > 0 ? current : initial));

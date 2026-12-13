@@ -219,9 +219,10 @@ internal sealed class EditorPreviewModule(
             {
                 CompleteStart(preview, pending);
             }
-            else if (preview.published && !preview.paused && preview.failure is null)
-            {
-                Tick(preview, context.frame.deltaTime);
+            else if (preview.published && !preview.paused && preview.failure is null
+                     && preview.TryAdvance(context.frame.deltaTime, out float deltaTime)
+            ) {
+                Tick(preview, deltaTime);
             }
             if (!preview.retiring && preview.published && preview.renderer is EditorRenderingModule renderer)
             {
@@ -507,6 +508,10 @@ internal sealed class EditorPreviewModule(
                 "A preview requires an action client and a live editing scene while ordinary Play Mode is stopped."
             );
         }
+        if (argument.frameRate is < 0 or > 240)
+        {
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Preview frame rate must be between 0 and 240 Hz.");
+        }
         int reserved = m_previews.Count + m_waiting.Count;
         if (reserved >= options.maxSessions
             || options.execution is not null && reserved >= ScriptExecutionFrame.PREVIEW_LIMIT
@@ -535,7 +540,7 @@ internal sealed class EditorPreviewModule(
             }
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Preview requires an active script generation.");
         }
-        var preview = new Preview(clientID, EditorObjectReference.Capture(target), argument.paused);
+        var preview = new Preview(clientID, EditorObjectReference.Capture(target), argument.paused, argument.frameRate);
         m_previews.Add(preview.id, preview);
         try
         {
@@ -545,7 +550,7 @@ internal sealed class EditorPreviewModule(
                 {
                     kind = RuntimeSessionKind.Preview,
                     applicationID = "inno.editor.preview",
-                    jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+                    jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
                     randomSeed = argument.randomSeed,
                     createSubsystems = owner => options.createSubsystems(owner, preview.resources, preview.viewportID),
                     assetLookup = runtimeAssets,
@@ -708,7 +713,7 @@ internal sealed class EditorPreviewModule(
     ) {
         for (int frame = 0; frame < frames; frame++)
         {
-            Tick(preview, preview.session!.options.fixedDeltaTime);
+            Tick(preview, preview.stepDuration);
             if (preview.failure is not null)
             {
                 return EditorActionResult.Failure(EditorActionStatus.Failed, preview.failure);
@@ -1166,8 +1171,11 @@ internal sealed class EditorPreviewModule(
     private sealed class Preview(
         Guid clientID,
         EditorObjectReference source,
-        bool paused
+        bool paused,
+        int frameRate
     ) {
+        private double m_fractionalFrames;
+
         internal Guid id { get; } = Guid.NewGuid();
         internal string viewportID => "inno.editor.preview." + id.ToString("N", CultureInfo.InvariantCulture);
         internal EditorRenderingModule? renderer { get; set; }
@@ -1196,6 +1204,29 @@ internal sealed class EditorPreviewModule(
         internal bool retiring { get; set; }
         internal string? failure { get; set; }
         internal string? renderFailure { get; set; }
+        internal float stepDuration => frameRate == 0 ? session!.options.fixedDeltaTime : 1f / frameRate;
+
+        internal bool TryAdvance(
+            float elapsed,
+            out float deltaTime
+        ) {
+            deltaTime = elapsed;
+            if (frameRate == 0)
+            {
+                return true;
+            }
+
+            // Preserve cadence across irregular Editor frames without building an unbounded queue of simulation work.
+            m_fractionalFrames += (double)elapsed * frameRate;
+            double due = Math.Floor(m_fractionalFrames);
+            if (due < 1)
+            {
+                return false;
+            }
+            m_fractionalFrames -= due;
+            deltaTime = (float)(due / frameRate);
+            return true;
+        }
     }
 
     private sealed class ReloadChange(EditorPreviewModule owner) : IGenerationChange

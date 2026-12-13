@@ -14,7 +14,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaWindowInput
 {
-    private static readonly IReadOnlyDictionary<PhysicalKey, KeyCode> KEYS = MapPhysicalKeys();
+    private readonly IReadOnlyDictionary<PhysicalKey, KeyCode> m_keys;
     private readonly Window m_window;
     private readonly uint m_windowID;
     private readonly Action<Event> m_enqueue;
@@ -25,6 +25,7 @@ internal sealed class AvaloniaWindowInput
         uint windowID,
         Action<Event> enqueue
     ) {
+        m_keys = MapPhysicalKeys();
         m_window = window;
         m_windowID = windowID;
         m_enqueue = enqueue;
@@ -38,7 +39,7 @@ internal sealed class AvaloniaWindowInput
         window.AddHandler(InputElement.TextInputEvent, OnTextInput, RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
-    internal static EngineMouseButton? GetButton(PointerUpdateKind update)
+    internal EngineMouseButton? GetButton(PointerUpdateKind update)
         => update switch
     {
         PointerUpdateKind.LeftButtonPressed or PointerUpdateKind.LeftButtonReleased => EngineMouseButton.Left,
@@ -49,7 +50,7 @@ internal sealed class AvaloniaWindowInput
         _ => null
     };
 
-    internal static KeyModifier GetModifiers(KeyModifiers modifiers)
+    internal KeyModifier GetModifiers(KeyModifiers modifiers)
     {
         KeyModifier result = KeyModifier.None;
         if ((modifiers & KeyModifiers.Alt) != 0) result |= KeyModifier.Alt;
@@ -59,7 +60,7 @@ internal sealed class AvaloniaWindowInput
         return result;
     }
 
-    internal static KeyCode GetPhysicalKey(PhysicalKey key) => KEYS.GetValueOrDefault(key);
+    internal KeyCode GetPhysicalKey(PhysicalKey key) => m_keys.GetValueOrDefault(key);
 
     private void OnDeactivated(
         object? sender,
@@ -70,7 +71,7 @@ internal sealed class AvaloniaWindowInput
         object? sender,
         KeyEventArgs args
     ) {
-        if (!args.Handled && args.Source is not TextBox && KEYS.TryGetValue(args.PhysicalKey, out KeyCode key))
+        if (!args.Handled && args.Source is not TextBox && m_keys.TryGetValue(args.PhysicalKey, out KeyCode key))
         {
             bool repeat = !m_pressed.Add(args.PhysicalKey);
             m_enqueue(new KeyPressedEvent(m_windowID, key, GetModifiers(args.KeyModifiers), repeat));
@@ -81,7 +82,7 @@ internal sealed class AvaloniaWindowInput
         object? sender,
         KeyEventArgs args
     ) {
-        if (m_pressed.Remove(args.PhysicalKey) && KEYS.TryGetValue(args.PhysicalKey, out KeyCode key))
+        if (m_pressed.Remove(args.PhysicalKey) && m_keys.TryGetValue(args.PhysicalKey, out KeyCode key))
         {
             m_enqueue(new KeyReleasedEvent(m_windowID, key, GetModifiers(args.KeyModifiers)));
         }
@@ -138,7 +139,7 @@ internal sealed class AvaloniaWindowInput
         m_enqueue(new MouseMovedEvent(m_windowID, (float)point.X, (float)point.Y));
     }
 
-    private static Dictionary<PhysicalKey, KeyCode> MapPhysicalKeys()
+    private Dictionary<PhysicalKey, KeyCode> MapPhysicalKeys()
     {
         var keys = new Dictionary<PhysicalKey, KeyCode>
         {

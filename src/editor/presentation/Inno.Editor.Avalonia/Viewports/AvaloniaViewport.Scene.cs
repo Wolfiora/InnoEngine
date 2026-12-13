@@ -237,10 +237,10 @@ internal sealed partial class AvaloniaViewport
                 PointerType.Touch => EditorScenePointerDevice.Touch,
                 _ => EditorScenePointerDevice.Mouse
             },
-            AvaloniaWindowInput.GetButton(properties.PointerUpdateKind),
+            m_presentation.window.input.GetButton(properties.PointerUpdateKind),
             ReadButtons(properties),
             wheel,
-            modifiers: AvaloniaWindowInput.GetModifiers(args.KeyModifiers)
+            modifiers: m_presentation.window.input.GetModifiers(args.KeyModifiers)
         );
         EditorSceneInputResult result = m_scene.HandleInput(input);
         if (result.focus)
@@ -271,7 +271,7 @@ internal sealed partial class AvaloniaViewport
         {
             return;
         }
-        KeyCode key = AvaloniaWindowInput.GetPhysicalKey(args.PhysicalKey);
+        KeyCode key = m_presentation.window.input.GetPhysicalKey(args.PhysicalKey);
         bool repeat = false;
         if (phase == EditorSceneInputPhase.KeyDown)
         {
@@ -285,7 +285,7 @@ internal sealed partial class AvaloniaViewport
             new EditorSceneInput(
                 phase,
                 key: key,
-                modifiers: AvaloniaWindowInput.GetModifiers(args.KeyModifiers),
+                modifiers: m_presentation.window.input.GetModifiers(args.KeyModifiers),
                 repeat: repeat
             )
         );

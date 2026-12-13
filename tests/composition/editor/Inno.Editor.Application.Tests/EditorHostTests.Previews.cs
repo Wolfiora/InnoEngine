@@ -108,6 +108,39 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
+    public void ConcurrentPreviewsKeepSeparateCadencesAcrossPauseAndRetirement()
+    {
+        using InteractionFixture host = OpenPreviews(PreviewComposition());
+        GameScene source = host.scenes.LoadNewSceneAdditive();
+        _ = source.AddSystem<PreviewCounterSystem>();
+        using EditorActionClient slow = host.interactions.CreateClient();
+        using EditorActionClient fast = host.interactions.CreateClient();
+        Assert.Equal(EditorActionStatus.InvalidArguments, StartPreview(host, slow, source, 0, 241).status);
+        EditorActionResult first = StartPreview(host, slow, source, 0, 30);
+        EditorActionResult second = StartPreview(host, fast, source, 0, 60);
+        GameScene firstScene = ResolvePreview(host, first);
+        PreviewCounterSystem firstSystem = Assert.IsType<PreviewCounterSystem>(Assert.Single(firstScene.GetSystems()));
+        PreviewCounterSystem secondSystem = Assert.IsType<PreviewCounterSystem>(Assert.Single(ResolvePreview(host, second).GetSystems()));
+        Assert.True(slow.Execute(new EditorActionRequest(EditorPreviewActionIDs.RESUME, first.objects)).succeeded);
+        Assert.True(fast.Execute(new EditorActionRequest(EditorPreviewActionIDs.RESUME, second.objects)).succeeded);
+        for (int frame = 0; frame < 6; frame++)
+        {
+            host.Update(1f / 60);
+        }
+        Assert.Equal(3, firstSystem.count);
+        Assert.Equal(6, secondSystem.count);
+        Assert.True(slow.Execute(new EditorActionRequest(EditorPreviewActionIDs.PAUSE, first.objects)).succeeded);
+        host.Update(1f / 60);
+        Assert.Equal(3, firstSystem.count);
+        Assert.True(slow.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, first.objects)).succeeded);
+        Assert.Equal(4, firstSystem.count);
+        Assert.True(slow.Execute(new EditorActionRequest(EditorPreviewActionIDs.STOP, first.objects)).succeeded);
+        host.Update(1f / 60);
+        Assert.True(firstScene.isDestroyed);
+        Assert.Equal(8, secondSystem.count);
+    }
+
+    [Fact]
     public void PreviewsUseIndependentScenesAndStorageThroughNormalGameSystems()
     {
         List<EventInputSource> inputs = [];
@@ -237,12 +270,14 @@ public sealed partial class EditorHostTests
         InteractionFixture host,
         EditorActionClient client,
         GameScene source,
-        byte initial
+        byte initial,
+        int frameRate = 0
     ) => client.Execute(
         host.interactions.CreateRequest(EditorPreviewActionIDs.START, new EditorPreviewStart
         {
             initializer = Guid.Parse("f08f734d-3182-456e-bce0-e45f60211049"),
             initialState = [initial],
+            frameRate = frameRate,
             paused = true
         }, [EditorObjectReference.Capture(source)])
     );
