@@ -330,7 +330,16 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         m_reportedReloadWait = false;
         if (m_compilation is { IsCompleted: true })
         {
-            m_reloads.AtFrameBoundary(CompleteCompilation);
+            // A staged Play worker has its own publication gate. Poll it before the viewport
+            // reads the generation so a ready checkpoint can appear in this frame.
+            if (m_binding?.session is { isPreparing: true })
+            {
+                CompleteCompilation();
+            }
+            else
+            {
+                m_reloads.AtFrameBoundary(CompleteCompilation);
+            }
         }
         if (m_manager is null || m_compilation is not null || m_liveProjection is not null)
         {

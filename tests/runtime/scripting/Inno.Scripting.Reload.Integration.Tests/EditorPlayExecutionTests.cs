@@ -114,6 +114,7 @@ public sealed class EditorPlayExecutionTests
             IEditorInteractionHost actions = runtime.interactions;
             Assert.True(actions.TryGetModule(out IEditorScriptCompilation? scripting));
             float elapsed = 0;
+            long viewportGeneration = 0;
             Compile(ScriptCompilationTicketState.Succeeded);
             IEditorLiveCompilation live = Assert.IsAssignableFrom<IEditorLiveCompilation>(scripting);
             PumpUntil(() => live.authoringCompilation is not null);
@@ -262,6 +263,7 @@ public sealed class EditorPlayExecutionTests
                 File.Delete(solution);
                 WriteScript("10");
                 PumpUntil(() => world.active != first);
+                Assert.Equal(world.active!.Value.generation, viewportGeneration);
                 inheritedFrames = world.acknowledgedFrame;
                 Execute("pause");
                 Assert.False(File.Exists(solution));
@@ -541,6 +543,8 @@ public sealed class EditorPlayExecutionTests
                     elapsed += DELTA;
                     runtime.Update(new EditorFrame(DELTA, elapsed, true));
                     runtime.Flush();
+                    // The interactive host presents the Game viewport before draining end-of-frame work.
+                    viewportGeneration = loop.generation;
                     product.DrainFrameBoundary();
                     EditorPlayModeSnapshot state = State();
                     Assert.True(state.state != EditorPlayModeState.Failed, state.failure);
