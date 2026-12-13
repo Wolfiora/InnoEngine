@@ -11,7 +11,7 @@ namespace Inno.Adapter.Rendering.Bgfx;
 /// </summary>
 public sealed class BgfxCompositionProgramProvider : IRenderLayerCompositionProgramProvider
 {
-    private static readonly RenderBindingID TEXTURE = new("s_tex");
+    private readonly GraphicsProgramArtifactCodec m_codec = new();
 
     /// <summary>
     /// Loads the BGFX target program matching the active device renderer.
@@ -50,7 +50,7 @@ public sealed class BgfxCompositionProgramProvider : IRenderLayerCompositionProg
         RenderVertexLayout vertexLayout
     ) => CreateDescriptor("OutputTransfer", RenderBlendState.opaque, capabilities, vertexLayout);
 
-    private static GraphicsPipelineDescriptor CreateDescriptor(
+    private GraphicsPipelineDescriptor CreateDescriptor(
         string programName,
         RenderBlendState blend,
         GraphicsCapabilities capabilities,
@@ -76,7 +76,7 @@ public sealed class BgfxCompositionProgramProvider : IRenderLayerCompositionProg
                               ?? throw new InvalidDataException($"The BGFX adapter cannot read {programName} shader '{resources[0]}'.");
         using var bytes = new MemoryStream();
         source.CopyTo(bytes);
-        GraphicsPipelineDescriptor program = GraphicsProgramArtifactCodec.Decode(bytes.ToArray(), vertexLayout);
+        GraphicsPipelineDescriptor program = m_codec.Decode(bytes.ToArray(), vertexLayout);
         RenderShaderBindingDescriptor binding = program.bindings.Single();
         if (binding.id.value != "s_tex"
             || binding.kind != RenderShaderBindingKind.Texture
@@ -98,7 +98,7 @@ public sealed class BgfxCompositionProgramProvider : IRenderLayerCompositionProg
         return new GraphicsPipelineDescriptor(
             program.vertexShader.Span,
             program.fragmentShader.Span,
-            [new RenderShaderBindingDescriptor(TEXTURE, RenderShaderBindingKind.Texture, slot: 0, nativeName: binding.nativeName)],
+            [new RenderShaderBindingDescriptor(binding.id, RenderShaderBindingKind.Texture, slot: 0, nativeName: binding.nativeName)],
             vertexLayout,
             raster
         );

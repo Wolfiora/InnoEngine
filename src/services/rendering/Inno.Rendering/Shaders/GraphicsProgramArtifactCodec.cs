@@ -7,11 +7,13 @@ namespace Inno.Rendering;
 /// <summary>
 /// Transports compiled graphics programs and device binding facts independently of authored assets.
 /// </summary>
-public static class GraphicsProgramArtifactCodec
+public sealed class GraphicsProgramArtifactCodec
 {
     private const int MAX_STAGE_BYTES = 128 * 1024 * 1024;
     private const int MAX_BINDINGS = 4096;
     private const int MAX_NAME_BYTES = 8192;
+
+    private readonly Encoding m_encoding = new UTF8Encoding(false, true);
 
     /// <summary>
     /// Encodes owned program binaries, reflected bindings, and raster state for device distribution.
@@ -29,12 +31,11 @@ public static class GraphicsProgramArtifactCodec
     /// <exception cref="InvalidDataException">
     /// A stage, binding, or reflected name exceeds the distribution limits.
     /// </exception>
-    public static byte[] Encode(GraphicsPipelineDescriptor descriptor)
+    public byte[] Encode(GraphicsPipelineDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         using var output = new MemoryStream();
-        var encoding = new UTF8Encoding(false, true);
-        using var writer = new BinaryWriter(output, encoding, leaveOpen: true);
+        using var writer = new BinaryWriter(output, m_encoding, leaveOpen: true);
         writer.Write("INNOGPU"u8);
         WriteStage(writer, descriptor.vertexShader.Span);
         WriteStage(writer, descriptor.fragmentShader.Span);
@@ -45,13 +46,13 @@ public static class GraphicsProgramArtifactCodec
         writer.Write(descriptor.bindings.Count);
         foreach (RenderShaderBindingDescriptor binding in descriptor.bindings)
         {
-            WriteName(writer, encoding, binding.id.value);
+            WriteName(writer, binding.id.value);
             writer.Write((int)binding.kind);
             writer.Write(binding.slot);
             writer.Write((int)binding.uniformType);
             writer.Write(binding.count);
             writer.Write((int)binding.storageAccess);
-            WriteName(writer, encoding, binding.nativeName);
+            WriteName(writer, binding.nativeName);
         }
         WriteRaster(writer, descriptor.rasterState);
         writer.Flush();
@@ -73,7 +74,7 @@ public static class GraphicsProgramArtifactCodec
     /// <exception cref="InvalidDataException">
     /// The input is truncated, oversized, malformed, or contains trailing data.
     /// </exception>
-    public static GraphicsPipelineDescriptor Decode(
+    public GraphicsPipelineDescriptor Decode(
         ReadOnlySpan<byte> bytes,
         RenderVertexLayout? vertexLayout = null
     ) {
@@ -84,8 +85,7 @@ public static class GraphicsProgramArtifactCodec
         try
         {
             using var input = new MemoryStream(bytes.ToArray(), writable: false);
-            var encoding = new UTF8Encoding(false, true);
-            using var reader = new BinaryReader(input, encoding, leaveOpen: true);
+            using var reader = new BinaryReader(input, m_encoding, leaveOpen: true);
             if (!ReadBytes(reader, "INNOGPU"u8.Length).AsSpan().SequenceEqual("INNOGPU"u8))
             {
                 throw new InvalidDataException("The graphics program magic is invalid.");
@@ -97,13 +97,13 @@ public static class GraphicsProgramArtifactCodec
             for (int index = 0; index < count; index++)
             {
                 bindings[index] = new RenderShaderBindingDescriptor(
-                    new RenderBindingID(ReadName(reader, encoding)),
+                    new RenderBindingID(ReadName(reader)),
                     ReadEnum<RenderShaderBindingKind>(reader),
                     reader.ReadInt32(),
                     ReadEnum<RenderUniformType>(reader),
                     reader.ReadInt32(),
                     ReadEnum<RenderStorageAccess>(reader),
-                    ReadName(reader, encoding)
+                    ReadName(reader)
                 );
             }
             RenderRasterState raster = ReadRaster(reader);
@@ -123,7 +123,7 @@ public static class GraphicsProgramArtifactCodec
         }
     }
 
-    private static void WriteStage(
+    private void WriteStage(
         BinaryWriter writer,
         ReadOnlySpan<byte> bytes
     ) {
@@ -135,12 +135,11 @@ public static class GraphicsProgramArtifactCodec
         writer.Write(bytes);
     }
 
-    private static void WriteName(
+    private void WriteName(
         BinaryWriter writer,
-        Encoding encoding,
         string value
     ) {
-        byte[] bytes = encoding.GetBytes(value);
+        byte[] bytes = m_encoding.GetBytes(value);
         if (bytes.Length == 0 || bytes.Length > MAX_NAME_BYTES)
         {
             throw new InvalidDataException("A graphics program binding name has an invalid length.");
@@ -149,12 +148,9 @@ public static class GraphicsProgramArtifactCodec
         writer.Write(bytes);
     }
 
-    private static string ReadName(
-        BinaryReader reader,
-        Encoding encoding
-    ) => encoding.GetString(ReadBytes(reader, ReadCount(reader, MAX_NAME_BYTES)));
+    private string ReadName(BinaryReader reader) => m_encoding.GetString(ReadBytes(reader, ReadCount(reader, MAX_NAME_BYTES)));
 
-    private static int ReadCount(
+    private int ReadCount(
         BinaryReader reader,
         int maximum
     ) {
@@ -166,7 +162,7 @@ public static class GraphicsProgramArtifactCodec
         return count;
     }
 
-    private static byte[] ReadBytes(
+    private byte[] ReadBytes(
         BinaryReader reader,
         int count
     ) {
@@ -182,14 +178,14 @@ public static class GraphicsProgramArtifactCodec
         return bytes;
     }
 
-    private static T ReadEnum<T>(BinaryReader reader)
+    private T ReadEnum<T>(BinaryReader reader)
         where T : struct, Enum
     {
         T value = (T)Enum.ToObject(typeof(T), reader.ReadInt32());
         return Enum.IsDefined(value) ? value : throw new InvalidDataException("A graphics program enum is invalid.");
     }
 
-    private static bool ReadBoolean(BinaryReader reader)
+    private bool ReadBoolean(BinaryReader reader)
         => reader.ReadByte() switch
     {
         0 => false,
@@ -197,7 +193,7 @@ public static class GraphicsProgramArtifactCodec
         _ => throw new InvalidDataException("A graphics program boolean is invalid.")
     };
 
-    private static void WriteRaster(
+    private void WriteRaster(
         BinaryWriter writer,
         RenderRasterState state
     ) {
@@ -228,7 +224,7 @@ public static class GraphicsProgramArtifactCodec
         writer.Write(state.blend.alphaToCoverage);
     }
 
-    private static RenderRasterState ReadRaster(BinaryReader reader)
+    private RenderRasterState ReadRaster(BinaryReader reader)
     {
         RenderPrimitiveTopology topology = ReadEnum<RenderPrimitiveTopology>(reader);
         RenderCullMode cull = ReadEnum<RenderCullMode>(reader);

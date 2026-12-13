@@ -7,6 +7,8 @@ namespace Inno.Rendering.Tests;
 
 public sealed class GraphicsProgramArtifactTests
 {
+    private readonly GraphicsProgramArtifactCodec m_codec = new();
+
     [Fact]
     public void DeviceProgramRoundTripPreservesBinariesBindingsAndRasterWithoutAuthoredAssets()
     {
@@ -34,9 +36,9 @@ public sealed class GraphicsProgramArtifactTests
             null,
             raster
         );
-        byte[] bytes = GraphicsProgramArtifactCodec.Encode(descriptor);
-        Assert.Equal(bytes, GraphicsProgramArtifactCodec.Encode(descriptor));
-        GraphicsPipelineDescriptor decoded = GraphicsProgramArtifactCodec.Decode(bytes);
+        byte[] bytes = m_codec.Encode(descriptor);
+        Assert.Equal(bytes, m_codec.Encode(descriptor));
+        GraphicsPipelineDescriptor decoded = m_codec.Decode(bytes);
         Assert.Equal(vertex, decoded.vertexShader.ToArray());
         Assert.Equal(fragment, decoded.fragmentShader.ToArray());
         Assert.Null(decoded.vertexLayout);
@@ -62,9 +64,9 @@ public sealed class GraphicsProgramArtifactTests
         ));
         var invalidRaster = new RenderRasterState { colorWriteMask = 0xFF };
         var descriptor = new GraphicsPipelineDescriptor([1], [2], [], null, invalidRaster);
-        Assert.Throws<InvalidDataException>(() => GraphicsProgramArtifactCodec.Encode(descriptor));
+        Assert.Throws<InvalidDataException>(() => m_codec.Encode(descriptor));
         var invalidBlend = new RenderRasterState { blend = new RenderBlendState { colorSource = (RenderBlendFactor)99 } };
-        Assert.Throws<InvalidDataException>(() => GraphicsProgramArtifactCodec.Encode(
+        Assert.Throws<InvalidDataException>(() => m_codec.Encode(
             new GraphicsPipelineDescriptor([1], [2], [], null, invalidBlend)
         ));
     }
@@ -72,19 +74,19 @@ public sealed class GraphicsProgramArtifactTests
     [Fact]
     public void TruncationOversizedFieldsBadHeadersAndTrailingBytesFailBeforePublication()
     {
-        byte[] bytes = GraphicsProgramArtifactCodec.Encode(new GraphicsPipelineDescriptor([1], [2], [], null));
+        byte[] bytes = m_codec.Encode(new GraphicsPipelineDescriptor([1], [2], [], null));
         for (int length = 0; length < bytes.Length; length++)
         {
-            Assert.Throws<InvalidDataException>(() => GraphicsProgramArtifactCodec.Decode(bytes.AsSpan(0, length)));
+            Assert.Throws<InvalidDataException>(() => m_codec.Decode(bytes.AsSpan(0, length)));
         }
         byte[] excessive = (byte[])bytes.Clone();
         BinaryPrimitives.WriteInt32LittleEndian(excessive.AsSpan("INNOGPU"u8.Length), int.MaxValue);
-        Assert.Throws<InvalidDataException>(() => GraphicsProgramArtifactCodec.Decode(excessive));
+        Assert.Throws<InvalidDataException>(() => m_codec.Decode(excessive));
         byte[] header = (byte[])bytes.Clone();
         header[0] = 0;
-        Assert.Throws<InvalidDataException>(() => GraphicsProgramArtifactCodec.Decode(header));
+        Assert.Throws<InvalidDataException>(() => m_codec.Decode(header));
         var trailing = new byte[bytes.Length + 1];
         bytes.CopyTo(trailing, 0);
-        Assert.Throws<InvalidDataException>(() => GraphicsProgramArtifactCodec.Decode(trailing));
+        Assert.Throws<InvalidDataException>(() => m_codec.Decode(trailing));
     }
 }

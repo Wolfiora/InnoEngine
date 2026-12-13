@@ -166,7 +166,7 @@ public static class ShaderArtifactBuilder
             null,
             pass.rasterState
         );
-        byte[] payload = GraphicsProgramArtifactCodec.Encode(descriptor);
+        byte[] payload = new GraphicsProgramArtifactCodec().Encode(descriptor);
         inputs.VerifyUnchanged(cancellationToken);
         AtomicFile.WriteAllBytes(Path.GetFullPath(outputFile), payload);
     }
