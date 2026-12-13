@@ -28,6 +28,7 @@ namespace Inno.Editor.Features.Tests;
 public sealed class AssetHistoryTests : IDisposable
 {
     private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly EditorTextDocuments m_editorTextDocuments = new();
     private readonly IdentityAllocator m_identities = new();
     private readonly IDisposable m_identityScope;
     private readonly string m_projectRoot = Path.Combine(Path.GetTempPath(), "InnoAssetHistoryTests", Guid.NewGuid().ToString("N"));
@@ -132,7 +133,7 @@ public sealed class AssetHistoryTests : IDisposable
 
         EditorDocumentContext document = Assert.Single(interactions.documents.documents);
         IEditorTextDocumentProvider provider = Assert.IsAssignableFrom<IEditorTextDocumentProvider>(
-            EditorTextDocuments.Find(interactions, document)
+            m_editorTextDocuments.Find(interactions, document)
         );
         Assert.True(provider.TryRead(document, out EditorTextSnapshot? initial));
         Assert.Equal(frontend.languageID.value, initial!.languageID);

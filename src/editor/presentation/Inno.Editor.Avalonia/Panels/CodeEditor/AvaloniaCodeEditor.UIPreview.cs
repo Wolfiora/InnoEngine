@@ -13,6 +13,8 @@ internal sealed partial class AvaloniaCodeEditor
     private const int PREVIEW_WIDTH = 640;
     private const int PREVIEW_HEIGHT = 360;
 
+    private readonly UIDocumentPreviewImage m_previewRenderer = new();
+
     private Bitmap? m_previewImage;
 
     private void UpdatePreviewAvailability(EditorDocumentContext? document)
@@ -56,7 +58,7 @@ internal sealed partial class AvaloniaCodeEditor
             );
             if (frame is not null)
             {
-                Bitmap image = UIDocumentPreviewImage.Render(frame, options.width, options.height);
+                Bitmap image = m_previewRenderer.Render(frame, options.width, options.height);
                 m_previewImage?.Dispose();
                 m_previewImage = image;
                 PreviewImage.Source = image;

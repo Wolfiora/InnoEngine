@@ -103,6 +103,36 @@ public sealed class UIRuntimeTests
         Assert.Empty(mainEnd.commands);
     }
 
+    [Fact]
+    public void ExecutionScopeIsolatesWorldsAndRejectsMissingOutOfOrderAndRetiredAccess()
+    {
+        Assert.Throws<InvalidOperationException>(() => UI.CreateContext(new UIContextOptions("missing", 320, 180)));
+
+        var firstBackend = new CapturingBackend();
+        var secondBackend = new CapturingBackend();
+        using var first = new UIRuntime(firstBackend, new RejectingArtifacts());
+        using var second = new UIRuntime(secondBackend, new RejectingArtifacts());
+        first.Attach();
+        second.Attach();
+
+        using (IDisposable outer = first.EnterExecutionScope())
+        {
+            Assert.Same(first, UIExecutionContext.current);
+            IDisposable inner = second.EnterExecutionScope();
+            Assert.Same(second, UIExecutionContext.current);
+            Assert.Throws<InvalidOperationException>(outer.Dispose);
+            Assert.Same(second, UIExecutionContext.current);
+            inner.Dispose();
+            Assert.Same(first, UIExecutionContext.current);
+        }
+
+        Assert.Throws<InvalidOperationException>(() => _ = UIExecutionContext.current);
+
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => first.EnterExecutionScope());
+        Assert.Throws<ObjectDisposedException>(() => first.CreateContext(new UIContextOptions("retired", 320, 180)));
+    }
+
     private sealed class FixedInput(InputSnapshot snapshot) : IInputService
     {
         public InputSnapshot snapshot { get; } = snapshot;

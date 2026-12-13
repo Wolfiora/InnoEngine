@@ -9,9 +9,9 @@ using Inno.UI;
 
 namespace Inno.Editor.Avalonia;
 
-internal static class UIDocumentPreviewImage
+internal sealed class UIDocumentPreviewImage
 {
-    internal static Bitmap Render(
+    internal Bitmap Render(
         UIRenderFrame frame,
         int width,
         int height
