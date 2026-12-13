@@ -41,6 +41,8 @@ public sealed partial class RuntimeSession : IDisposable
     private ReferenceCatalog m_references = ReferenceCatalog.empty;
     private List<Exception>? m_retirementFailures;
     private float m_fixedAccumulator;
+    private RuntimeScenePreparation? m_scenePreparation;
+    private bool m_hasTicked;
     private bool m_disposed;
 
     internal RuntimeSession(
@@ -185,10 +187,18 @@ public sealed partial class RuntimeSession : IDisposable
     /// <exception cref="RetirementPendingException">
     /// A faulted generation still owns live dependencies and cannot execute another frame.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Scene preparation still owns this session.
+    /// </exception>
     public void Tick(float deltaTime)
     {
         m_host.generations.EnsureRetirementSafe();
         using IDisposable scope = EnterExecutionScope();
+        if (m_scenePreparation is not null)
+        {
+            throw new InvalidOperationException("Release scene preparation before advancing the runtime session.");
+        }
+        m_hasTicked = true;
         float delta = Math.Clamp(deltaTime, 0f, options.maxFrameDeltaTime);
         RuntimeFrame frame = m_clock.Update(delta);
         m_jobs.BeginFrame();
@@ -407,6 +417,7 @@ public sealed partial class RuntimeSession : IDisposable
         {
             using IDisposable? scope = scenes is null ? null : EnterExecutionScope();
             using IDisposable snapshotAdmission = SessionSnapshots.Suspend();
+            m_scenePreparation?.Dispose();
             using (SessionCoroutines.Suspend())
             {
                 DisposeStage(m_coroutineGenerations, ref m_retirementFailures);

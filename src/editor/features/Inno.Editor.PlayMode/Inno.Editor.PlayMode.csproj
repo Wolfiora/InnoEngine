@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../../services/input/Inno.Input/Inno.Input.csproj" />
+    <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" />
     <ProjectReference Include="../Inno.Editor.Audio/Inno.Editor.Audio.csproj" />
     <ProjectReference Include="../Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" />
     <ProjectReference Include="../../../content/scene/Inno.Scene/Inno.Scene.csproj" />

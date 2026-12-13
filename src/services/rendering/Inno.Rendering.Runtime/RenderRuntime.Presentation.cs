@@ -60,6 +60,14 @@ public sealed partial class RenderRuntime
         ) {
             return RenderOutputInput.suspended;
         }
+        return CreateOutputInput(input, physicalSize, viewport);
+    }
+
+    private RenderOutputInput CreateOutputInput(
+        InputSnapshot input,
+        RenderPresentationSize physicalSize,
+        RenderViewport viewport
+    ) {
         Vector2 pointerPosition = input.mousePosition;
         if (m_primaryInputSurfaceSizeProvider is not null)
         {

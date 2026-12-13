@@ -62,6 +62,30 @@ public sealed class SdkCompilationInputsTests
     }
 
     [Fact]
+    public void ExistingProviderReevaluatesWhenGlobalJsonChanges()
+    {
+        using var fixture = new CompilerFixture();
+        string host = Path.Combine(
+            Path.GetFullPath("../../..", RuntimeEnvironment.GetRuntimeDirectory()),
+            OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
+        );
+        var provider = new SdkScriptCompilationEnvironment(host, fixture.projectRoot);
+        ScriptCompilationInputs initial = provider.Capture();
+        string config = Path.Combine(fixture.projectRoot, "global.json");
+        File.WriteAllText(config, """
+            { "sdk": { "version": "10.0.999", "rollForward": "disable", "allowPrerelease": false } }
+            """);
+
+        Assert.Throws<InvalidOperationException>(() => provider.Capture());
+
+        File.Delete(config);
+        ScriptCompilationInputs recovered = provider.Capture();
+        Assert.Equal(initial.sdkIdentity, recovered.sdkIdentity);
+        Assert.Equal(initial.predefinedSymbols, recovered.predefinedSymbols);
+        Assert.Equal(initial.frameworkReferences, recovered.frameworkReferences);
+    }
+
+    [Fact]
     public void CancelledSdkEvaluationCreatesNoPublishedInputs()
     {
         using var fixture = new CompilerFixture();

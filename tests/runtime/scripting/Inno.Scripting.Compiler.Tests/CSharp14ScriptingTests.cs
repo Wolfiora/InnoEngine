@@ -27,6 +27,58 @@ namespace Inno.Scripting.Compiler.Tests;
 /// </summary>
 public sealed class CSharp14ScriptingTests
 {
+    [Fact]
+    public void CollectionBoundsFreshGenerationAndAssemblyEntriesTogetherAndRetainsLiveOutputs()
+    {
+        using var fixture = new CompilerFixture();
+        string root = Path.Combine(fixture.projectRoot, "Library", "Artifacts", "ScriptAssemblies");
+        string assemblies = Path.Combine(root, ".assemblies");
+        string retained = Directory.CreateDirectory(Path.Combine(root, new string('f', 64))).FullName;
+        Directory.SetLastWriteTimeUtc(retained, DateTime.UtcNow.AddDays(-8));
+        for (int index = 0; index < 1_025; index++)
+        {
+            Directory.CreateDirectory(Path.Combine(index % 2 == 0 ? root : assemblies, index.ToString("X64")));
+        }
+
+        Assert.Equal(2, fixture.compiler.CollectArtifacts([retained]));
+        Assert.True(Directory.Exists(retained));
+        Assert.Equal(0, fixture.compiler.CollectArtifacts([retained]));
+        Assert.Equal(1, fixture.compiler.CollectArtifacts([]));
+        Assert.False(Directory.Exists(retained));
+    }
+
+    [Fact]
+    public void EditingOneMethodReusesOnlyUnchangedSyntaxInTheSameAssembly()
+    {
+        using var fixture = new CompilerFixture();
+        fixture.Write("Dependency.cs", "public static class Dependency { public static int Value() => 1; }");
+        fixture.Write("Caller.cs", "public static class Caller { public static int Read() => Dependency.Value(); }");
+        ScriptCompilationResult first = fixture.Compile();
+        Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
+
+        fixture.Write("Dependency.cs", "public static class Dependency { public static int Value() => 2; }");
+        ScriptCompilationResult second = fixture.Compile();
+        Assert.True(second.success, string.Join(Environment.NewLine, second.diagnostics));
+        Assert.NotEqual(first.outputDirectory, second.outputDirectory);
+        Assert.Equal(2, second.stageTimings.Count(timing => timing.stage.StartsWith("Checking syntax for ", StringComparison.Ordinal)));
+        Assert.Single(second.stageTimings, timing => timing.stage.StartsWith("Parsing ", StringComparison.Ordinal));
+
+        fixture.Write("Dependency.cs", "public static class Dependency { public static string Value() => string.Empty; }");
+        ScriptCompilationResult broken = fixture.Compile();
+        Assert.False(broken.success);
+        Assert.Contains(broken.diagnostics, diagnostic => diagnostic.id == "CS0029");
+
+        File.Delete(Path.Combine(fixture.projectRoot, "Assets", "Dependency.cs"));
+        ScriptCompilationResult removed = fixture.Compile();
+        Assert.False(removed.success);
+        Assert.Contains(removed.diagnostics, diagnostic => diagnostic.id == "CS0103");
+        fixture.Write("Renamed.cs", "public static class Dependency { public static string Value() => string.Empty; }");
+        ScriptCompilationResult renamed = fixture.Compile();
+        Assert.False(renamed.success);
+        Assert.Single(renamed.stageTimings, timing => timing.stage.StartsWith("Parsing ", StringComparison.Ordinal));
+        Assert.Contains(renamed.diagnostics, diagnostic => diagnostic.id == "CS0029");
+    }
+
     [Theory]
     [InlineData("LangVersion", "preview")]
     [InlineData("ImplicitUsings", "enable")]

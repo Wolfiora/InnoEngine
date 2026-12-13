@@ -22,6 +22,13 @@ public sealed class PlayerSupportPackCatalog
         ".cs", ".csproj", ".dbg", ".map", ".pdb", ".rsp", ".sln", ".xml"
     };
 
+    private static readonly HashSet<string> EDITOR_EXECUTION_ASSEMBLIES = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Inno.Editor.ScriptExecution.dll",
+        "Inno.Scripting.Execution.Contracts.dll",
+        "Inno.Scripting.Reload.dll"
+    };
+
     private static readonly string[] FORBIDDEN_NAME_TOKENS =
     [
         "Microsoft.CodeAnalysis",
@@ -316,6 +323,15 @@ public sealed class PlayerSupportPackCatalog
         }
     }
 
+    internal static void ValidatePlayerFile(string path)
+    {
+        string name = Path.GetFileName(path);
+        if (EDITOR_EXECUTION_ASSEMBLIES.Contains(name))
+        {
+            throw new InvalidDataException($"Player output contains Editor execution assembly '{name}'.");
+        }
+    }
+
     private static void SelectCurrent(
         string targetRoot,
         string fingerprint
@@ -396,6 +412,7 @@ public sealed class PlayerSupportPackCatalog
         }
         foreach (string file in files)
         {
+            ValidatePlayerFile(file);
             string relativePath = Path.GetRelativePath(directory, file);
             if (relativePath.StartsWith("PlayerLink" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {

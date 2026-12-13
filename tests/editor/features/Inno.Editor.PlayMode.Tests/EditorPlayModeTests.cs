@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
@@ -332,6 +334,42 @@ public sealed class EditorPlayModeTests : IDisposable
         Assert.Equal(EditorPlayModeState.Editing, harness.playMode.state);
         Assert.Equal(1, scenes.restoreCount);
         Assert.Contains("update failed", harness.playMode.lastFailure, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void PlayStartCaptureIsBoundedAndDetachedFromEditableScenes()
+    {
+        using EditorSceneWorkspaceHost host = EditorSceneWorkspaceFactory.Create(
+            m_editSession,
+            m_authoringAssets,
+            m_projectSettings,
+            m_engineHost.types,
+            m_engineHost.serialization,
+            m_engineHost.logs
+        );
+        var first = new GameScene("First");
+        var second = new GameScene("Second");
+        GameObject source = second.CreateObject("Before capture");
+        m_editSession.scenes.LoadSceneAdditive(first);
+        m_editSession.scenes.LoadSceneAdditive(second, makeActive: true);
+        Assert.Throws<InvalidDataException>(() => host.playMode.CaptureStartSceneSet(1, int.MaxValue));
+        Assert.Throws<InvalidDataException>(() => host.playMode.CaptureStartSceneSet(2, 1));
+        Assert.True(host.workspace.canPersist);
+        Assert.Same(second, host.workspace.activeScene);
+
+        (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) = host.playMode.CaptureStartSceneSet(2, int.MaxValue);
+        source.name = "After capture";
+        using RuntimeSession destination = m_engineHost.CreateSession(CreateSessionOptions(RuntimeSessionKind.Play));
+        destination.RestoreSceneSet(payloads, activeSceneID);
+
+        Assert.Equal(first.identity.persistentID, destination.scenes.loadedScenes[0].identity.persistentID);
+        GameScene active = Assert.IsType<GameScene>(destination.scenes.activeScene);
+        Assert.Same(destination.scenes.loadedScenes[1], active);
+        Assert.Equal(second.identity.persistentID, active.identity.persistentID);
+        GameObject captured = Assert.Single(active.GetObjects());
+        Assert.Equal(source.identity.persistentID, captured.identity.persistentID);
+        Assert.Equal("Before capture", captured.name);
+        Assert.Same(second, host.workspace.activeScene);
     }
 
     [Fact]
@@ -687,8 +725,22 @@ public sealed class EditorPlayModeTests : IDisposable
 
     private sealed class FakeScenePlayMode(Action<SceneWorld>? populate = null) : IEditorScenePlayMode
     {
-        public IDisposable BeginPlayMode(RuntimeSession runtimeSession)
-        {
+        public (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) CaptureStartSceneSet(
+            int maximumScenes,
+            int maximumBytes,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+
+        public void RefreshPlayMode(
+            IReadOnlyList<Guid> sceneIDs,
+            Guid? activeSceneID,
+            IReadOnlyList<ReadOnlyMemory<byte>> payloads
+        ) => throw new NotSupportedException();
+
+        public IDisposable BeginPlayMode(
+            RuntimeSession runtimeSession,
+            Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject = null
+        ) {
             beginCount++;
             populate?.Invoke(runtimeSession.scenes);
             return new Session(this);

@@ -10,7 +10,10 @@ internal static partial class BinarySerializationFormat
     private const string MAGIC = "INNO-BINARY-CURRENT";
     private const int MAX_COLLECTION_COUNT = 16_777_216;
 
-    internal static byte[] Encode(SerializationNode root) => Encode(root, includeMagic: true);
+    internal static byte[] Encode(
+        SerializationNode root,
+        int maximumBytes = int.MaxValue
+    ) => Encode(root, includeMagic: true, maximumBytes: maximumBytes);
 
     internal static void WriteTo(
         Stream destination,
@@ -310,9 +313,14 @@ internal static partial class BinarySerializationFormat
     private static byte[] Encode(
         SerializationNode node,
         bool includeMagic,
-        bool useObjectCache = true
+        bool useObjectCache = true,
+        int maximumBytes = int.MaxValue
     ) {
         int length = checked(GetEncodedSize(node) + (includeMagic ? GetEncodedStringSize(MAGIC) : 0));
+        if (length > maximumBytes)
+        {
+            throw new InvalidDataException("The serialization payload exceeds its byte budget.");
+        }
         var data = new byte[length];
         using var stream = new MemoryStream(data, writable: true);
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);

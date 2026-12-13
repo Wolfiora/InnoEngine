@@ -411,6 +411,41 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void UnchangedScriptingActionKeepsTheActiveGenerationAndArtifacts()
+    {
+        m_fixture.WriteVersionedBehavior(1);
+        m_fixture.Rescan();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        PumpEditorUntil(
+            m_fixture,
+            runtime,
+            () => scripting.state == EditorScriptCompilationState.Ready && scripting.lastCompilation is not null,
+            () => scripting.progress.status
+        );
+        ScriptCompilationResult initial = Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
+        Assert.True(initial.success, FormatDiagnostics(initial));
+        _ = CaptureActiveType(m_fixture, "VersionedBehavior", expectedVersion: 1);
+        long activeTypeVersion = ReadActiveTypeVersion(m_fixture);
+
+        IEditorActions actions = runtime.interactions;
+        EditorActionDescriptor action = Assert.Single(actions.Describe("scripting/reload"));
+        Assert.True(actions.Execute(new EditorActionRequest(action.action, area: action.area)).succeeded);
+        PumpEditorUntil(
+            m_fixture,
+            runtime,
+            () => scripting.state == EditorScriptCompilationState.Ready && !ReferenceEquals(initial, scripting.lastCompilation),
+            () => scripting.progress.status
+        );
+        ScriptCompilationResult reused = Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
+        Assert.True(reused.success, FormatDiagnostics(reused));
+        Assert.Empty(reused.compiledAssemblyNames);
+        Assert.Equal(initial.outputDirectory, reused.outputDirectory);
+        Assert.Equal(activeTypeVersion, ReadActiveTypeVersion(m_fixture));
+    }
+
+    [Fact]
     [Trait("Acceptance", "Lifecycle")]
     [Trait("ProcessIsolation", "Required")]
     public void NeutralSnapshotSurvivesRetirementWithoutKeepingTheScriptGenerationAlive()
@@ -582,6 +617,10 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int ReadLatestVersion(ScriptingFixture fixture) => ReadVersion(fixture.ResolveActiveType("VersionedBehavior"));
+
+    // The type snapshot must leave the stack before the runtime starts retiring script assemblies.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long ReadActiveTypeVersion(ScriptingFixture fixture) => fixture.host.types.current.version;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static List<Type> RetainActiveScriptType(ScriptingFixture fixture) => [fixture.ResolveActiveType("VersionedBehavior")];

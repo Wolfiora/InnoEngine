@@ -74,7 +74,14 @@
     </ItemGroup>
   </Target>
 
-  <ItemGroup Condition="'$(IsRoslynComponent)' != 'true' and '$(IsTestProject)' != 'true' and '$(IsTestSupportProject)' != 'true' and '$(MSBuildProjectName)' != 'Inno.Scripting.Compiler' and $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('Inno.')) and !$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('Inno.Native.')) and '$(TargetFramework)' != 'netstandard2.0'">
+  <ItemGroup Condition="'$(IsRoslynComponent)' != 'true'
+      and '$(IsTestProject)' != 'true'
+      and '$(IsTestSupportProject)' != 'true'
+      and '$(MSBuildProjectName)' != 'Inno.Scripting.Compiler'
+      and '$(MSBuildProjectName)' != 'Inno.Scripting.Execution.Contracts'
+      and $([System.String]::Copy('$(MSBuildProjectName)').StartsWith('Inno.'))
+      and !$([System.String]::Copy('$(MSBuildProjectName)').StartsWith('Inno.Native.'))
+      and '$(TargetFramework)' != 'netstandard2.0'">
     <ProjectReference
       Include="$(MSBuildThisFileDirectory)src/runtime/generators/Inno.Runtime.Generators/Inno.Runtime.Generators.csproj"
       OutputItemType="Analyzer"
