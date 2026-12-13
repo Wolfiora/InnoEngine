@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -448,7 +449,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         Assert.True(first.success, FormatDiagnostics(first));
         Assert.True(reload.ApplyPendingReload());
         AssertActiveVersion(reload, fixture, "PluginPackageBehavior", 7);
-        using System.Diagnostics.Process previous = System.Diagnostics.Process.GetProcessById(Assert.IsType<int>(reload.authoring.processID));
+        using Process previous = Process.GetProcessById(Assert.IsType<int>(reload.authoring.processID));
         AssertActiveVersion(reload, fixture, "PluginManagedView", 13);
 
         revision = 14;

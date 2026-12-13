@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -557,7 +558,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.True(reload.ApplyPendingReload());
         AuthoringType type = Assert.Single(reload.authoring.manifest!.types, value => value.name == "SnapshotPayload");
         Assert.DoesNotContain(m_fixture.host.types.current.types, item => item.stableID == type.id);
-        using System.Diagnostics.Process previous = System.Diagnostics.Process.GetProcessById(Assert.IsType<int>(reload.authoring.processID));
+        using Process previous = Process.GetProcessById(Assert.IsType<int>(reload.authoring.processID));
         var types = new Dictionary<string, Type> { ["count"] = typeof(int) };
         Assert.Equal(42, m_fixture.host.serialization.ReadScalarProperties(type.defaults, types)["count"]);
         SerializationSnapshot snapshot = m_fixture.host.serialization.CaptureSnapshot(new CapturedScriptPayload(type.defaults));
@@ -615,7 +616,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         AssertMenu(runtime, 1);
         Assert.Throws<InvalidOperationException>(() => m_fixture.ResolveActiveType("ReloadedAction"));
         int workerID = Assert.IsType<int>(reload.authoring.processID);
-        using System.Diagnostics.Process previous = System.Diagnostics.Process.GetProcessById(workerID);
+        using Process previous = Process.GetProcessById(workerID);
         using EditorActionClient client = actions.CreateClient();
         Guid pendingEdit = client.BeginEdit("Plugin generation edit").operationID;
         Assert.True(client.Update(pendingEdit, request).succeeded);
