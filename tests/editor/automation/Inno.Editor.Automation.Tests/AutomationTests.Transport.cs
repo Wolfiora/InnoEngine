@@ -39,6 +39,38 @@ public sealed partial class AutomationTests
     }
 
     [Fact]
+    public async Task AttachedCliBindsUnaddressedCatalogRequestsToTheSelectedLiveProject()
+    {
+        string discovery = Path.Combine(m_project, "SharedDiscovery");
+        await using var first = new AutomationServerFixture(Path.Combine(m_project, "First"), discovery);
+        await using var second = new AutomationServerFixture(Path.Combine(m_project, "Second"), discovery);
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        EditorAutomationSession original = await first.ready.WaitAsync(budget.Token);
+        EditorAutomationSession other = await second.ready.WaitAsync(budget.Token);
+        Assert.NotEqual(original.sessionID, other.sessionID);
+        await Task.WhenAll(QueryAsync(original), QueryAsync(other));
+
+        async Task QueryAsync(EditorAutomationSession session)
+        {
+            using var input = new StringReader("{\"operation\":\"queries\"}\n");
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            int exitCode = await m_editorCliApplication.RunAsync(
+                ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--stdio"],
+                input,
+                output,
+                error,
+                budget.Token
+            );
+            Assert.True(exitCode == 0, error.ToString());
+            Assert.Contains(session.projectDirectory, error.ToString(), StringComparison.Ordinal);
+            EditorAutomationResponse response = m_editorAutomationProtocol.ReadResponse(Encoding.UTF8.GetBytes(output.ToString()));
+            Assert.Equal(session.sessionID, response.sessionID);
+            Assert.Equal("Succeeded", response.status);
+        }
+    }
+
+    [Fact]
     public async Task DeferredActionReportsRunningUntilALaterFrameDeliversItsRetainedOutcome()
     {
         string discovery = Path.Combine(m_project, "DeferredEndpoints");
