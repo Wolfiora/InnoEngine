@@ -1,16 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Text;
 using Xunit;
-using Inno.Adapter.Input;
-using Inno.Core.Events;
-using Inno.Core.Input;
-using Inno.Input.Runtime;
 using Inno.Plugins;
-using Inno.Runtime;
-using Inno.Runtime.Contracts;
-using Inno.Scene;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Reload;
 
@@ -72,33 +64,9 @@ public sealed class InputPluginTests : ScriptingPipelineFixture
         ScriptCompilationResult compiled = fixture.CompilePending(reload);
         Assert.True(compiled.success, FormatDiagnostics(compiled));
         Assert.True(reload.ApplyPendingReload());
-        Assert.Equal("input ready", RunPlugin(fixture));
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static string RunPlugin(ScriptingFixture fixture)
-    {
-        using var input = new EventInputSource(1, supportsTextInput: true);
-        using RuntimeSession session = fixture.host.CreateSession(new RuntimeSessionOptions
-        {
-            kind = RuntimeSessionKind.Play,
-            jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createSubsystems = owner => [new RuntimeSubsystemBinding<InputRuntime>(
-                _ => new InputRuntime(input.CreateBackend(), owner.identities, owner.events)
-            )]
-        });
-        using IDisposable scope = session.EnterExecutionScope();
-        GameScene scene = SceneManager.LoadNewScene("input");
-        scene.AddSystem(fixture.ResolveActiveType("InputSystem"));
-        input.ProcessEvent(new TextCompositionEvent(1, new TextComposition("ni")));
-        input.ProcessEvent(new TextInputEvent(1, "你好"));
-        input.ProcessEvent(new TextCompositionEvent(1, new TextComposition("later")));
-        input.ProcessEvent(new KeyPressedEvent(1, KeyCode.Enter, isTextInput: true));
-        Guid gamepad = Guid.NewGuid();
-        input.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.Connected));
-        input.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.South, 1));
-        session.Tick(0.01f);
-        Assert.Equal(new TextInputArea(6f, 8f, 1f, 18f), input.textInputRequest!.area);
-        return scene.name;
+        using var execution = new PluginExecutionFixture(fixture);
+        execution.Publish(compiled, "input");
+        reload.Dispose();
+        CompleteUnloadVerification(reload);
     }
 }

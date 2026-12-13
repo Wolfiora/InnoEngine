@@ -11,7 +11,6 @@ using System.Text;
 using System.Threading;
 using System.Xml.Linq;
 using Xunit;
-using Inno.Adapter.Input;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Diagnostics;
@@ -24,7 +23,6 @@ using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
-using Inno.Input.Runtime;
 using Inno.Plugins;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
@@ -243,28 +241,18 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 protected override void OnStop() => m_device?.Dispose();
             }
             """);
-        using RuntimeSession session = fixture.host.CreateSession(new RuntimeSessionOptions
-        {
-            createSubsystems = _ =>
-            [
-                new RuntimeSubsystemBinding<InputRuntime>(
-                    owner => new InputRuntime(new EventInputBackend(1), owner.identities, owner.events)
-                )
-            ]
-        });
         using ScriptReloadHost reload = fixture.CreateReloadHost();
         reload.Start();
         ScriptCompilationResult result = fixture.CompilePending(reload);
         Assert.True(result.success, FormatDiagnostics(result));
         Assert.True(reload.ApplyPendingReload());
-        Assert.Contains(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
-        InputRuntime input = session.subsystems.GetRequiredSubsystem<InputRuntime>();
-        Inno.Input.InputDeviceState Device(string typeID) => Assert.Single(input.snapshot.devices, device => device.typeID == typeID);
-        session.Tick(0.016f);
-        session.Tick(0.016f);
-        Inno.Input.InputDeviceState connected = Device("fixture.two-knob");
-        Inno.Input.InputDeviceState initialConsumer = Device("fixture.consumer");
-        Assert.Equal(0.5, connected.controls["left"]);
+        Assert.Equal(
+            Guid.Parse("c64bbcb2-f7ee-48f2-85df-4506dc7b86d5"),
+            Assert.Single(reload.authoring.manifest!.importers, static importer => importer.id == "fixture.unsigned-pcm").assetTypeID
+        );
+        using var execution = new PluginExecutionFixture(fixture);
+        execution.Publish(result);
+        Assert.Equal(0.5, execution.ReadControl());
         source = source.Replace("SetValue(\"left\", 0.5)", "SetValue(\"left\", 0.75)", StringComparison.Ordinal);
         Install(fixture.projectRoot, fixture.host.serialization);
         Assert.True(fixture.RefreshPlugins());
@@ -272,25 +260,20 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.True(updated.success, FormatDiagnostics(updated));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        session.Tick(0.016f);
-        session.Tick(0.016f);
-        Inno.Input.InputDeviceState replacement = Device("fixture.two-knob");
-        Inno.Input.InputDeviceState replacementConsumer = Device("fixture.consumer");
-        Assert.NotEqual(initialConsumer.instance, replacementConsumer.instance);
-        Assert.NotEqual(connected.instance, replacement.instance);
-        Assert.Equal(0.75, replacement.controls["left"]);
+        execution.Publish(updated);
+        Assert.Equal(0.75, execution.ReadControl());
 
         string workingSource = source;
         source = source.Replace("dependencies = [", "requiresRestart = true, dependencies = [", StringComparison.Ordinal);
         Install(fixture.projectRoot, fixture.host.serialization);
         Assert.True(fixture.RefreshPlugins());
-        Assert.True(fixture.CompilePendingPluginReload(reload).success);
-        Exception exclusive = Assert.ThrowsAny<Exception>(() => reload.ApplyPendingReload());
-        Assert.Contains("requires a host restart", exclusive.ToString(), StringComparison.Ordinal);
+        ScriptCompilationResult exclusive = fixture.CompilePendingPluginReload(reload);
+        Assert.True(exclusive.success, FormatDiagnostics(exclusive));
+        execution.Reject(exclusive, "requires a host restart");
+        fixture.RejectPluginCandidate();
         CompleteUnloadVerification(reload);
-        session.Tick(0.016f);
-        Assert.Equal(replacement.instance, Device("fixture.two-knob").instance);
-        Assert.Equal(replacementConsumer.instance, Device("fixture.consumer").instance);
+        Assert.Same(updated, reload.activeCompilation);
+        Assert.Equal(0.75, execution.ReadControl());
 
         source = workingSource.Replace(
             "=> Console.WriteLine(\"Controller fixture activated.\")",
@@ -301,22 +284,24 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.True(fixture.RefreshPlugins());
         ScriptCompilationResult bad = fixture.CompilePendingPluginReload(reload);
         Assert.True(bad.success, FormatDiagnostics(bad));
-        Assert.ThrowsAny<Exception>(() => reload.ApplyPendingReload());
+        execution.Reject(bad, "bad candidate");
+        fixture.RejectPluginCandidate();
         CompleteUnloadVerification(reload);
-        session.Tick(0.016f);
-        Assert.Equal(replacement.instance, Device("fixture.two-knob").instance);
-        Assert.Equal(replacementConsumer.instance, Device("fixture.consumer").instance);
+        Assert.Same(updated, reload.activeCompilation);
+        Assert.Equal(0.75, execution.ReadControl());
         File.Delete(Path.Combine(fixture.projectRoot, "Assets", "InputConsumer.cs"));
         fixture.assets.Rescan();
         File.Delete(Path.Combine(fixture.projectRoot, "Plugins", "controller.iplugin"));
         Assert.True(fixture.RefreshPlugins());
-        Assert.True(fixture.CompilePendingPluginReload(reload).success);
+        ScriptCompilationResult removed = fixture.CompilePendingPluginReload(reload);
+        Assert.True(removed.success, FormatDiagnostics(removed));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        session.Tick(0.016f);
-        Assert.Empty(input.snapshot.devices);
-        Assert.DoesNotContain(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
-        Assert.Equal(0.5, connected.controls["left"]);
+        execution.Publish(removed, "removed");
+        Assert.Empty(fixture.activePlugins);
+        Assert.Empty(reload.authoring.manifest!.importers);
+        reload.Dispose();
+        CompleteUnloadVerification(reload);
     }
 
     [Theory]

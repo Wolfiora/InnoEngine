@@ -28,6 +28,11 @@ internal sealed class AuthoringTestHost
             );
             return 0;
         }
+        if (arguments is ["--plugin", string pluginProject, string scenario, ScriptExecutionWorker.ARGUMENT])
+        {
+            var probe = new PluginExecutionWorker(pluginProject, scenario, entry.CreateHost, entry.CreateModuleSource);
+            return probe.Run();
+        }
         return arguments is ["--script-authoring", string directory] ? entry.Run(directory, CancellationToken.None) : 1;
     }
 
