@@ -239,9 +239,13 @@ internal sealed partial class AvaloniaViewport : Border
         return IsHit(inset.Center) && IsHit(inset.TopLeft) && IsHit(inset.TopRight)
                && IsHit(inset.BottomLeft) && IsHit(inset.BottomRight);
 
+        // The transparent splitter grip can overlap a viewport edge after layout rounding.
+        // Look through it for presentation only. Pointer routing still owns the full grip.
         bool IsHit(Point point)
             => this.TranslatePoint(point, host) is Point position
-               && host.InputHitTest(position) is Visual hit
+               && host.InputHitTest(position, static visual => (
+                   visual is not GridSplitter splitter || !splitter.Classes.Contains("workbench-region-splitter")
+               )) is Visual hit
                && (hit == this || this.IsVisualAncestorOf(hit));
     }
 
