@@ -3,8 +3,8 @@ using Inno.Storage.Runtime;
 
 namespace Inno.Engine.Default;
 
-internal static class StorageSubsystem
+internal sealed class StorageSubsystem
 {
-    internal static RuntimeSubsystemBinding Create(EngineSessionComposition context)
+    internal RuntimeSubsystemBinding Create(EngineSessionComposition context)
         => RuntimeSubsystemBinding.For(_ => new StorageRuntime(context.createStorage()));
 }

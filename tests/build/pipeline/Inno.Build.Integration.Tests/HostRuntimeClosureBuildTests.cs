@@ -12,6 +12,9 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class HostRuntimeClosureBuildTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -37,13 +40,39 @@ public sealed class HostRuntimeClosureBuildTests
                 string.Empty,
                 "namespace Inno.Fixture.Referenced; public sealed class Dependency { }"
             );
+            string sibling = WriteProject(
+                root,
+                "Inno.Fixture.Sibling",
+                $"<ItemGroup><ProjectReference Include=\"{Escape(referenced)}\" PrivateAssets=\"compile\" /></ItemGroup>",
+                "namespace Inno.Fixture.Sibling; public sealed class Marker { public object Create() => new Inno.Fixture.Referenced.Dependency(); }"
+            );
+            string role = WriteProject(
+                root,
+                "Inno.Fixture.Role",
+                string.Empty,
+                "namespace Inno.Fixture.Role; public sealed class Worker { }"
+            );
+            string interactive = WriteProject(
+                root,
+                "Inno.Fixture.Interactive",
+                $"<ItemGroup><ProjectReference Include=\"{Escape(role)}\" PrivateAssets=\"compile\" /></ItemGroup>",
+                "namespace Inno.Fixture.Interactive; public sealed class Marker { public object Create() => new Inno.Fixture.Role.Worker(); }"
+            );
             string library = WriteProject(
                 root,
                 "Inno.Fixture.Host",
                 $"<PropertyGroup><InnoExposeRuntimeClosure>{exposeClosure.ToString().ToLowerInvariant()}</InnoExposeRuntimeClosure></PropertyGroup>"
                 + $"<ItemGroup><ProjectReference Include=\"{Escape(extension)}\" PrivateAssets=\"compile\" />"
+                + $"<ProjectReference Include=\"{Escape(interactive)}\" PrivateAssets=\"compile\" />"
                 + $"<ProjectReference Include=\"{Escape(referenced)}\" PrivateAssets=\"compile\" /></ItemGroup>",
-                "namespace Inno.Fixture.Host; public sealed class Marker { public object Create() => new Inno.Fixture.Referenced.Dependency(); }"
+                """
+                namespace Inno.Fixture.Host;
+                public sealed class Marker
+                {
+                    public object Create() => new Inno.Fixture.Referenced.Dependency();
+                    public object CreateWorker() => new Inno.Fixture.Interactive.Marker().Create();
+                }
+                """
             );
             string adapter = Path.Combine(
                 engine,
@@ -57,7 +86,9 @@ public sealed class HostRuntimeClosureBuildTests
                 root,
                 "Host",
                 "<PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>"
-                + $"<ItemGroup><ProjectReference Include=\"{Escape(library)}\" />"
+                + $"<ItemGroup><ProjectReference Include=\"{Escape(sibling)}\" />"
+                + $"<ProjectReference Include=\"{Escape(role)}\" PrivateAssets=\"compile\" />"
+                + $"<ProjectReference Include=\"{Escape(library)}\" />"
                 + $"<ProjectReference Include=\"{Escape(adapter)}\" /></ItemGroup>"
                 + "<ItemGroup Condition=\"'$(PublishConflictingAsset)' == 'true'\">"
                 + "<Content Include=\"$(MSBuildProjectFullPath)\" TargetPath=\"Inno.Fixture.Referenced.dll\" CopyToPublishDirectory=\"Always\" />"
@@ -69,7 +100,9 @@ public sealed class HostRuntimeClosureBuildTests
                 {
                     private static int Main()
                     {
+                        _ = new Inno.Fixture.Sibling.Marker().Create();
                         _ = new Inno.Fixture.Host.Marker().Create();
+                        if (new Inno.Fixture.Host.Marker().CreateWorker() is not Inno.Fixture.Role.Worker) return 14;
                         using var source = new DotNetAssemblyCatalogSource(typeof(Inno.Fixture.Host.Marker).Assembly);
                         return source.GetAssemblies().Any(assembly => assembly.GetName().Name == "Inno.Fixture.Extension") ? 0 : 13;
                     }
@@ -77,14 +110,14 @@ public sealed class HostRuntimeClosureBuildTests
                 """
             );
             string[] properties = ["-p:ArtifactsPath=" + artifacts, "-p:UseSharedCompilation=false"];
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchainEnvironment.RunAsync(
                 dotnet,
                 ["build", application, "-c", "Release", "--disable-build-servers", "-m:1", "-nr:false", ..properties],
                 root,
-                DotNetSdkEnvironment.Create(dotnet),
+                m_dotNetSdkEnvironment.Create(dotnet),
                 CancellationToken.None
             );
-            string executable = (await ToolchainEnvironment.CaptureOutputAsync(
+            string executable = (await m_toolchainEnvironment.CaptureOutputAsync(
                 dotnet,
                 [
                     "msbuild",
@@ -97,7 +130,7 @@ public sealed class HostRuntimeClosureBuildTests
                     ..properties
                 ],
                 root,
-                DotNetSdkEnvironment.Create(dotnet),
+                m_dotNetSdkEnvironment.Create(dotnet),
                 CancellationToken.None
             )).Trim();
             string output = Path.GetDirectoryName(executable)!;
@@ -105,33 +138,33 @@ public sealed class HostRuntimeClosureBuildTests
             Assert.Equal(exposeClosure, File.Exists(Path.Combine(output, "Inno.Fixture.Host.deps.json")));
             if (exposeClosure)
             {
-                await ToolchainEnvironment.RunAsync(
+                await m_toolchainEnvironment.RunAsync(
                     dotnet,
                     [executable],
                     root,
-                    DotNetSdkEnvironment.Create(dotnet),
+                    m_dotNetSdkEnvironment.Create(dotnet),
                     CancellationToken.None
                 );
 
                 string published = Path.Combine(root, "published");
-                await ToolchainEnvironment.RunAsync(
+                await m_toolchainEnvironment.RunAsync(
                     dotnet,
                     ["publish", application, "-c", "Release", "--no-restore", "-o", published, "-m:1", "-nr:false", ..properties],
                     root,
-                    DotNetSdkEnvironment.Create(dotnet),
+                    m_dotNetSdkEnvironment.Create(dotnet),
                     CancellationToken.None
                 );
-                await ToolchainEnvironment.RunAsync(
+                await m_toolchainEnvironment.RunAsync(
                     dotnet,
                     [Path.Combine(published, "Host.dll")],
                     root,
-                    DotNetSdkEnvironment.Create(dotnet),
+                    m_dotNetSdkEnvironment.Create(dotnet),
                     CancellationToken.None
                 );
 
                 string conflictLog = Path.Combine(root, "publish-conflict.log");
                 await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                    ToolchainEnvironment.RunAsync(
+                    m_toolchainEnvironment.RunAsync(
                         dotnet,
                         [
                             "publish",
@@ -148,7 +181,7 @@ public sealed class HostRuntimeClosureBuildTests
                             ..properties
                         ],
                         root,
-                        DotNetSdkEnvironment.Create(dotnet),
+                        m_dotNetSdkEnvironment.Create(dotnet),
                         CancellationToken.None
                     ));
                 Assert.Contains("NETSDK1152", File.ReadAllText(conflictLog));
@@ -156,11 +189,11 @@ public sealed class HostRuntimeClosureBuildTests
             else
             {
                 InvalidOperationException unavailable = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                    ToolchainEnvironment.RunAsync(
+                    m_toolchainEnvironment.RunAsync(
                         dotnet,
                         [executable],
                         root,
-                        DotNetSdkEnvironment.Create(dotnet),
+                        m_dotNetSdkEnvironment.Create(dotnet),
                         CancellationToken.None
                     ));
                 Assert.EndsWith("exit code 13.", unavailable.Message);
@@ -172,7 +205,7 @@ public sealed class HostRuntimeClosureBuildTests
             );
             string compilerLog = Path.Combine(root, "negative-compile.log");
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                ToolchainEnvironment.RunAsync(
+                m_toolchainEnvironment.RunAsync(
                     dotnet,
                     [
                         "build",
@@ -187,7 +220,7 @@ public sealed class HostRuntimeClosureBuildTests
                         ..properties
                     ],
                     root,
-                    DotNetSdkEnvironment.Create(dotnet),
+                    m_dotNetSdkEnvironment.Create(dotnet),
                     CancellationToken.None
                 ));
             Assert.Contains("CS0234", File.ReadAllText(compilerLog));

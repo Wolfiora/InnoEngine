@@ -21,7 +21,7 @@ internal sealed class AvaloniaWindowInput
     private readonly Window m_window;
     private readonly uint m_windowID;
     private readonly Action<Event> m_enqueue;
-    private readonly HashSet<PhysicalKey> m_pressed = [];
+    private readonly Dictionary<PhysicalKey, bool> m_pressed = [];
 
     internal AvaloniaWindowInput(
         Window window,
@@ -75,8 +75,11 @@ internal sealed class AvaloniaWindowInput
     ) {
         if (!args.Handled && args.Source is not TextBox && KEYS.TryGetValue(args.PhysicalKey, out KeyCode key))
         {
-            bool repeat = !m_pressed.Add(args.PhysicalKey);
-            m_enqueue(new KeyPressedEvent(m_windowID, key, GetModifiers(args.KeyModifiers), repeat));
+            // The IME can commit before key down and expose the ordinary key again on release.
+            bool repeat = m_pressed.TryGetValue(args.PhysicalKey, out bool isTextInput);
+            isTextInput |= args.Key == Key.ImeProcessed;
+            m_pressed[args.PhysicalKey] = isTextInput;
+            m_enqueue(new KeyPressedEvent(m_windowID, key, GetModifiers(args.KeyModifiers), repeat, isTextInput));
         }
     }
 
@@ -84,9 +87,9 @@ internal sealed class AvaloniaWindowInput
         object? sender,
         KeyEventArgs args
     ) {
-        if (m_pressed.Remove(args.PhysicalKey) && KEYS.TryGetValue(args.PhysicalKey, out KeyCode key))
+        if (m_pressed.Remove(args.PhysicalKey, out bool isTextInput) && KEYS.TryGetValue(args.PhysicalKey, out KeyCode key))
         {
-            m_enqueue(new KeyReleasedEvent(m_windowID, key, GetModifiers(args.KeyModifiers)));
+            m_enqueue(new KeyReleasedEvent(m_windowID, key, GetModifiers(args.KeyModifiers), isTextInput));
         }
     }
 

@@ -11,8 +11,181 @@ namespace Inno.Adapter.Serialization.DotNet;
 /// <summary>
 /// Provides shared collection shape and copy construction rules for the serialization value pipeline.
 /// </summary>
-internal static class ReflectionCollectionMetadata
+internal sealed class ReflectionCollectionMetadata
 {
+    internal bool TryEnumerateMap(
+        object? map,
+        Type mapType,
+        out List<KeyValuePair<object?, object?>> entries
+    ) {
+        entries = [];
+        if (!TryGetMapTypes(mapType, out _, out _))
+        {
+            return false;
+        }
+
+        if (map is IDictionary dictionary)
+        {
+            entries.Capacity = dictionary.Count;
+            foreach (DictionaryEntry entry in dictionary)
+            {
+                entries.Add(new KeyValuePair<object?, object?>(entry.Key, entry.Value));
+            }
+
+            return true;
+        }
+
+        if (map is not IEnumerable enumerable)
+        {
+            return false;
+        }
+
+        foreach (object? item in enumerable)
+        {
+            if (item is null)
+            {
+                return false;
+            }
+
+            Type itemType = item.GetType();
+            if (!itemType.IsGenericType || itemType.GetGenericTypeDefinition() != typeof(KeyValuePair<,>))
+            {
+                return false;
+            }
+
+            object? key = itemType.GetProperty("Key")!.GetValue(item);
+            object? value = itemType.GetProperty("Value")!.GetValue(item);
+            entries.Add(new KeyValuePair<object?, object?>(key, value));
+        }
+
+        return true;
+    }
+
+    internal object BuildSequence(
+        Type targetType,
+        Type elementType,
+        IReadOnlyList<object?> values
+    ) {
+        if (targetType.IsArray)
+        {
+            Array array = Array.CreateInstance(elementType, values.Count);
+            for (int i = 0; i < values.Count; i++)
+            {
+                array.SetValue(values[i], i);
+            }
+
+            return array;
+        }
+
+        Type listType = typeof(List<>).MakeGenericType(elementType);
+        object list = BuildTypedList(elementType, values);
+        if (targetType.IsAssignableFrom(listType))
+        {
+            return list;
+        }
+        if (targetType.IsInterface)
+        {
+            Type setType = typeof(HashSet<>).MakeGenericType(elementType);
+            if (targetType.IsAssignableFrom(setType))
+            {
+                return Activator.CreateInstance(setType, list)!;
+            }
+        }
+
+        Type immutableSet = typeof(IImmutableSet<>).MakeGenericType(elementType);
+        if (immutableSet.IsAssignableFrom(targetType))
+        {
+            Type implementation = targetType == immutableSet ? typeof(ImmutableHashSet<>).MakeGenericType(elementType) : targetType;
+            object? empty = implementation.GetField("Empty", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+            if (empty is not null)
+            {
+                return immutableSet.GetMethod(nameof(IImmutableSet<int>.Union))!.Invoke(empty, [list])!;
+            }
+        }
+
+        ConstructorInfo? constructor = FindSingleArgumentConstructor(
+            targetType,
+            listType,
+            typeof(IEnumerable<>).MakeGenericType(elementType)
+        );
+        if (constructor is not null)
+        {
+            return constructor.Invoke([list]);
+        }
+
+        MethodInfo? factory = FindFactory(targetType, listType);
+        if (factory is not null)
+        {
+            return factory.Invoke(null, [list])!;
+        }
+
+        if (!targetType.IsAbstract && ResolveSequenceAddMethod(targetType, elementType) is MethodInfo addMethod)
+        {
+            object instance = Activator.CreateInstance(targetType, nonPublic: true)
+                              ?? throw new InvalidOperationException($"Cannot create sequence type '{targetType.FullName}'.");
+            for (int i = 0; i < values.Count; i++)
+            {
+                addMethod.Invoke(instance, [values[i]]);
+            }
+
+            return instance;
+        }
+
+        throw new InvalidOperationException(
+            $"Cannot construct sequence type '{targetType.FullName}'. Provide ctor(IEnumerable<T>), static CreateRange/Create, or Add(T)."
+        );
+    }
+
+    internal object BuildMap(
+        Type targetType,
+        Type keyType,
+        Type valueType,
+        IReadOnlyList<KeyValuePair<object?, object?>> entries
+    ) {
+        Type dictionaryType = typeof(Dictionary<,>).MakeGenericType(keyType, valueType);
+        object dictionary = BuildTypedDictionary(dictionaryType, entries);
+        if (targetType.IsAssignableFrom(dictionaryType))
+        {
+            return dictionary;
+        }
+
+        Type pairType = typeof(KeyValuePair<,>).MakeGenericType(keyType, valueType);
+        object pairList = BuildTypedKeyValueList(pairType, entries);
+        Type pairListType = pairList.GetType();
+        ConstructorInfo? constructor = FindSingleArgumentConstructor(
+            targetType,
+            pairListType,
+            typeof(IEnumerable<>).MakeGenericType(pairType)
+        );
+        if (constructor is not null)
+        {
+            return constructor.Invoke([pairList]);
+        }
+
+        MethodInfo? factory = FindFactory(targetType, pairListType);
+        if (factory is not null)
+        {
+            return factory.Invoke(null, [pairList])!;
+        }
+
+        if (!targetType.IsAbstract && ResolveMapAddMethod(targetType, keyType, valueType) is MethodInfo addMethod)
+        {
+            object instance = Activator.CreateInstance(targetType, nonPublic: true)
+                              ?? throw new InvalidOperationException($"Cannot create map type '{targetType.FullName}'.");
+            for (int i = 0; i < entries.Count; i++)
+            {
+                KeyValuePair<object?, object?> entry = entries[i];
+                addMethod.Invoke(instance, [entry.Key, entry.Value]);
+            }
+
+            return instance;
+        }
+
+        throw new InvalidOperationException(
+            $"Cannot construct map type '{targetType.FullName}'. Provide ctor(IEnumerable<KeyValuePair<K,V>>), static CreateRange/Create, or Add(K,V)."
+        );
+    }
+
     internal static bool TryGetSequenceElementType(
         Type type,
         out Type elementType
@@ -94,195 +267,6 @@ internal static class ReflectionCollectionMetadata
         keyType = null!;
         valueType = null!;
         return false;
-    }
-
-    internal static List<object?> EnumerateSequence(object? sequence)
-    {
-        List<object?> values = [];
-        if (sequence is not IEnumerable enumerable)
-        {
-            return values;
-        }
-
-        foreach (object? value in enumerable)
-        {
-            values.Add(value);
-        }
-
-        return values;
-    }
-
-    internal static bool TryEnumerateMap(
-        object? map,
-        Type mapType,
-        out List<KeyValuePair<object?, object?>> entries
-    ) {
-        entries = [];
-        if (!TryGetMapTypes(mapType, out _, out _))
-        {
-            return false;
-        }
-
-        if (map is IDictionary dictionary)
-        {
-            entries.Capacity = dictionary.Count;
-            foreach (DictionaryEntry entry in dictionary)
-            {
-                entries.Add(new KeyValuePair<object?, object?>(entry.Key, entry.Value));
-            }
-
-            return true;
-        }
-
-        if (map is not IEnumerable enumerable)
-        {
-            return false;
-        }
-
-        foreach (object? item in enumerable)
-        {
-            if (item is null)
-            {
-                return false;
-            }
-
-            Type itemType = item.GetType();
-            if (!itemType.IsGenericType || itemType.GetGenericTypeDefinition() != typeof(KeyValuePair<,>))
-            {
-                return false;
-            }
-
-            object? key = itemType.GetProperty("Key")!.GetValue(item);
-            object? value = itemType.GetProperty("Value")!.GetValue(item);
-            entries.Add(new KeyValuePair<object?, object?>(key, value));
-        }
-
-        return true;
-    }
-
-    internal static object BuildSequence(
-        Type targetType,
-        Type elementType,
-        IReadOnlyList<object?> values
-    ) {
-        if (targetType.IsArray)
-        {
-            Array array = Array.CreateInstance(elementType, values.Count);
-            for (int i = 0; i < values.Count; i++)
-            {
-                array.SetValue(values[i], i);
-            }
-
-            return array;
-        }
-
-        Type listType = typeof(List<>).MakeGenericType(elementType);
-        object list = BuildTypedList(elementType, values);
-        if (targetType.IsAssignableFrom(listType))
-        {
-            return list;
-        }
-        if (targetType.IsInterface)
-        {
-            Type setType = typeof(HashSet<>).MakeGenericType(elementType);
-            if (targetType.IsAssignableFrom(setType))
-            {
-                return Activator.CreateInstance(setType, list)!;
-            }
-        }
-
-        Type immutableSet = typeof(IImmutableSet<>).MakeGenericType(elementType);
-        if (immutableSet.IsAssignableFrom(targetType))
-        {
-            Type implementation = targetType == immutableSet ? typeof(ImmutableHashSet<>).MakeGenericType(elementType) : targetType;
-            object? empty = implementation.GetField("Empty", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
-            if (empty is not null)
-            {
-                return immutableSet.GetMethod(nameof(IImmutableSet<int>.Union))!.Invoke(empty, [list])!;
-            }
-        }
-
-        ConstructorInfo? constructor = FindSingleArgumentConstructor(
-            targetType,
-            listType,
-            typeof(IEnumerable<>).MakeGenericType(elementType)
-        );
-        if (constructor is not null)
-        {
-            return constructor.Invoke([list]);
-        }
-
-        MethodInfo? factory = FindFactory(targetType, listType);
-        if (factory is not null)
-        {
-            return factory.Invoke(null, [list])!;
-        }
-
-        if (!targetType.IsAbstract && ResolveSequenceAddMethod(targetType, elementType) is MethodInfo addMethod)
-        {
-            object instance = Activator.CreateInstance(targetType, nonPublic: true)
-                              ?? throw new InvalidOperationException($"Cannot create sequence type '{targetType.FullName}'.");
-            for (int i = 0; i < values.Count; i++)
-            {
-                addMethod.Invoke(instance, [values[i]]);
-            }
-
-            return instance;
-        }
-
-        throw new InvalidOperationException(
-            $"Cannot construct sequence type '{targetType.FullName}'. Provide ctor(IEnumerable<T>), static CreateRange/Create, or Add(T)."
-        );
-    }
-
-    internal static object BuildMap(
-        Type targetType,
-        Type keyType,
-        Type valueType,
-        IReadOnlyList<KeyValuePair<object?, object?>> entries
-    ) {
-        Type dictionaryType = typeof(Dictionary<,>).MakeGenericType(keyType, valueType);
-        object dictionary = BuildTypedDictionary(dictionaryType, entries);
-        if (targetType.IsAssignableFrom(dictionaryType))
-        {
-            return dictionary;
-        }
-
-        Type pairType = typeof(KeyValuePair<,>).MakeGenericType(keyType, valueType);
-        object pairList = BuildTypedKeyValueList(pairType, entries);
-        Type pairListType = pairList.GetType();
-        ConstructorInfo? constructor = FindSingleArgumentConstructor(
-            targetType,
-            pairListType,
-            typeof(IEnumerable<>).MakeGenericType(pairType)
-        );
-        if (constructor is not null)
-        {
-            return constructor.Invoke([pairList]);
-        }
-
-        MethodInfo? factory = FindFactory(targetType, pairListType);
-        if (factory is not null)
-        {
-            return factory.Invoke(null, [pairList])!;
-        }
-
-        if (!targetType.IsAbstract && ResolveMapAddMethod(targetType, keyType, valueType) is MethodInfo addMethod)
-        {
-            object instance = Activator.CreateInstance(targetType, nonPublic: true)
-                              ?? throw new InvalidOperationException($"Cannot create map type '{targetType.FullName}'.");
-            for (int i = 0; i < entries.Count; i++)
-            {
-                KeyValuePair<object?, object?> entry = entries[i];
-                addMethod.Invoke(instance, [entry.Key, entry.Value]);
-            }
-
-            return instance;
-        }
-
-        throw new InvalidOperationException(
-            $"Cannot construct map type '{targetType.FullName}'. Provide ctor(IEnumerable<KeyValuePair<K,V>>), static CreateRange/Create, or Add(K,V)."
-        );
     }
 
     private static object BuildTypedList(

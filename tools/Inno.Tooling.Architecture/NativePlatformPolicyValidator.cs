@@ -6,9 +6,9 @@ using System.Text.Json;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class NativePlatformPolicyValidator
+internal sealed class NativePlatformPolicyValidator
 {
-    internal static void Validate(
+    internal void Validate(
         string root,
         ICollection<string> failures
     ) {

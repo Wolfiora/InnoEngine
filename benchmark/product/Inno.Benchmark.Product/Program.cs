@@ -13,9 +13,11 @@ using System.Threading.Tasks;
 
 namespace Inno.Benchmark.Product;
 
-internal static class Program
+internal sealed class Program
 {
     private static readonly string[] CASES = ["editor", "player-short", "player-long", "game-cold", "game-warm", "support-pack"];
+
+    private Program() {}
 
     private static async Task<int> Main(string[] arguments)
     {
@@ -204,7 +206,9 @@ internal static class Program
                     report["reason"] = "The selected runtime did not execute the metrics hook.";
                     return 3;
                 }
-                Dictionary<string, string> managed = File.ReadLines(metrics).Select(line => line.Split('=', 2)).ToDictionary(pair => pair[0], pair => pair[1]);
+                Dictionary<string, string> managed = File.ReadLines(metrics)
+                    .Select(line => line.Split('=', 2))
+                    .ToDictionary(pair => pair[0], pair => pair[1]);
                 if (int.Parse(managed["pid"], CultureInfo.InvariantCulture) != (int)process["pid"]!)
                 {
                     throw new InvalidDataException("Metrics belong to another process.");

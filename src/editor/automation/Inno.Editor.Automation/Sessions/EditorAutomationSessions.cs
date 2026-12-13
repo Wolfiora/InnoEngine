@@ -10,7 +10,7 @@ namespace Inno.Editor.Automation;
 /// <summary>
 /// Publishes and reads current-user discovery records; connecting to the endpoint establishes actual liveness.
 /// </summary>
-public static class EditorAutomationSessions
+public sealed class EditorAutomationSessions
 {
     /// <summary>
     /// Gets the current user's dedicated Editor discovery directory.
@@ -33,7 +33,7 @@ public static class EditorAutomationSessions
     /// Valid record snapshots in session-identity order. Unreadable, damaged and stale-format records are omitted.
     /// Callers must handshake before displaying a session as connectable.
     /// </returns>
-    public static IReadOnlyList<EditorAutomationSession> Discover(string directory)
+    public IReadOnlyList<EditorAutomationSession> Discover(string directory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         if (!Directory.Exists(directory))
@@ -70,13 +70,15 @@ public static class EditorAutomationSessions
         return Array.AsReadOnly(sessions.OrderBy(static session => session.sessionID).ToArray());
     }
 
-    internal static string Publish(
+    internal string Publish(
         string directory,
         EditorAutomationSession session
     ) {
-        string root = CurrentUserDirectory.Ensure(directory);
+        var userDirectory = new CurrentUserDirectory();
+        var atomicFile = new AtomicFile();
+        string root = userDirectory.Ensure(directory);
         string path = Path.Combine(root, session.sessionID.ToString("N") + ".json");
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             path,
             JsonSerializer.SerializeToUtf8Bytes(session, EditorAutomationJsonContext.Default.EditorAutomationSession),
             overwrite: false

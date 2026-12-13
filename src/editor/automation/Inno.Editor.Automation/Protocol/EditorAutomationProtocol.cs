@@ -15,7 +15,7 @@ namespace Inno.Editor.Automation;
 /// <summary>
 /// Copies bounded protocol messages using generated neutral contracts without inspecting live engine objects.
 /// </summary>
-public static class EditorAutomationProtocol
+public sealed class EditorAutomationProtocol
 {
     /// <summary>
     /// Gets the protocol version with session-bound targets and bounded artifact continuations.
@@ -64,7 +64,7 @@ public static class EditorAutomationProtocol
     /// <exception cref="JsonException">
     /// A field is unknown, duplicated, malformed or incompatible with the protocol declaration.
     /// </exception>
-    public static EditorAutomationRequest ReadRequest(ReadOnlySpan<byte> utf8)
+    public EditorAutomationRequest ReadRequest(ReadOnlySpan<byte> utf8)
     {
         ValidateLength(utf8.Length);
         return JsonSerializer.Deserialize(utf8, JSON.EditorAutomationRequest)
@@ -80,7 +80,7 @@ public static class EditorAutomationProtocol
     /// <returns>
     /// Caller-owned protocol bytes.
     /// </returns>
-    public static byte[] WriteRequest(EditorAutomationRequest request)
+    public byte[] WriteRequest(EditorAutomationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         byte[] result = JsonSerializer.SerializeToUtf8Bytes(request, JSON.EditorAutomationRequest);
@@ -97,7 +97,7 @@ public static class EditorAutomationProtocol
     /// <returns>
     /// Owned result values, independently of the sending process.
     /// </returns>
-    public static EditorAutomationResponse ReadResponse(ReadOnlySpan<byte> utf8)
+    public EditorAutomationResponse ReadResponse(ReadOnlySpan<byte> utf8)
     {
         ValidateLength(utf8.Length, MAX_INLINE_RESPONSE_BYTES);
         EditorAutomationResponse response = JsonSerializer.Deserialize(utf8, JSON.EditorAutomationResponse)
@@ -119,7 +119,7 @@ public static class EditorAutomationProtocol
     /// <returns>
     /// Caller-owned bounded protocol bytes.
     /// </returns>
-    public static byte[] WriteResponse(EditorAutomationResponse response)
+    public byte[] WriteResponse(EditorAutomationResponse response)
     {
         ArgumentNullException.ThrowIfNull(response);
         if (response.artifact is { base64: string encoded } artifact && IsInlineArtifact(artifact, encoded))
@@ -132,13 +132,7 @@ public static class EditorAutomationProtocol
         return SerializeResponse(response);
     }
 
-    internal static bool FitsInlineResponse(
-        int receiptLength,
-        int byteCount
-    ) => byteCount is >= 0 and <= MAX_ARTIFACT_BYTES
-         && receiptLength - "null"u8.Length + 2 + Base64.GetMaxEncodedToUtf8Length(byteCount) <= MAX_INLINE_RESPONSE_BYTES;
-
-    internal static EditorAutomationResponse ToInlineResponse(EditorAutomationReply reply)
+    internal EditorAutomationResponse ToInlineResponse(EditorAutomationReply reply)
     {
         if (reply.payload is not EditorActionArtifact payload || reply.receipt.artifact is not { } artifact)
         {
@@ -160,6 +154,12 @@ public static class EditorAutomationProtocol
             payload.DiscardBufferedBytes();
         }
     }
+
+    internal static bool FitsInlineResponse(
+        int receiptLength,
+        int byteCount
+    ) => byteCount is >= 0 and <= MAX_ARTIFACT_BYTES
+         && receiptLength - "null"u8.Length + 2 + Base64.GetMaxEncodedToUtf8Length(byteCount) <= MAX_INLINE_RESPONSE_BYTES;
 
     internal static EditorAutomationArtifact Omit(
         EditorAutomationArtifact artifact,

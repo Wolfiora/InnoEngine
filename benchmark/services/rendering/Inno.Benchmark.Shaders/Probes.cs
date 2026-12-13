@@ -6,8 +6,10 @@ using Inno.Rendering.Shaders;
 
 namespace Inno.Benchmark.Shaders;
 
-internal static class Probes
+internal sealed class Probes
 {
+    private Probes() {}
+
     internal static void Shaders(ProbeReport report)
     {
         long baseline = ProbeReport.Settle();

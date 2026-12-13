@@ -8,9 +8,9 @@ using System.Text.Json;
 
 namespace Inno.Adapter.Modules.DotNet;
 
-internal static class HostDependencyManifest
+internal sealed class HostDependencyManifest
 {
-    internal static IReadOnlyDictionary<string, string> GetInnoRuntimeAssemblies(IReadOnlyList<Assembly> rootAssemblies)
+    internal IReadOnlyDictionary<string, string> GetInnoRuntimeAssemblies(IReadOnlyList<Assembly> rootAssemblies)
     {
         ArgumentNullException.ThrowIfNull(rootAssemblies);
 

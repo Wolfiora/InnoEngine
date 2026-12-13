@@ -13,7 +13,7 @@
         <Button Grid.Column="2" x:Name="CompleteCode" Content="Complete" />
       </Grid>
     </Border>
-    <edit:TextEditor Grid.Row="1" x:Name="Code" Classes="code-editor" FontFamily="{x:Static editor:EditorFonts.code}"
+    <edit:TextEditor Grid.Row="1" x:Name="Code" Classes="code-editor" FontFamily="{x:Static editor:EditorIconFonts.code}"
                      Background="{DynamicResource EditorCanvasBrush}"
                      Foreground="{DynamicResource EditorCodeForeground}"
                      LineNumbersForeground="{DynamicResource EditorCodeLineNumber}"

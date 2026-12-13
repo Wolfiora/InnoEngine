@@ -30,7 +30,9 @@ public sealed class BgfxShutdownTests
         });
         using var device = new BgfxDevice(new BgfxDeviceOptions
         {
-            preferredBackend = OperatingSystem.IsWindows() ? GraphicsApi.direct3D11 : GraphicsApi.metal,
+            preferredBackend = OperatingSystem.IsWindows()
+                               ? GraphicsApi.direct3D11
+                               : GraphicsApi.metal,
             window = window,
             surfaceIntegration = new FixtureIntegration()
         });
@@ -64,7 +66,9 @@ public sealed class BgfxShutdownTests
 
         string? requestedBackend = Environment.GetEnvironmentVariable("INNO_TEST_GRAPHICS_API");
         GraphicsApi backend = requestedBackend is null
-                              ? OperatingSystem.IsWindows() ? GraphicsApi.direct3D11 : GraphicsApi.metal
+                              ? OperatingSystem.IsWindows()
+                                ? GraphicsApi.direct3D11
+                                : GraphicsApi.metal
                               : new GraphicsApi(requestedBackend);
         using var application = new Sdl3PlatformApplication(NativeHostFixture.Create());
         using Sdl3PlatformWindow window = application.CreateWindow(new PlatformWindowOptions

@@ -152,6 +152,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
         }
         catch
         {
+            m_loop.Detach(m_controller);
             m_clientRetirementEvents?.Dispose();
             m_clientRetirementEvents = null;
             m_reloadRegistration.Dispose();
@@ -193,6 +194,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     /// </summary>
     protected override void OnDispose()
     {
+        m_loop.Detach(m_controller);
         ReleaseVirtualInput();
         m_journalSubscription?.Dispose();
         m_journalSubscription = null;

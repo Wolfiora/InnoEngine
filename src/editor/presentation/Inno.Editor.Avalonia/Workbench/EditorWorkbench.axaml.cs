@@ -8,7 +8,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using Avalonia.Styling;
 using Inno.Core.Events;
 using Inno.Editor.Assets;
 using Inno.Editor.Core;
@@ -35,6 +34,7 @@ internal sealed partial class EditorWorkbench : UserControl
     public static readonly GridLength RAIL_WIDTH = new(38);
 
     private readonly IEditorInteractionHost m_interactions;
+    private readonly AvaloniaContentControls m_contentControls;
     private readonly Queue<Action> m_pending = new();
     private readonly AvaloniaProjectPicker m_projects;
     private readonly AvaloniaPresentationContext m_presentation;
@@ -63,10 +63,11 @@ internal sealed partial class EditorWorkbench : UserControl
         AvaloniaProjectPicker projects
     ) {
         m_interactions = interactions;
+        m_contentControls = new AvaloniaContentControls(interactions);
         m_presentation = presentation;
         m_projects = projects;
         AvaloniaPlatformWindow window = presentation.window;
-        Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+        presentation.theme.isLight = false;
         InitializeComponent();
         WindowMinimize.IsEnabled = window.window.CanMinimize;
         UpdateWindowButtons();
@@ -154,7 +155,7 @@ internal sealed partial class EditorWorkbench : UserControl
             Workspace.ColumnDefinitions[3].Width.Value,
             RightPane.IsVisible ? Workspace.ColumnDefinitions[5].Width.Value : m_inspectorWeight,
             m_bottomFraction,
-            Application.Current!.RequestedThemeVariant == ThemeVariant.Light,
+            m_presentation.theme.isLight,
             m_dock.Capture(force),
             windowState,
             m_presentation.zoom.percent
@@ -164,7 +165,7 @@ internal sealed partial class EditorWorkbench : UserControl
     internal void RestoreLayout(AvaloniaWorkbenchLayout layout)
     {
         m_presentation.zoom.SetPercent(layout.zoomPercent);
-        Application.Current!.RequestedThemeVariant = layout.lightTheme ? ThemeVariant.Light : ThemeVariant.Dark;
+        m_presentation.theme.isLight = layout.lightTheme;
         m_hierarchyWeight = layout.hierarchy;
         m_inspectorWeight = layout.inspector;
         m_bottomFraction = layout.bottomFraction;
@@ -239,7 +240,13 @@ internal sealed partial class EditorWorkbench : UserControl
             ProjectName.Text = projectName;
             ProjectInitial.Text = StringInfo.GetNextTextElement(projectName).ToUpperInvariant();
         }
-        OpenProjectButton.IsEnabled = m_projects.canPick;
+        // The picker can finish after its action has already completed and refreshed the menu.
+        bool canPick = m_projects.canPick;
+        if (OpenProjectButton.IsEnabled != canPick)
+        {
+            OpenProjectButton.IsEnabled = canPick;
+            m_menuNeedsRefresh = true;
+        }
         UpdateHierarchyPlayState();
         while (m_pending.TryDequeue(out Action? action))
         {

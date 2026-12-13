@@ -7,14 +7,20 @@ using System.Xml.Linq;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationTestEvidence
+internal sealed class ValidationTestEvidence
 {
-    internal static Dictionary<string, (bool passed, string detail, int cases, double seconds)> Read(
+    private readonly ValidationTestHosts m_hosts = new();
+
+    internal Dictionary<string, (bool passed, string detail, int cases, double seconds)> Read(
         string root,
         Dictionary<string, string> projects,
-        string directory
+        string directory,
+        IEnumerable<ValidationCheck> checks
     ) {
         string[] reports = Directory.GetFiles(directory, "*.trx", SearchOption.AllDirectories);
+        Dictionary<string, HashSet<string>> pending = checks
+            .Where(check => check.kind == "test" && check.lifecycleMethods is not null && projects.ContainsKey(check.owner))
+            .ToDictionary(static check => check.owner, static check => check.lifecycleMethods!.ToHashSet(StringComparer.Ordinal));
         Dictionary<string, string> assemblies = projects.ToDictionary(
             static pair => Path.GetFileNameWithoutExtension(pair.Value),
             static pair => pair.Key,
@@ -22,7 +28,7 @@ internal static class ValidationTestEvidence
         );
         Dictionary<string, Dictionary<string, string[]>> hosts = projects.ToDictionary(
             static pair => pair.Key,
-            static pair => ValidationTestHosts.Read(pair.Value),
+            pair => m_hosts.Read(pair.Value),
             StringComparer.Ordinal
         );
         Dictionary<string, TimeSpan> durations = projects.Keys.ToDictionary(project => project, _ => TimeSpan.Zero, StringComparer.Ordinal);
@@ -105,6 +111,10 @@ internal static class ValidationTestEvidence
                 else
                 {
                     executed[project]++;
+                    if (pending.TryGetValue(project, out HashSet<string>? requiredMethods))
+                    {
+                        requiredMethods.Remove(name.Split('(')[0]);
+                    }
                 }
             }
         }
@@ -124,6 +134,10 @@ internal static class ValidationTestEvidence
         }
         foreach (string project in projects.Keys)
         {
+            if (pending.TryGetValue(project, out HashSet<string>? missing) && missing.Count > 0)
+            {
+                failures[project].Add($"R02: Missing passing manager lifecycle evidence: {string.Join(", ", missing)}.");
+            }
             JsonElement[] owned = stages.Where(stage => (
                 stage.GetProperty("stage").GetString() != "Shared"
                 && Path.GetRelativePath(root, stage.GetProperty("owner").GetString()!).Replace('\\', '/') == project

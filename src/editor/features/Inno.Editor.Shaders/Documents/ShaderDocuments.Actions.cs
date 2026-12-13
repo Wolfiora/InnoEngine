@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using Inno.Core.Collections;
 using Inno.Core.Serialization;
@@ -59,8 +60,29 @@ public sealed partial class ShaderDocuments
             assetID = source.id,
             documentID = source.documentID,
             revision = token,
-            data = GraphDocumentCodec.Encode(candidate, m_serialization)
+            data = m_graphCodec.Encode(candidate, m_serialization)
         };
+    }
+
+    internal ShaderDraftSnapshot CaptureDraft(Guid assetID)
+    {
+        if (!m_drafts.TryGetValue(assetID, out ShaderDocument? source))
+        {
+            throw new InvalidOperationException("Open the Shader document before querying its draft.");
+        }
+        GraphDocumentController controller = Controller(source);
+        RefreshPorts(source);
+        return new ShaderDraftSnapshot(
+            CaptureAssignment(source, controller.document, Revision(source, controller)),
+            controller.revision,
+            IsDirty(source, controller),
+            controller.isAvailable,
+            source.readOnly,
+            source.error,
+            source.ports.ToDictionary(static pair => pair.Key.value, static pair => pair.Value.ToArray()),
+            source.missingPorts.ToArray(),
+            source.nodeErrors.ToDictionary(static pair => pair.Key.value, static pair => pair.Value)
+        );
     }
 
     internal EditorActionResult ApplyEdit(
@@ -90,7 +112,7 @@ public sealed partial class ShaderDocuments
         {
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "The Shader graph changed after this candidate was captured.");
         }
-        GraphDocument candidate = GraphDocumentCodec.Decode(assignment.data, m_serialization);
+        GraphDocument candidate = m_graphCodec.Decode(assignment.data, m_serialization);
         cancellationToken.ThrowIfCancellationRequested();
         controller.ReplaceDocument(candidate, edit.name, operationID == Guid.Empty ? null : operationID.ToString("N"));
         Observe(source);

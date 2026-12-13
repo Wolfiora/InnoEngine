@@ -6,9 +6,9 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Integration.MacOSArm64.Bgfx;
 
-internal static class MacOSArm64BgfxToolContribution
+internal sealed class MacOSArm64BgfxToolContribution
 {
-    internal static NativeToolchainSelection Select(
+    internal NativeToolchainSelection Select(
         NativeBuildContext context,
         bool includeTools
     ) {

@@ -17,7 +17,7 @@ public sealed class AssetCoreTests
     {
         IReferenceResolver resolver = new PendingResolver();
         Assert.Throws<RetirementPendingException>(() => resolver.Resolve(
-            new ReferenceDescriptor(AssetReferenceProtocol.id, Guid.NewGuid(), Guid.Empty)
+            new ReferenceDescriptor(new ReferenceKindID(IAssetReferenceResolver.KIND_ID), Guid.NewGuid(), Guid.Empty)
         ));
     }
 

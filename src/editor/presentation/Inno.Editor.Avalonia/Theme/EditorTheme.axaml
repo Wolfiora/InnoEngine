@@ -1018,14 +1018,14 @@
     <Setter Property="LineHeight" Value="18" />
   </Style>
   <Style Selector="TextBlock.code-doc-signature">
-    <Setter Property="FontFamily" Value="{x:Static editor:EditorFonts.code}" />
+    <Setter Property="FontFamily" Value="{x:Static editor:EditorIconFonts.code}" />
     <Setter Property="FontWeight" Value="Medium" />
   </Style>
   <Style Selector="TextBlock.code-doc-section">
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Run.code-doc-parameter">
-    <Setter Property="FontFamily" Value="{x:Static editor:EditorFonts.code}" />
+    <Setter Property="FontFamily" Value="{x:Static editor:EditorIconFonts.code}" />
     <Setter Property="Foreground" Value="{DynamicResource CodeSyntax.parameter}" />
   </Style>
   <Style Selector="DocumentControl">

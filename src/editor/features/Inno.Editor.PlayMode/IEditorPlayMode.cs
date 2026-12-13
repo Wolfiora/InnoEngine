@@ -34,7 +34,7 @@ public interface IEditorPlayMode
     string? lastFailure { get; }
 
     /// <summary>
-    /// Gets the active isolated runtime log session, or <see cref="LogSessionID.none"/> outside a Play Mode request.
+    /// Gets the active isolated runtime log session, or the default identifier outside a Play Mode request.
     /// </summary>
     LogSessionID activeSessionID { get; }
 

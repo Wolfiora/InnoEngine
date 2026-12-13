@@ -54,13 +54,17 @@ public sealed class BgfxSurfaceRetirementTests
         });
         Assert.Throws<ArgumentException>(() => new BgfxDevice(new BgfxDeviceOptions
         {
-            preferredBackend = OperatingSystem.IsWindows() ? GraphicsApi.direct3D11 : GraphicsApi.metal,
+            preferredBackend = OperatingSystem.IsWindows()
+                               ? GraphicsApi.direct3D11
+                               : GraphicsApi.metal,
             window = window,
             surfaceIntegration = new InvalidIntegration()
         }));
         using var device = new BgfxDevice(new BgfxDeviceOptions
         {
-            preferredBackend = OperatingSystem.IsWindows() ? GraphicsApi.direct3D11 : GraphicsApi.metal,
+            preferredBackend = OperatingSystem.IsWindows()
+                               ? GraphicsApi.direct3D11
+                               : GraphicsApi.metal,
             window = window,
             surfaceIntegration = new FixtureIntegration()
         });
@@ -88,7 +92,9 @@ public sealed class BgfxSurfaceRetirementTests
         var integration = new FixtureIntegration();
         using var device = new BgfxDevice(new BgfxDeviceOptions
         {
-            preferredBackend = OperatingSystem.IsWindows() ? GraphicsApi.direct3D11 : GraphicsApi.metal,
+            preferredBackend = OperatingSystem.IsWindows()
+                               ? GraphicsApi.direct3D11
+                               : GraphicsApi.metal,
             window = primary,
             surfaceIntegration = integration,
             forceSingleThreaded = inline,

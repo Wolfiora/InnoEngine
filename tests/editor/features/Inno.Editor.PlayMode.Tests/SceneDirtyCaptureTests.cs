@@ -12,6 +12,8 @@ namespace Inno.Editor.PlayMode.Tests;
 
 public sealed class SceneDirtyCaptureTests
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
     [Fact]
     public void OwnedRevisionCaptureKeepsDirtyStateExactAcrossHistoryRestoreAndDirectWrites()
     {
@@ -62,7 +64,7 @@ public sealed class SceneDirtyCaptureTests
         GameObject target = scene.CreateObject("Target");
         DirtyCaptureComponent component = owner.AddComponent<DirtyCaptureComponent>();
         component.target = target;
-        SerializationContext context = AssetSerializationContext.Create(
+        SerializationContext context = m_assetSerializationContext.Create(
             host.assets,
             new AssetDependencyCollection(includeLastKnownPaths: false)
         );
@@ -178,7 +180,7 @@ public sealed class SceneDirtyCaptureTests
     ) => SHA256.HashData(
         host.serialization.Serialize(
             scene,
-            AssetSerializationContext.Create(host.assets, new AssetDependencyCollection(includeLastKnownPaths: false))
+            new AssetSerializationContext().Create(host.assets, new AssetDependencyCollection(includeLastKnownPaths: false))
         )
     );
 }

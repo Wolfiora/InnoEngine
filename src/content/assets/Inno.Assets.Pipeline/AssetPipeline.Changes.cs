@@ -126,6 +126,7 @@ public sealed partial class AssetPipeline
         }
         catch (Exception exception)
         {
+            requiresFullRescan = true;
             try
             {
                 loader.Rescan();
@@ -148,7 +149,7 @@ public sealed partial class AssetPipeline
             }
         }
         AssetChange[] committed = CreateCommittedChanges(loader, changes, previousIDs, requiresFullRescan);
-        InvokeObservers(changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
+        InvokeObservers(m_changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
     }
 
     private void DrainPendingChanges(AssetFileSystem fileSystem)
@@ -180,7 +181,7 @@ public sealed partial class AssetPipeline
             .ToArray();
     }
 
-    private void OnAssetReloaded(AssetObject asset) => InvokeObservers(assetReloaded, asset);
+    private void OnAssetReloaded(AssetObject asset) => InvokeObservers(m_assetReloaded, asset);
 
     private void InvokeObservers(Action? handlers)
     {
@@ -255,12 +256,13 @@ public sealed partial class AssetPipeline
         IReadOnlyDictionary<string, Guid> previousIDs,
         bool requiresFullRescan
     ) {
-        if (requiresFullRescan && changes.Count == 0)
+        var result = new List<AssetChange>(changes.Count);
+        if (requiresFullRescan)
         {
-            return [new AssetChange(AssetChangeKind.StatusChanged, Guid.Empty, AssetPath.Project(string.Empty))];
+            // Watcher and recovery rescans can reconcile paths outside the reported batch.
+            result.Add(new AssetChange(AssetChangeKind.StatusChanged, Guid.Empty, AssetPath.Project(string.Empty)));
         }
 
-        var result = new List<AssetChange>(changes.Count);
         for (int i = 0; i < changes.Count; i++)
         {
             AssetChangedEvent change = changes[i];
@@ -296,5 +298,5 @@ public sealed partial class AssetPipeline
     }
 
     private void PublishMutation(AssetChange change)
-        => InvokeObservers(changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), [change]));
+        => InvokeObservers(m_changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), [change]));
 }

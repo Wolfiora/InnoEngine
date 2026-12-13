@@ -34,9 +34,7 @@ internal sealed partial class AvaloniaInspector
         {
             return;
         }
-        ILookup<Guid, SceneObjectSnapshot>[] components = selection.Select(item => AvaloniaPanelQuery.Capture<SceneObjectSnapshot>(
-            m_interactions,
-            m_reportStatus,
+        ILookup<Guid, SceneObjectSnapshot>[] components = selection.Select(item => m_panelQuery.Capture<SceneObjectSnapshot>(
             "scene/components",
             [item.reference]
         ).ToLookup(component => component.typeID)).ToArray();
@@ -113,7 +111,7 @@ internal sealed partial class AvaloniaInspector
         }
     }
 
-    private static string InspectorPropertyTitle(
+    private string InspectorPropertyTitle(
         ScenePropertySnapshot property,
         Type? ownerType,
         bool isTransform,
@@ -129,14 +127,14 @@ internal sealed partial class AvaloniaInspector
              }
              : null)
          ?? (property.inspection.label == property.inspection.name
-             ? EditorDisplayNames.Nicify(property.inspection.name)
+             ? m_editorDisplayNames.Nicify(property.inspection.name)
              : property.inspection.label);
 
-    private static string? GetDeclaredInspectorTitle(
+    private string? GetDeclaredInspectorTitle(
         Type? ownerType,
         string name
-    ) => ownerType is not null && InspectionMetadata.Resolve(ownerType, name) is { } member
-         ? InspectionMetadata.GetAttributes(member).OfType<InspectorNameAttribute>().LastOrDefault()?.name
+    ) => ownerType is not null && m_inspectionMetadata.Resolve(ownerType, name) is { } member
+         ? m_inspectionMetadata.GetAttributes(member).OfType<InspectorNameAttribute>().LastOrDefault()?.name
          : null;
 
     private static Control CreateInspectorPropertyRow(

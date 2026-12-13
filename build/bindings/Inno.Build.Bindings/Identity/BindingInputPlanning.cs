@@ -6,9 +6,13 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Build.Bindings;
 
-internal static class BindingInputPlanning
+internal sealed class BindingInputPlanning
 {
-    internal static ValueTask<string> ComputeAsync(
+    private readonly BindingDefinitionReader m_bindingDefinitionReader = new();
+    private readonly NativeBindingGenerationIdentity m_nativeBindingGenerationIdentity = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+
+    internal ValueTask<string> ComputeAsync(
         NativeBuildContext context,
         NativeBindingGenerationRequest request,
         NativeBindingProfile profile,
@@ -20,11 +24,16 @@ internal static class BindingInputPlanning
         List<string> declarations = ["binding-source-inputs", request.targetID, request.outputMode.ToString()];
         foreach (NativeComponentDescriptor component in request.components)
         {
-            BindingGenerationConfiguration definition = BindingDefinitionReader.Read(context, component, request, profile);
+            BindingGenerationConfiguration definition = m_bindingDefinitionReader.Read(context, component, request, profile);
             declarations.Add(
-                NativeBindingGenerationIdentity.Compute(definition.Load(context, cancellationToken), definition, context, cancellationToken)
+                m_nativeBindingGenerationIdentity.Compute(
+                    definition.Load(context, cancellationToken),
+                    definition,
+                    context,
+                    cancellationToken
+                )
             );
         }
-        return ValueTask.FromResult(NativeBuildFingerprint.Create(context, declarations, [], cancellationToken));
+        return ValueTask.FromResult(m_nativeBuildFingerprint.Create(context, declarations, [], cancellationToken));
     }
 }

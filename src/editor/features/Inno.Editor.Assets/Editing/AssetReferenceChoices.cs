@@ -5,9 +5,9 @@ using Inno.Assets.Pipeline;
 
 namespace Inno.Editor.Assets;
 
-internal static class AssetReferenceChoices
+internal sealed class AssetReferenceChoices
 {
-    internal static IReadOnlyList<AssetReferenceChoice> Read(
+    internal IReadOnlyList<AssetReferenceChoice> Read(
         AssetPipeline pipeline,
         AssetDeploymentScope scope,
         Predicate<Type> matches

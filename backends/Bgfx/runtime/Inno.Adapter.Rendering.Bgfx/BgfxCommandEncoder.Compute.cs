@@ -28,9 +28,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(groupCountX);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(groupCountY);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(groupCountZ);
-        BgfxNativeCalls.EncoderDispatch(
-            m_encoder,
-            m_viewID,
+        EncoderDispatch(
             pipeline.program,
             checked((uint)groupCountX),
             checked((uint)groupCountY),
@@ -83,9 +81,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
     ) {
         BgfxPipelineResource pipeline = RequireComputePipeline();
         ValidateIndirect(buffer, firstCommand, commandCount);
-        BgfxNativeCalls.EncoderDispatchIndirect(
-            m_encoder,
-            m_viewID,
+        EncoderDispatchIndirect(
             pipeline.program,
             new bgfx.IndirectBufferHandle { idx = buffer.nativeIndex },
             checked((uint)firstCommand),

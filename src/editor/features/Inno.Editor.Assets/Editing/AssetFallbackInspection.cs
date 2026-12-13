@@ -19,6 +19,7 @@ namespace Inno.Editor.Assets;
 [EditorModule("assets.fallback-inspection")]
 public sealed class AssetFallbackInspection : EditorModule
 {
+    private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly AssetPipeline m_pipeline;
     private readonly SerializationRegistry m_serialization;
 
@@ -137,7 +138,7 @@ public sealed class AssetFallbackInspection : EditorModule
             }
             try
             {
-                string value = EditorValueCodec.WriteJson(property.GetValue(), property.propertyType, m_serialization, references);
+                string value = m_editorValueCodec.WriteJson(property.GetValue(), property.propertyType, m_serialization, references);
                 rows.Add((prefix + property.name, value));
             }
             catch (Exception error) when (IsUnavailableProperty(error))

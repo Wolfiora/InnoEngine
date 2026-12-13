@@ -11,8 +11,10 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Transfers completed native preparation across private task loads using neutral data and independent consumer leases.
 /// </summary>
-public static class ProductNativePreparation
+public sealed class ProductNativePreparation
 {
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+
     /// <summary>
     /// Identifies the explicitly selected recipe, SDK, configuration and component request before preparation.
     /// </summary>
@@ -31,7 +33,7 @@ public static class ProductNativePreparation
     /// <exception cref="InvalidOperationException">
     /// The toolchain or recipe ownership is incomplete.
     /// </exception>
-    public static async Task<string> FreezeAsync(
+    public async Task<string> FreezeAsync(
         NativeBuildContext context,
         ProductNativeBuildPlan plan,
         CancellationToken cancellationToken = default
@@ -39,7 +41,7 @@ public static class ProductNativePreparation
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(plan);
         NativeToolchainSelection tools = context.RequireToolchain();
-        List<string> identities = [NativeBuildFingerprint.Create(
+        List<string> identities = [m_nativeBuildFingerprint.Create(
             context,
             tools.declarations,
             tools.inputPaths.Select(path => NativeBuildInput.FromPath(context.engineRoot, path)),
@@ -47,7 +49,7 @@ public static class ProductNativePreparation
         )];
         foreach (NativeBuildRecipe recipe in plan.CreateRecipes(context))
         {
-            identities.Add(NativeBuildFingerprint.Create(context, recipe.declarations, recipe.inputs, cancellationToken));
+            identities.Add(m_nativeBuildFingerprint.Create(context, recipe.declarations, recipe.inputs, cancellationToken));
         }
         NativeComponentDescriptor[] components = plan.steps.Select(static step => step.component)
             .Where(static component => component.bindingDefinition is not null)
@@ -82,75 +84,7 @@ public static class ProductNativePreparation
             .Concat(tools.inputPaths)
             .Concat(plan.steps.Select(static step => step.id + "|" + step.configuration + "|" + JsonSerializer.Serialize(step.options)))
             .Concat(identities);
-        return NativeBuildFingerprint.Create(declarations, []);
-    }
-
-    /// <summary>
-    /// Captures successful immutable publications and the content inputs actually read during their preparation.
-    /// </summary>
-    /// <param name="context">
-    /// The completed operation, whose recorded input hashes are still owned by this preparation.
-    /// </param>
-    /// <param name="plan">
-    /// The matching declaration-order product plan.
-    /// </param>
-    /// <param name="products">
-    /// The live successful result, retained until the neutral capture finishes.
-    /// </param>
-    /// <param name="requestIdentity">
-    /// The identity returned by freezing this operation before preparation.
-    /// </param>
-    /// <returns>
-    /// BCL-only rows suitable for the MSBuild build-lifetime registry, or null for an aggregate or unowned binding publication.
-    /// The rows contain no leases, delegates, plugin objects or private assembly types.
-    /// </returns>
-    public static string[][]? Capture(
-        NativeBuildContext context,
-        ProductNativeBuildPlan plan,
-        ProductNativeBuildResult products,
-        string requestIdentity
-    ) {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(plan);
-        ArgumentNullException.ThrowIfNull(products);
-        ArgumentException.ThrowIfNullOrWhiteSpace(requestIdentity);
-        if (products.aggregateDirectory is not null || products.Count != plan.steps.Count
-            || products.Any(static product => product.bindingGeneration is { artifactDirectory.Length: 0 })
-        ) {
-            return null;
-        }
-        List<string[]> rows = [new[] { "request", requestIdentity }];
-        foreach (NativeInputSnapshot.Entry input in context.inputState.CaptureRecordedInputs(context.engineRoot).entries)
-        {
-            rows.Add(["input", input.physicalPath, Convert.ToHexStringLower(input.hash)]);
-        }
-        foreach (string[] root in context.inputState.CaptureRootMembership())
-        {
-            rows.Add(["root", ..root]);
-        }
-        for (int index = 0; index < products.Count; index++)
-        {
-            NativeBuildProduct product = products[index];
-            if (product.component != plan.steps[index].id)
-            {
-                throw new ArgumentException("The prepared products do not match their declaration order.", nameof(products));
-            }
-            rows.Add(
-                [
-                    "product",
-                    product.component,
-                    product.targetID,
-                    product.fingerprint,
-                    product.directory,
-                    product.sharedLibraryExtension ?? string.Empty
-                ]
-            );
-            if (product.bindingGeneration is NativeBindingGenerationDescriptor binding)
-            {
-                rows.Add(["binding", product.component, plan.steps[index].component.nativeProject, JsonSerializer.Serialize(binding)]);
-            }
-        }
-        return rows.ToArray();
+        return m_nativeBuildFingerprint.Create(declarations, []);
     }
 
     /// <summary>
@@ -178,7 +112,7 @@ public static class ProductNativePreparation
     /// <exception cref="OperationCanceledException">
     /// The consumer cancels before completing its reading protection.
     /// </exception>
-    public static async Task<ProductNativeBuildResult?> TryAcquireAsync(
+    public async Task<ProductNativeBuildResult?> TryAcquireAsync(
         NativeBuildContext context,
         ProductNativeBuildPlan plan,
         string[][] rows,
@@ -342,5 +276,73 @@ public static class ProductNativePreparation
                 ProductNativeBuildResult.Release(products, new NativeBindingGenerationResult(generations, leases));
             }
         }
+    }
+
+    /// <summary>
+    /// Captures successful immutable publications and the content inputs actually read during their preparation.
+    /// </summary>
+    /// <param name="context">
+    /// The completed operation, whose recorded input hashes are still owned by this preparation.
+    /// </param>
+    /// <param name="plan">
+    /// The matching declaration-order product plan.
+    /// </param>
+    /// <param name="products">
+    /// The live successful result, retained until the neutral capture finishes.
+    /// </param>
+    /// <param name="requestIdentity">
+    /// The identity returned by freezing this operation before preparation.
+    /// </param>
+    /// <returns>
+    /// BCL-only rows suitable for the MSBuild build-lifetime registry, or null for an aggregate or unowned binding publication.
+    /// The rows contain no leases, delegates, plugin objects or private assembly types.
+    /// </returns>
+    public static string[][]? Capture(
+        NativeBuildContext context,
+        ProductNativeBuildPlan plan,
+        ProductNativeBuildResult products,
+        string requestIdentity
+    ) {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(products);
+        ArgumentException.ThrowIfNullOrWhiteSpace(requestIdentity);
+        if (products.aggregateDirectory is not null || products.Count != plan.steps.Count
+            || products.Any(static product => product.bindingGeneration is { artifactDirectory.Length: 0 })
+        ) {
+            return null;
+        }
+        List<string[]> rows = [new[] { "request", requestIdentity }];
+        foreach (NativeInputSnapshot.Entry input in context.inputState.CaptureRecordedInputs(context.engineRoot).entries)
+        {
+            rows.Add(["input", input.physicalPath, Convert.ToHexStringLower(input.hash)]);
+        }
+        foreach (string[] root in context.inputState.CaptureRootMembership())
+        {
+            rows.Add(["root", ..root]);
+        }
+        for (int index = 0; index < products.Count; index++)
+        {
+            NativeBuildProduct product = products[index];
+            if (product.component != plan.steps[index].id)
+            {
+                throw new ArgumentException("The prepared products do not match their declaration order.", nameof(products));
+            }
+            rows.Add(
+                [
+                    "product",
+                    product.component,
+                    product.targetID,
+                    product.fingerprint,
+                    product.directory,
+                    product.sharedLibraryExtension ?? string.Empty
+                ]
+            );
+            if (product.bindingGeneration is NativeBindingGenerationDescriptor binding)
+            {
+                rows.Add(["binding", product.component, plan.steps[index].component.nativeProject, JsonSerializer.Serialize(binding)]);
+            }
+        }
+        return rows.ToArray();
     }
 }

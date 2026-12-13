@@ -7,40 +7,16 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
+using Inno.Core.Jobs;
 using Inno.Testing.Processes;
 
 namespace Inno.Testing.EditorJourney;
 
-internal static class Program
+internal sealed class Program
 {
-    private static async Task<int> Main(string[] arguments)
-    {
-        try
-        {
-            if (arguments.Length == 0 || arguments[0] is not ("smoke" or "Workflows" or "Lifecycle"))
-            {
-                throw new ArgumentException("Expected smoke, Workflows or Lifecycle.");
-            }
-            var options = new Dictionary<string, string>();
-            for (int index = 1; index < arguments.Length; index += 2)
-            {
-                if (index + 1 >= arguments.Length || !options.TryAdd(arguments[index], arguments[index + 1]))
-                {
-                    throw new ArgumentException($"Incomplete or duplicated option: {arguments[index]}");
-                }
-            }
-            await RunAsync(arguments[0], options);
-            return 0;
-        }
-        catch (Exception failure)
-        {
-            Console.Error.WriteLine(failure);
-            return 1;
-        }
-    }
-
-    private static async Task RunAsync(
+    private async Task RunAsync(
         string scenario,
         Dictionary<string, string> options
     ) {
@@ -109,7 +85,10 @@ internal static class Program
         int? exitCode = null;
         try
         {
-            using Process child = Process.Start(start) ?? throw new IOException("Editor did not start.");
+            int quota = JobResourceManager.instance.processCapacity - 1;
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(timeout));
+            await using OwnedProcess editorProcess = await JobResourceManager.instance.StartProcessAsync(start, quota);
+            Process child = editorProcess.process;
             using (FileStream output = File.Create(stdout))
             using (FileStream errors = File.Create(stderr))
             {
@@ -119,30 +98,30 @@ internal static class Program
                 );
                 try
                 {
-                    while (!child.WaitForExit(100))
+                    if (!smoke)
                     {
-                        if (elapsed.Elapsed >= TimeSpan.FromSeconds(timeout))
-                        {
-                            if (OperatingSystem.IsMacOS() && smoke)
-                            {
-                                await SystemCommandAsync(
-                                    "/usr/bin/sample",
-                                    [child.Id.ToString(), "2", "-file", Path.Combine(logs, "EditorProcess.sample.txt")],
-                                    root
-                                );
-                            }
-                            throw new TimeoutException($"The owned Editor exceeded its deadline of {timeout} seconds (PID {child.Id}).");
-                        }
-                        if (!smoke && !requested)
-                        {
-                            requested = await CheckCompletionAsync(child, project, scenario);
-                        }
+                        var cli = new EditorCli(start.FileName, editor, project, deadline.Token);
+                        await cli.RunAsync(child, scenario);
+                        AssertJourney(project, scenario);
+                        requested = await EditorWindowClose.RequestAsync(child);
                     }
-                    exitCode = child.ExitCode;
+                    exitCode = await editorProcess.exit.WaitAsync(deadline.Token);
+                }
+                catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+                {
+                    if (OperatingSystem.IsMacOS() && smoke)
+                    {
+                        await SystemCommandAsync(
+                            "/usr/bin/sample",
+                            [child.Id.ToString(), "2", "-file", Path.Combine(logs, "EditorProcess.sample.txt")],
+                            root
+                        );
+                    }
+                    throw new TimeoutException($"The owned Editor exceeded its deadline of {timeout} seconds (PID {child.Id}).");
                 }
                 finally
                 {
-                    NativeProcessTestHost.TerminateIfRunning(child);
+                    await editorProcess.DisposeAsync();
                     await drain.WaitAsync(TimeSpan.FromSeconds(10));
                 }
             }
@@ -195,7 +174,7 @@ internal static class Program
                         StringSplitOptions.RemoveEmptyEntries
                     ),
                     editor,
-                    graphicsApi = options["--graphics-api"],
+                    graphicsApi = options.GetValueOrDefault("--graphics-api"),
                     frameLimit = frames,
                     exitCode,
                     scenario,
@@ -217,12 +196,13 @@ internal static class Program
         string results,
         string scenario
     ) {
-        string directory = Directory.CreateDirectory(Path.Combine(project, "Assets/Acceptance")).FullName;
-        string[] files = scenario == "Lifecycle" ? ["PanelLifecycle.editor.cs"] : ["WorkflowState.cs.txt", "WorkflowJourney.editor.cs.txt"];
-        foreach (string file in files)
+        if (scenario == "Workflows")
         {
-            string destination = file.EndsWith(".txt", StringComparison.Ordinal) ? file[..^4] : file;
-            File.Copy(Path.Combine(root, "tests/product/fixtures/editor-ui", file), Path.Combine(directory, destination));
+            string directory = Directory.CreateDirectory(Path.Combine(project, "Assets", "Acceptance")).FullName;
+            File.Copy(
+                Path.Combine(root, "tests/product/fixtures/editor-ui/WorkflowState.cs.txt"),
+                Path.Combine(directory, "WorkflowState.cs")
+            );
         }
         var inputs = Directory.EnumerateFiles(project, "*", SearchOption.AllDirectories).Select(file => new
         {
@@ -230,35 +210,6 @@ internal static class Program
             sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)))
         });
         File.WriteAllText(Path.Combine(results, "inputs.json"), JsonSerializer.Serialize(inputs));
-    }
-
-    private static async Task<bool> CheckCompletionAsync(
-        Process child,
-        string project,
-        string scenario
-    ) {
-        string evidence = Path.Combine(project, "Library/Acceptance");
-        string failure = Path.Combine(evidence, "workflow-failure.txt");
-        if (File.Exists(failure))
-        {
-            throw new InvalidDataException("The source extension failed: " + File.ReadAllText(failure));
-        }
-        string signal = Path.Combine(evidence, "journey-completed.txt");
-        if (!File.Exists(signal))
-        {
-            return false;
-        }
-        string completed = File.ReadAllText(signal);
-        if (completed.Length == 0)
-        {
-            return false;
-        }
-        if (completed != scenario)
-        {
-            throw new InvalidDataException("Completion belongs to a different journey.");
-        }
-        AssertJourney(project, scenario);
-        return await EditorWindowClose.RequestAsync(child);
     }
 
     private static void AssertJourney(
@@ -269,7 +220,7 @@ internal static class Program
         string file = Path.Combine(directory, scenario == "Workflows" ? "workflow-journey.tsv" : "panel-lifecycle.tsv");
         if (!File.Exists(file))
         {
-            throw new InvalidDataException("The source extension did not complete the journey.");
+            throw new InvalidDataException("The attached client did not complete the journey.");
         }
         if (scenario == "Workflows")
         {
@@ -305,21 +256,40 @@ internal static class Program
         {
             start.ArgumentList.Add(value);
         }
-        using Process child = Process.Start(start) ?? throw new IOException($"Cannot start {program}.");
-        Task<string> output = child.StandardOutput.ReadToEndAsync();
-        Task<string> errors = child.StandardError.ReadToEndAsync();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        ProcessOutput result = await JobResourceManager.instance.RunProcessAsync(start, cancellationToken: deadline.Token);
+        if (result.exitCode != 0)
+        {
+            throw new IOException($"{program} exited with {result.exitCode}: {result.error.Trim()}");
+        }
+        return result.output;
+    }
+
+    private static async Task<int> Main(string[] arguments)
+    {
         try
         {
-            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
-            if (child.ExitCode != 0)
+            if (arguments.Length == 0 || arguments[0] is not ("smoke" or "Workflows" or "Lifecycle"))
             {
-                throw new IOException($"{program} exited with {child.ExitCode}: {(await errors).Trim()}");
+                throw new ArgumentException("Expected smoke, Workflows or Lifecycle.");
             }
-            return await output;
+            var options = new Dictionary<string, string>();
+            for (int index = 1; index < arguments.Length; index += 2)
+            {
+                if (index + 1 >= arguments.Length || !options.TryAdd(arguments[index], arguments[index + 1]))
+                {
+                    throw new ArgumentException($"Incomplete or duplicated option: {arguments[index]}");
+                }
+            }
+            using IDisposable entry = JobResourceManager.instance.EnterEntry();
+            var program = new Program();
+            await program.RunAsync(arguments[0], options);
+            return 0;
         }
-        finally
+        catch (Exception failure)
         {
-            NativeProcessTestHost.TerminateIfRunning(child);
+            Console.Error.WriteLine(failure);
+            return 1;
         }
     }
 }

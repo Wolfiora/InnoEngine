@@ -29,6 +29,8 @@ internal sealed class AssetChildContributorRegistry(TypeCatalog types) : TypeReg
     protected override void DisposeSnapshot(Entry[] snapshot)
         => DisposeExtensions(snapshot.Select(static entry => entry.contributor));
 
+    internal bool Contains(string id) => current.Any(entry => entry.id == id);
+
     internal IEnumerable<Entry> For(Type parentType)
         => current.Where(entry => entry.contributor.parentType.IsAssignableFrom(parentType));
 

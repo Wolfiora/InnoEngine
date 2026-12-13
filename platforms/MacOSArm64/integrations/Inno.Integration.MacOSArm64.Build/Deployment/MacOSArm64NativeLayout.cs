@@ -3,9 +3,9 @@ using System.IO;
 
 namespace Inno.Integration.MacOSArm64.Build;
 
-internal static class MacOSArm64NativeLayout
+internal sealed class MacOSArm64NativeLayout
 {
-    internal static string? Map(
+    internal string? Map(
         string component,
         string relative,
         string target

@@ -14,6 +14,8 @@ namespace Inno.Rendering.Shaders.Native.Tests;
 
 public sealed class ShaderControlFlowIrTests
 {
+    private readonly MacOSArm64BgfxShaderProfiles m_shaderProfiles = new();
+
     [Fact]
     public void BranchCapturesOuterValuesButOnlyExposesMergedValues()
     {
@@ -229,12 +231,9 @@ public sealed class ShaderControlFlowIrTests
         );
     }
 
-    private static Dictionary<string, ShaderIrValue> Values(params (string name, ShaderIrValue value)[] entries)
-        => entries.ToDictionary(static pair => pair.name, static pair => pair.value, StringComparer.Ordinal);
-
-    private static async Task CompileAsync(ShaderIrStage stage)
+    private async Task CompileAsync(ShaderIrStage stage)
     {
-        var toolchain = new BgfxShadercToolchain(MacOSArm64BgfxShaderProfiles.target);
+        var toolchain = new BgfxShadercToolchain(m_shaderProfiles.target);
         var capabilities = new GraphicsCapabilities(
             GraphicsApi.metal,
             GraphicsCapability.Compute | GraphicsCapability.StorageBuffer,
@@ -249,4 +248,7 @@ public sealed class ShaderControlFlowIrTests
         ShaderStageToolResult result = await new ShaderCompiler(toolchain).CompileAsync(stage, toolchain.CreateTarget(capabilities));
         Assert.True(result.succeeded, string.Join("\n", result.diagnostics.Select(static value => value.message)));
     }
+
+    private static Dictionary<string, ShaderIrValue> Values(params (string name, ShaderIrValue value)[] entries)
+        => entries.ToDictionary(static pair => pair.name, static pair => pair.value, StringComparer.Ordinal);
 }

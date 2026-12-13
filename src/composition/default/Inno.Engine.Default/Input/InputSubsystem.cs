@@ -5,9 +5,9 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Engine.Default;
 
-internal static class InputSubsystem
+internal sealed class InputSubsystem
 {
-    internal static RuntimeSubsystemBinding Create(EngineSessionComposition context)
+    internal RuntimeSubsystemBinding Create(EngineSessionComposition context)
         => RuntimeSubsystemBinding.For(owner =>
         {
             InputActionProfile? profile = context.inputProfile?.Invoke();

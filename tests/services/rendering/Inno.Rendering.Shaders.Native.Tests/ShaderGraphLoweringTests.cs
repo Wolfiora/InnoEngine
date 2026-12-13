@@ -69,7 +69,8 @@ public sealed partial class ShaderGraphLoweringTests : IDisposable
             [],
             [new ShaderIrStageOutput("color", ShaderIrOutputKind.Color)]
         );
-        var compiler = new ShaderCompiler(new BgfxShadercToolchain(MacOSArm64BgfxShaderProfiles.target));
+        var profiles = new MacOSArm64BgfxShaderProfiles();
+        var compiler = new ShaderCompiler(new BgfxShadercToolchain(profiles.target));
         var caps = new GraphicsCapabilities(
             GraphicsApi.metal,
             GraphicsCapability.None,

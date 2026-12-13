@@ -14,6 +14,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaFileBrowser
 {
+    private readonly PathBoundary m_paths = new();
     private readonly TextBox m_location = new() { Classes = { "asset-location" }, IsEnabled = false };
     private readonly TextBlock m_locationError = new() { Classes = { "asset-location-error" }, IsVisible = false };
 
@@ -127,8 +128,8 @@ internal sealed partial class AvaloniaFileBrowser
             {
                 return false;
             }
-            string path = PathBoundary.Resolve(mount.rootPath, directory.localPath);
-            return Directory.Exists(PathBoundary.RequireUnlinkedPath(mount.rootPath, path));
+            string path = m_paths.Resolve(mount.rootPath, directory.localPath);
+            return Directory.Exists(m_paths.RequireUnlinkedPath(mount.rootPath, path));
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
         {

@@ -1,3 +1,5 @@
+using System;
+
 namespace Inno.Editor.ProjectTests;
 
 /// <summary>
@@ -21,4 +23,9 @@ public sealed record EditorTestSnapshot(
     string kind,
     string scene,
     string source
-);
+) {
+    /// <summary>
+    /// Gets the catalog token accepted by a generation-bound run.
+    /// </summary>
+    public Guid generation { get; init; }
+}

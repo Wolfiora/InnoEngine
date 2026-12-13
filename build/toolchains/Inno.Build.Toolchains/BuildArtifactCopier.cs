@@ -8,7 +8,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Copies filtered native outputs into the engine's rebuildable dependency store.
 /// </summary>
-public static class BuildArtifactCopier
+public sealed class BuildArtifactCopier
 {
     private const string DSYM_TOKEN = ".dSYM";
 
@@ -27,7 +27,7 @@ public static class BuildArtifactCopier
     /// <param name="options">
     /// The immutable filtering and naming policy.
     /// </param>
-    public static void CopyArtifacts(
+    public void CopyArtifacts(
         string buildRoot,
         string outputDir,
         string config,

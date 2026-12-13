@@ -39,7 +39,7 @@ public sealed class SceneAsset : AssetObject
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(assets);
         var dependencyCollection = new AssetDependencyCollection();
-        SerializationContext context = AssetSerializationContext.Create(assets, dependencyCollection);
+        SerializationContext context = new AssetSerializationContext().Create(assets, dependencyCollection);
         m_pendingPayload = serialization.Serialize(scene, context);
         sourceDependencies = dependencyCollection.dependencies.ToArray();
     }
@@ -63,7 +63,7 @@ public sealed class SceneAsset : AssetObject
     ) {
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(assets);
-        SerializationContext context = AssetSerializationContext.Create(assets)
+        SerializationContext context = new AssetSerializationContext().Create(assets)
             .With<AssetObject>(this);
         GameScene scene = serialization.Deserialize<GameScene>(GetPayload(), context);
         if (!string.IsNullOrWhiteSpace(assetPath.localPath))
@@ -97,7 +97,7 @@ public sealed class SceneAsset : AssetObject
     ) {
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(assets);
-        SerializationContext context = AssetSerializationContext.Create(assets);
+        SerializationContext context = new AssetSerializationContext().Create(assets);
         GameScene scene = serialization.Deserialize<GameScene>(GetPayload(), context);
         scene.SetSourceAsset(this);
         if (!string.IsNullOrWhiteSpace(assetPath.localPath))

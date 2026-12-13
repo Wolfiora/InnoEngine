@@ -48,8 +48,7 @@ internal sealed record SceneElementHistoryData(
 
     internal static SceneElementHistoryData Decode(ReadOnlySpan<byte> bytes)
     {
-        using var stream = new MemoryStream(bytes.ToArray(), writable: false);
-        using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: false);
+        using var reader = new SceneHistoryReader(bytes.ToArray(), "element");
         SceneElementKind elementKind = (SceneElementKind)reader.ReadByte();
         if (!Enum.IsDefined(elementKind))
         {
@@ -63,26 +62,10 @@ internal sealed record SceneElementHistoryData(
         int afterIndex = reader.ReadInt32();
         bool existsBefore = reader.ReadBoolean();
         bool existsAfter = reader.ReadBoolean();
-        byte[] beforeState = ReadBytes(reader, "before state");
-        byte[] afterState = ReadBytes(reader, "after state");
-        int referenceCount = reader.ReadInt32();
-        if (referenceCount < 0)
-        {
-            throw new InvalidDataException("Scene element incoming reference count cannot be negative.");
-        }
-        var references = new SceneIncomingReferenceState[referenceCount];
-        for (int i = 0; i < references.Length; i++)
-        {
-            references[i] = new SceneIncomingReferenceState(
-                new Guid(reader.ReadBytes(16)),
-                reader.ReadString(),
-                ReadBytes(reader, "incoming reference")
-            );
-        }
-        if (stream.Position != stream.Length)
-        {
-            throw new InvalidDataException("Scene element history payload contains trailing data.");
-        }
+        byte[] beforeState = reader.ReadPayload("before state");
+        byte[] afterState = reader.ReadPayload("after state");
+        SceneIncomingReferenceState[] references = reader.ReadIncomingReferences();
+        reader.EnsureComplete();
         return new SceneElementHistoryData(
             elementKind,
             sceneID,
@@ -105,22 +88,5 @@ internal sealed record SceneElementHistoryData(
     ) {
         writer.Write(bytes.Length);
         writer.Write(bytes);
-    }
-
-    private static byte[] ReadBytes(
-        BinaryReader reader,
-        string name
-    ) {
-        int length = reader.ReadInt32();
-        if (length < 0 || length > reader.BaseStream.Length - reader.BaseStream.Position)
-        {
-            throw new InvalidDataException($"Scene element history {name} length is invalid.");
-        }
-        byte[] bytes = reader.ReadBytes(length);
-        if (bytes.Length != length)
-        {
-            throw new EndOfStreamException($"Scene element history {name} is truncated.");
-        }
-        return bytes;
     }
 }

@@ -91,7 +91,7 @@ public sealed unsafe partial class BgfxDevice
                     order[index] = checked((ushort)(m_activeGraphViewBase + graph.passes[index].viewIndex));
                 }
 
-                bgfx.Raw.set_view_order(
+                nativeContext.Raw.set_view_order(
                     checked((ushort)m_activeGraphViewBase),
                     checked((ushort)graph.passes.Count),
                     order
@@ -134,12 +134,12 @@ public sealed unsafe partial class BgfxDevice
         viewNameBytes[viewNameLength] = 0;
         fixed (byte* viewNamePointer = viewNameBytes)
         {
-            bgfx.Raw.set_view_name(viewID, (sbyte*)viewNamePointer, viewNameLength);
+            nativeContext.Raw.set_view_name(viewID, (sbyte*)viewNamePointer, viewNameLength);
         }
-        bgfx.set_view_mode(viewID, bgfx.ViewMode.Sequential);
+        nativeContext.set_view_mode(viewID, bgfx.ViewMode.Sequential);
         ApplyViewTransform(viewID, pass.viewTransform);
         ConfigureViewTarget(viewID, pass);
-        m_activeEncoder = bgfx.Raw.encoder_begin(0);
+        m_activeEncoder = nativeContext.Raw.encoder_begin(0);
         if (m_activeEncoder is null)
         {
             throw new InvalidOperationException($"BGFX could not acquire an encoder for pass '{pass.name}'.");
@@ -148,7 +148,7 @@ public sealed unsafe partial class BgfxDevice
         // Blits submit their own work. Touching a copy view also submits a draw to the absent window backbuffer.
         if (pass.kind != RenderPassKind.Copy)
         {
-            bgfx.Raw.encoder_touch(m_activeEncoder, viewID);
+            nativeContext.Raw.encoder_touch(m_activeEncoder, viewID);
         }
         return new BgfxCommandEncoder(this, m_activeEncoder, viewID);
     }
@@ -167,7 +167,7 @@ public sealed unsafe partial class BgfxDevice
             throw new InvalidOperationException("No BGFX encoder is active.");
         }
 
-        bgfx.Raw.encoder_end(m_activeEncoder);
+        nativeContext.Raw.encoder_end(m_activeEncoder);
         m_activeEncoder = null;
     }
 
@@ -203,13 +203,13 @@ public sealed unsafe partial class BgfxDevice
         m_activeGraphViewBase = 0;
     }
 
-    private static void ApplyViewTransform(
+    private void ApplyViewTransform(
         ushort viewID,
         RenderViewTransform? transform
     ) {
         if (transform is null)
         {
-            bgfx.Raw.set_view_transform(viewID, null, null);
+            nativeContext.Raw.set_view_transform(viewID, null, null);
             return;
         }
 
@@ -218,7 +218,7 @@ public sealed unsafe partial class BgfxDevice
         fixed (float* viewPointer = view)
         fixed (float* projectionPointer = projection)
         {
-            bgfx.Raw.set_view_transform(viewID, viewPointer, projectionPointer);
+            nativeContext.Raw.set_view_transform(viewID, viewPointer, projectionPointer);
         }
     }
 }

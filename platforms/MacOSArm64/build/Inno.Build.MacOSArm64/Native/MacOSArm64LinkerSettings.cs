@@ -6,7 +6,7 @@ namespace Inno.Build.MacOSArm64;
 /// <summary>
 /// Owns the target's native library formats and linker policy.
 /// </summary>
-public static class MacOSArm64LinkerSettings
+public sealed class MacOSArm64LinkerSettings
 {
     /// <summary>
     /// Creates the target linker plan without inspecting component names.
@@ -17,7 +17,7 @@ public static class MacOSArm64LinkerSettings
     /// <returns>
     /// The immutable target linker plan.
     /// </returns>
-    public static NativeLinkPlan Create(IEnumerable<string>? runtimeSearchPaths = null)
+    public NativeLinkPlan Create(IEnumerable<string>? runtimeSearchPaths = null)
         => new(
             ".dylib",
             null,

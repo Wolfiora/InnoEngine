@@ -19,6 +19,7 @@ namespace Inno.Editor.Audio;
 /// </summary>
 public sealed class EditorAudioHost : IEditorAudioHost
 {
+    private readonly SceneContentSource m_sceneContentSource = new();
     private readonly IAssetArtifactLookup m_artifacts;
     private readonly Func<IAudioDevice> m_deviceFactory;
     private readonly DiagnosticHub m_diagnostics;
@@ -242,7 +243,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
                     decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
                     automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
                 },
-                contentScopeProvider: () => SceneContentSource.CreateScope(session.scenes),
+                contentScopeProvider: () => m_sceneContentSource.CreateScope(session.scenes),
                 deviceRecoveryFactory: m_deviceFactory
             );
             if (settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))

@@ -15,6 +15,7 @@ namespace Inno.Extensibility.Types;
 public abstract class TypeRegistry<TSnapshot> : IDisposable
     where TSnapshot : class
 {
+    private readonly TypeRegistryNoopTransaction m_noChange = new();
     private readonly object m_sync = new();
     private readonly TypeCatalog m_types;
     private readonly RegistryAdapter m_registryAdapter;
@@ -468,17 +469,17 @@ public abstract class TypeRegistry<TSnapshot> : IDisposable
             {
                 if (allowDisposed)
                 {
-                    return TypeRegistryNoopTransaction.instance;
+                    return m_noChange;
                 }
                 throw new ObjectDisposedException(GetType().FullName);
             }
             if (m_activationInProgress)
             {
-                return TypeRegistryNoopTransaction.instance;
+                return m_noChange;
             }
             if (m_current is not null && m_typeCacheVersion == types.version)
             {
-                return TypeRegistryNoopTransaction.instance;
+                return m_noChange;
             }
 
             m_activationInProgress = true;

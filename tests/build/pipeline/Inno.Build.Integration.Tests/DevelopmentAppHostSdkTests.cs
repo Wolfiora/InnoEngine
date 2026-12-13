@@ -15,6 +15,9 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class DevelopmentAppHostSdkTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public async Task DirectAppHostUsesItsLoadedRuntimeBeforeAnUnrelatedPath()
     {
@@ -56,17 +59,18 @@ public sealed class DevelopmentAppHostSdkTests
             using System;
             using Inno.Build;
             using Inno.Build.Distribution.Standard;
-            Console.Write(StandardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID("sdk-probe")).dotnetHost);
+            var environment = new StandardBuildEnvironment();
+            Console.Write(environment.Capture(AppContext.BaseDirectory, new BuildTargetID("sdk-probe")).dotnetHost);
             """);
         using var buildOutput = new StringWriter();
         using var buildErrors = new StringWriter();
         try
         {
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchainEnvironment.RunAsync(
                 host,
                 ["build", project, "-nologo", "-nodeReuse:false"],
                 owner.directory,
-                DotNetSdkEnvironment.Create(host),
+                m_dotNetSdkEnvironment.Create(host),
                 buildOutput,
                 buildErrors,
                 CancellationToken.None
@@ -88,7 +92,7 @@ public sealed class DevelopmentAppHostSdkTests
             ["PATH"] = owner.directory
         };
         string appHost = Path.Combine(output, OperatingSystem.IsWindows() ? "SdkHostProbe.exe" : "SdkHostProbe");
-        string selected = await ToolchainEnvironment.CaptureOutputAsync(
+        string selected = await m_toolchainEnvironment.CaptureOutputAsync(
             appHost,
             [],
             owner.directory,

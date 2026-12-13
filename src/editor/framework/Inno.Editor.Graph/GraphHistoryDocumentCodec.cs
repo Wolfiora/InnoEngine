@@ -4,7 +4,7 @@ using Inno.Core.Serialization;
 
 namespace Inno.Editor.Graph;
 
-internal static class GraphHistoryDocumentCodec
+internal sealed class GraphHistoryDocumentCodec
 {
     /// <summary>
     /// Encodes the supplied value into deterministic structured data.
@@ -18,10 +18,13 @@ internal static class GraphHistoryDocumentCodec
     /// <returns>
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
-    public static byte[] Encode(
+    public byte[] Encode(
         GraphDocument document,
         SerializationRegistry serialization
-    ) => GraphDocumentCodec.Encode(document, serialization);
+    ) {
+        var graphCodec = new GraphDocumentCodec();
+        return graphCodec.Encode(document, serialization);
+    }
 
     /// <summary>
     /// Decodes deterministic structured data into a validated value.
@@ -35,8 +38,11 @@ internal static class GraphHistoryDocumentCodec
     /// <returns>
     /// The validated graph document that represents the completed operation.
     /// </returns>
-    public static GraphDocument Decode(
+    public GraphDocument Decode(
         ReadOnlySpan<byte> bytes,
         SerializationRegistry serialization
-    ) => GraphDocumentCodec.Decode(bytes, serialization);
+    ) {
+        var graphCodec = new GraphDocumentCodec();
+        return graphCodec.Decode(bytes, serialization);
+    }
 }

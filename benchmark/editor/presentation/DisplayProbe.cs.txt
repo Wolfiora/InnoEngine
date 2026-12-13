@@ -1,0 +1,61 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using InnoEngine.Input;
+using InnoEngine.Rendering;
+
+/// <summary>
+/// Encodes the A key, script revision and frame counter in separate visible channels.
+/// </summary>
+[RenderModelExtension("benchmark.display.model")]
+public sealed class DisplayProbe : IRenderModel
+{
+    internal const string PIPELINE_ID = "benchmark.display.pipeline";
+
+    private readonly RenderPipelineAsset m_pipeline = new() { pipelineTypeId = PIPELINE_ID };
+    private readonly RenderDataChannelID m_channel = new(PIPELINE_ID);
+    private readonly string? m_trace = Environment.GetEnvironmentVariable("DISPLAY_PROBE_TRACE");
+    private RenderViewport m_viewport;
+    private long m_lastFrame;
+
+    /// <inheritdoc/>
+    public bool CanRender(RenderOutputSession session) => true;
+
+    /// <inheritdoc/>
+    public RenderModelOutput Build(RenderOutputSession session)
+    {
+        m_lastFrame = Stopwatch.GetTimestamp();
+        if (m_viewport != session.viewport)
+        {
+            m_viewport = session.viewport;
+            Record("viewport");
+        }
+
+        bool pressed = session.input.snapshot.IsKeyDown(KeyCode.A);
+        float revision = 0f;
+        float marker = (4 + session.frameIndex % 32) / 40f;
+        var data = new RenderFrameData();
+        data.Set(m_channel, new RenderClearColor(pressed ? 1f : 0f, revision, marker, 1f));
+        return new RenderModelOutput("Display probe", m_pipeline, data);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (m_lastFrame != 0)
+        {
+            Record("last");
+        }
+    }
+
+    private void Record(string phase)
+    {
+        if (m_trace is not null)
+        {
+            File.AppendAllText(
+                m_trace,
+                $"{phase},{Environment.ProcessId},{m_viewport.width},{m_viewport.height},{m_lastFrame},{Stopwatch.Frequency}\n"
+            );
+        }
+    }
+}

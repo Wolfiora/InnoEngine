@@ -14,6 +14,8 @@ namespace Inno.Input.Runtime;
 [RuntimeSubsystem("inno.runtime.input", order = -1000)]
 public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInputDeviceSource
 {
+    private readonly InputExecutionContext m_inputExecutionContext = new();
+
     private readonly IInputBackend m_backend;
     private TextRequest? m_textRequest;
     private bool m_capturingBackend;
@@ -74,7 +76,7 @@ public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInp
             m_changes.Clear();
         }
         EvaluateActions();
-        OwnFrameScope(InputExecutionContext.EnterScope(this));
+        OwnFrameScope(m_inputExecutionContext.EnterScope(this));
     }
 
     /// <summary>

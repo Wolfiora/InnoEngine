@@ -12,8 +12,18 @@ namespace Inno.Integration.MacOSArm64.Build;
 /// <summary>
 /// Composes this platform's binding, component and deployment policies.
 /// </summary>
-public static class MacOSArm64BuildIntegration
+public sealed class MacOSArm64BuildIntegration
 {
+    private readonly MacOSArm64BuildModule m_module = new();
+    private readonly MacOSArm64BindingProfile m_bindings = new();
+    private readonly MacOSArm64NativeLayout m_layout = new();
+    private readonly MacOSArm64NativeProducts m_products = new();
+
+    /// <summary>
+    /// Gets the backend configuration shared by native publication and content compilation in this distribution.
+    /// </summary>
+    public MacOSArm64BgfxIntegration bgfx { get; } = new();
+
     /// <summary>
     /// Creates the complete platform registration without discovering tools or writing outputs.
     /// </summary>
@@ -23,38 +33,33 @@ public static class MacOSArm64BuildIntegration
     /// <returns>
     /// A platform contribution containing its selected native and binding capabilities.
     /// </returns>
-    public static BuildPlatformContribution Create(BuildCompositionContext context)
+    public BuildPlatformContribution Create(BuildCompositionContext context)
     {
+        var standardNativeComponents = new StandardNativeComponents();
+        var standardNativeDeployment = new StandardNativeDeployment();
+        var standardSupportPackRequirements = new StandardSupportPackRequirements();
         ArgumentNullException.ThrowIfNull(context);
-        var generator = new NativeBindingGenerator(MacOSArm64BindingProfile.Create());
-        ProductNativeBuildPlan player = StandardNativeComponents.CreatePlayer(
+        var generator = new NativeBindingGenerator(m_bindings.Create());
+        ProductNativeBuildPlan player = standardNativeComponents.CreatePlayer(
             MacOSArm64BgfxIntegration.nativeProfile,
-            MacOSArm64NativeProducts.Options,
-            MacOSArm64NativeLayout.Map
+            m_products.Options,
+            m_layout.Map
         );
         var validator = new PlayerSupportPackClosureValidator(
-            StandardSupportPackRequirements.CreateDynamic(player, MacOSArm64BuildModule.target.id, ".dylib"),
+            standardSupportPackRequirements.CreateDynamic(player, MacOSArm64BuildModule.target.id, ".dylib"),
             new MacOSArm64SupportPackValidator(),
-            StandardNativeDeployment.CreateValidator(MacOSArm64BuildModule.target.id, ".dylib")
+            standardNativeDeployment.CreateValidator(MacOSArm64BuildModule.target.id, ".dylib")
         );
         var executor = new ComponentNativeProductExecutor();
-        return MacOSArm64BuildModule.CreateContribution(
+        return m_module.CreateContribution(
             context,
             new NativeProductContribution(player, executor),
             new NativeProductContribution(
-                StandardNativeComponents.CreateEditor(
-                    MacOSArm64BgfxIntegration.nativeProfile,
-                    MacOSArm64NativeProducts.Options,
-                    MacOSArm64NativeLayout.Map
-                ),
+                standardNativeComponents.CreateEditor(MacOSArm64BgfxIntegration.nativeProfile, m_products.Options, m_layout.Map),
                 executor
             ),
             new NativeProductContribution(
-                StandardNativeComponents.CreateShaderTools(
-                    MacOSArm64BgfxIntegration.nativeProfile,
-                    MacOSArm64NativeProducts.Options,
-                    MacOSArm64NativeLayout.Map
-                ),
+                standardNativeComponents.CreateShaderTools(MacOSArm64BgfxIntegration.nativeProfile, m_products.Options, m_layout.Map),
                 executor
             ),
             validator,

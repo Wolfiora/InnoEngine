@@ -13,6 +13,7 @@ public sealed class EditorPanelContent
     private readonly List<ContentItem> m_items = [];
     private readonly Queue<Action> m_callbacks = new();
     private readonly List<Action> m_unmount = [];
+    private EditorActionResult? m_preview;
     private bool m_complete;
     private bool m_retired;
 
@@ -111,16 +112,46 @@ public sealed class EditorPanelContent
         string? token,
         Action<string?> changed,
         AssetPath? owner = null
-    ) where TAsset : AssetObject
-    {
+    ) where TAsset : AssetObject => AddAssetReference(typeof(TAsset), label, token, changed, owner);
+
+    /// <summary>
+    /// Adds an asset picker with a resolved host contract.
+    /// </summary>
+    /// <param name="type">
+    /// Engine asset type required for selection.
+    /// </param>
+    /// <param name="label">
+    /// The field caption.
+    /// </param>
+    /// <param name="token">
+    /// The initial stable token.
+    /// </param>
+    /// <param name="changed">
+    /// The owner thread callback for this interval.
+    /// </param>
+    /// <param name="owner">
+    /// Optional referencing source.
+    /// </param>
+    [ScriptingApiIgnore]
+    public void AddAssetReference(
+        Type type,
+        string label,
+        string? token,
+        Action<string?> changed,
+        AssetPath? owner = null
+    ) {
         EnsureBuilding();
+        if (!typeof(AssetObject).IsAssignableFrom(type))
+        {
+            throw new ArgumentException("An asset contract is required.", nameof(type));
+        }
         ArgumentNullException.ThrowIfNull(label);
         ArgumentNullException.ThrowIfNull(changed);
         if (owner is { isValid: false })
         {
             throw new ArgumentException("The reference owner must be a valid asset path.", nameof(owner));
         }
-        m_items.Add(new AssetReferenceItem(label, typeof(TAsset), owner, token, changed));
+        m_items.Add(new AssetReferenceItem(label, type, owner, token, changed));
     }
 
     /// <summary>
@@ -263,6 +294,15 @@ public sealed class EditorPanelContent
     [ScriptingApiIgnore]
     public void Advance()
     {
+        if (m_preview?.completion is { IsCompleted: true } completion)
+        {
+            m_preview = null;
+            EditorActionResult result = completion.GetAwaiter().GetResult();
+            if (!result.succeeded)
+            {
+                throw new InvalidOperationException(result.message);
+            }
+        }
         while (m_callbacks.TryDequeue(out Action? callback))
         {
             callback();
@@ -276,6 +316,7 @@ public sealed class EditorPanelContent
     public void Retire()
     {
         m_retired = true;
+        m_preview = null;
         m_items.Clear();
         m_callbacks.Clear();
         Action[] unmount = m_unmount.ToArray();
@@ -299,6 +340,21 @@ public sealed class EditorPanelContent
     }
 
     internal bool hasItems => m_items.Count != 0;
+
+    internal void StartPreview(
+        IEditorActions actions,
+        EditorActionRequest request
+    ) {
+        EnsureBuilding();
+        EditorActionClient client = actions.CreateClient();
+        m_unmount.Add(client.Dispose);
+        EditorActionResult result = client.Execute(request);
+        if (!result.succeeded && result.completion is null)
+        {
+            throw new InvalidOperationException(result.message);
+        }
+        m_preview = result;
+    }
 
     private void QueueEdit(Action action)
     {

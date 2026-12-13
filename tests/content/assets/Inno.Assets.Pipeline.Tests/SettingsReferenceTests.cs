@@ -20,6 +20,8 @@ namespace Inno.Assets.Pipeline.Tests;
 
 public sealed class SettingsReferenceTests
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -88,7 +90,7 @@ public sealed class SettingsReferenceTests
             fixture.types,
             fixture.serialization,
             new ProjectID("tests.deployed.settings"),
-            AssetSerializationContext.Create(database)
+            m_assetSerializationContext.Create(database)
         );
 
         TextAsset runtime = Assert.IsType<TextAsset>(settings.Get<ClipSettingsBase>(id).clip);
@@ -187,6 +189,7 @@ public sealed class SettingsReferenceTests
 
     private sealed class Fixture : IDisposable
     {
+        private readonly AssetSerializationContext m_assetSerializationContext = new();
         private readonly ModuleHost m_modules;
         private readonly LogRouter m_logs = new();
         private readonly IdentityAllocator m_identities = new();
@@ -213,7 +216,7 @@ public sealed class SettingsReferenceTests
                 m_logs,
                 AssetPipelineOptions.Create(assetRoot, Path.Combine(root, "Library")) with { enableFileSystemWatcher = false }
             );
-            this.context = AssetSerializationContext.Create(assets);
+            this.context = m_assetSerializationContext.Create(assets);
             this.settings = new ProjectSettingsStore(
                 new FileByteDocumentStore(Path.GetFullPath(Path.Combine(root, "Settings.Project.inno"))),
                 types,

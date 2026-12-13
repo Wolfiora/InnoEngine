@@ -12,3 +12,4 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorTestSnapshot), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorTestResult), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorTestRun), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorTestCommand), ScriptingApiScope.Editor)]

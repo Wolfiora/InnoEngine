@@ -5,7 +5,7 @@ namespace Inno.Editor.Core;
 /// <summary>
 /// Ranks assignable editor extension targets by class ancestry, with interface registrations one step away.
 /// </summary>
-public static class EditorTypeSpecificity
+public sealed class EditorTypeSpecificity
 {
     /// <summary>
     /// Determines whether a registration accepts a concrete target and returns its specificity distance.
@@ -25,7 +25,7 @@ public static class EditorTypeSpecificity
     /// <exception cref="ArgumentNullException">
     /// Either type is null.
     /// </exception>
-    public static bool TryGet(
+    public bool TryGet(
         Type concreteType,
         Type candidateType,
         out int distance

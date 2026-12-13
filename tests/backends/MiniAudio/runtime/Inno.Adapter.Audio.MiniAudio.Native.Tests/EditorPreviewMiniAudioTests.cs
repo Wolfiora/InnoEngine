@@ -117,6 +117,8 @@ public sealed class EditorPreviewMiniAudioTests
         string root,
         AudioArtifactLookup artifacts
     ) {
+        var audioClipMetadataCodec = new AudioClipMetadataCodec();
+
         const int FRAME_COUNT = 4800;
         const int SAMPLE_RATE = 48_000;
         byte[] wave = CreateWave(FRAME_COUNT, SAMPLE_RATE);
@@ -125,7 +127,9 @@ public sealed class EditorPreviewMiniAudioTests
             clip,
             AssetPath.Project("Audio/Preview.wav"),
             "PREVIEW",
-            AudioClipMetadataCodec.Encode(new AudioClipMetadata(AudioCodecID.wav, 1, SAMPLE_RATE, FRAME_COUNT, wave.Length)),
+            audioClipMetadataCodec.Encode(
+                new AudioClipMetadata(AudioCodecID.wav, 1, SAMPLE_RATE, FRAME_COUNT, wave.Length)
+            ),
             isMissing: false,
             version: 1
         );

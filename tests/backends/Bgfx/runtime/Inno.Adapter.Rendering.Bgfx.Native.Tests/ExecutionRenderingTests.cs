@@ -91,7 +91,8 @@ public sealed class ExecutionRenderingTests
                     []
                 );
                 await generation.PrepareAsync(channel, cancellationToken);
-                var scenes = new ScriptExecutionSceneSet(null, []) { outputSize = (1280, 720) };
+                // Offscreen capture supplies the extent with each frame. A checkpoint extent requests native presentation.
+                var scenes = new ScriptExecutionSceneSet(null, []);
                 await scenes.RestoreAsync(channel, cancellationToken);
             }
         }
@@ -107,7 +108,7 @@ public sealed class ExecutionRenderingTests
         {
             return false;
         }
-        EditorScriptExecution.Run(
+        new EditorScriptExecution().Run(
             BUILD,
             project,
             static () => new EngineHostBuilder().UseMetadataSources(
@@ -122,7 +123,9 @@ public sealed class ExecutionRenderingTests
             static () => (
                 new BgfxDevice(new BgfxDeviceOptions
                 {
-                    preferredBackend = OperatingSystem.IsMacOS() ? GraphicsApi.metal : GraphicsApi.direct3D11,
+                    preferredBackend = OperatingSystem.IsMacOS()
+                                       ? GraphicsApi.metal
+                                       : GraphicsApi.direct3D11,
                     forceSingleThreaded = true
                 }),
                 new BgfxCompositionProgramProvider()

@@ -5,8 +5,10 @@ using Inno.Benchmark.Runner;
 
 namespace Inno.Benchmark.Bgfx.Shaderc;
 
-internal static class Program
+internal sealed class Program
 {
+    private Program() {}
+
     private static int Main(string[] args) => BenchmarkRunner.Run(typeof(Program).Assembly, args, available: Available);
 
     private static bool Available()

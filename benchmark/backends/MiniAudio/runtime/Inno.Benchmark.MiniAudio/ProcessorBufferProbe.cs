@@ -6,8 +6,10 @@ using Inno.Benchmark.Runner;
 
 namespace Inno.Benchmark.MiniAudio;
 
-internal static class ProcessorBufferProbe
+internal sealed class ProcessorBufferProbe
 {
+    private ProcessorBufferProbe() {}
+
     internal static void Measure(ProbeReport report)
     {
         using var device = new MiniAudioDevice(new MiniAudioDeviceOptions { sampleRate = 48_000 });

@@ -5,9 +5,9 @@ using System.Text;
 
 namespace Inno.Editor.Diagnostics;
 
-internal static class ConsoleFingerprint
+internal sealed class ConsoleFingerprint
 {
-    internal static string Create(EditorConsoleOccurrence occurrence)
+    internal string Create(EditorConsoleOccurrence occurrence)
     {
         var builder = new StringBuilder();
         Append(builder, occurrence.kind.ToString());

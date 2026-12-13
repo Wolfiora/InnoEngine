@@ -8,10 +8,13 @@ namespace Inno.Core.Serialization;
 /// <summary>
 /// Rewrites selected scalar identities in a serialized value and its nested serialized payloads.
 /// </summary>
-public static class SerializedIdentityRemapper
+public sealed class SerializedIdentityRemapper
 {
     private static readonly byte[] VALUE_MAGIC = Encoding.UTF8.GetBytes("INNO-BINARY-CURRENT");
     private static readonly byte[] PROPERTY_MAGIC = Encoding.UTF8.GetBytes("INNO-PROPERTY-SNAPSHOT-CURRENT");
+
+    private readonly BinarySerializationFormat m_binaryFormat = new();
+    private readonly PropertySnapshotBinaryFormat m_propertyFormat = new();
 
     /// <summary>
     /// Replaces exact Guid and string values while retaining the binary serialization structure.
@@ -31,7 +34,7 @@ public static class SerializedIdentityRemapper
     /// <exception cref="System.IO.InvalidDataException">
     /// The recognized serialized format is malformed.
     /// </exception>
-    public static byte[] Rewrite(
+    public byte[] Rewrite(
         ReadOnlySpan<byte> source,
         IReadOnlyDictionary<Guid, Guid> identities,
         IReadOnlyDictionary<string, string>? paths = null
@@ -39,12 +42,12 @@ public static class SerializedIdentityRemapper
         ArgumentNullException.ThrowIfNull(identities);
         if (HasMagic(source, VALUE_MAGIC))
         {
-            return BinarySerializationFormat.Encode(RewriteNode(BinarySerializationFormat.Decode(source), identities, paths));
+            return m_binaryFormat.Encode(RewriteNode(m_binaryFormat.Decode(source), identities, paths));
         }
         if (HasMagic(source, PROPERTY_MAGIC))
         {
-            IReadOnlyList<SerializationPropertySnapshot> snapshots = PropertySnapshotBinaryFormat.Decode(source);
-            return PropertySnapshotBinaryFormat.Encode(
+            IReadOnlyList<SerializationPropertySnapshot> snapshots = m_propertyFormat.Decode(source);
+            return m_propertyFormat.Encode(
                 snapshots.Select(snapshot =>
                     new SerializationPropertySnapshot(
                         snapshot.name,
@@ -56,7 +59,7 @@ public static class SerializedIdentityRemapper
         return source.ToArray();
     }
 
-    private static SerializationNode RewriteNode(
+    private SerializationNode RewriteNode(
         SerializationNode node,
         IReadOnlyDictionary<Guid, Guid> identities,
         IReadOnlyDictionary<string, string>? paths

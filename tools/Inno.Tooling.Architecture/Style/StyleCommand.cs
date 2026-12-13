@@ -8,8 +8,10 @@ namespace Inno.Tooling.Architecture;
 /// <summary>
 /// Checks handwritten C# against the style rulebook and applies its automatic fixes.
 /// </summary>
-public static class StyleCommand
+public sealed class StyleCommand
 {
+    private StyleCommand() {}
+
     /// <summary>
     /// Runs <c>check</c> or <c>fix</c> for a repository root.
     /// </summary>
@@ -63,7 +65,7 @@ public static class StyleCommand
                              .Where(static line => line.Length > 0)
                              .Select(line => Path.Combine(root, line))
                              .ToArray();
-        StyleReport result = StyleEngine.Run(root, paths, ruleIDs, fix: arguments[0] == "fix");
+        StyleReport result = new StyleEngine().Run(root, paths, ruleIDs, fix: arguments[0] == "fix");
         if (report is not null)
         {
             IEnumerable<string> lines = result.findings

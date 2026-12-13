@@ -7,33 +7,9 @@ namespace Inno.Core.IO;
 /// <summary>
 /// Provides durable same-directory file replacement without exposing partial destination content.
 /// </summary>
-public static class AtomicFile
+public readonly struct AtomicFile
 {
     private const string CANDIDATE_MARKER = ".staging-";
-
-    /// <summary>
-    /// Recognizes the reserved temporary file names created by atomic byte publication.
-    /// </summary>
-    /// <param name="path">
-    /// The file name or path to inspect without opening the file.
-    /// </param>
-    /// <returns>
-    /// True for a nonempty destination name followed by the reserved marker and a complete hexadecimal operation identity.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    /// The path is null.
-    /// </exception>
-    /// <remarks>
-    /// Recognition excludes transient payloads from source discovery. It does not establish ownership or authorize deletion.
-    /// </remarks>
-    public static bool IsCandidatePath(string path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        ReadOnlySpan<char> name = Path.GetFileName(path.AsSpan());
-        int marker = name.Length - CANDIDATE_MARKER.Length - 32;
-        return marker > 0 && name.Slice(marker, CANDIDATE_MARKER.Length).SequenceEqual(CANDIDATE_MARKER)
-               && Guid.TryParseExact(name[(marker + CANDIDATE_MARKER.Length)..], "N", out _);
-    }
 
     /// <summary>
     /// Writes a complete byte payload and atomically installs it at the destination.
@@ -58,7 +34,7 @@ public static class AtomicFile
     /// <exception cref="PlatformNotSupportedException">
     /// The host does not provide an atomic create-only filesystem primitive.
     /// </exception>
-    public static void WriteAllBytes(
+    public void WriteAllBytes(
         string path,
         ReadOnlySpan<byte> data,
         bool overwrite = true
@@ -85,7 +61,7 @@ public static class AtomicFile
     /// <exception cref="IOException">
     /// Staging, publication, or cleanup fails, including when the destination is an existing directory.
     /// </exception>
-    public static void WriteAllBytes(
+    public void WriteAllBytes(
         string path,
         ReadOnlySpan<byte> data,
         bool overwrite,
@@ -128,7 +104,7 @@ public static class AtomicFile
     /// <remarks>
     /// The caller must control the candidate's parent directory until disposal.
     /// </remarks>
-    public static AtomicFilePublication StageBytes(
+    public AtomicFilePublication StageBytes(
         string path,
         ReadOnlySpan<byte> data,
         bool overwrite = true,
@@ -193,11 +169,12 @@ public static class AtomicFile
     /// Unix create-only publication requires same-directory hard-link support. The caller must own
     /// the candidate and parent directory until the operation completes.
     /// </remarks>
-    public static void Install(
+    public void Install(
         string source,
         string destination,
         bool overwrite = true
     ) {
+        var rename = new FileSystemRename();
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         string candidate = Path.GetFullPath(source);
         string target = NormalizeDestination(destination);
@@ -220,7 +197,31 @@ public static class AtomicFile
             );
         }
 
-        FileSystemRename.MoveFile(candidate, target, overwrite);
+        rename.MoveFile(candidate, target, overwrite);
+    }
+
+    /// <summary>
+    /// Recognizes the reserved temporary file names created by atomic byte publication.
+    /// </summary>
+    /// <param name="path">
+    /// The file name or path to inspect without opening the file.
+    /// </param>
+    /// <returns>
+    /// True for a nonempty destination name followed by the reserved marker and a complete hexadecimal operation identity.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// The path is null.
+    /// </exception>
+    /// <remarks>
+    /// Recognition excludes transient payloads from source discovery. It does not establish ownership or authorize deletion.
+    /// </remarks>
+    public static bool IsCandidatePath(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ReadOnlySpan<char> name = Path.GetFileName(path.AsSpan());
+        int marker = name.Length - CANDIDATE_MARKER.Length - 32;
+        return marker > 0 && name.Slice(marker, CANDIDATE_MARKER.Length).SequenceEqual(CANDIDATE_MARKER)
+               && Guid.TryParseExact(name[(marker + CANDIDATE_MARKER.Length)..], "N", out _);
     }
 
     private static string NormalizeDestination(string path)

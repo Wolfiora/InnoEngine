@@ -14,6 +14,7 @@ namespace Inno.Build.SupportPacks;
 /// </summary>
 public sealed class PlayerSupportPackPublisher
 {
+    private readonly PlayerSupportPackPreparationIndex m_playerSupportPackPreparationIndex = new();
     private readonly IReadOnlyDictionary<BuildTargetID, IPlayerSupportPackSource> m_sources;
 
     /// <summary>
@@ -164,7 +165,7 @@ public sealed class PlayerSupportPackPublisher
             ).ConfigureAwait(false);
             try
             {
-                PlayerSupportPackPreparationIndex.Write(
+                m_playerSupportPackPreparationIndex.Write(
                     output,
                     target.value,
                     plan.preparationIdentity,

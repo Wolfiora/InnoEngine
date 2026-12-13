@@ -115,9 +115,9 @@ public sealed class ManagedInputGraphTask : Task
                             .OrderBy(pair => pair.Key, StringComparer.Ordinal)
                             .Select(pair => pair.Key + "=" + pair.Value));
                         // Distinct graph properties must not overwrite a shared dependency's restored RID targets.
-                        string layout = globals["ArtifactsPath"];
-                        selected["ArtifactsPath"] = Path.Combine(layout, "contributions",
-                            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(restoreKey))));
+                        string digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(restoreKey)));
+                        selected["ArtifactsPath"] = ContributionDirectory(globals["ArtifactsPath"], digest);
+                        result.Add(new XElement("Declaration", dependency + "|contribution=" + digest));
                         if (RestoreContributions && restoredContributions.Add(restoreKey))
                         {
                             var restoreProperties = new System.Collections.Hashtable(StringComparer.OrdinalIgnoreCase);
@@ -253,6 +253,27 @@ public sealed class ManagedInputGraphTask : Task
             return false;
         }
     }
+
+    private string ContributionDirectory(
+        string layout,
+        string digest
+    ) {
+        // Both passes run under the evaluation lease or the caller's explicit layout ownership.
+        const int DIRECTORY_KEY_LENGTH = 16;
+        string directory = Path.Combine(layout, "c-" + digest[..DIRECTORY_KEY_LENGTH]);
+        string marker = Path.Combine(directory, digest + ".id");
+        if (!File.Exists(marker))
+        {
+            if (!RestoreContributions || Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
+            {
+                throw new InvalidDataException($"Managed contribution identity mismatch at '{directory}'.");
+            }
+            Directory.CreateDirectory(directory);
+            File.Create(marker).Dispose();
+        }
+        return directory;
+    }
+
     private bool CaptureRepository(Dictionary<string, string> globals)
     {
         string[] propertyNames = ["AssemblyName", "OutputType", "InnoProductId", "InnoProductTarget", "InnoNativeTarget", "InnoBindingProductId",

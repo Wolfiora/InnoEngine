@@ -3,9 +3,12 @@ using Microsoft.CodeAnalysis;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class CSharpStyleValidator
+internal sealed class CSharpStyleValidator
 {
-    internal static void Validate(
+    private readonly EditorPresentationSourceValidator m_presentation = new();
+    private readonly StyleEngine m_style = new();
+
+    internal void Validate(
         string relativePath,
         string content,
         SyntaxTree tree,
@@ -13,7 +16,7 @@ internal static class CSharpStyleValidator
         ICollection<StyleSuppression>? suppressions = null,
         bool isStyleSelected = true
     ) {
-        EditorPresentationSourceValidator.Validate(relativePath, tree, failures);
+        m_presentation.Validate(relativePath, tree, failures);
         if (isStyleSelected)
         {
             ValidateStyle(relativePath, content, failures, suppressions);
@@ -21,13 +24,13 @@ internal static class CSharpStyleValidator
     }
 
     // Reports each finding of the style rulebook as '<path>:<line>: <rule>: <message>'.
-    internal static void ValidateStyle(
+    internal void ValidateStyle(
         string relativePath,
         string content,
         ICollection<string> failures,
         ICollection<StyleSuppression>? suppressions = null
     ) {
-        foreach (StyleFinding finding in StyleEngine.Check(relativePath, content, suppressions))
+        foreach (StyleFinding finding in m_style.Check(relativePath, content, suppressions))
         {
             failures.Add($"{finding.path}:{finding.line}: {finding.rule}: {finding.message}");
         }

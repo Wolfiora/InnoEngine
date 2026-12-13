@@ -7,9 +7,9 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Automation;
 
-internal static class EditorAutomationFrames
+internal sealed class EditorAutomationFrames
 {
-    internal static async Task<byte[]?> ReadAsync(
+    internal async Task<byte[]?> ReadAsync(
         Stream stream,
         CancellationToken cancellationToken
     ) {
@@ -27,7 +27,7 @@ internal static class EditorAutomationFrames
         return bytes;
     }
 
-    internal static async Task<string> ReadArtifactAsync(
+    internal async Task<string> ReadArtifactAsync(
         Stream stream,
         int byteCount,
         CancellationToken cancellationToken
@@ -51,7 +51,7 @@ internal static class EditorAutomationFrames
         return Convert.ToBase64String(artifact);
     }
 
-    internal static async Task WriteAsync(
+    internal async Task WriteAsync(
         Stream stream,
         ReadOnlyMemory<byte> bytes,
         CancellationToken cancellationToken
@@ -67,7 +67,7 @@ internal static class EditorAutomationFrames
         await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    internal static async Task WriteArtifactAsync(
+    internal async Task WriteArtifactAsync(
         Stream stream,
         EditorActionArtifact artifact,
         CancellationToken cancellationToken

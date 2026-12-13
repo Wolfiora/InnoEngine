@@ -85,9 +85,13 @@ public sealed class RepositoryWikiTests
                 TypeDefinition type = metadata.GetTypeDefinition(handle);
                 return metadata.GetString(type.Namespace) + "." + metadata.GetString(type.Name);
             }).ToArray();
-            Assert.Contains("InnoEditor.Settings.EditorSetting", types);
+            Assert.Contains("InnoEditor.Authoring.AuthoringSetting", types);
+            Assert.Contains("InnoEditor.Authoring.IAuthoringSetting", types);
+            Assert.DoesNotContain("InnoEditor.Settings.EditorSetting", types);
             Assert.Contains("InnoEditor.Settings.ProjectSettingEditor`1", types);
-            Assert.Contains("InnoEditor.Shaders.ShaderGraphDefinitions", types);
+            Assert.Contains("InnoEditor.Shaders.ShaderDraftSnapshot", types);
+            Assert.Contains("InnoEditor.Shaders.ShaderGraphSnapshot", types);
+            Assert.DoesNotContain("InnoEditor.Shaders.ShaderGraphDefinitions", types);
             Assert.Contains("InnoEditor.Shaders.ShaderPreviewProvider", types);
             Assert.DoesNotContain("InnoEditor.Shaders.ShaderNodeDrawer", types);
             Assert.DoesNotContain(types, static type => type.StartsWith("Inno.Editor.", StringComparison.Ordinal));
@@ -102,6 +106,7 @@ public sealed class RepositoryWikiTests
         string project,
         params Assembly[] roots
     ) {
+        var assetSerializationContext = new AssetSerializationContext();
         string assetsRoot = Path.Combine(project, "Assets");
         string pluginsRoot = Path.Combine(project, "Plugins");
         string libraryRoot = Path.Combine(project, "Library");
@@ -133,7 +138,7 @@ public sealed class RepositoryWikiTests
             host.types,
             host.serialization,
             new ProjectID("wiki.contract.validation"),
-            AssetSerializationContext.Create(assets)
+            assetSerializationContext.Create(assets)
         );
         using var plugins = new PluginEnvironment(
             assets,

@@ -24,24 +24,25 @@ public sealed class Sdl3InitTests
     [Fact]
     public unsafe void InitAndQuitShouldSucceed()
     {
-        bool initResult = SDL.Init(SDLInitFlags.Events);
+        using var module = new Sdl3NativeModule();
+        bool initResult = module.context.Init(SDLInitFlags.Events);
         if (!initResult)
         {
-            string message = Marshal.PtrToStringUTF8((nint)SDL.Raw.GetError()) ?? "SDL.Init returned false.";
+            string message = Marshal.PtrToStringUTF8((nint)module.context.Raw.GetError()) ?? "SDL.Init returned false.";
             Assert.True(initResult, message);
         }
 
-        string? platform = Marshal.PtrToStringUTF8((nint)SDL.Raw.GetPlatform());
+        string? platform = Marshal.PtrToStringUTF8((nint)module.context.Raw.GetPlatform());
         m_output.WriteLine($"SDL.GetPlatform: {platform}");
         Assert.False(string.IsNullOrWhiteSpace(platform));
 
-        int version = SDL.GetVersion();
+        int version = module.context.GetVersion();
         int major = version / 1_000_000;
         int minor = (version / 1000) % 1000;
         int patch = version % 1000;
         m_output.WriteLine($"SDL.GetVersion: {major}.{minor}.{patch} ({version})");
         Assert.True(version > 0);
 
-        SDL.Quit();
+        module.context.Quit();
     }
 }

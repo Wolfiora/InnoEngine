@@ -13,23 +13,30 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Cli;
 
-internal static class NativeDependenciesCommand
+internal sealed class NativeDependenciesCommand
 {
-    internal static async Task RunAsync(
+    private readonly NativeArtifactTransfer m_nativeArtifactTransfer = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+    private readonly NativePlatformInputs m_nativePlatformInputs = new();
+    private readonly ProductNativePreparation m_productNativePreparation = new();
+    private readonly StandardBuildCaches m_standardBuildCaches = new();
+
+    internal async Task RunAsync(
         BuildCommandContext request,
         BuildCommandLine options,
         CancellationToken cancellationToken
     ) {
+        var atomicFile = new AtomicFile();
         string operation = options.Read("operation", "produce");
         if (operation == "import-cache")
         {
-            await NativeArtifactTransfer.ImportAsync(request.root, options.Require("input"), cancellationToken).ConfigureAwait(false);
+            await m_nativeArtifactTransfer.ImportAsync(request.root, options.Require("input"), cancellationToken).ConfigureAwait(false);
             return;
         }
 
         if (operation == "export-cache")
         {
-            await NativeArtifactTransfer.ExportAsync(
+            await m_nativeArtifactTransfer.ExportAsync(
                 request.root,
                 options.Require("output"),
                 cancellationToken: cancellationToken
@@ -39,7 +46,8 @@ internal static class NativeDependenciesCommand
 
         if (operation == "prepare-platform")
         {
-            await NativePlatformInputs.PrepareAsync(
+            await m_nativePlatformInputs.PrepareAsync(
+                this,
                 request,
                 options.Require("output"),
                 options.Read("input", string.Empty),
@@ -55,7 +63,7 @@ internal static class NativeDependenciesCommand
                 platform => platform.descriptor.id == request.target
             )
                 ?? throw new NotSupportedException("No native dependency platform is registered for '" + request.target + "'.");
-            AtomicFile.WriteAllBytes(
+            atomicFile.WriteAllBytes(
                 options.Require("output"),
                 JsonSerializer.SerializeToUtf8Bytes(new
                 {
@@ -82,7 +90,7 @@ internal static class NativeDependenciesCommand
             string output = options.Require("output");
             try
             {
-                IReadOnlyList<NativeDependencyAsset> assets = await NativeDependencyManifest.SelectAsync(
+                IReadOnlyList<NativeDependencyAsset> assets = await m_nativeDependencyManifest.SelectAsync(
                     request.root,
                     options.Require("native-dependencies"),
                     request.target.value,
@@ -93,11 +101,11 @@ internal static class NativeDependenciesCommand
                 byte[] result = operation == "select"
                                 ? JsonSerializer.SerializeToUtf8Bytes(assets)
                                 : JsonSerializer.SerializeToUtf8Bytes(new { matched = true, assets });
-                AtomicFile.WriteAllBytes(output, result);
+                atomicFile.WriteAllBytes(output, result);
             }
             catch (InvalidDataException failure) when (operation == "evaluate")
             {
-                AtomicFile.WriteAllBytes(
+                atomicFile.WriteAllBytes(
                     output,
                     JsonSerializer.SerializeToUtf8Bytes(new { matched = false, reason = failure.Message })
                 );
@@ -114,6 +122,74 @@ internal static class NativeDependenciesCommand
             throw new ArgumentException("Dependency production cannot consume a prebuilt selection.");
         }
         _ = await ProduceAsync(request, product, request.configuration, options.Require("output"), cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task<string> ProduceAsync(
+        BuildCommandContext request,
+        NativeProductContribution product,
+        string configuration,
+        string output,
+        CancellationToken cancellationToken
+    ) {
+        Stopwatch phase = Stopwatch.StartNew();
+        Console.WriteLine(
+            $"Native producer: {product.plan.productID}/{request.target.value}/{configuration}; resolving the explicit toolchain."
+        );
+        NativeBuildContext context = new NativeBuildContext(request.root, configuration.ToLowerInvariant()).WithBindingGenerator(
+            request.distribution.ResolveBindingGenerator(request.target.value)
+        );
+        context = context.WithToolchain(
+            await request.distribution
+                .ResolveNativeToolchain(request.target.value)
+                .ResolveAsync(context, request.composition.host, request.target.value, cancellationToken)
+                .ConfigureAwait(false)
+        );
+        Report("toolchain");
+        m_standardBuildCaches.CreateOwners(request.root, product.plan.steps.Select(static step => step.component).ToArray());
+        string identity = await m_productNativePreparation.FreezeAsync(context, product.plan, cancellationToken).ConfigureAwait(false);
+        Report("input-capture");
+        using ProductNativeBuildResult products = await product.BuildAsync(context, cancellationToken).ConfigureAwait(false);
+        Report("production");
+        if (identity != await m_productNativePreparation.FreezeAsync(
+            context.BeginInputVerification("dependency-export"),
+            product.plan,
+            cancellationToken
+        ).ConfigureAwait(false)
+        ) {
+            throw new InvalidOperationException("Native producer inputs changed before export.");
+        }
+        Report("pre-export-verification");
+        string selection = await m_nativeDependencyManifest.ExportAsync(
+            context,
+            product.plan,
+            products,
+            output,
+            cancellationToken
+        ).ConfigureAwait(false);
+        Report("export");
+        if (identity != await m_productNativePreparation.FreezeAsync(
+            context.BeginInputVerification("dependency-export-complete"),
+            product.plan,
+            cancellationToken
+        ).ConfigureAwait(false)
+        ) {
+            throw new InvalidOperationException("Native producer inputs changed during export.");
+        }
+        Report("closing-verification");
+        Console.WriteLine("Native dependency selection: " + selection);
+        Console.WriteLine($"Native processes: {context.statistics.nativeProcesses}; hashed bytes: {context.statistics.hashedBytes}.");
+
+        return selection;
+
+        void Report(string name)
+        {
+            Console.WriteLine(
+                FormattableString.Invariant(
+                    $"Native producer phase={name} seconds={phase.Elapsed.TotalSeconds:F3} nativeProcesses={context.statistics.nativeProcesses} hashedBytes={context.statistics.hashedBytes}"
+                )
+            );
+            phase.Restart();
+        }
     }
 
     internal static async Task VerifyBindingsAsync(
@@ -161,73 +237,5 @@ internal static class NativeDependenciesCommand
         Console.WriteLine(
             $"Verified target binding publications: {steps.Length}; native processes: {bindingContext.statistics.nativeProcesses}."
         );
-    }
-
-    internal static async Task<string> ProduceAsync(
-        BuildCommandContext request,
-        NativeProductContribution product,
-        string configuration,
-        string output,
-        CancellationToken cancellationToken
-    ) {
-        Stopwatch phase = Stopwatch.StartNew();
-        Console.WriteLine(
-            $"Native producer: {product.plan.productID}/{request.target.value}/{configuration}; resolving the explicit toolchain."
-        );
-        NativeBuildContext context = new NativeBuildContext(request.root, configuration.ToLowerInvariant()).WithBindingGenerator(
-            request.distribution.ResolveBindingGenerator(request.target.value)
-        );
-        context = context.WithToolchain(
-            await request.distribution
-                .ResolveNativeToolchain(request.target.value)
-                .ResolveAsync(context, request.composition.host, request.target.value, cancellationToken)
-                .ConfigureAwait(false)
-        );
-        Report("toolchain");
-        StandardBuildCaches.CreateOwners(request.root, product.plan.steps.Select(static step => step.component).ToArray());
-        string identity = await ProductNativePreparation.FreezeAsync(context, product.plan, cancellationToken).ConfigureAwait(false);
-        Report("input-capture");
-        using ProductNativeBuildResult products = await product.BuildAsync(context, cancellationToken).ConfigureAwait(false);
-        Report("production");
-        if (identity != await ProductNativePreparation.FreezeAsync(
-            context.BeginInputVerification("dependency-export"),
-            product.plan,
-            cancellationToken
-        ).ConfigureAwait(false)
-        ) {
-            throw new InvalidOperationException("Native producer inputs changed before export.");
-        }
-        Report("pre-export-verification");
-        string selection = await NativeDependencyManifest.ExportAsync(
-            context,
-            product.plan,
-            products,
-            output,
-            cancellationToken
-        ).ConfigureAwait(false);
-        Report("export");
-        if (identity != await ProductNativePreparation.FreezeAsync(
-            context.BeginInputVerification("dependency-export-complete"),
-            product.plan,
-            cancellationToken
-        ).ConfigureAwait(false)
-        ) {
-            throw new InvalidOperationException("Native producer inputs changed during export.");
-        }
-        Report("closing-verification");
-        Console.WriteLine("Native dependency selection: " + selection);
-        Console.WriteLine($"Native processes: {context.statistics.nativeProcesses}; hashed bytes: {context.statistics.hashedBytes}.");
-
-        return selection;
-
-        void Report(string name)
-        {
-            Console.WriteLine(
-                FormattableString.Invariant(
-                    $"Native producer phase={name} seconds={phase.Elapsed.TotalSeconds:F3} nativeProcesses={context.statistics.nativeProcesses} hashedBytes={context.statistics.hashedBytes}"
-                )
-            );
-            phase.Restart();
-        }
     }
 }

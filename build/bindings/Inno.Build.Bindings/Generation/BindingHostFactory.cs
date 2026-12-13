@@ -11,12 +11,9 @@ using BGCS.Hosting.Standard;
 
 namespace Inno.Build.Bindings;
 
-internal static class BindingHostFactory
+internal sealed class BindingHostFactory
 {
-    internal static HostServices CreateHostServices(string baseDirectory)
-        => new HostServicesProvider().Create(new HostServicesRequest(baseDirectory, JsonSerializer.SerializeToElement(new { })));
-
-    internal static BindingHostBuilder CreateBuilder(
+    internal BindingHostBuilder CreateBuilder(
         NativeBindingProfile profile,
         CancellationToken cancellationToken
     ) {
@@ -39,4 +36,7 @@ internal static class BindingHostFactory
         profile.Configure(builder);
         return builder;
     }
+
+    internal static HostServices CreateHostServices(string baseDirectory)
+        => new HostServicesProvider().Create(new HostServicesRequest(baseDirectory, JsonSerializer.SerializeToElement(new { })));
 }

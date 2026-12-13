@@ -14,6 +14,7 @@ using Inno.Build.MacOSArm64;
 using Inno.Build.Products.Standard;
 using Inno.Build.SupportPacks;
 using Inno.Build.Toolchains;
+using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Build.WindowsX64;
 using Inno.Integration.BrowserWasm32.Bgfx;
 using Inno.Testing.Source;
@@ -115,7 +116,7 @@ public sealed class PlatformOwnershipContractTests
     [Fact]
     public void StaticComponentsHaveOneAggregateOwnerAndNoUnusedStandaloneProducer()
     {
-        ProductNativeBuildPlan plan = BuildTestProducts.StaticPlayer();
+        ProductNativeBuildPlan plan = new BuildTestProducts().StaticPlayer();
 
         Assert.All(plan.steps, static step =>
         {
@@ -147,10 +148,11 @@ public sealed class PlatformOwnershipContractTests
         );
         StandardBuildDistribution distribution = StandardBuildDistribution.Create(context);
 
-        Assert.Same(
-            BrowserWasm32BgfxShaderProfiles.target,
-            distribution.ResolveShaderTarget(new BuildTargetID("browser-wasm"))
-        );
+        var browser = new BrowserWasm32BgfxShaderProfiles();
+        var target = new BuildTargetID("browser-wasm");
+        BgfxShaderTargetProfile profile = distribution.ResolveShaderTarget(target);
+        Assert.Equal(browser.target.id, profile.id);
+        Assert.Same(profile, distribution.ResolveShaderTarget(target));
         Assert.Throws<NotSupportedException>(() => distribution.build.ResolveNativeProduct("linux-arm64", "shader-tools"));
         Assert.Throws<NotSupportedException>(() => distribution.ResolveShaderTarget(new BuildTargetID("unregistered-target")));
         Assert.Throws<NotSupportedException>(() => distribution.build.ResolveNativeProduct("browser-wasm", "shader-tools"));

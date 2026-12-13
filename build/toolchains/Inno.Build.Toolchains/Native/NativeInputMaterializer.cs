@@ -10,7 +10,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Materializes frozen native inputs without rewriting identical intermediate files.
 /// </summary>
-public static class NativeInputMaterializer
+public sealed class NativeInputMaterializer
 {
     /// <summary>
     /// Copies a declared input atomically when its destination differs, preserving identical file timestamps.
@@ -36,12 +36,13 @@ public static class NativeInputMaterializer
     /// <exception cref="IOException">
     /// The source, destination or atomic candidate cannot be read or published.
     /// </exception>
-    public static async ValueTask<bool> CopyAsync(
+    public async ValueTask<bool> CopyAsync(
         NativeBuildContext context,
         string source,
         string destination,
         CancellationToken cancellationToken = default
     ) {
+        var atomicFile = new AtomicFile();
         ArgumentNullException.ThrowIfNull(context);
         NativeBuildInput input = NativeBuildInput.FromPath(context.engineRoot, source);
         var output = new NativeBuildInput(input.logicalPath, destination);
@@ -85,7 +86,7 @@ public static class NativeInputMaterializer
                 File.SetUnixFileMode(candidate, File.GetUnixFileMode(input.physicalPath));
             }
             cancellationToken.ThrowIfCancellationRequested();
-            AtomicFile.Install(candidate, output.physicalPath);
+            atomicFile.Install(candidate, output.physicalPath);
             context.inputState.RecordMaterialization(new FileInfo(output.physicalPath).Length);
             return true;
         }

@@ -16,6 +16,8 @@ internal sealed class ImportAssetSampleAction(
     AssetSampleImportModule imports
 ) : EditorAction<AssetFileEntry>
 {
+    private readonly AssetSample m_assetSample = new();
+
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
     {
@@ -29,7 +31,7 @@ internal sealed class ImportAssetSampleAction(
         }
         try
         {
-            AssetPath target = AssetPath.Project(AssetSample.GetImportName(context.target.assetPath));
+            AssetPath target = AssetPath.Project(m_assetSample.GetImportName(context.target.assetPath));
             return assets.pipeline.TryGetFileSystemEntry(target, out _)
                    ? EditorActionAvailability.Unavailable("A project asset already uses the sample's import name.")
                    : EditorActionAvailability.available;

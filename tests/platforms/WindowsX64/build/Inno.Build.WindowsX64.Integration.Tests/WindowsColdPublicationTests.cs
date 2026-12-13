@@ -15,6 +15,8 @@ namespace Inno.Build.WindowsX64.Integration.Tests;
 
 public sealed class WindowsColdPublicationTests : IDisposable
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoNativePublication", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -59,7 +61,7 @@ public sealed class WindowsColdPublicationTests : IDisposable
         File.WriteAllText(header, "#define ANSWER 42\n");
         DateTime timestamp = File.GetLastWriteTimeUtc(header);
 
-        using NativeBuildProduct product = await NativeArtifactPublisher.PublishAsync(
+        using NativeBuildProduct product = await m_nativeArtifactPublisher.PublishAsync(
             context,
             CreateRecipe(
                 context,
@@ -94,7 +96,7 @@ public sealed class WindowsColdPublicationTests : IDisposable
                 try
                 {
                     Assert.Equal("#define ANSWER 42\n", File.ReadAllText(copied.ResolvePath(header)));
-                    string directory = await NativeCMakeExecutor.BuildAsync(
+                    string directory = await m_nativeCMakeExecutor.BuildAsync(
                         scoped,
                         owner,
                         source,

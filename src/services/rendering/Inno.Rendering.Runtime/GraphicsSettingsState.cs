@@ -8,16 +8,28 @@ namespace Inno.Rendering.Runtime;
 internal sealed class GraphicsSettingsState
 {
     private readonly object m_sync = new();
+    private readonly GraphicsCapabilities m_capabilities;
+    private bool m_retired;
     private RenderPipelineAsset? m_defaultPipeline;
     private RenderFrameStatistics? m_frameStatistics;
 
     internal GraphicsSettingsState(GraphicsCapabilities capabilities)
     {
         ArgumentNullException.ThrowIfNull(capabilities);
-        this.capabilities = capabilities;
+        m_capabilities = capabilities;
     }
 
-    internal GraphicsCapabilities capabilities { get; }
+    internal GraphicsCapabilities capabilities
+    {
+        get
+        {
+            lock (m_sync)
+            {
+                ObjectDisposedException.ThrowIf(m_retired, this);
+                return m_capabilities;
+            }
+        }
+    }
 
     internal RenderPipelineAsset? defaultPipeline
     {
@@ -25,6 +37,7 @@ internal sealed class GraphicsSettingsState
         {
             lock (m_sync)
             {
+                ObjectDisposedException.ThrowIf(m_retired, this);
                 return m_defaultPipeline;
             }
         }
@@ -32,6 +45,7 @@ internal sealed class GraphicsSettingsState
         {
             lock (m_sync)
             {
+                ObjectDisposedException.ThrowIf(m_retired, this);
                 m_defaultPipeline = value;
             }
         }
@@ -43,6 +57,7 @@ internal sealed class GraphicsSettingsState
         {
             lock (m_sync)
             {
+                ObjectDisposedException.ThrowIf(m_retired, this);
                 return m_frameStatistics;
             }
         }
@@ -50,15 +65,17 @@ internal sealed class GraphicsSettingsState
         {
             lock (m_sync)
             {
+                ObjectDisposedException.ThrowIf(m_retired, this);
                 m_frameStatistics = value;
             }
         }
     }
 
-    internal void Clear()
+    internal void Retire()
     {
         lock (m_sync)
         {
+            m_retired = true;
             m_defaultPipeline = null;
             m_frameStatistics = null;
         }

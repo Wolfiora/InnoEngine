@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Inno.Core.Identity;
 using Inno.Core.Mathematics;
 using Inno.Native.UI;
 using Inno.Text;
@@ -15,10 +15,22 @@ namespace Inno.Adapter.UI.RmlUi;
 /// <summary>
 /// Implements retained-mode UI document processing through the pinned RmlUi native bridge.
 /// </summary>
+/// <remarks>
+/// Use and dispose the backend on the thread that created it. Other backends on that
+/// thread can share the native process host while retaining independent sessions.
+/// </remarks>
 public sealed unsafe partial class RmlUiBackend : IUIBackend
 {
+    /// <summary>
+    /// Identifies the RML source language shared by the importer and runtime.
+    /// </summary>
+    public static UIDocumentLanguageID documentLanguage { get; } = new("inno.ui-language.rml");
+
+    private readonly int m_ownerThreadID = Environment.CurrentManagedThreadId;
+    private readonly ulong m_generation = (ulong)IdentityDomainManager.instance.Allocate().value << 32;
+
     private static readonly UIBackendCapabilities CAPABILITIES = new(
-        [RmlUiIdentifiers.documentLanguage],
+        [documentLanguage],
         supportsFontCollectionFaces: false
     );
 
@@ -28,6 +40,8 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
     );
 
     private readonly Dictionary<string, string> m_fontAliases = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<ulong, InputState> m_inputStates = [];
+    private readonly UiNativeModule m_module;
     private InnoUIRmlUiAdapterRuntime* m_runtime;
     private bool m_disposed;
 
@@ -36,17 +50,26 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
     /// </summary>
     public RmlUiBackend()
     {
-        m_runtime = RmlUiNativeErrors.CreateSession();
-        if (m_runtime is null)
+        m_module = new UiNativeModule();
+        try
         {
-            throw CreateNativeException("create UI runtime", Result.UnknownError);
+            m_runtime = InvokeCreateSession();
+            if (m_runtime is null)
+            {
+                throw CreateNativeException("create UI runtime", Result.UnknownError);
+            }
+        }
+        catch
+        {
+            m_module.Dispose();
+            throw;
         }
     }
 
     /// <summary>
     /// Gets the implementation id text used by the current instance.
     /// </summary>
-    public string implementationID => RmlUiIdentifiers.backend.value;
+    public string implementationID => UIBackendID.rmlUI.value;
 
     /// <summary>
     /// Gets the immutable feature and limit set reported by the active graphics backend.
@@ -67,18 +90,16 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         EnsureActive();
         ulong value = 0;
         ThrowIfFailed(
-            RmlUiNativeRuntime.CreateContext(
-                m_runtime,
-                options.name,
-                options.width,
-                options.height,
-                options.density,
-                ref value
-            ),
+            InvokeCreateContext(options.name, options.width, options.height, options.density, ref value),
             "create UI context"
         );
+        if (value > uint.MaxValue)
+        {
+            ThrowIfFailed(InvokeDestroyContext(value), "destroy unrepresentable UI context");
+            throw new InvalidOperationException("The UI backend exhausted its context handles.");
+        }
         m_inputStates.Add(value, new InputState());
-        return new UIContextHandle(value);
+        return new UIContextHandle(m_generation | value);
     }
 
     /// <summary>
@@ -91,7 +112,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
     {
         EnsureActive();
         ulong handle = Require(context);
-        ThrowIfFailed(RmlUiNativeRuntime.DestroyContext(m_runtime, handle), "destroy UI context");
+        ThrowIfFailed(InvokeDestroyContext(handle), "destroy UI context");
         m_inputStates.Remove(handle);
     }
 
@@ -123,7 +144,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         {
             throw new ArgumentOutOfRangeException(nameof(density));
         }
-        ThrowIfFailed(RmlUiNativeRuntime.SetViewport(m_runtime, Require(context), width, height, density), "set UI viewport");
+        ThrowIfFailed(InvokeSetViewport(Require(context), width, height, density), "set UI viewport");
     }
 
     /// <summary>
@@ -145,18 +166,18 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         EnsureActive();
         ArgumentNullException.ThrowIfNull(source);
         EnsureRml(source.language);
+        ulong handle = Require(context);
         ulong document = 0;
         ThrowIfFailed(
-            RmlUiNativeRuntime.LoadDocument(
-                m_runtime,
-                Require(context),
-                RewriteFontFamilies(source.text),
-                source.sourceUri,
-                ref document
-            ),
+            InvokeLoadDocument(handle, RewriteFontFamilies(source.text), source.sourceUri, ref document),
             "load UI document"
         );
-        return new UIDocumentHandle(document);
+        if (document > uint.MaxValue)
+        {
+            ThrowIfFailed(InvokeCloseDocument(handle, document), "close unrepresentable UI document");
+            throw new InvalidOperationException("The UI backend exhausted its document handles.");
+        }
+        return new UIDocumentHandle(m_generation | document);
     }
 
     /// <summary>
@@ -173,7 +194,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         UIDocumentHandle document
     ) {
         EnsureActive();
-        ThrowIfFailed(RmlUiNativeRuntime.ShowDocument(m_runtime, Require(context), Require(document)), "show UI document");
+        ThrowIfFailed(InvokeShowDocument(Require(context), Require(document)), "show UI document");
     }
 
     /// <summary>
@@ -190,7 +211,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         UIDocumentHandle document
     ) {
         EnsureActive();
-        ThrowIfFailed(RmlUiNativeRuntime.HideDocument(m_runtime, Require(context), Require(document)), "hide UI document");
+        ThrowIfFailed(InvokeHideDocument(Require(context), Require(document)), "hide UI document");
     }
 
     /// <summary>
@@ -207,7 +228,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         UIDocumentHandle document
     ) {
         EnsureActive();
-        ThrowIfFailed(RmlUiNativeRuntime.CloseDocument(m_runtime, Require(context), Require(document)), "close UI document");
+        ThrowIfFailed(InvokeCloseDocument(Require(context), Require(document)), "close UI document");
     }
 
     /// <summary>
@@ -239,8 +260,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         ArgumentNullException.ThrowIfNull(text);
         byte changed = 0;
         ThrowIfFailed(
-            RmlUiNativeRuntime.SetInnerMarkup(
-                m_runtime,
+            InvokeSetInnerMarkup(
                 Require(context),
                 Require(document),
                 elementID,
@@ -281,8 +301,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         EnsureRml(content.language);
         byte changed = 0;
         ThrowIfFailed(
-            RmlUiNativeRuntime.SetInnerMarkup(
-                m_runtime,
+            InvokeSetInnerMarkup(
                 Require(context),
                 Require(document),
                 elementID,
@@ -328,15 +347,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         ArgumentNullException.ThrowIfNull(value);
         byte changed = 0;
         ThrowIfFailed(
-            RmlUiNativeRuntime.SetAttribute(
-                m_runtime,
-                Require(context),
-                Require(document),
-                elementID,
-                name,
-                value,
-                ref changed
-            ),
+            InvokeSetAttribute(Require(context), Require(document), elementID, name, value, ref changed),
             "set UI attribute"
         );
         return changed != 0;
@@ -375,8 +386,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         ArgumentException.ThrowIfNullOrWhiteSpace(className);
         byte changed = 0;
         ThrowIfFailed(
-            RmlUiNativeRuntime.SetClass(
-                m_runtime,
+            InvokeSetClass(
                 Require(context),
                 Require(document),
                 elementID,
@@ -413,8 +423,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         fixed (byte* bytes = data)
         {
             ThrowIfFailed(
-                RmlUiNativeRuntime.LoadFont(
-                    m_runtime,
+                InvokeLoadFont(
                     bytes,
                     checked((uint)data.Length),
                     family.pointer,
@@ -453,8 +462,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         fixed (byte* pixelPointer = pixels)
         {
             ThrowIfFailed(
-                RmlUiNativeRuntime.RegisterTexture(
-                    m_runtime,
+                InvokeRegisterTexture(
                     Require(context),
                     nativeSource.pointer,
                     texture.width,
@@ -486,13 +494,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         EnsureActive();
         byte hit = 0;
         ThrowIfFailed(
-            RmlUiNativeRuntime.HasElementAtPoint(
-                m_runtime,
-                Require(context),
-                (int)position.x,
-                (int)position.y,
-                ref hit
-            ),
+            InvokeHasElementAtPoint(Require(context), (int)position.x, (int)position.y, ref hit),
             "query UI element hit"
         );
         return hit != 0;
@@ -515,7 +517,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         ArgumentNullException.ThrowIfNull(input);
         ulong handle = Require(context);
         ProcessInput(handle, input);
-        ThrowIfFailed(RmlUiNativeRuntime.Update(m_runtime, handle), "update UI context");
+        ThrowIfFailed(InvokeUpdate(handle), "update UI context");
     }
 
     /// <summary>
@@ -532,7 +534,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         EnsureActive();
         ulong handle = Require(context);
         InnoUIRmlUiAdapterFrameInfo info = default;
-        ThrowIfFailed(RmlUiNativeFrames.Render(m_runtime, handle, ref info), "render UI context");
+        ThrowIfFailed(InvokeRender(handle, ref info), "render UI context");
 
         var builder = new UIRenderFrameBuilder();
         try
@@ -540,7 +542,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
             for (int meshIndex = 0; meshIndex < checked((int)info.MeshUpdateCount); ++meshIndex)
             {
                 InnoUIRmlUiAdapterMeshInfo mesh = default;
-                ThrowIfFailed(RmlUiNativeFrames.GetMeshInfo(m_runtime, handle, checked((ulong)meshIndex), ref mesh), "query UI mesh");
+                ThrowIfFailed(InvokeGetMeshInfo(handle, checked((ulong)meshIndex), ref mesh), "query UI mesh");
                 var nativeVertices = new InnoUIRmlUiAdapterVertex[checked((int)mesh.VertexCount)];
                 var indices = new uint[checked((int)mesh.IndexCount)];
                 CopyMeshVertices(handle, mesh.Id, nativeVertices);
@@ -575,14 +577,11 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
             for (int index = 0; index < checked((int)info.TextureUpdateCount); index++)
             {
                 InnoUIRmlUiAdapterTextureInfo texture = default;
-                ThrowIfFailed(RmlUiNativeFrames.GetTextureInfo(m_runtime, handle, checked((ulong)index), ref texture), "query UI texture");
+                ThrowIfFailed(InvokeGetTextureInfo(handle, checked((ulong)index), ref texture), "query UI texture");
                 var pixels = new byte[checked((int)texture.ByteLength)];
                 if (pixels.Length > 0)
                 {
-                    ThrowIfFailed(
-                        RmlUiNativeFrames.CopyTexturePixels(m_runtime, handle, texture.Id, pixels.AsSpan()),
-                        "copy UI texture"
-                    );
+                    ThrowIfFailed(InvokeCopyTexturePixels(handle, texture.Id, pixels.AsSpan()), "copy UI texture");
                 }
                 builder.AddTextureUpdate(new UITextureHandle(texture.Id), texture.Revision, texture.Width, texture.Height, pixels);
             }
@@ -592,7 +591,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
             }
 
             UIRenderFrame frame = builder.Build();
-            ThrowIfFailed(RmlUiNativeFrames.FinishFrame(m_runtime, handle), "finish UI frame transfer");
+            ThrowIfFailed(InvokeFinishFrame(handle), "finish UI frame transfer");
             return frame;
         }
         catch
@@ -616,22 +615,22 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         EnsureActive();
         ulong handle = Require(context);
         ulong eventCount = 0;
-        ThrowIfFailed(RmlUiNativeFrames.GetEventCount(m_runtime, handle, ref eventCount), "query UI events");
+        ThrowIfFailed(InvokeGetEventCount(handle, ref eventCount), "query UI events");
         var events = new UIEvent[checked((int)eventCount)];
         try
         {
             for (int index = 0; index < events.Length; index++)
             {
                 InnoUIRmlUiAdapterEventInfo info = default;
-                ThrowIfFailed(RmlUiNativeFrames.GetEventInfo(m_runtime, handle, checked((ulong)index), ref info), "query UI event");
+                ThrowIfFailed(InvokeGetEventInfo(handle, checked((ulong)index), ref info), "query UI event");
                 var targetBytes = new byte[checked((int)info.TargetIdLength + 1)];
                 ThrowIfFailed(
-                    RmlUiNativeFrames.CopyEventTargetID(m_runtime, handle, checked((ulong)index), targetBytes.AsSpan()),
+                    InvokeCopyEventTargetID(handle, checked((ulong)index), targetBytes.AsSpan()),
                     "copy UI event target"
                 );
                 events[index] = new UIEvent(
                     (UIEventType)info.Type,
-                    new UIDocumentHandle(info.Document),
+                    info.Document == 0 ? default : new UIDocumentHandle(m_generation | info.Document),
                     Encoding.UTF8.GetString(targetBytes, 0, checked((int)info.TargetIdLength))
                 );
             }
@@ -639,7 +638,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         }
         finally
         {
-            ThrowIfFailed(RmlUiNativeFrames.ClearEvents(m_runtime, handle), "clear UI events");
+            ThrowIfFailed(InvokeClearEvents(handle), "clear UI events");
         }
     }
 
@@ -652,10 +651,13 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         {
             return;
         }
+        EnsureOwnerThread();
         m_disposed = true;
-        RmlUiNativeErrors.DestroySession(m_runtime);
+        InvokeDestroySession();
         m_runtime = null;
+        m_module.Dispose();
         m_inputStates.Clear();
+        m_fontAliases.Clear();
     }
 
     private void CopyMeshVertices(
@@ -667,7 +669,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         {
             return;
         }
-        ThrowIfFailed(RmlUiNativeFrames.CopyMeshVertices(m_runtime, context, mesh, values), "copy UI mesh vertices");
+        ThrowIfFailed(InvokeCopyMeshVertices(context, mesh, values), "copy UI mesh vertices");
     }
 
     private void CopyMeshIndices(
@@ -679,10 +681,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         {
             return;
         }
-        ThrowIfFailed(
-            RmlUiNativeFrames.CopyMeshIndices(m_runtime, context, mesh, values.AsSpan()),
-            "copy UI mesh indices"
-        );
+        ThrowIfFailed(InvokeCopyMeshIndices(context, mesh, values.AsSpan()), "copy UI mesh indices");
     }
 
     private void CopyCommands(
@@ -693,7 +692,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         {
             return;
         }
-        ThrowIfFailed(RmlUiNativeFrames.CopyCommands(m_runtime, context, values), "copy UI commands");
+        ThrowIfFailed(InvokeCopyCommands(context, values), "copy UI commands");
     }
 
     private ulong[] CopyReleasedMeshes(
@@ -703,10 +702,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         var values = new ulong[checked((int)count)];
         if (values.Length > 0)
         {
-            ThrowIfFailed(
-                RmlUiNativeFrames.CopyReleasedMeshes(m_runtime, context, values.AsSpan()),
-                "copy released UI meshes"
-            );
+            ThrowIfFailed(InvokeCopyReleasedMeshes(context, values.AsSpan()), "copy released UI meshes");
         }
         return values;
     }
@@ -718,10 +714,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         var values = new ulong[checked((int)count)];
         if (values.Length > 0)
         {
-            ThrowIfFailed(
-                RmlUiNativeFrames.CopyReleasedTextures(m_runtime, context, values.AsSpan()),
-                "copy released UI textures"
-            );
+            ThrowIfFailed(InvokeCopyReleasedTextures(context, values.AsSpan()), "copy released UI textures");
         }
         return values;
     }
@@ -739,21 +732,47 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
             return match.Groups[1].Value + string.Join(", ", resolved);
         });
 
-    private void EnsureActive() => ObjectDisposedException.ThrowIf(m_disposed, this);
+    private void EnsureActive()
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        EnsureOwnerThread();
+    }
+
+    private void EnsureOwnerThread()
+    {
+        if (Environment.CurrentManagedThreadId != m_ownerThreadID)
+        {
+            throw new InvalidOperationException("The UI backend requires its creating thread.");
+        }
+    }
 
     private static void EnsureRml(UIDocumentLanguageID language)
     {
-        if (language != RmlUiIdentifiers.documentLanguage)
+        if (!CAPABILITIES.Supports(language))
         {
             throw new NotSupportedException($"RmlUi adapter cannot decode UI language '{language}'.");
         }
     }
 
-    private static ulong Require(UIContextHandle context)
-        => context.isValid ? context.value : throw new ArgumentException("A valid UI context handle is required.", nameof(context));
+    private ulong Require(UIContextHandle context)
+        => context.isValid
+           ? RequireGeneration(context.value)
+           : throw new ArgumentException("A valid UI context handle is required.", nameof(context));
 
-    private static ulong Require(UIDocumentHandle document)
-        => document.isValid ? document.value : throw new ArgumentException("A valid UI document handle is required.", nameof(document));
+    private ulong Require(UIDocumentHandle document)
+        => document.isValid
+           ? RequireGeneration(document.value)
+           : throw new ArgumentException("A valid UI document handle is required.", nameof(document));
+
+    private ulong RequireGeneration(ulong value)
+    {
+        // Native counters can restart once the last module reference has been released.
+        if ((value & ~(ulong)uint.MaxValue) != m_generation)
+        {
+            throw new InvalidOperationException("The handle does not belong to this UI backend.");
+        }
+        return value & uint.MaxValue;
+    }
 
     private static void ThrowIfFailed(
         Result result,

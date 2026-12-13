@@ -7,12 +7,12 @@ using Inno.Assets.Pipeline;
 
 namespace Inno.Editor.Assets;
 
-internal static class AssetSourceArchive
+internal sealed class AssetSourceArchive
 {
     private const string SOURCE_ENTRY = "source";
     private const string META_ENTRY = "source.imeta";
 
-    internal static byte[] Capture(
+    internal byte[] Capture(
         AssetPipeline assets,
         string relativePath,
         out bool isDirectory
@@ -27,7 +27,7 @@ internal static class AssetSourceArchive
         return CapturePhysical(source, isDirectory, CancellationToken.None);
     }
 
-    internal static byte[] CapturePhysical(
+    internal byte[] CapturePhysical(
         string source,
         bool isDirectory,
         CancellationToken cancellationToken
@@ -70,7 +70,7 @@ internal static class AssetSourceArchive
         return stream.ToArray();
     }
 
-    internal static void Restore(
+    internal void Restore(
         AssetPipeline assets,
         string relativePath,
         bool isDirectory,

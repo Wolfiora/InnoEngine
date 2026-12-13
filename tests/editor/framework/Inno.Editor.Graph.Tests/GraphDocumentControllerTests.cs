@@ -21,6 +21,8 @@ namespace Inno.Editor.Graph.Tests;
 
 public sealed class GraphDocumentControllerTests : IDisposable
 {
+    private readonly GraphDocumentCodec m_graphCodec = new();
+
     private readonly string m_testRoot = Path.Combine(
         Path.GetTempPath(),
         "InnoEditorGraphTests",
@@ -82,7 +84,7 @@ public sealed class GraphDocumentControllerTests : IDisposable
         GraphNodeID nodeID = controller.AddNode("missing.extension.node", new GraphPosition(5, 7));
         controller.MarkSaved();
         controller.MoveNodes(new Dictionary<GraphNodeID, GraphPosition> { [nodeID] = new(10, 20) });
-        byte[] before = GraphDocumentCodec.Encode(controller.document, m_serialization);
+        byte[] before = m_graphCodec.Encode(controller.document, m_serialization);
         ulong revision = controller.revision;
         var rejection = new RejectionParticipant(reject);
         using IDisposable registration = m_reloads.Register(rejection);
@@ -109,10 +111,10 @@ public sealed class GraphDocumentControllerTests : IDisposable
             }
             m_modules.generations.Wait();
             Assert.Equal(GenerationState.Ready, m_modules.generations.state);
-            Assert.Equal(before, GraphDocumentCodec.Encode(controller.document, m_serialization));
+            Assert.Equal(before, m_graphCodec.Encode(controller.document, m_serialization));
         }
         m_modules.generations.Wait();
-        Assert.Equal(before, GraphDocumentCodec.Encode(controller.document, m_serialization));
+        Assert.Equal(before, m_graphCodec.Encode(controller.document, m_serialization));
         Assert.Equal(revision, controller.revision);
         Assert.True(controller.isDirty);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -338,12 +340,12 @@ public sealed class GraphDocumentControllerTests : IDisposable
         );
         Assert.True(history.Undo().succeeded);
         Assert.Equal(2, controller.document.nodes.Count);
-        byte[] before = GraphDocumentCodec.Encode(controller.document, m_serialization);
+        byte[] before = m_graphCodec.Encode(controller.document, m_serialization);
         Assert.Throws<InvalidOperationException>(() => controller.Paste(copy, default, (
             node,
             remap
         ) => throw new InvalidOperationException("Rejected node remapping")));
-        Assert.Equal(before, GraphDocumentCodec.Encode(controller.document, m_serialization));
+        Assert.Equal(before, m_graphCodec.Encode(controller.document, m_serialization));
     }
 
     private sealed class RejectionParticipant(bool reject) : IEditorReloadParticipant, IGenerationChange

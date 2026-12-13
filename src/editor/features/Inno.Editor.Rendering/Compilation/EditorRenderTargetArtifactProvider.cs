@@ -9,6 +9,7 @@ using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
+using Inno.Core.Jobs;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 using Inno.Rendering;
@@ -24,6 +25,9 @@ namespace Inno.Editor.Rendering;
 /// </summary>
 public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetArtifactProvider, IDisposable
 {
+    private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly object m_sync = new();
     private readonly AssetPipeline m_assets;
     private readonly SerializationRegistry m_serialization;
@@ -134,7 +138,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
             long generation = m_types.current.version;
             if (entry.attemptedContentVersion != shader.contentVersion || entry.extensionGeneration != generation)
             {
-                string semanticHash = ShaderGraphArtifact.GetSemanticHash(ShaderGraphArtifact.Read(shader, m_assets), m_serialization);
+                string semanticHash = m_shaderGraphArtifact.GetSemanticHash(m_shaderGraphArtifact.Read(shader, m_assets), m_serialization);
                 if (entry.semanticHash != semanticHash || entry.extensionGeneration != generation)
                 {
                     StartShader(shader, target, variant, entry);
@@ -166,7 +170,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
         EnsureActive();
         return m_serialization.Deserialize<ShaderDefinition>(
             artifact.definitionData.Span,
-            AssetSerializationContext.Create(m_assets)
+            m_assetSerializationContext.Create(m_assets)
         );
     }
 
@@ -315,7 +319,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
                 variant,
                 m_types,
                 m_serialization,
-                AssetSerializationContext.Create(m_assets),
+                m_assetSerializationContext.Create(m_assets),
                 m_assets,
                 token
             ), token);
@@ -418,7 +422,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
             entry.pending = RunOwnedAsync(async token =>
             {
                 using ArtifactLease lease = m_assets.AcquireArtifact(texture.assetID, texture.slot.sourceOutputName);
-                return await Task.Run(
+                return await JobResourceManager.instance.RunIOAsync(
                     async () =>
                     {
                         using Stream encoded = lease.OpenRead();

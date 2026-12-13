@@ -19,21 +19,24 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Build.Bindings;
 
-internal static class NativeBindingGenerationIdentity
+internal sealed class NativeBindingGenerationIdentity
 {
     private static readonly JsonSerializerOptions OPTIONS = new()
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
 
-    internal static string Compute(
+    private readonly BindingHostFactory m_bindingHostFactory = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+
+    internal string Compute(
         GenerationRequest request,
         BindingGenerationConfiguration definition,
         NativeBuildContext context,
         CancellationToken cancellationToken
     ) {
         using HostServices services = BindingHostFactory.CreateHostServices(context.engineRoot);
-        BindingHostBuilder builder = BindingHostFactory.CreateBuilder(definition.profile, cancellationToken);
+        BindingHostBuilder builder = m_bindingHostFactory.CreateBuilder(definition.profile, cancellationToken);
         foreach (string plugin in request.configuration.extensions.plugins)
         {
             builder.AddPluginManifest(plugin, services.paths);
@@ -126,7 +129,7 @@ internal static class NativeBindingGenerationIdentity
                 throw new DirectoryNotFoundException("The restored BGCS SDK worker content is missing: " + resources);
             }
             inputs.Add(new NativeBuildInput("binding-worker-assets", resources));
-            return NativeBuildFingerprint.Create(context, declarations, inputs, cancellationToken);
+            return m_nativeBuildFingerprint.Create(context, declarations, inputs, cancellationToken);
         }
         finally
         {

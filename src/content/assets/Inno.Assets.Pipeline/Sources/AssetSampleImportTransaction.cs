@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Core.Execution;
+using Inno.Core.Jobs;
 using Inno.Core.Serialization;
 using Inno.References;
 
@@ -21,6 +22,7 @@ namespace Inno.Assets.Pipeline;
 /// </remarks>
 public sealed class AssetSampleImportTransaction : IDisposable
 {
+    private readonly AssetSampleSnapshot m_assetSampleSnapshot = new();
     private readonly AssetPipeline m_owner;
     private readonly LifetimeScope m_lifetime = new();
     private readonly LifetimeScope m_preparationResources = new();
@@ -61,9 +63,9 @@ public sealed class AssetSampleImportTransaction : IDisposable
         {
             try
             {
-                return await Task.Run(() =>
+                return await JobResourceManager.instance.RunAsync(() =>
                 {
-                    List<string> entries = AssetSampleSnapshot.Capture(
+                    List<string> entries = m_assetSampleSnapshot.Capture(
                         absoluteSource,
                         stagedSource,
                         target.localPath,

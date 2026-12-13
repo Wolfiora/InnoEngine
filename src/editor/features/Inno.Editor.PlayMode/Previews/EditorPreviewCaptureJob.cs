@@ -16,11 +16,14 @@ namespace Inno.Editor.PlayMode;
 internal sealed class EditorPreviewCaptureJob(
     string path,
     EditorObjectReference scene,
+    EditorPreviewPng encoder,
     CancellationToken cancellationToken
 ) : IDisposable
 {
     private const int SETTLED_FRAMES = 3;
     private static readonly TimeSpan TIMEOUT = TimeSpan.FromSeconds(60);
+
+    private readonly AtomicFile m_atomicFile = new();
     private readonly TaskCompletionSource<EditorActionResult> m_completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource m_readbackCancellation = new();
     private readonly Stopwatch m_clock = Stopwatch.StartNew();
@@ -159,7 +162,7 @@ internal sealed class EditorPreviewCaptureJob(
             }
             RenderTextureReadbackResult result = readback.pixels;
             cancellationToken.ThrowIfCancellationRequested();
-            byte[] png = EditorPreviewPng.Encode(result);
+            byte[] png = encoder.Encode(result);
             unpublishedArtifact = EditorActionArtifact.FromOwnedBytes("image/png", png);
             EditorActionResult success = EditorActionResult.SuccessWithArtifact(
                 new Dictionary<string, string>(StringComparer.Ordinal)
@@ -175,7 +178,7 @@ internal sealed class EditorPreviewCaptureJob(
                 unpublishedArtifact,
                 scene
             );
-            m_publication = AtomicFile.StageBytes(path, png, cancellationToken: cancellationToken);
+            m_publication = m_atomicFile.StageBytes(path, png, cancellationToken: cancellationToken);
             bool published;
             try
             {

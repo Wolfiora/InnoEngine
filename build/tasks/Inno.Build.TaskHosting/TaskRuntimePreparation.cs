@@ -13,14 +13,15 @@ using Inno.Core.IO;
 
 namespace Inno.Build.TaskHosting;
 
-internal static class TaskRuntimePreparation
+internal sealed class TaskRuntimePreparation
 {
-    internal static ITaskItem[]? ReadRequest(
+    internal ITaskItem[]? ReadRequest(
         string cache,
         string request,
         string load,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
         var publisher = new BuildCachePublisher(cache, BuildCacheArtifactRole.ImmutableArtifact);
         using FileLease activity = publisher.AcquireUseAsync(cancellationToken).AsTask().GetAwaiter().GetResult();
         string index = Path.Combine(cache, request + ".request.json");
@@ -46,9 +47,9 @@ internal static class TaskRuntimePreparation
         string assembly = files.Single(static file => file.relative == "Inno.Build.Tasks.dll").source;
         string runtime = Path.GetDirectoryName(assembly)!;
         string publication = Path.GetDirectoryName(runtime)!;
-        PathBoundary.RequireUnlinkedPath(cache, publication);
+        paths.RequireUnlinkedPath(cache, publication);
         if (Path.GetRelativePath(cache, publication) != Fingerprint(files)
-            || files.Any(file => file.source != PathBoundary.Resolve(runtime, file.relative))
+            || files.Any(file => file.source != paths.Resolve(runtime, file.relative))
         ) {
             return null;
         }
@@ -64,16 +65,17 @@ internal static class TaskRuntimePreparation
         return CreateOutputs(files);
     }
 
-    internal static void RecordRequest(
+    internal void RecordRequest(
         string cache,
         string request,
         ITaskItem[] outputs
     ) {
+        var atomicFile = new AtomicFile();
         var publisher = new BuildCachePublisher(cache, BuildCacheArtifactRole.ImmutableArtifact);
         using FileLease activity = publisher.AcquireUseAsync().AsTask().GetAwaiter().GetResult();
         RuntimeFile[] files = FreezeFiles(outputs);
         string path = Path.Combine(cache, request + ".request.json");
-        AtomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(files));
+        atomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(files));
         publisher.RecordIndex(
             path,
             files.Select(static file => Path.GetDirectoryName(Path.GetDirectoryName(file.source)!)!)
@@ -82,17 +84,10 @@ internal static class TaskRuntimePreparation
         );
     }
 
-    internal static string Fingerprint(IReadOnlyList<RuntimeFile> files)
-        => Convert.ToHexString(
-            SHA256.HashData(
-                Encoding.UTF8.GetBytes(string.Join('\n', files.Select(static file => file.relative + "|" + file.hash)))
-            )
-        );
-
-    internal static ITaskItem[] Publish(
+    internal ITaskItem[] Publish(
         string cache,
         ITaskItem[] inputs,
-        IBuildEngine4 engine,
+        TaskRuntimeBuildScope scope,
         string load,
         CancellationToken cancellationToken
     ) {
@@ -120,9 +115,60 @@ internal static class TaskRuntimePreparation
         }).ToArray();
         publisher.Record(destination, destination + ".lock", [], null, null, cancellationToken);
         RegisterReader(load, Path.Combine(destination, "Runtime", "Inno.Build.Tasks.dll"));
-        TaskRuntimeBuildScope.Register(engine, "publication:" + cache + "/" + fingerprint, output);
+        scope.Register("publication:" + cache + "/" + fingerprint, output);
         return output;
     }
+
+    internal void PublishCandidate(
+        string destination,
+        IReadOnlyList<RuntimeFile> files,
+        CancellationToken cancellationToken
+    ) {
+        var paths = new PathBoundary();
+        var atomicDirectory = new AtomicDirectory();
+        using ProcessOwnedDirectory candidateOwner = ProcessOwnedDirectory
+            .CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
+        string staging = candidateOwner.directory;
+        string runtime = Path.Combine(staging, "Runtime");
+        try
+        {
+            foreach (RuntimeFile file in files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string output = paths.Resolve(runtime, file.relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+                File.Copy(file.source, output);
+            }
+            if (!IsComplete(runtime, files, cancellationToken))
+            {
+                throw new InvalidDataException("The copied task runtime did not match its selected closure.");
+            }
+            ValidateSources(files, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                atomicDirectory.Install(staging, destination);
+            }
+            catch (DirectoryCleanupException cleanupFailure)
+            {
+                Console.Error.WriteLine(cleanupFailure.Message);
+            }
+        }
+        finally
+        {
+            candidateOwner.Dispose();
+        }
+    }
+
+    internal static string Fingerprint(IReadOnlyList<RuntimeFile> files)
+        => Convert.ToHexString(
+            SHA256.HashData(
+                Encoding.UTF8.GetBytes(string.Join('\n', files.Select(static file => file.relative + "|" + file.hash)))
+            )
+        );
 
     internal static RuntimeFile[] FreezeFiles(ITaskItem[] inputFiles)
     {
@@ -179,11 +225,12 @@ internal static class TaskRuntimePreparation
         IReadOnlyList<RuntimeFile> files,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
         if (!Directory.Exists(runtime))
         {
             return false;
         }
-        string[] actual = PathBoundary.EnumerateFiles(runtime)
+        string[] actual = paths.EnumerateFiles(runtime)
             .Select(path => Path.GetRelativePath(runtime, path).Replace('\\', '/'))
             .ToArray();
         if (!actual.ToHashSet(StringComparer.Ordinal).SetEquals(files.Select(static file => file.relative)))
@@ -193,54 +240,12 @@ internal static class TaskRuntimePreparation
         foreach (RuntimeFile file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (Hash(PathBoundary.Resolve(runtime, file.relative)) != file.hash)
+            if (Hash(paths.Resolve(runtime, file.relative)) != file.hash)
             {
                 return false;
             }
         }
         return true;
-    }
-
-    internal static void PublishCandidate(
-        string destination,
-        IReadOnlyList<RuntimeFile> files,
-        CancellationToken cancellationToken
-    ) {
-        using ProcessOwnedDirectory candidateOwner = ProcessOwnedDirectory
-            .CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken)
-            .AsTask()
-            .GetAwaiter()
-            .GetResult();
-        string staging = candidateOwner.directory;
-        string runtime = Path.Combine(staging, "Runtime");
-        try
-        {
-            foreach (RuntimeFile file in files)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                string output = PathBoundary.Resolve(runtime, file.relative);
-                Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-                File.Copy(file.source, output);
-            }
-            if (!IsComplete(runtime, files, cancellationToken))
-            {
-                throw new InvalidDataException("The copied task runtime did not match its selected closure.");
-            }
-            ValidateSources(files, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                AtomicDirectory.Install(staging, destination);
-            }
-            catch (DirectoryCleanupException cleanupFailure)
-            {
-                Console.Error.WriteLine(cleanupFailure.Message);
-            }
-        }
-        finally
-        {
-            candidateOwner.Dispose();
-        }
     }
 
     internal static string Hash(string path)
@@ -263,9 +268,10 @@ internal static class TaskRuntimePreparation
         string load,
         string assembly
     ) {
+        var atomicFile = new AtomicFile();
         RegisterProcessOwner(load);
         Directory.CreateDirectory(load);
-        AtomicFile.WriteAllBytes(Path.Combine(load, "source-host.txt"), Encoding.UTF8.GetBytes(assembly));
+        atomicFile.WriteAllBytes(Path.Combine(load, "source-host.txt"), Encoding.UTF8.GetBytes(assembly));
         string operation = Path.GetDirectoryName(load)!;
         string root = Path.GetDirectoryName(operation)!;
         string host = Path.GetDirectoryName(Path.GetDirectoryName(assembly))!;

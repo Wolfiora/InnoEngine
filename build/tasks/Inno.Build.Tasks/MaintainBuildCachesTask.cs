@@ -12,6 +12,8 @@ namespace Inno.Build.Tasks;
 /// </summary>
 public sealed class MaintainBuildCachesTask : BuildTask
 {
+    private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
+
     /// <summary>
     /// Gets or sets the absolute checkout owning the registered cache catalog.
     /// </summary>
@@ -28,7 +30,7 @@ public sealed class MaintainBuildCachesTask : BuildTask
     {
         try
         {
-            BuildMaintenanceApplication.CleanAsync(
+            m_buildMaintenanceApplication.CleanAsync(
                 EngineRoot,
                 new BuildCachePolicy(),
                 false,

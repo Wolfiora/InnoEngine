@@ -9,13 +9,15 @@ using Inno.Extensibility.Types;
 namespace Inno.Rendering.Assets.Authoring;
 
 [StableTypeID("c2a6add7-0201-527c-87a4-137904623ee6")]
-internal static partial class MeshSourceParser
+internal sealed partial class MeshSourceParser
 {
     private const uint GLB_MAGIC = 0x4654_6C67;
     private const uint JSON_CHUNK = 0x4E4F_534A;
     private const uint BIN_CHUNK = 0x004E_4942;
 
-    internal static GeometryData ParseGltf(
+    private readonly GltfJson m_gltfJson = new();
+
+    internal GeometryData ParseGltf(
         string sourcePath,
         ReadOnlySpan<byte> source,
         bool isBinary,
@@ -36,58 +38,14 @@ internal static partial class MeshSourceParser
         }
 
         using JsonDocument document = JsonDocument.Parse(jsonBytes);
-        JsonElement root = GltfJson.RequireObject(document.RootElement, "$gltf");
+        JsonElement root = m_gltfJson.RequireObject(document.RootElement, "$gltf");
         byte[][] buffers = ReadBuffers(sourcePath, root, binaryChunk, dependencyReader, dependencySink);
         BufferView[] bufferViews = ReadBufferViews(root, buffers);
         Accessor[] accessors = ReadAccessors(root, bufferViews);
         return ReadMeshes(sourcePath, root, accessors);
     }
 
-    private static (byte[] json, byte[]? binary) ReadGlb(
-        string path,
-        ReadOnlySpan<byte> source
-    ) {
-        if (source.Length < 20 || BinaryPrimitives.ReadUInt32LittleEndian(source) != GLB_MAGIC)
-        {
-            throw new RenderingAssetFormatException(path, "Invalid GLB header.");
-        }
-
-        uint gltfVersion = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(4, 4));
-        uint declaredLength = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(8, 4));
-        if (gltfVersion != 2 || declaredLength != source.Length)
-        {
-            throw new RenderingAssetFormatException(path, "Only complete glTF 2 GLB containers are supported.");
-        }
-
-        byte[]? json = null;
-        byte[]? binary = null;
-        int offset = 12;
-        while (offset + 8 <= source.Length)
-        {
-            int chunkLength = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(offset, 4)));
-            uint chunkType = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(offset + 4, 4));
-            offset += 8;
-            if (chunkLength < 0 || offset + chunkLength > source.Length)
-            {
-                throw new RenderingAssetFormatException(path, "GLB chunk exceeds the container bounds.");
-            }
-
-            if (chunkType == JSON_CHUNK && json is null)
-            {
-                json = source.Slice(offset, chunkLength).ToArray();
-            }
-            else if (chunkType == BIN_CHUNK && binary is null)
-            {
-                binary = source.Slice(offset, chunkLength).ToArray();
-            }
-
-            offset += chunkLength;
-        }
-
-        return (json ?? throw new RenderingAssetFormatException(path, "GLB JSON chunk is missing."), binary);
-    }
-
-    private static byte[][] ReadBuffers(
+    private byte[][] ReadBuffers(
         string sourcePath,
         JsonElement root,
         byte[]? binaryChunk,
@@ -105,7 +63,7 @@ internal static partial class MeshSourceParser
         int index = 0;
         foreach (JsonElement buffer in bufferArray.EnumerateArray())
         {
-            GltfJson.RequireObject(buffer, $"$gltf.buffers[{index}]");
+            m_gltfJson.RequireObject(buffer, $"$gltf.buffers[{index}]");
             int byteLength = GltfJson.RequireInt32(
                 buffer.GetProperty("byteLength"),
                 $"$gltf.buffers[{index}].byteLength"
@@ -162,6 +120,50 @@ internal static partial class MeshSourceParser
         }
 
         return [.. buffers];
+    }
+
+    private static (byte[] json, byte[]? binary) ReadGlb(
+        string path,
+        ReadOnlySpan<byte> source
+    ) {
+        if (source.Length < 20 || BinaryPrimitives.ReadUInt32LittleEndian(source) != GLB_MAGIC)
+        {
+            throw new RenderingAssetFormatException(path, "Invalid GLB header.");
+        }
+
+        uint gltfVersion = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(4, 4));
+        uint declaredLength = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(8, 4));
+        if (gltfVersion != 2 || declaredLength != source.Length)
+        {
+            throw new RenderingAssetFormatException(path, "Only complete glTF 2 GLB containers are supported.");
+        }
+
+        byte[]? json = null;
+        byte[]? binary = null;
+        int offset = 12;
+        while (offset + 8 <= source.Length)
+        {
+            int chunkLength = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(offset, 4)));
+            uint chunkType = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(offset + 4, 4));
+            offset += 8;
+            if (chunkLength < 0 || offset + chunkLength > source.Length)
+            {
+                throw new RenderingAssetFormatException(path, "GLB chunk exceeds the container bounds.");
+            }
+
+            if (chunkType == JSON_CHUNK && json is null)
+            {
+                json = source.Slice(offset, chunkLength).ToArray();
+            }
+            else if (chunkType == BIN_CHUNK && binary is null)
+            {
+                binary = source.Slice(offset, chunkLength).ToArray();
+            }
+
+            offset += chunkLength;
+        }
+
+        return (json ?? throw new RenderingAssetFormatException(path, "GLB JSON chunk is missing."), binary);
     }
 
     private static BufferView[] ReadBufferViews(

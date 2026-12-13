@@ -13,8 +13,10 @@ using BenchmarkDotNet.Running;
 
 namespace Inno.Benchmark.Runner;
 
-public static class BenchmarkRunner
+public sealed class BenchmarkRunner
 {
+    private BenchmarkRunner() {}
+
     public static int Run(
         Assembly assembly,
         string[] args,
@@ -31,10 +33,6 @@ public static class BenchmarkRunner
             return 1;
         }
     }
-
-    private static string CaseID(BenchmarkCase item)
-        => item.Descriptor.Type.Name + "." + item.Descriptor.WorkloadMethod.Name
-           + string.Concat(item.Parameters.Items.Select(p => FormattableString.Invariant($"/{p.Name}={p.Value}")));
 
     private static int Dispatch(
         Assembly assembly,
@@ -152,4 +150,8 @@ public static class BenchmarkRunner
             && summary.Reports.All(report => report.Success && report.ResultStatistics is not null)
         )) ? 0 : 1;
     }
+
+    private static string CaseID(BenchmarkCase item)
+        => item.Descriptor.Type.Name + "." + item.Descriptor.WorkloadMethod.Name
+           + string.Concat(item.Parameters.Items.Select(p => FormattableString.Invariant($"/{p.Name}={p.Value}")));
 }

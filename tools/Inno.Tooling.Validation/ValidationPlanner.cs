@@ -13,9 +13,13 @@ using Inno.Tooling.Documentation;
 
 namespace Inno.Tooling.Validation;
 
-internal static partial class ValidationPlanner
+internal sealed partial class ValidationPlanner
 {
-    internal static async Task<ValidationPlanningResult> CreateAsync(
+    private readonly ValidationProcess m_process = new();
+    private readonly ValidationInputs m_inputs = new();
+    private readonly ValidationEnvironment m_environment = new();
+
+    internal async Task<ValidationPlanningResult> CreateAsync(
         string root,
         string baseline,
         string dotnet,
@@ -33,6 +37,8 @@ internal static partial class ValidationPlanner
         bool sharedManaged = true,
         CancellationToken cancellationToken = default
     ) {
+        var managedProjectGraphCapture = new ManagedProjectGraphCapture();
+        var pathsService = new PathBoundary();
         if (rebuildBackends is not null && backendStore is null)
         {
             throw new ArgumentException("Explicit backend production requires a backend store.");
@@ -43,8 +49,8 @@ internal static partial class ValidationPlanner
             {
                 throw new ArgumentException("The backend store owns the native selection for this plan.");
             }
-            string store = PathBoundary.RequireUnlinkedPath(root, Path.GetFullPath(backendStore, root));
-            PathBoundary.RequireContained(Path.Combine(root, "artifacts"), store);
+            string store = pathsService.RequireUnlinkedPath(root, Path.GetFullPath(backendStore, root));
+            pathsService.RequireContained(Path.Combine(root, "artifacts"), store);
             backendStore = Path.GetRelativePath(root, store).Replace('\\', '/');
             nativeDependencies = backendStore + "/selection.json";
         }
@@ -57,7 +63,7 @@ internal static partial class ValidationPlanner
         if (nativeDependencies is not null)
         {
             string selected = Path.GetFullPath(nativeDependencies, root);
-            nativeDependencies = Path.GetRelativePath(root, PathBoundary.RequireUnlinkedPath(root, selected))
+            nativeDependencies = Path.GetRelativePath(root, pathsService.RequireUnlinkedPath(root, selected))
                 .Replace('\\', '/');
             if (extended)
             {
@@ -67,7 +73,7 @@ internal static partial class ValidationPlanner
         Stopwatch elapsed = Stopwatch.StartNew();
         var timings = new Dictionary<string, double>(StringComparer.Ordinal);
         double previousStage = 0;
-        Dictionary<string, string> inputs = await ValidationInputs.CaptureAsync(root, cancellationToken).ConfigureAwait(false);
+        Dictionary<string, string> inputs = await m_inputs.CaptureAsync(root, cancellationToken).ConfigureAwait(false);
         string commit = (await GitAsync("rev-parse", "HEAD").ConfigureAwait(false)).Trim();
         string mergeBase = (await GitAsync("merge-base", baseline, commit).ConfigureAwait(false)).Trim();
         var changes = new HashSet<string>(
@@ -94,7 +100,7 @@ internal static partial class ValidationPlanner
                 "HEAD"
             ).ConfigureAwait(false)).Split('\0', StringSplitOptions.RemoveEmptyEntries)
         );
-        changes.UnionWith(await ValidationInputs.FindContentChangesAsync(root, commit, inputs, cancellationToken).ConfigureAwait(false));
+        changes.UnionWith(await m_inputs.FindContentChangesAsync(root, commit, inputs, cancellationToken).ConfigureAwait(false));
         changes.UnionWith(
             (await GitAsync(
                 "ls-files",
@@ -127,14 +133,14 @@ internal static partial class ValidationPlanner
         {
             properties["InnoNativeDependencyManifest"] = Path.Combine(root, nativeDependencies);
         }
-        ValidationEnvironment.ToolSnapshot toolSnapshot = await ValidationEnvironment.CaptureToolsAsync(
+        ValidationEnvironment.ToolSnapshot toolSnapshot = await m_environment.CaptureToolsAsync(
             root,
             dotnet,
             cancellationToken
         ).ConfigureAwait(false);
         DotNetSdkDescriptor sdk = toolSnapshot.sdk;
         RecordStage("sdk-environment");
-        string captured = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+        string captured = await managedProjectGraphCapture.CaptureSelectedAsync(
             root,
             sdk,
             paths.Select(path => Path.Combine(root, path)).ToArray(),
@@ -160,7 +166,7 @@ internal static partial class ValidationPlanner
         RecordStage("managed-graph");
         var affected = new HashSet<string>(StringComparer.Ordinal);
         var documentationOwners = new HashSet<string>(StringComparer.Ordinal);
-        ValidationDocumentation.Selection? documentation = await ValidationDocumentation.CaptureAsync(
+        ValidationDocumentation.Selection? documentation = await new ValidationDocumentation().CaptureAsync(
             documentationCache,
             documentationSnapshot,
             byPath,
@@ -219,7 +225,7 @@ internal static partial class ValidationPlanner
                     ["ArtifactsPath"] = Path.Combine(checkout, "artifacts", "baseline")
                 };
                 baselineProperties.Remove("InnoNativeDependencyManifest");
-                string prior = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+                string prior = await managedProjectGraphCapture.CaptureSelectedAsync(
                     checkout,
                     sdk,
                     priorProjects,
@@ -276,7 +282,7 @@ internal static partial class ValidationPlanner
                             ["InnoToolTarget"] = hostTarget,
                             ["InnoProductBuildProperties"] = productProperties
                         };
-                        string priorNative = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+                        string priorNative = await managedProjectGraphCapture.CaptureSelectedAsync(
                             checkout,
                             sdk,
                             priorProjects,
@@ -347,7 +353,7 @@ internal static partial class ValidationPlanner
             }
             finally
             {
-                await ValidationProcess.RunAsync(
+                await m_process.RunAsync(
                     "git",
                     ["worktree", "remove", "--force", checkout],
                     root,
@@ -735,7 +741,7 @@ internal static partial class ValidationPlanner
             {
                 evaluationProperties[pair.Key] = pair.Value;
             }
-            string nativeCapture = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+            string nativeCapture = await managedProjectGraphCapture.CaptureSelectedAsync(
                 root,
                 sdk,
                 paths.Select(path => Path.Combine(root, path)).ToArray(),
@@ -842,7 +848,6 @@ internal static partial class ValidationPlanner
                 "any",
                 [],
                 inputs.Keys
-                    .Where(static path => !path.StartsWith("benchmark/", StringComparison.Ordinal))
                     .Where(static path => (
                         path.Split('/')[0] is "src" or "entry" or "backends" or "platforms" or "build" or "tools"
                         || path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
@@ -855,7 +860,8 @@ internal static partial class ValidationPlanner
                     .ToArray(),
                 true,
                 null,
-                changedSources: changedSources
+                changedSources: changedSources,
+                ownershipBase: full ? null : mergeBase
             )
         ];
         if (changes.Any(static path => path.StartsWith(".agents/", StringComparison.Ordinal) || path is "AGENTS.md" or "CONTRIBUTING.md")
@@ -901,6 +907,13 @@ internal static partial class ValidationPlanner
                 )
             );
         }
+        var lifecycle = new ManagerLifecycleTests(root);
+        Dictionary<string, string[]> lifecycleMethods = lifecycle.Resolve(
+            inputs.Where(static input => (
+                input.Value != "missing" && input.Key.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                && input.Key.Split('/')[0] is "entry" or "src" or "backends" or "platforms" or "build"
+            )).Select(static input => input.Key)
+        );
         foreach (ValidationProject project in projects.OrderBy(static project => project.path, StringComparer.Ordinal))
         {
             bool native = nativeOwners.Contains(project.path);
@@ -992,7 +1005,8 @@ internal static partial class ValidationPlanner
                         selected ? exclusion : "Outside the affected evaluated dependency closure.",
                         context,
                         project.layer,
-                        sourceSets: sourceSets
+                        sourceSets: sourceSets,
+                        lifecycleMethods: lifecycleMethods.GetValueOrDefault(project.path)
                     )
                 );
             }
@@ -1155,7 +1169,7 @@ internal static partial class ValidationPlanner
                     {
                         ["Configuration"] = "Release"
                     };
-                    string backendCapture = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+                    string backendCapture = await managedProjectGraphCapture.CaptureSelectedAsync(
                         root,
                         sdk,
                         paths.Select(path => Path.Combine(root, path)).ToArray(),
@@ -1176,7 +1190,7 @@ internal static partial class ValidationPlanner
                 {
                     evaluationProperties[pair.Key] = pair.Value;
                 }
-                string releaseCapture = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+                string releaseCapture = await managedProjectGraphCapture.CaptureSelectedAsync(
                     root,
                     sdk,
                     paths.Select(path => Path.Combine(root, path)).ToArray(),
@@ -1357,7 +1371,7 @@ internal static partial class ValidationPlanner
             && !contexts.ContainsKey("backend-release")
         ) {
             var release = new Dictionary<string, string>(properties) { ["Configuration"] = "Release" };
-            string capture = await ManagedProjectGraphCapture.CaptureSelectedAsync(
+            string capture = await managedProjectGraphCapture.CaptureSelectedAsync(
                 root,
                 sdk,
                 paths.Select(path => Path.Combine(root, path)).ToArray(),
@@ -1368,7 +1382,7 @@ internal static partial class ValidationPlanner
             contexts.Add("backend-release", new ValidationContext(release, releaseGraph.RootElement.Clone()));
         }
         RecordStage("selection-and-release-graph");
-        string environmentIdentity = await ValidationEnvironment.CaptureAsync(
+        string environmentIdentity = await m_environment.CaptureAsync(
             root,
             sdk.hostPath,
             contexts.Values,
@@ -1827,7 +1841,7 @@ internal static partial class ValidationPlanner
         }
 
         Task<string> GitAsync(params string[] arguments)
-            => ValidationProcess.RunAsync("git", arguments, root, null, cancellationToken: cancellationToken);
+            => m_process.RunAsync("git", arguments, root, null, cancellationToken: cancellationToken);
 
         string[] CapturedInputs(IEnumerable<string> declared)
         {

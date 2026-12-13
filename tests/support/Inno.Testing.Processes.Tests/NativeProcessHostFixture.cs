@@ -4,8 +4,10 @@ using System.Threading;
 
 namespace Inno.Testing.Processes.Tests;
 
-internal static class NativeProcessHostFixture
+internal sealed class NativeProcessHostFixture
 {
+    private NativeProcessHostFixture() {}
+
     private static int Main(string[] arguments)
     {
         if (arguments.Length != 1)

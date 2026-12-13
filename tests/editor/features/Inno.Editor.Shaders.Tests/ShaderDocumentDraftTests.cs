@@ -32,6 +32,11 @@ namespace Inno.Editor.Shaders.Tests;
 
 public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly GraphDocumentCodec m_graphCodec = new();
+
     [Fact]
     public void ExplicitShaderOpenLoadsTheDocumentWithoutChangingSelection()
     {
@@ -182,7 +187,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         GraphNodeID pending = Controller(entry).AddNode("tests.unsaved", new GraphPosition(40, 50));
         GraphDocument external = m_source.Read(entry.assetPath).document;
         external.AddNode(new GraphNodeRecord(new GraphNodeID("external"), "tests.external"));
-        byte[] externalBytes = GraphDocumentCodec.Encode(external, m_serialization);
+        byte[] externalBytes = m_graphCodec.Encode(external, m_serialization);
         File.WriteAllBytes(Path.Combine(m_root, "Assets", "Conflict.ishader"), externalBytes);
         Tick();
         Assert.False(m_runtime.interactions.documents.Save(Assert.Single(m_runtime.interactions.documents.documents).documentID));
@@ -207,7 +212,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         var externalNode = new GraphNodeID("external");
         external.AddNode(new GraphNodeRecord(externalNode, "tests.external"));
         string sourcePath = Path.Combine(m_root, "Assets", entry.assetPath.localPath);
-        byte[] externalBytes = GraphDocumentCodec.Encode(external, m_serialization);
+        byte[] externalBytes = m_graphCodec.Encode(external, m_serialization);
         File.WriteAllBytes(sourcePath, externalBytes);
         _ = m_assets.Import(entry.assetPath);
         Tick();
@@ -240,18 +245,18 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         long before = asset.contentVersion;
         GraphDocumentController controller = Controller(entry);
         GraphDocument graph = controller.document.Clone();
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(
             graph,
             m_serialization,
-            AssetSerializationContext.Create(m_assets)
+            m_assetSerializationContext.Create(m_assets)
         );
         definition.name = "Saved Change";
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(
-                m_serialization.Serialize(definition, AssetSerializationContext.Create(m_assets)),
+            m_shaderGraphDocument.Encode(
+                m_serialization.Serialize(definition, m_assetSerializationContext.Create(m_assets)),
                 m_serialization,
-                AssetSerializationContext.Create(m_assets)
+                m_assetSerializationContext.Create(m_assets)
             )
         );
         controller.ReplaceDocument(graph, "Rename Shader");
@@ -341,14 +346,14 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
 
         Assert.NotNull(canonical);
         GraphDocument draft = m_source.Read(entry.assetPath).document;
-        SerializationContext context = AssetSerializationContext.Create(m_assets);
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(draft, m_serialization, context);
+        SerializationContext context = m_assetSerializationContext.Create(m_assets);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(draft, m_serialization, context);
         ShaderPropertyDefinition property = definition.properties[0];
         property.defaultValue = MaterialValue.FromColor(new EngineColor(0.23f, 1, 1, 1));
         definition.properties[0] = property;
         draft.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
+            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
         );
         Guid previewID = Guid.NewGuid();
         EditorShaderDraftCompilationSnapshot Poll(ulong revision)

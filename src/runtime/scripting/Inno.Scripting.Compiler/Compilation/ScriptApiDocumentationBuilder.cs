@@ -9,11 +9,11 @@ using System.Xml.Linq;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptApiDocumentationBuilder
+internal sealed class ScriptApiDocumentationBuilder
 {
     internal const string SCHEMA = "inno-script-documentation/2";
 
-    internal static Inputs Capture(IReadOnlyList<ScriptApiTypeExport> exports)
+    internal Inputs Capture(IReadOnlyList<ScriptApiTypeExport> exports)
     {
         var documents = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
         var identity = new StringBuilder(SCHEMA);
@@ -32,19 +32,7 @@ internal static class ScriptApiDocumentationBuilder
         return new(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity.ToString()))), documents);
     }
 
-    internal static void Verify(Inputs inputs)
-    {
-        foreach (KeyValuePair<string, byte[]?> input in inputs.documents)
-        {
-            bool exists = File.Exists(input.Key);
-            if (exists != (input.Value is not null) || exists && !File.ReadAllBytes(input.Key).AsSpan().SequenceEqual(input.Value))
-            {
-                throw new IOException("Script API source documentation changed during reference preparation: " + input.Key);
-            }
-        }
-    }
-
-    internal static void Write(
+    internal void Write(
         string outputPath,
         string assemblyName,
         IReadOnlyList<ScriptApiTypeExport> exports,
@@ -155,6 +143,18 @@ internal static class ScriptApiDocumentationBuilder
         string temporaryPath = outputPath + ".tmp";
         document.Save(temporaryPath);
         File.Move(temporaryPath, outputPath, overwrite: true);
+    }
+
+    internal static void Verify(Inputs inputs)
+    {
+        foreach (KeyValuePair<string, byte[]?> input in inputs.documents)
+        {
+            bool exists = File.Exists(input.Key);
+            if (exists != (input.Value is not null) || exists && !File.ReadAllBytes(input.Key).AsSpan().SequenceEqual(input.Value))
+            {
+                throw new IOException("Script API source documentation changed during reference preparation: " + input.Key);
+            }
+        }
     }
 
     private static bool BelongsToType(

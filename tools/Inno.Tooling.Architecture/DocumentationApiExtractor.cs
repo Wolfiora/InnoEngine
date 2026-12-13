@@ -13,7 +13,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class DocumentationApiExtractor
+internal sealed class DocumentationApiExtractor
 {
     private static readonly SymbolDisplayFormat SIGNATURE = new(
         globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
@@ -31,6 +31,8 @@ internal static class DocumentationApiExtractor
         miscellaneousOptions: SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier
         | SymbolDisplayMiscellaneousOptions.UseSpecialTypes | SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers
     );
+
+    private DocumentationApiExtractor() {}
 
     internal static IReadOnlyList<ScriptExport> ReadExports(Compilation? compilation)
     {

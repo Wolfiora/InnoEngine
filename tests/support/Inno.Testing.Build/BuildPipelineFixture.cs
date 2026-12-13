@@ -29,6 +29,7 @@ using Inno.Core.Settings;
 using Inno.Extensibility.Types;
 using Inno.Integration.MacOSArm64.Bgfx;
 using Inno.Integration.WindowsX64.Bgfx;
+using Inno.Player.Runtime;
 using Inno.Plugins.Authoring;
 using Inno.Rendering;
 using Inno.Runtime;
@@ -40,6 +41,9 @@ namespace Inno.Testing.Build;
 
 public abstract class BuildPipelineFixture : PlayerSupportPackFixture
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly MacOSArm64BgfxShaderProfiles m_macShaders = new();
+    private readonly WindowsX64BgfxShaderProfiles m_windowsShaders = new();
     protected readonly AssetPipeline m_assets;
     protected readonly EngineHost m_engine;
     protected readonly IdentityAllocator m_identities = new();
@@ -52,11 +56,7 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
     protected readonly IDisposable m_sceneWorldScope;
 
     protected BuildPipelineFixture()
-        : base(
-            Directory.EnumerateFiles(AppContext.BaseDirectory, "Inno.*.dll", SearchOption.TopDirectoryOnly)
-                .Where(static path => !IsAuthoringAssembly(Path.GetFileName(path)))
-                .ToArray()
-        )
+        : base(GetPlayerReferences())
     {
         m_projectRoot = Path.Combine(m_root, "Project");
         string assetRoot = Path.Combine(m_projectRoot, "Assets");
@@ -93,7 +93,7 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
             m_engine.types,
             m_engine.serialization,
             new ProjectID("tests.build"),
-            AssetSerializationContext.Create(m_assets)
+            m_assetSerializationContext.Create(m_assets)
         );
         m_plugins = new PluginEnvironment(
             m_assets,
@@ -163,7 +163,7 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
                     m_assets,
                     m_engine.serialization,
                     m_engine.types,
-                    MacOSArm64BgfxIntegration.shaderProfile,
+                    m_macShaders.target,
                     [GraphicsApi.metal],
                     new ToolRunner()
                 )
@@ -174,7 +174,7 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
                     m_assets,
                     m_engine.serialization,
                     m_engine.types,
-                    WindowsX64BgfxIntegration.shaderProfile,
+                    m_windowsShaders.target,
                     [
                         GraphicsApi.direct3D11,
                         GraphicsApi.direct3D12,
@@ -202,6 +202,15 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
 
     protected static ManagedDeploymentCatalog CreateManagedDeployments()
         => new([new FixtureManagedDeploymentCompiler()]);
+
+    private static string[] GetPlayerReferences()
+    {
+        using var player = new DotNetAssemblyCatalogSource(typeof(PlayerApplication).Assembly);
+        return player.GetSharedAssemblies()
+            .Where(assembly => !player.IsFrameworkAssembly(assembly))
+            .Select(static assembly => assembly.Location)
+            .ToArray();
+    }
 
     protected sealed class CommitFailingProgress : IProgress<BuildProgress>
     {

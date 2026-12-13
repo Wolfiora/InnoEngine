@@ -10,9 +10,11 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Toolchains;
 
-internal static class BuildCacheRetirement
+internal sealed class BuildCacheRetirement
 {
-    internal static async ValueTask<BuildCacheCleanupResult> ExecuteAsync(
+    private readonly BuildCacheFileInventory m_buildCacheFileInventory = new();
+
+    internal async ValueTask<BuildCacheCleanupResult> ExecuteAsync(
         string workspace,
         IReadOnlyList<BuildCacheOwnerDescriptor> owners,
         BuildCachePolicy policy,
@@ -128,7 +130,7 @@ internal static class BuildCacheRetirement
                         continue;
                     }
                     // Inspect every nested entry before recursive removal; do not follow junctions.
-                    long actualBytes = BuildCacheFileInventory.Measure(path, current.artifact.role, bounded.Token);
+                    long actualBytes = m_buildCacheFileInventory.Measure(path, current.artifact.role, bounded.Token);
                     Directory.Delete(path, recursive: true);
                     reclaimed = checked(reclaimed + actualBytes);
                     retired.Add(path);

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,6 +20,7 @@ namespace Inno.Build;
 public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironmentProvider
 {
     private const string FRAMEWORK_PROPERTIES = "-getProperty:TargetFramework,LangVersion,DefineConstants,NETCoreSdkVersion,NetCoreTargetingPackRoot";
+    private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
     private readonly string m_dotnetHost;
     private readonly string m_projectRoot;
     private readonly SemaphoreSlim m_frameworkGate = new(1, 1);
@@ -103,7 +106,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         string? selection,
         CancellationToken cancellationToken
     ) {
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveDirectoryAsync(
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveDirectoryAsync(
             m_dotnetHost,
             m_projectRoot,
             cancellationToken
@@ -223,12 +226,16 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         {
             string requests = Path.Combine(m_projectRoot, "Library", "Scripting", "SdkInputs");
             string? selection = InstalledScriptFramework.ReadSelectionKey(m_dotnetHost, requests);
-            if (m_installedFramework is { } installed && installed.IsCurrent(selection))
+            string configuration = ReadConfigurationIdentity(requests);
+            ScriptCompilationInputs inputs = m_installedFramework is { } installed && installed.IsCurrent(selection)
+                                             ? installed.inputs
+                                             : await EvaluateFrameworkAsync(requests, selection, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (configuration != ReadConfigurationIdentity(requests))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                return installed.inputs;
+                throw new IOException("The inherited script Build configuration changed during SDK evaluation.");
             }
-            return await EvaluateFrameworkAsync(requests, selection, cancellationToken).ConfigureAwait(false);
+            return new ScriptCompilationInputs(inputs.sdkIdentity, inputs.frameworkReferences, inputs.predefinedSymbols, configuration);
         }
         finally
         {
@@ -241,7 +248,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         string? selection,
         CancellationToken cancellationToken
     ) {
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveDirectoryAsync(
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveDirectoryAsync(
             m_dotnetHost,
             m_projectRoot,
             cancellationToken
@@ -288,6 +295,35 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
             m_installedFramework = InstalledScriptFramework.TryCreate(sdk, selection, installed);
         }
         return installed;
+    }
+
+    private static string ReadConfigurationIdentity(string requests)
+    {
+        var paths = new SortedSet<string>(ScriptPackageSnapshot.EnumerateConfigurations(requests), StringComparer.Ordinal);
+        string? restoreConfig = Environment.GetEnvironmentVariable("RestoreConfigFile");
+        if (!string.IsNullOrEmpty(restoreConfig))
+        {
+            paths.Add(Path.GetFullPath(restoreConfig, requests));
+        }
+        for (var directory = new DirectoryInfo(requests); directory is not null; directory = directory.Parent)
+        {
+            string path = Path.Combine(directory.FullName, "global.json");
+            if (File.Exists(path))
+            {
+                paths.Add(path);
+            }
+        }
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        _ = InstalledScriptFramework.AppendEnvironment(hash);
+        hash.AppendData([0]);
+        foreach (string path in paths)
+        {
+            using FileStream stream = File.OpenRead(path);
+            hash.AppendData(Encoding.UTF8.GetBytes(path));
+            hash.AppendData([0]);
+            hash.AppendData(SHA256.HashData(stream));
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     private static async Task<ScriptCompilationInputs?> TryCaptureInstalledFrameworkAsync(
@@ -404,16 +440,6 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         );
     }
 
-    private static bool IsInstalledPackReference(
-        string packRoot,
-        string path
-    ) {
-        string relative = Path.GetRelativePath(packRoot, path);
-        return !Path.IsPathRooted(relative)
-               && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-               && File.Exists(path);
-    }
-
     private static async Task<string> RunSdkAsync(
         DotNetSdkDescriptor sdk,
         IReadOnlyList<string> arguments,
@@ -424,11 +450,11 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         using var errors = new StringWriter();
         try
         {
-            await ToolchainEnvironment.RunAsync(
+            await new ToolchainEnvironment().RunAsync(
                 sdk.hostPath,
                 arguments,
                 directory,
-                DotNetSdkEnvironment.Create(sdk.hostPath),
+                new DotNetSdkEnvironment().Create(sdk.hostPath),
                 output,
                 errors,
                 cancellationToken
@@ -442,5 +468,15 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
                 failure
             );
         }
+    }
+
+    private static bool IsInstalledPackReference(
+        string packRoot,
+        string path
+    ) {
+        string relative = Path.GetRelativePath(packRoot, path);
+        return !Path.IsPathRooted(relative)
+               && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+               && File.Exists(path);
     }
 }

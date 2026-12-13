@@ -10,21 +10,30 @@ namespace Inno.Rendering.Runtime;
 public static class GraphicsSettings
 {
     /// <summary>
-    /// Gets current device capabilities, or <see langword="null"/> before device initialization.
+    /// Gets the bound rendering device capabilities.
     /// </summary>
-    public static GraphicsCapabilities? capabilities => GraphicsSettingsExecutionContext.currentOrNull?.capabilities;
+    /// <exception cref="System.InvalidOperationException">
+    /// No rendering runtime is bound to this execution scope.
+    /// </exception>
+    public static GraphicsCapabilities? capabilities => GraphicsSettingsExecutionContext.current.capabilities;
 
     /// <summary>
     /// Gets or sets the project default pipeline used by requests without an override.
     /// </summary>
+    /// <exception cref="System.InvalidOperationException">
+    /// No rendering runtime is bound to this execution scope.
+    /// </exception>
     public static RenderPipelineAsset? defaultPipeline
     {
-        get => GraphicsSettingsExecutionContext.currentOrNull?.defaultPipeline;
+        get => GraphicsSettingsExecutionContext.current.defaultPipeline;
         set => GraphicsSettingsExecutionContext.current.defaultPipeline = value;
     }
 
     /// <summary>
     /// Gets statistics for the last completed frame, or <see langword="null"/> before the first frame.
     /// </summary>
-    public static RenderFrameStatistics? frameStatistics => GraphicsSettingsExecutionContext.currentOrNull?.frameStatistics;
+    /// <exception cref="System.InvalidOperationException">
+    /// No rendering runtime is bound to this execution scope.
+    /// </exception>
+    public static RenderFrameStatistics? frameStatistics => GraphicsSettingsExecutionContext.current.frameStatistics;
 }

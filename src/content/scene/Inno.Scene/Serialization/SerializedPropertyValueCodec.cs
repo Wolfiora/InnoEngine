@@ -5,22 +5,9 @@ using Inno.Core.Serialization;
 
 namespace Inno.Scene;
 
-internal static class SerializedPropertyValueCodec
+internal sealed class SerializedPropertyValueCodec
 {
-    internal static IReadOnlyList<SerializationMemberMetadata> GetMembers(
-        Type componentType,
-        SerializationContext context
-    ) {
-        ArgumentNullException.ThrowIfNull(componentType);
-        ArgumentNullException.ThrowIfNull(context);
-        const PropertyVisibility PERSISTENT = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
-        return context.GetRequired<SerializationRegistry>()
-            .GetMetadata(componentType).members
-            .Where(static member => (member.visibility & PERSISTENT) == PERSISTENT)
-            .ToArray();
-    }
-
-    internal static byte[] Encode(
+    internal byte[] Encode(
         SerializationMemberMetadata member,
         GameComponent component,
         SerializationContext context,
@@ -38,7 +25,7 @@ internal static class SerializedPropertyValueCodec
         }
     }
 
-    internal static void Decode(
+    internal void Decode(
         SerializationMemberMetadata member,
         GameComponent component,
         ReadOnlySpan<byte> bytes,
@@ -55,5 +42,18 @@ internal static class SerializedPropertyValueCodec
             object? value = serialization.Decode(bytes, reader => reader.Read("value", member.type), context);
             member.SetValue(component, value);
         }
+    }
+
+    internal static IReadOnlyList<SerializationMemberMetadata> GetMembers(
+        Type componentType,
+        SerializationContext context
+    ) {
+        ArgumentNullException.ThrowIfNull(componentType);
+        ArgumentNullException.ThrowIfNull(context);
+        const PropertyVisibility PERSISTENT = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
+        return context.GetRequired<SerializationRegistry>()
+            .GetMetadata(componentType).members
+            .Where(static member => (member.visibility & PERSISTENT) == PERSISTENT)
+            .ToArray();
     }
 }

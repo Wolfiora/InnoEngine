@@ -17,9 +17,11 @@ namespace Inno.Input.Runtime;
 /// Each document replaces the complete set of overrides for one persistent profile. Authored maps,
 /// actions, processors and directions remain authoritative. A stale slot is reported and ignored.
 /// </remarks>
-public static partial class InputPlayerBindings
+public sealed partial class InputPlayerBindings
 {
     private const int MAX_BYTES = 256 * 1024;
+
+    private InputPlayerBindings() {}
 
     /// <summary>
     /// Atomically writes the complete override list to the application's storage sandbox.

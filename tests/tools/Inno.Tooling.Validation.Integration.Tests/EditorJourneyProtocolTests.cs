@@ -12,6 +12,8 @@ namespace Inno.Tooling.Validation.Integration.Tests;
 
 public sealed class EditorJourneyProtocolTests
 {
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public async Task ReportsTheOutcomeOfEveryInteractionAndWindowLifecycle()
     {
@@ -32,7 +34,7 @@ public sealed class EditorJourneyProtocolTests
         string project = Path.Combine(engine, "tests/product/Inno.Testing.EditorJourney/Inno.Testing.EditorJourney.csproj");
         string products = repository.PathOf("artifacts/journey");
         await repository.SdkAsync(["build", project, "--artifacts-path", products, "--disable-build-servers"]);
-        string journey = (await ToolchainEnvironment.CaptureOutputAsync(repository.dotnet, [
+        string journey = (await m_toolchainEnvironment.CaptureOutputAsync(repository.dotnet, [
             "msbuild",
             project,
             "-nologo",
@@ -44,7 +46,7 @@ public sealed class EditorJourneyProtocolTests
         string cocoa = repository.PathOf("CocoaFixture");
         if (OperatingSystem.IsMacOS())
         {
-            await ToolchainEnvironment.RunAsync("/usr/bin/xcrun", [
+            await m_toolchainEnvironment.RunAsync("/usr/bin/xcrun", [
                 "clang",
                 "-fobjc-arc",
                 "-framework",
@@ -63,10 +65,14 @@ public sealed class EditorJourneyProtocolTests
             ("canceled-process", "Workflows", "exited with code 2"),
             ("missing-retirement", "Workflows", "did not retire its real product resources"),
             ("teardown-failure", "Workflows", "did not retire its real product resources"),
-            ("wrong-notification", "Workflows", "different journey"),
+            ("wrong-notification", "Workflows", "different session, request or protocol"),
+            ("wrong-project", "Lifecycle", "does not match the owned project"),
+            ("history-changed", "Lifecycle", "changed history"),
+            ("stale-accepted", "Workflows", "expected Conflict"),
             ("timeout", "Workflows", "exceeded its deadline"),
-            ("extension-failure", "Workflows", "The source extension failed: Original source failure"),
+            ("extension-failure", "Workflows", "Original source failure"),
             ("valid", "Lifecycle", null),
+            ("republish", "Lifecycle", null),
             ("missing-cycle", "Lifecycle", "must complete one open/close cycle"),
             ("appkit-exit", "Workflows", null),
             ("appkit-retirement-failure", "Workflows", "did not retire its real product resources"),
@@ -83,9 +89,10 @@ public sealed class EditorJourneyProtocolTests
             var env = new System.Collections.Generic.Dictionary<string, string?>
             {
                 ["INNO_JOURNEY_PROTOCOL_CASE"] = name,
-                ["INNO_JOURNEY_PROTOCOL_SCENARIO"] = scenario
+                ["INNO_JOURNEY_PROTOCOL_SCENARIO"] = scenario,
+                ["INNO_JOURNEY_DOTNET"] = repository.dotnet
             };
-            Exception? failure = await Record.ExceptionAsync(() => ToolchainEnvironment.RunAsync(
+            Exception? failure = await Record.ExceptionAsync(() => m_toolchainEnvironment.RunAsync(
                 repository.dotnet,
                 [
                     journey,
@@ -117,6 +124,9 @@ public sealed class EditorJourneyProtocolTests
             if (diagnostic == null)
             {
                 Assert.Null(failure);
+                string assets = Path.Combine(output, "Project", "Assets");
+                Assert.Empty(Directory.EnumerateFiles(assets, "*.editor.cs", SearchOption.AllDirectories));
+                Assert.Equal(scenario == "Workflows", File.Exists(Path.Combine(assets, "Acceptance", "WorkflowState.cs")));
             }
             else
             {

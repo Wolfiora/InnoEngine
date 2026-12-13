@@ -4,10 +4,12 @@ using Inno.Testing.Processes;
 
 namespace Inno.Adapter.Rendering.Bgfx.Native.Tests;
 
-internal static class NativeWindowTestHost
+internal sealed class NativeWindowTestHost
 {
     private static readonly IReadOnlyDictionary<string, Action> CONTRACTS = new Dictionary<string, Action>
     {
+        ["BgfxProcessLifetimeTests.RetiredDeviceCannotReleaseOrUseItsSuccessor"] = () => new BgfxProcessLifetimeTests()
+            .RetiredDeviceCannotReleaseOrUseItsSuccessor(),
         ["BgfxProcessLifetimeTests.SingleThreadedRuntimeCannotRestartWithEitherThreadingPolicy"] = () => new BgfxProcessLifetimeTests()
             .SingleThreadedRuntimeCannotRestartWithEitherThreadingPolicy(),
         ["BgfxProcessLifetimeTests.RejectedRendererWithoutASurfaceDoesNotChangeNativeThreadingMode"] = () => new BgfxProcessLifetimeTests()
@@ -32,6 +34,8 @@ internal static class NativeWindowTestHost
     };
 
     private static readonly NativeContractHost HOST = new(typeof(NativeWindowTestHost).Assembly.Location, CONTRACTS);
+
+    private NativeWindowTestHost() {}
 
     internal static bool RunIfRequired(string contract) => HOST.RunIfRequired(contract);
 

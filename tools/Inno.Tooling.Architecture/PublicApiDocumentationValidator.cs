@@ -10,9 +10,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class PublicApiDocumentationValidator
+internal sealed class PublicApiDocumentationValidator
 {
-    internal static void Validate(
+    internal void Validate(
         string relativePath,
         SyntaxTree syntax,
         ICollection<string> failures,

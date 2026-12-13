@@ -17,6 +17,8 @@ namespace Inno.Rendering.Assets.Authoring;
 [StableTypeID("17f67477-6d9c-5b85-9c98-f1c9df4961d3")]
 internal sealed class ShaderFunctionImporter : AssetImporter<ShaderFunctionAsset>
 {
+    private readonly ShaderSourceBundle m_shaderSourceBundle = new();
+
     /// <summary>
     /// Gets the normalized source extensions accepted by this importer.
     /// </summary>
@@ -87,7 +89,7 @@ internal sealed class ShaderFunctionImporter : AssetImporter<ShaderFunctionAsset
                 }
                 context.DependsOnArtifact(implementation.identity.persistentID);
                 using ArtifactLease lease = context.AcquireArtifact(implementation.identity.persistentID, ShaderSourceBundle.OUTPUT_NAME);
-                requests.AddRange(ShaderSourceBundle.Decode(lease.ReadAllBytes(), export, context.serialization));
+                requests.AddRange(m_shaderSourceBundle.Decode(lease.ReadAllBytes(), export, context.serialization));
             }
             ShaderSourceModuleAnalysis module = frontends.AnalyzeModule(requests);
             if (!module.succeeded)
@@ -112,7 +114,7 @@ internal sealed class ShaderFunctionImporter : AssetImporter<ShaderFunctionAsset
         });
         await output.WriteArtifactAsync(
             ShaderSourceBundle.OUTPUT_NAME,
-            ShaderSourceBundle.Encode(modules, context.serialization),
+            m_shaderSourceBundle.Encode(modules, context.serialization),
             AssetDeploymentScope.AuthoringOnly,
             cancellationToken
         ).ConfigureAwait(false);

@@ -29,6 +29,16 @@ public sealed partial class ShaderDocuments : EditorModule
 {
     internal const string PORT_SNAPSHOT = "inno.editor.ports";
     private const string NODE_DIAGNOSTIC_GROUP = "Shader Nodes";
+    private readonly ShaderGraphAutoLayout m_shaderGraphAutoLayout = new();
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderGraphClipboard m_shaderGraphClipboard = new();
+    private readonly ShaderGraphNodes m_shaderGraphNodes = new();
+    private readonly ShaderGraphBindings m_shaderGraphBindings = new();
+    private readonly ShaderGraphPrograms m_shaderGraphPrograms = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly GraphDocumentCodec m_graphCodec = new();
+    private readonly AtomicFile m_atomicFile = new();
     private readonly Dictionary<Guid, ShaderDocument> m_drafts = [];
     private readonly HashSet<AssetPath> m_pendingImports = [];
     private readonly GraphEditorModule m_graphs;
@@ -187,7 +197,7 @@ public sealed partial class ShaderDocuments : EditorModule
         m_drafts.Clear();
     }
 
-    private SerializationContext context => AssetSerializationContext.Create(m_assets);
+    private SerializationContext context => m_assetSerializationContext.Create(m_assets);
 
     /// <summary>
     /// Borrows the existing graph owner for this active document; closed or retired handles fail.
@@ -358,7 +368,7 @@ public sealed partial class ShaderDocuments : EditorModule
         bool canRecover = recovery is not null && (source is null || recovery.hash == source.contentHash);
         if (canRecover && !controller.isDirty)
         {
-            controller.ReplaceDocument(GraphDocumentCodec.Decode(recovery!.graph, m_serialization), "Recover Shader Edits");
+            controller.ReplaceDocument(m_graphCodec.Decode(recovery!.graph, m_serialization), "Recover Shader Edits");
         }
         else if (recovery is not null)
         {
@@ -408,7 +418,7 @@ public sealed partial class ShaderDocuments : EditorModule
     private void PreserveRecovery(
         ShaderDocument draft,
         GraphDocumentController controller
-    ) => AtomicFile.WriteAllBytes(
+    ) => m_atomicFile.WriteAllBytes(
         RecoveryPath(draft.id),
         m_serialization.Serialize(
             new RecoveryData
@@ -416,7 +426,7 @@ public sealed partial class ShaderDocuments : EditorModule
                 assetId = draft.id,
                 path = draft.path.ToString(),
                 hash = draft.hash,
-                graph = GraphDocumentCodec.Encode(CaptureSource(draft, controller.document), m_serialization)
+                graph = m_graphCodec.Encode(CaptureSource(draft, controller.document), m_serialization)
             }
         )
     );
@@ -431,7 +441,7 @@ public sealed partial class ShaderDocuments : EditorModule
         {
             if (draft.portSnapshots.TryGetValue(node.id, out ShaderPortSnapshot[]? ports))
             {
-                node.SetValue(PORT_SNAPSHOT, ShaderGraphDocument.Encode(ports, m_serialization, context));
+                node.SetValue(PORT_SNAPSHOT, m_shaderGraphDocument.Encode(ports, m_serialization, context));
             }
         }
         return snapshot;
@@ -516,8 +526,6 @@ public sealed partial class ShaderDocuments : EditorModule
         GraphDocumentController controller
     ) => controller.isDirty || draft.hasSourceConflict;
 
-    private static void ClearNodeDiagnostics(ShaderDocument draft) => Diagnostics.Clear(draft.id, NODE_DIAGNOSTIC_GROUP);
-
     private static string ArchiveStaleRecovery(
         Guid id,
         string recoveryPath
@@ -528,6 +536,8 @@ public sealed partial class ShaderDocuments : EditorModule
         File.Move(recoveryPath, archive);
         return archive;
     }
+
+    private static void ClearNodeDiagnostics(ShaderDocument draft) => Diagnostics.Clear(draft.id, NODE_DIAGNOSTIC_GROUP);
 
     private sealed class Provider(ShaderDocuments owner) : EditorDocumentProvider
     {

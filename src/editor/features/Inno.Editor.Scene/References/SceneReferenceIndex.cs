@@ -8,64 +8,30 @@ using Inno.Scene.Components;
 
 namespace Inno.Editor.Scene;
 
-internal static class SceneReferenceIndex
+internal sealed class SceneReferenceIndex(EditorSceneWorkspace workspace)
 {
-    internal static SceneIncomingReferenceState[] CaptureIncoming(
-        GameObject root,
-        EditorSceneWorkspace workspace
-    ) {
+    private readonly ScenePropertySerialization m_serialization = new();
+
+    internal SceneIncomingReferenceState[] CaptureIncoming(GameObject root)
+    {
         ArgumentNullException.ThrowIfNull(root);
-        ArgumentNullException.ThrowIfNull(workspace);
         var subtreeIDs = new HashSet<Guid>();
         CollectSubtreeIDs(root, subtreeIDs);
-        List<SceneIncomingReferenceState> result = [];
-        foreach (EngineObject owner in EnumerateSceneObjects(root.scene))
-        {
-            if (subtreeIDs.Contains(owner.identity.persistentID) || owner is not ISerializable serializable)
-            {
-                continue;
-            }
-            IReadOnlyList<SerializedProperty> properties = workspace.serialization.GetProperties(serializable);
-            for (int i = 0; i < properties.Count; i++)
-            {
-                SerializedProperty property = properties[i];
-                if (!property.canRead
-                    || !ContainsReference(property.GetValue(), subtreeIDs, new HashSet<object>(ReferenceEqualityComparer.Instance))
-                ) {
-                    continue;
-                }
-                result.Add(
-                    new SceneIncomingReferenceState(
-                        owner.identity.persistentID,
-                        property.name,
-                        ScenePropertySerialization.CaptureProperty(
-                            owner,
-                            property.name,
-                            workspace.serialization,
-                            workspace.assets
-                        )
-                    )
-                );
-            }
-        }
-        return result.ToArray();
+        return CaptureIncoming(root.scene, subtreeIDs);
     }
 
-    internal static SceneIncomingReferenceState[] CaptureIncoming(
+    internal SceneIncomingReferenceState[] CaptureIncoming(
         EngineObject target,
-        GameScene scene,
-        EditorSceneWorkspace workspace
+        GameScene scene
     ) {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(scene);
         var targetIDs = new HashSet<Guid> { target.identity.persistentID };
-        return CaptureIncoming(scene, targetIDs, workspace);
+        return CaptureIncoming(scene, targetIDs);
     }
 
-    internal static SceneReferenceRestoreResult RestoreIncoming(
-        IReadOnlyList<SceneIncomingReferenceState> references,
-        EditorSceneWorkspace workspace
-    ) {
+    internal SceneReferenceRestoreResult RestoreIncoming(IReadOnlyList<SceneIncomingReferenceState> references)
+    {
         var rollback = new List<SceneReferenceRollbackState>(references.Count);
         for (int i = 0; i < references.Count; i++)
         {
@@ -73,12 +39,12 @@ internal static class SceneReferenceIndex
             EngineObject? owner = workspace.Find<EngineObject>(reference.ownerID);
             if (owner is null || owner.isDestroyed)
             {
-                return Rollback(rollback, $"Incoming reference owner '{reference.ownerID}' is unavailable.", workspace);
+                return Rollback(rollback, $"Incoming reference owner '{reference.ownerID}' is unavailable.");
             }
             try
             {
-                rollback.Add(CaptureRollback(owner, reference.propertyName, workspace));
-                SerializationPropertyRestoreResult result = ScenePropertySerialization.RestoreProperties(
+                rollback.Add(CaptureRollback(owner, reference.propertyName));
+                SerializationPropertyRestoreResult result = m_serialization.RestoreProperties(
                     owner,
                     reference.data,
                     workspace.serialization,
@@ -89,8 +55,7 @@ internal static class SceneReferenceIndex
                 {
                     return Rollback(
                         rollback,
-                        $"Incoming property '{reference.propertyName}' on '{reference.ownerID}' was not restored completely.",
-                        workspace
+                        $"Incoming property '{reference.propertyName}' on '{reference.ownerID}' was not restored completely."
                     );
                 }
             }
@@ -98,18 +63,15 @@ internal static class SceneReferenceIndex
             {
                 return Rollback(
                     rollback,
-                    $"Incoming property '{reference.propertyName}' on '{reference.ownerID}' failed: {exception.Message}",
-                    workspace
+                    $"Incoming property '{reference.propertyName}' on '{reference.ownerID}' failed: {exception.Message}"
                 );
             }
         }
         return SceneReferenceRestoreResult.Success();
     }
 
-    internal static SceneReferenceRollbackState[] CaptureCurrent(
-        IReadOnlyList<SceneIncomingReferenceState> references,
-        EditorSceneWorkspace workspace
-    ) {
+    internal SceneReferenceRollbackState[] CaptureCurrent(IReadOnlyList<SceneIncomingReferenceState> references)
+    {
         var result = new SceneReferenceRollbackState[references.Count];
         for (int i = 0; i < references.Count; i++)
         {
@@ -118,20 +80,17 @@ internal static class SceneReferenceIndex
                                  ?? throw new InvalidOperationException(
                                      $"Incoming reference owner '{reference.ownerID}' is unavailable."
                                  );
-            result[i] = CaptureRollback(owner, reference.propertyName, workspace);
+            result[i] = CaptureRollback(owner, reference.propertyName);
         }
         return result;
     }
 
-    internal static SceneReferenceRestoreResult RestoreCurrent(
-        IReadOnlyList<SceneReferenceRollbackState> references,
-        EditorSceneWorkspace workspace
-    ) => Rollback(references, failure: null, workspace);
+    internal SceneReferenceRestoreResult RestoreCurrent(IReadOnlyList<SceneReferenceRollbackState> references)
+        => Rollback(references, failure: null);
 
-    private static SceneReferenceRestoreResult Rollback(
+    private SceneReferenceRestoreResult Rollback(
         IReadOnlyList<SceneReferenceRollbackState> rollback,
-        string? failure,
-        EditorSceneWorkspace workspace
+        string? failure
     ) {
         List<string> rollbackFailures = [];
         for (int i = rollback.Count - 1; i >= 0; i--)
@@ -143,7 +102,7 @@ internal static class SceneReferenceIndex
                                      ?? throw new InvalidOperationException("The rollback owner is unavailable.");
                 if (reference.data is not null)
                 {
-                    SerializationPropertyRestoreResult result = ScenePropertySerialization.RestoreProperties(
+                    SerializationPropertyRestoreResult result = m_serialization.RestoreProperties(
                         owner,
                         reference.data,
                         workspace.serialization,
@@ -157,7 +116,7 @@ internal static class SceneReferenceIndex
                 }
                 else
                 {
-                    ResolveProperty(owner, reference.propertyName, workspace.serialization)
+                    ResolveProperty(owner, reference.propertyName)
                         .SetValue(reference.runtimeValue);
                 }
             }
@@ -166,38 +125,31 @@ internal static class SceneReferenceIndex
                 rollbackFailures.Add($"'{reference.ownerID}.{reference.propertyName}': {exception.Message}");
             }
         }
-        return rollbackFailures.Count == 0
-               ? failure is null
-                 ? SceneReferenceRestoreResult.Success()
-                 : SceneReferenceRestoreResult.Failure(failure)
-               : SceneReferenceRestoreResult.StateIntegrityLost(
-                   $"{failure ?? "Reference compensation failed."} "
-                   + $"Reference rollback failed: {string.Join("; ", rollbackFailures)}"
-               );
+        if (rollbackFailures.Count == 0)
+        {
+            return failure is null ? SceneReferenceRestoreResult.Success() : SceneReferenceRestoreResult.Failure(failure);
+        }
+        return SceneReferenceRestoreResult.StateIntegrityLost(
+            $"{failure ?? "Reference compensation failed."} Reference rollback failed: {string.Join("; ", rollbackFailures)}"
+        );
     }
 
-    private static SceneReferenceRollbackState CaptureRollback(
+    private SceneReferenceRollbackState CaptureRollback(
         EngineObject owner,
-        string propertyName,
-        EditorSceneWorkspace workspace
+        string propertyName
     ) {
         try
         {
             return new SceneReferenceRollbackState(
                 owner.identity.persistentID,
                 propertyName,
-                ScenePropertySerialization.CaptureProperty(
-                    owner,
-                    propertyName,
-                    workspace.serialization,
-                    workspace.assets
-                ),
+                m_serialization.CaptureProperty(owner, propertyName, workspace.serialization, workspace.assets),
                 runtimeValue: null
             );
         }
         catch (InvalidOperationException)
         {
-            SerializedProperty property = ResolveProperty(owner, propertyName, workspace.serialization);
+            SerializedProperty property = ResolveProperty(owner, propertyName);
             return new SceneReferenceRollbackState(
                 owner.identity.persistentID,
                 propertyName,
@@ -207,16 +159,15 @@ internal static class SceneReferenceIndex
         }
     }
 
-    private static SerializedProperty ResolveProperty(
+    private SerializedProperty ResolveProperty(
         EngineObject owner,
-        string propertyName,
-        SerializationRegistry serialization
+        string propertyName
     ) {
         if (owner is not ISerializable serializable)
         {
             throw new InvalidOperationException($"Incoming reference owner '{owner.identity.persistentID}' is not serializable.");
         }
-        IReadOnlyList<SerializedProperty> properties = serialization.GetProperties(serializable);
+        IReadOnlyList<SerializedProperty> properties = workspace.serialization.GetProperties(serializable);
         for (int i = 0; i < properties.Count; i++)
         {
             if (string.Equals(properties[i].name, propertyName, StringComparison.Ordinal))
@@ -227,6 +178,38 @@ internal static class SceneReferenceIndex
         throw new InvalidOperationException(
             $"Incoming property '{propertyName}' on '{owner.identity.persistentID}' is unavailable."
         );
+    }
+
+    private SceneIncomingReferenceState[] CaptureIncoming(
+        GameScene scene,
+        IReadOnlySet<Guid> targetIDs
+    ) {
+        List<SceneIncomingReferenceState> result = [];
+        foreach (EngineObject owner in EnumerateSceneObjects(scene))
+        {
+            if (targetIDs.Contains(owner.identity.persistentID) || owner is not ISerializable serializable)
+            {
+                continue;
+            }
+            IReadOnlyList<SerializedProperty> properties = workspace.serialization.GetProperties(serializable);
+            for (int i = 0; i < properties.Count; i++)
+            {
+                SerializedProperty property = properties[i];
+                if (!property.canRead
+                    || !ContainsReference(property.GetValue(), targetIDs, new HashSet<object>(ReferenceEqualityComparer.Instance))
+                ) {
+                    continue;
+                }
+                result.Add(
+                    new SceneIncomingReferenceState(
+                        owner.identity.persistentID,
+                        property.name,
+                        m_serialization.CaptureProperty(owner, property.name, workspace.serialization, workspace.assets)
+                    )
+                );
+            }
+        }
+        return result.ToArray();
     }
 
     private static bool IsComplete(SerializationPropertyRestoreResult result)
@@ -290,44 +273,6 @@ internal static class SceneReferenceIndex
             }
         }
         return false;
-    }
-
-    private static SceneIncomingReferenceState[] CaptureIncoming(
-        GameScene scene,
-        IReadOnlySet<Guid> targetIDs,
-        EditorSceneWorkspace workspace
-    ) {
-        List<SceneIncomingReferenceState> result = [];
-        foreach (EngineObject owner in EnumerateSceneObjects(scene))
-        {
-            if (targetIDs.Contains(owner.identity.persistentID) || owner is not ISerializable serializable)
-            {
-                continue;
-            }
-            IReadOnlyList<SerializedProperty> properties = workspace.serialization.GetProperties(serializable);
-            for (int i = 0; i < properties.Count; i++)
-            {
-                SerializedProperty property = properties[i];
-                if (!property.canRead
-                    || !ContainsReference(property.GetValue(), targetIDs, new HashSet<object>(ReferenceEqualityComparer.Instance))
-                ) {
-                    continue;
-                }
-                result.Add(
-                    new SceneIncomingReferenceState(
-                        owner.identity.persistentID,
-                        property.name,
-                        ScenePropertySerialization.CaptureProperty(
-                            owner,
-                            property.name,
-                            workspace.serialization,
-                            workspace.assets
-                        )
-                    )
-                );
-            }
-        }
-        return result.ToArray();
     }
 
     private static IEnumerable<EngineObject> EnumerateSceneObjects(GameScene scene)

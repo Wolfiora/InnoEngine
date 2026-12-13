@@ -19,6 +19,9 @@ namespace Inno.Rendering.Assets.Authoring.Tests;
 [Collection("Rendering assets serialization")]
 public sealed class ShaderPublicationTests : IDisposable
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
+
     private readonly ModuleHost m_modules;
     private readonly TypeCatalog m_types;
     private readonly SerializationRegistry m_serialization;
@@ -83,16 +86,16 @@ public sealed class ShaderPublicationTests : IDisposable
     public void ShaderGraphRetainsCanonicalInputWhenTheAuthoringDefinitionIsEdited()
     {
         ShaderDefinition definition = CreateDefinition();
-        GraphDocument graph = ShaderGraphDocument.Create(definition, m_serialization, SerializationContext.empty);
-        byte[] committed = ShaderGraphArtifact.Encode(graph, new Dictionary<GraphNodeID, byte[]>(), m_serialization);
+        GraphDocument graph = m_shaderGraphDocument.Create(definition, m_serialization, SerializationContext.empty);
+        byte[] committed = m_shaderGraphArtifact.Encode(graph, new Dictionary<GraphNodeID, byte[]>(), m_serialization);
 
         Mutate(definition);
-        Mutate(ShaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty));
-        AssertOriginal(ShaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty));
-        Assert.Equal(committed, ShaderGraphArtifact.Encode(graph, new Dictionary<GraphNodeID, byte[]>(), m_serialization));
-        GraphDocument restored = ShaderGraphArtifact.ReadDocument(committed, m_serialization);
-        Mutate(ShaderGraphDocument.ReadDefinition(restored, m_serialization, SerializationContext.empty));
-        AssertOriginal(ShaderGraphDocument.ReadDefinition(restored, m_serialization, SerializationContext.empty));
+        Mutate(m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty));
+        AssertOriginal(m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty));
+        Assert.Equal(committed, m_shaderGraphArtifact.Encode(graph, new Dictionary<GraphNodeID, byte[]>(), m_serialization));
+        GraphDocument restored = m_shaderGraphArtifact.ReadDocument(committed, m_serialization);
+        Mutate(m_shaderGraphDocument.ReadDefinition(restored, m_serialization, SerializationContext.empty));
+        AssertOriginal(m_shaderGraphDocument.ReadDefinition(restored, m_serialization, SerializationContext.empty));
     }
 
     [Fact]

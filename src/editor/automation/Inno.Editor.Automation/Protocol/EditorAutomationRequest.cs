@@ -66,7 +66,7 @@ public sealed record EditorAutomationRequest
     public string area { get; set; } = "editor/global";
 
     /// <summary>
-    /// Gets or sets the expected action catalog generation, or empty to resolve the current generation.
+    /// Gets or sets the expected action or query catalog generation, or empty to resolve the current generation.
     /// </summary>
     public Guid expectedGeneration { get; set; }
 

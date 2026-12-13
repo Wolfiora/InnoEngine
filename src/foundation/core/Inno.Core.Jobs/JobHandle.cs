@@ -1,23 +1,28 @@
+using System;
+
 namespace Inno.Core.Jobs;
 
 /// <summary>
-/// Opaque handle representing a scheduled job.
+/// Identifies one slot in one scheduler domain and frame without retaining the scheduler or its callbacks.
 /// </summary>
 public readonly struct JobHandle
 {
     internal JobHandle(
+        Guid domainID,
         int index,
-        int version
+        long version
     ) {
+        this.domainID = domainID;
         this.index = index;
         this.version = version;
     }
 
-    internal int index { get; }
-    internal int version { get; }
-
     /// <summary>
-    /// Gets whether this handle contains a valid identifier.
+    /// Gets a value indicating whether a scheduler issued this handle. The issuing frame may already have ended.
     /// </summary>
-    public bool isValid => index >= 0 && version > 0;
+    public bool isValid => domainID != Guid.Empty && index >= 0 && version > 0;
+
+    internal Guid domainID { get; }
+    internal int index { get; }
+    internal long version { get; }
 }

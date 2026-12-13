@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 static BOOL quitRequested = NO;
 
@@ -27,6 +28,10 @@ int main(int argc, const char *argv[])
 {
     @autoreleasepool {
         if (argc < 3) return 4;
+        if (!strcmp(argv[2], "sessions") || !strcmp(argv[2], "attach")) {
+            execv(getenv("INNO_JOURNEY_DOTNET"), (char *const *)argv);
+            return 4;
+        }
         NSString *project = [NSString stringWithUTF8String:argv[2]];
         NSString *mode = [NSString stringWithUTF8String:getenv("INNO_JOURNEY_PROTOCOL_CASE")];
         NSString *evidence = [project stringByAppendingPathComponent:@"Library/Acceptance"];
@@ -39,13 +44,10 @@ int main(int argc, const char *argv[])
             }
         }
         Write([logs stringByAppendingPathComponent:@"EditorBoot.log"], @"Starting");
-        NSMutableString *stages = [NSMutableString string];
-        for (int index = 0; index < 8; index++) [stages appendFormat:@"Verified stage %d\n", index];
-        Write([evidence stringByAppendingPathComponent:@"workflow-journey.tsv"], stages);
         [JourneyApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
         [NSApp finishLaunching];
-        Write([evidence stringByAppendingPathComponent:@"journey-completed.txt"], @"Workflows");
+        Write([project stringByAppendingPathComponent:@"host.pid"], [NSString stringWithFormat:@"%d", getpid()]);
         while (!quitRequested) {
             @autoreleasepool {
                 NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]

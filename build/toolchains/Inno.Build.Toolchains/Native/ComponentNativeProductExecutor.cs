@@ -12,6 +12,9 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class ComponentNativeProductExecutor : INativeProductExecutor
 {
+    private readonly NativeBindingPreparation m_nativeBindingPreparation = new();
+    private readonly ProductNativeCacheLookup m_productNativeCacheLookup = new();
+
     /// <inheritdoc/>
     public async Task<ProductNativeBuildResult> BuildAsync(
         NativeBuildContext context,
@@ -27,7 +30,7 @@ public sealed class ComponentNativeProductExecutor : INativeProductExecutor
         }
         NativeToolchainSelection toolchain = context.RequireToolchain();
         plan.CreateRecipes(context);
-        NativeBindingGenerationResult bindings = await NativeBindingPreparation.PrepareAsync(
+        NativeBindingGenerationResult bindings = await m_nativeBindingPreparation.PrepareAsync(
             context,
             plan.steps.Select(static step => step.component).ToArray(),
             plan.steps.Where(static step => step.component.bindingDefinition is not null)
@@ -40,7 +43,7 @@ public sealed class ComponentNativeProductExecutor : INativeProductExecutor
         try
         {
             context = context.WithBindings(bindings);
-            if (await ProductNativeCacheLookup.TryAcquireAsync(context, plan.steps, cancellationToken).ConfigureAwait(false)
+            if (await m_productNativeCacheLookup.TryAcquireAsync(context, plan.steps, cancellationToken).ConfigureAwait(false)
                 is IReadOnlyList<NativeBuildProduct> cached
             ) {
                 return new ProductNativeBuildResult(cached, bindings);

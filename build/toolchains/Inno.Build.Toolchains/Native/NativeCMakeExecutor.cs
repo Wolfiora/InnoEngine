@@ -10,45 +10,10 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Executes component-owned CMake definitions using an already frozen target SDK selection.
 /// </summary>
-public static class NativeCMakeExecutor
+public sealed class NativeCMakeExecutor
 {
-    /// <summary>
-    /// Copies the recipe's declared checkout inputs before a cold CMake invocation.
-    /// </summary>
-    /// <param name="context">
-    /// The producer scope supplied by NativeArtifactPublisher while holding its intermediate lease.
-    /// </param>
-    /// <param name="component">
-    /// The sole owner of the intermediate source copy.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels copying before the source candidate is installed.
-    /// </param>
-    /// <returns>
-    /// The same prepared input descriptor for subsequent invocations in this producer scope.
-    /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// No recipe scope exists or an input changed during copying.
-    /// </exception>
-    /// <exception cref="OperationCanceledException">
-    /// Copying was canceled before publication.
-    /// </exception>
-    /// <exception cref="ArgumentNullException">
-    /// The context or component is null.
-    /// </exception>
-    public static async Task<NativeCMakeSource> PrepareSourceAsync(
-        NativeBuildContext context,
-        NativeComponentDescriptor component,
-        CancellationToken cancellationToken = default
-    ) {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(component);
-        cancellationToken.ThrowIfCancellationRequested();
-        context.GetNativeBuildRoot(component);
-        NativeCMakeSource.Preparation preparation = context.sourcePreparation
-            ?? throw new InvalidOperationException("CMake source preparation requires a recipe-owned publication scope.");
-        return await preparation.GetAsync(context, component, cancellationToken).ConfigureAwait(false);
-    }
+    private readonly NativeBindingCMake m_nativeBindingCMake = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
     /// <summary>
     /// Configures and builds an explicit component target without detecting the current platform.
@@ -83,7 +48,7 @@ public static class NativeCMakeExecutor
     /// <exception cref="ArgumentException">
     /// Product definitions conflict with a semantic definition owned by the component recipe.
     /// </exception>
-    public static async Task<string> BuildAsync(
+    public async Task<string> BuildAsync(
         NativeBuildContext context,
         NativeComponentDescriptor component,
         string sourceDirectory,
@@ -138,7 +103,7 @@ public static class NativeCMakeExecutor
         {
             Directory.CreateDirectory(buildDirectory);
             string requirements = Path.Combine(buildDirectory, "BindingInputs.cmake");
-            NativeBindingCMake.Write(context, sources, requirements, component, target, cancellationToken);
+            m_nativeBindingCMake.Write(context, sources, requirements, component, target, cancellationToken);
             const string HOOK = "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=";
             string[] hooks = configure.Where(argument => argument.StartsWith(HOOK, StringComparison.Ordinal)).ToArray();
             configure.RemoveAll(argument => argument.StartsWith(HOOK, StringComparison.Ordinal));
@@ -151,7 +116,7 @@ public static class NativeCMakeExecutor
             // A different SDK source identity selects another workspace and cannot reuse stale bytecode.
             environment["PYTHONPYCACHEPREFIX"] = Path.Combine(buildDirectory, "PythonCache");
         }
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             context,
             selection.ResolveExecutable("cmake"),
             configure,
@@ -164,7 +129,7 @@ public static class NativeCMakeExecutor
         {
             build.AddRange(["--target", target]);
         }
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             context,
             selection.ResolveExecutable("cmake"),
             build,
@@ -173,6 +138,44 @@ public static class NativeCMakeExecutor
             cancellationToken
         ).ConfigureAwait(false);
         return buildDirectory;
+    }
+
+    /// <summary>
+    /// Copies the recipe's declared checkout inputs before a cold CMake invocation.
+    /// </summary>
+    /// <param name="context">
+    /// The producer scope supplied by NativeArtifactPublisher while holding its intermediate lease.
+    /// </param>
+    /// <param name="component">
+    /// The sole owner of the intermediate source copy.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels copying before the source candidate is installed.
+    /// </param>
+    /// <returns>
+    /// The same prepared input descriptor for subsequent invocations in this producer scope.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// No recipe scope exists or an input changed during copying.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// Copying was canceled before publication.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// The context or component is null.
+    /// </exception>
+    public static async Task<NativeCMakeSource> PrepareSourceAsync(
+        NativeBuildContext context,
+        NativeComponentDescriptor component,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(component);
+        cancellationToken.ThrowIfCancellationRequested();
+        context.GetNativeBuildRoot(component);
+        NativeCMakeSource.Preparation preparation = context.sourcePreparation
+            ?? throw new InvalidOperationException("CMake source preparation requires a recipe-owned publication scope.");
+        return await preparation.GetAsync(context, component, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

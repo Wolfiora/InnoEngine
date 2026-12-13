@@ -12,7 +12,7 @@ namespace Inno.Core.IO;
 /// Use only for an explicitly owned private directory, never a shared project or an ancestor containing other owners' data.
 /// Directory access protects files published inside it; this does not authenticate remote peers or protect against administrators.
 /// </remarks>
-public static class CurrentUserDirectory
+public readonly struct CurrentUserDirectory
 {
     /// <summary>
     /// Establishes current-user-only directory access before the caller publishes private content.
@@ -29,7 +29,7 @@ public static class CurrentUserDirectory
     /// <exception cref="UnauthorizedAccessException">
     /// The current identity cannot create or restrict the directory.
     /// </exception>
-    public static string Ensure(string path)
+    public string Ensure(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         string root = Path.GetFullPath(path);

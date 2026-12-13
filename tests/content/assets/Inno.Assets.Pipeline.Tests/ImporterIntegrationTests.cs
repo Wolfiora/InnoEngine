@@ -90,7 +90,9 @@ public sealed class ImporterIntegrationTests : IDisposable
             workspace.libraryRoot
         );
 
-        BinaryAsset binary = Assert.IsType<BinaryAsset>(loader.Load(AssetPath.Project("Data/blob.bytes"), typeof(BinaryAsset)));
+        BinaryAsset binary = Assert.IsType<BinaryAsset>(
+            loader.Load(AssetPath.Project("Data/blob.bytes"), typeof(BinaryAsset))
+        );
 
         Assert.Equal(4, binary.byteLength);
     }

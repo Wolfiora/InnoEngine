@@ -80,7 +80,7 @@ public sealed class NativeCMakeSource
         string absolute = Path.GetFullPath(path);
         if (m_paths.TryGetValue(absolute, out string? relative))
         {
-            return PathBoundary.Resolve(root, relative);
+            return new PathBoundary().Resolve(root, relative);
         }
         if (!IsCheckoutPath(m_engineRoot, absolute) && m_bindings.ResolveRelative(absolute) is null)
         {
@@ -161,7 +161,9 @@ public sealed class NativeCMakeSource
         }
         Directory.CreateDirectory(root);
         var expected = new HashSet<string>(entries.Select(static entry => entry.logicalPath["engine/".Length..]), comparer);
-        foreach (string file in PathBoundary.EnumerateFiles(root))
+        var paths = new PathBoundary();
+        var materializer = new NativeInputMaterializer();
+        foreach (string file in paths.EnumerateFiles(root))
         {
             cancellationToken.ThrowIfCancellationRequested();
             string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
@@ -173,8 +175,8 @@ public sealed class NativeCMakeSource
         foreach (NativeInputSnapshot.Entry entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string destination = PathBoundary.Resolve(root, entry.logicalPath["engine/".Length..]);
-            await NativeInputMaterializer.CopyAsync(context, entry.physicalPath, destination, cancellationToken).ConfigureAwait(false);
+            string destination = paths.Resolve(root, entry.logicalPath["engine/".Length..]);
+            await materializer.CopyAsync(context, entry.physicalPath, destination, cancellationToken).ConfigureAwait(false);
         }
         cancellationToken.ThrowIfCancellationRequested();
         return new(context.engineRoot, root, declared, bindings, resolver);
@@ -215,7 +217,7 @@ public sealed class NativeCMakeSource
         IReadOnlyList<NativeInputSnapshot.Entry> expected,
         CancellationToken cancellationToken
     ) {
-        string[] files = PathBoundary.EnumerateFiles(root).ToArray();
+        string[] files = new PathBoundary().EnumerateFiles(root).ToArray();
         if (files.Length != expected.Count)
         {
             return false;

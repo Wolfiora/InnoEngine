@@ -7,7 +7,7 @@ namespace Inno.Scripting.Reload;
 /// The host-local reload request sequence; zero precedes the first request.
 /// </param>
 /// <param name="fraction">
-/// The fraction through compilation, activation and verified retirement.
+/// The fraction through compilation and activation.
 /// </param>
 /// <param name="stage">
 /// The actual stage or terminal diagnostic.
@@ -18,10 +18,14 @@ namespace Inno.Scripting.Reload;
 /// <param name="canCancel">
 /// Whether this exact operation currently admits cancellation.
 /// </param>
+/// <param name="isApplying">
+/// Whether the host is preparing or publishing a replacement generation.
+/// </param>
 public sealed record ScriptReloadProgress(
     long operationID,
     float fraction,
     string stage,
     bool cancellationRequested,
-    bool canCancel = false
+    bool canCancel = false,
+    bool isApplying = false
 );

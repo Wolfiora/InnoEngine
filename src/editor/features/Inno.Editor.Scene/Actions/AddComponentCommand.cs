@@ -13,6 +13,7 @@ namespace Inno.Editor.Scene;
 )]
 internal sealed class AddComponentCommand(
     SceneEdits edits,
+    SceneQueries queries,
     TypeCatalog types
 ) : EditorAction<GameObject, TypeRef>
 {
@@ -28,13 +29,13 @@ internal sealed class AddComponentCommand(
     protected override EditorActionAvailability Query(EditorActionContext<GameObject, TypeRef> context)
         => Targets(context).Count > 0
            && Targets(context).All(value => value.isRuntimeValid && edits.CanEdit(value))
-           && context.argument.IsValid(types)
+           && IsAvailable(context.argument)
            ? EditorActionAvailability.available
            : EditorActionAvailability.Unavailable("Every target must be an editable object and the component type must be available.");
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext<GameObject, TypeRef> context)
-        => Targets(context).Count > 0 && context.argument.IsValid(types)
+        => Targets(context).Count > 0 && IsAvailable(context.argument)
            ? EditorActionPresentation.visible
            : EditorActionPresentation.hidden;
 
@@ -53,11 +54,17 @@ internal sealed class AddComponentCommand(
         List<EditorObjectReference> created = [];
         foreach (GameObject target in Targets(context))
         {
-            created.Add(EditorObjectReference.Capture(edits.AddComponent(target, context.argument.Resolve(types))));
+            GameComponent component = queries.FindDeclaration(context.argument, SceneObjectKind.Component) is { } declaration
+                                      ? edits.AddSerializedComponent(target, declaration)
+                                      : edits.AddComponent(target, context.argument.Resolve(types));
+            created.Add(EditorObjectReference.Capture(component));
         }
         transaction.Commit();
         return EditorActionResult.Success(created.ToArray());
     }
+
+    private bool IsAvailable(TypeRef type)
+        => type.IsValid(types) || queries.FindDeclaration(type, SceneObjectKind.Component) is not null;
 
     private static IReadOnlyList<GameObject> Targets(EditorActionContext<GameObject, TypeRef> context)
         => context.targets.All(static target => target is GameObject) ? context.targets.Cast<GameObject>().ToArray() : [];

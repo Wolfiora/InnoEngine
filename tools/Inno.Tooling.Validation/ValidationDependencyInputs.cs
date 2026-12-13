@@ -14,6 +14,7 @@ internal sealed class ValidationDependencyInputs(
     ValidationPlan plan,
     CancellationToken cancellationToken
 ) {
+    private readonly PathBoundary m_paths = new();
     private readonly Dictionary<string, string> m_hashes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, KeyValuePair<string, string>[]> m_packages = new(StringComparer.Ordinal);
 
@@ -205,7 +206,7 @@ internal sealed class ValidationDependencyInputs(
         if (Directory.Exists(path))
         {
             var files = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (string file in PathBoundary.EnumerateFiles(path).Order(StringComparer.Ordinal))
+            foreach (string file in m_paths.EnumerateFiles(path).Order(StringComparer.Ordinal))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 using FileStream stream = File.OpenRead(file);
@@ -230,6 +231,7 @@ internal sealed class ValidationDependencyInputs(
         string assets,
         bool allowMissing
     ) {
+        var paths = new PathBoundary();
         using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(assets));
         string[] folders = document.RootElement.GetProperty("packageFolders")
             .EnumerateObject()
@@ -243,7 +245,7 @@ internal sealed class ValidationDependencyInputs(
                 continue;
             }
             string relative = library.Value.GetProperty("path").GetString()!;
-            string[] candidates = folders.Select(folder => PathBoundary.Resolve(folder, relative)).ToArray();
+            string[] candidates = folders.Select(folder => paths.Resolve(folder, relative)).ToArray();
             selected.Add(
                 relative,
                 candidates.FirstOrDefault(Directory.Exists)

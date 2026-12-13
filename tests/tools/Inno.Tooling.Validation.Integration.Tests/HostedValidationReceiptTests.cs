@@ -9,12 +9,14 @@ namespace Inno.Tooling.Validation.Integration.Tests;
 
 public sealed class HostedValidationReceiptTests
 {
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public async Task ReplaysFailedAndRetriedHostedRunsWithoutNetworkAccess()
     {
         string engine = TestRepository.GetRoot(typeof(HostedValidationReceiptTests).Assembly);
         string fixture = Path.Combine(engine, "tests/tools/Inno.Tooling.Validation.Integration.Tests/fixtures/hosted_receipts.py");
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             OperatingSystem.IsWindows() ? "python" : "python3",
             ["-B", fixture, Path.Combine(engine, ".github/scripts")],
             engine

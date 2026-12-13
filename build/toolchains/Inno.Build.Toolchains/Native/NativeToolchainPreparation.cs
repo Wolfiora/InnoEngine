@@ -9,7 +9,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Supplies shared environment isolation and SDK input validation without selecting a platform.
 /// </summary>
-public static class NativeToolchainPreparation
+public sealed class NativeToolchainPreparation
 {
     private static readonly string[] AMBIENT_COMPILER_VARIABLES =
     [
@@ -17,19 +17,6 @@ public static class NativeToolchainPreparation
         "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH",
         "CMAKE_GENERATOR", "CMAKE_GENERATOR_PLATFORM", "CMAKE_GENERATOR_TOOLSET", "CMAKE_GENERATOR_INSTANCE"
     ];
-
-    /// <summary>
-    /// Creates a child-process environment that clears undeclared ambient compiler policy.
-    /// </summary>
-    /// <returns>
-    /// A caller-owned dictionary to populate with explicitly selected SDK variables.
-    /// </returns>
-    public static Dictionary<string, string> CreateEnvironment()
-        => AMBIENT_COMPILER_VARIABLES.ToDictionary(
-            static variable => variable,
-            static _ => string.Empty,
-            StringComparer.OrdinalIgnoreCase
-        );
 
     /// <summary>
     /// Validates and freezes a provider's complete tool selection before product staging,
@@ -71,7 +58,7 @@ public static class NativeToolchainPreparation
     /// <exception cref="IOException">
     /// A selected CMake executable alias cannot be resolved to its installation.
     /// </exception>
-    public static NativeToolchainSelection Freeze(
+    public NativeToolchainSelection Freeze(
         string targetID,
         BuildHostDescriptor host,
         IReadOnlyDictionary<string, string> tools,
@@ -112,4 +99,17 @@ public static class NativeToolchainPreparation
             compilerInputs
         );
     }
+
+    /// <summary>
+    /// Creates a child-process environment that clears undeclared ambient compiler policy.
+    /// </summary>
+    /// <returns>
+    /// A caller-owned dictionary to populate with explicitly selected SDK variables.
+    /// </returns>
+    public static Dictionary<string, string> CreateEnvironment()
+        => AMBIENT_COMPILER_VARIABLES.ToDictionary(
+            static variable => variable,
+            static _ => string.Empty,
+            StringComparer.OrdinalIgnoreCase
+        );
 }

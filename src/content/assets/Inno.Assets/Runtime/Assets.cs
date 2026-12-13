@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,46 +13,6 @@ namespace Inno.Assets;
 /// </remarks>
 public static class Assets
 {
-    /// <summary>
-    /// Creates a path relative to the Asset source that owns the calling script.
-    /// </summary>
-    /// <param name="localPath">
-    /// The normalized path relative to the caller's Project or installed Plugin Assets root.
-    /// </param>
-    /// <param name="sourceFile">
-    /// The compiler-supplied canonical Asset path of the calling source file; callers normally omit it.
-    /// </param>
-    /// <returns>
-    /// A mount-qualified path that follows the script from Project development into an installed Plugin.
-    /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// The caller does not provide a canonical source location produced by the scripting compiler.
-    /// </exception>
-    /// <exception cref="ArgumentNullException">
-    /// The local path or source location is null.
-    /// </exception>
-    public static AssetPath LocalPath(
-        string localPath,
-        [CallerFilePath] string sourceFile = ""
-    ) {
-        ArgumentNullException.ThrowIfNull(localPath);
-        ArgumentNullException.ThrowIfNull(sourceFile);
-        if (!sourceFile.Contains("::", StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("Source-local Asset paths require a compiler-supplied canonical source location.");
-        }
-        AssetSourceID source;
-        try
-        {
-            source = AssetPath.Parse(sourceFile).source;
-        }
-        catch (ArgumentException exception)
-        {
-            throw new InvalidOperationException("The caller's canonical Asset source location is invalid.", exception);
-        }
-        return new AssetPath(source, localPath);
-    }
-
     /// <summary>
     /// Loads the canonical asset at a logical catalog path in the current session.
     /// </summary>
@@ -202,8 +161,9 @@ public static class Assets
     ) => GetResidency().AcquireArtifact(persistentID, outputName);
 
     private static IAssetResidency GetResidency()
-        => AssetExecutionContext.current as IAssetResidency
-           ?? throw new InvalidOperationException(
+        => AssetExecutionContext.current is IAssetResidency residency
+           ? residency
+           : throw new InvalidOperationException(
                "The current asset lookup does not provide explicit residency ownership."
            );
 }

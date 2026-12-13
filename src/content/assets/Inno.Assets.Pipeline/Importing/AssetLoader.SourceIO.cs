@@ -25,6 +25,8 @@ namespace Inno.Assets.Pipeline;
 
 public sealed partial class AssetLoader
 {
+    private readonly AtomicFile m_atomicFile = new();
+
     private bool IsStale(
         AssetRecord record,
         out bool catalogChanged
@@ -32,7 +34,7 @@ public sealed partial class AssetLoader
         catalogChanged = false;
         if (!AssetScopeRules.CanReference(
             (AssetDeploymentScope)record.meta.deploymentScope,
-            AssetScopeRules.ReadPathScope(AssetPath.Parse(record.relativePath))
+            m_assetScopeRules.ReadPathScope(AssetPath.Parse(record.relativePath))
         )) {
             return true;
         }
@@ -239,15 +241,22 @@ public sealed partial class AssetLoader
             }
             return;
         }
-        WriteAtomic(metaPath, data);
+        if (existingBytes is null || !existingBytes.AsSpan().SequenceEqual(data))
+        {
+            WriteAtomic(metaPath, data);
+        }
     }
 
     private bool TryReadSourceMeta(
         string metaPath,
         out AssetSourceMeta sourceMeta
+    ) => TryDecodeSourceMeta(ReadMetadata(metaPath), out sourceMeta);
+
+    private bool TryDecodeSourceMeta(
+        byte[]? bytes,
+        out AssetSourceMeta sourceMeta
     ) {
         sourceMeta = null!;
-        byte[]? bytes = ReadMetadata(metaPath);
         if (bytes is null)
         {
             return false;
@@ -334,8 +343,6 @@ public sealed partial class AssetLoader
 
     private string GetMetaPath(string relativePath) => GetSourcePath(relativePath) + META_POSTFIX;
 
-    private bool IsInternalGeneratedPath(string relativePath) => AssetSourcePolicy.IsGeneratedPath(relativePath);
-
     private byte[]? ReadMetadata(string path)
         => m_sourceMetadataStage is not null
            ? m_sourceMetadataStage.Read(path)
@@ -354,7 +361,7 @@ public sealed partial class AssetLoader
         }
         else
         {
-            AtomicFile.WriteAllBytes(targetPath, bytes);
+            m_atomicFile.WriteAllBytes(targetPath, bytes);
         }
     }
 
@@ -424,10 +431,13 @@ public sealed partial class AssetLoader
     private string GetImporterImplementationFingerprint(AssetImporter importer)
         => $"{importer.GetType().Assembly.ManifestModule.ModuleVersionId:D}:"
            + $"{importer.GetType().FullName}:{importer.deploymentScope}"
+           + (importer is AuthoringImportTable.Proxy proxy ? $":{proxy.fingerprint}" : string.Empty)
            + string.Concat(
                m_childContributors.For(importer.targetAssetType).Select(static entry =>
                    $"\n{entry.id}:{entry.contributor.GetType().Module.ModuleVersionId:D}:{entry.contributor.GetType().FullName}")
            );
+
+    private static bool IsInternalGeneratedPath(string relativePath) => AssetSourcePolicy.IsGeneratedPath(relativePath);
 
     private static string ReadStableSourceHash(
         string sourcePath,
@@ -450,30 +460,6 @@ public sealed partial class AssetLoader
             }
         }
         throw new IOException($"Asset source '{sourcePath}' did not remain stable while its content was verified.");
-    }
-
-    private static byte[] ReadStableSourceBytes(
-        string sourcePath,
-        out AssetSourceFileStamp sourceStamp
-    ) {
-        const int MAX_ATTEMPTS = 3;
-        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++)
-        {
-            if (!AssetSourceFileStamp.TryCapture(sourcePath, out AssetSourceFileStamp before))
-            {
-                throw new FileNotFoundException("Asset source is unavailable.", sourcePath);
-            }
-            byte[] bytes = IOFile.ReadAllBytes(sourcePath);
-            if (AssetSourceFileStamp.TryCapture(sourcePath, out AssetSourceFileStamp after)
-                && before == after
-                && bytes.LongLength == after.length
-            ) {
-                sourceStamp = after;
-                return bytes;
-            }
-        }
-
-        throw new IOException($"Asset source '{sourcePath}' did not remain stable while it was read.");
     }
 
     private static bool SourceStampMatches(
@@ -518,6 +504,30 @@ public sealed partial class AssetLoader
         dependency.sourceLength = sourceStamp.length;
         dependency.sourceLastWriteUtcTicks = sourceStamp.lastWriteUtcTicks;
         dependency.sourceCreationTimeUtcTicks = sourceStamp.creationTimeUtcTicks;
+    }
+
+    private static byte[] ReadStableSourceBytes(
+        string sourcePath,
+        out AssetSourceFileStamp sourceStamp
+    ) {
+        const int MAX_ATTEMPTS = 3;
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++)
+        {
+            if (!AssetSourceFileStamp.TryCapture(sourcePath, out AssetSourceFileStamp before))
+            {
+                throw new FileNotFoundException("Asset source is unavailable.", sourcePath);
+            }
+            byte[] bytes = IOFile.ReadAllBytes(sourcePath);
+            if (AssetSourceFileStamp.TryCapture(sourcePath, out AssetSourceFileStamp after)
+                && before == after
+                && bytes.LongLength == after.length
+            ) {
+                sourceStamp = after;
+                return bytes;
+            }
+        }
+
+        throw new IOException($"Asset source '{sourcePath}' did not remain stable while it was read.");
     }
 
     private static string ComputeSha256Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));

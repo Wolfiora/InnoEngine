@@ -26,6 +26,15 @@ public interface IEditorRuntimeWorlds
     /// <returns>
     /// A registration that removes the world from scene queries when disposed.
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The query module is inactive, the caller is outside its owner thread or the session is already registered.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    /// The session has retired.
+    /// </exception>
+    /// <remarks>
+    /// Dispose on the owner thread. Stopping the module revokes every registration and releases its refresh callback.
+    /// </remarks>
     [ScriptingApiIgnore]
     IDisposable Register(
         RuntimeSession session,

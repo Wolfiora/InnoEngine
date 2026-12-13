@@ -18,7 +18,9 @@ internal sealed class EditorExecutionContent(
     ProjectSettingsStore settings
 ) : IDisposable
 {
+    private readonly PathBoundary m_paths = new();
     private readonly string m_root = Path.Combine(projectDirectory, "Library", "Artifacts", "ExecutionContent");
+    private readonly ContentPackWriter m_writer = new();
     private string? m_directory;
     private string? m_identity;
     private string? m_pack;
@@ -56,12 +58,12 @@ internal sealed class EditorExecutionContent(
             // Capture the authoring generation on the caller's owner thread before yielding.
             string directory = m_directory ??= CreateStorage(cancellationToken);
             using SerializationGeneration generation = serialization.CaptureGeneration();
-            string raw = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
-            string packed = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
+            string raw = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
+            string packed = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
             DeleteRaw(raw);
             if (Directory.Exists(packed))
             {
-                foreach (string file in PathBoundary.EnumerateFiles(packed))
+                foreach (string file in m_paths.EnumerateFiles(packed))
                 {
                     if (!string.Equals(file, m_pack, StringComparison.Ordinal))
                     {
@@ -84,7 +86,7 @@ internal sealed class EditorExecutionContent(
                         settingsDocument,
                         cancellationToken
                     ).ConfigureAwait(false);
-                    (string path, _) = await ContentPackWriter.WriteAsync(raw, packed, generation, cancellationToken)
+                    (string path, _) = await m_writer.WriteAsync(raw, packed, generation, cancellationToken)
                         .ConfigureAwait(false);
                     if (m_pack is string previous && !string.Equals(path, previous, StringComparison.Ordinal))
                     {

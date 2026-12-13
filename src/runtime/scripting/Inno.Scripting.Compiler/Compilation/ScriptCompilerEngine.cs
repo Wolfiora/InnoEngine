@@ -21,6 +21,7 @@ using Microsoft.CodeAnalysis.Text;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.IO;
+using Inno.Core.Jobs;
 using Inno.Core.Serialization.Generators;
 using Inno.Extensibility.Modules;
 using Inno.Plugins.Authoring;
@@ -30,16 +31,25 @@ using EngineSeverity = Inno.Core.Diagnostics.DiagnosticSeverity;
 
 namespace Inno.Scripting.Compiler;
 
-internal sealed class ScriptCompilerEngine
+internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
 {
     private const string GAME_ASSEMBLY_NAME = "Inno.GameScripts";
     private const string EDITOR_ASSEMBLY_NAME = "Inno.EditorScripts";
     private const string RUNTIME_MODULE_NAME = "RuntimeScripts";
     private const string EDITOR_MODULE_NAME = "EditorScripts";
-    private const string EDITOR_COMPILATION_SYMBOL = "INNO_EDITOR";
-    private static readonly object CACHE_SYNC = new();
 
-    private readonly ScriptSyntaxCache m_syntax = new();
+    private readonly ScriptApiMapBuilder m_apiMaps = new();
+    private readonly ScriptDeploymentContractValidator m_deploymentContracts = new();
+    private readonly ScriptGenerationInventory m_inventory = new();
+    private readonly ScriptSourceDiscovery m_sourceDiscovery = new();
+    private readonly ScriptSourceLocations m_locations = new();
+    private readonly ScriptTypeAnalyzer m_typeAnalyzer = new();
+    private readonly AtomicDirectory m_atomicDirectory = new();
+
+    private readonly DiagnosticComparer m_diagnosticComparer = new();
+    private readonly ScriptCompilerCacheSerialization m_serialization = new();
+    private readonly ScriptInputCache<SyntaxKey, SyntaxTree> m_syntax = new(16_384, 16L * 1_024 * 1_024);
+    private readonly ScriptInputCache<ReferenceKey, MetadataReference> m_metadata = new(2_048, 512L * 1_024 * 1_024);
 
     internal async ValueTask<ScriptCompilationResult> CompileAsync(
         ScriptCompilerOptions options,
@@ -50,6 +60,7 @@ internal sealed class ScriptCompilerEngine
         bool includeEditor,
         ScriptRuntimeDeploymentInputs? deploymentInputs,
         Action<float, string>? reportProgress,
+        ScriptCompilerSession? session,
         IAssetSourceSnapshot? sourceSnapshot = null,
         CancellationToken cancellationToken = default
     ) {
@@ -65,7 +76,7 @@ internal sealed class ScriptCompilerEngine
         cancellationToken.ThrowIfCancellationRequested();
         reportProgress?.Invoke(0f, "Discovering project scripts...");
         long sourceCaptureStart = Stopwatch.GetTimestamp();
-        ScriptSourceSet sources = ScriptSourceSet.Discover(
+        ScriptSourceSet sources = m_sourceDiscovery.Discover(
             assets,
             plugins,
             includeEditor,
@@ -73,34 +84,64 @@ internal sealed class ScriptCompilerEngine
             options.presentationCompiler
         );
         TimeSpan sourceCapture = Stopwatch.GetElapsedTime(sourceCaptureStart);
-        return await Task.Run(
-            () => CompileCapturedAsync(
+        return await JobResourceManager.instance.RunIOAsync(async () =>
+        {
+            ScriptCompilationInputs selection = options.compilationEnvironment.Capture(cancellationToken);
+            ScriptCompilationManifest manifest;
+            try
+            {
+                manifest = await new ScriptManifestCapture(options)
+                    .CaptureAsync(sources, deploymentInputs, selection, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException
+                                              or InvalidDataException
+                                              or InvalidOperationException
+                                              or BadImageFormatException
+                                              or NotSupportedException)
+            {
+                return ScriptCompilationResult.Failure(
+                    new ScriptDiagnostic(
+                        deploymentInputs is not null && exception is IOException ? "INNO2012" : "INNO2014",
+                        EngineSeverity.Error,
+                        exception.Message,
+                        null,
+                        0,
+                        0
+                    )
+                );
+            }
+            if (session is not null)
+            {
+                reportProgress?.Invoke(0.1f, "Compiling captured script inputs...");
+                return await session.CompileAsync(manifest, sourceCapture, cancellationToken).ConfigureAwait(false);
+            }
+            return await CompileCapturedAsync(
                 options,
-                sources,
+                manifest,
                 framework,
                 apiCatalog,
                 sourceCapture,
-                includeEditor,
-                deploymentInputs,
                 reportProgress,
                 cancellationToken
-            ).AsTask(),
-            cancellationToken
-        ).ConfigureAwait(false);
+            ).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
-    private async ValueTask<ScriptCompilationResult> CompileCapturedAsync(
+    internal async ValueTask<ScriptCompilationResult> CompileCapturedAsync(
         ScriptCompilerOptions options,
-        ScriptSourceSet sources,
+        ScriptCompilationManifest manifest,
         FrameworkReferenceResolver framework,
         ScriptApiCatalog apiCatalog,
         TimeSpan sourceCapture,
-        bool includeEditor,
-        ScriptRuntimeDeploymentInputs? deploymentInputs,
         Action<float, string>? reportProgress,
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
+        manifest.Verify(options.presentationCompiler);
+        ScriptSourceSet sources = manifest.sources;
+        bool includeEditor = sources.includesEditor;
+        ScriptRuntimeDeploymentInputs? deploymentInputs = manifest.deployment;
         var progress = new CompilationProgress(
             sources.assemblies.Sum(static assembly => assembly.sources.Count)
             + sources.assemblies.Count * 6
@@ -118,51 +159,24 @@ internal sealed class ScriptCompilerEngine
                                       : null;
         progress.Complete("Script API profile built.");
         progress.Begin("Evaluating the script SDK framework...");
-        ScriptCompilationInputs inputs = options.compilationEnvironment.Capture(cancellationToken);
-        progress.Measure("Preparing SDK reference metadata...");
-        ScriptCompilationEnvironment environment = framework.Resolve(inputs, cancellationToken);
-        progress.Measure("Resolving script packages...");
-        try
-        {
-            sources = await ScriptPackageResolver.ResolveAsync(
-                options.compilationEnvironment,
-                sources,
-                deploymentInputs?.runtimeIdentifier ?? RuntimeInformation.RuntimeIdentifier,
-                refresh: !includeEditor,
-                cancellationToken
-            ).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is IOException
-                                          or InvalidDataException
-                                          or InvalidOperationException
-                                          or BadImageFormatException
-                                          or NotSupportedException)
-        {
-            return new ScriptCompilationResult(
-                false,
-                [new ScriptDiagnostic("INNO2014", EngineSeverity.Error, exception.Message, null, 0, 0)],
-                outputDirectory: null,
-                moduleDeployments: null,
-                stageTimings: progress.Snapshot()
-            );
-        }
+        ScriptCompilationEnvironment environment = framework.Resolve(manifest, cancellationToken);
         progress.Measure("Preparing script API references...");
-        ScriptApiReferenceSet runtimeApiReferences = ScriptApiReferenceBuilder.Build(
+        using ScriptApiReferenceSet runtimeApiReferences = environment.builder.Build(
             options,
             runtimeApi,
             environment,
             cancellationToken: cancellationToken
         );
-        ScriptApiReferenceSet? editorApiReferences = editorApi is null
-                                                     ? null
-                                                     : ScriptApiReferenceBuilder.Build(
-                                                         options,
-                                                         editorApi,
-                                                         environment,
-                                                         runtimeApi,
-                                                         runtimeApiReferences,
-                                                         cancellationToken
-                                                     );
+        using ScriptApiReferenceSet? editorApiReferences = editorApi is null
+                                                           ? null
+                                                           : environment.builder.Build(
+                                                               options,
+                                                               editorApi,
+                                                               environment,
+                                                               runtimeApi,
+                                                               runtimeApiReferences,
+                                                               cancellationToken
+                                                           );
         progress.Complete("Script references resolved.");
         ScriptDeploymentReferenceSet? deploymentReferences = null;
         if (!includeEditor)
@@ -170,8 +184,12 @@ internal sealed class ScriptCompilerEngine
             progress.Begin("Resolving target Player runtime references...");
             try
             {
-                deploymentReferences = ScriptDeploymentReferenceResolver.Resolve(deploymentInputs!, cancellationToken);
-                IReadOnlyList<ScriptDiagnostic> contractDiagnostics = ScriptDeploymentContractValidator.Validate(
+                deploymentReferences = new ScriptDeploymentReferenceResolver().Resolve(
+                    deploymentInputs!,
+                    manifest.runtimeFiles!,
+                    cancellationToken
+                );
+                IReadOnlyList<ScriptDiagnostic> contractDiagnostics = m_deploymentContracts.Validate(
                     runtimeApi,
                     runtimeApiReferences,
                     deploymentReferences,
@@ -235,7 +253,7 @@ internal sealed class ScriptCompilerEngine
                                             "A runtime deployment cannot contain an editor script assembly."
                                         )
                                         : runtimeApiReferences;
-            IReadOnlyList<string> defines = GetCompilationDefines(assembly, includeEditor, environment.inputs.predefinedSymbols);
+            IReadOnlyList<string> defines = environment.inputs.GetDefines(assembly, includeEditor);
             assemblyKeys.Add(
                 assembly.name,
                 ComputeAssemblyBuildKey(
@@ -259,18 +277,25 @@ internal sealed class ScriptCompilerEngine
         ScriptProjectInputs? projection = editorApi is null
                                           ? null
                                           : new ScriptProjectInputs(options, sources, environment, runtimeApi, editorApi);
-        if (TryCreateCachedResult(
-            outputDirectory,
-            sources,
-            generationFiles,
-            dependencyFingerprints,
-            out ScriptCompilationResult? cachedResult,
-            cancellationToken
-        )) {
+        var artifacts = new ScriptArtifactCache(options.outputDirectory);
+        ScriptCompilationResult? cachedResult;
+        using (await artifacts.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            TryCreateCachedResult(
+                outputDirectory,
+                sources,
+                generationFiles,
+                dependencyFingerprints,
+                out cachedResult,
+                cancellationToken
+            );
+        }
+        if (cachedResult is not null)
+        {
             progress.Complete("Reused cached script assembly artifact.");
             return new ScriptCompilationResult(
                 true,
-                cachedResult!.diagnostics,
+                cachedResult.diagnostics,
                 cachedResult.outputDirectory,
                 cachedResult.moduleDeployments,
                 compiledAssemblies: [],
@@ -287,6 +312,7 @@ internal sealed class ScriptCompilerEngine
 
         string stagingRoot = Path.Combine(options.outputDirectory, ".staging");
         using var generationStaging = new TemporaryDirectory(stagingRoot);
+        using FileLease stagingLease = artifacts.AcquireReader(generationStaging.path);
         string stagingDirectory = generationStaging.path;
         List<ScriptDiagnostic> diagnostics = [];
         List<string> compiledAssemblies = [];
@@ -314,7 +340,7 @@ internal sealed class ScriptCompilerEngine
                                                   )
                                                   : runtimeApiReferences;
             string assemblyPath = Path.Combine(stagingDirectory, assembly.name + ".dll");
-            IReadOnlyList<string> defines = GetCompilationDefines(assembly, includeEditor, environment.inputs.predefinedSymbols);
+            IReadOnlyList<string> defines = environment.inputs.GetDefines(assembly, includeEditor);
             string? deploymentKey = deploymentReferences?.fingerprint;
             string ComputeKey(string? metadata)
                 => ComputeAssemblyBuildKey(assembly, apiReferences, deploymentKey, referenceKeys, defines, null, metadata);
@@ -334,13 +360,20 @@ internal sealed class ScriptCompilerEngine
                               ? assemblyKeys[assembly.name]
                               : ComputeKey(null);
             string assemblyCacheDirectory = Path.Combine(options.outputDirectory, ".assemblies", cacheKey);
-            if (TryCopyCachedAssembly(
-                assemblyCacheDirectory,
-                assembly.name,
-                stagingDirectory,
-                out ScriptDiagnostic[] cachedDiagnostics,
-                cancellationToken
-            )) {
+            bool reused;
+            ScriptDiagnostic[] cachedDiagnostics;
+            using (await artifacts.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+            {
+                reused = TryCopyCachedAssembly(
+                    assemblyCacheDirectory,
+                    assembly.name,
+                    stagingDirectory,
+                    out cachedDiagnostics,
+                    cancellationToken
+                );
+            }
+            if (reused)
+            {
                 diagnostics.AddRange(cachedDiagnostics);
                 RecordAssembly();
                 reusedAssemblies.Add(assembly.name);
@@ -349,9 +382,10 @@ internal sealed class ScriptCompilerEngine
             }
 
             IScriptPresentationCompiler? presentation = assembly.editorPresentation ? options.presentationCompiler : null;
+            using ScriptInputCache<ReferenceKey, MetadataReference>.Borrow references = m_metadata.BeginBorrow();
             MetadataReference[] dependencyReferences = assembly.references
                 .Select(reference => MetadataReference.CreateFromFile(compiledPaths[reference]))
-                .Concat(sources.GetCompilationReferences(assembly).Select(static reference => reference.CreateReference()))
+                .Concat(sources.GetCompilationReferences(assembly).Select(reference => ResolveMetadata(reference, references)))
                 .Concat(presentation?.referencePaths.Select(static path => MetadataReference.CreateFromFile(path)) ?? [])
                 .ToArray();
             string assemblyStagingRoot = Path.Combine(options.outputDirectory, ".assembly-staging");
@@ -387,14 +421,16 @@ internal sealed class ScriptCompilerEngine
             progress.Measure($"Publishing {assembly.name} artifacts...");
             File.WriteAllBytes(
                 GetDiagnosticsPath(assemblyStagingDirectory),
-                ScriptCompilerCacheSerialization.EncodeDiagnostics(result.diagnostics)
+                m_serialization.EncodeDiagnostics(result.diagnostics)
             );
-            _ = ScriptGenerationInventory.Write(assemblyStagingDirectory, GetAssemblyFiles(assembly.name), cancellationToken);
-            CommitAssemblyCache(assemblyStagingDirectory, assemblyCacheDirectory, assembly.name, cancellationToken);
-            if (!TryCopyCachedAssembly(assemblyCacheDirectory, assembly.name, stagingDirectory, out _, cancellationToken))
+            _ = m_inventory.Write(assemblyStagingDirectory, GetAssemblyFiles(assembly.name), cancellationToken);
+            using (await artifacts.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
             {
-                DeleteStagingDirectory(stagingDirectory);
-                throw new IOException($"Committed script assembly cache '{assembly.name}' is incomplete.");
+                CommitAssemblyCache(artifacts, assemblyStagingDirectory, assemblyCacheDirectory, assembly.name, cancellationToken);
+                if (!TryCopyCachedAssembly(assemblyCacheDirectory, assembly.name, stagingDirectory, out _, cancellationToken))
+                {
+                    throw new IOException($"Committed script assembly cache '{assembly.name}' is incomplete.");
+                }
             }
             RecordAssembly();
             compiledAssemblies.Add(assembly.name);
@@ -406,24 +442,25 @@ internal sealed class ScriptCompilerEngine
             cancellationToken.ThrowIfCancellationRequested();
             File.WriteAllBytes(Path.Combine(stagingDirectory, reference.name + ".dll"), reference.image.AsSpan());
         }
-        File.WriteAllBytes(
-            GetDiagnosticsPath(stagingDirectory),
-            ScriptCompilerCacheSerialization.EncodeDiagnostics(diagnostics)
-        );
-        IReadOnlyDictionary<string, string> fingerprints = ScriptGenerationInventory.Write(
+        File.WriteAllBytes(GetDiagnosticsPath(stagingDirectory), m_serialization.EncodeDiagnostics(diagnostics));
+        IReadOnlyDictionary<string, string> fingerprints = m_inventory.Write(
             stagingDirectory,
             generationFiles,
             cancellationToken
         );
-        fingerprints = CommitGenerationCache(
-            stagingDirectory,
-            outputDirectory,
-            sources,
-            generationFiles,
-            dependencyFingerprints,
-            fingerprints,
-            cancellationToken
-        );
+        using (await artifacts.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            fingerprints = CommitGenerationCache(
+                artifacts,
+                stagingDirectory,
+                outputDirectory,
+                sources,
+                generationFiles,
+                dependencyFingerprints,
+                fingerprints,
+                cancellationToken
+            );
+        }
 
         progress.Begin("Preparing the script reload...");
         IReadOnlyList<ScriptModuleDeployment> requests = CreateModuleDeployments(outputDirectory, sources);
@@ -441,6 +478,20 @@ internal sealed class ScriptCompilerEngine
             artifactFingerprints = fingerprints,
             projectInputs = projection
         };
+    }
+
+    private MetadataReference ResolveMetadata(
+        ScriptManagedReference reference,
+        ScriptInputCache<ReferenceKey, MetadataReference>.Borrow metadata
+    ) {
+        // Manifest verification checked the digest against these immutable bytes before admission.
+        var key = new ReferenceKey(reference.sourcePath, reference.fingerprint);
+        if (metadata.TryGet(key, out MetadataReference? cached)) return cached;
+
+        MetadataReference created = reference.CreateReference();
+        long bytes = reference.image.Length + sizeof(char) * ((long)key.path.Length + key.fingerprint.Length);
+        metadata.Store(key, created, bytes);
+        return created;
     }
 
     private async ValueTask<CompilationResult> CompileAssemblyWithPresentationAsync(
@@ -535,10 +586,9 @@ internal sealed class ScriptCompilerEngine
             DocumentationMode.Parse,
             SourceCodeKind.Regular,
             preprocessorSymbols: defines
-                .Concat(["DEBUG", "TRACE"])
-                .Distinct(StringComparer.Ordinal)
-                .OrderBy(static value => value, StringComparer.Ordinal)
         );
+        using ScriptInputCache<SyntaxKey, SyntaxTree>.Borrow syntax = m_syntax.BeginBorrow();
+        long symbolCharacters = parseOptions.PreprocessorSymbolNames.Sum(static symbol => (long)symbol.Length);
         var syntaxTrees = new List<SyntaxTree>(sources.Count + 1);
         for (int sourceIndex = 0; sourceIndex < sources.Count; sourceIndex++)
         {
@@ -546,7 +596,8 @@ internal sealed class ScriptCompilerEngine
             cancellationToken.ThrowIfCancellationRequested();
             string label = $"{assemblyName} source {sourceIndex + 1}/{sources.Count}";
             progress.Begin($"Checking syntax for {label}...");
-            if (m_syntax.TryGet(sourceInput, parseOptions, out SyntaxTree? cached))
+            var key = new SyntaxKey(sourceInput.sourcePath, sourceInput.snapshotSource, parseOptions);
+            if (syntax.TryGet(key, out SyntaxTree? cached))
             {
                 syntaxTrees.Add(cached);
                 progress.Complete($"Reused syntax for {label}.");
@@ -559,7 +610,7 @@ internal sealed class ScriptCompilerEngine
                 sourceInput.sourcePath,
                 cancellationToken
             );
-            m_syntax.Store(sourceInput, tree);
+            syntax.Store(key, tree, sizeof(char) * (symbolCharacters + key.path.Length + key.text.Length));
             syntaxTrees.Add(tree);
             progress.Complete($"Prepared {label}.");
         }
@@ -597,11 +648,11 @@ internal sealed class ScriptCompilerEngine
                 checkOverflow: true,
                 allowUnsafe: allowUnsafe,
                 deterministic: true,
-                concurrentBuild: false,
+                concurrentBuild: concurrentBuild,
                 sourceReferenceResolver: new SourceFileResolver(
                     [],
                     Environment.CurrentDirectory,
-                    ScriptSourceLocations.CreatePathMap(sources)
+                    m_locations.CreatePathMap(sources)
                 ),
                 nullableContextOptions: nullable
                                         ? NullableContextOptions.Enable
@@ -610,7 +661,7 @@ internal sealed class ScriptCompilerEngine
         );
         var apiMapFile = new InMemoryAdditionalText(
             assemblyName + ScriptApiMapBuilder.FILE_EXTENSION,
-            ScriptApiMapBuilder.Build(api)
+            m_apiMaps.Build(api)
         );
         var analyzerOptions = new AnalyzerOptions([apiMapFile]);
         ImmutableArray<DiagnosticAnalyzer> analyzers = [new LogicalScriptingApiAnalyzer()];
@@ -718,7 +769,7 @@ internal sealed class ScriptCompilerEngine
             validationCompilation.Options
         );
         progress.Begin($"Resolving {assemblyName} script type identities...");
-        ScriptTypeAnalysisResult typeAnalysis = ScriptTypeAnalyzer.Analyze(
+        ScriptTypeAnalysisResult typeAnalysis = m_typeAnalyzer.Analyze(
             runtimeCompilation,
             sources,
             api.attachableTypes.ToDictionary(
@@ -764,7 +815,7 @@ internal sealed class ScriptCompilerEngine
         // first would bind every method body twice. The trimmed API check above is separate.
         Diagnostic[] preEmitDiagnostics = analyzerDiagnostics.Concat(registrationDiagnostics)
             .Where(static diagnostic => diagnostic.Severity != DiagnosticSeverity.Hidden)
-            .Distinct(DiagnosticComparer.INSTANCE)
+            .Distinct(m_diagnosticComparer)
             .ToArray();
         if (preEmitDiagnostics.Any(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
         {
@@ -798,7 +849,7 @@ internal sealed class ScriptCompilerEngine
         {
             await File.WriteAllBytesAsync(
                 GetTypeManifestPath(outputPath),
-                ScriptCompilerCacheSerialization.EncodeTypeManifest(typeAnalysis.manifest),
+                m_serialization.EncodeTypeManifest(typeAnalysis.manifest),
                 cancellationToken
             ).ConfigureAwait(false);
         }
@@ -808,127 +859,14 @@ internal sealed class ScriptCompilerEngine
                 preEmitDiagnostics
                     .Concat(emit.Diagnostics)
                     .Where(static diagnostic => diagnostic.Severity != DiagnosticSeverity.Hidden)
-                    .Distinct(DiagnosticComparer.INSTANCE)
+                    .Distinct(m_diagnosticComparer)
                     .Select(ToDiagnostic)
             )
             .ToArray();
         return new CompilationResult(emit.Success, diagnostics);
     }
 
-    private static string? ReadReferenceFingerprint(string assemblyPath)
-    {
-        using FileStream stream = File.OpenRead(assemblyPath);
-        using var image = new PEReader(stream);
-        MetadataReader metadata = image.GetMetadataReader();
-        // Roslyn changes the module version for every implementation edit. Only omit the
-        // single MVID slot. Retain every table, including private and generated members.
-        if (metadata.GetHeapSize(HeapIndex.Guid) != 16 || metadata.GetModuleDefinition().Mvid.IsNil)
-        {
-            return null;
-        }
-        int offset = metadata.GetHeapMetadataOffset(HeapIndex.Guid);
-        ReadOnlySpan<byte> bytes = image.GetMetadata().GetContent().AsSpan();
-        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        hash.AppendData(bytes[..offset]);
-        hash.AppendData(bytes[(offset + 16)..]);
-        return Convert.ToHexString(hash.GetHashAndReset());
-    }
-
-    private static string ComputeAssemblyBuildKey(
-        ScriptAssemblyInput assembly,
-        ScriptApiReferenceSet api,
-        string? deploymentReferenceFingerprint,
-        IReadOnlyDictionary<string, string> dependencyKeys,
-        IReadOnlyList<string> defines,
-        string? presentationFingerprint,
-        string? referenceFingerprint = null
-    ) {
-        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        AppendHash(hash, referenceFingerprint is null ? "Inno.ScriptAssemblyArtifact.SourceOwned" : "Inno.ScriptAssemblyReference");
-        if (referenceFingerprint is not null)
-        {
-            AppendHash(hash, referenceFingerprint);
-        }
-        AppendHash(hash, typeof(ScriptCompilerEngine).Module.ModuleVersionId.ToString("N"));
-        AppendHash(hash, typeof(RuntimeModuleCatalogGenerator).Module.ModuleVersionId.ToString("N"));
-        AppendHash(hash, typeof(SerializationConverterGenerator).Module.ModuleVersionId.ToString("N"));
-        AppendHash(hash, RuntimeInformation.FrameworkDescription);
-        AppendHash(hash, Environment.Version.ToString());
-        AppendHash(hash, assembly.name);
-        AppendHash(hash, assembly.scope.ToString());
-        AppendHash(hash, assembly.domain.ToString());
-        AppendHash(hash, assembly.ownerPluginID);
-        AppendHash(hash, assembly.definitionHash);
-        AppendHash(hash, assembly.nullable.ToString());
-        AppendHash(hash, assembly.allowUnsafe.ToString());
-        if (presentationFingerprint is not null)
-        {
-            AppendHash(hash, presentationFingerprint);
-            foreach (ScriptSourceInput source in assembly.presentationSources)
-            {
-                AppendHash(hash, source.relativePath);
-                AppendHash(hash, source.contentHash);
-            }
-        }
-        foreach (string define in defines.OrderBy(static value => value, StringComparer.Ordinal))
-        {
-            AppendHash(hash, define);
-        }
-        foreach (ScriptSourceInput source in assembly.sources.OrderBy(static value => value.relativePath, StringComparer.Ordinal))
-        {
-            AppendHash(hash, source.relativePath);
-            AppendHash(hash, source.persistentID.ToString("N"));
-            if (referenceFingerprint is null)
-            {
-                AppendHash(hash, source.contentHash);
-            }
-        }
-        foreach (string reference in assembly.references.OrderBy(static value => value, StringComparer.Ordinal))
-        {
-            AppendHash(hash, reference);
-            AppendHash(hash, dependencyKeys[reference]);
-        }
-        foreach (ScriptManagedReference reference in assembly.managedArtifacts.Concat(assembly.packageCompileReferences))
-        {
-            AppendHash(hash, reference.name);
-            AppendHash(hash, reference.fingerprint);
-        }
-        AppendHash(hash, api.contractFingerprint);
-        AppendHash(hash, api.artifactFingerprint);
-        AppendHash(hash, deploymentReferenceFingerprint ?? "Authoring");
-        return Convert.ToHexString(hash.GetHashAndReset());
-    }
-
-    private static IReadOnlyList<string> GetCompilationDefines(
-        ScriptAssemblyInput assembly,
-        bool includeEditor,
-        IReadOnlyList<string> predefinedSymbols
-    ) {
-        ArgumentNullException.ThrowIfNull(assembly);
-        return includeEditor
-               ? assembly.defines.Concat(predefinedSymbols)
-                   .Append(EDITOR_COMPILATION_SYMBOL)
-                   .Distinct(StringComparer.Ordinal)
-                   .OrderBy(static value => value, StringComparer.Ordinal)
-                   .ToArray()
-               : assembly.defines.Concat(predefinedSymbols).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-    }
-
-    private static string ComputeGenerationBuildKey(
-        ScriptSourceSet sources,
-        IReadOnlyDictionary<string, string> assemblyKeys
-    ) {
-        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        AppendHash(hash, "Inno.ScriptGenerationArtifact.Inventory");
-        foreach (ScriptAssemblyInput assembly in sources.assemblies)
-        {
-            AppendHash(hash, assembly.name);
-            AppendHash(hash, assemblyKeys[assembly.name]);
-        }
-        return Convert.ToHexString(hash.GetHashAndReset());
-    }
-
-    private static bool TryCopyCachedAssembly(
+    private bool TryCopyCachedAssembly(
         string cacheDirectory,
         string assemblyName,
         string destinationDirectory,
@@ -944,7 +882,7 @@ internal sealed class ScriptCompilerEngine
         }
         try
         {
-            diagnostics = ScriptCompilerCacheSerialization.DecodeDiagnostics(File.ReadAllBytes(diagnosticsPath));
+            diagnostics = m_serialization.DecodeDiagnostics(File.ReadAllBytes(diagnosticsPath));
             Directory.CreateDirectory(destinationDirectory);
             foreach (string file in files.Skip(1))
             {
@@ -971,31 +909,31 @@ internal sealed class ScriptCompilerEngine
         }
     }
 
-    private static void CommitAssemblyCache(
+    private void CommitAssemblyCache(
+        ScriptArtifactCache artifacts,
         string stagingDirectory,
         string cacheDirectory,
         string assemblyName,
         CancellationToken cancellationToken
     ) {
-        lock (CACHE_SYNC)
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Directory.Exists(cacheDirectory))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Directory.Exists(cacheDirectory))
+            if (IsCachedAssemblyComplete(cacheDirectory, assemblyName, cancellationToken))
             {
-                if (IsCachedAssemblyComplete(cacheDirectory, assemblyName, cancellationToken))
-                {
-                    DeleteStagingDirectory(stagingDirectory);
-                    TryTouchCacheDirectory(cacheDirectory);
-                    return;
-                }
-                AtomicDirectory.Install(stagingDirectory, cacheDirectory, cancellationToken);
+                DeleteStagingDirectory(stagingDirectory);
+                TryTouchCacheDirectory(cacheDirectory);
                 return;
             }
-            AtomicDirectory.Publish(stagingDirectory, cacheDirectory, cancellationToken);
+            artifacts.Reserve(stagingDirectory, cacheDirectory);
+            m_atomicDirectory.Install(stagingDirectory, cacheDirectory, cancellationToken);
+            return;
         }
+        artifacts.Reserve(stagingDirectory, cacheDirectory);
+        m_atomicDirectory.Publish(stagingDirectory, cacheDirectory, cancellationToken);
     }
 
-    private static bool IsCachedAssemblyComplete(
+    private bool IsCachedAssemblyComplete(
         string cacheDirectory,
         string assemblyName,
         CancellationToken cancellationToken
@@ -1003,15 +941,13 @@ internal sealed class ScriptCompilerEngine
         string assemblyPath = Path.Combine(cacheDirectory, assemblyName + ".dll");
         try
         {
-            if (ScriptGenerationInventory.ReadVerified(cacheDirectory, GetAssemblyFiles(assemblyName), null, cancellationToken) is null
+            if (m_inventory.ReadVerified(cacheDirectory, GetAssemblyFiles(assemblyName), null, cancellationToken) is null
                 || !HasExpectedAssemblyIdentity(assemblyPath, assemblyName)
             ) {
                 return false;
             }
-            _ = ScriptCompilerCacheSerialization.DecodeDiagnostics(
-                File.ReadAllBytes(GetDiagnosticsPath(cacheDirectory))
-            );
-            ScriptTypeManifest manifest = ScriptCompilerCacheSerialization.DecodeTypeManifest(
+            _ = m_serialization.DecodeDiagnostics(File.ReadAllBytes(GetDiagnosticsPath(cacheDirectory)));
+            ScriptTypeManifest manifest = m_serialization.DecodeTypeManifest(
                 File.ReadAllBytes(GetTypeManifestPath(assemblyPath))
             );
             if (!string.Equals(manifest.assemblyName, assemblyName, StringComparison.Ordinal))
@@ -1029,7 +965,8 @@ internal sealed class ScriptCompilerEngine
         }
     }
 
-    private static IReadOnlyDictionary<string, string> CommitGenerationCache(
+    private IReadOnlyDictionary<string, string> CommitGenerationCache(
+        ScriptArtifactCache artifacts,
         string stagingDirectory,
         string outputDirectory,
         ScriptSourceSet sources,
@@ -1038,32 +975,31 @@ internal sealed class ScriptCompilerEngine
         IReadOnlyDictionary<string, string> fingerprints,
         CancellationToken cancellationToken
     ) {
-        lock (CACHE_SYNC)
+        cancellationToken.ThrowIfCancellationRequested();
+        if (Directory.Exists(outputDirectory))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Directory.Exists(outputDirectory))
-            {
-                if (TryCreateCachedResult(
-                    outputDirectory,
-                    sources,
-                    generationFiles,
-                    dependencyFingerprints,
-                    out ScriptCompilationResult? existing,
-                    cancellationToken
-                )) {
-                    DeleteStagingDirectory(stagingDirectory);
-                    TryTouchCacheDirectory(outputDirectory);
-                    return existing!.artifactFingerprints;
-                }
-                AtomicDirectory.Install(stagingDirectory, outputDirectory, cancellationToken);
-                return fingerprints;
+            if (TryCreateCachedResult(
+                outputDirectory,
+                sources,
+                generationFiles,
+                dependencyFingerprints,
+                out ScriptCompilationResult? existing,
+                cancellationToken
+            )) {
+                DeleteStagingDirectory(stagingDirectory);
+                return existing!.artifactFingerprints;
             }
-            AtomicDirectory.Publish(stagingDirectory, outputDirectory, cancellationToken);
+            using FileLease replacement = artifacts.AcquireExclusive(outputDirectory);
+            artifacts.Reserve(stagingDirectory, outputDirectory);
+            m_atomicDirectory.Install(stagingDirectory, outputDirectory, cancellationToken);
             return fingerprints;
         }
+        artifacts.Reserve(stagingDirectory, outputDirectory);
+        m_atomicDirectory.Publish(stagingDirectory, outputDirectory, cancellationToken);
+        return fingerprints;
     }
 
-    private static bool TryCreateCachedResult(
+    private bool TryCreateCachedResult(
         string outputDirectory,
         ScriptSourceSet sources,
         string[] generationFiles,
@@ -1076,7 +1012,7 @@ internal sealed class ScriptCompilerEngine
         IReadOnlyDictionary<string, string>? fingerprints;
         try
         {
-            fingerprints = ScriptGenerationInventory.ReadVerified(
+            fingerprints = m_inventory.ReadVerified(
                 outputDirectory,
                 generationFiles,
                 dependencyFingerprints,
@@ -1086,7 +1022,7 @@ internal sealed class ScriptCompilerEngine
             {
                 return false;
             }
-            diagnostics = ScriptCompilerCacheSerialization.DecodeDiagnostics(File.ReadAllBytes(GetDiagnosticsPath(outputDirectory)));
+            diagnostics = m_serialization.DecodeDiagnostics(File.ReadAllBytes(GetDiagnosticsPath(outputDirectory)));
         }
         catch (InvalidOperationException)
         {
@@ -1107,6 +1043,155 @@ internal sealed class ScriptCompilerEngine
         };
         TryTouchCacheDirectory(outputDirectory);
         return true;
+    }
+
+    private static string? ReadReferenceFingerprint(string assemblyPath)
+    {
+        using FileStream stream = File.OpenRead(assemblyPath);
+        using var image = new PEReader(stream);
+        MetadataReader metadata = image.GetMetadataReader();
+        // Only normalize ordinary Roslyn modules. Unrecognized inputs keep the full source key.
+        ModuleDefinition module = metadata.GetModuleDefinition();
+        if (!metadata.IsAssembly
+            || metadata.MetadataKind != MetadataKind.Ecma335
+            || metadata.GetHeapSize(HeapIndex.Guid) != 16
+            || metadata.GetGuid(module.Mvid) == Guid.Empty
+            || !module.GenerationId.IsNil
+            || !module.BaseGenerationId.IsNil
+        ) {
+            return null;
+        }
+
+        // Preserve every emitted table, including friend grants, defaults, generated and private
+        // members. Method body addresses may move, but the presence of a body must still match.
+        ReadOnlySpan<byte> bytes = image.GetMetadata().GetContent().AsSpan();
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        AppendHash(hash, metadata.MetadataVersion);
+        AppendHash(hash, image.PEHeaders.CoffHeader.Machine.ToString());
+        AppendHash(hash, image.PEHeaders.CorHeader!.Flags.ToString());
+        foreach (TableIndex table in Enum.GetValues<TableIndex>())
+        {
+            int count = metadata.GetTableRowCount(table);
+            hash.AppendData(BitConverter.GetBytes(count));
+            if (count == 0) continue;
+
+            int offset = metadata.GetTableMetadataOffset(table);
+            int width = metadata.GetTableRowSize(table);
+            hash.AppendData(BitConverter.GetBytes(width));
+            if (table != TableIndex.MethodDef)
+            {
+                hash.AppendData(bytes.Slice(offset, checked(count * width)));
+                continue;
+            }
+
+            foreach (MethodDefinitionHandle method in metadata.MethodDefinitions)
+            {
+                bool hasBody = metadata.GetMethodDefinition(method).RelativeVirtualAddress != 0;
+                hash.AppendData([(byte)(hasBody ? 1 : 0)]);
+                hash.AppendData(bytes.Slice(offset + sizeof(int), width - sizeof(int)));
+                offset += width;
+            }
+        }
+
+        // IL ldstr tokens alone use #US. Attribute arguments and constant strings live in #Blob.
+        ReadOnlySpan<HeapIndex> heaps = [HeapIndex.String, HeapIndex.Blob];
+        foreach (HeapIndex heap in heaps)
+        {
+            int size = metadata.GetHeapSize(heap);
+            hash.AppendData(BitConverter.GetBytes(size));
+            hash.AppendData(bytes.Slice(metadata.GetHeapMetadataOffset(heap), size));
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    private static string ComputeAssemblyBuildKey(
+        ScriptAssemblyInput assembly,
+        ScriptApiReferenceSet api,
+        string? deploymentReferenceFingerprint,
+        IReadOnlyDictionary<string, string> dependencyKeys,
+        IReadOnlyList<string> defines,
+        string? presentationFingerprint,
+        string? referenceFingerprint = null
+    ) {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        AppendHash(hash, referenceFingerprint is null ? "Inno.ScriptAssemblyArtifact.SourceOwned" : "Inno.ScriptAssemblyReference");
+        if (referenceFingerprint is not null)
+        {
+            AppendHash(hash, referenceFingerprint);
+        }
+        AppendHash(hash, typeof(ScriptCompilerEngine).Module.ModuleVersionId.ToString("N"));
+        AppendHash(hash, typeof(RuntimeModuleCatalogGenerator).Module.ModuleVersionId.ToString("N"));
+        AppendHash(hash, typeof(SerializationConverterGenerator).Module.ModuleVersionId.ToString("N"));
+        AppendHash(hash, typeof(SerializationMetadataGenerator).Module.ModuleVersionId.ToString("N"));
+        AppendHash(hash, typeof(Compilation).Module.ModuleVersionId.ToString("N"));
+        AppendHash(hash, RuntimeInformation.FrameworkDescription);
+        AppendHash(hash, Environment.Version.ToString());
+        AppendHash(hash, assembly.name);
+        AppendHash(hash, assembly.scope.ToString());
+        AppendHash(hash, assembly.domain.ToString());
+        AppendHash(hash, assembly.ownerPluginID);
+        AppendHash(hash, assembly.definitionHash);
+        AppendHash(hash, assembly.nullable.ToString());
+        AppendHash(hash, assembly.allowUnsafe.ToString());
+        AppendHash(hash, assembly.editorPresentation.ToString());
+        if (presentationFingerprint is not null)
+        {
+            AppendHash(hash, presentationFingerprint);
+            AppendHash(hash, assembly.presentationRoot);
+            hash.AppendData(BitConverter.GetBytes(assembly.presentationSources.Count));
+            foreach (ScriptSourceInput source in assembly.presentationSources)
+            {
+                AppendHash(hash, source.relativePath);
+                AppendHash(hash, source.contentHash);
+            }
+        }
+        hash.AppendData(BitConverter.GetBytes(defines.Count));
+        foreach (string define in defines)
+        {
+            AppendHash(hash, define);
+        }
+        hash.AppendData(BitConverter.GetBytes(assembly.sources.Count));
+        foreach (ScriptSourceInput source in assembly.sources)
+        {
+            AppendHash(hash, source.relativePath);
+            AppendHash(hash, source.persistentID.ToString("N"));
+            if (referenceFingerprint is null)
+            {
+                AppendHash(hash, source.contentHash);
+            }
+        }
+        hash.AppendData(BitConverter.GetBytes(assembly.references.Count));
+        foreach (string reference in assembly.references)
+        {
+            AppendHash(hash, reference);
+            AppendHash(hash, dependencyKeys[reference]);
+        }
+        hash.AppendData(BitConverter.GetBytes(assembly.managedReferences.Count));
+        hash.AppendData(BitConverter.GetBytes(assembly.packageRuntimeReferences.Count));
+        hash.AppendData(BitConverter.GetBytes(assembly.packageCompileReferences.Count));
+        foreach (ScriptManagedReference reference in assembly.managedArtifacts.Concat(assembly.packageCompileReferences))
+        {
+            AppendHash(hash, reference.name);
+            AppendHash(hash, reference.fingerprint);
+        }
+        AppendHash(hash, api.contractFingerprint);
+        AppendHash(hash, api.artifactFingerprint);
+        AppendHash(hash, deploymentReferenceFingerprint ?? "Authoring");
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    private static string ComputeGenerationBuildKey(
+        ScriptSourceSet sources,
+        IReadOnlyDictionary<string, string> assemblyKeys
+    ) {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        AppendHash(hash, "Inno.ScriptGenerationArtifact.Inventory");
+        foreach (ScriptAssemblyInput assembly in sources.assemblies)
+        {
+            AppendHash(hash, assembly.name);
+            AppendHash(hash, assemblyKeys[assembly.name]);
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     private static string[] GetGenerationFiles(
@@ -1372,6 +1457,17 @@ internal sealed class ScriptCompilerEngine
         );
     }
 
+    private readonly record struct SyntaxKey(
+        string path,
+        string text,
+        CSharpParseOptions options
+    );
+
+    private readonly record struct ReferenceKey(
+        string path,
+        string fingerprint
+    );
+
     private sealed class CompilationProgress
     {
         private readonly Action<float, string>? m_report;
@@ -1487,8 +1583,6 @@ internal sealed class ScriptCompilerEngine
 
     private sealed class DiagnosticComparer : IEqualityComparer<Diagnostic>
     {
-        internal static readonly DiagnosticComparer INSTANCE = new();
-
         /// <summary>
         /// Determines whether this value and the supplied value represent the same logical state.
         /// </summary>

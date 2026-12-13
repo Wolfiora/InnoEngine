@@ -10,9 +10,6 @@ namespace Inno.Scene;
 
 internal sealed class SceneStore
 {
-    private static readonly Lock TYPE_CACHE_SYNC = new();
-    private static readonly List<WeakReference<SceneStore>> STORES = [];
-
     private readonly SceneTypeCatalog m_types;
     private readonly IndexedObjectStore<SceneObjectRecord> m_objects = new();
     private readonly IndexedObjectKey<GameObject> m_objectKey;
@@ -48,11 +45,7 @@ internal sealed class SceneStore
     {
         ArgumentNullException.ThrowIfNull(types);
         m_types = types;
-        lock (TYPE_CACHE_SYNC)
-        {
-            STORES.RemoveAll(static reference => !reference.TryGetTarget(out _));
-            STORES.Add(new WeakReference<SceneStore>(this));
-        }
+        types.Track(this);
 
         m_objectKey = m_objects.DefineKey<GameObject>("scene.object", IndexedObjectKeyFlags.Unique);
         m_objectPersistentIDKey = m_objects.DefineKey<Guid>("scene.object.persistent-id", IndexedObjectKeyFlags.Unique);
@@ -566,24 +559,6 @@ internal sealed class SceneStore
             return;
         }
         ClearImmediately();
-    }
-
-    internal static void InvalidateAllTypeCaches()
-    {
-        lock (TYPE_CACHE_SYNC)
-        {
-            for (int i = STORES.Count - 1; i >= 0; i--)
-            {
-                if (STORES[i].TryGetTarget(out SceneStore? store))
-                {
-                    store.InvalidateTypeCaches();
-                }
-                else
-                {
-                    STORES.RemoveAt(i);
-                }
-            }
-        }
     }
 
     private IReadOnlyList<GameObject> Query(ComponentQueryKey query)

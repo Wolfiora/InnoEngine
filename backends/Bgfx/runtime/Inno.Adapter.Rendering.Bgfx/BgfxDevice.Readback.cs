@@ -55,7 +55,7 @@ public sealed unsafe partial class BgfxDevice
         uint readyFrame;
         try
         {
-            readyFrame = BgfxNativeCalls.ReadTexture(nativeTexture, data, checked((byte)mipLevel));
+            readyFrame = ReadTexture(nativeTexture, data, checked((byte)mipLevel));
         }
         catch
         {

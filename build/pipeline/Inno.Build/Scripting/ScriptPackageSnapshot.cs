@@ -285,19 +285,7 @@ internal sealed class ScriptPackageSnapshot
         return new ScriptPackageSnapshot(selection, manifest.compile, manifest.runtime, manifest.content, manifest.sdk);
     }
 
-    private static int ReadLength(Stream stream)
-    {
-        Span<byte> header = stackalloc byte[sizeof(int)];
-        stream.ReadExactly(header);
-        int length = BinaryPrimitives.ReadInt32LittleEndian(header);
-        if (length <= 0 || length > stream.Length - stream.Position)
-        {
-            throw new InvalidDataException("The script package snapshot contains an invalid block length.");
-        }
-        return length;
-    }
-
-    private static IEnumerable<string> EnumerateConfigurations(string requests)
+    internal static IEnumerable<string> EnumerateConfigurations(string requests)
     {
         for (var directory = new DirectoryInfo(requests); directory is not null; directory = directory.Parent)
         {
@@ -345,6 +333,18 @@ internal sealed class ScriptPackageSnapshot
                  : fileNames.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
              ))
              : [];
+    }
+
+    private static int ReadLength(Stream stream)
+    {
+        Span<byte> header = stackalloc byte[sizeof(int)];
+        stream.ReadExactly(header);
+        int length = BinaryPrimitives.ReadInt32LittleEndian(header);
+        if (length <= 0 || length > stream.Length - stream.Position)
+        {
+            throw new InvalidDataException("The script package snapshot contains an invalid block length.");
+        }
+        return length;
     }
 
     private sealed record Manifest(

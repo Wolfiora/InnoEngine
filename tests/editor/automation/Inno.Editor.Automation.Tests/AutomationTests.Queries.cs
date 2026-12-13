@@ -61,7 +61,7 @@ public sealed partial class AutomationTests
         Assert.Equal(typeof(AutomationQuery).Assembly.GetName().Name, descriptor.source);
         Assert.EndsWith("/System.String", descriptor.argumentContract, StringComparison.Ordinal);
 
-        EditorAutomationResponse captured = dispatcher.Dispatch(new EditorAutomationRequest
+        var request = new EditorAutomationRequest
         {
             requestID = Guid.NewGuid(),
             sessionID = m_session,
@@ -69,8 +69,13 @@ public sealed partial class AutomationTests
             query = "tests.automation-query",
             arguments = JsonSerializer.SerializeToElement("probe"),
             offset = 1,
-            count = 5
-        });
+            count = 5,
+            expectedGeneration = Guid.NewGuid()
+        };
+        Assert.Equal("Conflict", dispatcher.Dispatch(request).status);
+        request.requestID = Guid.NewGuid();
+        request.expectedGeneration = descriptor.generation;
+        EditorAutomationResponse captured = dispatcher.Dispatch(request);
         Assert.Equal("Succeeded", captured.status);
         JsonElement[] entries = [.. captured.data!.Value.EnumerateArray()];
         Assert.Equal(2, entries.Length);

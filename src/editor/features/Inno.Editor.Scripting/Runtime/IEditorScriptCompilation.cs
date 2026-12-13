@@ -33,7 +33,7 @@ public interface IEditorScriptCompilation
     ScriptCompilationResult? lastCompilation { get; }
 
     /// <summary>
-    /// Requests cancellation while retaining ownership until compilation and retirement finish.
+    /// Requests cancellation while retaining ownership until the request is settled.
     /// </summary>
     /// <param name="operationID">
     /// The request observed by the presentation; stale requests have no effect.
@@ -44,8 +44,8 @@ public interface IEditorScriptCompilation
     /// Queues a fresh cache-aware compilation for a build or simulation workflow.
     /// </summary>
     /// <returns>
-    /// A ticket bound to the exact request. Success requires activation and completed retirement verification;
-    /// a faulted host returns a failed ticket and requires restart.
+    /// A ticket bound to the exact request. Success requires activation of the requested generation.
+    /// A faulted host returns a failed ticket and requires restart.
     /// </returns>
     IScriptCompilationTicket RequestCompilation();
 }
@@ -60,11 +60,11 @@ public enum EditorScriptCompilationState
     /// </summary>
     Initializing,
     /// <summary>
-    /// A requested script generation is compiling, activating, or completing unload verification.
+    /// A requested script generation is compiling or activating.
     /// </summary>
     Compiling,
     /// <summary>
-    /// The most recent compilation succeeded, its generation is active, and retired generations passed GC verification.
+    /// The most recent compilation succeeded, and its generation is active. Superseded workers may still be retiring.
     /// </summary>
     Ready,
     /// <summary>

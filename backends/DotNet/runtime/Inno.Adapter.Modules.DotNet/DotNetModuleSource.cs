@@ -16,6 +16,8 @@ namespace Inno.Adapter.Modules.DotNet;
 /// </summary>
 public sealed class DotNetModuleSource : IModuleSource
 {
+    private readonly AssemblyClassifier m_classifier = new();
+
     /// <summary>
     /// Gets the absolute host-selected root owned by this dynamic source for shadow-copy generations.
     /// </summary>
@@ -120,17 +122,16 @@ public sealed class DotNetModuleSource : IModuleSource
             throw new ArgumentException("Dynamic module storage requires an absolute adapter-owned root.", nameof(artifactRootDirectory));
         }
 
-        DotNetModuleSource request = this;
         _ = GetAssemblyNames();
         string generationDirectory = Path.Combine(
             artifactRootDirectory,
-            SanitizePathSegment(request.moduleName),
+            SanitizePathSegment(moduleName),
             context.generation.ToString(CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")
         );
         Directory.CreateDirectory(generationDirectory);
 
-        string[] sourcePaths = new[] { request.mainAssemblyPath }
-            .Concat(request.preloadAssemblyPaths)
+        string[] sourcePaths = new[] { mainAssemblyPath }
+            .Concat(preloadAssemblyPaths)
             .Select(Path.GetFullPath)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -149,22 +150,18 @@ public sealed class DotNetModuleSource : IModuleSource
             explicitShadowPaths.Add(shadowPath);
         }
 
-        string mainSourcePath = Path.GetFullPath(request.mainAssemblyPath);
+        string mainSourcePath = Path.GetFullPath(mainAssemblyPath);
         string mainShadowPath = explicitShadowPaths[sourcePaths
             .Select((
                 path,
                 index
             ) => (path, index))
             .First(pair => string.Equals(pair.path, mainSourcePath, StringComparison.OrdinalIgnoreCase)).index];
-        IReadOnlyDictionary<string, Assembly> sharedAssemblies = BuildSharedAssemblies(
-            request,
-            context,
-            shadowPathsByName.Keys
-        );
+        IReadOnlyDictionary<string, Assembly> sharedAssemblies = BuildSharedAssemblies(context, shadowPathsByName.Keys);
         var loadContext = new ModuleLoadContext(
-            $"{request.moduleName}#{context.generation}",
+            $"{moduleName}#{context.generation}",
             mainShadowPath,
-            request.collectible,
+            collectible,
             sharedAssemblies,
             shadowPathsByName.Values
         );
@@ -193,9 +190,9 @@ public sealed class DotNetModuleSource : IModuleSource
             foreach (Assembly assembly in loadedAssemblies)
             {
                 string simpleName = assembly.GetName().Name ?? string.Empty;
-                AssemblyScope assemblyScope = request.assemblyScopes.GetValueOrDefault(simpleName, request.scope);
-                if (request.domain == AssemblyDomain.InnoScripting
-                    && !request.managedDependencyNames.Contains(simpleName, StringComparer.OrdinalIgnoreCase)
+                AssemblyScope assemblyScope = assemblyScopes.GetValueOrDefault(simpleName, scope);
+                if (domain == AssemblyDomain.InnoScripting
+                    && !managedDependencyNames.Contains(simpleName, StringComparer.OrdinalIgnoreCase)
                     && (!HasRequestedClassification(assembly, assemblyScope))
                 ) {
                     throw new InvalidDataException(
@@ -205,7 +202,6 @@ public sealed class DotNetModuleSource : IModuleSource
                 loadedScopes.Add(assembly, assemblyScope);
             }
             ValidateLoadedModule(
-                request,
                 context,
                 loadedAssemblies,
                 loadedScopes,
@@ -229,12 +225,12 @@ public sealed class DotNetModuleSource : IModuleSource
         }
         catch
         {
-            if (request.collectible)
+            if (collectible)
             {
                 var reference = new WeakReference(loadContext, trackResurrection: false);
                 loadContext.Unload();
                 context.TrackRetirement(new AssemblyUnloadMonitor(reference, generationDirectory));
-                    }
+            }
             throw;
         }
     }
@@ -242,17 +238,16 @@ public sealed class DotNetModuleSource : IModuleSource
     private bool HasRequestedClassification(
         Assembly assembly,
         AssemblyScope requestedScope
-    ) => assembly.GetInnoAssemblyDomain() == domain && assembly.GetInnoAssemblyScope() == requestedScope;
+    ) => m_classifier.GetDomain(assembly) == domain && m_classifier.GetScope(assembly) == requestedScope;
 
-    private static IReadOnlyDictionary<string, Assembly> BuildSharedAssemblies(
-        DotNetModuleSource request,
+    private IReadOnlyDictionary<string, Assembly> BuildSharedAssemblies(
         ModuleSourceContext context,
         IEnumerable<string> ownedNames
     ) {
         Dictionary<string, Assembly> result = context.host.GetSharedAssemblies()
             .GroupBy(static assembly => assembly.GetName().Name!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(static group => group.Key, static group => group.First(), StringComparer.OrdinalIgnoreCase);
-        foreach (Assembly assembly in request.editorSharedAssemblies)
+        foreach (Assembly assembly in editorSharedAssemblies)
         {
             string name = assembly.GetName().Name!;
             if (AssemblyLoadContext.GetLoadContext(assembly) is not { IsCollectible: false }
@@ -276,7 +271,7 @@ public sealed class DotNetModuleSource : IModuleSource
         // ValidateLoadedModule still enforces dependency scope for each individual assembly.
         bool usesEditorScope = owned.Any(
             name => (
-                request.assemblyScopes.GetValueOrDefault(name, request.scope) == AssemblyScope.Editor
+                assemblyScopes.GetValueOrDefault(name, scope) == AssemblyScope.Editor
             )
         );
         foreach (ModuleCatalogContribution upstream in context.upstreamModules)
@@ -297,11 +292,10 @@ public sealed class DotNetModuleSource : IModuleSource
         return result;
     }
 
-    private static void ValidateLoadedModule(
-        DotNetModuleSource request,
+    private void ValidateLoadedModule(
         ModuleSourceContext context,
         IReadOnlyList<Assembly> assemblies,
-        IReadOnlyDictionary<Assembly, AssemblyScope> assemblyScopes,
+        IReadOnlyDictionary<Assembly, AssemblyScope> loadedScopes,
         IReadOnlyDictionary<string, Assembly> sharedAssemblies,
         IReadOnlyList<ModuleCatalogContribution> upstreamModules,
         IReadOnlyDictionary<string, ModuleAssemblyDescriptor> plannedAssemblies
@@ -313,9 +307,9 @@ public sealed class DotNetModuleSource : IModuleSource
         ValidateOwnedDependencyGraph(ownByName);
         HashSet<string> forbiddenDownstreamNames = context.activeModules
             .Where(module => (
-                request.domain == AssemblyDomain.InnoPlugin
+                domain == AssemblyDomain.InnoPlugin
                 ? module.domain == AssemblyDomain.InnoScripting
-                : request.scope == AssemblyScope.Runtime && module.scope == AssemblyScope.Editor
+                : scope == AssemblyScope.Runtime && module.scope == AssemblyScope.Editor
             ))
             .SelectMany(static module => module.assemblies)
             .Select(static assembly => assembly.GetName().Name ?? string.Empty)
@@ -330,14 +324,14 @@ public sealed class DotNetModuleSource : IModuleSource
 
         foreach (Assembly assembly in assemblies)
         {
-            AssemblyScope sourceScope = assemblyScopes[assembly];
+            AssemblyScope sourceScope = loadedScopes[assembly];
             foreach (AssemblyName reference in assembly.GetReferencedAssemblies())
             {
                 string name = reference.Name ?? string.Empty;
                 if (ownByName.TryGetValue(name, out Assembly? ownedDependency))
                 {
                     if (sourceScope == AssemblyScope.Runtime
-                        && assemblyScopes[ownedDependency] == AssemblyScope.Editor
+                        && loadedScopes[ownedDependency] == AssemblyScope.Editor
                     ) {
                         throw new InvalidDataException(
                             $"Runtime assembly '{assembly.GetName().Name}' cannot reference editor assembly '{name}'."
@@ -364,7 +358,7 @@ public sealed class DotNetModuleSource : IModuleSource
                 }
                 if (plannedAssemblies.TryGetValue(name, out ModuleAssemblyDescriptor planned))
                 {
-                    if (request.domain == AssemblyDomain.InnoPlugin
+                    if (domain == AssemblyDomain.InnoPlugin
                         && planned.domain == AssemblyDomain.InnoScripting
                     ) {
                         throw new InvalidDataException(
@@ -382,7 +376,7 @@ public sealed class DotNetModuleSource : IModuleSource
                     );
                 }
                 if (sharedAssemblies.TryGetValue(name, out Assembly? sharedEditorAssembly)
-                    && request.editorSharedAssemblies.Contains(sharedEditorAssembly)
+                    && editorSharedAssemblies.Contains(sharedEditorAssembly)
                 ) {
                     if (sourceScope != AssemblyScope.Editor)
                     {
@@ -400,13 +394,13 @@ public sealed class DotNetModuleSource : IModuleSource
                 }
                 if (sharedAssemblies.TryGetValue(name, out Assembly? sharedAssembly))
                 {
-                    if (sharedAssembly.GetInnoAssemblyDomain() != AssemblyDomain.InnoInternal)
+                    if (m_classifier.GetDomain(sharedAssembly) != AssemblyDomain.InnoInternal)
                     {
                         throw new InvalidDataException(
                             $"Assembly '{assembly.GetName().Name}' can only share BCL or InnoInternal contracts, not '{name}'."
                         );
                     }
-                    if (sourceScope == AssemblyScope.Runtime && sharedAssembly.GetInnoAssemblyScope() == AssemblyScope.Editor)
+                    if (sourceScope == AssemblyScope.Runtime && m_classifier.GetScope(sharedAssembly) == AssemblyScope.Editor)
                     {
                         throw new InvalidDataException(
                             $"Runtime assembly '{assembly.GetName().Name}' cannot reference editor contract '{name}'."

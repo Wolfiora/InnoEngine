@@ -22,6 +22,8 @@ namespace Inno.Audio.Tests;
 
 public sealed class AudioScriptingApiTests
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
     [Fact]
     public async Task FacadeMixerProviderAndSceneComponentsCompileThroughLogicalNamespace()
     {
@@ -68,7 +70,7 @@ public sealed class AudioScriptingApiTests
                 host.types,
                 host.serialization,
                 new ProjectID("tests.audio.scripting"),
-                AssetSerializationContext.Create(assets)
+                m_assetSerializationContext.Create(assets)
             );
             using var plugins = new PluginEnvironment(
                 assets,

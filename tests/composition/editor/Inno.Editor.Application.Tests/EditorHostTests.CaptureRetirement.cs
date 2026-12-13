@@ -139,7 +139,6 @@ public sealed partial class EditorHostTests
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             createEngineHost = defaults.createEngineHost,
-            createScriptModuleSource = defaults.createScriptModuleSource,
             composeServices = composition =>
             {
                 DiagnosticReporter diagnostics = composition.resources.Own(

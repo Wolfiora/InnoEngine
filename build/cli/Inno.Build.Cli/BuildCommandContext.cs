@@ -26,7 +26,7 @@ internal sealed class BuildCommandContext
         this.toolsTarget = new BuildTargetID(options.Require("tools-target"));
         this.target = new BuildTargetID(options.Read("target", toolsTarget.value));
         string dotnet = ToolchainEnvironment.ResolveExecutable(options.Read("dotnet", "dotnet"));
-        this.composition = StandardBuildEnvironment.Capture(
+        this.composition = new StandardBuildEnvironment().Capture(
             Path.GetDirectoryName(typeof(BuildApplication).Assembly.Location)!,
             toolsTarget,
             dotnet,

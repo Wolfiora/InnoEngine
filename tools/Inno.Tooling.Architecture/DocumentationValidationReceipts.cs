@@ -9,14 +9,16 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class DocumentationValidationReceipts
+internal sealed class DocumentationValidationReceipts
 {
-    internal static void Collect(
+    internal void Collect(
         string planFile,
         string resultsFile,
         string directory,
         string output
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         JsonElement plan = Read(planFile);
         JsonElement results = Read(resultsFile);
         JsonElement context = plan.GetProperty("documentation");
@@ -26,7 +28,7 @@ internal static class DocumentationValidationReceipts
         string? tree = Text(context, "sourceTree");
         string? content = Text(catalogCheck.GetProperty("documentation"), "contentIdentity");
         Check(Digest(snapshot) && Digest(content) && Matches(tree, "[a-f0-9]{40}"), "Invalid documentation snapshot identity.");
-        string catalogFile = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, "documentation-catalog.json"));
+        string catalogFile = paths.RequireUnlinkedPath(directory, Path.Combine(directory, "documentation-catalog.json"));
         JsonElement catalog = Read(catalogFile);
         Check(
             Text(catalog, "snapshot") == snapshot && Text(catalog, "sourceTree") == tree && Text(catalog, "contentIdentity") == content
@@ -47,7 +49,7 @@ internal static class DocumentationValidationReceipts
                 "Invalid documentation check identity."
             );
             string name = examples ? owner + "-documentation-examples.json" : id.Replace(':', '-') + ".json";
-            string path = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, name));
+            string path = paths.RequireUnlinkedPath(directory, Path.Combine(directory, name));
             JsonElement report = Read(path);
             JsonElement expected = check.GetProperty("documentation");
             string? configuration = Text(expected, "configuration");
@@ -167,7 +169,7 @@ internal static class DocumentationValidationReceipts
                 inputs
             });
         }
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             output,
             JsonSerializer.SerializeToUtf8Bytes(
                 new { documentation = new { sourceTree = tree, snapshot, contentIdentity = content }, sourceApi, sourceExamples }

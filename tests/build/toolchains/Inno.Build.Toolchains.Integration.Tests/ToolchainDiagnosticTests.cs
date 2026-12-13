@@ -9,6 +9,9 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class ToolchainDiagnosticTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public async Task CapturedSdkFailuresRetainTheirOriginalDiagnostic()
     {
@@ -33,11 +36,11 @@ public sealed class ToolchainDiagnosticTests
                 </Project>
                 """);
             InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                ToolchainEnvironment.CaptureOutputAsync(
+                m_toolchainEnvironment.CaptureOutputAsync(
                     host,
                     ["msbuild", project, "-t:Diagnose", "-nologo", "-nr:false"],
                     root,
-                    DotNetSdkEnvironment.Create(host),
+                    m_dotNetSdkEnvironment.Create(host),
                     CancellationToken.None
                 ));
             Assert.Contains("failed with exit code", failure.Message);

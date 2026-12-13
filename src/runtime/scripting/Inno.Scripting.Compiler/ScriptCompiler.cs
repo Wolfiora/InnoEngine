@@ -12,12 +12,15 @@ namespace Inno.Scripting.Compiler;
 /// <summary>
 /// Produces deterministic runtime and editor script artifacts from one authoring snapshot.
 /// </summary>
-public sealed class ScriptCompiler
+public sealed class ScriptCompiler : IDisposable
 {
+    private readonly ScriptSourceDiscovery m_sourceDiscovery = new();
+    private readonly ScriptCompilerSession? m_session;
     private readonly ScriptApiCatalog m_api = new();
     private readonly AssetPipeline m_assets;
     private readonly ScriptArtifactCache m_artifacts;
     private readonly ScriptCompilerEngine m_engine = new();
+    private readonly ScriptProjectGenerator m_projects = new();
     private readonly ScriptCompilerOptions m_options;
     private readonly PluginEnvironment m_plugins;
     private readonly FrameworkReferenceResolver m_framework = new();
@@ -54,12 +57,28 @@ public sealed class ScriptCompiler
         {
             projectRootDirectory = Path.GetFullPath(options.projectRootDirectory),
             compilationEnvironment = options.compilationEnvironment,
+            workerHost = options.workerHost,
+            workerEntryAssembly = options.workerEntryAssembly,
             presentationCompiler = options.presentationCompiler
         };
+        if (m_options.workerHost is not null)
+        {
+            m_session = new ScriptCompilerSession(m_options);
+        }
         m_assets = assets;
         m_plugins = plugins;
         m_artifacts = new ScriptArtifactCache(m_options.outputDirectory);
     }
+
+    /// <summary>
+    /// Gets the canonical project directory used for private worker authentication.
+    /// </summary>
+    public string projectDirectory => m_options.projectRootDirectory;
+
+    /// <summary>
+    /// Gets the current resident compiler process identifier while connected.
+    /// </summary>
+    public int? processID => m_session?.processID;
 
     /// <summary>
     /// Gets the additional source extensions supplied by the selected Editor presentation compiler.
@@ -87,13 +106,73 @@ public sealed class ScriptCompiler
     public void GenerateProjectFiles(
         ScriptCompilationResult? compilation = null,
         CancellationToken cancellationToken = default
+    ) => GenerateProjectFilesAsync(compilation, cancellationToken).GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Publishes IDE project files while yielding to asynchronous Compiler admission and protocol waits.
+    /// </summary>
+    /// <param name="compilation">
+    /// A successful authoring result from this compiler, or null to capture inputs on the calling thread.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels capture, admission or the active Compiler exchange.
+    /// </param>
+    /// <returns>
+    /// Completion after publication or the observed compilation failure.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The result belongs to another project or lacks a successful authoring generation.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The authoring pipeline is unavailable or the worker cannot admit this operation.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// The caller canceled publication or the Compiler exchange timed out.
+    /// </exception>
+    public async Task GenerateProjectFilesAsync(
+        ScriptCompilationResult? compilation = null,
+        CancellationToken cancellationToken = default
     ) {
-        if (compilation is not null && compilation.projectInputs is null)
+        if (compilation is not null && m_session is null)
         {
-            throw new ArgumentException("IDE projection requires successful authoring compilation inputs.", nameof(compilation));
+            if (!compilation.success || compilation.projectInputs is not { } inputs || !ReferenceEquals(inputs.owner, m_options))
+            {
+                throw new ArgumentException("Expected an authoring generation from this project.", nameof(compilation));
+            }
+            m_projects.Publish(inputs, cancellationToken);
+            return;
         }
 
-        ScriptProjectGenerator.Generate(m_options, m_assets, m_plugins, m_framework, m_api, compilation?.projectInputs, cancellationToken);
+        ScriptCompilationManifest manifest;
+        if (compilation is null)
+        {
+            ScriptSourceSet sources = m_sourceDiscovery.Discover(
+                m_assets,
+                m_plugins,
+                includeEditor: true,
+                presentationCompiler: m_options.presentationCompiler
+            );
+            manifest = await new ScriptManifestCapture(m_options)
+                .CaptureAsync(sources, null, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        else if (compilation.success && ReferenceEquals(compilation.owner, m_options)
+                 && compilation.manifest is { sources.includesEditor: true } captured
+        ) {
+            manifest = captured;
+        }
+        else
+        {
+            throw new ArgumentException("Expected an authoring generation from this project.", nameof(compilation));
+        }
+
+        if (m_session is not null)
+        {
+            await m_session.ProjectAsync(manifest, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        var projection = new ScriptProjectInputs(m_options, manifest, m_framework, m_api, cancellationToken);
+        m_projects.Publish(projection, cancellationToken);
     }
 
     /// <summary>
@@ -149,6 +228,7 @@ public sealed class ScriptCompiler
             fraction,
             stage
         ) => progress.Report(new ScriptCompilationProgress(fraction, stage)),
+        m_session,
         sourceSnapshot,
         cancellationToken
     );
@@ -209,6 +289,7 @@ public sealed class ScriptCompiler
                 fraction,
                 stage
             ) => progress.Report(new ScriptCompilationProgress(fraction, stage)),
+            session: m_session,
             cancellationToken: cancellationToken
         );
     }
@@ -227,4 +308,14 @@ public sealed class ScriptCompiler
         ArgumentNullException.ThrowIfNull(retainedDirectories);
         return m_artifacts.Collect(retainedDirectories);
     }
+
+    /// <summary>
+    /// Starts preparing SDK metadata and API profiles for the open project.
+    /// </summary>
+    public void Prewarm() => m_session?.Prewarm();
+
+    /// <summary>
+    /// Retires this project's resident compiler and cancels startup work.
+    /// </summary>
+    public void Dispose() => m_session?.Dispose();
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Xunit;
 using Inno.Adapter.Input;
@@ -15,6 +16,65 @@ namespace Inno.Editor.Application.Tests;
 
 public sealed class EditorViewportInputsTests
 {
+    private readonly Gamepad m_gamepad = new();
+
+    [Fact]
+    public void RegistrationReservesTheRouteUntilInitializationSucceedsOrRollsBack()
+    {
+        using var inputs = new EditorViewportInputs(_ => 7);
+        Guid gamepad = Guid.NewGuid();
+        Guid client = Guid.NewGuid();
+        void Reject(Event evnt)
+        {
+            Assert.False(inputs.Contains("preview"));
+            Assert.Throws<InvalidOperationException>(() => inputs.Register("preview", _ => {}, () => null));
+            throw new FormatException("Input source rejected initialization.");
+        }
+
+        Assert.Throws<FormatException>(() => inputs.Register("preview", Reject, () => null, () => [gamepad]));
+        using IDisposable current = inputs.Register("preview", _ => {}, () => null);
+        Assert.Throws<InvalidOperationException>(() => inputs.Register("preview", _ => {}, () => null));
+        inputs.ReportOutput("preview", 1, 20, 20);
+        Assert.True(inputs.TryAcquireVirtualFocus("preview", client, 1));
+        Assert.True(inputs.Deliver("preview", client, 1, new GamepadEvent(gamepad, GamepadEventKind.Connected)));
+
+        current.Dispose();
+        Assert.False(inputs.TryAcquireVirtualFocus("preview", client, 1));
+        using IDisposable replacement = inputs.Register("preview", _ => {}, () => null);
+        inputs.ReportOutput("preview", 2, 20, 20);
+        current.Dispose();
+        Assert.False(inputs.TryAcquireVirtualFocus("preview", client, 1));
+        Assert.True(inputs.TryAcquireVirtualFocus("preview", client, 2));
+    }
+
+    [Fact]
+    public void OwnerShutdownRevokesAllRoutesEvenIfOneReleaseFails()
+    {
+        using var inputs = new EditorViewportInputs(_ => 7);
+        Guid client = Guid.NewGuid();
+        List<Event> events = [];
+        using IDisposable first = inputs.Register("first", evnt =>
+        {
+            if (evnt is KeyReleasedEvent) throw new InvalidOperationException("Release failed.");
+        }, () => null);
+        using IDisposable second = inputs.Register("second", events.Add, () => null);
+        foreach (string id in new[] { "first", "second" })
+        {
+            inputs.ReportOutput(id, 1, 20, 20);
+            Assert.True(inputs.TryAcquireVirtualFocus(id, client, 1));
+            Assert.True(inputs.Deliver(id, client, 1, new KeyPressedEvent(0, KeyCode.A)));
+        }
+
+        AggregateException failure = Assert.Throws<AggregateException>(inputs.Dispose);
+        first.Dispose();
+        second.Dispose();
+
+        Assert.Equal("Release failed.", Assert.Single(failure.InnerExceptions).Message);
+        Assert.Single(events.OfType<KeyReleasedEvent>());
+        Assert.Throws<ObjectDisposedException>(() => inputs.Contains("second"));
+        Assert.Throws<ObjectDisposedException>(() => inputs.Register("first", _ => {}, () => null));
+    }
+
     [Fact]
     public void PhysicalGamepadCaptureAdmitsOneControlAndRestoresNormalRouting()
     {
@@ -55,10 +115,10 @@ public sealed class EditorViewportInputsTests
         InputSnapshot inactive = second.Capture();
         Assert.True(original.IsKeyDown(KeyCode.A));
         Assert.NotNull(original.composition);
-        Assert.Equal(1, Gamepad.GetValue(Assert.Single(original.devices), GamepadControl.South));
+        Assert.Equal(1, m_gamepad.GetValue(Assert.Single(original.devices), GamepadControl.South));
         Assert.False(inactive.IsKeyDown(KeyCode.A));
         Assert.Null(inactive.composition);
-        Assert.Equal(0, Gamepad.GetValue(Assert.Single(inactive.devices), GamepadControl.South));
+        Assert.Equal(0, m_gamepad.GetValue(Assert.Single(inactive.devices), GamepadControl.South));
 
         Focus(inputs, "second");
         inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.B));
@@ -68,7 +128,7 @@ public sealed class EditorViewportInputsTests
         InputSnapshot selected = second.Capture();
         Assert.False(released.IsKeyDown(KeyCode.A));
         Assert.Null(released.composition);
-        Assert.Equal(0, Gamepad.GetValue(Assert.Single(released.devices), GamepadControl.South));
+        Assert.Equal(0, m_gamepad.GetValue(Assert.Single(released.devices), GamepadControl.South));
         Assert.True(selected.WasKeyPressed(KeyCode.B));
         Assert.True(selected.WasKeyReleased(KeyCode.B));
         Assert.Equal("你", Assert.Single(selected.textInput));
@@ -349,7 +409,7 @@ public sealed class EditorViewportInputsTests
         using var inputs = new EditorViewportInputs(_ => 7);
         using var preview = new Endpoint(inputs, "preview", original);
         InputSnapshot before = preview.Capture();
-        Assert.Equal(0, Gamepad.GetValue(Assert.Single(before.devices), GamepadControl.South));
+        Assert.Equal(0, m_gamepad.GetValue(Assert.Single(before.devices), GamepadControl.South));
         inputs.ReportOutput("preview", 1, 200, 300);
         Guid clientID = Guid.NewGuid();
         Assert.True(inputs.TryAcquireVirtualFocus("preview", clientID, 1));
