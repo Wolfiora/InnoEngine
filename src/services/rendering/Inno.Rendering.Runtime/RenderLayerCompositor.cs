@@ -1,6 +1,8 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Linq;
+using Inno.Core.Execution;
 using Inno.Rendering;
 
 namespace Inno.Rendering.Runtime;
@@ -85,18 +87,15 @@ internal sealed class RenderLayerCompositor : IDisposable
         RenderGraphBuilder graph,
         string name,
         IReadOnlyList<RenderTextureHandle> layers,
-        IReadOnlyList<OverlayLayer> overlays,
+        OverlayStage? overlays,
         RenderTextureHandle output,
         RenderViewport viewport,
-        RenderTextureFormat layerFormat,
-        IRenderFrameUploadService uploads
+        RenderTextureFormat layerFormat
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(layers);
-        ArgumentNullException.ThrowIfNull(overlays);
-        ArgumentNullException.ThrowIfNull(uploads);
         if (layers.Count == 0)
         {
             throw new ArgumentException("Composition requires at least one layer.", nameof(layers));
@@ -107,7 +106,7 @@ internal sealed class RenderLayerCompositor : IDisposable
         {
             EnsureOutputTransferPipeline();
         }
-        if (needsOutputTransfer && layers.Count == 1 && overlays.Count == 0)
+        if (needsOutputTransfer && layers.Count == 1 && overlays is null)
         {
             AddOutputTransfer(graph, name, layers[0], viewport);
             return;
@@ -164,9 +163,10 @@ internal sealed class RenderLayerCompositor : IDisposable
                 pass.HasSideEffect();
             }
         }
-        for (int index = 0; index < overlays.Count; index++)
+        for (int index = 0; index < (overlays?.layers.Count ?? 0); index++)
         {
-            AddOverlay(graph, $"{name}/Overlay {index + 1}", overlays[index], compositionTarget, compositionViewport, uploads);
+            var target = new OverlayTarget(compositionTarget, compositionViewport, layerFormat);
+            AddOverlay(graph, $"{name}/Overlay {index + 1}", overlays!.layers[index], overlays, target);
         }
         if (needsOutputTransfer)
         {
@@ -177,12 +177,64 @@ internal sealed class RenderLayerCompositor : IDisposable
     private void AddOverlay(
         RenderGraphBuilder graph,
         string name,
-        OverlayLayer overlay,
-        RenderTextureHandle compositionTarget,
-        RenderViewport compositionViewport,
+        OverlayLayer layer,
+        OverlayStage stage,
+        OverlayTarget target
+    ) {
+        using RenderGraphMutationScope mutation = graph.BeginMutationScope();
+        try
+        {
+            RenderTextureHandle source = AddOverlaySource(graph, name, layer, stage, target.format);
+            AddOverlayComposite(graph, name, layer.overlay, source, target, stage.uploads);
+            RenderGraphValidationResult validation = graph.Validate();
+            if (!validation.isValid)
+            {
+                string codes = string.Join(", ", validation.diagnostics.Select(static diagnostic => diagnostic.code).Distinct());
+                stage.reject(layer, $"a layer the frame graph rejected ({codes})");
+                return;
+            }
+            mutation.Commit();
+        }
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            stage.reject(layer, $"a layer that failed to record: {exception.Message}");
+        }
+    }
+
+    private static RenderTextureHandle AddOverlaySource(
+        RenderGraphBuilder graph,
+        string name,
+        OverlayLayer layer,
+        OverlayStage stage,
+        RenderTextureFormat format
+    ) {
+        if (layer.overlay.recordLayer is not { } record)
+        {
+            return graph.ImportTexture(name, layer.texture, layer.descriptor!);
+        }
+        var descriptor = new RenderTextureDescriptor(
+            layer.overlay.destination.width,
+            layer.overlay.destination.height,
+            format,
+            RenderTextureUsage.ColorAttachment | RenderTextureUsage.Sampled
+        );
+        RenderTextureHandle target = graph.CreateTexture($"{name} Layer", descriptor);
+        record(new RenderOverlayLayerContext(graph, target, descriptor, layer.output, stage.uploads, stage.resources));
+        return target;
+    }
+
+    private void AddOverlayComposite(
+        RenderGraphBuilder graph,
+        string name,
+        RenderOverlay overlay,
+        RenderTextureHandle source,
+        OverlayTarget target,
         IRenderFrameUploadService uploads
     ) {
-        RenderTextureHandle source = graph.ImportTexture(name, overlay.texture, overlay.descriptor);
         uint tint = 0x00FF_FFFFu | ((uint)MathF.Round(overlay.opacity * byte.MaxValue) << 24);
         RenderBufferSlice vertices = uploads.UploadBuffer(
             OVERLAY_VERTICES,
@@ -190,8 +242,8 @@ internal sealed class RenderLayerCompositor : IDisposable
             $"{name} Vertices"
         );
         var destination = new RenderViewport(
-            compositionViewport.x + overlay.destination.x,
-            compositionViewport.y + overlay.destination.y,
+            target.viewport.x + overlay.destination.x,
+            target.viewport.y + overlay.destination.y,
             overlay.destination.width,
             overlay.destination.height
         );
@@ -207,9 +259,9 @@ internal sealed class RenderLayerCompositor : IDisposable
         );
         pass.SetViewTransform(IDENTITY, IDENTITY);
         pass.ReadTexture(source);
-        if (compositionTarget.isValid)
+        if (target.texture.isValid)
         {
-            pass.UseColorAttachment(compositionTarget, 0, RenderLoadAction.Load, RenderStoreAction.Store, default);
+            pass.UseColorAttachment(target.texture, 0, RenderLoadAction.Load, RenderStoreAction.Store, default);
         }
         else
         {
@@ -356,10 +408,24 @@ internal sealed class RenderLayerCompositor : IDisposable
     }
 
     internal readonly record struct OverlayLayer(
+        string sourceName,
+        RenderOverlayContext output,
+        RenderOverlay overlay,
         PersistentTextureHandle texture,
-        RenderTextureDescriptor descriptor,
-        RenderViewport destination,
-        float opacity
+        RenderTextureDescriptor? descriptor
+    );
+
+    internal sealed record OverlayStage(
+        IReadOnlyList<OverlayLayer> layers,
+        IRenderFrameUploadService uploads,
+        IRenderResourceService resources,
+        Action<OverlayLayer, string> reject
+    );
+
+    private readonly record struct OverlayTarget(
+        RenderTextureHandle texture,
+        RenderViewport viewport,
+        RenderTextureFormat format
     );
 
     private sealed record OverlayPassData(

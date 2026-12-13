@@ -147,40 +147,56 @@ public sealed partial class RenderRuntime
         else
         {
             var key = new OverlayVersionKey(source, overlay.outputID, overlay.textureID);
+            PersistentTextureHandle texture = default;
+            RenderTextureDescriptor? descriptor = null;
             if (m_overlayVersions.TryGetValue(key, out OverlayVersion last) && overlay.version < last.version)
             {
                 rejection = $"stale version {overlay.version} after version {last.version}";
             }
-            else if (!m_resourceService.TryBorrowTexture(
-                overlay.textureID,
-                overlay.version,
-                out PersistentTextureHandle texture,
-                out RenderTextureDescriptor? descriptor
-            )) {
+            else if (overlay.recordLayer is null
+                     && !m_resourceService.TryBorrowTexture(overlay.textureID, overlay.version, out texture, out descriptor)
+            ) {
                 rejection = $"texture '{overlay.textureID}' that is not live at revision {overlay.version}";
             }
-            else if ((descriptor.usage & RenderTextureUsage.Sampled) == 0
-                     || !m_device.capabilities.SupportsSampled(descriptor.format)
+            else if (descriptor is not null
+                     && ((descriptor.usage & RenderTextureUsage.Sampled) == 0
+                         || !m_device.capabilities.SupportsSampled(descriptor.format))
             ) {
                 rejection = $"texture '{overlay.textureID}' that cannot be sampled";
             }
             else
             {
                 m_overlayVersions[key] = new OverlayVersion(overlay.version, m_frameIndex);
-                layer = new RenderLayerCompositor.OverlayLayer(texture, descriptor, overlay.destination, overlay.opacity);
+                layer = new RenderLayerCompositor.OverlayLayer(source.GetType().Name, context, overlay, texture, descriptor);
                 return true;
             }
         }
-        PublishFrameIssue(
-            new Diagnostic(
-                "RENDER_OVERLAY_REJECTED",
-                $"Overlay source '{source.GetType().Name}' submitted {rejection} for output '{context.outputID}'.",
-                DiagnosticSeverity.Error,
-                context.outputID
-            )
-        );
+        PublishOverlayRejection(source.GetType().Name, context.outputID, rejection);
         return false;
     }
+
+    private RenderLayerCompositor.OverlayStage? CreateOverlayStage(IReadOnlyList<RenderLayerCompositor.OverlayLayer> overlays)
+        => overlays.Count == 0
+           ? null
+           : new RenderLayerCompositor.OverlayStage(
+               overlays,
+               m_uploads,
+               m_resourceService,
+               (layer, reason) => PublishOverlayRejection(layer.sourceName, layer.output.outputID, reason)
+           );
+
+    private void PublishOverlayRejection(
+        string sourceName,
+        string outputID,
+        string reason
+    ) => PublishFrameIssue(
+        new Diagnostic(
+            "RENDER_OVERLAY_REJECTED",
+            $"Overlay source '{sourceName}' submitted {reason} for output '{outputID}'.",
+            DiagnosticSeverity.Error,
+            outputID
+        )
+    );
 
     private bool TryCreateOverlayComposition(
         RenderRequest request,
@@ -200,14 +216,7 @@ public sealed partial class RenderRuntime
         {
             return true;
         }
-        PublishFrameIssue(
-            new Diagnostic(
-                "RENDER_OVERLAY_REJECTED",
-                $"Output '{request.outputID}' cannot compose overlays in '{format}'.",
-                DiagnosticSeverity.Error,
-                request.outputID
-            )
-        );
+        PublishOverlayRejection(nameof(RenderRuntime), request.outputID!, $"an output that cannot compose overlays in '{format}'");
         return false;
     }
 

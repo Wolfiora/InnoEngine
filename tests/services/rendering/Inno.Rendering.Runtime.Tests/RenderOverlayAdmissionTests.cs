@@ -231,6 +231,51 @@ public sealed class RenderOverlayAdmissionTests : RenderRuntimeFixture
         );
     }
 
+    [Fact]
+    public void LayerOverlayRecordsProducerPassesBetweenWorldColorAndComposition()
+    {
+        using RenderRuntime runtime = CreateRuntime(out TestDeviceProxy proxy, out TestDiagnosticSink diagnostics);
+        var source = new NeutralOverlaySource(runtime.resources) { recordLayer = RecordHudLayer };
+        runtime.RegisterOverlaySource(source);
+
+        RenderFrame(runtime);
+
+        AssertNoOverlayIssues(diagnostics);
+        List<string> passes = PassNames(proxy);
+        int world = passes.FindIndex(name => name.Contains("Layer 1", StringComparison.Ordinal));
+        int hud = passes.FindIndex(name => name.Contains("HUD Mesh", StringComparison.Ordinal));
+        int overlay = passes.FindIndex(name => name.Contains("Overlay 1", StringComparison.Ordinal) && !name.Contains("HUD", StringComparison.Ordinal));
+        Assert.True(world >= 0 && hud > world && overlay > hud, string.Join("\n", passes));
+        CompiledRenderTexture layer = Assert.Single(
+            proxy.lastGraph!.textures,
+            texture => !texture.imported && texture.name.Contains("Overlay 1 Layer", StringComparison.Ordinal)
+        );
+        Assert.Equal((100, 50), (layer.descriptor.width, layer.descriptor.height));
+        Assert.DoesNotContain(proxy.lastGraph.textures, texture => texture.imported && texture.name.Contains("Overlay", StringComparison.Ordinal));
+        runtime.Detach();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FailedLayerRecordingRollsBackOnlyItsOverlay(bool throws)
+    {
+        using RenderRuntime runtime = CreateRuntime(out TestDeviceProxy proxy, out TestDiagnosticSink diagnostics);
+        var source = new NeutralOverlaySource(runtime.resources)
+        {
+            recordLayer = throws ? ThrowAfterHudPass : static _ => {},
+        };
+        runtime.RegisterOverlaySource(source);
+
+        RenderFrame(runtime);
+
+        AssertRejected(diagnostics, throws ? "a layer that failed to record" : "RENDER_GRAPH_UNINITIALIZED_READ");
+        Assert.DoesNotContain(diagnostics.items, item => item.code == "RENDER_OUTPUT_COMPOSITION_FAILED");
+        AssertWorldOnly(proxy);
+        Assert.DoesNotContain(PassNames(proxy), name => name.Contains("HUD Mesh", StringComparison.Ordinal));
+        runtime.Detach();
+    }
+
     private static void RenderFrame(RenderRuntime runtime)
     {
         BeginRenderFrame(runtime, 0f);
@@ -252,11 +297,31 @@ public sealed class RenderOverlayAdmissionTests : RenderRuntimeFixture
         Assert.DoesNotContain(passes, name => name.Contains("Overlay", StringComparison.Ordinal));
     }
 
+    private static void RecordHudLayer(RenderOverlayLayerContext context)
+        => context.graph.AddRasterPass("HUD Mesh", new RenderPhaseID("tests.overlay.hud"), 0, static (
+            _,
+            _
+        ) => {}).UseColorAttachment(
+            context.layer,
+            0,
+            RenderLoadAction.Clear,
+            RenderStoreAction.Store,
+            new RenderClearColor(0f, 0f, 0f, 0f)
+        );
+
+    private static void ThrowAfterHudPass(RenderOverlayLayerContext context)
+    {
+        RecordHudLayer(context);
+        throw new InvalidOperationException("The HUD layer producer failed after recording a pass.");
+    }
+
     private static void AssertNoOverlayIssues(TestDiagnosticSink diagnostics)
         => Assert.DoesNotContain(
             diagnostics.items,
-            item => item.code.StartsWith("RENDER_OVERLAY_", StringComparison.Ordinal)
-                    || item.code == "RENDER_OUTPUT_COMPOSITION_FAILED"
+            item => (
+                item.code.StartsWith("RENDER_OVERLAY_", StringComparison.Ordinal)
+                || item.code == "RENDER_OUTPUT_COMPOSITION_FAILED"
+            )
         );
 
     private static void AssertRejected(
@@ -271,16 +336,6 @@ public sealed class RenderOverlayAdmissionTests : RenderRuntimeFixture
     {
         internal static readonly RenderPersistentResourceID TEXTURE = new("tests.overlay.neutral");
 
-        internal List<RenderOverlayContext> contexts { get; } = [];
-        internal string outputID { get; set; } = "primary";
-        internal long textureRevision { get; set; } = 1;
-        internal long version { get; set; } = 1;
-        internal RenderViewport destination { get; set; } = new(10, 20, 100, 50);
-        internal float opacity { get; set; } = 0.5f;
-        internal bool acquire { get; set; } = true;
-        internal bool submit { get; set; } = true;
-        internal bool fail { get; set; }
-
         public void CollectOverlays(
             RenderOverlayContext context,
             ICollection<RenderOverlay> overlays
@@ -288,6 +343,11 @@ public sealed class RenderOverlayAdmissionTests : RenderRuntimeFixture
             contexts.Add(context);
             if (!submit)
             {
+                return;
+            }
+            if (recordLayer is not null)
+            {
+                overlays.Add(new RenderOverlay(outputID, version, destination, recordLayer, opacity));
                 return;
             }
             if (acquire)
@@ -306,5 +366,16 @@ public sealed class RenderOverlayAdmissionTests : RenderRuntimeFixture
                 throw new InvalidOperationException("The neutral overlay producer failed after a partial submission.");
             }
         }
+
+        internal List<RenderOverlayContext> contexts { get; } = [];
+        internal string outputID { get; set; } = "primary";
+        internal long textureRevision { get; set; } = 1;
+        internal long version { get; set; } = 1;
+        internal RenderViewport destination { get; set; } = new(10, 20, 100, 50);
+        internal float opacity { get; set; } = 0.5f;
+        internal bool acquire { get; set; } = true;
+        internal bool submit { get; set; } = true;
+        internal bool fail { get; set; }
+        internal Action<RenderOverlayLayerContext>? recordLayer { get; set; }
     }
 }

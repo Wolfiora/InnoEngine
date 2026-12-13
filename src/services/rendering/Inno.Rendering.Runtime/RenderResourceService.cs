@@ -360,28 +360,6 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         m_device.UpdateTextureRegion(texture, region, data.Span);
     }
 
-    internal bool TryBorrowTexture(
-        RenderPersistentResourceID id,
-        long revision,
-        out PersistentTextureHandle texture,
-        [NotNullWhen(true)] out RenderTextureDescriptor? descriptor
-    ) {
-        ThrowIfDisposed();
-        if (m_textures.TryGetValue(id, out TextureEntry? entry)
-            && entry.kind == TextureEntryKind.Raw
-            && entry.revision == revision
-            && entry.descriptor is { } current
-        ) {
-            entry.lastUsedFrame = m_frameIndex;
-            texture = entry.handle;
-            descriptor = current;
-            return true;
-        }
-        texture = default;
-        descriptor = null;
-        return false;
-    }
-
     /// <summary>
     /// Reads and validates the texture async value from its authoritative source.
     /// </summary>
@@ -920,6 +898,28 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
 
     internal void RestoreOutputDependencies(RenderTargetArtifactStatus priorDependencies)
         => m_outputDependencies = priorDependencies;
+
+    internal bool TryBorrowTexture(
+        RenderPersistentResourceID id,
+        long revision,
+        out PersistentTextureHandle texture,
+        [NotNullWhen(true)] out RenderTextureDescriptor? descriptor
+    ) {
+        ThrowIfDisposed();
+        if (m_textures.TryGetValue(id, out TextureEntry? entry)
+            && entry.kind == TextureEntryKind.Raw
+            && entry.revision == revision
+            && entry.descriptor is { } current
+        ) {
+            entry.lastUsedFrame = m_frameIndex;
+            texture = entry.handle;
+            descriptor = current;
+            return true;
+        }
+        texture = default;
+        descriptor = null;
+        return false;
+    }
 
     internal void SweepUnused()
     {
