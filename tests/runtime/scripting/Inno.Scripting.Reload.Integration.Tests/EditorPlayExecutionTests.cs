@@ -464,7 +464,7 @@ public sealed class EditorPlayExecutionTests
                     actions.CreateRequest(
                         EditorPreviewActionIDs.START,
                         new EditorPreviewStart { paused = true },
-                        [EditorObjectReference.Capture(scene)]
+                        [new EditorObjectReference(scene)]
                     )
                 );
                 Assert.NotNull(pending.completion);

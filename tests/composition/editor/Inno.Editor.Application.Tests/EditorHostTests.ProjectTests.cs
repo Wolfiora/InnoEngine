@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Editor.Application;
+using Inno.Editor.Automation;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.ProjectTests;
@@ -233,6 +236,111 @@ public sealed partial class EditorHostTests
         EditorTestResult failure = Assert.Single(Results(host));
         Assert.False(failure.passed);
         Assert.Contains("must be synchronous", failure.message);
+    }
+
+    [Fact]
+    public void AttachedCliRunsProjectTestEditsAndReopensTheSavedScene()
+    {
+        string assets = Directory.CreateDirectory(Path.Combine(m_project, "Assets")).FullName;
+        File.WriteAllText(Path.Combine(assets, "RenameProbe.test.cs"), """
+            using InnoEditor.PlayMode;
+
+            public sealed class RenameProbe
+            {
+                [EditorTest]
+                public void Edit(EditorTestContext context)
+                {
+                    var target = context.scenes[0].FindObject("GameObject").identity.persistentID;
+                    context.Execute(
+                        new EditorTestCommand("scene/rename", "\"Intermediate\"", target),
+                        new EditorTestCommand("scene/rename", "\"Saved\"", target)
+                    );
+                }
+            }
+            """);
+        Guid objectID;
+        Guid generation;
+        using (InteractionFixture host = OpenInteractions(CreateOptions()))
+        {
+            Assert.True(host.interactions.TryGetModule(out IEditorScriptCompilation? scripting));
+            IScriptCompilationTicket ticket = scripting!.RequestCompilation();
+            Assert.True(SpinWait.SpinUntil(() =>
+            {
+                host.Update(0.016f);
+                return ticket.isCompleted;
+            }, TimeSpan.FromMinutes(2)));
+            Assert.True(ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
+            host.Update(0.016f);
+            IEditorActions actions = host.interactions;
+            EditorActionResult scene = actions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
+            EditorActionResult child = actions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, scene.objects));
+            objectID = Assert.Single(child.objects).persistentID;
+            string discovery = Path.Combine(m_project, "TestEndpoints");
+            var cli = new EditorCliApplication();
+            var server = new EditorAutomationServer(new EditorAutomationServerOptions
+            {
+                projectDirectory = m_project,
+                discoveryDirectory = discovery
+            }, host.interactions);
+            try
+            {
+                JsonElement listed = Send(new { operation = "query", query = "test/list" });
+                generation = listed.EnumerateArray().Single(item => item.GetProperty("id").GetString() == "RenameProbe.Edit")
+                    .GetProperty("generation").GetGuid();
+                JsonElement run = Send(new
+                {
+                    operation = "execute",
+                    action = "test/run",
+                    arguments = new { filter = "RenameProbe.Edit", expectedGeneration = generation }
+                });
+                Assert.Equal("1", run.GetProperty("values").GetProperty("passed").GetString());
+                Assert.Equal("Saved", host.identities.Get<GameObject>(objectID)!.name);
+                Send(new { operation = "execute", action = "editor/undo" });
+                Assert.Equal("GameObject", host.identities.Get<GameObject>(objectID)!.name);
+                Send(new { operation = "execute", action = "editor/redo" });
+                Send(new { operation = "execute", action = "editor/save" });
+            }
+            finally
+            {
+                List<Exception> failures = [];
+                RetireCaptureTransport(server, failures);
+                Assert.Empty(failures);
+            }
+
+            JsonElement Send(object request)
+            {
+                using var input = new StringReader(JsonSerializer.Serialize(request) + Environment.NewLine);
+                using var output = new StringWriter();
+                using var errors = new StringWriter();
+                using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+                Task<int> call = cli.RunAsync(
+                    ["attach", "--session", server.session.sessionID.ToString("D"), "--discovery", discovery, "--stdio"],
+                    input,
+                    output,
+                    errors,
+                    budget.Token
+                );
+                Assert.True(SpinWait.SpinUntil(() =>
+                {
+                    server.Pump();
+                    return call.IsCompleted;
+                }, TimeSpan.FromSeconds(50)));
+                Assert.True(call.GetAwaiter().GetResult() == 0, errors.ToString() + output);
+                return JsonSerializer.Deserialize<JsonElement>(output.ToString()).GetProperty("data");
+            }
+        }
+
+        using InteractionFixture reopened = OpenInteractions(CreateOptions());
+        Assert.True(reopened.interactions.TryGetModule(out SceneQueries? queries));
+        SceneAssetSnapshot asset = Assert.Single(queries!.GetAssets(), item => item.openTarget.HasValue);
+        var load = new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [asset.openTarget!.Value]);
+        Assert.True(reopened.interactions.Execute(load).succeeded);
+        Assert.Equal("Saved", reopened.identities.Get<GameObject>(objectID)!.name);
+        EditorActionRequest stale = reopened.interactions.CreateRequest(
+            "test/run",
+            new EditorTestRun { filter = "RenameProbe.Edit", expectedGeneration = generation }
+        );
+        Assert.Equal(EditorActionStatus.Conflict, reopened.interactions.Execute(stale).status);
     }
 
     [Fact]

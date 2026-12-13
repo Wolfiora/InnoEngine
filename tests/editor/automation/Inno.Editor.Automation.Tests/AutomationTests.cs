@@ -316,7 +316,7 @@ public sealed partial class AutomationTests : IDisposable
     {
         var productResources = new LifetimeScope();
         _ = resources.Own(productResources);
-        return resources.Own(
+        EditorProductSession product = resources.Own(
             new EditorProductSession(
                 new EditorHostOptions
                 {
@@ -332,6 +332,9 @@ public sealed partial class AutomationTests : IDisposable
                 productResources
             )
         );
+        // Scene setup and diagnostic publication run on the owner thread outside the dispatcher.
+        _ = resources.Own(product.EnterExecutionScope());
+        return product;
     }
 
     private static EditorInteractionRuntime StartInteractions(
