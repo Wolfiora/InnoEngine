@@ -7,16 +7,19 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using Xunit;
 using Inno.Assets;
 using Inno.Core.Diagnostics;
+using Inno.Core.Execution;
 using Inno.Core.IO;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
+using Inno.Editor.Automation;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
@@ -283,6 +286,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(runtime.context.history.Redo().succeeded);
         Assert.Equal(edited, component.CaptureSerializedState());
 
+        VerifyCliEdit(runtime, target, component, edited);
         m_fixture.Write("ReloadableBehavior.cs", "public sealed class UnrelatedBehavior { }");
         Compile();
         Assert.DoesNotContain(session.manifest!.types, type => type.id == declaration.id);
@@ -770,6 +774,83 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private void VerifyCliEdit(
+        EditorInteractionRuntime runtime,
+        EditorObjectReference target,
+        MissingGameComponent component,
+        byte[] edited
+    ) {
+        string discovery = Path.Combine(m_fixture.projectRoot, "Discovery");
+        var options = new EditorAutomationServerOptions
+        {
+            projectDirectory = m_fixture.projectRoot,
+            discoveryDirectory = discovery
+        };
+        var server = new EditorAutomationServer(options, runtime.interactions);
+        try
+        {
+            EditorAutomationTarget[] targets = [EditorAutomationTarget.Capture(target, server.session.sessionID)];
+            JsonElement commands = Send(new { operation = "query", query = "authoring/commands", targets });
+            JsonElement command = commands.GetProperty("data").EnumerateArray().Single(item => (
+                item.GetProperty("id").GetString() == "property/retained"
+            ));
+            var arguments = new AuthoringInvocation
+            {
+                id = "property/retained",
+                generation = command.GetProperty("generation").GetInt64(),
+                revision = command.GetProperty("revision").GetInt64(),
+                input = "52"
+            };
+            Send(new { operation = "execute", action = "authoring/invoke", targets, arguments });
+            SceneQueries queries = runtime.context.modules.Get<SceneQueries>();
+            Assert.Equal("52", queries.GetProperties(target).Single(row => row.inspection.name == "retained").json);
+            Send(new { operation = "execute", action = "editor/undo" });
+            Assert.Equal(edited, component.CaptureSerializedState());
+        }
+        finally
+        {
+            Stopwatch retirement = Stopwatch.StartNew();
+            while (true)
+            {
+                try
+                {
+                    server.Dispose();
+                    break;
+                }
+                catch (RetirementPendingException) when (retirement.Elapsed < TimeSpan.FromSeconds(5))
+                {
+                    Thread.Sleep(1);
+                }
+            }
+        }
+
+        JsonElement Send(object request)
+        {
+            using var input = new StringReader(JsonSerializer.Serialize(request) + Environment.NewLine);
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            Task<int> cli = EditorCliApplication.RunAsync(
+                ["attach", "--session", server.session.sessionID.ToString("D"), "--discovery", discovery, "--stdio"],
+                input,
+                output,
+                error,
+                timeout.Token
+            );
+            PumpEditorUntil(m_fixture, runtime, Pump, error.ToString);
+            Assert.True(cli.GetAwaiter().GetResult() == 0, error.ToString() + output);
+            JsonElement response = JsonSerializer.Deserialize<JsonElement>(output.ToString());
+            Assert.True(response.GetProperty("status").GetString() == "Succeeded", output.ToString());
+            return response;
+
+            bool Pump()
+            {
+                _ = server.Pump();
+                return cli.IsCompleted;
+            }
+        }
+    }
+
     private static string TextProvider(string symbol) => $$"""
         using System.Threading;
         using InnoEditor.Core;
