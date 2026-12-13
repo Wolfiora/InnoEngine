@@ -66,10 +66,7 @@ public sealed class DevelopmentEntryBuildTests
             Path.Combine(root, "platforms", platform, "editor", project, project + ".csproj"),
             product.GetProperty("FullPath").GetString()
         );
-        string[] roles = references
-            .Where(reference => reference.TryGetProperty("InnoEditorRole", out JsonElement role) && role.GetString() == "true")
-            .Select(reference => reference.GetProperty("Filename").GetString()!)
-            .ToArray();
+        string[] roles = GetRoleNames(references);
         Assert.Contains("Inno.Scripting.Compiler", roles);
         Assert.Contains("Inno.Scripting.Reload", roles);
         Assert.Contains("Inno.Editor.ScriptExecution", roles);
@@ -103,8 +100,21 @@ public sealed class DevelopmentEntryBuildTests
                 "-p:TargetDir=" + built + Path.DirectorySeparatorChar,
                 "-p:PublishDir=" + published + Path.DirectorySeparatorChar
             ];
-            foreach (string file in new[] { "Inno.Scripting.Compiler.dll", "Inno.Scripting.Reload.dll", "Inno.Editor.ScriptExecution.dll" })
+            string output = await m_toolchainEnvironment.CaptureOutputAsync(
+                dotnet,
+                ["msbuild", "entry/InnoEngine.Editor/InnoEngine.Editor.csproj", "-nologo", "-getItem:ProjectReference"],
+                root,
+                m_dotNetSdkEnvironment.Create(dotnet),
+                timeout.Token
+            );
+            using JsonDocument document = JsonDocument.Parse(output);
+            JsonElement[] references = document.RootElement.GetProperty("Items")
+                .GetProperty("ProjectReference")
+                .EnumerateArray()
+                .ToArray();
+            foreach (string role in GetRoleNames(references))
             {
+                string file = role + ".dll";
                 File.WriteAllText(Path.Combine(built, file), file);
                 File.Copy(Path.Combine(built, file), Path.Combine(published, file));
             }
@@ -125,4 +135,10 @@ public sealed class DevelopmentEntryBuildTests
             Directory.Delete(staging, recursive: true);
         }
     }
+
+    private string[] GetRoleNames(JsonElement[] references)
+        => references
+            .Where(reference => reference.TryGetProperty("InnoEditorRole", out JsonElement role) && role.GetString() == "true")
+            .Select(reference => reference.GetProperty("Filename").GetString()!)
+            .ToArray();
 }
