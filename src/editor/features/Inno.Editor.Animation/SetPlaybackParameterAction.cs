@@ -41,6 +41,7 @@ internal sealed class SetPlaybackParameterAction(SceneEdits edits) : EditorActio
             target.gameObject.scene.identity.persistentID,
             target.identity.persistentID,
             player.controller!.identity.persistentID,
+            player.playbackStatus.playbackID,
             parameter.id,
             parameter.isFloat,
             before,
@@ -76,6 +77,7 @@ internal sealed class SetPlaybackParameterAction(SceneEdits edits) : EditorActio
         AnimationParameter parameter = context.argument;
         return target is { isDestroyed: false } && edits.AccessPlayComponent(target.identity.persistentID) == target
                && target is IAnimationControllerPlayer { controller: { isMissing: false } } player
+               && player.playbackStatus.playbackID != Guid.Empty
                && float.IsFinite(parameter.defaultFloat)
                && m_animationParameterReader.TryRead(player, parameter.id, parameter.isFloat, out value);
     }

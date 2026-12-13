@@ -32,7 +32,7 @@ public interface IExecutionAnimationSnapshot
     /// The replacement session after Scene and clock restoration.
     /// </param>
     /// <param name="snapshot">
-    /// The source playback data.
+    /// The source playback data, or empty memory to clear previously prepared slots.
     /// </param>
     void Restore(
         RuntimeSession world,

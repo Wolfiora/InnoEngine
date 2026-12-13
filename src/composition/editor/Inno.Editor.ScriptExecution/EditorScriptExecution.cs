@@ -30,7 +30,7 @@ namespace Inno.Editor.ScriptExecution;
 /// Composes the shipped Editor entry's headless script execution role.
 /// </summary>
 /// <param name="animation">
-/// The runtime playback owner when the installed Animation service supports session checkpoints.
+/// Optional checkpoint implementation. By default the worker uses each world's Animation subsystem.
 /// </param>
 public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation = null)
 {
@@ -96,6 +96,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             CancellationToken cancellationToken
         ) {
             using EngineHost host = createHost();
+            IExecutionAnimationSnapshot playback = animation ?? new ExecutionAnimationSnapshot(host.serialization);
             (string path, string fingerprint)? contentPack = worker.LoadCompilation(
                 channel,
                 projectDirectory,
@@ -257,7 +258,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 RuntimeSession session,
                 (int width, int height)? size
             ) {
-                ScriptExecutionSceneSet? checkpoint = Capture(session, size, session == world ? input : null, cancellationToken);
+                ScriptExecutionSceneSet? checkpoint = Capture(session, size, session == world ? input : null, playback, cancellationToken);
                 m_frames.ReplyToCaptureAsync(
                     channel,
                     checkpoint,
@@ -349,14 +350,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 {
                     world.RestoreSimulationState(snapshot.simulationState.Span);
                     input.Restore(snapshot.inputState);
-                    if (!snapshot.animationState.IsEmpty)
-                    {
-                        if (animation is null)
-                        {
-                            throw new InvalidDataException("The worker cannot bind this Animation checkpoint.");
-                        }
-                        animation.Restore(world, snapshot.animationState);
-                    }
+                    playback.Restore(world, snapshot.animationState);
                 }
             }
 
@@ -590,6 +584,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         RuntimeSession world,
         (int width, int height)? outputSize,
         FrameInputBackend? input,
+        IExecutionAnimationSnapshot checkpoints,
         CancellationToken cancellationToken
     ) {
         try
@@ -599,7 +594,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 ScriptExecutionSceneSet.SCENE_BYTES_LIMIT,
                 cancellationToken
             );
-            ReadOnlyMemory<byte> playback = animation?.Capture(world, ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT) ?? default;
+            ReadOnlyMemory<byte> playback = checkpoints.Capture(world, ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT);
             if (playback.Length > ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT)
             {
                 return null;
