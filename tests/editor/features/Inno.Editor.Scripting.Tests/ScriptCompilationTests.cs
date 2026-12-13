@@ -800,12 +800,11 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             }
             """);
         m_fixture.Write("ProjectTools.editor.cs", """
-            using InnoEditor.Core;
-            using InnoEditor.Interactions;
+            using InnoEditor.Authoring;
 
             public sealed class ProjectTools
             {
-                public EditorContext? context { get; set; }
+                public AuthoringQuery? query { get; set; }
             }
             """);
         ScriptCompilationResult result = m_fixture.Compile();
@@ -835,12 +834,11 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             }
             """);
         m_fixture.Write("TestedBehavior.test.cs", """
-            using InnoEditor.Core;
-            using InnoEditor.Interactions;
+            using InnoEditor.Authoring;
 
             public sealed class TestedBehaviorTests
             {
-                public EditorContext? context { get; set; }
+                public AuthoringQuery? query { get; set; }
 
                 public TestedBehavior? behavior { get; set; }
 
@@ -1057,15 +1055,51 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void AuthoringSourcesCannotRegisterInProcessEditorExtensions()
+    {
+        m_fixture.Write("Legacy.editor.cs", """
+            using InnoEditor.Interactions;
+            using InnoEditor.Assets;
+            using InnoEditor.Settings;
+
+            public abstract class HostPanel : EditorContentPanel {}
+            [EditorModuleAttribute("legacy")]
+            public abstract class HostModule : EditorModule {}
+            public abstract class HostImporter : AssetImporter {}
+            public abstract class HostInspector : EditorInspector {}
+            public abstract class HostHandler : EditorHistoryHandler {}
+            public abstract class HostSetting : EditorSetting {}
+            public abstract class HostAction : EditorAction {}
+            public abstract class HostQuery : EditorQuery {}
+            """);
+        ScriptCompilationResult result = m_fixture.Compile();
+        Assert.False(result.success);
+        string[] removed =
+        [
+            "EditorContentPanel",
+            "EditorModuleAttribute",
+            "AssetImporter",
+            "EditorInspector",
+            "EditorHistoryHandler",
+            "EditorSetting",
+            "EditorAction",
+            "EditorQuery"
+        ];
+        foreach (string name in removed)
+        {
+            Assert.Contains(result.diagnostics, item => item.id == "CS0246" && item.message.Contains(name, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public void RuntimeSourceCannotReferenceEditorApiButEditorSourceCan()
     {
         const string SOURCE = """
-            using InnoEditor.Core;
-            using InnoEditor.Interactions;
+            using InnoEditor.Authoring;
 
             public sealed class EditorApiProbe
             {
-                public EditorContext? context { get; set; }
+                public AuthoringQuery? query { get; set; }
             }
             """;
         m_fixture.Write("EditorApiProbe.cs", SOURCE);

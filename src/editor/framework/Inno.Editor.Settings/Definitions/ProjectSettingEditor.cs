@@ -231,6 +231,7 @@ public abstract class ProjectSettingEditor<TSetting> : ProjectSettingEditor
     /// <param name="setting">
     /// The isolated staged value to edit.
     /// </param>
+    [ScriptingApiIgnore]
     protected virtual void BuildContent(
         EditorPanelContent content,
         TSetting setting
