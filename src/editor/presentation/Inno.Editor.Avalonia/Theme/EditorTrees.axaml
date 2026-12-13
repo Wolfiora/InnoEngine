@@ -14,7 +14,8 @@
                   BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
                   MinHeight="{TemplateBinding MinHeight}" TemplatedControl.IsTemplateFocusTarget="True">
             <Panel Name="PART_RowContent">
-              <editor:EditorTreeGuide IsHitTestVisible="False" />
+              <editor:EditorTreeGuide IsHitTestVisible="False" guideBrush="{DynamicResource EditorTreeGuideBrush}"
+                                      indent="{DynamicResource TreeViewItemIndent}" />
               <!-- Keep the disclosure column on the guide's unrounded indent axis. -->
               <Grid Name="PART_Header" ColumnDefinitions="Auto,*" UseLayoutRounding="False">
                 <Grid.Margin>

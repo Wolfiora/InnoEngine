@@ -13,13 +13,13 @@ internal sealed partial class EditorWorkbench
     private WeakReference<EditorModalExtension>? m_progressOwner;
     private long? m_pendingProgressCancellation;
     private EditorScriptCompilationState? m_compilationState;
-    private (Guid sessionID, uint viewportID)? m_progressGameFocus;
+    private (WeakReference<Control> control, uint viewportID, Guid? gameSession)? m_progressFocus;
 
     private void AdvanceProgress(IReadOnlyList<EditorModalExtension> modals)
     {
-        if (m_progressWindow is null && m_progressGameFocus is { } previous)
+        if (m_progressWindow is null && m_progressFocus is { } previous)
         {
-            RestoreGameFocus(previous);
+            RestoreProgressFocus(previous);
         }
         _ = m_interactions.TryGetModule(out IEditorScriptCompilation? scripting);
         EditorScriptCompilationState? state = scripting?.state;
@@ -73,38 +73,61 @@ internal sealed partial class EditorWorkbench
         {
             Title = progress.title ?? modal.title
         };
-        if (gameView.IsFocused && TopLevel.GetTopLevel(gameView) is Window { IsActive: true } host
-            && m_presentation.window.TryGetViewportID(host, out uint viewportID)
-            && m_interactions.TryGetModule(out AvaloniaViewportSession? session) && session is { playing: true }
-        ) {
-            m_progressGameFocus = (session.sessionID, viewportID);
-        }
+        RememberProgressFocus(owner);
         m_progressWindow = dialog;
         m_progressOwner = new WeakReference<EditorModalExtension>(modal);
         dialog.Refresh(progress);
         _ = ShowDialogAsync(dialog, owner, () => ClearProgress(dialog));
     }
 
-    private void RestoreGameFocus((Guid sessionID, uint viewportID) previous)
+    private void RememberProgressFocus(Window owner)
     {
-        // Native window activation can follow the dialog's close callback by a frame.
-        m_progressGameFocus = null;
-        if (m_activeDialog is not null || !gameView.IsEffectivelyVisible
-            || TopLevel.GetTopLevel(gameView) is not Window host
-            || !m_presentation.window.TryGetViewportID(host, out uint viewportID) || viewportID != previous.viewportID
-            || !m_interactions.TryGetModule(out AvaloniaViewportSession? session) || session is not { playing: true }
-            || session.sessionID != previous.sessionID
+        Control? focused = gameView.IsFocused ? gameView : owner.FocusManager.GetFocusedElement() as Control;
+        if (focused is null || focused == this || focused == owner
+            || TopLevel.GetTopLevel(focused) is not Window { IsActive: true } host
+            || !m_presentation.window.TryGetViewportID(host, out uint viewportID)
         ) {
             return;
         }
+        Guid? gameSession = null;
+        if (focused == gameView)
+        {
+            if (!m_interactions.TryGetModule(out AvaloniaViewportSession? session) || session is not { playing: true })
+            {
+                return;
+            }
+
+            gameSession = session.sessionID;
+        }
+        // The panel and its load context can retire while the progress dialog is open.
+        m_progressFocus = (new WeakReference<Control>(focused), viewportID, gameSession);
+    }
+
+    private void RestoreProgressFocus((WeakReference<Control> control, uint viewportID, Guid? gameSession) previous)
+    {
+        m_progressFocus = null;
+        if (m_activeDialog is not null || !previous.control.TryGetTarget(out Control? control)
+            || !control.IsEffectivelyVisible || !control.IsEffectivelyEnabled
+            || TopLevel.GetTopLevel(control) is not Window host
+            || !m_presentation.window.TryGetViewportID(host, out uint viewportID) || viewportID != previous.viewportID
+        ) {
+            return;
+        }
+        if (previous.gameSession is { } gameSession
+            && (!m_interactions.TryGetModule(out AvaloniaViewportSession? session)
+                || session is not { playing: true } || session.sessionID != gameSession)
+        ) {
+            return;
+        }
+        // Native window activation can follow the dialog's close callback by a frame.
         if (!host.IsActive)
         {
-            m_progressGameFocus = previous;
+            m_progressFocus = previous;
             return;
         }
         if (host.FocusManager.GetFocusedElement() is not { } focused || focused == this || focused == host)
         {
-            _ = gameView.Focus();
+            _ = control.Focus();
         }
     }
 
