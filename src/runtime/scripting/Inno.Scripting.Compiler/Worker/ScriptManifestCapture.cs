@@ -45,6 +45,7 @@ internal sealed class ScriptManifestCapture(ScriptCompilerOptions options)
             target,
             resolved,
             deployment,
+            deployment is null ? null : new ScriptDeploymentReferenceResolver().Capture(deployment, cancellationToken),
             resolved.assemblies.Any(static assembly => assembly.editorPresentation) ? options.presentationCompiler!.fingerprint : null,
             options.workerHost
         );

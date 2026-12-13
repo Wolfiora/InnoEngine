@@ -15,33 +15,54 @@ using Inno.Runtime.Generators;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptDeploymentReferenceResolver
+internal sealed class ScriptDeploymentReferenceResolver
 {
     private const string GENERATOR_CONTRACT = "Inno.ScriptingGeneratorContract";
 
-    internal static ScriptDeploymentReferenceSet Resolve(
+    private readonly Assembly[] m_generators =
+    [
+        typeof(RuntimeModuleCatalogGenerator).Assembly,
+        typeof(SerializationConverterGenerator).Assembly
+    ];
+
+    internal IReadOnlyDictionary<string, string> Capture(
         ScriptRuntimeDeploymentInputs inputs,
         CancellationToken cancellationToken
     ) {
-        string normalizedDirectory = inputs.referenceDirectory;
-        if (!Directory.Exists(normalizedDirectory))
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        IEnumerable<string> generators = m_generators.Select(generator => (
+            Path.Combine(inputs.generatorDirectory, generator.GetName().Name + ".dll")
+        ));
+        long bytes = 0;
+        foreach (string path in EnumerateRuntime(inputs).Concat(generators).Distinct(StringComparer.Ordinal))
         {
-            throw new DirectoryNotFoundException(
-                $"The target Player runtime directory '{normalizedDirectory}' does not exist."
-            );
+            cancellationToken.ThrowIfCancellationRequested();
+            using FileStream stream = File.OpenRead(path);
+            bytes += stream.Length;
+            if (bytes > 512L * 1024 * 1024)
+            {
+                throw new InvalidDataException("The Player runtime exceeds the metadata budget.");
+            }
+            files.Add(path, Convert.ToHexString(SHA256.HashData(stream)));
         }
+        return files;
+    }
 
-        string[] paths = Directory
-            .EnumerateFiles(normalizedDirectory, "Inno.*.dll", SearchOption.TopDirectoryOnly)
-            .OrderBy(static path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        if (paths.Length == 0)
+    internal ScriptDeploymentReferenceSet Resolve(
+        ScriptRuntimeDeploymentInputs inputs,
+        IReadOnlyDictionary<string, string> selection,
+        CancellationToken cancellationToken
+    ) {
+        string[] paths = EnumerateRuntime(inputs);
+        var selectedPaths = new HashSet<string>(paths, StringComparer.Ordinal);
+        foreach (Assembly generator in m_generators)
         {
-            throw new InvalidDataException(
-                $"The target Player runtime directory '{normalizedDirectory}' contains no Inno runtime assemblies."
-            );
+            selectedPaths.Add(Path.Combine(inputs.generatorDirectory, generator.GetName().Name + ".dll"));
         }
-
+        if (!selectedPaths.SetEquals(selection.Keys))
+        {
+            throw new InvalidDataException("The selected Player runtime file list changed after capture.");
+        }
         var identities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         List<MetadataReference> references = [];
         using IncrementalHash fingerprint = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -49,10 +70,6 @@ internal static class ScriptDeploymentReferenceResolver
         Append(fingerprint, inputs.runtimeIdentifier ?? System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier);
         var dependencies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         long bytes = 0;
-        if (paths.Length > 2048)
-        {
-            throw new InvalidDataException("The Player runtime exceeds the reference count budget.");
-        }
         foreach (string path in paths)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -97,12 +114,11 @@ internal static class ScriptDeploymentReferenceResolver
             }
 
             Append(fingerprint, Path.GetFileName(path));
-            fingerprint.AppendData(SHA256.HashData(image.AsSpan()));
+            VerifyImage(selection, fingerprint, path, image);
             references.Add(MetadataReference.CreateFromImage(image, filePath: path));
         }
 
-        Assembly[] generators = [typeof(RuntimeModuleCatalogGenerator).Assembly, typeof(SerializationConverterGenerator).Assembly];
-        foreach (Assembly generator in generators)
+        foreach (Assembly generator in m_generators)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string name = generator.GetName().Name!;
@@ -129,7 +145,7 @@ internal static class ScriptDeploymentReferenceResolver
                 );
             }
             Append(fingerprint, name);
-            fingerprint.AppendData(SHA256.HashData(image.AsSpan()));
+            VerifyImage(selection, fingerprint, path, image);
         }
 
         return new ScriptDeploymentReferenceSet(
@@ -139,7 +155,49 @@ internal static class ScriptDeploymentReferenceResolver
         );
     }
 
-    private static MetadataReader ReadMetadata(
+    private string[] EnumerateRuntime(ScriptRuntimeDeploymentInputs inputs)
+    {
+        string normalizedDirectory = inputs.referenceDirectory;
+        if (!Directory.Exists(normalizedDirectory))
+        {
+            throw new DirectoryNotFoundException(
+                $"The target Player runtime directory '{normalizedDirectory}' does not exist."
+            );
+        }
+
+        string[] paths = Directory
+            .EnumerateFiles(normalizedDirectory, "Inno.*.dll", SearchOption.TopDirectoryOnly)
+            .OrderBy(static path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (paths.Length == 0)
+        {
+            throw new InvalidDataException(
+                $"The target Player runtime directory '{normalizedDirectory}' contains no Inno runtime assemblies."
+            );
+        }
+
+        if (paths.Length > 2048)
+        {
+            throw new InvalidDataException("The Player runtime exceeds the reference count budget.");
+        }
+        return paths;
+    }
+
+    private void VerifyImage(
+        IReadOnlyDictionary<string, string> selection,
+        IncrementalHash fingerprint,
+        string path,
+        ImmutableArray<byte> image
+    ) {
+        byte[] digest = SHA256.HashData(image.AsSpan());
+        if (selection[path] != Convert.ToHexString(digest))
+        {
+            throw new InvalidDataException($"Selected Player file '{path}' changed after capture.");
+        }
+        fingerprint.AppendData(digest);
+    }
+
+    private MetadataReader ReadMetadata(
         PEReader reader,
         string path
     ) {
@@ -155,7 +213,7 @@ internal static class ScriptDeploymentReferenceResolver
         return metadata;
     }
 
-    private static string? ReadGeneratorContract(MetadataReader metadata)
+    private string? ReadGeneratorContract(MetadataReader metadata)
     {
         string? contract = null;
         foreach (CustomAttributeHandle handle in metadata.GetAssemblyDefinition().GetCustomAttributes())
@@ -190,7 +248,7 @@ internal static class ScriptDeploymentReferenceResolver
         return contract;
     }
 
-    private static void Append(
+    private void Append(
         IncrementalHash hash,
         string value
     ) {

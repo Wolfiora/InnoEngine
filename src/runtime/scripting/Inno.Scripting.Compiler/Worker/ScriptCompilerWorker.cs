@@ -19,9 +19,9 @@ public sealed class ScriptCompilerWorker(
     string projectDirectory,
     Func<string, IScriptPresentationCompiler> createPresentation
 ) {
-    private readonly ScriptCompilerEngine m_engine = new();
     private readonly ScriptApiCatalog m_api = new();
-    private readonly FrameworkReferenceResolver m_framework = new();
+    private ScriptCompilerEngine m_engine = new();
+    private FrameworkReferenceResolver m_framework = new();
 
     /// <summary>
     /// Serves authenticated requests until the owning Editor disconnects.
@@ -40,6 +40,13 @@ public sealed class ScriptCompilerWorker(
         byte[] payload,
         CancellationToken cancellationToken
     ) {
+        // The server admits one operation at a time, so these caches have no active readers here.
+        GCMemoryInfo memory = GC.GetGCMemoryInfo();
+        if (memory.HighMemoryLoadThresholdBytes > 0 && memory.MemoryLoadBytes >= memory.HighMemoryLoadThresholdBytes)
+        {
+            m_engine = new ScriptCompilerEngine();
+            m_framework = new FrameworkReferenceResolver();
+        }
         ScriptCompilerRequest request = JsonSerializer.Deserialize(payload, ScriptCompilerJsonContext.Default.ScriptCompilerRequest)
                                         ?? throw new InvalidDataException($"Missing compiler request for revision {revision}.");
         ScriptCompilationManifest manifest = request.manifest;

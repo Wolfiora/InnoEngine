@@ -20,6 +20,7 @@ internal sealed record ScriptCompilationManifest(
     string target,
     ScriptSourceSet sources,
     ScriptRuntimeDeploymentInputs? deployment,
+    IReadOnlyDictionary<string, string>? runtimeFiles,
     string? presentation,
     string? host
 ) : IScriptCompilationEnvironmentProvider
@@ -46,6 +47,7 @@ internal sealed record ScriptCompilationManifest(
             throw new InvalidDataException("The presentation compiler differs from the selected script manifest.");
         }
         if (sources.includesEditor == (deployment is not null)
+            || sources.includesEditor == (runtimeFiles is not null)
             || target != (deployment?.runtimeIdentifier ?? System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier)
         ) {
             throw new InvalidDataException("The script manifest does not match its runtime target.");

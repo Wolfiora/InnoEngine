@@ -92,7 +92,14 @@ internal sealed class ScriptCompilerEngine
                                               or NotSupportedException)
             {
                 return ScriptCompilationResult.Failure(
-                    new ScriptDiagnostic("INNO2014", EngineSeverity.Error, exception.Message, null, 0, 0)
+                    new ScriptDiagnostic(
+                        deploymentInputs is not null && exception is IOException ? "INNO2012" : "INNO2014",
+                        EngineSeverity.Error,
+                        exception.Message,
+                        null,
+                        0,
+                        0
+                    )
                 );
             }
             if (session is not null)
@@ -168,7 +175,11 @@ internal sealed class ScriptCompilerEngine
             progress.Begin("Resolving target Player runtime references...");
             try
             {
-                deploymentReferences = ScriptDeploymentReferenceResolver.Resolve(deploymentInputs!, cancellationToken);
+                deploymentReferences = new ScriptDeploymentReferenceResolver().Resolve(
+                    deploymentInputs!,
+                    manifest.runtimeFiles!,
+                    cancellationToken
+                );
                 IReadOnlyList<ScriptDiagnostic> contractDiagnostics = ScriptDeploymentContractValidator.Validate(
                     runtimeApi,
                     runtimeApiReferences,

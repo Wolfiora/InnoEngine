@@ -137,10 +137,12 @@ internal sealed class ScriptRoleConnection : IDisposable
             throw new InvalidDataException("The scripting request has an invalid revision, deadline or size.");
         }
 
+        using CancellationTokenSource budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(TimeSpan.FromTicks(deadline - now));
         var payload = new byte[length];
         for (int offset = 0; offset < length; offset += CHUNK)
         {
-            byte[]? segment = await m_channel.ReadAsync(cancellationToken).ConfigureAwait(false);
+            byte[]? segment = await m_channel.ReadAsync(budget.Token).ConfigureAwait(false);
             if (segment is null || segment.Length != Math.Min(CHUNK, length - offset))
             {
                 throw new InvalidDataException("A scripting message segment is missing or has an invalid size.");
