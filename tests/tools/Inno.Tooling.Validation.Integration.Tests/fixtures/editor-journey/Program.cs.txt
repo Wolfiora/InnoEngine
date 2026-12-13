@@ -77,9 +77,10 @@ while (Console.ReadLine() is string line)
         bool argument = request.GetProperty("query").GetString() == "scene/types";
         data = new[] { new { generation, argumentContract = argument ? "fixture" : "" } };
     }
-    if (operation is "query" or "execute" && request.GetProperty("expectedGeneration").GetGuid() != generation) return 6;
     if (operation == "query")
     {
+        if (request.GetProperty("expectedGeneration").GetGuid() != generation) return 6;
+        if (request.TryGetProperty("argumentContract", out _)) return 7;
         int target = request.GetProperty("targets").EnumerateArray().Select(value => value.GetProperty("runtimeID").GetInt32()).FirstOrDefault();
         var components = new List<object>
         {
@@ -137,6 +138,8 @@ while (Console.ReadLine() is string line)
         if (step.GetProperty("expectedGeneration").GetGuid() != generation) throw new InvalidOperationException("Missing generation");
         string name = step.GetProperty("action").GetString()!;
         JsonElement value = step.GetProperty("arguments");
+        string contract = value.ValueKind == JsonValueKind.Null ? "" : "fixture";
+        if (step.GetProperty("argumentContract").GetString() != contract) throw new InvalidOperationException("Wrong argument contract");
         if (operation == "execute" && step.GetProperty("operationID").GetGuid() == Guid.Empty
             && name is "scene/set-component-index" or "inspector/remove-component" or "scene/set-object-active") undo.Push(state);
         switch (name)

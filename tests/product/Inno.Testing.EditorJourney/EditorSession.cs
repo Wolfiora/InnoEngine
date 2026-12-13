@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -30,7 +31,6 @@ internal sealed class EditorSession(
         {
             query = query,
             expectedGeneration = descriptor.generation,
-            argumentContract = descriptor.argumentContract,
             targets = target is null ? [] : [target],
             arguments = arguments
         });
@@ -163,7 +163,10 @@ internal sealed class EditorSession(
         public Guid expectedGeneration { get; init; }
         public object? arguments { get; init; }
         public Target[] targets { get; init; } = [];
-        public string argumentContract { get; init; } = string.Empty;
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? argumentContract { get; init; }
+
         public Request[] steps { get; init; } = [];
         public int count => 1000;
     }
