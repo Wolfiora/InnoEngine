@@ -250,6 +250,11 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
     private string ReadConfigurationIdentity(string requests)
     {
         var paths = new SortedSet<string>(m_scriptPackageSnapshotReader.EnumerateConfigurations(requests), StringComparer.Ordinal);
+        string? restoreConfig = Environment.GetEnvironmentVariable("RestoreConfigFile");
+        if (!string.IsNullOrEmpty(restoreConfig))
+        {
+            paths.Add(Path.GetFullPath(restoreConfig, requests));
+        }
         for (var directory = new DirectoryInfo(requests); directory is not null; directory = directory.Parent)
         {
             string path = Path.Combine(directory.FullName, "global.json");
@@ -259,6 +264,8 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
             }
         }
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        _ = m_installedScriptFrameworkResolver.AppendEnvironment(hash);
+        hash.AppendData([0]);
         foreach (string path in paths)
         {
             using FileStream stream = File.OpenRead(path);

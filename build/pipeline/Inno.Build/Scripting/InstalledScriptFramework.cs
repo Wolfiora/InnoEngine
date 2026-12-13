@@ -138,6 +138,22 @@ internal sealed class InstalledScriptFramework
                 }
             }
 
+            if (!AppendEnvironment(hash))
+            {
+                return null;
+            }
+            return Convert.ToHexStringLower(hash.GetHashAndReset());
+
+            void Append(string value)
+            {
+                hash.AppendData(Encoding.UTF8.GetBytes(value));
+                hash.AppendData([0]);
+            }
+        }
+
+        internal bool AppendEnvironment(IncrementalHash hash)
+        {
+            bool reusable = true;
             foreach (DictionaryEntry variable in Environment.GetEnvironmentVariables()
                 .Cast<DictionaryEntry>()
                 .OrderBy(static entry => (string)entry.Key, StringComparer.Ordinal)
@@ -149,18 +165,14 @@ internal sealed class InstalledScriptFramework
                     || name.Equals("MSBuildProjectExtensionsPath", StringComparison.OrdinalIgnoreCase)
                     || name.Equals("NetCoreTargetingPackRoot", StringComparison.OrdinalIgnoreCase)
                 ) {
-                    return null;
+                    reusable = false;
                 }
-                Append(name);
-                Append((string)variable.Value!);
-            }
-            return Convert.ToHexStringLower(hash.GetHashAndReset());
-
-            void Append(string value)
-            {
-                hash.AppendData(Encoding.UTF8.GetBytes(value));
+                hash.AppendData(Encoding.UTF8.GetBytes(name));
+                hash.AppendData([0]);
+                hash.AppendData(Encoding.UTF8.GetBytes((string)variable.Value!));
                 hash.AppendData([0]);
             }
+            return reusable;
         }
 
         internal InstalledScriptFramework? TryCreate(
