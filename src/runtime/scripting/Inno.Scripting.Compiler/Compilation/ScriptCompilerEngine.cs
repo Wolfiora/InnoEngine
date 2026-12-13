@@ -31,7 +31,8 @@ using EngineSeverity = Inno.Core.Diagnostics.DiagnosticSeverity;
 
 namespace Inno.Scripting.Compiler;
 
-internal sealed class ScriptCompilerEngine(bool concurrentBuild = false) {
+internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
+{
     private const string GAME_ASSEMBLY_NAME = "Inno.GameScripts";
     private const string EDITOR_ASSEMBLY_NAME = "Inno.EditorScripts";
     private const string RUNTIME_MODULE_NAME = "RuntimeScripts";
