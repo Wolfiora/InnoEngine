@@ -27,6 +27,7 @@
     <ProjectReference Include="../../../../src/services/text/Inno.Text/Inno.Text.csproj" />
     <ProjectReference Include="../../../../src/services/ui/Inno.UI/Inno.UI.csproj" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Events/Inno.Core.Events.csproj" />
+    <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -14,6 +14,7 @@ using Inno.Adapter.Text;
 using Inno.Adapter.UI;
 using Inno.Audio;
 using Inno.Core.Events;
+using Inno.Core.Execution;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Input;
@@ -30,6 +31,117 @@ namespace Inno.Shell.Tests;
 
 public sealed class ShellLifecycleTests
 {
+    [Fact]
+    public async Task StoppedShellExcludesEveryDerivedTypeUntilDisposal()
+    {
+        var catalog = new TestCatalog();
+        using var first = new TestShell(catalog, suspendWhenHidden: false);
+        var otherCatalog = new TestCatalog();
+        using var other = new OtherShell(otherCatalog);
+
+        await first.RunAsync(new PollingShellFrameDriver(), smokeFrameLimit: 1);
+        Assert.Equal(ShellState.Stopped, first.state);
+        Assert.Throws<InvalidOperationException>(other.Initialize);
+        Assert.Throws<InvalidOperationException>(() => new TestShell(otherCatalog, suspendWhenHidden: true));
+        Assert.Equal(0, otherCatalog.applicationCount);
+
+        first.Dispose();
+        other.Initialize();
+        Assert.Equal(ShellState.Ready, other.state);
+        Assert.Equal(1, otherCatalog.applicationCount);
+    }
+
+    [Fact]
+    public async Task ConcurrentStartupCannotAcquireOrReleaseTheInitializingShellsSlot()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var resume = new ManualResetEventSlim();
+        var catalog = new TestCatalog
+        {
+            onCreateApplication = () =>
+            {
+                entered.SetResult();
+                if (!resume.Wait(TimeSpan.FromSeconds(10)))
+                {
+                    throw new TimeoutException();
+                }
+            }
+        };
+        Task startup = Task.Run(() =>
+        {
+            using var first = new TestShell(catalog, suspendWhenHidden: false);
+            Assert.Equal(ShellState.Ready, first.state);
+        });
+
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var contender = new TestCatalog();
+            using (var rejected = new OtherShell(contender))
+            {
+                Assert.Throws<InvalidOperationException>(rejected.Initialize);
+            }
+            using var retry = new OtherShell(contender);
+            Assert.Throws<InvalidOperationException>(retry.Initialize);
+            Assert.Equal(0, contender.applicationCount);
+        }
+        finally
+        {
+            resume.Set();
+            await startup;
+        }
+    }
+
+    [Fact]
+    public void PendingPlatformRetirementRetainsOwnershipAndRetriesOnlyTheRemainingResource()
+    {
+        var catalog = new TestCatalog();
+        using var first = new TestShell(catalog, false);
+        using var second = new OtherShell(new TestCatalog());
+        catalog.application.pending = true;
+
+        Assert.Throws<RetirementPendingException>(first.Dispose);
+        Assert.Equal(ShellState.Faulted, first.state);
+        Assert.Throws<InvalidOperationException>(second.Initialize);
+        Assert.Equal(["render", "input", "window"], catalog.retired);
+
+        catalog.application.pending = false;
+        first.Dispose();
+        Assert.Equal(["render", "input", "window", "platform"], catalog.retired);
+        second.Initialize();
+        first.Dispose();
+        using var third = new OtherShell(new TestCatalog());
+        Assert.Throws<InvalidOperationException>(third.Initialize);
+    }
+
+    [Fact]
+    public void InitializationRejectsReentrantDisposalBeforeCreatingAnotherShell()
+    {
+        OtherShell? owner = null;
+        var catalog = new TestCatalog
+        {
+            onCreateApplication = () => Assert.Throws<InvalidOperationException>(owner!.Dispose)
+        };
+        using var first = new OtherShell(catalog);
+        owner = first;
+        first.Initialize();
+        using var second = new OtherShell(new TestCatalog());
+        Assert.Throws<InvalidOperationException>(second.Initialize);
+    }
+
+    [Fact]
+    public void FailedInitializationReleasesOwnershipAfterAdapterRollback()
+    {
+        var failure = new InvalidOperationException("Device creation failed.");
+        var catalog = new TestCatalog { deviceFailure = failure };
+
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => new TestShell(catalog, false)));
+        Assert.Equal(["input", "window", "platform"], catalog.retired);
+        using var next = new OtherShell(new TestCatalog());
+        next.Initialize();
+        Assert.Equal(ShellState.Ready, next.state);
+    }
+
     [Fact]
     public async Task ProductAppliesTheInputOwnerAfterItsFrameAndCancelsItWhenStopping()
     {
@@ -152,6 +264,16 @@ public sealed class ShellLifecycleTests
         Assert.Equal(0, catalog.application.redrawSubscribers);
     }
 
+    private sealed class OtherShell(TestCatalog catalog) : ShellHost(catalog, new ShellOptions
+    {
+        adapters = TestCatalog.ADAPTERS
+    })
+    {
+        public void Initialize() => InitializeAdapterResources();
+
+        protected override void OnFrame(ShellFrame frame) {}
+    }
+
     private sealed class TestShell : ShellHost
     {
         public TestShell(
@@ -159,19 +281,9 @@ public sealed class ShellLifecycleTests
             bool suspendWhenHidden
         ) : base(catalog, new ShellOptions
         {
-            adapters = new AdapterSelection
-            {
-                platform = PlatformBackendID.sdl3,
-                input = InputBackendID.events,
-                rendering = RenderingBackendID.bgfx,
-                storage = StorageBackendID.fileSystem,
-                audio = AudioBackendID.miniAudio,
-                text = TextBackendID.freeTypeHarfBuzz,
-                ui = UIBackendID.rmlUI
-            },
+            adapters = TestCatalog.ADAPTERS,
             suspendWhenHidden = suspendWhenHidden
-        })
-            {
+        }) {
             InitializeAdapterResources();
         }
 
@@ -206,12 +318,26 @@ public sealed class ShellLifecycleTests
     private sealed class TestCatalog : IAdapterCatalog, IPlatformBackendFactory, IInputBackendFactory,
         IRenderingBackendFactory, IStorageBackendFactory, IAudioBackendFactory, ITextBackendFactory, IUIBackendFactory
     {
+        public static readonly AdapterSelection ADAPTERS = new()
+        {
+            platform = PlatformBackendID.sdl3,
+            input = InputBackendID.events,
+            rendering = RenderingBackendID.bgfx,
+            storage = StorageBackendID.fileSystem,
+            audio = AudioBackendID.miniAudio,
+            text = TextBackendID.freeTypeHarfBuzz,
+            ui = UIBackendID.rmlUI
+        };
+
         public TestCatalog()
         {
             this.application = new TestApplication(retired);
         }
 
         public TestApplication application { get; }
+        public int applicationCount { get; private set; }
+        public Action? onCreateApplication { get; init; }
+        public Exception? deviceFailure { get; init; }
         public TestInputSource? source { get; private set; }
         public List<string> retired { get; } = [];
         public IPlatformBackendFactory platform => this;
@@ -229,7 +355,12 @@ public sealed class ShellLifecycleTests
         IReadOnlyList<TextBackendID> ITextBackendFactory.supportedBackends => [TextBackendID.freeTypeHarfBuzz];
         IReadOnlyList<UIBackendID> IUIBackendFactory.supportedBackends => [UIBackendID.rmlUI];
 
-        public IPlatformApplication CreateApplication(PlatformBackendID backend) => application;
+        public IPlatformApplication CreateApplication(PlatformBackendID backend)
+        {
+            applicationCount++;
+            onCreateApplication?.Invoke();
+            return application;
+        }
 
         public IInputEventSource CreateEventSource(
             InputBackendID backend,
@@ -240,7 +371,7 @@ public sealed class ShellLifecycleTests
         public IRenderDevice CreateDevice(
             RenderingBackendID backend,
             RenderingBackendOptions options
-        ) => new TestRenderDevice(retired);
+        ) => deviceFailure is null ? new TestRenderDevice(retired) : throw deviceFailure;
 
         public IAudioDevice CreateDevice(
             AudioBackendID backend,
@@ -263,6 +394,7 @@ public sealed class ShellLifecycleTests
     private sealed class TestApplication(List<string> retired) : IPlatformApplication
     {
         private Action<uint>? m_redraw;
+        public bool pending { get; set; }
         public Queue<Event> events { get; } = new();
         public int redrawSubscribers { get; private set; }
         public List<PlatformTextInputRequest?> textRequests { get; } = [];
@@ -291,7 +423,14 @@ public sealed class ShellLifecycleTests
 
         public void RequestRedraw() => m_redraw?.Invoke(1);
 
-        public void Dispose() => retired.Add("platform");
+        public void Dispose()
+        {
+            if (pending)
+            {
+                throw new RetirementPendingException("Platform retirement is pending.");
+            }
+            retired.Add("platform");
+        }
     }
 
     private sealed class TestWindow(List<string> retired) : IPlatformWindow

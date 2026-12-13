@@ -25,6 +25,9 @@ public abstract class Shell : IDisposable
     private readonly AdapterSelection m_adapterSelection;
     private readonly bool m_suspendWhenHidden;
     private readonly RetirementBarrier m_retirement = new("Composition Shell");
+    private ShellManager? m_manager;
+    private int m_transition;
+    private List<Exception>? m_retirementFailures;
     private IPlatformApplication? m_platformApplication;
     private IPlatformWindow? m_primaryWindow;
     private IInputEventSource? m_inputSource;
@@ -157,40 +160,49 @@ public abstract class Shell : IDisposable
     /// <summary>
     /// Releases product resources followed by rendering, input, window, and platform resources.
     /// </summary>
+    /// <remarks>
+    /// A stopped Shell still owns the process. Only successful retirement admits the next Shell.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Initialization or retirement is already in progress.
+    /// </exception>
+    /// <exception cref="AggregateException">
+    /// Cleanup failed and process ownership is retained.
+    /// </exception>
     public void Dispose()
     {
-        if (m_disposed)
+        BeginTransition();
+        try
         {
-            return;
+            if (m_disposed)
+            {
+                return;
+            }
+            Release(NotifyStopping, ref m_retirementFailures);
+            if (m_platformApplication is not null)
+            {
+                Release(() => m_platformApplication.SetTextInput(null), ref m_retirementFailures);
+            }
+            Release(RetireProductResources, ref m_retirementFailures);
+            ReleaseAdapters();
+            m_disposed = true;
+            if (m_retirementFailures is not null)
+            {
+                throw new AggregateException("One or more composition-shell resources could not be released.", m_retirementFailures);
+            }
+            ReleaseOwnership();
+            state = ShellState.Disposed;
+            GC.SuppressFinalize(this);
         }
-        List<Exception>? failures = null;
-        Release(NotifyStopping, ref failures);
-        if (m_platformApplication is not null) Release(() => m_platformApplication.SetTextInput(null), ref failures);
-        Release(RetireProductResources, ref failures);
-        if (m_renderDevice is not null)
-        {
-            Release(m_renderDevice.Dispose, ref failures);
-        }
-        if (m_inputSource is not null)
-        {
-            Release(m_inputSource.Dispose, ref failures);
-        }
-        if (m_primaryWindow is not null)
-        {
-            Release(m_primaryWindow.Dispose, ref failures);
-        }
-        if (m_platformApplication is not null)
-        {
-            Release(m_platformApplication.Dispose, ref failures);
-        }
-        m_disposed = true;
-        if (failures is not null)
+        catch
         {
             state = ShellState.Faulted;
-            throw new AggregateException("One or more composition-shell resources could not be released.", failures);
+            throw;
         }
-        state = ShellState.Disposed;
-        GC.SuppressFinalize(this);
+        finally
+        {
+            Volatile.Write(ref m_transition, 0);
+        }
     }
 
     /// <summary>
@@ -264,70 +276,24 @@ public abstract class Shell : IDisposable
     /// Creates common adapter resources after a derived product has prepared its non-window bootstrap state.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// Thrown when common adapter resources are already initialized.
+    /// This Shell cannot initialize or another Shell owns the process, including during startup and retirement.
     /// </exception>
     protected void InitializeAdapterResources()
     {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
-        if (state != ShellState.Created)
-        {
-            throw new InvalidOperationException("The composition shell cannot initialize adapter resources in its current state.");
-        }
-        m_adapterSelection.Validate(m_adapterCatalog);
-
+        BeginTransition();
         try
         {
-            m_platformApplication = m_adapterCatalog.platform.CreateApplication(m_adapterSelection.platform);
-            m_primaryWindow = m_platformApplication.CreateWindow(options.window);
-            m_inputSource = m_adapterCatalog.input.CreateEventSource(
-                m_adapterSelection.input,
-                m_primaryWindow,
-                acceptAllWindows: false
-            );
-            m_renderDevice = m_adapterCatalog.rendering.CreateDevice(
-                m_adapterSelection.rendering,
-                new RenderingBackendOptions
-                {
-                    window = m_primaryWindow,
-                    preferredGraphicsApi = options.preferredGraphicsApi,
-                    verticalSync = options.verticalSync,
-                    sRgbBackbuffer = options.sRgbBackbuffer,
-                    forceSingleThreaded = options.forceSingleThreadedRendering
-                }
-            );
-            UpdatePrimaryPresentationSize();
-            state = ShellState.Ready;
+            ObjectDisposedException.ThrowIf(m_disposed, this);
+            if (state != ShellState.Created)
+            {
+                throw new InvalidOperationException("The composition shell cannot initialize adapter resources in its current state.");
+            }
+            m_manager = ShellManager.Acquire();
+            CreateAdapters();
         }
-        catch (Exception failure)
+        finally
         {
-            state = ShellState.Faulted;
-            List<Exception>? failures = null;
-            if (m_renderDevice is not null)
-            {
-                Release(m_renderDevice.Dispose, ref failures);
-            }
-            m_renderDevice = null;
-            if (m_inputSource is not null)
-            {
-                Release(m_inputSource.Dispose, ref failures);
-            }
-            m_inputSource = null;
-            if (m_primaryWindow is not null)
-            {
-                Release(m_primaryWindow.Dispose, ref failures);
-            }
-            m_primaryWindow = null;
-            if (m_platformApplication is not null)
-            {
-                Release(m_platformApplication.Dispose, ref failures);
-            }
-            m_platformApplication = null;
-            if (failures is not null)
-            {
-                failures.Insert(0, failure);
-                throw new AggregateException("Adapter initialization and rollback failed.", failures);
-            }
-            throw;
+            Volatile.Write(ref m_transition, 0);
         }
     }
 
@@ -423,6 +389,97 @@ public abstract class Shell : IDisposable
     /// Releases resources owned by the derived product before common adapter resources are destroyed.
     /// </summary>
     protected virtual void DisposeProductResources() {}
+
+    private void BeginTransition()
+    {
+        if (Interlocked.CompareExchange(ref m_transition, 1, 0) != 0)
+        {
+            throw new InvalidOperationException("Shell initialization or retirement is already in progress.");
+        }
+    }
+
+    private void CreateAdapters()
+    {
+        try
+        {
+            m_adapterSelection.Validate(m_adapterCatalog);
+            m_platformApplication = m_adapterCatalog.platform.CreateApplication(m_adapterSelection.platform);
+            m_primaryWindow = m_platformApplication.CreateWindow(options.window);
+            m_inputSource = m_adapterCatalog.input.CreateEventSource(
+                m_adapterSelection.input,
+                m_primaryWindow,
+                acceptAllWindows: false
+            );
+            m_renderDevice = m_adapterCatalog.rendering.CreateDevice(
+                m_adapterSelection.rendering,
+                new RenderingBackendOptions
+                {
+                    window = m_primaryWindow,
+                    preferredGraphicsApi = options.preferredGraphicsApi,
+                    verticalSync = options.verticalSync,
+                    sRgbBackbuffer = options.sRgbBackbuffer,
+                    forceSingleThreaded = options.forceSingleThreadedRendering
+                }
+            );
+            UpdatePrimaryPresentationSize();
+            state = ShellState.Ready;
+        }
+        catch (Exception failure)
+        {
+            state = ShellState.Faulted;
+            try
+            {
+                ReleaseAdapters();
+            }
+            catch (Exception rollback)
+            {
+                throw new AggregateException("Adapter initialization and rollback failed.", failure, rollback);
+            }
+            if (m_retirementFailures is not null)
+            {
+                throw new AggregateException("Adapter initialization and rollback failed.", [failure, .. m_retirementFailures]);
+            }
+            if (RetirementPendingException.Find(failure) is null)
+            {
+                ReleaseOwnership();
+            }
+            else
+            {
+                m_retirementFailures = [failure];
+            }
+            throw;
+        }
+    }
+
+    private void ReleaseAdapters()
+    {
+        if (m_renderDevice is not null)
+        {
+            Release(m_renderDevice.Dispose, ref m_retirementFailures);
+            m_renderDevice = null;
+        }
+        if (m_inputSource is not null)
+        {
+            Release(m_inputSource.Dispose, ref m_retirementFailures);
+            m_inputSource = null;
+        }
+        if (m_primaryWindow is not null)
+        {
+            Release(m_primaryWindow.Dispose, ref m_retirementFailures);
+            m_primaryWindow = null;
+        }
+        if (m_platformApplication is not null)
+        {
+            Release(m_platformApplication.Dispose, ref m_retirementFailures);
+            m_platformApplication = null;
+        }
+    }
+
+    private void ReleaseOwnership()
+    {
+        m_manager?.Release();
+        m_manager = null;
+    }
 
     private bool AdvanceFrame()
     {
@@ -681,7 +738,7 @@ public abstract class Shell : IDisposable
         }
     }
 
-    private static void Release(
+    private void Release(
         Action release,
         ref List<Exception>? failures
     ) {
