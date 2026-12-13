@@ -97,10 +97,10 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
 
     /// <inheritdoc/>
     public bool requiresExclusiveProgress
-        => m_binding is null && isCompiling
-           && (m_compilation is not null || m_liveProjection is not null
-               || m_hideCompilationOnNextUpdate)
-           && m_reloads.CanActivateReload(out _);
+        => m_binding is not null
+           ? m_compilation is not null && isCompiling
+           : isCompiling && (m_compilation is not null || m_liveProjection is not null || m_hideCompilationOnNextUpdate)
+             && m_reloads.CanActivateReload(out _);
 
     /// <summary>
     /// Gets the current lifecycle state observed by callers.

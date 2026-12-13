@@ -244,8 +244,14 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(stopped + 4, State().acknowledgedFrame);
             Assert.Equal(stopped + 4, loop.acknowledgedFrame);
             Execute("resume");
+            EditorModalExtension compilationModal = runtime.modals.Single(modal => modal.id == "scripting.compilation");
+            Assert.Equal("Compiling Scripts", compilationModal.title);
+            Assert.False(compilationModal.TryGetProgress(out _));
             WriteScript("invalid +");
+            PumpUntil(() => compilationModal.TryGetProgress(out _) || scripting!.state == EditorScriptCompilationState.Failed);
+            Assert.True(compilationModal.TryGetProgress(out _));
             PumpUntil(() => scripting!.state == EditorScriptCompilationState.Failed);
+            Assert.False(compilationModal.TryGetProgress(out _));
             Assert.Equal(first, world.active);
             Assert.False(Directory.Exists(expired));
             Assert.True(Directory.Exists(activeDirectory));
@@ -262,7 +268,10 @@ public sealed class EditorPlayExecutionTests
             {
                 File.Delete(solution);
                 WriteScript("10");
+                PumpUntil(() => compilationModal.TryGetProgress(out _) || world.active != first);
+                Assert.True(compilationModal.TryGetProgress(out _));
                 PumpUntil(() => world.active != first);
+                Assert.False(compilationModal.TryGetProgress(out _));
                 Assert.Equal(world.active!.Value.generation, viewportGeneration);
                 inheritedFrames = world.acknowledgedFrame;
                 Execute("pause");
@@ -270,8 +279,10 @@ public sealed class EditorPlayExecutionTests
                 Assert.Equal(EditorScriptCompilationState.Compiling, scripting!.state);
                 queued = scripting.RequestCompilation();
                 PumpUntil(() => queued.state == ScriptCompilationTicketState.Compiling);
+                Assert.True(compilationModal.TryGetProgress(out _));
             }
             PumpUntil(() => scripting!.state == EditorScriptCompilationState.Ready);
+            Assert.False(compilationModal.TryGetProgress(out _));
             Assert.Equal(ScriptCompilationTicketState.Succeeded, queued.state);
             Assert.True(File.Exists(solution));
             Assert.True(Directory.Exists(activeDirectory));
