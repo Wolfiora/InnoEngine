@@ -18,7 +18,8 @@ namespace Inno.Editor.Avalonia;
 public sealed class AvaloniaEditorDesktop
 {
     /// <summary>
-    /// Starts the desktop dispatcher and runs one Editor project at a time.
+    /// Starts the desktop dispatcher for one project. A project switch launches an independent Editor
+    /// so the single-threaded graphics device is initialized only once in this process.
     /// </summary>
     /// <param name="arguments">
     /// The initial project and command-line options. An empty array prompts for a project on startup.
@@ -119,7 +120,7 @@ public sealed class AvaloniaEditorDesktop
         {
             throw new ArgumentException("The workbench requires an Avalonia desktop presentation.", nameof(presentation));
         }
-        var projects = new AvaloniaProjectPicker(context.window, switchProject);
+        var projects = new AvaloniaProjectPicker(context.window, PickProjectDirectoryAsync, switchProject);
         EditorWorkbench? mounted = null;
         EditorInteractionRuntime? runtime = null;
         Func<EditorWorkbench> workbench = () => (
@@ -144,13 +145,11 @@ public sealed class AvaloniaEditorDesktop
         }
     }
 
-    internal async Task<string?> PickProjectDirectoryAsync(
-        Window owner,
-        string title = "Open Inno Project"
-    ) {
+    private async Task<string?> PickProjectDirectoryAsync(Window owner)
+    {
         IReadOnlyList<IStorageFolder> folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = title,
+            Title = "Open Inno Project",
             AllowMultiple = false
         });
         if (folders.Count != 1)
@@ -158,7 +157,7 @@ public sealed class AvaloniaEditorDesktop
             return null;
         }
         using IStorageFolder folder = folders[0];
-        return folder.TryGetLocalPath();
+        return folder.TryGetLocalPath() ?? throw new InvalidOperationException("The Editor requires a local project directory.");
     }
 
     private async Task<int> StartProjectAsync(

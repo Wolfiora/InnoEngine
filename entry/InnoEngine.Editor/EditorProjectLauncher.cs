@@ -47,6 +47,7 @@ internal sealed class EditorProjectLauncher(string[] arguments)
             DateTimeOffset launchedAt = DateTimeOffset.UtcNow;
             await using OwnedProcess candidate = JobResourceManager.instance.StartEntry(start, deadline.Token);
             await WaitForEditorAsync(candidate, directory, launchedAt, deadline.Token).ConfigureAwait(false);
+            deadline.Token.ThrowIfCancellationRequested();
             candidate.TransferToIndependentEntry();
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)

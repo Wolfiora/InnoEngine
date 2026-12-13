@@ -77,7 +77,7 @@ public sealed class EditorAutomationSessions
     /// Connects to the selected current-user endpoint and verifies the exact live session before returning ownership.
     /// </summary>
     /// <param name="session">
-    /// Explicit discovery record, whose session-qualified pipe name is validated before connecting.
+    /// Explicit discovery record. Its project, process and startup identity must also match the live endpoint.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels connection or handshake and releases the partially opened transport.
@@ -140,6 +140,10 @@ public sealed class EditorAutomationSessions
             if (response.status != "Succeeded")
             {
                 throw new IOException("The Editor rejected this session handshake: " + response.message);
+            }
+            if (response.data is not { } identity || !JsonElement.DeepEquals(identity, new EditorAutomationProtocol().Capture(session)))
+            {
+                throw new InvalidDataException("The live Editor identity differs from its project discovery record.");
             }
             return (client, response);
         }

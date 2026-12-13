@@ -16,6 +16,29 @@ namespace Inno.Editor.Automation.Tests;
 public sealed partial class AutomationTests
 {
     [Fact]
+    public async Task ProjectHandoffRejectsAnotherProjectOnTheLivePipeAndKeepsTheOriginalConnectionUsable()
+    {
+        string discovery = Path.Combine(m_project, "ProjectEndpoints");
+        await using var fixture = new AutomationServerFixture(m_project, discovery);
+        EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using EditorAutomationClient current = await m_editorAutomationSessions.ConnectAsync(session, budget.Token);
+        var stale = new EditorAutomationSession
+        {
+            sessionID = session.sessionID,
+            processID = session.processID,
+            startedAt = session.startedAt,
+            projectDirectory = Path.Combine(m_project, "Other"),
+            pipeName = session.pipeName
+        };
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => m_editorAutomationSessions.ConnectAsync(stale, budget.Token));
+        EditorAutomationResponse catalog = await current.SendAsync(SessionRequest(session, "queries"), budget.Token);
+        Assert.Equal("Succeeded", catalog.status);
+        Assert.Equal(session.sessionID, catalog.sessionID);
+    }
+
+    [Fact]
     public async Task DeferredActionReportsRunningUntilALaterFrameDeliversItsRetainedOutcome()
     {
         string discovery = Path.Combine(m_project, "DeferredEndpoints");

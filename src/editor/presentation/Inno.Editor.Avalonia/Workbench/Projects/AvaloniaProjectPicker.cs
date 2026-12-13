@@ -8,6 +8,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaProjectPicker(
     AvaloniaPlatformWindow owner,
+    Func<Window, Task<string?>> pickDirectory,
     Func<string, CancellationToken, Task>? switchProject
 ) {
     private Task<(string? path, string? error)>? m_selection;
@@ -92,7 +93,7 @@ internal sealed class AvaloniaProjectPicker(
     {
         try
         {
-            string? path = await new AvaloniaEditorDesktop().PickProjectDirectoryAsync(window);
+            string? path = await pickDirectory(window).ConfigureAwait(false);
             return path is null ? (null, null) : (Path.GetFullPath(path), null);
         }
         catch (Exception exception)
