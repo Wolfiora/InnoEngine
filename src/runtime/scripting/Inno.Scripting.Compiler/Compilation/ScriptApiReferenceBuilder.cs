@@ -176,7 +176,7 @@ internal sealed class ScriptApiReferenceBuilder
         CancellationToken cancellationToken
     ) {
         string assemblyName = export.assembly.GetName().Name!;
-        string source = ScriptApiStubSourceBuilder.BuildImplementation(export, exportedTypes);
+        string source = new ScriptApiStubSourceBuilder(exportedTypes).BuildImplementation(export);
         SyntaxTree syntaxTree = CSharpSyntaxTree.ParseText(
             SourceText.From(source, Encoding.UTF8),
             new CSharpParseOptions(LanguageVersion.CSharp14),
@@ -243,7 +243,8 @@ internal sealed class ScriptApiReferenceBuilder
                 static group => group.First().apiNamespace,
                 StringComparer.Ordinal
             );
-        string source = ScriptApiStubSourceBuilder.BuildLogical(exports, exportedTypes, mappings);
+        Dictionary<Type, string> names = exports.ToDictionary(static value => value.type, static value => value.name);
+        string source = new ScriptApiStubSourceBuilder(exportedTypes, mappings, names).BuildLogical(exports);
         SyntaxTree syntaxTree = CSharpSyntaxTree.ParseText(
             SourceText.From(source, Encoding.UTF8),
             new CSharpParseOptions(LanguageVersion.CSharp14),
@@ -382,6 +383,7 @@ internal sealed class ScriptApiReferenceBuilder
         HashSet<Type> exportedTypes = allExports
             .Select(static export => export.type)
             .ToHashSet();
+        var projection = new ScriptApiStubSourceBuilder(exportedTypes);
         StringBuilder builder = new StringBuilder("Inno.ScriptApi.PublicContract")
             .Append('|')
             .Append(profile.name);
@@ -391,7 +393,7 @@ internal sealed class ScriptApiReferenceBuilder
             builder.Append("|implementation:")
                 .Append(export.assembly.GetName().Name)
                 .Append('|')
-                .Append(ScriptApiStubSourceBuilder.BuildImplementation(export, exportedTypes));
+                .Append(projection.BuildImplementation(export));
         }
         foreach (string apiNamespace in profile.apiNamespaces.OrderBy(static value => value, StringComparer.Ordinal))
         {
