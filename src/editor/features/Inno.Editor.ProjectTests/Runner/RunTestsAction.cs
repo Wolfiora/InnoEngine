@@ -25,6 +25,10 @@ internal sealed class RunTestsAction(
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<EditorTestRun> context)
     {
+        if (context.argument.expectedGeneration != System.Guid.Empty && context.argument.expectedGeneration != tests.generation)
+        {
+            return new EditorActionResult(EditorActionStatus.Conflict, "The project test catalog changed. Refresh test/list.");
+        }
         string filter = context.argument.filter ?? string.Empty;
         (int discovered, int matched, IReadOnlyList<EditorTestResult> results) = tests.Run(
             filter,

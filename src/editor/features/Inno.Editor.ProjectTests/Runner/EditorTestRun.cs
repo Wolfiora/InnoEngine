@@ -1,3 +1,4 @@
+using System;
 using Inno.Core.Serialization;
 
 namespace Inno.Editor.ProjectTests;
@@ -13,4 +14,10 @@ public sealed class EditorTestRun : ISerializable
     /// </summary>
     [SerializableProperty]
     public string filter { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the generation from test/list. Empty selects the current catalog.
+    /// </summary>
+    [SerializableProperty]
+    public Guid expectedGeneration { get; set; }
 }

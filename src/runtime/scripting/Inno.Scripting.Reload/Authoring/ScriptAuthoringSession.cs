@@ -261,6 +261,18 @@ public sealed class ScriptAuthoringSession : IDisposable
         }
     }
 
+    /// <summary>
+    /// Creates a separate project test channel using the same project root and managed product entry.
+    /// </summary>
+    /// <returns>
+    /// An unstarted client owned and retired by the caller.
+    /// </returns>
+    public ScriptRoleClient CreateProjectTestClient()
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        return new ScriptRoleClient(ScriptWorkerRole.ProjectTests, m_directory, Guid.NewGuid(), m_entryAssembly);
+    }
+
     internal async Task<Worker> StageAsync(
         ScriptCompilationResult compilation,
         IReadOnlyList<ScriptModuleDeployment> modules,

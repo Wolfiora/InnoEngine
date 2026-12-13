@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Inno.Adapter.Modules.DotNet;
+using Inno.Editor.ProjectTests;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
 using Inno.Scripting.Execution;
@@ -32,6 +33,16 @@ internal sealed class EditorAuthoringEntry
             CreateModuleSource,
             cancellationToken
         );
+        return 0;
+    }
+
+    internal int RunProjectTests(
+        string directory,
+        CancellationToken cancellationToken
+    ) {
+        using EngineHost host = m_desktop.CreateEngineHost();
+        var worker = new ProjectTestWorker();
+        worker.Run(directory, host, new ScriptTestLoader(host.modules, CreateModuleSource), cancellationToken);
         return 0;
     }
 

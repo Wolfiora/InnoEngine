@@ -65,6 +65,10 @@ internal sealed class Program
                 {
                     return new EditorAuthoringEntry().Run(authoringDirectory, cancellation.Token);
                 }
+                if (arguments is ["--script-project-tests", string testDirectory])
+                {
+                    return new EditorAuthoringEntry().RunProjectTests(testDirectory, cancellation.Token);
+                }
                 var execution = new EditorExecutionEntry();
                 if (arguments is ["--script-execution-project", string project, EditorScriptExecution.WORKER_ARGUMENT])
                 {

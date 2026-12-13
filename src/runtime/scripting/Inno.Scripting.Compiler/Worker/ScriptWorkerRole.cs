@@ -12,5 +12,9 @@ public enum ScriptWorkerRole
     /// <summary>
     /// Stages and runs authoring modules.
     /// </summary>
-    Authoring = 2
+    Authoring = 2,
+    /// <summary>
+    /// Discovers and runs project tests in a private compilation generation.
+    /// </summary>
+    ProjectTests = 3
 }

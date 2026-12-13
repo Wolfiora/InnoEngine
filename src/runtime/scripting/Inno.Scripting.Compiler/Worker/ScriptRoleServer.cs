@@ -33,8 +33,36 @@ public sealed class ScriptRoleServer(
     /// <exception cref="InvalidDataException">
     /// The launch or message did not authenticate, expired or regressed.
     /// </exception>
-    public async Task RunAsync(
+    public Task RunAsync(
         Func<long, byte[], CancellationToken, Task<byte[]>> handler,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(handler);
+        return RunInteractiveAsync(
+            (
+                revision,
+                payload,
+                _,
+                token
+            ) => handler(revision, payload, token),
+            cancellationToken
+        );
+    }
+
+    /// <summary>
+    /// Serves requests whose worker may yield a question and continue with the next authenticated owner reply.
+    /// </summary>
+    /// <param name="handler">
+    /// Processes a revision and payload. The exchange is valid sequentially within this request's original deadline.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the server and active request.
+    /// </param>
+    /// <returns>
+    /// A task completing when the owner disconnects.
+    /// </returns>
+    public async Task RunInteractiveAsync(
+        Func<long, byte[], Func<byte[], Task<byte[]>>, CancellationToken, Task<byte[]>> handler,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(handler);
@@ -66,8 +94,21 @@ public sealed class ScriptRoleServer(
             previous = request.ticket.revision;
             using CancellationTokenSource budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             budget.CancelAfter(TimeSpan.FromTicks(Math.Max(0, request.ticket.deadline - DateTime.UtcNow.Ticks)));
-            byte[] result = await handler(previous, request.payload, budget.Token).ConfigureAwait(false);
-            await connection.SendAsync(request.ticket, result, response: true, budget.Token).ConfigureAwait(false);
+            ScriptRoleConnection.Ticket ticket = request.ticket;
+            byte[] result = await handler(previous, request.payload, ExchangeAsync, budget.Token).ConfigureAwait(false);
+            await connection.SendAsync(ticket, result, response: true, budget.Token).ConfigureAwait(false);
+
+            async Task<byte[]> ExchangeAsync(byte[] question)
+            {
+                await connection.SendAsync(ticket, question, response: true, budget.Token).ConfigureAwait(false);
+                ScriptRoleConnection.Message? reply = await connection.ReceiveAsync(false, budget.Token).ConfigureAwait(false);
+                if (reply is null || reply.ticket.revision != ticket.revision)
+                {
+                    throw new InvalidDataException("The worker continuation requires the active revision.");
+                }
+                ticket = reply.ticket;
+                return reply.payload;
+            }
         }
     }
 }

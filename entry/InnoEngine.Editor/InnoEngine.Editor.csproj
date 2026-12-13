@@ -27,6 +27,7 @@
       PrivateAssets="compile" />
     <ProjectReference Include="../../src/runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" PrivateAssets="compile" InnoEditorRole="true" />
     <ProjectReference Include="../../src/runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" PrivateAssets="compile" InnoEditorRole="true" />
+    <ProjectReference Include="../../src/editor/features/Inno.Editor.ProjectTests/Inno.Editor.ProjectTests.csproj" PrivateAssets="compile" InnoEditorRole="true" />
     <ProjectReference Include="../../src/editor/presentation/Inno.Editor.Avalonia/Inno.Editor.Avalonia.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../src/foundation/core/Inno.Core.IO/Inno.Core.IO.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../src/foundation/core/Inno.Core.Jobs/Inno.Core.Jobs.csproj" PrivateAssets="compile" />

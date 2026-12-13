@@ -222,7 +222,14 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
         {
             start.ArgumentList.Add(m_entryAssembly ?? Assembly.GetEntryAssembly()!.Location);
         }
-        start.ArgumentList.Add(m_role == ScriptWorkerRole.Compiler ? "--script-compiler" : "--script-authoring");
+        string argument = m_role switch
+        {
+            ScriptWorkerRole.Compiler => "--script-compiler",
+            ScriptWorkerRole.Authoring => "--script-authoring",
+            ScriptWorkerRole.ProjectTests => "--script-project-tests",
+            _ => throw new InvalidOperationException("Unknown scripting role.")
+        };
+        start.ArgumentList.Add(argument);
         start.ArgumentList.Add(m_directory);
         byte[] secret = RandomNumberGenerator.GetBytes(HMACSHA256.HashSizeInBytes);
         start.Environment[ScriptRoleConnection.SECRET_NAME] = Convert.ToBase64String(secret);
