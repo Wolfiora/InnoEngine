@@ -575,19 +575,6 @@ public sealed class EditorPlayExecutionTests
         executionWorker = new EditorExecutionWorkerLaunch(
             ScriptExecutionTestHost.buildID,
             directory => ScriptExecutionTestHost.CreateLaunch("--load-closure", directory)
-        ),
-        createScriptModuleSource = deployment => new DotNetModuleSource
-        {
-            artifactRootDirectory = Path.Combine(project, "Library", "Assemblies"),
-            moduleName = deployment.moduleName,
-            mainAssemblyPath = deployment.mainAssemblyPath,
-            domain = deployment.domain,
-            scope = deployment.scope,
-            preloadAssemblyPaths = deployment.preloadAssemblyPaths,
-            managedDependencyNames = deployment.managedDependencyNames,
-            upstreamModuleNames = deployment.upstreamModuleNames,
-            assemblyScopes = deployment.assemblyScopes,
-            collectible = true
-        }
+        )
     };
 }

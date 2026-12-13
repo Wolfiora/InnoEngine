@@ -75,12 +75,8 @@ public abstract class ScriptingPipelineFixture : IDisposable
 
     private protected static void CompleteUnloadVerification(ScriptReloadHost reload)
     {
-        Exception? failure = null;
-        while (!reload.AdvanceUnloadVerification(out failure))
-        {
-            Thread.Yield();
-        }
-        Assert.Null(failure);
+        reload.retirement.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+        Assert.True(reload.retirement.IsCompletedSuccessfully);
     }
 
     private protected static byte[] CreateScriptSourceMeta(

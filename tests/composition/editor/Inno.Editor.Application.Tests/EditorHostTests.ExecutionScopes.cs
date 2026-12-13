@@ -23,7 +23,6 @@ public sealed partial class EditorHostTests
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             createEngineHost = defaults.createEngineHost,
-            createScriptModuleSource = defaults.createScriptModuleSource,
             executionWorker = new EditorExecutionWorkerLaunch(
                 buildID,
                 static _ => throw new InvalidOperationException("Opening a project must not launch a worker.")
@@ -98,7 +97,6 @@ public sealed partial class EditorHostTests
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             createEngineHost = defaults.createEngineHost,
-            createScriptModuleSource = defaults.createScriptModuleSource,
             composeServices = composition =>
             {
                 _ = composition.resources.Own(resource);
@@ -125,7 +123,6 @@ public sealed partial class EditorHostTests
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             createEngineHost = defaults.createEngineHost,
-            createScriptModuleSource = defaults.createScriptModuleSource,
             composeServices = composition =>
             {
                 _ = composition.resources.Own(resource);
@@ -154,7 +151,6 @@ public sealed partial class EditorHostTests
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             createEngineHost = defaults.createEngineHost,
-            createScriptModuleSource = defaults.createScriptModuleSource,
             composeServices = _ =>
             {
                 cancellation.Cancel();

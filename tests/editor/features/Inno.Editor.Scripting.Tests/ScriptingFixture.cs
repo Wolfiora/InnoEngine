@@ -227,10 +227,9 @@ internal sealed class ScriptingFixture : IDisposable
         assets,
         m_plugins,
         host.modules,
-        m_settings,
         reloads ?? new EditorReloadCoordinator(),
         host.diagnostics,
-        CreateScriptModuleSource
+        new ScriptAuthoringSession(projectRoot, typeof(AuthoringTestHost).Assembly.Location)
     );
 
     internal ScriptCompilationResult CompilePending(ScriptReloadHost reload)
@@ -281,7 +280,7 @@ internal sealed class ScriptingFixture : IDisposable
             m_plugins,
             m_settings,
             compiler,
-            new Func<ScriptModuleDeployment, IModuleSource>(CreateScriptModuleSource),
+            new ScriptAuthoringSession(projectRoot, typeof(AuthoringTestHost).Assembly.Location),
             editorSession,
             reloads
         ];
@@ -312,19 +311,4 @@ internal sealed class ScriptingFixture : IDisposable
         );
         return m_editorSession;
     }
-
-    private IModuleSource CreateScriptModuleSource(ScriptModuleDeployment deployment)
-        => new DotNetModuleSource
-    {
-        artifactRootDirectory = Path.Combine(projectRoot, "Library", "Assemblies"),
-        moduleName = deployment.moduleName,
-        mainAssemblyPath = deployment.mainAssemblyPath,
-        domain = deployment.domain,
-        scope = deployment.scope,
-        preloadAssemblyPaths = deployment.preloadAssemblyPaths,
-        managedDependencyNames = deployment.managedDependencyNames,
-        upstreamModuleNames = deployment.upstreamModuleNames,
-        assemblyScopes = deployment.assemblyScopes,
-        collectible = true
-    };
 }

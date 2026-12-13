@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection.Metadata;
@@ -27,6 +28,7 @@ using Inno.Plugins;
 using Inno.Runtime;
 using Inno.Scene;
 using Inno.Scene.Components;
+using Inno.Scripting.Api;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Reload;
 
@@ -124,20 +126,27 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         ScriptCompilationResult firstResult = m_fixture.CompilePending(reload);
         Assert.True(firstResult.success, FormatDiagnostics(firstResult));
         Assert.True(reload.ApplyPendingReload());
-        WeakReference active = CaptureActiveType(m_fixture, "VersionedBehavior", expectedVersion: 1);
+        using Process active = Process.GetProcessById(reload.authoring.processID!.Value);
+        Assert.NotEqual(Environment.ProcessId, active.Id);
+        AuthoringType initial = Assert.Single(reload.authoring.manifest!.types, type => type.name == "VersionedBehavior");
+        Assert.DoesNotContain(m_fixture.host.types.current.types, type => type.stableID == initial.id);
         m_fixture.Write("VersionedBehavior.cs", "using InnoEngine.Scene; public sealed class VersionedBehavior : GameBehavior {");
         ScriptCompilationResult failed = m_fixture.CompilePending(reload);
         Assert.False(failed.success);
         Assert.False(reload.ApplyPendingReload());
-        AssertRetainedActiveType(m_fixture, active, 1);
+        Assert.False(active.HasExited);
+        Assert.Equal(active.Id, reload.authoring.processID);
+        Assert.Same(firstResult, reload.activeCompilation);
 
         m_fixture.WriteVersionedBehavior(2);
         ScriptCompilationResult replacement = m_fixture.CompilePending(reload);
         Assert.True(replacement.success, FormatDiagnostics(replacement));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        Assert.False(active.IsAlive, "The previous script generation remained reachable after its reload barrier.");
-        _ = CaptureActiveType(m_fixture, "VersionedBehavior", 2);
+        Assert.True(active.HasExited);
+        Assert.NotEqual(active.Id, reload.authoring.processID);
+        Assert.Same(replacement, reload.activeCompilation);
+        Assert.Contains(reload.authoring.manifest!.types, type => type.id == initial.id);
     }
 
     [Fact]
@@ -152,8 +161,10 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         reload.Start();
         Assert.True(m_fixture.CompilePending(reload).success);
         Assert.True(reload.ApplyPendingReload());
-        WeakReference runtime = CaptureActiveType(m_fixture, "VersionedBehavior", 1);
-        WeakReference editor = CaptureActiveType(m_fixture, "ProjectPresentation", 1);
+        using Process previous = Process.GetProcessById(reload.authoring.processID!.Value);
+        AuthoringManifest manifest = reload.authoring.manifest!;
+        Assert.Contains(manifest.types, type => type.name == "VersionedBehavior");
+        Assert.Contains(manifest.types, type => type.name == "ProjectPresentation");
         m_fixture.Write("Editor/GenericPresentation.editor.cs", """
             public class GenericPresentation<T> { public int version => 2; }
             public sealed class ProjectPresentation : GenericPresentation<VersionedBehavior> { }
@@ -162,10 +173,10 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(candidate.success, FormatDiagnostics(candidate));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        Assert.False(runtime.IsAlive);
-        Assert.False(editor.IsAlive);
-        Assert.Equal(1, ReadVersion(m_fixture.ResolveActiveType("VersionedBehavior")));
-        Assert.Equal(2, ReadVersion(m_fixture.ResolveActiveType("ProjectPresentation")));
+        Assert.True(previous.HasExited);
+        Assert.NotEqual(previous.Id, reload.authoring.processID);
+        Assert.True(reload.authoring.manifest!.revision > manifest.revision);
+        Assert.Equal(manifest.types.Select(type => type.id), reload.authoring.manifest.types.Select(type => type.id));
     }
 
     [Fact]
@@ -178,7 +189,9 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(result.success, FormatDiagnostics(result));
         Assert.True(reload.ApplyPendingReload());
 
-        AssertConsumerUsesSharedView(fixture);
+        Assert.Contains(reload.authoring.manifest!.types, type => type.name == "ConsumerView");
+        Assert.All(reload.authoring.manifest.types, fact =>
+            Assert.DoesNotContain(fixture.host.types.current.types, type => type.stableID == fact.id));
 
         static void Install(
             string root,
@@ -693,9 +706,6 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         """;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void AssertConsumerUsesSharedView(ScriptingFixture fixture)
-        => Assert.Equal(1, ReadVersion(fixture.ResolveActiveType("ConsumerView")));
-
     private static void AssertRecoveredAvailability(AvailabilitySceneState state)
     {
         GameComponent recoveredPlugin = state.pluginOwner.GetComponents().Single(component => component is not Transform);
@@ -732,17 +742,6 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Guid stableTypeID = imported.stableAssetTypeID;
         reload.Dispose();
         return (persistentID, stableTypeID);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void AssertRetainedActiveType(
-        ScriptingFixture fixture,
-        WeakReference expected,
-        int expectedVersion
-    ) {
-        Type active = fixture.ResolveActiveType("VersionedBehavior");
-        Assert.Same(expected.Target, active);
-        Assert.Equal(expectedVersion, ReadVersion(active));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

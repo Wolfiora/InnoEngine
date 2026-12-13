@@ -1,0 +1,45 @@
+using System;
+using System.Collections.Generic;
+using Inno.Scripting.Api;
+
+namespace Inno.Scripting.Reload;
+
+/// <summary>
+/// Freezes the contributions owned by one authenticated worker.
+/// </summary>
+/// <param name="revision">
+/// The candidate generation used to reject stale commands.
+/// </param>
+/// <param name="commands">
+/// Action descriptions available to the workbench.
+/// </param>
+/// <param name="importers">
+/// Import declarations routed through the asset pipeline.
+/// </param>
+/// <param name="types">
+/// Stable type and property declarations without runtime assembly references.
+/// </param>
+public sealed record AuthoringManifest(
+    long revision,
+    IReadOnlyList<AuthoringCommand> commands,
+    IReadOnlyList<AuthoringImporter> importers,
+    IReadOnlyList<AuthoringType> types
+);
+
+/// <summary>
+/// Describes a project type without exposing its runtime metadata.
+/// </summary>
+/// <param name="id">
+/// Stable type identity.
+/// </param>
+/// <param name="name">
+/// Full display name.
+/// </param>
+/// <param name="properties">
+/// Serialized property names and declared type names.
+/// </param>
+public sealed record AuthoringType(
+    Guid id,
+    string name,
+    IReadOnlyDictionary<string, string> properties
+);

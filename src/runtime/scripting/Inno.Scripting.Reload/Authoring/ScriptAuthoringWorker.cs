@@ -1,0 +1,223 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Inno.Core.IO;
+using Inno.Core.Serialization;
+using Inno.Extensibility.Modules;
+using Inno.Extensibility.Types;
+using Inno.Scripting.Api;
+using Inno.Scripting.Compiler;
+using Inno.Scripting.Execution;
+
+namespace Inno.Scripting.Reload;
+
+/// <summary>
+/// Owns the extension registry for one isolated authoring generation.
+/// </summary>
+public sealed class ScriptAuthoringWorker
+{
+    private readonly Dictionary<string, IAuthoringHandler> m_handlers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IAuthoringImporter> m_importers = new(StringComparer.Ordinal);
+    private readonly Stack<IDisposable> m_owners = [];
+    private long? m_revision;
+
+    /// <summary>
+    /// Serves a single private worker connection until shutdown or transport failure.
+    /// </summary>
+    /// <param name="directory">
+    /// Launch-selected project root.
+    /// </param>
+    /// <param name="modules">
+    /// The worker's private module host.
+    /// </param>
+    /// <param name="types">
+    /// The worker's private type catalog.
+    /// </param>
+    /// <param name="serialization">
+    /// The worker's serialization metadata.
+    /// </param>
+    /// <param name="createSource">
+    /// Creates a platform source for a verified module.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// The entry cancellation token.
+    /// </param>
+    public void Run(
+        string directory,
+        ModuleHost modules,
+        TypeCatalog types,
+        SerializationRegistry serialization,
+        Func<ScriptExecutionModule, string, IModuleSource> createSource,
+        CancellationToken cancellationToken
+    ) {
+        var server = new ScriptRoleServer(ScriptWorkerRole.Authoring, directory);
+        try
+        {
+            server.RunAsync(HandleAsync, cancellationToken).GetAwaiter().GetResult();
+        }
+        finally
+        {
+            ReleaseOwners();
+        }
+
+        void ReleaseOwners()
+        {
+            List<Exception> failures = [];
+            while (m_owners.TryPop(out IDisposable? owner))
+            {
+                try
+                {
+                    owner.Dispose();
+                }
+                catch (Exception exception)
+                {
+                    failures.Add(exception);
+                }
+            }
+            if (failures.Count > 0)
+            {
+                throw new AggregateException(failures);
+            }
+        }
+
+        async Task<byte[]> HandleAsync(
+            long revision,
+            byte[] payload,
+            CancellationToken cancellationToken
+        ) {
+            cancellationToken.ThrowIfCancellationRequested();
+            AuthoringRequest request = JsonSerializer.Deserialize<AuthoringRequest>(payload)
+                                       ?? throw new InvalidDataException("Missing authoring request.");
+            if (m_revision is null && request.deployment is { } deployment)
+            {
+                string root = await VerifyAsync(directory, deployment, cancellationToken).ConfigureAwait(false);
+                TypeCacheSnapshot builtins = types.current;
+                IModuleSource[] sources = deployment.modules.Select(module => createSource(module, root)).ToArray();
+                if (sources.Length != 0)
+                {
+                    using AssemblyReloadSession reload = modules.BeginReload(sources);
+                    reload.Activate();
+                    reload.Complete();
+                }
+                AuthoringManifest manifest = Discover(revision, builtins, types.current, serialization);
+                m_revision = revision;
+                return JsonSerializer.SerializeToUtf8Bytes(manifest);
+            }
+            if (revision == m_revision && request.retire)
+            {
+                m_handlers.Clear();
+                m_importers.Clear();
+                ReleaseOwners();
+                return [];
+            }
+            if (revision != m_revision || request.id is null || request.deployment is not null)
+            {
+                throw new InvalidDataException("Stale authoring generation.");
+            }
+            if (request.source is { } source && request.query is null)
+            {
+                return m_importers[request.id].Import(source);
+            }
+            if (request.query is { } query && query.generation == revision && request.source is null)
+            {
+                return JsonSerializer.SerializeToUtf8Bytes(m_handlers[request.id].Execute(query));
+            }
+            throw new InvalidDataException("Invalid authoring operation.");
+        }
+    }
+
+    private AuthoringManifest Discover(
+        long revision,
+        TypeCacheSnapshot builtins,
+        TypeCacheSnapshot types,
+        SerializationRegistry serialization
+    ) {
+        List<AuthoringType> declarations = [];
+        HashSet<Guid> builtinIDs = builtins.types.Select(static type => type.stableID).ToHashSet();
+        foreach (TypeRef reference in types.types)
+        {
+            if (builtinIDs.Contains(reference.stableID))
+            {
+                continue;
+            }
+            Type type = reference.Resolve(types);
+            if (type.IsAbstract || type.ContainsGenericParameters)
+            {
+                continue;
+            }
+            var properties = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (typeof(ISerializable).IsAssignableFrom(type))
+            {
+                foreach (SerializationMemberMetadata member in serialization.GetMetadata(type).members)
+                {
+                    properties.Add(member.name, member.type.FullName ?? member.type.Name);
+                }
+            }
+            declarations.Add(new AuthoringType(reference.stableID, type.FullName ?? type.Name, properties));
+            if (!typeof(IAuthoringHandler).IsAssignableFrom(type) && !typeof(IAuthoringImporter).IsAssignableFrom(type))
+            {
+                continue;
+            }
+            object instance = types.CreateInstance(type);
+            if (instance is IDisposable owner)
+            {
+                m_owners.Push(owner);
+            }
+            if (instance is IAuthoringHandler handler)
+            {
+                m_handlers.Add(handler.command.id, handler);
+            }
+            if (instance is IAuthoringImporter importer)
+            {
+                m_importers.Add(importer.importer.id, importer);
+            }
+        }
+        return new AuthoringManifest(
+            revision,
+            m_handlers.Values.Select(static handler => handler.command).ToArray(),
+            m_importers.Values.Select(static importer => importer.importer).ToArray(),
+            declarations
+        );
+    }
+
+    private async Task<string> VerifyAsync(
+        string directory,
+        AuthoringDeployment deployment,
+        CancellationToken cancellationToken
+    ) {
+        string root = Path.Combine(directory, "Library", "Artifacts", "ScriptAssemblies");
+        string candidate = PathBoundary.RequireUnlinkedPath(root, deployment.directory);
+        if (deployment.artifacts.Count > 16_384 || deployment.modules.Length > deployment.artifacts.Count)
+        {
+            throw new InvalidDataException("Invalid authoring deployment size.");
+        }
+        foreach (ScriptExecutionModule module in deployment.modules)
+        {
+            if (!deployment.artifacts.ContainsKey(module.primary)
+                || module.preload.Any(file => !deployment.artifacts.ContainsKey(file))
+            ) {
+                throw new InvalidDataException("A module references an undeclared artifact.");
+            }
+        }
+        foreach ((string file, string fingerprint) in deployment.artifacts)
+        {
+            if (string.IsNullOrWhiteSpace(file) || Path.GetFileName(file) != file)
+            {
+                throw new InvalidDataException("Invalid artifact filename.");
+            }
+            string path = PathBoundary.RequireUnlinkedPath(candidate, Path.Combine(candidate, file));
+            await using FileStream stream = File.OpenRead(path);
+            byte[] digest = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+            if (!string.Equals(Convert.ToHexString(digest), fingerprint, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException($"Authoring artifact '{file}' has changed.");
+            }
+        }
+        return candidate;
+    }
+}

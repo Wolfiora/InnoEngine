@@ -98,19 +98,6 @@ public sealed partial class EditorHostTests : IDisposable
             ).Build();
             observeEngine?.Invoke(engine);
             return engine;
-        },
-        createScriptModuleSource = deployment => new DotNetModuleSource
-        {
-            artifactRootDirectory = Path.Combine(m_project, "Library", "Assemblies"),
-            moduleName = deployment.moduleName,
-            mainAssemblyPath = deployment.mainAssemblyPath,
-            domain = deployment.domain,
-            scope = deployment.scope,
-            preloadAssemblyPaths = deployment.preloadAssemblyPaths,
-            managedDependencyNames = deployment.managedDependencyNames,
-            upstreamModuleNames = deployment.upstreamModuleNames,
-            assemblyScopes = deployment.assemblyScopes,
-            collectible = true
         }
     };
 

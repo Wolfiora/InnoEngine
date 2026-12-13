@@ -69,7 +69,8 @@ public sealed partial class AssetLoader
                     mounts,
                     libraryRoot,
                     candidateLibraryRoot,
-                    sourcePolicy ?? m_sourcePolicy
+                    sourcePolicy ?? m_sourcePolicy,
+                    authoring: m_importers.authoring
                 );
                 candidateLoader.m_identitiesActive = false;
                 candidateLoader.m_deferUnavailableExtensions = true;

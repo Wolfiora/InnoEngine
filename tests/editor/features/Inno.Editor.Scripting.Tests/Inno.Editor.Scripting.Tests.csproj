@@ -5,6 +5,9 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <GenerateProgramFile>false</GenerateProgramFile>
+    <StartupObject>Inno.Editor.Scripting.Tests.AuthoringTestHost</StartupObject>
     <IsTestProject>true</IsTestProject>
     <InnoValidationLayer>domain</InnoValidationLayer>
     <InnoValidationEnvironment>windows;macos;linux</InnoValidationEnvironment>
@@ -14,6 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../../src/foundation/scripting/Inno.Scripting.Api/Inno.Scripting.Api.csproj" />
     <ProjectReference Include="../../../../src/adapters/input/Inno.Adapter.Input/Inno.Adapter.Input.csproj" />
     <ProjectReference Include="../../../../src/adapters/storage/Inno.Adapter.Storage/Inno.Adapter.Storage.csproj" />
     <ProjectReference Include="../../../../src/services/storage/Inno.Storage.Runtime/Inno.Storage.Runtime.csproj" />

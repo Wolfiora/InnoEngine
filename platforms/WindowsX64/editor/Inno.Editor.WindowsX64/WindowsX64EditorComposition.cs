@@ -223,7 +223,6 @@ public sealed class WindowsX64EditorComposition
                 "SupportPacks"
             ),
             createEngineHost = CreateEngineHost,
-            createScriptModuleSource = deployment => CreateScriptModuleSource(project, deployment),
             createSessionLogSink = (
                 kind,
                 session
@@ -261,24 +260,6 @@ public sealed class WindowsX64EditorComposition
                 )
             ]
         );
-
-    private static IModuleSource CreateScriptModuleSource(
-        string project,
-        ScriptModuleDeployment deployment
-    ) => new DotNetModuleSource
-    {
-        artifactRootDirectory = Path.Combine(project, "Library", "Assemblies"),
-        moduleName = deployment.moduleName,
-        mainAssemblyPath = deployment.mainAssemblyPath,
-        domain = deployment.domain,
-        scope = deployment.scope,
-        preloadAssemblyPaths = deployment.preloadAssemblyPaths,
-        managedDependencyNames = deployment.managedDependencyNames,
-        upstreamModuleNames = deployment.upstreamModuleNames,
-        assemblyScopes = deployment.assemblyScopes,
-        editorSharedAssemblies = editorSharedAssemblies,
-        collectible = true
-    };
 
     /// <summary>
     /// Owns the native surface for one worker until its renderer has shut down.

@@ -195,7 +195,8 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
         string libraryRoot,
         string catalogLibraryRoot,
         AssetSourcePolicy? sourcePolicy,
-        bool runtimeArtifactsOnly = false
+        bool runtimeArtifactsOnly = false,
+        AuthoringImportTable? authoring = null
     ) {
         m_runtimeOwner = new(this);
         ArgumentNullException.ThrowIfNull(types);
@@ -240,7 +241,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
         m_diagnostics = new AssetDiagnosticPublisher(diagnostics);
         m_logs = logs;
         m_log = logs.CreateLogger<AssetLoader>();
-        m_importers = new AssetImporterRegistry(types);
+        m_importers = new AssetImporterRegistry(types, authoring ?? new AuthoringImportTable());
         m_buildProcessors = new AssetBuildProcessorRegistry(types);
         m_childContributors = new AssetChildContributorRegistry(types);
         m_mounts = byID;
@@ -340,6 +341,8 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
             RescanLocked();
             return true;
         });
+
+    internal AssetImporterRegistry importerRegistry => m_importers;
 
     internal void DeferUnavailableExtensions()
         => Execute(() =>

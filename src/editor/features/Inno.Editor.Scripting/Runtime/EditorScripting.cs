@@ -6,7 +6,6 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Diagnostics;
 using Inno.Core.Jobs;
 using Inno.Core.Logging;
-using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
@@ -20,15 +19,14 @@ namespace Inno.Editor.Scripting;
 /// Owns script compilation and activation for one editor project.
 /// </summary>
 [EditorModule("editor-scripting", order: 100)]
-internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
+internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IEditorAuthoring
 {
     private readonly AssetPipeline m_assets;
     private readonly ModuleHost m_modules;
     private readonly PluginEnvironment m_plugins;
-    private readonly ProjectSettingsStore m_settings;
     private readonly EditorReloadCoordinator m_reloads;
     private readonly ScriptCompiler m_compiler;
-    private readonly Func<ScriptModuleDeployment, IModuleSource> m_moduleSourceFactory;
+    private readonly ScriptAuthoringSession m_authoring;
     private readonly Logger m_log;
     private readonly DiagnosticHub m_diagnostics;
     private ScriptReloadHost? m_manager;
@@ -37,7 +35,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
     private Task<ScriptCompilationResult>? m_compilation;
     private ScriptCompilationTicket? m_compilationTicket;
     private ScriptCompilationTicket? m_currentTicket;
-    private PendingCompletion? m_pendingCompletion;
+    private Task m_playRetirement = Task.CompletedTask;
     private LiveProjection? m_liveProjection;
     private bool m_blockFollowingUpdates;
     private bool m_hideCompilationOnNextUpdate;
@@ -51,28 +49,25 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
         AssetPipeline assets,
         PluginEnvironment plugins,
         ModuleHost modules,
-        ProjectSettingsStore settings,
         ScriptCompiler compiler,
         EditorReloadCoordinator reloads,
         LogRouter logs,
         DiagnosticHub diagnostics,
-        Func<ScriptModuleDeployment, IModuleSource> moduleSourceFactory
+        ScriptAuthoringSession authoring
     ) {
         ArgumentNullException.ThrowIfNull(assets);
         ArgumentNullException.ThrowIfNull(plugins);
         ArgumentNullException.ThrowIfNull(modules);
-        ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(compiler);
         ArgumentNullException.ThrowIfNull(reloads);
-        ArgumentNullException.ThrowIfNull(moduleSourceFactory);
+        ArgumentNullException.ThrowIfNull(authoring);
         ArgumentNullException.ThrowIfNull(diagnostics);
         m_diagnostics = diagnostics;
         m_assets = assets;
         m_plugins = plugins;
         m_modules = modules;
-        m_settings = settings;
         m_compiler = compiler;
-        m_moduleSourceFactory = moduleSourceFactory;
+        m_authoring = authoring;
         m_reloads = reloads;
         ArgumentNullException.ThrowIfNull(logs);
         m_log = logs.CreateLogger<EditorScripting>();
@@ -84,11 +79,14 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
     public override bool blocksFollowingUpdates => m_blockFollowingUpdates;
 
     /// <inheritdoc/>
+    public ScriptAuthoringSession authoring => m_authoring;
+
+    /// <inheritdoc/>
     public bool requiresExclusiveProgress
         // The workbench must keep its focus while an automatic request is waiting to start.
         => m_execution is null && isCompiling
-           && (m_compilation is not null || m_pendingCompletion is not null || m_liveProjection is not null
-               || m_manager?.isUnloadVerificationPending == true || m_hideCompilationOnNextUpdate)
+           && (m_compilation is not null || m_liveProjection is not null
+               || m_hideCompilationOnNextUpdate)
            && m_reloads.CanActivateReload(out _);
 
     /// <summary>
@@ -243,10 +241,9 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
             m_assets,
             m_plugins,
             m_modules,
-            m_settings,
             m_reloads,
             m_diagnostics,
-            m_moduleSourceFactory
+            m_authoring
         );
         m_manager.Start();
         if (m_manager.TryCompilePending(out Task<ScriptCompilationResult>? compilation))
@@ -273,7 +270,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
             {
                 projection.cancellation.Cancel();
             }
-            if (!projection.work.IsCompleted || !projection.retirement.IsCompleted)
+            if (!projection.work.IsCompleted)
             {
                 return;
             }
@@ -285,9 +282,15 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
             m_showCompilation = false;
         }
 
-        if (m_manager?.isFaulted == true)
+        if (m_manager?.isFaulted == true || m_playRetirement.IsFaulted)
         {
-            AdvanceUnloadVerification();
+            Exception? failure = m_manager?.retirement.Exception ?? m_playRetirement.Exception ?? m_modules.generations.failure;
+            if (failure is not null && m_activationFailure != failure.Message)
+            {
+                m_activationFailure = failure.Message;
+                ScriptDiagnosticPublisher.PublishUnloadFailure(failure);
+                m_showCompilation = false;
+            }
             return;
         }
 
@@ -310,11 +313,6 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
         }
         if (m_manager is null || m_compilation is not null || m_liveProjection is not null)
         {
-            return;
-        }
-        if (m_pendingCompletion is not null || m_manager.isUnloadVerificationPending)
-        {
-            AdvanceUnloadVerification();
             return;
         }
 
@@ -365,8 +363,8 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
     }
 
     private bool hasActiveWork
-        => m_showCompilation || m_compilation is not null || m_pendingCompletion is not null
-           || m_liveProjection is not null || m_manager?.isCompiling == true || m_manager?.isUnloadVerificationPending == true;
+        => m_showCompilation || m_compilation is not null
+           || m_liveProjection is not null || m_manager?.isCompiling == true;
 
     private void CompleteCompilation()
     {
@@ -417,7 +415,15 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
                     () => m_compiler.GenerateProjectFiles(result, cancellation.Token),
                     cancellation.Token
                 );
-                m_liveProjection = new LiveProjection(ticket, result, cancellation, work, execution.retirement);
+                m_playRetirement = m_playRetirement.IsCompletedSuccessfully
+                                   ? execution.retirement
+                                   : Task.WhenAll(m_playRetirement, execution.retirement);
+                m_liveProjection = new LiveProjection(ticket, result, cancellation, work);
+                return;
+            }
+            if (!m_manager.PreparePendingReloadAsync().IsCompleted)
+            {
+                preparing = true;
                 return;
             }
             ScriptDiagnosticPublisher.PublishCompilation(result);
@@ -433,8 +439,8 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
 
                 m_activationFailure = null;
                 ScriptDiagnosticPublisher.ClearReload();
-                CompleteAfterRetirement(
-                    new PendingCompletion(ticket, result, true, "Script generation compiled, activated, and retired successfully.")
+                FinishCompletion(
+                    new PendingCompletion(ticket, result, true, "Script generation compiled and published.")
                 );
             }
             else
@@ -445,7 +451,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
                     m_blockFollowingUpdates = true;
                     m_activationFailure = null;
                     ScriptDiagnosticPublisher.ClearReload();
-                    CompleteAfterRetirement(
+                    FinishCompletion(
                         new PendingCompletion(
                             ticket,
                             result,
@@ -485,9 +491,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
             {
                 m_compilation = null;
                 m_compilationTicket = null;
-                m_hideCompilationOnNextUpdate = m_pendingCompletion is null
-                                                && m_liveProjection is null
-                                                && m_manager?.isUnloadVerificationPending != true
+                m_hideCompilationOnNextUpdate = m_liveProjection is null
                                                 && m_manager?.isCompilationPending != true;
             }
         }
@@ -505,17 +509,6 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
             m_explicitReloadPending = true;
         }
         return true;
-    }
-
-    private void CompleteAfterRetirement(PendingCompletion completion)
-    {
-        if (m_manager?.isUnloadVerificationPending == true)
-        {
-            m_pendingCompletion = completion;
-            return;
-        }
-
-        FinishCompletion(completion);
     }
 
     private void FinishLiveProjection(LiveProjection projection)
@@ -542,17 +535,6 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
             m_liveProjection = null;
             m_hideCompilationOnNextUpdate = m_manager?.isCompilationPending != true;
         }
-        try
-        {
-            projection.retirement.GetAwaiter().GetResult();
-        }
-        catch (Exception exception)
-        {
-            m_activationFailure = $"The Play generation was published, but previous worker retirement failed: {exception.Message}";
-            ScriptDiagnosticPublisher.PublishReloadFailure(exception);
-            projection.ticket?.MarkFailed(projection.result, m_activationFailure);
-            return;
-        }
         // Publication already committed. An IDE failure cannot roll back the running world.
         projection.ticket?.MarkSucceeded(projection.result, status);
     }
@@ -568,46 +550,13 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
         {
             completion.ticket?.MarkSucceeded(
                 completion.result,
-                projected ? completion.status : "Script generation retired successfully, but IDE project generation failed."
+                projected ? completion.status : "Script generation published, but IDE project generation failed."
             );
         }
         else
         {
             completion.ticket?.MarkFailed(completion.result, completion.status);
         }
-    }
-
-    private void AdvanceUnloadVerification()
-    {
-        ScriptReloadHost? manager = m_manager;
-        if (manager is null || !manager.AdvanceUnloadVerification(out Exception? failure))
-        {
-            return;
-        }
-        PendingCompletion? completion = m_pendingCompletion;
-        m_pendingCompletion = null;
-        if (failure is not null)
-        {
-            string status = $"Generation retirement failed. Restart the host before Play, Build, Export or reload: {failure.Message}";
-            completion?.ticket?.MarkFailed(completion.result, status);
-            m_currentTicket?.MarkFailed(completion?.result, status);
-            if (m_activationFailure != status)
-            {
-                ScriptDiagnosticPublisher.PublishUnloadFailure(failure);
-            }
-
-            m_activationFailure = status;
-            m_showCompilation = false;
-            m_hideCompilationOnNextUpdate = false;
-            return;
-        }
-
-        ScriptDiagnosticPublisher.ClearUnload();
-        if (completion is not null)
-        {
-            FinishCompletion(completion);
-        }
-        m_hideCompilationOnNextUpdate = true;
     }
 
     private bool GenerateIdeProjection(ScriptCompilationResult? compilation = null)
@@ -676,7 +625,6 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
         m_manager = null;
         m_compilation = null;
         m_compilationTicket = null;
-        m_pendingCompletion = null;
         m_hideCompilationOnNextUpdate = false;
         m_showCompilation = false;
         m_blockFollowingUpdates = false;
@@ -710,8 +658,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation
         ScriptCompilationTicket? ticket,
         ScriptCompilationResult result,
         CancellationTokenSource cancellation,
-        Task work,
-        Task retirement
+        Task work
     );
 
     private sealed record PendingCompletion(

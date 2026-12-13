@@ -124,7 +124,6 @@ public sealed class EditorApplicationTests
             buildContext = build,
             supportPackRoot = Path.Combine(project, "SupportPacks"),
             createEngineHost = () => throw new InvalidOperationException("Preflight must not acquire an engine."),
-            createScriptModuleSource = _ => throw new InvalidOperationException("Preflight must not acquire a script source."),
             smokeFrameLimit = frameLimit
         };
     }

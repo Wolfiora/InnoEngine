@@ -319,6 +319,28 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
         CollectArtifactsIfDue(GetLoader(), force: true);
     }
 
+    /// <summary>
+    /// Checks remote declarations against built-in importers before the generation transaction starts.
+    /// </summary>
+    /// <param name="declarations">
+    /// All project and plugin importers for the candidate.
+    /// </param>
+    /// <param name="source">
+    /// The candidate worker endpoint.
+    /// </param>
+    /// <returns>
+    /// The reversible registry change shared by the active and candidate source mounts.
+    /// </returns>
+    public IGenerationChange PrepareAuthoringImporters(
+        IEnumerable<AuthoringImporter> declarations,
+        IAuthoringImportSource source
+    ) {
+        ArgumentNullException.ThrowIfNull(declarations);
+        ArgumentNullException.ThrowIfNull(source);
+        AssetImporterRegistry registry = GetLoader().importerRegistry;
+        return registry.authoring.Prepare(declarations, source, registry.builtins);
+    }
+
     private IDisposable AcquireOperation()
     {
         EnsureAccess();

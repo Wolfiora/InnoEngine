@@ -35,7 +35,6 @@ public sealed class EditorProductSession : IDisposable
     private readonly IEditorAudioHost? m_audio;
     private readonly Queue<Action> m_frameBoundary;
     private readonly object[] m_productServices;
-    private readonly Func<ScriptModuleDeployment, IModuleSource> m_createScriptModuleSource;
     private bool m_interactionRuntimeCreated;
     private bool m_retiring;
     private bool m_disposed;
@@ -50,8 +49,7 @@ public sealed class EditorProductSession : IDisposable
         EditorReloadCoordinator reloads,
         ScriptExecutionSupervisor? execution,
         Queue<Action> frameBoundary,
-        object[] productServices,
-        Func<ScriptModuleDeployment, IModuleSource> createScriptModuleSource
+        object[] productServices
     ) {
         m_resources = resources;
         m_engine = engine;
@@ -63,7 +61,6 @@ public sealed class EditorProductSession : IDisposable
         this.execution = execution;
         m_frameBoundary = frameBoundary;
         m_productServices = productServices;
-        m_createScriptModuleSource = createScriptModuleSource;
         m_ownerThread = Environment.CurrentManagedThreadId;
     }
 
@@ -137,7 +134,7 @@ public sealed class EditorProductSession : IDisposable
             project.compiler,
             project.settings,
             reloads,
-            m_createScriptModuleSource
+            new ScriptAuthoringSession(project.projectDirectory)
         ];
         if (execution is not null)
         {
@@ -328,7 +325,6 @@ public sealed class EditorProductSession : IDisposable
         ArgumentNullException.ThrowIfNull(resources);
         ArgumentNullException.ThrowIfNull(options.keyboard);
         ArgumentNullException.ThrowIfNull(options.createEngineHost);
-        ArgumentNullException.ThrowIfNull(options.createScriptModuleSource);
         ArgumentNullException.ThrowIfNull(options.createSubsystems);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.projectDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.dotnetHost);
@@ -400,8 +396,7 @@ public sealed class EditorProductSession : IDisposable
             reloads,
             execution,
             frameBoundary,
-            [.. productServices],
-            options.createScriptModuleSource
+            [.. productServices]
         );
     }
 

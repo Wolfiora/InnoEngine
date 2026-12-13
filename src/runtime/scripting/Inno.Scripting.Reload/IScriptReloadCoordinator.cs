@@ -1,6 +1,3 @@
-using Inno.Extensibility.Modules;
-using Inno.Extensibility.Reload;
-
 namespace Inno.Scripting.Reload;
 
 /// <summary>
@@ -8,23 +5,6 @@ namespace Inno.Scripting.Reload;
 /// </summary>
 public interface IScriptReloadCoordinator
 {
-    /// <summary>
-    /// Commits a prepared assembly reload together with dependent host state.
-    /// </summary>
-    /// <param name="reload">
-    /// The prepared assembly reload session to activate and complete.
-    /// </param>
-    /// <param name="externalChange">
-    /// Optional five-phase content change; captured before publication and restored before domain property recovery.
-    /// </param>
-    /// <returns>
-    /// A monitor observing cooperative unload of assemblies retired by the committed generation.
-    /// </returns>
-    IAssemblyUnloadProbe Execute(
-        AssemblyReloadSession reload,
-        IGenerationChange? externalChange = null
-    );
-
     /// <summary>
     /// Requests diagnostics derived from the active host generation to be republished.
     /// </summary>

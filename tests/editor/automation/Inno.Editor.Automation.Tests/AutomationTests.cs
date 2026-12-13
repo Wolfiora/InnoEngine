@@ -327,20 +327,7 @@ public sealed partial class AutomationTests : IDisposable
                         new DotNetAssemblyCatalogSource(typeof(AutomationTests).Assembly),
                         new ReflectionTypeCatalogSource(),
                         new ReflectionSerializationMetadataSource()
-                    ).Build(),
-                    createScriptModuleSource = deployment => new DotNetModuleSource
-                    {
-                        artifactRootDirectory = Path.Combine(m_project, "Library", "Assemblies"),
-                        moduleName = deployment.moduleName,
-                        mainAssemblyPath = deployment.mainAssemblyPath,
-                        domain = deployment.domain,
-                        scope = deployment.scope,
-                        preloadAssemblyPaths = deployment.preloadAssemblyPaths,
-                        managedDependencyNames = deployment.managedDependencyNames,
-                        upstreamModuleNames = deployment.upstreamModuleNames,
-                        assemblyScopes = deployment.assemblyScopes,
-                        collectible = true
-                    }
+                    ).Build()
                 },
                 productResources
             )

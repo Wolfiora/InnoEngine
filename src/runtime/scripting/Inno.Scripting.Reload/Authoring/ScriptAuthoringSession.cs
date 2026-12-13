@@ -1,0 +1,350 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Inno.Assets.Pipeline;
+using Inno.Core.Jobs;
+using Inno.Extensibility.Modules;
+using Inno.Extensibility.Reload;
+using Inno.Scripting.Api;
+using Inno.Scripting.Compiler;
+using Inno.Scripting.Execution;
+
+namespace Inno.Scripting.Reload;
+
+/// <summary>
+/// Owns the published authoring process, staged claims and retirement for one project.
+/// </summary>
+public sealed class ScriptAuthoringSession : IDisposable
+{
+    private readonly Guid m_sessionID = Guid.NewGuid();
+    private readonly object m_sync = new();
+    private readonly SemaphoreSlim m_claims = new(3, 3);
+    private readonly string m_directory;
+    private readonly string? m_entryAssembly;
+    private Task m_retirement = Task.CompletedTask;
+    private volatile Worker? m_active;
+    private long m_nextRevision;
+    private bool m_disposed;
+
+    /// <summary>
+    /// Binds a worker session to a project root.
+    /// </summary>
+    /// <param name="projectDirectory">
+    /// The editor's selected project.
+    /// </param>
+    /// <param name="entryAssembly">
+    /// Explicit managed entry assembly for a hosted Editor, or null for the running executable.
+    /// </param>
+    public ScriptAuthoringSession(
+        string projectDirectory,
+        string? entryAssembly = null
+    ) {
+        m_directory = Path.GetFullPath(projectDirectory);
+        m_entryAssembly = entryAssembly;
+    }
+
+    /// <summary>
+    /// Gets the active process identity for lifecycle diagnostics.
+    /// </summary>
+    public int? processID => m_active?.client.processID;
+
+    /// <summary>
+    /// Gets a detached copy of the currently published type and extension descriptions.
+    /// </summary>
+    public AuthoringManifest? manifest => m_active?.ReadManifest();
+
+    /// <summary>
+    /// Gets exit and artifact release evidence for previously revoked workers.
+    /// </summary>
+    public Task retirement
+    {
+        get
+        {
+            lock (m_sync)
+            {
+                return m_retirement;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Computes an edit batch against a single published generation.
+    /// </summary>
+    /// <param name="id">
+    /// The command identifier from the current manifest.
+    /// </param>
+    /// <param name="query">
+    /// Host-owned target snapshot and observed versions.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancellation before host publication.
+    /// </param>
+    /// <returns>
+    /// Detached edits for validation by the host transaction.
+    /// </returns>
+    public async Task<AuthoringEdit[]> ExecuteAsync(
+        string id,
+        AuthoringQuery query,
+        CancellationToken cancellationToken = default
+    ) {
+        Worker worker = m_active ?? throw new InvalidOperationException("Authoring is unavailable.");
+        if (worker.revision != query.generation || !worker.ReadManifest().commands.Any(command => command.id == id))
+        {
+            throw new InvalidOperationException("The authoring command is stale.");
+        }
+        byte[] bytes = await worker.RequestAsync(new AuthoringRequest(id: id, query: query), cancellationToken)
+            .ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (m_active != worker)
+        {
+            throw new InvalidOperationException("The authoring result is stale.");
+        }
+        AuthoringEdit[] edits = JsonSerializer.Deserialize<AuthoringEdit[]>(bytes)
+                                ?? throw new InvalidDataException("Missing authoring edits.");
+        if (edits.Length > 256 || edits.Any(static edit => edit is null || string.IsNullOrWhiteSpace(edit.path)))
+        {
+            throw new InvalidDataException("Invalid edit batch.");
+        }
+        return edits;
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        lock (m_sync)
+        {
+            if (m_disposed)
+            {
+                return;
+            }
+            m_disposed = true;
+            Worker? previous = m_active;
+            m_active = null;
+            Retire(previous);
+        }
+    }
+
+    internal async Task<Worker> StageAsync(
+        ScriptCompilationResult compilation,
+        IReadOnlyList<ScriptModuleDeployment> modules,
+        CancellationToken cancellationToken
+    ) {
+        await m_claims.WaitAsync(cancellationToken).ConfigureAwait(false);
+        Worker? worker = null;
+        IDisposable? lease = null;
+        try
+        {
+            ObjectDisposedException.ThrowIf(m_disposed, this);
+            lease = compilation.AcquireLease();
+            long revision = Interlocked.Increment(ref m_nextRevision);
+            worker = new Worker(
+                new ScriptRoleClient(ScriptWorkerRole.Authoring, m_directory, m_sessionID, m_entryAssembly),
+                revision,
+                lease
+            );
+            var deployment = new AuthoringDeployment(
+                compilation.outputDirectory ?? throw new InvalidOperationException("Missing authoring artifacts."),
+                compilation.artifactFingerprints,
+                modules.Select(module => new ScriptExecutionModule(
+                    module.moduleName,
+                    Path.GetFileName(module.mainAssemblyPath),
+                    module.domain == AssemblyDomain.InnoPlugin,
+                    module.scope == AssemblyScope.Editor,
+                    module.preloadAssemblyPaths.Select(static file => Path.GetFileName(file)).ToArray(),
+                    module.upstreamModuleNames,
+                    module.assemblyScopes.ToDictionary(static pair => pair.Key, static pair => pair.Value == AssemblyScope.Editor),
+                    module.managedDependencyNames
+                )).ToArray()
+            );
+            await worker.InitializeAsync(deployment, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return worker;
+        }
+        catch
+        {
+            if (worker is null)
+            {
+                lease?.Dispose();
+                m_claims.Release();
+            }
+            else
+            {
+                Retire(worker);
+            }
+            throw;
+        }
+    }
+
+    internal void Publish(
+        Worker candidate,
+        GenerationCoordinator generations,
+        AssetPipeline assets,
+        IGenerationChange pluginChange,
+        Func<bool> isCurrent
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        AuthoringManifest facts = candidate.ReadManifest();
+        IGenerationChange imports = assets.PrepareAuthoringImporters(facts.importers, candidate);
+        var publication = new Publication(this, m_active, candidate, isCurrent);
+        generations.Execute("publish authoring generation", publication, [imports, pluginChange]);
+    }
+
+    internal void Discard(Worker? worker)
+    {
+        if (worker != m_active)
+        {
+            Retire(worker);
+        }
+    }
+
+    private void Retire(Worker? worker)
+    {
+        if (worker is null || !worker.Revoke())
+        {
+            return;
+        }
+        lock (m_sync)
+        {
+            Task exit = JobResourceManager.instance.RunShutdownAsync(async () =>
+            {
+                try
+                {
+                    await worker.RetireAsync().ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (!worker.client.processID.HasValue)
+                    {
+                        m_claims.Release();
+                    }
+                }
+            });
+            m_retirement = m_retirement.IsCompletedSuccessfully ? exit : Task.WhenAll(m_retirement, exit);
+        }
+    }
+
+    internal sealed class Worker(
+        ScriptRoleClient client,
+        long revision,
+        IDisposable lease
+    ) : IAuthoringImportSource
+    {
+        private readonly SemaphoreSlim m_requests = new(1, 1);
+        private int m_revoked;
+        private byte[]? m_manifest;
+
+        /// <inheritdoc/>
+        public Task<byte[]> ImportAsync(
+            string id,
+            AuthoringSource source,
+            CancellationToken cancellationToken
+        ) => RequestAsync(new AuthoringRequest(id: id, source: source), cancellationToken);
+
+        internal ScriptRoleClient client { get; } = client;
+        internal long revision { get; } = revision;
+
+        internal async Task InitializeAsync(
+            AuthoringDeployment deployment,
+            CancellationToken cancellationToken
+        ) {
+            m_manifest = await RequestAsync(new AuthoringRequest(deployment), cancellationToken).ConfigureAwait(false);
+            AuthoringManifest manifest = ReadManifest();
+            if (manifest.revision != revision
+                || manifest.commands.Any(static command => (
+                    string.IsNullOrWhiteSpace(command.id)
+                    || string.IsNullOrWhiteSpace(command.title)
+                    || command.actionID != "scene/set-properties"
+                    || command.queryID != "scene/properties"
+                ))
+                || manifest.commands.DistinctBy(static command => command.id).Count() != manifest.commands.Count
+                || manifest.types.DistinctBy(static type => type.id).Count() != manifest.types.Count
+                || manifest.types.Any(static type => type.id == Guid.Empty)
+            ) {
+                throw new InvalidDataException("Invalid or conflicting authoring contributions.");
+            }
+        }
+
+        internal AuthoringManifest ReadManifest()
+            => JsonSerializer.Deserialize<AuthoringManifest>(m_manifest!)
+               ?? throw new InvalidDataException("Missing authoring manifest.");
+
+        internal async Task<byte[]> RequestAsync(
+            AuthoringRequest request,
+            CancellationToken cancellationToken
+        ) {
+            await m_requests.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref m_revoked) != 0, this);
+                byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(request);
+                byte[] result = await client.RequestAsync(revision, bytes, cancellationToken).ConfigureAwait(false);
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref m_revoked) != 0, this);
+                return result;
+            }
+            finally
+            {
+                m_requests.Release();
+            }
+        }
+
+        internal bool Revoke() => Interlocked.Exchange(ref m_revoked, 1) == 0;
+
+        internal async Task RetireAsync()
+        {
+            await m_requests.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (m_manifest is not null && client.processID.HasValue)
+                {
+                    byte[] release = JsonSerializer.SerializeToUtf8Bytes(new AuthoringRequest(retire: true));
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    await client.RequestAsync(revision, release, timeout.Token).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                client.Dispose();
+                lease.Dispose();
+                m_requests.Release();
+            }
+        }
+    }
+
+    private sealed class Publication(
+        ScriptAuthoringSession session,
+        Worker? previous,
+        Worker candidate,
+        Func<bool> isCurrent
+    ) : IGenerationPublication<Publication>, IAssemblyUnloadProbe
+    {
+        /// <inheritdoc/>
+        public string description => "Authoring worker publication";
+
+        /// <inheritdoc/>
+        public bool isCompleted => true;
+
+        /// <inheritdoc/>
+        public void Activate()
+        {
+            if (session.m_active != previous || !isCurrent())
+            {
+                throw new InvalidOperationException("The authoring candidate was superseded.");
+            }
+        }
+
+        /// <inheritdoc/>
+        public void Rollback() => session.Discard(candidate);
+
+        /// <inheritdoc/>
+        public Publication Complete()
+        {
+            session.m_active = candidate;
+            session.Retire(previous);
+            return this;
+        }
+    }
+}

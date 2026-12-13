@@ -193,7 +193,11 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
     protected override void OnStart(EditorContext context) => m_active = true;
 
     /// <inheritdoc/>
-    protected override void OnStop(EditorContext context) => m_active = false;
+    protected override void OnStop(EditorContext context)
+    {
+        CancelAuthoringCommand();
+        m_active = false;
+    }
 
     private IDisposable EnterQuery(
         int offset,

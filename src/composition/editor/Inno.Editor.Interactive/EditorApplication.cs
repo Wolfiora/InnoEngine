@@ -50,7 +50,6 @@ public static class EditorApplication
         ArgumentNullException.ThrowIfNull(options.distribution);
         ArgumentNullException.ThrowIfNull(options.buildContext);
         ArgumentNullException.ThrowIfNull(options.createEngineHost);
-        ArgumentNullException.ThrowIfNull(options.createScriptModuleSource);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.projectDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.automationDiscoveryDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.supportPackRoot);

@@ -15,18 +15,24 @@ internal sealed class AssetImporterRegistry : TypeRegistry<AssetImporterRegistry
     private readonly Dictionary<string, long> m_generations = new(StringComparer.Ordinal);
     private Dictionary<string, long>? m_generationRollback;
 
-    internal AssetImporterRegistry(TypeCatalog types)
-        : base(types)
+    internal AssetImporterRegistry(
+        TypeCatalog types,
+        AuthoringImportTable authoring
+    ) : base(types)
     {
         m_types = types;
+        this.authoring = authoring;
     }
+
+    internal AuthoringImportTable authoring { get; }
+    internal Snapshot builtins => current;
 
     internal long snapshotVersion
     {
         get
         {
             _ = current;
-            return m_types.current.version;
+            return (m_types.current.version << 32) | (uint)authoring.active.generation;
         }
     }
 
@@ -179,13 +185,19 @@ internal sealed class AssetImporterRegistry : TypeRegistry<AssetImporterRegistry
     internal AssetImporter? FindByPath(string relativePath)
     {
         string extension = Path.GetExtension(relativePath).ToLowerInvariant();
-        return current.byExtension.GetValueOrDefault(extension);
+        return current.byExtension.GetValueOrDefault(extension) ?? authoring.active.byExtension.GetValueOrDefault(extension);
     }
 
-    internal AssetImporter? FindByID(string importerID) => current.byID.GetValueOrDefault(importerID);
+    internal AssetImporter? FindByID(string importerID)
+        => current.byID.GetValueOrDefault(importerID) ?? authoring.active.byID.GetValueOrDefault(importerID);
 
     internal long GetGeneration(string importerID)
     {
+        AuthoringImportTable.Snapshot extensions = authoring.active;
+        if (extensions.byID.ContainsKey(importerID))
+        {
+            return extensions.generation;
+        }
         _ = current;
         lock (m_generationSync)
         {

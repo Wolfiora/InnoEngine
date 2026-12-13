@@ -295,6 +295,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         var rows = new StackPanel { Classes = { "inspector-fields" } };
         AddPropertyRows(rows, target, isTransform: false);
+        AddAuthoringCommands(rows, target);
         if (rows.Children.Count != 0)
         {
             m_inspectorProperties.Children.Add(rows);
@@ -451,7 +452,45 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                     AddPropertyRows(rows, item, isTransform, allowDrawers: expanded);
                 }
             }
+            AddAuthoringCommands(rows, item);
             m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
+        }
+    }
+
+    private void AddAuthoringCommands(
+        StackPanel rows,
+        SceneObjectSnapshot target
+    ) {
+        if (!target.isEditable || !m_interactions.DescribeQueries("authoring/commands").Any())
+        {
+            return;
+        }
+        EditorObjectReference reference = target.reference;
+        foreach (AuthoringCommandSnapshot command in AvaloniaPanelQuery.Capture<AuthoringCommandSnapshot>(
+            m_interactions,
+            m_reportStatus,
+            "authoring/commands",
+            [reference]
+        )) {
+            var input = new TextBox { PlaceholderText = command.title };
+            var button = new Button { Content = command.title };
+            AutomationProperties.SetName(input, command.title + " input");
+            button.Click += (
+                _,
+                _
+            ) =>
+            {
+                var invocation = new AuthoringInvocation
+                {
+                    id = command.id,
+                    generation = command.generation,
+                    revision = command.revision,
+                    input = input.Text ?? string.Empty
+                };
+                m_execute(m_interactions.CreateRequest("authoring/invoke", invocation, [reference]), null);
+            };
+            rows.Children.Add(input);
+            rows.Children.Add(button);
         }
     }
 

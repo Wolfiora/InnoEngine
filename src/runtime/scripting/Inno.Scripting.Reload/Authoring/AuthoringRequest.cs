@@ -1,0 +1,19 @@
+using System.Collections.Generic;
+using Inno.Scripting.Api;
+using Inno.Scripting.Execution;
+
+namespace Inno.Scripting.Reload;
+
+internal sealed record AuthoringRequest(
+    AuthoringDeployment? deployment = null,
+    string? id = null,
+    AuthoringQuery? query = null,
+    AuthoringSource? source = null,
+    bool retire = false
+);
+
+internal sealed record AuthoringDeployment(
+    string directory,
+    IReadOnlyDictionary<string, string> artifacts,
+    ScriptExecutionModule[] modules
+);

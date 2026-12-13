@@ -399,7 +399,6 @@ internal sealed class EditorHost : ShellHost
             keyboard = m_launch.keyboard,
             initialLayoutDocument = m_launch.initialLayoutDocument,
             createEngineHost = () => m_launch.createEngineHost(),
-            createScriptModuleSource = CreateScriptModuleSource,
             executionWorker = m_launch.executionWorker,
             createSubsystems = owner => CreateStandardRuntimeSubsystems(
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
@@ -723,9 +722,6 @@ internal sealed class EditorHost : ShellHost
             + $"root='{activeAuthoring.assets.assetRoot}'."
         );
     }
-
-    private IModuleSource CreateScriptModuleSource(ScriptModuleDeployment deployment)
-        => m_launch.createScriptModuleSource(deployment);
 
     private IReadOnlyList<RuntimeSubsystemBinding> CreateStandardRuntimeSubsystems(
         IEditorAudioHost activeAudio,
