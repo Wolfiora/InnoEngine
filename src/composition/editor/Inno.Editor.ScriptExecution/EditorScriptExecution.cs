@@ -844,6 +844,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         stream.ReadExactly(bytes);
         return bytes;
     }
+
     private sealed class FrameInputBackend : IInputBackend
     {
         private readonly EditorExecutionInput m_codec = new();
