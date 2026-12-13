@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
@@ -12,7 +13,7 @@ internal sealed class AvaloniaProjectPicker(
     Func<string, CancellationToken, Task>? switchProject
 ) {
     private Task<(string? path, string? error)>? m_selection;
-    private Func<string?>? m_validate;
+    private Func<string?>? m_validateClose;
     private Task<string?>? m_opening;
     private CancellationTokenSource? m_cancellation;
 
@@ -20,9 +21,14 @@ internal sealed class AvaloniaProjectPicker(
         => switchProject is not null && m_selection is null && m_opening is null
            && !owner.isClosed && owner.window.StorageProvider.CanPickFolder;
 
-    internal void Pick(Func<string?> validate)
+    internal EditorActionAvailability availability
+        => canPick
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("The project picker is unavailable or already open.");
+
+    internal void Pick(Func<string?>? validateClose)
     {
-        m_validate = validate;
+        m_validateClose = validateClose;
         m_selection = PickAsync(owner.window);
     }
 
@@ -30,9 +36,10 @@ internal sealed class AvaloniaProjectPicker(
     {
         if (m_opening is { IsCompleted: true } opening)
         {
-            string? failure = opening.GetAwaiter().GetResult() ?? m_validate!();
+            Func<string?>? validateClose = m_validateClose;
+            string? failure = opening.GetAwaiter().GetResult() ?? validateClose?.Invoke();
             Retire();
-            if (failure is null)
+            if (failure is null && validateClose is not null)
             {
                 owner.RequestClose();
             }
@@ -43,7 +50,7 @@ internal sealed class AvaloniaProjectPicker(
             return null;
         }
 
-        Func<string?> validate = m_validate!;
+        Func<string?>? validate = m_validateClose;
         Retire();
         (string? path, string? error) = selection.GetAwaiter().GetResult();
         if (path is null)
@@ -54,11 +61,11 @@ internal sealed class AvaloniaProjectPicker(
         {
             return null;
         }
-        if (validate() is { } rejection)
+        if (validate?.Invoke() is { } rejection)
         {
             return rejection;
         }
-        m_validate = validate;
+        m_validateClose = validate;
         m_cancellation = new CancellationTokenSource();
         m_opening = OpenAsync(path, m_cancellation.Token);
         return null;
@@ -71,7 +78,7 @@ internal sealed class AvaloniaProjectPicker(
         m_cancellation = null;
         m_opening = null;
         m_selection = null;
-        m_validate = null;
+        m_validateClose = null;
     }
 
     private async Task<string?> OpenAsync(

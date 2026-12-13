@@ -15,10 +15,7 @@ internal sealed class AvaloniaOpenProjectAction(
     internal const string ID = "editor/open-project-picker";
 
     /// <inheritdoc/>
-    protected override EditorActionAvailability Query(EditorActionContext context)
-        => projects.canPick
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("The project picker is unavailable or already open.");
+    protected override EditorActionAvailability Query(EditorActionContext context) => projects.availability;
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext context)
@@ -28,7 +25,7 @@ internal sealed class AvaloniaOpenProjectAction(
         {
             return new EditorActionResult(EditorActionStatus.Unavailable, reason);
         }
-        projects.Pick(GetReason);
+        projects.Pick(validateClose: GetReason);
         return new EditorActionResult();
     }
 
