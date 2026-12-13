@@ -19,6 +19,7 @@ using Avalonia.VisualTree;
 using Dock.Avalonia.Behaviors;
 using Dock.Avalonia.Controls;
 using Dock.Avalonia.Controls.Overlays;
+using Dock.Controls.DeferredContentControl;
 using Dock.Model.Controls;
 using Dock.Model.Core;
 using Dock.Model.Mvvm;
@@ -489,7 +490,7 @@ internal sealed class AvaloniaWorkbenchDock
         var content = new FuncDataTemplate<Document>((
             document,
             _
-        ) => document is null ? null : GetSlot(document.Id));
+        ) => document is null || m_retiring ? null : new PanelBody(GetSlot(document.Id)));
         owner.DataTemplates.Add(content);
         var icon = new FuncDataTemplate<Document>((
             document,
@@ -639,6 +640,33 @@ internal sealed class AvaloniaWorkbenchDock
             IDock child => Documents(child),
             _ => []
         });
+
+    // Dock also resolves the document template for tab chrome during teardown. Give each
+    // presenter its own visual and transfer the live panel only between document bodies.
+    private sealed class PanelBody(ContentControl slot) : Decorator
+    {
+        /// <inheritdoc/>
+        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs args)
+        {
+            base.OnAttachedToVisualTree(args);
+            if (this.GetVisualParent() is not DeferredContentPresenter)
+            {
+                return;
+            }
+            if (slot.Parent is PanelBody previous)
+            {
+                previous.Child = null;
+            }
+            Child = slot;
+        }
+
+        /// <inheritdoc/>
+        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs args)
+        {
+            Child = null;
+            base.OnDetachedFromVisualTree(args);
+        }
+    }
 
     private sealed class PanelSlot : HeaderedContentControl
     {
