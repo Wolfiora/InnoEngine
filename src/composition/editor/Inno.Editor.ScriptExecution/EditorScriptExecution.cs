@@ -224,6 +224,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 RuntimeSession candidate = CreateWorld(RuntimeSessionKind.Preview, backend, start.scene.randomSeed);
                 try
                 {
+                    using IDisposable execution = candidate.EnterExecutionScope();
                     using IDisposable? audio = EnterAudioScope(candidate);
                     candidate.RestoreSceneSet(
                         start.scene.scenes,
@@ -395,6 +396,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             void Restore(ScriptExecutionSceneSet snapshot)
             {
+                using IDisposable execution = world.EnterExecutionScope();
                 using IDisposable? audio = EnterAudioScope(world);
                 preparation.Restore(snapshot.scenes, snapshot.activeSceneID);
                 if (!snapshot.simulationState.IsEmpty)

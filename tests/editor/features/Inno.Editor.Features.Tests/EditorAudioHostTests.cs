@@ -56,13 +56,14 @@ public sealed class EditorAudioHostTests : IDisposable
             deviceFactory: static () => new MutedAudioDevice()
         );
         using RuntimeSession edit = m_engine.CreateSession(CreateOptions(host, RuntimeSessionKind.Edit, "edit"));
-        using (host.EnterExecutionScope(edit))
-        {
-            Assert.Equal(AudioDeviceState.Muted, RuntimeAudio.deviceState);
-        }
+        using IDisposable editExecution = edit.EnterExecutionScope();
+        using IDisposable editAudio = host.EnterExecutionScope(edit);
+        Assert.Equal(AudioDeviceState.Muted, RuntimeAudio.deviceState);
 
         using (RuntimeSession play = m_engine.CreateSession(CreateOptions(host, RuntimeSessionKind.Play, "play")))
         {
+            using IDisposable playExecution = play.EnterExecutionScope();
+            Assert.Throws<InvalidOperationException>(() => _ = RuntimeAudio.deviceState);
             using (host.EnterExecutionScope(play))
             {
                 Assert.Equal(AudioDeviceState.Muted, RuntimeAudio.deviceState);
