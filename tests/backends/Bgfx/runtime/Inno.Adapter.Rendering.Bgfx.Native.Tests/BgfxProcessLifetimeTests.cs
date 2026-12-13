@@ -19,7 +19,8 @@ public sealed class BgfxProcessLifetimeTests
             Assembly adapter = isolated.LoadFromAssemblyPath(typeof(BgfxDevice).Assembly.Location);
             Type deviceType = adapter.GetType(typeof(BgfxDevice).FullName!, throwOnError: true)!;
             object options = adapter.CreateInstance(typeof(BgfxDeviceOptions).FullName!)!;
-            options.GetType().GetProperty(nameof(BgfxDeviceOptions.preferredBackend))!.SetValue(options, GraphicsApi.noop);
+            var backend = new GraphicsApi(GraphicsApi.NOOP_ID);
+            options.GetType().GetProperty(nameof(BgfxDeviceOptions.preferredBackend))!.SetValue(options, backend);
 
             TargetInvocationException failure = Assert.Throws<TargetInvocationException>(
                 () => Activator.CreateInstance(deviceType, options)
@@ -42,7 +43,7 @@ public sealed class BgfxProcessLifetimeTests
             return;
         }
 
-        var options = new BgfxDeviceOptions { preferredBackend = GraphicsApi.noop };
+        var options = new BgfxDeviceOptions { preferredBackend = new GraphicsApi(GraphicsApi.NOOP_ID) };
         using var first = new BgfxDevice(options);
         uint generation = first.generation;
         Assert.Throws<InvalidOperationException>(() => new BgfxDevice(options));
