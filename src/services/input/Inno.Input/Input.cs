@@ -18,8 +18,7 @@ public static class Input
     /// Gets the action values and ordered activation edges evaluated for the current runtime frame.
     /// A host that only supplies raw input has no action frame.
     /// </summary>
-    public static InputActionFrame actions
-        => InputExecutionContext.current is IInputActionService service ? service.actions : InputActionFrame.empty;
+    public static InputActionFrame actions => InputExecutionContext.current.ReadActions();
 
     /// <summary>
     /// Gets the current pointer position in window coordinates.
@@ -51,7 +50,7 @@ public static class Input
     public static bool SetActionMapEnabled(
         string mapID,
         bool enabled
-    ) => InputExecutionContext.current is IInputActionService service && service.SetActionMapEnabled(mapID, enabled);
+    ) => InputExecutionContext.current.TrySetActionMapEnabled(mapID, enabled);
 
     /// <summary>
     /// Requests text entry for a text control in the current session. Dispose the returned request

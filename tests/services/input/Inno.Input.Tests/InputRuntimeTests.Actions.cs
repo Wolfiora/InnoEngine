@@ -13,6 +13,14 @@ namespace Inno.Input.Tests;
 public sealed partial class InputRuntimeTests
 {
     [Fact]
+    public void RawOnlyScopeReturnsNoActionsAndRejectsMapChanges()
+    {
+        using IDisposable scope = m_inputExecutionContext.EnterScope(new RawOnlyInput());
+        Assert.Same(InputActionFrame.empty, Input.actions);
+        Assert.False(Input.SetActionMapEnabled("gameplay", true));
+    }
+
+    [Fact]
     public void ActionDeliveryKeepsRawEdgesAndReleasesAConsumedChord()
     {
         var backend = new EventInputBackend(1);
@@ -94,12 +102,12 @@ public sealed partial class InputRuntimeTests
         int firstFrames = 0;
         int secondFrames = 0;
         using IDisposable oldRoute = first.RegisterActionDelivery(_ => firstFrames++);
-        Assert.Throws<InvalidOperationException>(() => first.RegisterActionDelivery(_ => { }));
+        Assert.Throws<InvalidOperationException>(() => first.RegisterActionDelivery(_ => {}));
         first.Attach();
         first.BeginFrame(default);
         first.EndFrame(default);
         first.Dispose();
-        Assert.Throws<ObjectDisposedException>(() => first.RegisterActionDelivery(_ => { }));
+        Assert.Throws<ObjectDisposedException>(() => first.RegisterActionDelivery(_ => {}));
 
         using IDisposable currentRoute = second.RegisterActionDelivery(_ => secondFrames++);
         oldRoute.Dispose();
@@ -291,4 +299,9 @@ public sealed partial class InputRuntimeTests
 
     private static InputActionProfile Profile(InputActionDefinition action)
         => new() { maps = [new InputActionMap { id = "game", actions = [action] }] };
+
+    private sealed class RawOnlyInput : IInputService
+    {
+        public InputSnapshot snapshot => InputSnapshot.empty;
+    }
 }

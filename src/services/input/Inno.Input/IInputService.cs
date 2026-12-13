@@ -9,4 +9,12 @@ public interface IInputService
     /// Gets the snapshot captured at the current frame boundary.
     /// </summary>
     InputSnapshot snapshot { get; }
+
+    internal InputActionFrame ReadActions()
+        => this is IInputActionService service ? service.actions : InputActionFrame.empty;
+
+    internal bool TrySetActionMapEnabled(
+        string mapID,
+        bool enabled
+    ) => this is IInputActionService service && service.SetActionMapEnabled(mapID, enabled);
 }
