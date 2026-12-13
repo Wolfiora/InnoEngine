@@ -234,6 +234,32 @@ public sealed class ResidentCompilerTests
         Assert.Equal(new byte[] { 7 }, await client.RequestAsync(7, [7]));
     }
 
+    [Fact]
+    public async Task ConcurrentDisposalSharesExitWithTheInterruptedExchange()
+    {
+        await using var client = new ScriptRoleClient(
+            ScriptWorkerRole.Authoring,
+            Path.GetTempPath(),
+            Guid.NewGuid(),
+            typeof(CompilerTestHost).Assembly.Location
+        );
+        Assert.Equal(new byte[] { 1 }, await client.RequestAsync(1, [1]));
+        using Process process = Process.GetProcessById(client.processID!.Value);
+        using var cancellation = new CancellationTokenSource();
+        Task<byte[]> running = client.RequestAsync(2, [], cancellation.Token);
+        Assert.False(running.IsCompleted);
+
+        cancellation.Cancel();
+        Task first = client.DisposeAsync().AsTask();
+        Task second = client.DisposeAsync().AsTask();
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(15));
+
+        Assert.True(process.HasExited);
+        Assert.Null(client.processID);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => client.RequestAsync(3, [3]));
+    }
+
     private sealed class ReplaceImage(string path) : IProgress<ScriptCompilationProgress>
     {
         /// <summary>

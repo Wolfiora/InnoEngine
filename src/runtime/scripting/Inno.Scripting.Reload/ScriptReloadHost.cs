@@ -242,7 +242,19 @@ public sealed class ScriptReloadHost : IDisposable
     /// <summary>
     /// Gets whether the generation coordinator or worker retirement has failed.
     /// </summary>
-    public bool isFaulted => m_modules.generations.state == GenerationState.Faulted || retirement.IsFaulted;
+    public bool isFaulted
+    {
+        get
+        {
+            lock (m_sync)
+            {
+                // Frame polling must not attach another waiter to a pending discard.
+                return m_modules.generations.state == GenerationState.Faulted
+                       || m_discard.IsFaulted
+                       || m_authoring.retirement.IsFaulted;
+            }
+        }
+    }
 
     /// <summary>
     /// Subscribes to committed asset changes and queues a cache-aware initial compilation request.
@@ -554,8 +566,11 @@ public sealed class ScriptReloadHost : IDisposable
         }
         finally
         {
-            m_publishingGeneration = false;
-            DiscardStaging();
+            lock (m_sync)
+            {
+                m_publishingGeneration = false;
+                DiscardStaging();
+            }
         }
     }
 
@@ -615,9 +630,9 @@ public sealed class ScriptReloadHost : IDisposable
                     m_requestedReload = ScriptReloadRequest.None;
                     m_compileWithoutDebounce = false;
                     m_pendingCompilation = null;
+                    DiscardStaging();
+                    m_authoring.Dispose();
                 }
-                DiscardStaging();
-                m_authoring.Dispose();
                 m_deployment = null;
                 m_activeModules = [];
                 m_activeCompilation = null;
@@ -666,6 +681,10 @@ public sealed class ScriptReloadHost : IDisposable
     ) {
         try
         {
+            if (!staging.IsCompleted)
+            {
+                cancellation.Cancel();
+            }
             ScriptAuthoringSession.Worker worker = await staging.ConfigureAwait(false);
             m_authoring.Discard(worker);
         }

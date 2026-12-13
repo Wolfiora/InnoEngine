@@ -22,6 +22,7 @@ namespace Inno.Scripting.Reload;
 public sealed class ScriptAuthoringSession : IDisposable
 {
     private const int WORKER_LIMIT = 3;
+
     private readonly Guid m_sessionID = Guid.NewGuid();
     private readonly object m_sync = new();
     private readonly SemaphoreSlim m_claims = new(WORKER_LIMIT, WORKER_LIMIT);
@@ -66,6 +67,7 @@ public sealed class ScriptAuthoringSession : IDisposable
 
     /// <summary>
     /// Gets exit and artifact release evidence for previously revoked workers.
+    /// Cleanup failures and retirement timeouts fault this task.
     /// </summary>
     public Task retirement
     {
@@ -275,7 +277,8 @@ public sealed class ScriptAuthoringSession : IDisposable
             worker = new Worker(
                 new ScriptRoleClient(ScriptWorkerRole.Authoring, m_directory, m_sessionID, m_entryAssembly),
                 revision,
-                lease
+                lease,
+                m_claims
             );
             var deployment = new AuthoringDeployment(
                 compilation.outputDirectory ?? throw new InvalidOperationException("Missing authoring artifacts."),
@@ -362,42 +365,45 @@ public sealed class ScriptAuthoringSession : IDisposable
 
     private void Retire(Worker? worker)
     {
-        if (worker is null || !worker.Revoke())
-        {
-            return;
-        }
         lock (m_sync)
         {
-            Task exit = JobResourceManager.instance.RunShutdownAsync(async () =>
+            if (worker is null || !worker.Revoke())
             {
-                try
-                {
-                    await worker.RetireAsync().ConfigureAwait(false);
-                }
-                finally
-                {
-                    if (!worker.client.processID.HasValue)
-                    {
-                        m_claims.Release();
-                    }
-                }
-            });
-            m_retirement = m_retirement.IsCompletedSuccessfully ? exit : Task.WhenAll(m_retirement, exit);
+                return;
+            }
+            m_retirement = m_retirement.IsCompletedSuccessfully
+                           ? worker.retirement
+                           : Task.WhenAll(m_retirement, worker.retirement);
         }
     }
 
-    internal sealed class Worker(
-        ScriptRoleClient client,
-        long revision,
-        IDisposable lease
-    ) : IAuthoringImportSource
+    internal sealed class Worker : IAuthoringImportSource
     {
+        private const int RETIREMENT_SECONDS = 10;
+
         private readonly SemaphoreSlim m_requests = new(1, 1);
-        private int m_revoked;
+        private readonly TaskCompletionSource m_revoked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly IDisposable m_lease;
+        private readonly SemaphoreSlim m_claims;
         private byte[]? m_manifest;
 
+        internal Worker(
+            ScriptRoleClient client,
+            long revision,
+            IDisposable lease,
+            SemaphoreSlim claims
+        ) {
+            this.client = client;
+            this.revision = revision;
+            m_lease = lease;
+            m_claims = claims;
+
+            // Reserve shutdown admission before launch so publication can always revoke a live worker.
+            this.retirement = JobResourceManager.instance.RunShutdownAsync(RetireAsync);
+        }
+
         /// <inheritdoc/>
-        public bool isAvailable => Volatile.Read(ref m_revoked) == 0;
+        public bool isAvailable => !m_revoked.Task.IsCompleted;
 
         /// <inheritdoc/>
         public string fingerprint { get; private set; } = string.Empty;
@@ -413,8 +419,9 @@ public sealed class ScriptAuthoringSession : IDisposable
                    ?? throw new InvalidDataException("Missing authoring import result.");
         }
 
-        internal ScriptRoleClient client { get; } = client;
-        internal long revision { get; } = revision;
+        internal ScriptRoleClient client { get; }
+        internal long revision { get; }
+        internal Task retirement { get; }
 
         internal async Task InitializeAsync(
             AuthoringDeployment deployment,
@@ -486,10 +493,11 @@ public sealed class ScriptAuthoringSession : IDisposable
             AuthoringRequest request,
             CancellationToken cancellationToken
         ) {
+            ObjectDisposedException.ThrowIf(!isAvailable, this);
             await m_requests.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                ObjectDisposedException.ThrowIf(Volatile.Read(ref m_revoked) != 0, this);
+                ObjectDisposedException.ThrowIf(!isAvailable, this);
                 byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(request);
                 if (request.deployment is not null)
                 {
@@ -500,7 +508,7 @@ public sealed class ScriptAuthoringSession : IDisposable
                 cancellationToken.ThrowIfCancellationRequested();
                 byte[] result = await client.RequestAsync(revision, bytes).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
-                ObjectDisposedException.ThrowIf(Volatile.Read(ref m_revoked) != 0, this);
+                ObjectDisposedException.ThrowIf(!isAvailable, this);
                 AuthoringResponse? response = JsonSerializer.Deserialize<AuthoringResponse>(result);
                 return response?.payload ?? throw new InvalidOperationException(response?.error ?? "Missing authoring response.");
             }
@@ -510,17 +518,21 @@ public sealed class ScriptAuthoringSession : IDisposable
             }
         }
 
-        internal bool Revoke() => Interlocked.Exchange(ref m_revoked, 1) == 0;
+        internal bool Revoke() => m_revoked.TrySetResult();
 
-        internal async Task RetireAsync()
+        private async Task RetireAsync()
         {
-            await m_requests.WaitAsync().ConfigureAwait(false);
+            await m_revoked.Task.ConfigureAwait(false);
+            int? processID = client.processID;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(RETIREMENT_SECONDS));
             try
             {
-                if (m_manifest is not null && client.processID.HasValue)
+                await m_requests.WaitAsync(timeout.Token).ConfigureAwait(false);
+                try
                 {
+                    if (m_manifest is null || !client.processID.HasValue) return;
+
                     byte[] release = JsonSerializer.SerializeToUtf8Bytes(new AuthoringRequest(retire: true));
-                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                     byte[] bytes = await client.RequestAsync(revision, release, timeout.Token).ConfigureAwait(false);
                     AuthoringResponse? response = JsonSerializer.Deserialize<AuthoringResponse>(bytes);
                     if (response?.payload is null)
@@ -529,12 +541,29 @@ public sealed class ScriptAuthoringSession : IDisposable
                         throw new InvalidOperationException($"Authoring generation {revision} retirement failed: {reason}");
                     }
                 }
+                finally
+                {
+                    m_requests.Release();
+                }
+            }
+            catch (OperationCanceledException exception) when (timeout.IsCancellationRequested)
+            {
+                throw new TimeoutException(
+                    $"Authoring generation {revision} (process {processID}) exceeded its {RETIREMENT_SECONDS}-second retirement budget.",
+                    exception
+                );
             }
             finally
             {
-                client.Dispose();
-                lease.Dispose();
-                m_requests.Release();
+                await client.DisposeAsync().ConfigureAwait(false);
+                try
+                {
+                    m_lease.Dispose();
+                }
+                finally
+                {
+                    m_claims.Release();
+                }
             }
         }
     }

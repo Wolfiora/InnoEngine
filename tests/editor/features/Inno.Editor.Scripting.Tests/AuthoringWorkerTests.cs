@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Assets;
 using Inno.Plugins;
@@ -64,8 +66,125 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
             _ = reload.retirement.Wait(TimeSpan.FromSeconds(15));
         });
         Assert.Contains("extension cleanup failed", failure.ToString(), StringComparison.Ordinal);
+        Assert.True(reload.isFaulted);
         Assert.True(process.HasExited);
         Assert.Equal(0, session.workerCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShutdownBoundsBothBusyRequestsAndOwnerCleanup(bool busy)
+    {
+        m_fixture.Write("Stalled.editor.cs", """
+            using InnoEditor.Authoring;
+
+            public sealed class Stalled : IAuthoringHandler, System.IDisposable
+            {
+                public AuthoringCommand command => new("tests.stall", "Stall", "scene/properties", "scene/set-properties");
+
+                public AuthoringEdit[] Execute(AuthoringQuery query)
+                {
+                    System.Threading.Thread.Sleep(60000);
+                    return [];
+                }
+
+                public void Dispose() => System.Threading.Thread.Sleep(60000);
+            }
+            """);
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost();
+        reload.Start();
+        ScriptCompilationResult result = m_fixture.CompilePending(reload);
+        Assert.True(result.success, FormatDiagnostics(result));
+        Assert.True(reload.ApplyPendingReload());
+        ScriptAuthoringSession session = reload.authoring;
+        using Process process = Process.GetProcessById(session.processID!.Value);
+        long revision = session.manifest!.revision;
+        var query = new AuthoringQuery(revision, 1, Guid.NewGuid(), "[]", "6");
+        Task<AuthoringEdit[]>? request = busy ? session.ExecuteAsync("tests.stall", query) : null;
+        Assert.False(request?.IsCompleted ?? false);
+
+        reload.Dispose();
+        Assert.Null(session.manifest);
+        Assert.False(process.HasExited);
+        Assert.Equal(1, session.workerCount);
+        Assert.False(reload.retirement.IsCompleted);
+        AggregateException failure = Assert.Throws<AggregateException>(() =>
+        {
+            _ = reload.retirement.Wait(TimeSpan.FromSeconds(25));
+        });
+        TimeoutException timeout = Assert.IsType<TimeoutException>(Assert.Single(failure.Flatten().InnerExceptions));
+        Assert.Contains($"generation {revision}", timeout.Message, StringComparison.Ordinal);
+        Assert.Contains($"process {process.Id}", timeout.Message, StringComparison.Ordinal);
+        Assert.True(reload.isFaulted);
+        Assert.True(process.HasExited);
+        Assert.Equal(0, session.workerCount);
+        if (request is not null)
+        {
+            Assert.Throws<AggregateException>(() =>
+            {
+                _ = request.Wait(TimeSpan.FromSeconds(5));
+            });
+        }
+    }
+
+    [Fact]
+    public void FourthWorkerWaitsForAClaimAndShutdownDrainsAllLeases()
+    {
+        m_fixture.Write("Delayed.editor.cs", """
+            using InnoEditor.Authoring;
+
+            public sealed class Delayed : IAuthoringPanel, System.IDisposable
+            {
+                public AuthoringPanel panel => new("tests.delayed", "Delayed", false, []);
+
+                public void Dispose() => System.Threading.Thread.Sleep(5000);
+            }
+            """);
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost();
+        reload.Start();
+        ScriptAuthoringSession session = reload.authoring;
+        using Process first = Publish();
+        using Process second = Publish();
+        using Process third = Publish();
+        Assert.Equal(3, session.workerCount);
+
+        reload.ReloadScripting();
+        ScriptCompilationResult result = m_fixture.CompilePending(reload);
+        Assert.True(result.success, FormatDiagnostics(result));
+        Task fourth = reload.PreparePendingReloadAsync();
+        Assert.False(SpinWait.SpinUntil(() => fourth.IsCompleted, TimeSpan.FromMilliseconds(250)));
+        Assert.Equal(3, session.workerCount);
+        Assert.Equal(third.Id, session.processID);
+        Stopwatch shutdown = Stopwatch.StartNew();
+        reload.Dispose();
+        Assert.Null(session.processID);
+        Assert.False(first.HasExited);
+        Assert.False(second.HasExited);
+        Assert.False(third.HasExited);
+
+        string directory = result.outputDirectory!;
+        Directory.SetLastWriteTimeUtc(directory, DateTime.UtcNow.AddDays(-10));
+        m_fixture.compiler.CollectArtifacts([]);
+        Assert.True(Directory.Exists(directory));
+        CompleteUnloadVerification(reload);
+        Assert.True(shutdown.Elapsed >= TimeSpan.FromSeconds(5));
+        Assert.True(fourth.IsCanceled);
+        Assert.True(first.HasExited);
+        Assert.True(second.HasExited);
+        Assert.True(third.HasExited);
+        Assert.Equal(0, session.workerCount);
+        m_fixture.compiler.CollectArtifacts([]);
+        Assert.False(Directory.Exists(directory));
+
+        Process Publish()
+        {
+            reload.ReloadScripting();
+            ScriptCompilationResult compilation = m_fixture.CompilePending(reload);
+            Assert.True(compilation.success, FormatDiagnostics(compilation));
+            Assert.True(reload.ApplyPendingReload());
+            return Process.GetProcessById(session.processID!.Value);
+        }
     }
 
     [Fact]
@@ -95,6 +214,7 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         Assert.False(reload.retirement.IsCompleted);
         Assert.False(previous.HasExited);
         Assert.Equal(2, session.workerCount);
+        Assert.Throws<InvalidOperationException>(() => Execute());
         AuthoringQuery current = query with { generation = session.manifest!.revision };
         Assert.Equal(new AuthoringEdit("value", "6"), Assert.Single(ExecuteCurrent()));
         AuthoringEdit[] ExecuteCurrent() => session.ExecuteAsync("sample.edit", current).GetAwaiter().GetResult();

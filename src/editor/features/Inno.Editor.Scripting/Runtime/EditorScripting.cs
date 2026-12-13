@@ -639,14 +639,32 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         }
         m_manager.Dispose();
         Task retirement = m_manager.retirement;
-        if (retirement.IsFaulted)
-        {
-            m_log.Write(LogLevel.Error, "Authoring retirement failed during shutdown: {0}", [retirement.Exception]);
-        }
-        else if (!retirement.IsCompleted)
+        if (!retirement.IsCompleted)
         {
             m_log.Write(LogLevel.Info, "Shutdown is retiring {0} authoring workers.", [m_authoring.workerCount]);
         }
+        _ = retirement.ContinueWith(
+            static (
+                completed,
+                state
+            ) =>
+            {
+                AggregateException failure = completed.Exception!.Flatten();
+                try
+                {
+                    ((Logger)state!).Write(LogLevel.Error, "Authoring retirement failed during shutdown: {0}", [failure]);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Shutdown may already have retired the project log router.
+                    System.Diagnostics.Trace.TraceError("Authoring retirement failed during shutdown: {0}", failure);
+                }
+            },
+            m_log,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
         m_currentTicket?.MarkCanceled("Project scripting stopped before this request could activate.");
         m_manager = null;
         m_currentTicket = null;

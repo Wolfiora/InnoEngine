@@ -12,7 +12,7 @@ namespace Inno.Scripting.Compiler;
 /// <summary>
 /// Owns a single project worker launched through the current executable and its private inherited pipes.
 /// </summary>
-public sealed class ScriptRoleClient : IDisposable
+public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
 {
     private readonly object m_sync = new();
     private readonly ScriptWorkerRole m_role;
@@ -21,6 +21,7 @@ public sealed class ScriptRoleClient : IDisposable
     private readonly string? m_entryAssembly;
     private OwnedProcess? m_worker;
     private ScriptRoleConnection? m_connection;
+    private Task m_retirement = Task.CompletedTask;
     private long m_revision;
     private bool m_busy;
     private bool m_disposed;
@@ -119,6 +120,7 @@ public sealed class ScriptRoleClient : IDisposable
             throw new InvalidDataException("The role request is too large.");
         }
         cancellationToken.ThrowIfCancellationRequested();
+        Task previousExit;
         lock (m_sync)
         {
             ObjectDisposedException.ThrowIf(m_disposed, this);
@@ -128,21 +130,20 @@ public sealed class ScriptRoleClient : IDisposable
             }
             m_busy = true;
             m_revision = revision;
+            previousExit = m_worker?.exit.IsCompleted == true ? RetireLockedAsync() : m_retirement;
         }
 
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(ScriptRoleConnection.TIMEOUT_SECONDS));
         try
         {
+            await previousExit.ConfigureAwait(false);
+            timeout.Token.ThrowIfCancellationRequested();
             ScriptRoleConnection connection;
             bool starting;
             lock (m_sync)
             {
                 ObjectDisposedException.ThrowIf(m_disposed, this);
-                if (m_worker?.exit.IsCompleted == true)
-                {
-                    Retire();
-                }
                 starting = m_connection is null;
                 connection = m_connection ??= Launch(timeout.Token);
             }
@@ -165,10 +166,12 @@ public sealed class ScriptRoleClient : IDisposable
         }
         catch
         {
+            Task retirement;
             lock (m_sync)
             {
-                Retire();
+                retirement = RetireLockedAsync();
             }
+            await retirement.ConfigureAwait(false);
             timeout.Token.ThrowIfCancellationRequested();
             throw;
         }
@@ -184,12 +187,23 @@ public sealed class ScriptRoleClient : IDisposable
     /// <summary>
     /// Stops admission and waits for confirmed worker exit. Repeated calls have no effect.
     /// </summary>
-    public void Dispose()
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Stops admission and shares the pending process exit with any interrupted exchange.
+    /// </summary>
+    /// <returns>
+    /// Completion after Jobs confirms exit and the client releases its connection.
+    /// </returns>
+    /// <exception cref="TimeoutException">
+    /// Jobs could not confirm exit within its shutdown budget. The client retains the worker for a retry.
+    /// </exception>
+    public ValueTask DisposeAsync()
     {
         lock (m_sync)
         {
             m_disposed = true;
-            Retire();
+            return new ValueTask(RetireLockedAsync());
         }
     }
 
@@ -239,15 +253,28 @@ public sealed class ScriptRoleClient : IDisposable
     {
         lock (m_sync)
         {
-            Retire();
+            // Cancellation can run on the Editor thread. The exchange observes the exit task.
+            _ = RetireLockedAsync();
         }
     }
 
-    private void Retire()
+    private Task RetireLockedAsync()
     {
-        m_worker?.Dispose();
-        m_worker = null;
-        m_connection?.Dispose();
-        m_connection = null;
+        if (m_worker is not null && m_retirement.IsCompleted)
+        {
+            m_retirement = ReleaseAsync(m_worker);
+        }
+        return m_retirement;
+    }
+
+    private async Task ReleaseAsync(OwnedProcess worker)
+    {
+        await worker.DisposeAsync().ConfigureAwait(false);
+        lock (m_sync)
+        {
+            m_worker = null;
+            m_connection?.Dispose();
+            m_connection = null;
+        }
     }
 }
