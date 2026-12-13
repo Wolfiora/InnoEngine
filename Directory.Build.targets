@@ -322,17 +322,17 @@
     </ItemGroup>
   </Target>
 
-  <!-- RAR can resolve a reference beside the host while its explicit runtime closure supplies
-       the original file. Retain the original only when it has the same destination and bytes.
-       Other collisions stay in the SDK publish list for its normal conflict diagnostics. -->
+  <!-- RAR can find the host's private dependency beside any direct project reference.
+       ResolvedFrom identifies the staging directory for these indirect references.
+       Keep the exported original only for equal destinations and bytes. -->
   <Target Name="CollectInnoStagedHostCopies" AfterTargets="CollectInnoPublishingHosts"
-          Outputs="%(_InnoPublishingHost.Identity)" Condition="'@(_InnoPublishingHost)' != ''">
-    <PropertyGroup>
-      <_InnoPublishingHostDirectory>%(_InnoPublishingHost.RootDir)%(_InnoPublishingHost.Directory)</_InnoPublishingHostDirectory>
-    </PropertyGroup>
+          Condition="'@(_InnoPublishingHost)' != ''">
     <ItemGroup>
-      <_InnoStagedCopy Include="@(ResolvedFileToPublish)"
-          Condition="'%(ResolvedFileToPublish.FullPath)' == $([MSBuild]::NormalizePath('$(_InnoPublishingHostDirectory)', '%(ResolvedFileToPublish.RelativePath)'))" />
+      <_InnoStagedCopy
+        Include="@(ResolvedFileToPublish)"
+        Condition="'%(ResolvedFileToPublish.ReferenceSourceTarget)' == 'ProjectReference'
+          and '%(ResolvedFileToPublish.ResolvedFrom)' != ''
+          and '%(ResolvedFileToPublish.FullPath)' == $([MSBuild]::NormalizePath('%(ResolvedFileToPublish.ResolvedFrom)', '%(ResolvedFileToPublish.RelativePath)'))" />
     </ItemGroup>
   </Target>
 

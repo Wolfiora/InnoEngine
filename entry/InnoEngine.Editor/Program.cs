@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Reflection;
 using System.Text;
 using System.Threading;
 using Inno.Core.IO;
@@ -53,18 +52,7 @@ internal sealed class Program
                     .GetAwaiter()
                     .GetResult();
             }
-            string ownership = ReadProductLock();
-            // Product clean must wait until the running Editor has released its deployment.
-            if (!File.Exists(ownership))
-            {
-                m_leases.AcquireAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
-                    .GetAwaiter()
-                    .GetResult()
-                    .Dispose();
-            }
-            FileLease reading = m_leases.AcquireSharedAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
-                .GetAwaiter()
-                .GetResult();
+            FileLease reading = AcquireProductLease(cancellation.Token);
             using (reading)
             {
                 if (arguments is ["--script-compiler", string compilerDirectory])
@@ -117,16 +105,25 @@ internal sealed class Program
         }
     }
 
-    private string ReadProductLock()
+    private FileLease AcquireProductLease(CancellationToken cancellationToken)
     {
-        foreach (AssemblyMetadataAttribute metadata in typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
+        string declaration = Path.ChangeExtension(typeof(Program).Assembly.Location, ".product");
+        string ownership = File.ReadAllText(declaration).TrimEnd('\r', '\n');
+        TimeSpan timeout = TimeSpan.FromSeconds(10);
+        if (ownership == "installed")
         {
-            if (metadata.Key == "Inno.Editor.ProductLock" && !string.IsNullOrWhiteSpace(metadata.Value))
-            {
-                return metadata.Value;
-            }
+            return m_leases.AcquireSharedAsync(declaration, timeout, cancellationToken).GetAwaiter().GetResult();
         }
-        throw new InvalidOperationException("The Editor build did not declare its product ownership path.");
+        if (!Path.IsPathFullyQualified(ownership) || Path.GetFileName(ownership) != "product.lock")
+        {
+            throw new InvalidDataException("The Editor product lease declaration is invalid.");
+        }
+        // Product clean must wait until every development process has released its deployment.
+        if (!File.Exists(ownership))
+        {
+            m_leases.AcquireAsync(ownership, timeout, cancellationToken).GetAwaiter().GetResult().Dispose();
+        }
+        return m_leases.AcquireSharedAsync(ownership, timeout, cancellationToken).GetAwaiter().GetResult();
     }
 
     private static int Main(string[] arguments) => new Program().Run(arguments);

@@ -59,7 +59,7 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
             outputDirectory = Path.Combine(m_root, "Builds", targetValue)
         });
 
-        Assert.True(result.succeeded);
+        Assert.True(result.succeeded, string.Join(Environment.NewLine, result.diagnostics.Select(static diagnostic => diagnostic.message)));
         string outputPath = Assert.IsType<string>(result.outputPath);
         string contentHash = Assert.IsType<string>(result.contentHash);
         string packagedContent = target == new BuildTargetID("macos-arm64")
@@ -237,6 +237,10 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
             inspectRequest = request =>
             {
                 Assert.True(File.Exists(Path.Combine(request.codeInputDirectory, libraryFileName)));
+                string references = Path.Combine(Path.GetDirectoryName(request.projectPath)!, "References");
+                Assert.True(File.Exists(Path.Combine(references, "Inno.Player.Runtime.dll")));
+                Assert.False(File.Exists(Path.Combine(references, "Inno.Scripting.Compiler.dll")));
+                Assert.False(File.Exists(Path.Combine(references, "Inno.Scripting.Execution.Contracts.dll")));
                 XDocument project = XDocument.Load(request.projectPath);
                 Assert.Contains(project.Descendants("TrimmerRootAssembly"), item => (string?)item.Attribute("Include") == libraryName);
             }

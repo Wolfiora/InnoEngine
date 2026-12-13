@@ -20,6 +20,7 @@
     <ProjectReference Include="../../../platforms/MacOSArm64/integrations/Inno.Integration.MacOSArm64.Bgfx/Inno.Integration.MacOSArm64.Bgfx.csproj" />
     <ProjectReference Include="../../../platforms/WindowsX64/build/Inno.Build.WindowsX64/Inno.Build.WindowsX64.csproj" />
     <ProjectReference Include="../../../platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Bgfx/Inno.Integration.WindowsX64.Bgfx.csproj" />
+    <ProjectReference Include="../../../src/composition/player/Inno.Player.Runtime/Inno.Player.Runtime.csproj" />
     <ProjectReference Include="../../../src/content/assets/Inno.Assets.Pipeline/Inno.Assets.Pipeline.csproj" />
     <ProjectReference Include="../../../src/content/assets/Inno.Assets/Inno.Assets.csproj" />
     <ProjectReference Include="../../../src/content/deployment/Inno.Content/Inno.Content.csproj" />

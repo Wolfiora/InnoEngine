@@ -40,6 +40,12 @@ public sealed class HostRuntimeClosureBuildTests
                 string.Empty,
                 "namespace Inno.Fixture.Referenced; public sealed class Dependency { }"
             );
+            string sibling = WriteProject(
+                root,
+                "Inno.Fixture.Sibling",
+                $"<ItemGroup><ProjectReference Include=\"{Escape(referenced)}\" PrivateAssets=\"compile\" /></ItemGroup>",
+                "namespace Inno.Fixture.Sibling; public sealed class Marker { public object Create() => new Inno.Fixture.Referenced.Dependency(); }"
+            );
             string library = WriteProject(
                 root,
                 "Inno.Fixture.Host",
@@ -60,7 +66,8 @@ public sealed class HostRuntimeClosureBuildTests
                 root,
                 "Host",
                 "<PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>"
-                + $"<ItemGroup><ProjectReference Include=\"{Escape(library)}\" />"
+                + $"<ItemGroup><ProjectReference Include=\"{Escape(sibling)}\" />"
+                + $"<ProjectReference Include=\"{Escape(library)}\" />"
                 + $"<ProjectReference Include=\"{Escape(adapter)}\" /></ItemGroup>"
                 + "<ItemGroup Condition=\"'$(PublishConflictingAsset)' == 'true'\">"
                 + "<Content Include=\"$(MSBuildProjectFullPath)\" TargetPath=\"Inno.Fixture.Referenced.dll\" CopyToPublishDirectory=\"Always\" />"
@@ -72,6 +79,7 @@ public sealed class HostRuntimeClosureBuildTests
                 {
                     private static int Main()
                     {
+                        _ = new Inno.Fixture.Sibling.Marker().Create();
                         _ = new Inno.Fixture.Host.Marker().Create();
                         using var source = new DotNetAssemblyCatalogSource(typeof(Inno.Fixture.Host.Marker).Assembly);
                         return source.GetAssemblies().Any(assembly => assembly.GetName().Name == "Inno.Fixture.Extension") ? 0 : 13;
