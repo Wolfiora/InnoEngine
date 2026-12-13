@@ -39,9 +39,9 @@ internal sealed class AvaloniaConsole : Grid
         toolbar.Children.Add(m_minimum);
         toolbar.Children.Add(m_collapse);
         toolbar.Children.Add(clearButton);
-        toolbar.Children.Add(CreateSeverityCount(m_messageCount, EditorIcons.CIRCLE_INFO, "console-info", "Messages"));
-        toolbar.Children.Add(CreateSeverityCount(m_warningCount, EditorIcons.TRIANGLE_EXCLAMATION, "console-warning", "Warnings"));
-        toolbar.Children.Add(CreateSeverityCount(m_errorCount, EditorIcons.CIRCLE_XMARK, "console-error", "Errors"));
+        toolbar.Children.Add(CreateSeverityCount(m_messageCount, EditorIcon.CIRCLE_INFO, "console-info", "Messages"));
+        toolbar.Children.Add(CreateSeverityCount(m_warningCount, EditorIcon.TRIANGLE_EXCLAMATION, "console-warning", "Warnings"));
+        toolbar.Children.Add(CreateSeverityCount(m_errorCount, EditorIcon.CIRCLE_XMARK, "console-error", "Errors"));
         Children.Add(toolbar);
         m_minimum.SelectionChanged += (
             _,
@@ -184,7 +184,7 @@ internal sealed class AvaloniaConsole : Grid
             VerticalAlignment = VerticalAlignment.Center,
             Spacing = 4
         };
-        TextBlock icon = EditorIcons.Create(glyph);
+        TextBlock icon = EditorIcon.Create(glyph);
         icon.Classes.Add(severityClass);
         badge.Children.Add(icon);
         badge.Children.Add(count);
@@ -197,15 +197,15 @@ internal sealed class AvaloniaConsole : Grid
     {
         (string glyph, string severityClass) = row.entry.level switch
         {
-            LogLevel.Debug => (EditorIcons.BUG, "secondary"),
-            LogLevel.Info => (EditorIcons.CIRCLE_INFO, "console-info"),
-            LogLevel.Warn => (EditorIcons.TRIANGLE_EXCLAMATION, "console-warning"),
-            LogLevel.Error => (EditorIcons.CIRCLE_XMARK, "console-error"),
-            LogLevel.Fatal => (EditorIcons.SKULL_CROSSBONES, "console-error"),
-            _ => (EditorIcons.FILE, "secondary")
+            LogLevel.Debug => (EditorIcon.BUG, "secondary"),
+            LogLevel.Info => (EditorIcon.CIRCLE_INFO, "console-info"),
+            LogLevel.Warn => (EditorIcon.TRIANGLE_EXCLAMATION, "console-warning"),
+            LogLevel.Error => (EditorIcon.CIRCLE_XMARK, "console-error"),
+            LogLevel.Fatal => (EditorIcon.SKULL_CROSSBONES, "console-error"),
+            _ => (EditorIcon.FILE, "secondary")
         };
         var preview = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), ColumnSpacing = 6 };
-        TextBlock icon = EditorIcons.Create(glyph);
+        TextBlock icon = EditorIcon.Create(glyph);
         icon.Classes.Add(severityClass);
         preview.Children.Add(icon);
         var level = new TextBlock

@@ -20,9 +20,9 @@ using Inno.Storage;
 
 namespace Inno.Player.BrowserWasm32;
 
-internal static class BrowserWasm32PlayerComposition
+internal sealed class BrowserWasm32PlayerComposition
 {
-    internal static async Task<int> RunAsync(string[] arguments)
+    internal async Task<int> RunAsync(string[] arguments)
     {
         try
         {
@@ -33,7 +33,7 @@ internal static class BrowserWasm32PlayerComposition
 
             BrowserWasm32Bridge.SetStatus("Starting game…");
             BrowserWasm32Bridge.SetStatus(string.Empty);
-            return await PlayerApplication.RunAsync(new PlayerLaunchOptions
+            return await new PlayerApplication().RunAsync(new PlayerLaunchOptions
             {
                 modules = Generated.PlayerMetadataComposition.CreateModules(),
                 types = Generated.PlayerMetadataComposition.CreateTypes(),
@@ -48,7 +48,7 @@ internal static class BrowserWasm32PlayerComposition
                         new BgfxRenderingBackendProvider(new BrowserWasm32BgfxSurfaceIntegration())
                     ])
                 }),
-                adapterSelection = StandardAdapterSelection.Create(StorageBackendID.browser),
+                adapterSelection = new StandardAdapterSelection().Create(StorageBackendID.browser),
                 contentSource = new HttpPlayerContentSource(client),
                 createStorage = manifest => storage.CreateStorage(
                     StorageBackendID.browser,

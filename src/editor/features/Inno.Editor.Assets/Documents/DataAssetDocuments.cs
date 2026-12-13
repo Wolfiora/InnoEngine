@@ -9,6 +9,7 @@ using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Assets;
 
@@ -16,11 +17,17 @@ namespace Inno.Editor.Assets;
 /// Owns the default editor for native data assets and publishes detached Inspector values.
 /// </summary>
 [EditorModule("assets.data-documents", order: 160)]
-public sealed class DataAssetDocuments : EditorModule
+public sealed class DataAssetDocuments : EditorModule, IEditorDataInspector
 {
     internal const string HISTORY = "inno.data-asset/draft";
+
+    private readonly AssetReferenceChoices m_assetReferenceChoices = new();
+    private readonly EditorValueCodec m_editorValueCodec = new();
+    private readonly AssetScopeRules m_assetScopeRules = new();
+    private readonly IEditorInteractionHost m_interactions;
     private readonly AssetPipeline m_assets;
     private readonly SerializationRegistry m_serialization;
+    private readonly AssetSourceStore m_sources;
     private readonly AssetDraftDocuments<AssetObject> m_drafts;
 
     internal DataAssetDocuments(
@@ -29,8 +36,9 @@ public sealed class DataAssetDocuments : EditorModule
         IEditorInteractionHost interactions
     ) {
         m_assets = assets;
+        m_interactions = interactions;
         m_serialization = serialization;
-        AssetSourceStore sources = assets.CreateSourceStore();
+        m_sources = assets.CreateSourceStore();
         m_drafts = new(
             assets,
             serialization,
@@ -39,8 +47,8 @@ public sealed class DataAssetDocuments : EditorModule
             HISTORY,
             ".iasset",
             "Data Asset",
-            bytes => sources.Decode<AssetObject>(bytes),
-            sources.Encode
+            bytes => m_sources.Decode<AssetObject>(bytes),
+            m_sources.Encode
         );
     }
 
@@ -66,15 +74,32 @@ public sealed class DataAssetDocuments : EditorModule
     /// </returns>
     public DataAssetInspection Inspect(Guid assetID)
     {
-        AssetDraftDocuments<AssetObject>.Draft draft = m_drafts.GetDraft(assetID);
+        AssetDraftDocuments<AssetObject>.Draft draft = m_drafts.RequireOpen(assetID);
         try
         {
             AssetObject asset = m_drafts.Read(assetID);
             var references = new DataAssetReferences(m_assets, draft.path);
-            DataAssetProperty[] properties = m_serialization.GetProperties(asset)
-                .Where(static property => IsVisible(property))
-                .Select(property => Capture(property, references))
-                .ToArray();
+            IReadOnlyList<NativeDataField>? fields = m_sources.ReadDataFields(asset);
+            DataAssetProperty[] properties;
+            if (fields is null)
+            {
+                properties = m_serialization.GetProperties(asset)
+                    .Where(static property => IsVisible(property))
+                    .Select(property => Capture(
+                        property.name,
+                        property.propertyType,
+                        property.GetValue(),
+                        IsWritable(property),
+                        references
+                    ))
+                    .ToArray();
+            }
+            else
+            {
+                properties = fields.Where(field => field.visibility.HasFlag(PropertyVisibility.RuntimeGet))
+                    .Select(field => Capture(field.name, field.type, field.value, field.writable, references))
+                    .ToArray();
+            }
             return new(draft.documentID, draft.revision, draft.path, draft.readOnly, draft.error, Array.AsReadOnly(properties))
             {
                 assetType = asset.GetType()
@@ -101,7 +126,44 @@ public sealed class DataAssetDocuments : EditorModule
     public IReadOnlyList<AssetReferenceChoice> GetReferenceChoices(
         AssetPath owner,
         string contract
-    ) => AssetReferenceChoices.Read(m_assets, AssetScopeRules.ReadPathScope(owner), type => MatchesType(type, contract));
+    ) => m_assetReferenceChoices.Read(m_assets, m_assetScopeRules.ReadPathScope(owner), type => MatchesType(type, contract));
+
+    Guid IEditorDataInspector.GetDataType(Guid assetID)
+        => m_assets.TryGetInfo(assetID, out AssetInfo? info) ? info!.stableAssetTypeID : Guid.Empty;
+
+    bool IEditorDataInspector.Build(
+        EditorPanelContent content,
+        EditorInspectorTarget target,
+        IReadOnlyList<AuthoringInspector> properties
+    ) {
+        DataAssetInspection draft = Inspect(target.assetID);
+        if (target.revision != Guid.Empty && draft.revision != target.revision)
+        {
+            return false;
+        }
+        foreach (AuthoringInspector declaration in properties)
+        {
+            DataAssetProperty? property = draft.properties.SingleOrDefault(item => item.name == declaration.property);
+            if (property is null)
+            {
+                return false;
+            }
+            content.AddLabel(property.json ?? "Unavailable");
+            if (!draft.readOnly && !target.isReadOnly)
+            {
+                var edit = new DataAssetPropertyEdit
+                {
+                    assetID = target.assetID,
+                    revision = draft.revision,
+                    property = declaration.property,
+                    json = declaration.assignmentJson!
+                };
+                EditorActionRequest request = m_interactions.CreateRequest(AssetActionIDs.EDIT_DATA_PROPERTY, edit);
+                content.AddButton(declaration.label, () => m_interactions.Execute(request));
+            }
+        }
+        return true;
+    }
 
     internal AssetDraftDocuments<AssetObject> drafts => m_drafts;
 
@@ -125,12 +187,25 @@ public sealed class DataAssetDocuments : EditorModule
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "The source draft changed after the field was read.");
         }
         AssetObject candidate = m_drafts.Read(edit.assetID);
+        if (m_sources.ReadDataFields(candidate) is { } fields)
+        {
+            NativeDataField? field = fields.SingleOrDefault(item => item.name == edit.property);
+            if (field is null || !field.writable || !field.visibility.HasFlag(PropertyVisibility.RuntimeGet))
+            {
+                return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "The property is not editable.");
+            }
+            var references = new DataAssetReferences(m_assets, draft.path);
+            object? incoming = m_editorValueCodec.ReadJson(edit.json, field.type, m_serialization, references);
+            m_sources.SetDataField(candidate, field.name, incoming);
+            AssetDraftAssignment change = m_drafts.CaptureAssignment(edit.assetID, candidate, edit.revision);
+            return m_drafts.ApplyEdit(new AssetDraftEdit { entries = [change] }, null, cancellationToken);
+        }
         SerializedProperty? property = m_serialization.GetProperties(candidate).SingleOrDefault(value => value.name == edit.property);
         if (property is null || !IsVisible(property) || !IsWritable(property))
         {
             return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "The property is not editable.");
         }
-        object? value = EditorValueCodec.ReadJson(
+        object? value = m_editorValueCodec.ReadJson(
             edit.json,
             property.propertyType,
             m_serialization,
@@ -149,9 +224,10 @@ public sealed class DataAssetDocuments : EditorModule
         Type? type,
         string contract
     ) {
+        var codec = new EditorValueCodec();
         for (Type? candidate = type; candidate is not null; candidate = candidate.BaseType)
         {
-            if (EditorValueCodec.Describe(candidate, null)[0].contract == contract)
+            if (codec.Describe(candidate, null)[0].contract == contract)
             {
                 return true;
             }
@@ -160,35 +236,33 @@ public sealed class DataAssetDocuments : EditorModule
     }
 
     private DataAssetProperty Capture(
-        SerializedProperty property,
+        string name,
+        Type type,
+        object? value,
+        bool writable,
         DataAssetReferences references
     ) {
-        IReadOnlyList<EditorActionValueContract> contracts = EditorValueCodec.Describe(property.propertyType, m_serialization);
+        IReadOnlyList<EditorActionValueContract> contracts = m_editorValueCodec.Describe(type, m_serialization);
         try
         {
-            EditorValueInspection captured = EditorValueCodec.InspectValue(
-                property.GetValue(),
-                property.propertyType,
-                m_serialization,
-                references
-            );
-            return new DataAssetProperty(property.name, IsWritable(property) && captured.isComplete, contracts, captured.json, string.Empty)
+            EditorValueInspection captured = m_editorValueCodec.InspectValue(value, type, m_serialization, references);
+            return new DataAssetProperty(name, writable && captured.isComplete, contracts, captured.json, string.Empty)
             {
                 captured = captured
             };
         }
         catch (Exception error) when (Recoverable(error) || error is NotSupportedException)
         {
-            return new(property.name, false, contracts, null, error.Message);
+            return new(name, false, contracts, null, error.Message);
         }
     }
-
-    private static bool IsVisible(SerializedProperty property)
-        => property.canRead && (property.visibility & PropertyVisibility.RuntimeGet) != 0;
 
     private static bool IsWritable(SerializedProperty property)
     {
         const PropertyVisibility PERSISTENCE = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
         return property.canWrite && (property.visibility & PERSISTENCE) == PERSISTENCE;
     }
+
+    private static bool IsVisible(SerializedProperty property)
+        => property.canRead && (property.visibility & PropertyVisibility.RuntimeGet) != 0;
 }

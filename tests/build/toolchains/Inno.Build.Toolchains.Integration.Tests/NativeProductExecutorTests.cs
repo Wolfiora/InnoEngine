@@ -11,6 +11,7 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class NativeProductExecutorTests : IDisposable
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoProductExecutor", Guid.NewGuid().ToString("N"));
     private readonly NativeComponentDescriptor m_owner = new("probe", "component/Native.csproj", "component/Toolchain.csproj");
     private int m_productions;
@@ -83,7 +84,7 @@ public sealed class NativeProductExecutorTests : IDisposable
     public async Task IncompleteRoleInventoryIsRejectedBeforePublication()
     {
         NativeBuildContext context = Context();
-        await Assert.ThrowsAsync<InvalidDataException>(() => NativeArtifactPublisher.PublishAsync(
+        await Assert.ThrowsAsync<InvalidDataException>(() => m_nativeArtifactPublisher.PublishAsync(
             context,
             Recipe(context),
             static (
@@ -142,7 +143,7 @@ public sealed class NativeProductExecutorTests : IDisposable
         NativeBuildContext context,
         IReadOnlyDictionary<string, NativeBuildProduct> dependencies,
         CancellationToken cancellationToken
-    ) => NativeArtifactPublisher.PublishAsync(
+    ) => m_nativeArtifactPublisher.PublishAsync(
         context,
         Recipe(context),
         (

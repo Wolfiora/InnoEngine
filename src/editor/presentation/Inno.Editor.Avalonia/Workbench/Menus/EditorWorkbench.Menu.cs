@@ -86,7 +86,7 @@ internal sealed partial class EditorWorkbench
                     menu.NeedsUpdate += (
                         _,
                         _
-                    ) => entry.IsChecked = AvaloniaLightThemeAction.isLight;
+                    ) => entry.IsChecked = m_presentation.theme.isLight;
                 }
                 // AppKit handles menu key equivalents before routing keys to the focused document.
                 if ((item.actionID is not (SceneActionIDs.SAVE or "editor/undo" or "editor/redo") || !PanelHandlesDocumentShortcuts())

@@ -11,6 +11,9 @@ namespace Inno.Animation;
 public struct AnimationPlaybackSnapshot
 {
     [SerializableProperty]
+    internal Guid playbackID { get; set; }
+
+    [SerializableProperty]
     internal Guid controller { get; set; }
 
     [SerializableProperty]

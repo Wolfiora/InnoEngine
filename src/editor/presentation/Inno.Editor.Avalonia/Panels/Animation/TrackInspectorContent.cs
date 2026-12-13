@@ -12,7 +12,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class TrackInspectorContent : ContentControl, IDisposable
 {
-    private readonly IEditorInteractionHost m_interactions;
+    private readonly AvaloniaContentControls m_contentControls;
     private readonly Func<DragEventArgs, Guid?> m_resolveDrag;
     private Action<EditorPanelContent>? m_build;
     private EditorPanelContent? m_panelContent;
@@ -22,7 +22,7 @@ internal sealed class TrackInspectorContent : ContentControl, IDisposable
         Func<DragEventArgs, Guid?> resolveDrag,
         Action<EditorPanelContent> build
     ) {
-        m_interactions = interactions;
+        m_contentControls = new AvaloniaContentControls(interactions);
         m_resolveDrag = resolveDrag;
         m_build = build;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -56,7 +56,7 @@ internal sealed class TrackInspectorContent : ContentControl, IDisposable
             {
                 build(content);
                 content.Complete();
-                Content = AvaloniaContentControls.Create(content, m_interactions, m_resolveDrag);
+                Content = m_contentControls.Create(content, m_resolveDrag);
                 m_panelContent = content;
             }
             catch (Exception error)

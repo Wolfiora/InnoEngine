@@ -152,7 +152,7 @@ internal sealed class AvaloniaEditorModules : TreeView
             {
                 group = isBuiltIn ? m_builtIn : m_project;
             }
-            Grid label = EditorIcons.Label(EditorIcons.Resolve(IconIDs.SETTINGS), name, out TextBlock glyph);
+            Grid label = EditorIcon.Label(EditorIcon.Resolve(IconIDs.SETTINGS), name, out TextBlock glyph);
             glyph.Classes.Add("editor-module-icon");
             var row = new TreeViewItem { Header = label, Tag = id };
             string description = $"{name} ({id})";

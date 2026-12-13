@@ -58,7 +58,7 @@ internal sealed class CountingRenderDevice : RenderDevice, IRenderDevice
         out RenderTextureReadbackResult? result
     ) => throw new NotSupportedException();
 
-    public void CancelTextureReadback(RenderTextureReadbackHandle readback) => throw new NotSupportedException();
+    public bool CancelTextureReadback(RenderTextureReadbackHandle readback) => throw new NotSupportedException();
 
     public PersistentBufferHandle CreateBuffer(
         PersistentBufferDescriptor descriptor,

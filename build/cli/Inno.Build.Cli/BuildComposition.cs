@@ -14,15 +14,17 @@ using Inno.Scripting.Compiler;
 
 namespace Inno.Build.Cli;
 
-internal static class BuildComposition
+internal sealed class BuildComposition
 {
 #if DEBUG
     private const string HOST_CONFIGURATION = "debug";
 #else
     private const string HOST_CONFIGURATION = "release";
 #endif
+    private readonly BuildPipelineFactory m_buildPipelineFactory = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
 
-    internal static async Task<ProductNativeBuildResult> PrepareNativeAsync(
+    internal async Task<ProductNativeBuildResult> PrepareNativeAsync(
         BuildCompositionContext context,
         string engineRoot,
         string? nativeDependencies = null,
@@ -32,7 +34,7 @@ internal static class BuildComposition
         NativeProductContribution contribution = distribution.ResolveNativeProduct(context.toolsTarget.value, "shader-tools");
         if (nativeDependencies is not null)
         {
-            return await NativeDependencyManifest.AcquireAsync(
+            return await m_nativeDependencyManifest.AcquireAsync(
                 engineRoot,
                 nativeDependencies,
                 context.toolsTarget.value,
@@ -57,7 +59,7 @@ internal static class BuildComposition
         return await contribution.BuildAsync(nativeContext, cancellationToken).ConfigureAwait(false);
     }
 
-    internal static BuildPipeline CreatePipeline(
+    internal BuildPipeline CreatePipeline(
         BuildCompositionContext context,
         EngineHost engine,
         AssetPipeline assets,
@@ -66,7 +68,7 @@ internal static class BuildComposition
         ScriptCompiler compiler,
         string supportPackRoot,
         ToolRunner tools
-    ) => BuildPipelineFactory.Create(
+    ) => m_buildPipelineFactory.Create(
         context,
         StandardBuildDistribution.Create(context, tools).build,
         engine,

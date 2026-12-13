@@ -10,8 +10,26 @@ using Inno.Editor.Animation;
 
 namespace Inno.Editor.Avalonia;
 
-internal static class AnimationPreviewControls
+internal sealed class AnimationPreviewControls(IEnumerable<AnimationTrackEditor> editors)
 {
+    internal Control CreateTracks(
+        IEnumerable<AnimationMotion> motions,
+        Func<AnimationTrackEditor, Control> create
+    ) {
+        HashSet<string> bindings = motions.SelectMany(static motion => motion.extensionTracks)
+            .Select(static track => track.bindingId)
+            .ToHashSet(StringComparer.Ordinal);
+        var surface = new StackPanel { Spacing = 8 };
+        foreach (AnimationTrackEditor editor in editors)
+        {
+            if (bindings.Contains(editor.bindingID))
+            {
+                surface.Children.Add(create(editor));
+            }
+        }
+        return surface.Children.Count > 0 ? surface : EmptyPreview();
+    }
+
     internal static Control CreateSection(
         Control? transport,
         Control? preview,
@@ -29,25 +47,6 @@ internal static class AnimationPreviewControls
             body.Children.Add(options);
         }
         return AvaloniaInspectorControls.CreateInspectorSection("Preview", body, headerAction: transport);
-    }
-
-    internal static Control CreateTracks(
-        IEnumerable<AnimationMotion> motions,
-        IEnumerable<AnimationTrackEditor> editors,
-        Func<AnimationTrackEditor, Control> create
-    ) {
-        HashSet<string> bindings = motions.SelectMany(static motion => motion.extensionTracks)
-            .Select(static track => track.bindingId)
-            .ToHashSet(StringComparer.Ordinal);
-        var surface = new StackPanel { Spacing = 8 };
-        foreach (AnimationTrackEditor editor in editors)
-        {
-            if (bindings.Contains(editor.bindingID))
-            {
-                surface.Children.Add(create(editor));
-            }
-        }
-        return surface.Children.Count > 0 ? surface : EmptyPreview();
     }
 
     internal static Button PlaybackToggle(

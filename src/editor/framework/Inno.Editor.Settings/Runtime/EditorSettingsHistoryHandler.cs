@@ -7,6 +7,8 @@ namespace Inno.Editor.Settings;
 [EditorHistoryHandler(EditorSettingsHistory.KIND)]
 internal sealed class EditorSettingsHistoryHandler(EditorSettings settings) : EditorHistoryHandler
 {
+    private readonly EditorSettingsHistory m_editorSettingsHistory = new();
+
     /// <summary>
     /// Validates both serialized setting documents without changing current settings.
     /// </summary>
@@ -15,7 +17,7 @@ internal sealed class EditorSettingsHistoryHandler(EditorSettings settings) : Ed
     /// </param>
     protected override void Validate(EditorHistoryChange change)
     {
-        (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = EditorSettingsHistory.Read(change);
+        (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_editorSettingsHistory.Read(change);
         settings.ValidateDocument(before.Span);
         settings.ValidateDocument(after.Span);
     }
@@ -42,7 +44,7 @@ internal sealed class EditorSettingsHistoryHandler(EditorSettings settings) : Ed
     ) {
         try
         {
-            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = EditorSettingsHistory.Read(change);
+            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_editorSettingsHistory.Read(change);
             settings.ValidateDocument(before.Span);
             settings.ValidateDocument(after.Span);
             return EditorHistoryAvailability.Available();
@@ -77,7 +79,7 @@ internal sealed class EditorSettingsHistoryHandler(EditorSettings settings) : Ed
         byte[] original = settings.CaptureDocument();
         try
         {
-            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = EditorSettingsHistory.Read(change);
+            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_editorSettingsHistory.Read(change);
             settings.RestoreFromHistory(direction == EditorHistoryDirection.Undo ? before.Span : after.Span);
             settings.NotifyChanged();
             return EditorHistoryResult.Success();

@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
-using System.Linq;
 using System.Runtime.CompilerServices;
 
 namespace Inno.Core.Logging;
@@ -15,8 +13,6 @@ namespace Inno.Core.Logging;
 /// </remarks>
 public static class Log
 {
-    private const string DEFAULT_CATEGORY = "Unknown";
-
     /// <summary>
     /// Writes a debug-level message with its source location.
     /// </summary>
@@ -35,7 +31,7 @@ public static class Log
         object? message,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Debug, $"{message}", null, filePath, lineNumber);
+    ) => LogRouter.current.Write(LogLevel.Debug, $"{message}", null, filePath, lineNumber);
 
     /// <summary>
     /// Writes a formatted message at debug level with its source location.
@@ -62,7 +58,7 @@ public static class Log
         IReadOnlyList<object?>? arguments,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Debug, message, arguments, filePath, lineNumber);
+    ) => LogRouter.current.Write(LogLevel.Debug, message, arguments, filePath, lineNumber);
 
     /// <summary>
     /// Writes a message at informational level with its source location.
@@ -81,7 +77,7 @@ public static class Log
         object? message,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Info, $"{message}", null, filePath, lineNumber);
+    ) => LogRouter.current.Write(LogLevel.Info, $"{message}", null, filePath, lineNumber);
 
     /// <summary>
     /// Writes a formatted message at informational level with its source location.
@@ -107,7 +103,7 @@ public static class Log
         IReadOnlyList<object?>? arguments,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Info, message, arguments, filePath, lineNumber);
+    ) => LogRouter.current.Write(LogLevel.Info, message, arguments, filePath, lineNumber);
 
     /// <summary>
     /// Writes a warning-level message with its source location.
@@ -126,7 +122,7 @@ public static class Log
         object? message,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Warn, $"{message}", null, filePath, lineNumber);
+    ) => LogRouter.current.Write(LogLevel.Warn, $"{message}", null, filePath, lineNumber);
 
     /// <summary>
     /// Writes a formatted message at warning level with its source location.
@@ -152,7 +148,7 @@ public static class Log
         IReadOnlyList<object?>? arguments,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Warn, message, arguments, filePath, lineNumber);
+    ) => LogRouter.current.Write(LogLevel.Warn, message, arguments, filePath, lineNumber);
 
     /// <summary>
     /// Writes a message at error level with its source location.
@@ -171,7 +167,7 @@ public static class Log
         object? message,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Error, $"{message}", null, filePath, lineNumber);
+    ) => LogRouter.current.Write(LogLevel.Error, $"{message}", null, filePath, lineNumber);
 
     /// <summary>
     /// Writes a formatted message at error level with its source location.
@@ -197,7 +193,7 @@ public static class Log
         IReadOnlyList<object?>? arguments,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Error, message, arguments, filePath, lineNumber);
+    ) => LogRouter.current.Write(LogLevel.Error, message, arguments, filePath, lineNumber);
 
     /// <summary>
     /// Writes a fatal-level message with its source location.
@@ -216,7 +212,7 @@ public static class Log
         object? message,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Fatal, $"{message}", null, filePath, lineNumber);
+    ) => LogRouter.current.Write(LogLevel.Fatal, $"{message}", null, filePath, lineNumber);
 
     /// <summary>
     /// Writes a formatted message at fatal level with its source location.
@@ -242,50 +238,5 @@ public static class Log
         IReadOnlyList<object?>? arguments,
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0
-    ) => Write(LogLevel.Fatal, message, arguments, filePath, lineNumber);
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void Write(
-        LogLevel level,
-        string message,
-        IReadOnlyList<object?>? arguments,
-        string filePath,
-        int lineNumber
-    ) {
-        LogRouter router = LogRouter.current;
-        if (!router.IsEnabled(level))
-        {
-            return;
-        }
-
-        string category = GetCategory(filePath);
-        string rendered = arguments is null || arguments.Count == 0
-                          ? message
-                          : string.Format(message, arguments.ToArray());
-        router.Dispatch(
-            new LogEntry(
-                level,
-                null,
-                null,
-                category,
-                rendered,
-                string.IsNullOrWhiteSpace(filePath) ? DEFAULT_CATEGORY : filePath,
-                lineNumber,
-                new StackTrace(2, true).ToString(),
-                LogSessionContext.current
-            )
-        );
-    }
-
-    private static string GetCategory(string filePath)
-    {
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            return DEFAULT_CATEGORY;
-        }
-
-        // Compiler source paths belong to the authoring host, which can differ from the runtime host.
-        int fileNameStart = Math.Max(filePath.LastIndexOf('/'), filePath.LastIndexOf('\\')) + 1;
-        return Path.GetFileNameWithoutExtension(filePath.AsSpan(fileNameStart)).ToString();
-    }
+    ) => LogRouter.current.Write(LogLevel.Fatal, message, arguments, filePath, lineNumber);
 }

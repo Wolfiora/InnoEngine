@@ -7,8 +7,10 @@ namespace Inno.Build.Toolchains.Bgfx;
 /// <summary>
 /// Publishes pinned graphics tools from an isolated source snapshot.
 /// </summary>
-public static class BgfxToolsBuild
+public sealed class BgfxToolsBuild
 {
+    private readonly BgfxBuildSession m_session = new(componentDescriptor, includeTools: true);
+
     /// <summary>
     /// Gets the offline-tool producer sharing BGFX source and recipe owners without consuming runtime bindings.
     /// </summary>
@@ -42,11 +44,11 @@ public static class BgfxToolsBuild
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled.
     /// </exception>
-    public static Task<NativeBuildProduct> BuildAsync(
+    public Task<NativeBuildProduct> BuildAsync(
         NativeBuildContext context,
         BgfxNativeBuildProfile profile,
         CancellationToken cancellationToken = default
-    ) => BgfxBuildSession.PublishAsync(context, profile, true, cancellationToken);
+    ) => m_session.PublishAsync(context, profile, cancellationToken);
 
     /// <summary>
     /// Freezes offline-tool source, selected tools and profile arguments without compiling.
@@ -78,5 +80,5 @@ public static class BgfxToolsBuild
     public static NativeBuildRecipe CreateRecipe(
         NativeBuildContext context,
         BgfxNativeBuildProfile profile
-    ) => new BgfxBuildRequest(context, profile, true).recipe;
+    ) => new BgfxBuildRequest(context, profile, componentDescriptor, includeTools: true).recipe;
 }

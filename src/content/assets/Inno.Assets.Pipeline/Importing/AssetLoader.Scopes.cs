@@ -6,6 +6,8 @@ namespace Inno.Assets.Pipeline;
 
 public sealed partial class AssetLoader
 {
+    private readonly AssetScopeRules m_assetScopeRules = new();
+
     internal string? FindScopeViolation(
         Guid persistentID,
         AssetPath path,
@@ -27,12 +29,12 @@ public sealed partial class AssetLoader
             }
             if (record is null)
             {
-                return AssetScopeRules.CanReference(ownerScope, AssetScopeRules.ReadPathScope(candidatePath))
+                return AssetScopeRules.CanReference(ownerScope, m_assetScopeRules.ReadPathScope(candidatePath))
                        ? null
                        : candidatePath.ToString();
             }
             AssetDeploymentScope declared = (AssetDeploymentScope)record.meta.deploymentScope;
-            AssetDeploymentScope target = AssetScopeRules.GetEffectiveScope(AssetPath.Parse(record.relativePath), declared);
+            AssetDeploymentScope target = m_assetScopeRules.GetEffectiveScope(AssetPath.Parse(record.relativePath), declared);
             if (!AssetScopeRules.CanReference(ownerScope, target))
             {
                 return record.relativePath;

@@ -9,6 +9,8 @@ namespace Inno.Tooling.Architecture.Integration.Tests;
 
 public sealed class DocumentationPublicationTests
 {
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public async Task RetainsAuthorChangesAcrossRetriesAndRejectsSupersededExports()
     {
@@ -19,7 +21,7 @@ public sealed class DocumentationPublicationTests
             string project = Path.Combine(engine, "tools/Inno.Tooling.Cli/Inno.Tooling.Cli.csproj");
             string output = Path.Combine(root, "sdk");
             string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchainEnvironment.RunAsync(
                 sdk,
                 ["build", project, "-c", "Release", "--artifacts-path", output, "--disable-build-servers"],
                 engine
@@ -28,7 +30,7 @@ public sealed class DocumentationPublicationTests
                 engine,
                 "tests/tools/Inno.Tooling.Architecture.Integration.Tests/fixtures/documentation_publication.py"
             );
-            await ToolchainEnvironment.RunAsync(OperatingSystem.IsWindows() ? "python" : "python3", [
+            await m_toolchainEnvironment.RunAsync(OperatingSystem.IsWindows() ? "python" : "python3", [
                 "-B",
                 fixture,
                 Path.Combine(engine, ".github/scripts/documentation_artifacts.py"),

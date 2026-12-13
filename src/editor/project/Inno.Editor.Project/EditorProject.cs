@@ -26,26 +26,126 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
 {
     private readonly LifetimeScope m_resources;
     private readonly EditorExecutionContent m_executionContent;
+    private readonly AssetPipeline m_assets;
+    private readonly IdentityAllocator m_identities;
+    private readonly PluginEnvironment m_plugins;
+    private readonly ScriptCompiler m_compiler;
+    private readonly ProjectSettingsStore m_settings;
+    private volatile bool m_retiring;
     private bool m_disposed;
 
     private EditorProject(
-        LifetimeScope resources,
         string projectDirectory,
-        ProjectSettingsStore settings,
-        AssetPipeline assets,
-        IdentityAllocator identities,
-        PluginEnvironment plugins,
-        ScriptCompiler compiler,
-        SerializationRegistry serialization
+        EngineHost engineHost,
+        string dotnetHost,
+        IScriptPresentationCompiler? presentationCompiler,
+        CancellationToken cancellationToken
     ) {
-        m_resources = resources;
-        m_executionContent = resources.Own(new EditorExecutionContent(projectDirectory, assets, serialization));
-        this.projectDirectory = projectDirectory;
-        this.settings = settings;
-        this.assets = assets;
-        this.identities = identities;
-        this.plugins = plugins;
-        this.compiler = compiler;
+        var assetSerializationContext = new AssetSerializationContext();
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectDirectory);
+        ArgumentNullException.ThrowIfNull(engineHost);
+        ArgumentException.ThrowIfNullOrWhiteSpace(dotnetHost);
+        cancellationToken.ThrowIfCancellationRequested();
+        Logger log = engineHost.logs.CreateLogger<EditorProject>();
+        string projectRoot = Path.GetFullPath(projectDirectory);
+        string assetRoot = Path.Combine(projectRoot, "Assets");
+        string pluginRoot = Path.Combine(projectRoot, "Plugins");
+        string libraryRoot = Path.Combine(projectRoot, "Library");
+
+        var identities = new IdentityAllocator();
+        var resources = new LifetimeScope();
+        try
+        {
+            _ = resources.Own(
+                FileLease.AcquireAsync(
+                    Path.Combine(libraryRoot, "Editor", "project.lock"),
+                    TimeSpan.Zero,
+                    cancellationToken
+                ).AsTask().GetAwaiter().GetResult()
+            );
+            Directory.CreateDirectory(assetRoot);
+            Directory.CreateDirectory(pluginRoot);
+            var pluginSources = new PluginSourceService(engineHost.serialization, pluginRoot, libraryRoot);
+            PluginScanResult pluginScan = pluginSources.Scan();
+            AssetPipelineOptions defaultOptions = AssetPipelineOptions.Create(assetRoot, libraryRoot);
+            AssetSourceMount projectMount = defaultOptions.sourceMounts!.Single(
+                static mount => mount.id == AssetSourceID.project
+            );
+            AssetPipeline assets = resources.Own(
+                new AssetPipeline(
+                    engineHost.modules,
+                    engineHost.types,
+                    engineHost.serialization,
+                    identities,
+                    engineHost.diagnostics,
+                    engineHost.logs,
+                    defaultOptions with
+                    {
+                        deferUnavailableExtensions = true,
+                        sourceMounts =
+                        [
+                            projectMount,
+                            .. PluginSourceService.GetActivatableMounts(pluginScan)
+                        ]
+                    }
+                )
+            );
+            ProjectSettingsStore settings = resources.Own(
+                new ProjectSettingsStore(
+                    new FileByteDocumentStore(Path.GetFullPath(Path.Combine(projectRoot, SettingsFileNames.PROJECT))),
+                    engineHost.types,
+                    engineHost.serialization,
+                    ProjectID.FromName(new DirectoryInfo(projectRoot).Name),
+                    assetSerializationContext.Create(assets)
+                )
+            );
+            PluginEnvironment plugins = resources.Own(
+                new PluginEnvironment(
+                    assets,
+                    settings,
+                    engineHost.serialization,
+                    pluginRoot,
+                    libraryRoot,
+                    pluginScan,
+                    engineHost.modules.generations
+                )
+            );
+            foreach (PluginDiagnostic diagnostic in plugins.discovery.diagnostics)
+            {
+                log.Write(
+                    LogLevel.Warn,
+                    "Plugin source '{0}' was excluded from the active candidate: {1}",
+                    [diagnostic.sourcePath, diagnostic.message]
+                );
+            }
+            ScriptCompiler compiler = resources.Own(
+                new ScriptCompiler(
+                    new ScriptCompilerOptions
+                    {
+                        projectRootDirectory = projectRoot,
+                        compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot),
+                        workerHost = presentationCompiler is null ? null : dotnetHost,
+                        presentationCompiler = presentationCompiler
+                    },
+                    assets,
+                    plugins
+                )
+            );
+            compiler.Prewarm();
+            m_resources = resources;
+            m_executionContent = resources.Own(new EditorExecutionContent(projectRoot, assets, engineHost.serialization));
+            this.projectDirectory = projectRoot;
+            m_settings = settings;
+            m_assets = assets;
+            m_identities = identities;
+            m_plugins = plugins;
+            m_compiler = compiler;
+        }
+        catch
+        {
+            resources.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -56,27 +156,42 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
     /// <summary>
     /// Gets the borrowed authoring asset pipeline, valid until this owner retires.
     /// </summary>
-    public AssetPipeline assets { get; }
+    /// <exception cref="ObjectDisposedException">
+    /// Project retirement has begun.
+    /// </exception>
+    public AssetPipeline assets => Borrow(m_assets);
 
     /// <summary>
     /// Gets the asset identity allocator owned by this project.
     /// </summary>
-    public IdentityAllocator identities { get; }
+    /// <exception cref="ObjectDisposedException">
+    /// Project retirement has begun.
+    /// </exception>
+    public IdentityAllocator identities => Borrow(m_identities);
 
     /// <summary>
     /// Gets the selected plugin environment used by the Editor authoring pipeline.
     /// </summary>
-    public PluginEnvironment plugins { get; }
+    /// <exception cref="ObjectDisposedException">
+    /// Project retirement has begun.
+    /// </exception>
+    public PluginEnvironment plugins => Borrow(m_plugins);
 
     /// <summary>
     /// Gets the project compiler; its in-flight work must finish before this owner is disposed.
     /// </summary>
-    public ScriptCompiler compiler { get; }
+    /// <exception cref="ObjectDisposedException">
+    /// Project retirement has begun.
+    /// </exception>
+    public ScriptCompiler compiler => Borrow(m_compiler);
 
     /// <summary>
     /// Gets the borrowed project settings store.
     /// </summary>
-    public ProjectSettingsStore settings { get; }
+    /// <exception cref="ObjectDisposedException">
+    /// Project retirement has begun.
+    /// </exception>
+    public ProjectSettingsStore settings => Borrow(m_settings);
 
     /// <summary>
     /// Validates and lends the current runtime content pack to one Editor execution candidate.
@@ -101,7 +216,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         Func<string, CancellationToken, Task<TResult>> consume,
         CancellationToken cancellationToken = default
     ) {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_retiring, this);
         return m_executionContent.UseAsync(consume, cancellationToken);
     }
 
@@ -114,6 +229,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         {
             return;
         }
+        m_retiring = true;
         m_resources.Dispose();
         m_disposed = true;
     }
@@ -131,7 +247,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
     /// </param>
     public void Update(bool allowPluginRefresh)
     {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObjectDisposedException.ThrowIf(m_retiring, this);
         if (allowPluginRefresh)
         {
             plugins.Update();
@@ -189,7 +305,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
     /// Cancels before acquiring project ownership.
     /// </param>
     /// <returns>
-    /// The independently owned project. Dispose it after sessions and compilation have retired.
+    /// The project owner responsible for retiring the acquired services.
     /// </returns>
     /// <seealso cref="Open(string, EngineHost, string, CancellationToken)"/>
     public static EditorProject Open(
@@ -198,99 +314,11 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         string dotnetHost,
         IScriptPresentationCompiler? presentationCompiler,
         CancellationToken cancellationToken
-    ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(projectDirectory);
-        ArgumentNullException.ThrowIfNull(engineHost);
-        ArgumentException.ThrowIfNullOrWhiteSpace(dotnetHost);
-        cancellationToken.ThrowIfCancellationRequested();
-        Logger log = engineHost.logs.CreateLogger<EditorProject>();
-        string projectRoot = Path.GetFullPath(projectDirectory);
-        string assetRoot = Path.Combine(projectRoot, "Assets");
-        string pluginRoot = Path.Combine(projectRoot, "Plugins");
-        string libraryRoot = Path.Combine(projectRoot, "Library");
+    ) => new(projectDirectory, engineHost, dotnetHost, presentationCompiler, cancellationToken);
 
-        var identities = new IdentityAllocator();
-        var resources = new LifetimeScope();
-        try
-        {
-            _ = resources.Own(
-                FileLease.AcquireAsync(
-                    Path.Combine(libraryRoot, "Editor", "project.lock"),
-                    TimeSpan.Zero,
-                    cancellationToken
-                ).AsTask().GetAwaiter().GetResult()
-            );
-            Directory.CreateDirectory(assetRoot);
-            Directory.CreateDirectory(pluginRoot);
-            var pluginSources = new PluginSourceService(engineHost.serialization, pluginRoot, libraryRoot);
-            PluginScanResult pluginScan = pluginSources.Scan();
-            AssetPipelineOptions defaultOptions = AssetPipelineOptions.Create(assetRoot, libraryRoot);
-            AssetSourceMount projectMount = defaultOptions.sourceMounts!.Single(
-                static mount => mount.id == AssetSourceID.project
-            );
-            AssetPipeline assets = resources.Own(
-                new AssetPipeline(
-                    engineHost.modules,
-                    engineHost.types,
-                    engineHost.serialization,
-                    identities,
-                    engineHost.diagnostics,
-                    engineHost.logs,
-                    defaultOptions with
-                    {
-                        deferUnavailableExtensions = true,
-                        sourceMounts =
-                        [
-                            projectMount,
-                            .. PluginSourceService.GetActivatableMounts(pluginScan)
-                        ]
-                    }
-                )
-            );
-            ProjectSettingsStore settings = resources.Own(
-                new ProjectSettingsStore(
-                    new FileByteDocumentStore(Path.GetFullPath(Path.Combine(projectRoot, SettingsFileNames.PROJECT))),
-                    engineHost.types,
-                    engineHost.serialization,
-                    ProjectID.FromName(new DirectoryInfo(projectRoot).Name),
-                    AssetSerializationContext.Create(assets)
-                )
-            );
-            PluginEnvironment plugins = resources.Own(
-                new PluginEnvironment(
-                    assets,
-                    settings,
-                    engineHost.serialization,
-                    pluginRoot,
-                    libraryRoot,
-                    pluginScan,
-                    engineHost.modules.generations
-                )
-            );
-            foreach (PluginDiagnostic diagnostic in plugins.discovery.diagnostics)
-            {
-                log.Write(
-                    LogLevel.Warn,
-                    "Plugin source '{0}' was excluded from the active candidate: {1}",
-                    [diagnostic.sourcePath, diagnostic.message]
-                );
-            }
-            var compiler = new ScriptCompiler(
-                new ScriptCompilerOptions
-                {
-                    projectRootDirectory = projectRoot,
-                    compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot),
-                    presentationCompiler = presentationCompiler
-                },
-                assets,
-                plugins
-            );
-            return new EditorProject(resources, projectRoot, settings, assets, identities, plugins, compiler, engineHost.serialization);
-        }
-        catch
-        {
-            resources.Dispose();
-            throw;
-        }
+    private T Borrow<T>(T resource)
+    {
+        ObjectDisposedException.ThrowIf(m_retiring, this);
+        return resource;
     }
 }

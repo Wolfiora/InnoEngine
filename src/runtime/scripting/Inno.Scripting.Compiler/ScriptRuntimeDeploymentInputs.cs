@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 
 namespace Inno.Scripting.Compiler;
 
@@ -14,7 +15,7 @@ namespace Inno.Scripting.Compiler;
 public sealed class ScriptRuntimeDeploymentInputs
 {
     /// <summary>
-    /// Identifies explicit input directories without loading or compiling their contents.
+    /// Creates a Player selection and binds an omitted runtime identifier to the calling host.
     /// </summary>
     /// <param name="referenceDirectory">
     /// The selected Player's absolute runtime reference directory.
@@ -26,7 +27,7 @@ public sealed class ScriptRuntimeDeploymentInputs
     /// The selected Player's runtime identifier. Omit it when targeting the current host.
     /// </param>
     /// <exception cref="ArgumentException">
-    /// A directory is empty or is not absolute.
+    /// A directory is empty or relative, or the supplied runtime identifier contains invalid characters.
     /// </exception>
     public ScriptRuntimeDeploymentInputs(
         string referenceDirectory,
@@ -35,6 +36,13 @@ public sealed class ScriptRuntimeDeploymentInputs
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(referenceDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(generatorDirectory);
+        runtimeIdentifier ??= RuntimeInformation.RuntimeIdentifier;
+        ArgumentException.ThrowIfNullOrWhiteSpace(runtimeIdentifier);
+        if (runtimeIdentifier.AsSpan().ContainsAnyExcept(
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._".AsSpan()
+        )) {
+            throw new ArgumentException($"Invalid Player runtime identifier '{runtimeIdentifier}'.", nameof(runtimeIdentifier));
+        }
         if (!Path.IsPathFullyQualified(referenceDirectory) || !Path.IsPathFullyQualified(generatorDirectory))
         {
             throw new ArgumentException("Runtime deployment inputs require explicit absolute directories.");
@@ -55,7 +63,7 @@ public sealed class ScriptRuntimeDeploymentInputs
     public string generatorDirectory { get; }
 
     /// <summary>
-    /// Gets the selected Player's runtime identifier, or null for the current host.
+    /// Gets the runtime identifier selected by the caller before dispatch to a compiler worker.
     /// </summary>
-    public string? runtimeIdentifier { get; }
+    public string runtimeIdentifier { get; }
 }

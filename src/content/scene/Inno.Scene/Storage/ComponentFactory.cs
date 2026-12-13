@@ -6,9 +6,9 @@ namespace Inno.Scene;
 /// <summary>
 /// Creates component instances without retaining runtime type or constructor caches.
 /// </summary>
-internal static class ComponentFactory
+internal sealed class ComponentFactory
 {
-    internal static GameComponent Create(
+    internal GameComponent Create(
         Type componentType,
         TypeCacheSnapshot types
     ) {

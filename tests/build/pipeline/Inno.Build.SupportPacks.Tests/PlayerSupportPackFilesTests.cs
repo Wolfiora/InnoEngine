@@ -9,6 +9,11 @@ namespace Inno.Build.SupportPacks.Tests;
 
 public sealed class PlayerSupportPackFilesTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
+    private readonly PlayerSupportPackFiles m_playerSupportPackFiles = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public async Task CompositionInputsUseThePlayerBuildsPlatformQualifiedAnalyzers()
     {
@@ -59,17 +64,17 @@ public sealed class PlayerSupportPackFilesTests
                 File.WriteAllText(Path.Combine(platformOutput, name + ".dll"), "x64 " + name);
             }
             string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
-            DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveAsync(host, project);
+            DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(host, project);
             string[] properties = ["-p:Configuration=Release", "-p:Platform=x64"];
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchainEnvironment.RunAsync(
                 sdk.hostPath,
                 [sdk.cliPath, "restore", project, "-v:quiet", "-nodeReuse:false", .. properties],
                 root,
-                DotNetSdkEnvironment.Create(sdk.hostPath),
+                m_dotNetSdkEnvironment.Create(sdk.hostPath),
                 CancellationToken.None
             );
 
-            await PlayerSupportPackFiles.CopyCompositionInputsAsync(
+            await m_playerSupportPackFiles.CopyCompositionInputsAsync(
                 new PlayerSupportPackBuildContext(root, staging, sdk),
                 project,
                 staging,

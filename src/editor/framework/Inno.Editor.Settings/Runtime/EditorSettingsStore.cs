@@ -10,7 +10,6 @@ namespace Inno.Editor.Settings;
 internal sealed class EditorSettingsStore
 {
     internal const string FILE_NAME = SettingsFileNames.EDITOR;
-
     private readonly SettingsDocumentStore<EditorSettingsDocument> m_documents;
     private Dictionary<string, EditorSettingObject> m_values;
 

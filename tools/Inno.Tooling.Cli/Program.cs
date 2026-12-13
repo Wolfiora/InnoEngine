@@ -1,13 +1,16 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Core.Jobs;
 using Inno.Tooling.Architecture;
 using Inno.Tooling.Validation;
 
 namespace Inno.Tooling.Cli;
 
-internal static class Program
+internal sealed class Program
 {
+    private Program() {}
+
     private static async Task<int> Main(string[] arguments)
     {
         using var cancellation = new CancellationTokenSource();
@@ -21,6 +24,7 @@ internal static class Program
         };
         try
         {
+            using IDisposable jobs = JobResourceManager.instance.EnterEntry(cancellation.Token);
             return arguments switch
             {
                 ["validate", .. var options] => await ValidationCommand.ExecuteAsync(options, cancellation.Token).ConfigureAwait(false),

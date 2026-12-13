@@ -5,12 +5,14 @@ using System.Runtime.CompilerServices;
 
 namespace Inno.Core.Diagnostics;
 
-internal static class DiagnosticCallerResolver
+internal sealed class DiagnosticCallerResolver
 {
-    private static readonly ConditionalWeakTable<Type, CallerInfo> CALLERS = new();
+    private readonly ConditionalWeakTable<Type, CallerInfo> m_callers = new();
+
+    internal void Clear() => m_callers.Clear();
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static DiagnosticSource Resolve(
+    internal DiagnosticSource Resolve(
         string group,
         Guid? targetID = null,
         string? displayName = null
@@ -22,7 +24,7 @@ internal static class DiagnosticCallerResolver
         }
 
         Type callerType = ResolveCallerType();
-        CallerInfo caller = CALLERS.GetValue(callerType, static type =>
+        CallerInfo caller = m_callers.GetValue(callerType, static type =>
         {
             string assemblyName = type.Assembly.GetName().Name
                                   ?? throw new InvalidOperationException("The diagnostic caller assembly has no simple name.");

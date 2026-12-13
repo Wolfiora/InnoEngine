@@ -9,11 +9,13 @@ using Microsoft.CodeAnalysis.Text;
 namespace Inno.Tooling.Architecture;
 
 // Text operations shared by the layout rules.
-internal static class StyleLayout
+internal sealed class StyleLayout
 {
     internal const int INDENT = 4;
     internal const int WIDTH = 120;
     internal const int HARD_WIDTH = 140;
+
+    private StyleLayout() {}
 
     // An expression in a hole of an interpolated string is never broken: the string stays one unit.
     internal static bool IsInInterpolation(SyntaxNode node)

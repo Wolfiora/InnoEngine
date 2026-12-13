@@ -30,7 +30,7 @@ internal sealed partial class EditorInteractions
                     value.type.FullName ?? value.type.Name,
                     value.type.Assembly.GetName().Name ?? string.Empty,
                     EditorActionRouter.ContractName(value.query.argumentType),
-                    EditorValueCodec.Describe(value.query.argumentType, m_actionSerialization),
+                    m_editorValueCodec.Describe(value.query.argumentType, m_actionSerialization),
                     EditorActionRouter.ContractName(value.query.resultType),
                     value.description
                 ))
@@ -44,6 +44,10 @@ internal sealed partial class EditorInteractions
         EnsureActionOwner();
         ArgumentNullException.ThrowIfNull(request);
         using ActionInvocation invocation = EnterActionScope();
+        if (request.expectedGeneration is { } expected && expected != m_catalog?.extensions.generation)
+        {
+            return EditorQueryResult.Failure(EditorActionStatus.Conflict, "The query catalog has changed.");
+        }
         EditorExtensionCatalog.QueryRegistration? registration = m_catalog?.extensions.queries
             .FirstOrDefault(value => string.Equals(value.id, request.query, StringComparison.Ordinal));
         if (registration is null)
@@ -62,7 +66,7 @@ internal sealed partial class EditorInteractions
             }
             try
             {
-                argument = EditorValueCodec.ReadJson(request.argumentJson, argumentType, m_actionSerialization);
+                argument = m_editorValueCodec.ReadJson(request.argumentJson, argumentType, m_actionSerialization);
             }
             catch (Exception exception) when (
                 exception is ArgumentException

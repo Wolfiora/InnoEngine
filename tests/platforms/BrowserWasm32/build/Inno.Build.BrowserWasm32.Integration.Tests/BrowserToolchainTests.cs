@@ -12,6 +12,8 @@ namespace Inno.Build.BrowserWasm32.Integration.Tests;
 
 public sealed class BrowserToolchainTests : IDisposable
 {
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly EmscriptenToolchainResolver m_resolver = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoBrowserToolchainTests", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
@@ -30,7 +32,7 @@ public sealed class BrowserToolchainTests : IDisposable
         string? parentRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
         string? parentLlvm = Environment.GetEnvironmentVariable("DOTNET_EMSCRIPTEN_LLVM_ROOT");
 
-        IReadOnlyDictionary<string, string> environment = await EmscriptenToolchainResolver.ResolveAsync("dotnet", project);
+        IReadOnlyDictionary<string, string> environment = await m_resolver.ResolveAsync("dotnet", project);
 
         Assert.Equal(Path.Combine(m_root, "selected-sdk", "bin"), environment["DOTNET_EMSCRIPTEN_LLVM_ROOT"]);
         Assert.True(
@@ -55,7 +57,7 @@ public sealed class BrowserToolchainTests : IDisposable
         File.Delete(Path.Combine(m_root, "selected-node", "bin", NodeFileName()));
 
         FileNotFoundException failure = await Assert.ThrowsAsync<FileNotFoundException>(
-            () => EmscriptenToolchainResolver.ResolveAsync("dotnet", project)
+            () => m_resolver.ResolveAsync("dotnet", project)
         );
 
         Assert.EndsWith(NodeFileName(), failure.FileName);
@@ -69,7 +71,7 @@ public sealed class BrowserToolchainTests : IDisposable
         new XDocument(new XElement("Project")).Save(project);
 
         InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => EmscriptenToolchainResolver.ResolveAsync("dotnet", project)
+            () => m_resolver.ResolveAsync("dotnet", project)
         );
 
         Assert.Contains("EmscriptenSdkToolsPath", failure.Message, StringComparison.Ordinal);
@@ -87,7 +89,7 @@ public sealed class BrowserToolchainTests : IDisposable
             new XElement("Project", new XElement("PropertyGroup", new XElement("Result", "$(" + VARIABLE + ")")))
         ).Save(project);
 
-        string output = await ToolchainEnvironment.CaptureOutputAsync(
+        string output = await m_toolchainEnvironment.CaptureOutputAsync(
             "dotnet",
             ["msbuild", project, "-nologo", "-nodeReuse:false", "-getProperty:Result"],
             m_root,
@@ -104,7 +106,7 @@ public sealed class BrowserToolchainTests : IDisposable
     {
         Directory.CreateDirectory(m_root);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => ToolchainEnvironment.CaptureOutputAsync(
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m_toolchainEnvironment.CaptureOutputAsync(
             "dotnet",
             ["--inno-invalid-option"],
             m_root,
@@ -118,7 +120,7 @@ public sealed class BrowserToolchainTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ToolchainEnvironment.CaptureOutputAsync(
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => m_toolchainEnvironment.CaptureOutputAsync(
             "inno-tool-that-does-not-exist",
             [],
             m_root,

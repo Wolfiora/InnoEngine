@@ -2,21 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using Inno.Core.Serialization;
 
 namespace Inno.Adapter.Serialization.DotNet;
 
-internal static class ReflectionStructMetadata
+internal sealed class ReflectionStructMetadata
 {
     private const BindingFlags MEMBERS = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
-    private static readonly ConditionalWeakTable<Type, MembersBox> CACHE = new();
-
-    internal static SerializationMemberMetadata[] GetMembers(Type structType)
-        => CACHE.GetValue(structType, static type => new MembersBox(BuildMembers(type))).members;
-
-    internal static bool HasPureFieldAccess(
+    internal bool HasPureFieldAccess(
         Type type,
         SerializationTypeMetadata metadata
     ) {
@@ -41,7 +35,7 @@ internal static class ReflectionStructMetadata
         return true;
     }
 
-    private static SerializationMemberMetadata[] BuildMembers(Type structType)
+    internal static SerializationMemberMetadata[] BuildMembers(Type structType)
     {
         List<SerializationMemberMetadata> members = [];
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -161,6 +155,4 @@ internal static class ReflectionStructMetadata
             setter is null ? null : property.SetValue
         );
     }
-
-    private sealed record MembersBox(SerializationMemberMetadata[] members);
 }

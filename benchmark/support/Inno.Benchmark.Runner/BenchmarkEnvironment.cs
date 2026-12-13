@@ -8,8 +8,10 @@ using System.Text.Json;
 
 namespace Inno.Benchmark.Runner;
 
-internal static class BenchmarkEnvironment
+internal sealed class BenchmarkEnvironment
 {
+    private BenchmarkEnvironment() {}
+
     internal static void Write(
         Assembly assembly,
         string path,

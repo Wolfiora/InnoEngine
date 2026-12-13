@@ -16,7 +16,7 @@ namespace Inno.Build;
 /// <summary>
 /// Writes the deterministic runtime content format shared by the Editor and Player.
 /// </summary>
-public static class ContentPackWriter
+public sealed class ContentPackWriter
 {
     private const int COPY_BUFFER_SIZE = 128 * 1024;
     private static readonly DateTimeOffset ARCHIVE_TIME = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -43,15 +43,18 @@ public static class ContentPackWriter
     /// <exception cref="InvalidDataException">
     /// A payload or the complete pack exceeds the default runtime reading limits.
     /// </exception>
-    public static async ValueTask<(string packPath, string contentHash)> WriteAsync(
+    public async ValueTask<(string packPath, string contentHash)> WriteAsync(
         string sourceRoot,
         string contentRoot,
         SerializationGeneration serialization,
         CancellationToken cancellationToken
     ) {
+        var contentPackIndexCodec = new ContentPackIndexCodec();
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         Directory.CreateDirectory(contentRoot);
         string temporary = Path.Combine(contentRoot, ".content.pack.staging-" + Guid.NewGuid().ToString("N"));
-        string[] files = PathBoundary.EnumerateFiles(sourceRoot)
+        string[] files = paths.EnumerateFiles(sourceRoot)
             .Take(LIMITS.entryCount + 1)
             .OrderBy(static value => value, StringComparer.Ordinal)
             .ToArray();
@@ -112,7 +115,7 @@ public static class ContentPackWriter
                     entries.Add(new ContentEntry(keys[index], length, Convert.ToHexString(hash.GetHashAndReset())));
                 }
                 var inventory = new ContentPackIndex(entries);
-                byte[] indexBytes = ContentPackIndexCodec.Encode(inventory, serialization);
+                byte[] indexBytes = contentPackIndexCodec.Encode(inventory, serialization);
                 if (indexBytes.Length > LIMITS.indexBytes)
                 {
                     throw new InvalidDataException("The content inventory exceeds the pack writing budget.");
@@ -140,7 +143,7 @@ public static class ContentPackWriter
             }
             cancellationToken.ThrowIfCancellationRequested();
             string packPath = Path.Combine(contentRoot, $"content-{contentHash}.pack");
-            AtomicFile.Install(temporary, packPath);
+            atomicFile.Install(temporary, packPath);
             return (packPath, contentHash);
         }
         catch

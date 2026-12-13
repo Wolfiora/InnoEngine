@@ -14,8 +14,10 @@ namespace Inno.Tooling.Validation;
 /// <summary>
 /// Executes a compiled VSTest union and gives each discovered process-isolated contract its own host.
 /// </summary>
-public static class ValidationTestExecution
+public sealed class ValidationTestExecution
 {
+    private ValidationTestExecution() {}
+
     /// <summary>
     /// Runs the selected solution and records per-owner discovery, execution receipts and TRX files.
     /// </summary>
@@ -67,6 +69,8 @@ public static class ValidationTestExecution
         string? nativeDependencies,
         CancellationToken cancellationToken
     ) {
+        var process = new ValidationProcess();
+        var atomicFile = new AtomicFile();
         if (assemblies.Count == 0 || assemblies.Any(pair => !File.Exists(pair.Value)) || !File.Exists(logger))
         {
             throw new InvalidDataException("Execution requires compiled test assemblies and their VSTest discovery logger.");
@@ -103,7 +107,7 @@ public static class ValidationTestExecution
         long tick = Stopwatch.GetTimestamp();
         try
         {
-            await ValidationProcess.RunAsync(dotnet, [
+            await process.RunAsync(dotnet, [
                 "test",
                 solution,
                 "--configuration",
@@ -154,7 +158,7 @@ public static class ValidationTestExecution
                 )
             ).Save(runSettings);
             string receipt = Path.Combine(results, "discovery-" + Guid.NewGuid().ToString("N") + ".json");
-            await ValidationProcess.RunAsync(
+            await process.RunAsync(
                 dotnet,
                 [
                     "vstest",
@@ -220,7 +224,7 @@ public static class ValidationTestExecution
                 string id = "isolated-" + Guid.NewGuid().ToString("N");
                 try
                 {
-                    await ValidationProcess.RunAsync(
+                    await process.RunAsync(
                         dotnet,
                         [
                             "test",
@@ -278,7 +282,7 @@ public static class ValidationTestExecution
                     Stopwatch.GetElapsedTime(tick).TotalSeconds
                 )
             );
-            AtomicFile.WriteAllBytes(Path.Combine(results, "execution-summary.json"), JsonSerializer.SerializeToUtf8Bytes(stages));
+            atomicFile.WriteAllBytes(Path.Combine(results, "execution-summary.json"), JsonSerializer.SerializeToUtf8Bytes(stages));
         }
     }
 

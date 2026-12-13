@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Core.Execution;
+using Inno.Core.Jobs;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Reload;
 using Inno.References;
@@ -18,6 +19,7 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 public sealed partial class AssetPipeline
 {
+    private readonly AssetSample m_assetSample = new();
     private AssetSampleImportTransaction? m_sampleImport;
     private bool m_reconcileSampleImport;
 
@@ -53,7 +55,7 @@ public sealed partial class AssetPipeline
         {
             throw new ArgumentException($"Asset source '{source}' is not an installed Plugin sample directory.", nameof(source));
         }
-        AssetPath target = AssetPath.Project(AssetSample.GetImportName(source));
+        AssetPath target = AssetPath.Project(m_assetSample.GetImportName(source));
         RequireSampleDestination(target);
         AssetSourceMount sourceMount = sourceMounts.Single(mount => mount.id == source.source);
         string transactionRoot = Path.Combine(libraryRoot, "AssetDatabase", "Transactions", Guid.NewGuid().ToString("N"));
@@ -147,7 +149,7 @@ public sealed partial class AssetPipeline
         AssetLoader activeLoader = GetLoader();
         transaction.recovery = activeLoader.CaptureRecoveryStates();
         AssetSourceMount[] mounts = sourceMounts.ToArray();
-        return Task.Run(() =>
+        return JobResourceManager.instance.RunAsync(() =>
         {
             PreparedSourceMounts prepared = PrepareSourceMountCatalog(activeLoader, mounts, cancellationToken);
             try
@@ -215,7 +217,7 @@ public sealed partial class AssetPipeline
         beforePublish?.Invoke(transaction.target);
         transaction.candidate.Complete();
         FinishSampleImport(transaction);
-        InvokeObservers(changed, new AssetChangeSet(m_revision, committed));
+        InvokeObservers(m_changed, new AssetChangeSet(m_revision, committed));
     }
 
     internal void RollbackSampleImport(AssetSampleImportTransaction transaction)
@@ -241,7 +243,7 @@ public sealed partial class AssetPipeline
     }
 
     internal Task CleanSampleStorageAsync(string transactionRoot)
-        => Task.Run(() => DeleteTransactionDirectorySafely(transactionRoot));
+        => JobResourceManager.instance.RunAsync(() => DeleteTransactionDirectorySafely(transactionRoot));
 
     private void FinishSampleImport(AssetSampleImportTransaction transaction)
     {

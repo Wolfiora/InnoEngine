@@ -19,6 +19,32 @@ namespace Inno.Assets.Pipeline.Tests;
 
 public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
 {
+    [Fact]
+    public void ReopeningProjectReleasesObserversAndRevokesPreviousLookup()
+    {
+        using var workspace = new TestWorkspace();
+        workspace.WriteText("value.hookasset", "first");
+        var options = new AssetPipelineOptions { assetRoot = workspace.assetRoot, libraryRoot = workspace.libraryRoot };
+        AssetPath path = AssetPath.Parse("value.hookasset");
+        var first = new AssetPipeline(m_modules, m_types, m_serialization, m_identities, m_diagnostics, m_logs, options);
+        WeakReference observer = Subscribe(first);
+        IAssetLookup lookup = first.ForScope(AssetDeploymentScope.AuthoringOnly);
+        HookAsset previous = lookup.Load<HookAsset>(path);
+        first.Dispose();
+
+        using var reopened = new AssetPipeline(m_modules, m_types, m_serialization, m_identities, m_diagnostics, m_logs, options);
+        Assert.NotSame(previous, reopened.Load<HookAsset>(path));
+        Assert.Throws<InvalidOperationException>(() => lookup.Load<HookAsset>(path));
+        Assert.Throws<ObjectDisposedException>(() => first.changed += static _ => {});
+        Assert.Throws<ObjectDisposedException>(() => first.assetReloaded += static _ => {});
+        Assert.Throws<ObjectDisposedException>(() => first.sourceMountsChanged += static () => {});
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(observer.IsAlive);
+        GC.KeepAlive(first);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -155,7 +181,9 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
         {
             Assert.True(SlowAssetImporter.IMPORT_STARTED.Wait(TimeSpan.FromSeconds(3)));
             Assert.Throws<RetirementPendingException>(loader.Dispose);
-            Assert.Throws<ObjectDisposedException>(() => loader.LoadAsync(AssetPath.Project("value.slowasset"), typeof(SlowAsset)));
+            Assert.Throws<ObjectDisposedException>(
+                () => loader.LoadAsync(AssetPath.Project("value.slowasset"), typeof(SlowAsset))
+            );
         }
         finally
         {
@@ -255,7 +283,9 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("Hooks/value.hookasset", "value");
         AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        HookAsset asset = Assert.IsType<HookAsset>(loader.Load(AssetPath.Project("Hooks/value.hookasset"), typeof(HookAsset)));
+        HookAsset asset = Assert.IsType<HookAsset>(
+            loader.Load(AssetPath.Project("Hooks/value.hookasset"), typeof(HookAsset))
+        );
 
         loader.Dispose();
         loader.Dispose();
@@ -263,5 +293,15 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
         Assert.True(asset.payloadChangeCount >= 1);
         Assert.Equal(1, asset.unloadingCount);
         GC.KeepAlive(asset);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private WeakReference Subscribe(AssetPipeline pipeline)
+    {
+        var owner = new object();
+        pipeline.changed += _ => GC.KeepAlive(owner);
+        pipeline.assetReloaded += _ => GC.KeepAlive(owner);
+        pipeline.sourceMountsChanged += () => GC.KeepAlive(owner);
+        return new WeakReference(owner);
     }
 }

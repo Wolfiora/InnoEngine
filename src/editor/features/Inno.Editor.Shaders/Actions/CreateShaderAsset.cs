@@ -22,6 +22,10 @@ internal sealed class CreateShaderAsset(
     AssetEditingModule browser
 ) : EditorArgumentAction<AssetCreationRequest>
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
+    private readonly GraphDocumentCodec m_graphCodec = new();
+
     /// <summary>
     /// Evaluates the operation's current availability and presentation state.
     /// </summary>
@@ -73,10 +77,10 @@ internal sealed class CreateShaderAsset(
         GraphDocument graph = definitions.templates.Create(
             context.argument.template,
             serialization,
-            AssetSerializationContext.Create(assets)
+            m_assetSerializationContext.Create(assets)
         );
         context.cancellationToken.ThrowIfCancellationRequested();
-        AssetFileEntry created = browser.CreateSource(path, GraphDocumentCodec.Encode(graph, serialization));
+        AssetFileEntry created = browser.CreateSource(path, m_graphCodec.Encode(graph, serialization));
         return EditorActionResult.Success(EditorObjectReference.Capture(created));
     }
 }

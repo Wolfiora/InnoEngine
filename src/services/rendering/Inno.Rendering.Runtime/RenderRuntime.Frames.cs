@@ -24,7 +24,7 @@ public sealed partial class RenderRuntime
     /// </param>
     protected override void OnBeginFrame(RuntimeFrame frame)
     {
-        m_frameInput = InputExecutionContext.TryGet(out IInputService? input)
+        m_frameInput = m_inputExecutionContext.TryGet(out IInputService? input)
                        ? input!.snapshot
                        : InputSnapshot.empty;
         OwnFrameScope(EnterExecutionScope());

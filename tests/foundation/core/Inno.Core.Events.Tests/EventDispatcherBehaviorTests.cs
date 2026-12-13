@@ -9,6 +9,55 @@ namespace Inno.Core.Events.Tests;
 
 public sealed class EventDispatcherBehaviorTests
 {
+    [Fact]
+    public void DispatcherRetirementRevokesHubsAndPendingSubscriptions()
+    {
+        using var dispatcher = new EventDispatcher();
+        using EventHub hub = dispatcher.CreateHub();
+        int delivered = 0;
+        using IDisposable listener = hub.Listen<ProbeEvent>(_ => delivered++);
+        dispatcher.dispatched += _ => delivered++;
+        dispatcher.Enqueue(new ProbeEvent(1));
+        dispatcher.Dispose();
+        Assert.False(hub.isValid);
+        Assert.Equal(0, dispatcher.pendingCount);
+        Assert.Throws<ObjectDisposedException>(() => dispatcher.CreateHub());
+        Assert.Throws<ObjectDisposedException>(() => dispatcher.Emit(new ProbeEvent(2)));
+        Assert.Throws<ObjectDisposedException>(() => dispatcher.Enqueue(new ProbeEvent(3)));
+        Assert.Throws<ObjectDisposedException>(() => dispatcher.dispatched += _ => delivered++);
+        Assert.Equal(0, delivered);
+    }
+
+    [Fact]
+    public void NestedDispatchRestoresTheOuterEventAndReleasesBothFrames()
+    {
+        var first = new EventDispatcher();
+        var second = new EventDispatcher();
+        using EventHub outer = first.CreateHub();
+        using EventHub inner = second.CreateHub();
+        var original = new ProbeEvent(1);
+        var nested = new ProbeEvent(2);
+        int callbacks = 0;
+        inner.Listen<ProbeEvent>(value =>
+        {
+            Assert.Throws<InvalidOperationException>(original.HandleInHub);
+            value.HandleInHub();
+            callbacks++;
+        });
+        outer.Listen<ProbeEvent>(value =>
+        {
+            second.Emit(nested);
+            value.HandleInHub();
+            callbacks++;
+        });
+
+        first.Emit(original);
+
+        Assert.Equal(2, callbacks);
+        Assert.Throws<InvalidOperationException>(original.HandleInHub);
+        Assert.Throws<InvalidOperationException>(nested.HandleInHub);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

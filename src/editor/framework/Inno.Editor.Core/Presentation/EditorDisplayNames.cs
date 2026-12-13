@@ -6,7 +6,7 @@ namespace Inno.Editor.Core;
 /// <summary>
 /// Formats readable Editor labels independently from a native UI context or session.
 /// </summary>
-public static class EditorDisplayNames
+public sealed class EditorDisplayNames
 {
     /// <summary>
     /// Converts an identifier into a readable editor label.
@@ -17,7 +17,7 @@ public static class EditorDisplayNames
     /// <returns>
     /// A label with identifier separators and lower-to-upper transitions spaced; empty when the input is blank.
     /// </returns>
-    public static string Nicify(string name)
+    public string Nicify(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
         {

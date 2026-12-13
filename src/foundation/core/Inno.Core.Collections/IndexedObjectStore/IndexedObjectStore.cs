@@ -16,8 +16,8 @@ public sealed partial class IndexedObjectStore<T> : IIndexedObjectStore
 {
     private readonly WeakReference<IIndexedObjectStore> m_storeRef;
     private readonly List<T> m_activeList = [];
-    private readonly Dictionary<T, int> m_activeIndex = new(ReferenceEqualityComparer<T>.INSTANCE);
-    private readonly Dictionary<T, IndexedObjectRuntimeHandle> m_handleByItem = new(ReferenceEqualityComparer<T>.INSTANCE);
+    private readonly Dictionary<T, int> m_activeIndex = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<T, IndexedObjectRuntimeHandle> m_handleByItem = new(ReferenceEqualityComparer.Instance);
     private readonly List<int> m_sparseToDense = [];
     private readonly List<uint> m_generations = [];
     private readonly List<int> m_denseToSlot = [];
@@ -218,42 +218,5 @@ public sealed partial class IndexedObjectStore<T> : IIndexedObjectStore
         {
             throw new InvalidOperationException("Collection was modified during enumeration.");
         }
-    }
-
-    internal sealed class ReferenceEqualityComparer<TItem> : IEqualityComparer<TItem>
-        where TItem : class
-    {
-        /// <summary>
-        /// The instance value used as part of this type's public representation.
-        /// </summary>
-        public static readonly ReferenceEqualityComparer<TItem> INSTANCE = new();
-
-        /// <summary>
-        /// Determines whether this value and the supplied value represent the same logical state.
-        /// </summary>
-        /// <param name="x">
-        /// The horizontal or first component.
-        /// </param>
-        /// <param name="y">
-        /// The vertical or second component.
-        /// </param>
-        /// <returns>
-        /// <see langword="true"/> when the requested condition is satisfied; otherwise, <see langword="false"/>.
-        /// </returns>
-        public bool Equals(
-            TItem? x,
-            TItem? y
-        ) => ReferenceEquals(x, y);
-
-        /// <summary>
-        /// Computes a hash code consistent with the implemented equality contract.
-        /// </summary>
-        /// <param name="obj">
-        /// The object compared with this value.
-        /// </param>
-        /// <returns>
-        /// The scalar result calculated from the supplied inputs.
-        /// </returns>
-        public int GetHashCode(TItem obj) => RuntimeHelpers.GetHashCode(obj);
     }
 }

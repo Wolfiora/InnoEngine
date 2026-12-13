@@ -8,7 +8,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Isolates a managed tool invocation from the invoking IDE's SDK and MSBuild process identity.
 /// </summary>
-public static class DotNetSdkEnvironment
+public sealed class DotNetSdkEnvironment
 {
     private static readonly string[] AMBIENT_SDK_VARIABLES =
     [
@@ -37,7 +37,7 @@ public static class DotNetSdkEnvironment
     /// <exception cref="FileNotFoundException">
     /// The selected managed executable cannot be resolved.
     /// </exception>
-    public static IReadOnlyDictionary<string, string?> Create(
+    public IReadOnlyDictionary<string, string?> Create(
         string hostPath,
         IReadOnlyDictionary<string, string>? environment = null
     ) {

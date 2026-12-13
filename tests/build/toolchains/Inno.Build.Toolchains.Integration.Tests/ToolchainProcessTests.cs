@@ -14,6 +14,7 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 public sealed class ToolchainProcessTests : IDisposable
 {
     private const int RETIREMENT_WINDOW_MILLISECONDS = 2000;
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoToolchainProcessTests", Guid.NewGuid().ToString("N"));
 
@@ -57,8 +58,8 @@ public sealed class ToolchainProcessTests : IDisposable
 
         using var cancellation = new CancellationTokenSource();
         Task running = rawArguments
-                       ? ToolchainEnvironment.RunAsync(executable, string.Join(' ', arguments.Select(Quote)), m_root, cancellation.Token)
-                       : ToolchainEnvironment.RunAsync(executable, arguments, m_root, cancellationToken: cancellation.Token);
+                       ? m_toolchainEnvironment.RunAsync(executable, string.Join(' ', arguments.Select(Quote)), m_root, cancellation.Token)
+                       : m_toolchainEnvironment.RunAsync(executable, arguments, m_root, cancellationToken: cancellation.Token);
         int[] processes = [];
         try
         {
@@ -96,7 +97,7 @@ public sealed class ToolchainProcessTests : IDisposable
     public async Task RawRunnerRejectsFailedAndAlreadyCanceledTools()
     {
         Directory.CreateDirectory(m_root);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => ToolchainEnvironment.RunAsync(
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m_toolchainEnvironment.RunAsync(
             "dotnet",
             "--inno-invalid-option",
             m_root,
@@ -104,7 +105,7 @@ public sealed class ToolchainProcessTests : IDisposable
         ));
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ToolchainEnvironment.RunAsync(
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => m_toolchainEnvironment.RunAsync(
             "inno-missing-tool",
             string.Empty,
             m_root,
@@ -136,7 +137,7 @@ public sealed class ToolchainProcessTests : IDisposable
             {
                 Console.SetOut(failing);
             }
-            running = ToolchainEnvironment.RunAsync(executable, arguments, m_root, cancellationToken: cancellation.Token);
+            running = m_toolchainEnvironment.RunAsync(executable, arguments, m_root, cancellationToken: cancellation.Token);
 
             IOException failure = await Assert.ThrowsAsync<IOException>(() => running.WaitAsync(TimeSpan.FromSeconds(10)));
 
@@ -194,7 +195,7 @@ public sealed class ToolchainProcessTests : IDisposable
             if (args is ["stderr"]) { Console.Error.WriteLine("ready"); }
             child.WaitForExit();
             """);
-        await ToolchainEnvironment.RunAsync(executable, ["build", "Tree.csproj", "--disable-build-servers"], m_root);
+        await m_toolchainEnvironment.RunAsync(executable, ["build", "Tree.csproj", "--disable-build-servers"], m_root);
         return (executable, Path.Combine(m_root, "bin/Debug/net10.0/Tree.dll"));
     }
 

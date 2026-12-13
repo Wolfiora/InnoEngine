@@ -7,6 +7,8 @@ namespace Inno.Build.Cli.Integration.Tests;
 
 public sealed class DevelopmentEntryCommandTests
 {
+    private readonly BuildApplication m_buildApplication = new();
+
     [Theory]
     [InlineData("rebuild")]
     [InlineData("engine")]
@@ -19,7 +21,7 @@ public sealed class DevelopmentEntryCommandTests
     [InlineData("editor", "--unrecognized", "value")]
     public async Task InvalidCommandsFailBeforeSdkDiscoveryOrCleanup(params string[] arguments) => Assert.Equal(
         1,
-        await BuildApplication.RunAsync(arguments, CancellationToken.None)
+        await m_buildApplication.RunAsync(arguments, CancellationToken.None)
     );
 
     [Fact]
@@ -27,6 +29,6 @@ public sealed class DevelopmentEntryCommandTests
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        Assert.Equal(2, await BuildApplication.RunAsync(["editor", "--clean"], cancellation.Token));
+        Assert.Equal(2, await m_buildApplication.RunAsync(["editor", "--clean"], cancellation.Token));
     }
 }

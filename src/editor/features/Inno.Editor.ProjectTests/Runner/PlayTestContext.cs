@@ -18,6 +18,11 @@ public sealed class PlayTestContext
     }
 
     /// <summary>
+    /// Gets the assertion operations for this test.
+    /// </summary>
+    public TestAssert assert { get; } = new();
+
+    /// <summary>
     /// Gets the preview copy of the tested scene.
     /// </summary>
     public GameScene scene => m_world.scene;

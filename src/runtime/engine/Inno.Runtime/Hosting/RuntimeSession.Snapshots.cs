@@ -92,6 +92,6 @@ public sealed partial class RuntimeSession
                 }
             }
         }
-        return AssetSerializationContext.Create(new SnapshotAssetReferences(assets)).With(m_references);
+        return m_assetSerializationContext.Create(new SnapshotAssetReferences(assets)).With(m_references);
     }
 }

@@ -28,6 +28,8 @@ namespace Inno.Rendering.Runtime.Tests;
 [Collection(nameof(RenderRuntimeFixture))]
 public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
 {
+    private readonly GeometryArtifact m_geometryArtifact = new();
+
     [Fact]
     public void ShutdownReadbackDrainRetriesAnUnsubmittedDeviceFrame()
     {
@@ -50,7 +52,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         var owner = new AssetRuntimeOwner();
         var geometry = new GeometryAsset(3, 3, 1, default, default);
         m_identities.Register(geometry);
-        byte[] bytes = GeometryArtifact.Encode(
+        byte[] bytes = m_geometryArtifact.Encode(
             new GeometryData(
                 [
                     new GeometryVertex(default, default, default, default),

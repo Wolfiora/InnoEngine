@@ -14,6 +14,43 @@ public sealed class StaticProjectSettingsTests
 {
     private static readonly ProjectSettingID SETTING_ID = new("tests.static-setting");
 
+    private readonly ProjectSettingsExecutionContext m_settingsScope = new();
+
+    [Fact]
+    public void ReopeningTheSameSettingsDocumentCreatesANewOwnerAndRejectsStaleScopes()
+    {
+        string directory = CreateDirectory();
+        try
+        {
+            using EngineHost host = CreateHost(directory, static () => new Setting(17));
+            var document = new FileByteDocumentStore(Path.Combine(directory, "Settings.Project.inno"));
+            using ProjectSettingsStore first = Open();
+            using IDisposable previous = first.EnterExecutionScope();
+            Guid owner = Settings.ownerID;
+            first.SetProjectOverride(SETTING_ID, new Setting(42), []);
+            first.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => Settings.ownerID);
+            Assert.Throws<ObjectDisposedException>(() => m_settingsScope.EnterScope(first));
+
+            using ProjectSettingsStore reopened = Open();
+            using (reopened.EnterExecutionScope())
+            {
+                Assert.NotEqual(owner, Settings.ownerID);
+                Assert.Equal(42, Settings.Get<Setting>(SETTING_ID).value);
+            }
+            Assert.Throws<ObjectDisposedException>(() => Settings.revision);
+            previous.Dispose();
+            Assert.Throws<InvalidOperationException>(() => Settings.ownerID);
+
+            ProjectSettingsStore Open()
+                => new(document, host.types, host.serialization, new ProjectID("tests.static"), SerializationContext.empty);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public void SettingsUseContributedMetadataAndFactoryWithoutReflectiveDeclarations()
     {

@@ -14,6 +14,7 @@ namespace Inno.Core.Settings;
 /// </summary>
 public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettingsLookup
 {
+    private readonly ProjectSettingsExecutionContext m_settingsScope = new();
     private readonly object m_sync = new();
     private readonly SerializationRegistry m_serialization;
     private readonly SerializationContext m_serializationContext;
@@ -152,7 +153,7 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
         lock (m_sync)
         {
             _ = RequireCurrent();
-            return ProjectSettingsExecutionContext.EnterScope(this);
+            return m_settingsScope.EnterScope(this);
         }
     }
 

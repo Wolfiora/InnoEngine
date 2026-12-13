@@ -1,32 +1,207 @@
-string project = args[0];
+using System.Diagnostics;
+using System.Text.Json;
+
+// The process fixture speaks the wire protocol. Only the journey driver writes completion evidence.
 string mode = Environment.GetEnvironmentVariable("INNO_JOURNEY_PROTOCOL_CASE")!;
-string scenario = Environment.GetEnvironmentVariable("INNO_JOURNEY_PROTOCOL_SCENARIO")!;
-string evidence = Path.Combine(project, "Library", "Acceptance");
-Directory.CreateDirectory(evidence);
-Directory.CreateDirectory(Path.Combine(project, "Logs"));
-File.WriteAllText(Path.Combine(project, "Logs", "EditorBoot.log"), mode == "missing-retirement" ? "Starting" :
-    mode == "teardown-failure" ? "Dispose end.\nTeardown failure" : "Dispose end.");
-if (mode == "timeout") { Thread.Sleep(Timeout.Infinite); return 0; }
-if (mode == "extension-failure")
+bool workflow = Environment.GetEnvironmentVariable("INNO_JOURNEY_PROTOCOL_SCENARIO") == "Workflows";
+string project = Directory.GetCurrentDirectory();
+Guid sessionID = new("52b65ca4-e00e-41ab-b677-a5739b21ed94");
+if (args[0] is not ("sessions" or "attach"))
 {
-    File.WriteAllText(Path.Combine(evidence, "workflow-failure.txt"), "Original source failure");
-    Thread.Sleep(Timeout.Infinite);
-}
-if (mode != "missing-evidence")
-{
-    if (scenario == "Workflows")
-        File.WriteAllLines(Path.Combine(evidence, "workflow-journey.tsv"),
-            Enumerable.Range(0, mode == "missing-stage" ? 7 : 8).Select(index => "Verified stage " + index));
-    else
+    Directory.CreateDirectory("Logs");
+    File.WriteAllText("Logs/EditorBoot.log", mode switch
     {
-        File.WriteAllLines(Path.Combine(evidence, "panel-lifecycle.tsv"),
-            new[] { "panel\tcompleted-open-close-cycles", "protocol\tfixture" }.Concat(
-                Enumerable.Range(0, 8).Select(index => $"panel-{index}\t{(mode == "missing-cycle" && index == 0 ? 0 : 1)}")));
+        "missing-retirement" => "Starting",
+        "teardown-failure" => "Dispose end.\nTeardown failure",
+        _ => "Dispose end."
+    });
+    if (mode == "timeout") Thread.Sleep(Timeout.Infinite);
+    File.WriteAllText("host.pending", Environment.ProcessId.ToString());
+    File.Move("host.pending", "host.pid");
+    while (!File.Exists("client.done")) Thread.Sleep(10);
+    return mode == "failed-process" ? 3 : mode == "canceled-process" ? 2 : 0;
+}
+if (!File.Exists("host.pid")) return 0;
+int processID = int.Parse(File.ReadAllText("host.pid"));
+if (args.SequenceEqual(new[] { "sessions", "list" }))
+{
+    var data = new { processID, sessionID, projectDirectory = mode == "wrong-project" ? "other" : project };
+    Console.WriteLine(JsonSerializer.Serialize(new { protocolVersion = 3, sessionID, status = "Succeeded", data }));
+    return 0;
+}
+if (!args.SequenceEqual(new[] { "attach", "--session", sessionID.ToString(), "--stdio" })) return 4;
+
+Guid generation = Guid.NewGuid();
+Guid typeID = new("e669c627-771a-4d3c-a09d-307dcd6b457e");
+var addresses = Enumerable.Range(1, 9).Select(runtimeID => new { sessionID, domain = 1, runtimeID, persistentID = Guid.NewGuid() }).ToArray();
+var scene = addresses[0];
+var baseline = addresses[1];
+var first = addresses[2];
+var second = addresses[3];
+var component = addresses[4];
+var duplicate = addresses[5];
+var panels = new[] { "scene.inspector", "scene.hierarchy", "asset.file-browser", "four", "five", "six", "seven", "eight" }
+    .ToDictionary(id => id, id => false);
+var selection = Array.Empty<JsonElement>();
+var undo = new Stack<State>();
+var redo = new Stack<State>();
+var state = new State();
+bool playing = false;
+bool closed = false;
+int sceneIndex = 0;
+int objectIndex = 0;
+int componentIndex = 0;
+int historyReads = 0;
+bool republish = mode == "republish";
+int exitCode = 0;
+while (Console.ReadLine() is string line)
+{
+    JsonElement request = JsonSerializer.Deserialize<JsonElement>(line);
+    Guid requestID = request.GetProperty("requestID").GetGuid();
+    if (request.GetProperty("sessionID").GetGuid() != sessionID || requestID == Guid.Empty) return 5;
+    if (mode == "wrong-notification") requestID = Guid.NewGuid();
+    string status = "Succeeded";
+    string message = "";
+    string operation = request.GetProperty("operation").GetString()!;
+    string action = request.GetProperty("action").GetString()!;
+    JsonElement arguments = request.GetProperty("arguments");
+    object data = new { };
+    if (operation == "describe")
+    {
+        bool argument = action is "editor/open-panel" or "editor/close-panel" or "scene/rename" or "scene/set-property"
+            or "scene/set-object-active" or "editor/select-range" or "inspector/add-component" or "scene/set-component-index"
+            or "authoring/invoke" or "scene/save-scene-to-directory";
+        data = new[] { new { generation, argumentContract = argument ? "fixture" : "" } };
+    }
+    if (operation == "queries")
+    {
+        bool argument = request.GetProperty("query").GetString() == "scene/types";
+        data = new[] { new { generation, argumentContract = argument ? "fixture" : "" } };
+    }
+    if (operation == "query")
+    {
+        if (request.GetProperty("expectedGeneration").GetGuid() != generation) return 6;
+        if (request.TryGetProperty("argumentContract", out _)) return 7;
+        int target = request.GetProperty("targets").EnumerateArray().Select(value => value.GetProperty("runtimeID").GetInt32()).FirstOrDefault();
+        var components = new List<object>
+        {
+            new { reference = target == 3 ? addresses[6] : addresses[7], typeName = "Inno.Scene.Components.Transform" },
+            new { reference = component, typeID }
+        };
+        if (!state.removed) components.Insert(state.moved ? 1 : 2, new { reference = duplicate, typeID });
+        object Property(string name, object value) => new
+        {
+            inspection = new { name }, contracts = new[] { new { contract = "fixture" } }, json = JsonSerializer.Serialize(value)
+        };
+        var scenes = new List<object> { new { reference = baseline, name = "UI Workflow Baseline" } };
+        if (!closed) scenes.Add(new { reference = scene, name = "UI Workflow Acceptance", isDirty = false });
+        data = request.GetProperty("query").GetString() switch
+        {
+            "editor/panels" => panels.Select(panel => new { id = panel.Key, isOpen = panel.Value, isAvailable = true }),
+            "editor/selection" => new { references = selection, version = 1 },
+            "editor/history" => new { residentBytes = mode == "history-changed" ? historyReads++ : 1, diskBytes = 0 },
+            "scene/types" => new[] { new { name = "WorkflowState", typeID } },
+            "scene/scenes" => scenes,
+            "scene/components" => components,
+            "scene/objects" => state.deleted ? Array.Empty<object>() : new object[]
+            {
+                new { reference = first, name = "Workflow First", isEnabled = state.enabled },
+                new { reference = second, name = "Workflow Second" }
+            },
+            "scene/properties" => new[]
+            {
+                Property("number", state.number), Property("reference", state.reference), Property("ticks", playing ? 60 : 0),
+                Property("localPosition", new { x = state.x, y = target == 7 ? 2 : 5, z = target == 7 ? 3 : 6 })
+            },
+            "authoring/commands" => new[] { new { id = "property/number", generation = 1, revision = 1 } },
+            "scene/assets" => new[] { new { path = "example.iscene", openTarget = addresses[8] } },
+            "play-mode/state" => new { state = playing ? 3 : 0, frameCount = playing ? 60 : 0, scenes = new[] { scene } },
+            _ => throw new InvalidOperationException(line)
+        };
+    }
+    if (operation is "batch" or "begin")
+    {
+        undo.Push(state);
+        data = new { operationID = Guid.NewGuid() };
+    }
+    if (operation == "cancel") state = undo.Pop();
+    if (operation == "batch")
+    {
+        foreach (JsonElement step in request.GetProperty("steps").EnumerateArray()) Apply(step);
+        if (status != "Succeeded") state = undo.Pop();
+    }
+    if (republish && operation == "execute" && action == "editor/open-panel")
+    {
+        republish = false;
+        generation = Guid.NewGuid();
+        status = "Conflict";
+    }
+    else if (operation == "execute") Apply(request);
+    if (status != "Succeeded") exitCode = 1;
+    Console.WriteLine(JsonSerializer.Serialize(new { protocolVersion = 3, sessionID, requestID, status, message, data }));
+
+    void Apply(JsonElement step)
+    {
+        if (step.GetProperty("expectedGeneration").GetGuid() != generation) throw new InvalidOperationException("Missing generation");
+        string name = step.GetProperty("action").GetString()!;
+        JsonElement value = step.GetProperty("arguments");
+        string contract = value.ValueKind == JsonValueKind.Null ? "" : "fixture";
+        if (step.GetProperty("argumentContract").GetString() != contract) throw new InvalidOperationException("Wrong argument contract");
+        if (operation == "execute" && step.GetProperty("operationID").GetGuid() == Guid.Empty
+            && name is "scene/set-component-index" or "inspector/remove-component" or "scene/set-object-active") undo.Push(state);
+        switch (name)
+        {
+            case "editor/open-panel": panels[value.GetString()!] = true; break;
+            case "editor/close-panel": panels[value.GetString()!] = false; break;
+            case "scene/create-scene": data = new { objects = new[] { workflow && sceneIndex++ == 0 ? baseline : scene } }; break;
+            case "scene/create-game-object": data = new { objects = new[] { objectIndex++ == 0 ? first : second } }; break;
+            case "inspector/add-component": data = new { objects = new[] { componentIndex++ == 0 ? component : duplicate } }; break;
+            case "editor/select-range": selection = step.GetProperty("targets").EnumerateArray().ToArray(); break;
+            case "scene/set-property":
+                JsonElement json = JsonSerializer.Deserialize<JsonElement>(value.GetProperty("json").GetString()!);
+                state = value.GetProperty("property").GetString() switch
+                {
+                    "number" => state with { number = json.GetInt32() },
+                    "reference" => state with { reference = json.GetString() },
+                    "localPosition" => state with { x = json.GetProperty("x").GetInt32() },
+                    _ => throw new InvalidOperationException(line)
+                };
+                break;
+            case "editor/undo": redo.Push(state); state = undo.Pop(); break;
+            case "editor/redo": undo.Push(state); state = redo.Pop(); break;
+            case "scene/set-object-active": state = state with { enabled = value.GetBoolean() }; break;
+            case "scene/set-component-index":
+                if (value.GetInt32() < 0) status = "Unavailable";
+                else state = state with { moved = true };
+                break;
+            case "inspector/remove-component": state = state with { removed = true }; break;
+            case "scene/delete-game-object": state = state with { deleted = true }; break;
+            case "authoring/invoke":
+                if (mode == "extension-failure") { status = "Failed"; message = "Original source failure"; }
+                else if (state.number == 8 && mode != "stale-accepted") status = "Conflict";
+                else { undo.Push(state); state = state with { number = 8 }; }
+                break;
+            case "scene/save-scene-to-directory": data = new { values = new { path = "example.iscene" } }; break;
+            case "scene/unload-scene": closed = true; break;
+            case "scene/rename" when closed: status = "InvalidArguments"; break;
+            case "scene/load-scene-asset": closed = false; break;
+            case "play-mode/enter": playing = true; break;
+            case "play-mode/exit": playing = false; break;
+        }
     }
 }
-if (mode == "wrong-notification")
+string evidence = Path.Combine(project, "Library", "Acceptance");
+string stages = Path.Combine(evidence, "workflow-journey.tsv");
+if (mode == "missing-evidence") File.Delete(stages);
+if (mode == "missing-stage") File.WriteAllLines(stages, File.ReadAllLines(stages).Take(7));
+if (mode == "missing-cycle") File.AppendAllText(Path.Combine(evidence, "panel-lifecycle.tsv"), "missing\t0\n");
+if (!mode.StartsWith("appkit-"))
 {
-    File.WriteAllText(Path.Combine(evidence, "journey-completed.txt"), "Lifecycle");
-    Thread.Sleep(30000);
+    using Process host = Process.GetProcessById(processID);
+    File.WriteAllText("client.done", "");
+    host.WaitForExit();
 }
-return mode == "failed-process" ? 3 : mode == "canceled-process" ? 2 : 0;
+return exitCode;
+
+record State(int number = 0, string reference = null, bool enabled = true, bool removed = false, bool moved = false,
+    bool deleted = false, int x = 0);

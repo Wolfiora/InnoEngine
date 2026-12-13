@@ -15,6 +15,8 @@ namespace Inno.Build.BrowserWasm32.Product.Tests;
 [SupportedOSPlatform("windows")]
 public sealed class BrowserDependencyConsumptionTests
 {
+    private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
+
     [Fact]
     public async Task MatchingStaticDependenciesProduceARealManagedPlayerSupportPack()
     {
@@ -23,7 +25,7 @@ public sealed class BrowserDependencyConsumptionTests
             ?? throw new InvalidOperationException("Browser product acceptance requires an explicit consume-only native selection.");
         Assert.True(File.Exists(manifest), "The selected immutable native dependency manifest must exist.");
         string dotnet = StandardBuildEnvironment.ResolveManagedHost();
-        BuildCompositionContext context = StandardBuildEnvironment.Capture(
+        BuildCompositionContext context = m_standardBuildEnvironment.Capture(
             AppContext.BaseDirectory,
             new BuildTargetID("windows-x64"),
             dotnet,

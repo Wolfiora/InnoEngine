@@ -49,7 +49,7 @@ public sealed partial class ShaderDocuments
         {
             try
             {
-                properties = ShaderGraphDocument.ReadDefinition(graph, m_serialization, context).properties ?? [];
+                properties = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, context).properties ?? [];
             }
             catch (Exception exception) when (IsUnavailableLabel(exception))
             {
@@ -169,6 +169,24 @@ public sealed partial class ShaderDocuments
         }
     }
 
+    private static string InputLabel(
+        ShaderGraphInputSettings input,
+        IReadOnlyDictionary<string, string> properties
+    ) {
+        if (input.kind is ShaderIrInputKind.Uniform or ShaderIrInputKind.SampledTexture or ShaderIrInputKind.Storage
+            && !string.IsNullOrWhiteSpace(input.id)
+            && properties.TryGetValue(input.id, out string? property)
+        ) {
+            return property;
+        }
+        if (input.kind is ShaderIrInputKind.VertexAttribute or ShaderIrInputKind.Varying or ShaderIrInputKind.Builtin
+            && !string.IsNullOrWhiteSpace(input.semantic)
+        ) {
+            return FormatInterfaceName(input.semantic);
+        }
+        return FormatInterfaceName(input.id);
+    }
+
     private static string SourcePortName(ShaderNodePort port)
     {
         string path = SourcePortPath(port);
@@ -188,24 +206,6 @@ public sealed partial class ShaderDocuments
     {
         string prefix = port.direction == GraphPortDirection.Input ? "input." : "output.";
         return port.id.StartsWith(prefix, StringComparison.Ordinal) ? port.id[prefix.Length..] : port.id;
-    }
-
-    private static string InputLabel(
-        ShaderGraphInputSettings input,
-        IReadOnlyDictionary<string, string> properties
-    ) {
-        if (input.kind is ShaderIrInputKind.Uniform or ShaderIrInputKind.SampledTexture or ShaderIrInputKind.Storage
-            && !string.IsNullOrWhiteSpace(input.id)
-            && properties.TryGetValue(input.id, out string? property)
-        ) {
-            return property;
-        }
-        if (input.kind is ShaderIrInputKind.VertexAttribute or ShaderIrInputKind.Varying or ShaderIrInputKind.Builtin
-            && !string.IsNullOrWhiteSpace(input.semantic)
-        ) {
-            return FormatInterfaceName(input.semantic);
-        }
-        return FormatInterfaceName(input.id);
     }
 
     private static string FormatInterfaceName(string? name)

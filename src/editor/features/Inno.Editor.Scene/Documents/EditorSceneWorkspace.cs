@@ -37,6 +37,7 @@ internal sealed partial class EditorSceneWorkspace :
     private const double DIRTY_REFRESH_SECONDS = 0.1;
     private const string SCENE_EXTENSION = ".iscene";
     private const string PREFAB_EXTENSION = ".iprefab";
+    private readonly SceneContentSource m_sceneContentSource = new();
 
     private readonly Dictionary<Guid, SceneDocument> m_documents = [];
     private readonly ConcurrentQueue<AssetChange> m_sourceChanges = new();
@@ -45,6 +46,7 @@ internal sealed partial class EditorSceneWorkspace :
     private readonly EditorReloadCoordinator m_reloads;
     private readonly Logger m_log;
     private readonly RuntimeSession m_runtimeSession;
+    private readonly SceneStateDiagnosticPublisher m_statePublisher = new();
     private readonly SceneStateDiagnosticTracker m_sceneStateDiagnostics;
     private readonly SerializationRegistry m_serialization;
     private readonly IProjectSettingsLookup m_settings;
@@ -52,6 +54,7 @@ internal sealed partial class EditorSceneWorkspace :
     private readonly TypeCatalog m_types;
 
     private bool m_isAttached;
+    private bool m_retired;
     private bool m_isPreparingPlayMode;
     private PlayModeLease? m_playModeSession;
     private IDisposable? m_reloadIntegration;
@@ -104,6 +107,8 @@ internal sealed partial class EditorSceneWorkspace :
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(reloads);
+        this.references = new SceneReferenceIndex(this);
+        this.compensation = new SceneHistoryCompensation(this);
         m_runtimeSession = runtimeSession;
         m_assets = assets;
         m_types = types;
@@ -114,7 +119,7 @@ internal sealed partial class EditorSceneWorkspace :
         ArgumentNullException.ThrowIfNull(logs);
         m_log = logs.CreateLogger<EditorSceneWorkspace>();
         m_selection = selection;
-        m_sceneStateDiagnostics = new SceneStateDiagnosticTracker(runtimeSession.scenes, types);
+        m_sceneStateDiagnostics = new SceneStateDiagnosticTracker(runtimeSession.scenes, types, m_statePublisher);
     }
 
     /// <summary>
@@ -130,7 +135,7 @@ internal sealed partial class EditorSceneWorkspace :
     /// <summary>
     /// Gets whether the loaded scenes represent editable documents that may be persisted.
     /// </summary>
-    public bool canPersist => !m_isPreparingPlayMode && m_playModeSession is null;
+    public bool canPersist => !m_retired && !m_isPreparingPlayMode && m_playModeSession is null;
 
     /// <summary>
     /// Checks whether the presented scene can be changed without writing to a read-only source.
@@ -145,7 +150,7 @@ internal sealed partial class EditorSceneWorkspace :
     public bool CanEdit(GameScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        if (m_isPreparingPlayMode || scene.isDestroyed || !scene.isLoaded
+        if (m_retired || m_isPreparingPlayMode || scene.isDestroyed || !scene.isLoaded
             || !world.loadedScenes.Any(candidate => ReferenceEquals(candidate, scene))
         ) {
             return false;
@@ -173,7 +178,7 @@ internal sealed partial class EditorSceneWorkspace :
     /// </returns>
     public ContentReadScope Capture()
     {
-        SceneWorld presentedWorld = m_playModeSession?.runtimeWorld ?? m_runtimeSession.scenes;
+        SceneWorld presentedWorld = world;
         GameScene[] scenes = presentedWorld.loadedScenes
             .Where(static scene => !scene.isDestroyed)
             .ToArray();
@@ -183,7 +188,7 @@ internal sealed partial class EditorSceneWorkspace :
         ) {
             activeScene = null;
         }
-        return SceneContentSource.CreateScope(scenes, activeScene);
+        return m_sceneContentSource.CreateScope(scenes, activeScene);
     }
 
     /// <inheritdoc/>
@@ -191,6 +196,7 @@ internal sealed partial class EditorSceneWorkspace :
         ContentReadScope content,
         Type componentType
     ) {
+        EnsureAvailable();
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(componentType);
         if (content.activeContent is not Guid id || !content.TryGetValue(id, out GameScene? scene) || scene is null)
@@ -215,7 +221,18 @@ internal sealed partial class EditorSceneWorkspace :
 
     void IEditorReloadParticipant.RefreshDiagnostics() => m_sceneStateDiagnostics.Reconcile(force: true);
 
-    internal SceneWorld world => m_playModeSession?.runtimeWorld ?? m_runtimeSession.scenes;
+    internal SceneReferenceIndex references { get; }
+
+    internal SceneHistoryCompensation compensation { get; }
+
+    internal SceneWorld world
+    {
+        get
+        {
+            EnsureAvailable();
+            return m_playModeSession?.runtimeWorld ?? m_runtimeSession.scenes;
+        }
+    }
 
     internal SerializationRegistry serialization => m_serialization;
 
@@ -244,15 +261,21 @@ internal sealed partial class EditorSceneWorkspace :
     /// </param>
     protected override void OnStart(EditorContext context)
     {
-        if (m_isAttached)
+        m_retired = false;
+        var integration = new SceneReloadIntegration(m_runtimeSession, m_serialization, m_assets, m_statePublisher);
+        m_reloadIntegration = m_reloads.Register(integration);
+        try
         {
-            return;
+            m_reloadRegistration = m_reloads.Register(this);
+            m_assets.changed += OnAssetDatabaseChanged;
+            m_sceneStateDiagnostics.Reconcile(force: true);
+            m_isAttached = true;
         }
-        m_assets.changed += OnAssetDatabaseChanged;
-        m_reloadIntegration = SceneReloadIntegration.Acquire(m_runtimeSession, m_serialization, m_assets, m_reloads);
-        m_reloadRegistration = m_reloads.Register(this);
-        m_isAttached = true;
-        m_sceneStateDiagnostics.Reconcile(force: true);
+        catch
+        {
+            Detach();
+            throw;
+        }
     }
 
     /// <summary>
@@ -290,15 +313,8 @@ internal sealed partial class EditorSceneWorkspace :
         }
         finally
         {
-            m_assets.changed -= OnAssetDatabaseChanged;
-            m_reloadRegistration?.Dispose();
-            m_reloadRegistration = null;
+            Detach();
             m_runtimeSession.scenes.UnloadAllScenes();
-            m_sceneStateDiagnostics.Reconcile(force: true);
-            m_reloadIntegration?.Dispose();
-            m_reloadIntegration = null;
-            m_isAttached = false;
-            Clear();
         }
     }
 
@@ -307,14 +323,15 @@ internal sealed partial class EditorSceneWorkspace :
     /// </summary>
     protected override void OnDispose()
     {
-        m_reloadRegistration?.Dispose();
-        m_reloadRegistration = null;
-        m_reloadIntegration?.Dispose();
-        m_reloadIntegration = null;
+        m_retired = true;
         m_diagnostics.Dispose();
     }
 
-    internal IDisposable EnterSceneExecutionScope() => (m_playModeSession?.runtimeSession ?? m_runtimeSession).EnterExecutionScope();
+    internal IDisposable EnterSceneExecutionScope()
+    {
+        EnsureAvailable();
+        return (m_playModeSession?.runtimeSession ?? m_runtimeSession).EnterExecutionScope();
+    }
 
     internal TSceneObject? Find<TSceneObject>(Guid persistentID)
         where TSceneObject : IdentityObject
@@ -428,6 +445,21 @@ internal sealed partial class EditorSceneWorkspace :
             );
         }
     }
+
+    private void Detach()
+    {
+        m_isAttached = false;
+        m_retired = true;
+        m_assets.changed -= OnAssetDatabaseChanged;
+        m_reloadRegistration?.Dispose();
+        m_reloadRegistration = null;
+        m_reloadIntegration?.Dispose();
+        m_reloadIntegration = null;
+        m_statePublisher.ClearAll();
+        Clear();
+    }
+
+    private void EnsureAvailable() => ObjectDisposedException.ThrowIf(m_retired, this);
 
     private void EnsurePresentedScene(GameScene scene)
     {

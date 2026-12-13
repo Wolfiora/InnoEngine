@@ -10,6 +10,8 @@ namespace Inno.Text;
 [StableTypeID("c8c708e2-3fd1-4ee1-9f16-5a47680272af")]
 public sealed class FontAsset : AssetObject
 {
+    private readonly FontMetadataCodec m_fontMetadataCodec = new();
+
     private FontMetadata? m_metadata;
 
     /// <summary>
@@ -29,5 +31,5 @@ public sealed class FontAsset : AssetObject
     protected override void OnRuntimePayloadChanged(
         ReadOnlyMemory<byte> previousPayload,
         ReadOnlyMemory<byte> currentPayload
-    ) => m_metadata = currentPayload.IsEmpty ? null : FontMetadataCodec.Decode(currentPayload.Span);
+    ) => m_metadata = currentPayload.IsEmpty ? null : m_fontMetadataCodec.Decode(currentPayload.Span);
 }

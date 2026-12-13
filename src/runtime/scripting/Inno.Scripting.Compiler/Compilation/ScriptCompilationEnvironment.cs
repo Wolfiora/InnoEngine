@@ -23,6 +23,8 @@ internal sealed class ScriptCompilationEnvironment
         this.inputs = inputs;
     }
 
+    internal ScriptApiReferenceBuilder builder { get; } = new();
+
     internal IReadOnlyList<MetadataReference> frameworkReferences { get; }
     internal IReadOnlySet<string> frameworkAssemblyNames { get; }
     internal string fingerprint { get; }

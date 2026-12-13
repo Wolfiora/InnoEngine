@@ -20,6 +20,8 @@ namespace Inno.Assets.Pipeline.Tests;
 
 public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
 {
+    private readonly AssetExecutionContext m_assetExecutionContext = new();
+
     [Fact]
     public void ContributorSettingsPublishOnTheStockImporterAndKeepChildrenOutOfRuntimeScope()
     {
@@ -44,7 +46,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         Guid parentID = parent.identity.persistentID;
         ScopedAssetLookup authoring = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
         ScopedAssetLookup runtime = pipeline.ForScope(AssetDeploymentScope.Runtime);
-        using IDisposable scope = AssetExecutionContext.EnterScope(authoring);
+        using IDisposable scope = m_assetExecutionContext.EnterScope(authoring);
 
         Assert.Empty(authoring.GetChildren(parentID));
         AssetImportSettingsSnapshot snapshot = EditorAssets.GetChildSettings(path, TextChildContributor.ID);
@@ -113,13 +115,13 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         );
         var value = new MutableAsset { value = "draft" };
         AssetPath path = AssetPath.Project("draft.mutableasset");
-        using (AssetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.Runtime)))
+        using (m_assetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.Runtime)))
         {
             Assert.Throws<InvalidOperationException>(() => EditorAssets.EncodeNative(value));
             Assert.Throws<InvalidOperationException>(() => EditorAssets.Save(path, value));
         }
 
-        using (AssetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.AuthoringOnly)))
+        using (m_assetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.AuthoringOnly)))
         {
             byte[] snapshot = EditorAssets.EncodeNative(value);
             MutableAsset draft = EditorAssets.DecodeNative<MutableAsset>(snapshot);
@@ -153,7 +155,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         AssetPath path = AssetPath.Project("source.mutableasset");
         MutableAsset asset = pipeline.Load<MutableAsset>(path);
         Guid persistentID = asset.identity.persistentID;
-        using IDisposable scope = AssetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.AuthoringOnly));
+        using IDisposable scope = m_assetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.AuthoringOnly));
 
         AssetSourceSnapshot original = EditorAssets.ReadNativeSource(path);
         Assert.Equal("saved", Encoding.UTF8.GetString(original.bytes));
@@ -398,6 +400,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
     [InlineData("success")]
     [InlineData("cancel")]
     [InlineData("invalid")]
+    [InlineData("stale-retained")]
     public async Task AsyncRuntimeExportReleasesItsGenerationLeaseAfterEveryOutcome(string outcome)
     {
         using var workspace = new TestWorkspace();
@@ -419,24 +422,27 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         DependencyAsset leaf = pipeline.Load<DependencyAsset>(AssetPath.Project("leaf.buildinput"));
         workspace.WriteText("root.buildconsumer", leaf.identity.persistentID.ToString());
         _ = pipeline.Load<DependencyAsset>(AssetPath.Project("root.buildconsumer"));
-        if (outcome == "invalid") workspace.WriteText("leaf.buildinput", "changed input");
+        if (outcome is "invalid" or "stale-retained")
+        {
+            workspace.WriteText("leaf.buildinput", "changed input");
+        }
         using var cancellation = new CancellationTokenSource();
         if (outcome == "cancel") cancellation.Cancel();
-        Task<AssetRuntimeContentInfo> export = pipeline.ExportRuntimeArtifactsAsync(
-            Path.Combine(workspace.libraryRoot, "AsyncRuntime"),
-            cancellation.Token
-        );
+        string destination = Path.Combine(workspace.libraryRoot, "AsyncRuntime");
+        Task export = outcome == "stale-retained"
+                      ? pipeline.ExportRuntimeArtifactsIfChangedAsync(destination, new string('A', 64), cancellation.Token)
+                      : pipeline.ExportRuntimeArtifactsAsync(destination, cancellation.Token);
         if (outcome == "cancel")
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => export);
         }
-        else if (outcome == "invalid")
+        else if (outcome is "invalid" or "stale-retained")
         {
             await Assert.ThrowsAsync<InvalidOperationException>(() => export);
         }
         else
         {
-            _ = await export;
+            await export;
         }
         m_modules.generations.EnsureReady("replace the generation after export");
     }
@@ -452,10 +458,14 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         workspace.WriteText("leaf.buildinput", "original");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         Assert.True(loader.Import(AssetPath.Project("leaf.buildinput")));
-        AssetObject leaf = Assert.IsType<DependencyAsset>(loader.Load(AssetPath.Project("leaf.buildinput"), typeof(DependencyAsset)));
+        AssetObject leaf = Assert.IsType<DependencyAsset>(
+            loader.Load(AssetPath.Project("leaf.buildinput"), typeof(DependencyAsset))
+        );
         workspace.WriteText("middle.buildinput", leaf.identity.persistentID.ToString());
         Assert.True(loader.Import(AssetPath.Project("middle.buildinput")));
-        AssetObject middle = Assert.IsType<DependencyAsset>(loader.Load(AssetPath.Project("middle.buildinput"), typeof(DependencyAsset)));
+        AssetObject middle = Assert.IsType<DependencyAsset>(
+            loader.Load(AssetPath.Project("middle.buildinput"), typeof(DependencyAsset))
+        );
         workspace.WriteText("root.buildconsumer", middle.identity.persistentID.ToString());
         Assert.True(loader.Import(AssetPath.Project("root.buildconsumer")));
         loader.ExportRuntimeArtifacts(Path.Combine(workspace.libraryRoot, "ValidRuntime"));
@@ -610,8 +620,12 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
             bytes[0] ^= 0xFF;
             contentStore.CorruptPayload(key, bytes);
         }
-        Task<AssetLease<DependencyAsset>> first = database.AcquireAsync<DependencyAsset>(AssetPath.Project("A.depgraph")).AsTask();
-        Task<AssetLease<DependencyAsset>> second = database.AcquireAsync<DependencyAsset>(AssetPath.Project("B.depgraph")).AsTask();
+        Task<AssetLease<DependencyAsset>> first = database
+            .AcquireAsync<DependencyAsset>(AssetPath.Project("A.depgraph"))
+            .AsTask();
+        Task<AssetLease<DependencyAsset>> second = database
+            .AcquireAsync<DependencyAsset>(AssetPath.Project("B.depgraph"))
+            .AsTask();
         Assert.True(
             SpinWait.SpinUntil(() =>
             {

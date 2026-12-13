@@ -66,7 +66,7 @@ public sealed partial class AssetLoader
         {
             string path = NormalizeRelativePath(asset.assetPath.ToString());
             return m_importGraph.GetDependencies(path, recursive)
-                .Select(AssetPath.Parse)
+                .Select(static path => AssetPath.Parse(path))
                 .OrderBy(static value => value.source.value, StringComparer.Ordinal)
                 .ThenBy(static value => value.localPath, StringComparer.Ordinal)
                 .ToArray();

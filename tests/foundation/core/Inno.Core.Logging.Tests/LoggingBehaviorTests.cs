@@ -13,6 +13,7 @@ namespace Inno.Core.Logging.Tests;
 [Collection("Logging")]
 public sealed class LoggingBehaviorTests : IDisposable
 {
+    private readonly LogSessionContext m_logContext = new();
     private readonly LogRouter m_router = new();
     private readonly IDisposable m_scope;
 
@@ -20,6 +21,31 @@ public sealed class LoggingBehaviorTests : IDisposable
     {
         m_scope = m_router.EnterScope();
         m_router.SetMinimumLevel(LogLevel.Debug);
+    }
+
+    [Fact]
+    public void RetiredRouterRejectsNewObserversAndLogCalls()
+    {
+        using var router = new LogRouter();
+        using IDisposable scope = router.EnterScope();
+        router.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => router.sinkFailed += (
+            _,
+            _
+        ) => {});
+        Assert.Throws<ObjectDisposedException>(() => Log.Info("stale"));
+    }
+
+    [Fact]
+    public void DuplicateRegistrationFailsWithoutChangingDelivery()
+    {
+        using var sink = new ProbeSink();
+        m_router.RegisterSink(sink);
+        Assert.Throws<InvalidOperationException>(() => m_router.RegisterSink(sink));
+        Log.Info("once");
+        m_router.Flush();
+        Assert.Equal("once", Assert.Single(sink.entries).message);
+        m_router.UnregisterSink(sink);
     }
 
     [Fact]
@@ -145,7 +171,7 @@ public sealed class LoggingBehaviorTests : IDisposable
     {
         using var sink = new ProbeSink();
         LogSessionID session = LogSessionID.Create();
-        using IDisposable scope = LogSessionContext.Enter(session);
+        using IDisposable scope = m_logContext.Enter(session);
         m_router.RegisterSink(sink);
 
         Log.Info("plain");

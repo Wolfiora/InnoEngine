@@ -7,9 +7,9 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Inno.Core.Serialization.Generators;
 
-internal static class SerializationCollectionGenerator
+internal sealed class SerializationCollectionGenerator
 {
-    internal static string? Generate(
+    internal string? Generate(
         ITypeSymbol type,
         Compilation compilation,
         Queue<ITypeSymbol> pending,

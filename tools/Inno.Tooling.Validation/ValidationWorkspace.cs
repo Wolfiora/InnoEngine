@@ -10,9 +10,9 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationWorkspace
+internal sealed class ValidationWorkspace
 {
-    internal static void RecordCompleted(
+    internal void RecordCompleted(
         ValidationPlan plan,
         CancellationToken cancellationToken
     ) {
@@ -23,7 +23,7 @@ internal static class ValidationWorkspace
         publisher.Record(plan.artifacts, plan.artifacts + ".lock", [], null, null, cancellationToken);
     }
 
-    internal static async Task<CoordinatedFileLease> AcquireReadAsync(
+    internal async Task<CoordinatedFileLease> AcquireReadAsync(
         ValidationPlan plan,
         CancellationToken cancellationToken
     ) {
@@ -45,10 +45,11 @@ internal static class ValidationWorkspace
         ).ConfigureAwait(false);
     }
 
-    internal static async Task<CoordinatedFileLease> AcquireAsync(
+    internal async Task<CoordinatedFileLease> AcquireAsync(
         ValidationPlan plan,
         CancellationToken cancellationToken
     ) {
+        var buildCacheOwnerCatalog = new BuildCacheOwnerCatalog();
         string parent = Path.GetDirectoryName(plan.artifacts)
                         ?? throw new InvalidDataException("A validation output owner requires a parent directory.");
         ValidationInputs.Resolve(plan.root, Path.GetRelativePath(plan.root, parent));
@@ -56,7 +57,7 @@ internal static class ValidationWorkspace
             SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetRelativePath(plan.root, parent).Replace('\\', '/')))
         );
         var publisher = new BuildCachePublisher(parent, BuildCacheArtifactRole.ReusableWorkspace);
-        BuildCacheOwnerCatalog.Register(plan.root, parent, "validation-workspaces-" + key, publisher.role, cancellationToken);
+        buildCacheOwnerCatalog.Register(plan.root, parent, "validation-workspaces-" + key, publisher.role, cancellationToken);
         using FileLease activity = await publisher.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
         CoordinatedFileLease ownership = await CoordinatedFileLease.AcquireAsync(
             Path.Combine(parent, "owner.lock"),

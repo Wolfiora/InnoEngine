@@ -11,6 +11,8 @@ namespace Inno.Build.Products.Tests;
 
 public sealed class BuildCachePublisherTests : IDisposable
 {
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
+    private readonly StandardBuildCaches m_standardBuildCaches = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoCachePublisher", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -159,7 +161,12 @@ public sealed class BuildCachePublisherTests : IDisposable
     }
 
     private BuildCacheCleanupPlan Plan()
-        => BuildCacheCleanupPlan.Create(m_root, StandardBuildCaches.CreateOwners(m_root, []), new BuildCachePolicy(0, 0), retireAll: true);
+        => BuildCacheCleanupPlan.Create(
+            m_root,
+            m_standardBuildCaches.CreateOwners(m_root, []),
+            new BuildCachePolicy(0, 0),
+            retireAll: true
+        );
 
     private string Create(
         string owner,
@@ -168,7 +175,7 @@ public sealed class BuildCachePublisherTests : IDisposable
         string directory = Path.Combine(m_root, "artifacts", owner, name);
         Directory.CreateDirectory(Path.Combine(directory, "Outputs"));
         File.WriteAllText(Path.Combine(directory, "Outputs", "payload"), name);
-        BuildArtifactManifest.Write(directory, name, ["Outputs"]);
+        m_buildArtifactManifest.Write(directory, name, ["Outputs"]);
         return directory;
     }
 }

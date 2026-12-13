@@ -47,7 +47,7 @@ public sealed partial class AnimationDocuments
                 {
                     continue;
                 }
-                InspectionPropertyState inspection = InspectionMetadata.Describe(component, member.name);
+                InspectionPropertyState inspection = m_inspectionMetadata.Describe(component, member.name);
                 if (inspection.isReadOnly
                     || !SceneQueries.IsInspectorPropertyRowVisible(SceneObjectKind.Component, component is GameBehavior, inspection)
                 ) {
@@ -189,7 +189,7 @@ public sealed partial class AnimationDocuments
 
         internal (EditorActionValueKind, string, Func<string, AnimationExtensionValue>)? DescribeKey(AnimationExtensionValue? key)
         {
-            EditorActionValueKind kind = EditorValueCodec.Describe(valueType, documents.m_serialization)[0].kind;
+            EditorActionValueKind kind = documents.m_editorValueCodec.Describe(valueType, documents.m_serialization)[0].kind;
             if (kind is not (EditorActionValueKind.Boolean or EditorActionValueKind.Integer or EditorActionValueKind.Number
                              or EditorActionValueKind.Text or EditorActionValueKind.Guid)
             ) {
@@ -203,8 +203,8 @@ public sealed partial class AnimationDocuments
             object? value = key is null
                             ? ReadTargetValue(target!)
                             : AnimationPropertyBinding.Restore(documents.m_serialization, documents.m_assets, valueType, key);
-            return (kind, EditorValueCodec.WriteJson(value, valueType, documents.m_serialization),
-                json => Capture(EditorValueCodec.ReadJson(json, valueType, documents.m_serialization)));
+            return (kind, documents.m_editorValueCodec.WriteJson(value, valueType, documents.m_serialization),
+                json => Capture(documents.m_editorValueCodec.ReadJson(json, valueType, documents.m_serialization)));
         }
 
         private Type valueType => channel?.valueType ?? member.type;

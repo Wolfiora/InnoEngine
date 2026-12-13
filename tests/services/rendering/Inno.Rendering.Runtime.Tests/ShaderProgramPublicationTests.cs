@@ -28,6 +28,8 @@ namespace Inno.Rendering.Runtime.Tests;
 [Collection(nameof(RenderRuntimeFixture))]
 public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
 {
+    private readonly RenderShaderArtifactCodec m_renderShaderArtifactCodec = new();
+
     [Fact]
     public void ExplicitArtifactScopesDoNotPublishIntoCanonicalMaterialCachesAndReleaseIndependently()
     {
@@ -358,8 +360,8 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
     public void ShaderArtifactCodecRetainsTheExactDetachedRuntimeContract()
     {
         RenderShaderArtifact artifact = Publication("main");
-        RenderShaderArtifact decoded = RenderShaderArtifactCodec.Decode(
-            RenderShaderArtifactCodec.Encode(artifact),
+        RenderShaderArtifact decoded = m_renderShaderArtifactCodec.Decode(
+            m_renderShaderArtifactCodec.Encode(artifact),
             artifact.shaderName,
             artifact.variant
         );

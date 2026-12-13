@@ -4,7 +4,7 @@ using Inno.Editor.Scene;
 
 namespace Inno.Editor.Avalonia;
 
-[EditorAction(ID, description = "Prompts for a project to open in this Editor process.")]
+[EditorAction(ID, description = "Opens a project in a new Editor before closing the current project.")]
 [EditorMenu(ID, "editor/main-menu", "File/Open Project...", order: 20)]
 internal sealed class AvaloniaOpenProjectAction(
     AvaloniaProjectPicker projects,
@@ -15,10 +15,7 @@ internal sealed class AvaloniaOpenProjectAction(
     internal const string ID = "editor/open-project-picker";
 
     /// <inheritdoc/>
-    protected override EditorActionAvailability Query(EditorActionContext context)
-        => projects.canPick
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("The project picker is unavailable or already open.");
+    protected override EditorActionAvailability Query(EditorActionContext context) => projects.availability;
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext context)
@@ -28,7 +25,7 @@ internal sealed class AvaloniaOpenProjectAction(
         {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, reason);
         }
-        projects.Pick(GetReason);
+        projects.Pick(validateClose: GetReason);
         return EditorActionResult.Success();
     }
 

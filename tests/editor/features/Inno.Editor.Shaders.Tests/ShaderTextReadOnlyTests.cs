@@ -11,6 +11,8 @@ namespace Inno.Editor.Shaders.Tests;
 
 public sealed class ShaderTextReadOnlyTests : ShaderEditorFixture
 {
+    private readonly EditorTextDocuments m_editorTextDocuments = new();
+
     [Fact]
     public void MountedShaderSourceOpensReadOnlyInTheSharedCodeEditor()
     {
@@ -34,7 +36,7 @@ public sealed class ShaderTextReadOnlyTests : ShaderEditorFixture
         Guid assetID = documents!.drafts.Open(path);
         EditorDocumentContext document = Assert.Single(interactions.documents.documents, item => item.assetID == assetID);
         IEditorTextDocumentProvider provider = Assert.IsAssignableFrom<IEditorTextDocumentProvider>(
-            EditorTextDocuments.Find(interactions, document)
+            m_editorTextDocuments.Find(interactions, document)
         );
         Assert.True(provider.TryRead(document, out EditorTextSnapshot? snapshot));
         Assert.True(snapshot!.isReadOnly);

@@ -6,16 +6,17 @@ using System.Text.RegularExpressions;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class AgentDocumentValidator
+internal sealed class AgentDocumentValidator
 {
-    internal static void Validate(
+    internal void Validate(
         string root,
         ICollection<string> failures
     ) {
-        AgentLinkValidator.Validate(root, failures, ".agents");
+        var links = new AgentLinkValidator();
+        links.Validate(root, failures, ".agents");
         foreach (string entry in new[] { "AGENTS.md", "CONTRIBUTING.md", "README.md" })
         {
-            AgentLinkValidator.Validate(root, failures, entry);
+            links.Validate(root, failures, entry);
         }
         string instructionPath = Path.Combine(root, "AGENTS.md");
         string instructions = File.Exists(instructionPath) ? File.ReadAllText(instructionPath) : string.Empty;

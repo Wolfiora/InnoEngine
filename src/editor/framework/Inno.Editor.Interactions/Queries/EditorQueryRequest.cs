@@ -27,6 +27,9 @@ public sealed class EditorQueryRequest
     /// <param name="count">
     /// The page size, from one through one thousand.
     /// </param>
+    /// <param name="expectedGeneration">
+    /// Reject the request when the declaring catalog has been replaced.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// The identifier is blank, the argument exceeds one mebibyte or there are too many targets.
     /// </exception>
@@ -38,7 +41,8 @@ public sealed class EditorQueryRequest
         IReadOnlyList<EditorObjectReference>? targets = null,
         string? argumentJson = null,
         int offset = 0,
-        int count = 100
+        int count = 100,
+        Guid? expectedGeneration = null
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
@@ -54,6 +58,7 @@ public sealed class EditorQueryRequest
         this.argumentJson = argumentJson;
         this.offset = offset;
         this.count = count;
+        this.expectedGeneration = expectedGeneration;
     }
 
     /// <summary>
@@ -80,4 +85,9 @@ public sealed class EditorQueryRequest
     /// Gets the page size.
     /// </summary>
     public int count { get; }
+
+    /// <summary>
+    /// Gets the optional catalog generation required to resolve the query.
+    /// </summary>
+    public Guid? expectedGeneration { get; }
 }

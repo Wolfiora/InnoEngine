@@ -14,6 +14,21 @@ tags: [naming, members, xml, errors, formatting, identity-naming, csharp-standar
 - All constants and static readonly fields use UPPER_SNAKE names, such as MAX_COUNT, BATCH_SIZE and DEFAULT_OPTIONS.
 - Keep existing Unity-style API names, such as transform, scene, active and name, consistent with surrounding code.
 
+## Static ownership
+
+The ownership restriction applies to static types and static singletons. Ordinary static members on non-static types are allowed, including `static readonly` fields, static constructors, methods and properties. Keep native framework conventions such as Avalonia styled-property identifiers, render invalidation registration and dynamic resource bindings.
+
+1. A static type must be a pure forwarding facade such as `Time`, `Input` or `Log`. It resolves the live execution scope on every call and forwards to its owner. Keep it stateless. Never cache an owner, a delegate, a subscription or a lookup result. Reject a missing, revoked or mismatched binding. Never redirect a stale call to another world.
+2. Only a sealed `XxxManager` may own a singleton. Every such manager must be a singleton within one explicitly documented lifetime (process, Shell, project, session or world). Restrict construction. The lifetime owner admits one instance, rejects duplicate registration, revokes access before retirement and releases resources after the last use. Only a process singleton may store its instance statically. Resolve narrower lifetimes through their owner. Put operations and mutable state on the instance. The name alone grants no exemption.
+
+Check static types across all partial declarations. Keep static facades free of retained runtime state. A readonly field, get-only property or lazy initializer that owns a singleton still follows the manager lifetime rule. A process-wide resource must share its ownership guard across assembly load contexts.
+
+Keep language and native ABI requirements on the specific members that require them. Keep them free of business state. Preserve generated sources at their generator. Use the architecture validation command to check declarations and allocation sites and focused lifecycle tests to prove registration, isolation and retirement.
+
+## Work allocation
+
+Route engine-requested worker and dedicated threads, parallel loops, background scheduling and child processes through `Inno.Core.Jobs`. The requesting domain supplies its owner, capacity, cancellation and completion policy. Jobs grants bounded resources and observes completion or confirmed process exit. Keep waiting for I/O and child exit outside frame barriers. Preserve platform thread affinity and register explicitly owned platform resources with Jobs.
+
 ## 3. Member organization
 - Group class members by access level and role, preferably near the top, in this order:
   1. Constants (const / static)

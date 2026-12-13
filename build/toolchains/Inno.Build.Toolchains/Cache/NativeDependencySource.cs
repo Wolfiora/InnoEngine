@@ -10,13 +10,17 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Toolchains;
 
-internal static class NativeDependencySource
+internal sealed class NativeDependencySource
 {
-    internal static async Task<Dictionary<string, string>> CaptureAsync(
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
+    internal async Task<Dictionary<string, string>> CaptureAsync(
         string root,
         IEnumerable<string> paths,
         CancellationToken cancellationToken
     ) {
+        var pathsService = new PathBoundary();
         string index = await GitAsync(["ls-files", "--stage", "-z"]).ConfigureAwait(false);
         string[] modules = index
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
@@ -36,7 +40,7 @@ internal static class NativeDependencySource
         }
         foreach (string path in roots)
         {
-            _ = PathBoundary.Resolve(root, path);
+            _ = pathsService.Resolve(root, path);
         }
         string dirty = await GitAsync(
             ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none", "--", ..roots]
@@ -58,14 +62,14 @@ internal static class NativeDependencySource
                 {
                     throw new InvalidDataException("Native dependency input has no committed owner: " + path);
                 }
-                result.Add(path, NativeBuildFingerprint.Create([entry], []));
+                result.Add(path, m_nativeBuildFingerprint.Create([entry], []));
             }
         }
 
         await VerifyWorkingTreeAsync(root, "HEAD", roots, cancellationToken).ConfigureAwait(false);
         return result;
         Task<string> GitAsync(string[] arguments)
-            => ToolchainEnvironment.CaptureOutputAsync(
+            => m_toolchainEnvironment.CaptureOutputAsync(
                 "git",
                 ["--literal-pathspecs", ..arguments],
                 root,
@@ -73,12 +77,13 @@ internal static class NativeDependencySource
             );
     }
 
-    private static async Task VerifyWorkingTreeAsync(
+    private async Task VerifyWorkingTreeAsync(
         string root,
         string revision,
         string[] paths,
         CancellationToken cancellationToken
     ) {
+        var pathsService = new PathBoundary();
         var blobs = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string[] batch in paths.Chunk(80))
         {
@@ -100,15 +105,15 @@ internal static class NativeDependencySource
                     throw new InvalidDataException("Native source tree returned incomplete object metadata.");
                 }
                 string relative = entry[(separator + 1)..];
-                string path = PathBoundary.Resolve(root, relative);
-                PathBoundary.RequireUnlinkedPath(root, Path.GetDirectoryName(path)!);
+                string path = pathsService.Resolve(root, relative);
+                pathsService.RequireUnlinkedPath(root, Path.GetDirectoryName(path)!);
                 if (metadata[1] == "commit")
                 {
-                    PathBoundary.RequireUnlinkedPath(root, path);
+                    pathsService.RequireUnlinkedPath(root, path);
                     // A consumer does not need a third-party checkout. An initialized checkout is mutable and must be checked.
                     if (File.Exists(Path.Combine(path, ".git")) || Directory.Exists(Path.Combine(path, ".git")))
                     {
-                        string head = await ToolchainEnvironment.CaptureOutputAsync(
+                        string head = await m_toolchainEnvironment.CaptureOutputAsync(
                             "git",
                             ["rev-parse", "HEAD"],
                             path,
@@ -137,7 +142,7 @@ internal static class NativeDependencySource
                 }
                 else
                 {
-                    PathBoundary.RequireUnlinkedPath(root, path);
+                    pathsService.RequireUnlinkedPath(root, path);
                     if (!File.Exists(path))
                     {
                         throw new InvalidDataException("Native source is missing: " + relative);
@@ -179,7 +184,7 @@ internal static class NativeDependencySource
             }
         }
         Task<string> GitAsync(string[] arguments)
-            => ToolchainEnvironment.CaptureOutputAsync(
+            => m_toolchainEnvironment.CaptureOutputAsync(
                 "git",
                 ["--literal-pathspecs", ..arguments],
                 root,

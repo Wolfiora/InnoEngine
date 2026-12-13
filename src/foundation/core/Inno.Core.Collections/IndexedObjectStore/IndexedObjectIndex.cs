@@ -30,7 +30,7 @@ internal sealed class IndexedObjectIndex<T, TKey> : IIndexedObjectIndex<T>
                      ? new SortedKeyOrdering<TKey>(m_orderComparer)
                      : new NullKeyOrdering<TKey>();
 
-        m_keyByItem = new Dictionary<T, TKey>(IndexedObjectStore<T>.ReferenceEqualityComparer<T>.INSTANCE);
+        m_keyByItem = new Dictionary<T, TKey>(ReferenceEqualityComparer.Instance);
     }
 
     /// <summary>

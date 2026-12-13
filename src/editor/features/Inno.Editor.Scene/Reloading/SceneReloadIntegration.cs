@@ -11,66 +11,56 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-internal static class SceneReloadIntegration
+/// <summary>
+/// Participates in reload for one attached Edit workspace and its diagnostic source.
+/// </summary>
+internal sealed class SceneReloadIntegration : IEditorReloadParticipant
 {
-    internal static IDisposable Acquire(
+    private readonly RuntimeSession m_runtimeSession;
+    private readonly SceneReloadService m_reload;
+    private readonly SceneStateDiagnosticPublisher m_publisher;
+
+    internal SceneReloadIntegration(
         RuntimeSession runtimeSession,
         SerializationRegistry serialization,
         IAssetReferenceResolver assets,
-        EditorReloadCoordinator reloads
+        SceneStateDiagnosticPublisher publisher
     ) {
-        ArgumentNullException.ThrowIfNull(runtimeSession);
-        ArgumentNullException.ThrowIfNull(serialization);
-        ArgumentNullException.ThrowIfNull(assets);
-        ArgumentNullException.ThrowIfNull(reloads);
-        var participant = new SceneReloadParticipant(runtimeSession, serialization, assets);
-        return new Registration(reloads.Register(participant));
+        m_runtimeSession = runtimeSession;
+        m_publisher = publisher;
+        m_reload = new SceneReloadService(runtimeSession.scenes, serialization, assets);
     }
 
-    private sealed class SceneReloadParticipant : IEditorReloadParticipant
+    /// <summary>
+    /// Captures an immutable snapshot of the current observable state.
+    /// </summary>
+    /// <param name="context">
+    /// The operation scope that provides state, services, and ownership boundaries.
+    /// </param>
+    /// <returns>
+    /// The transaction that migrates this workspace's loaded scenes.
+    /// </returns>
+    public IGenerationChange Capture(AssemblyReloadContext context)
     {
-        private readonly RuntimeSession m_runtimeSession;
-        private readonly SceneReloadService m_reload;
+        ArgumentNullException.ThrowIfNull(context);
+        using IDisposable scope = m_runtimeSession.EnterExecutionScope();
+        TypeCacheReloadContext typeReload = context.GetContext<TypeCacheReloadContext>();
+        return new SceneReloadTransaction(m_runtimeSession, m_reload.Capture(typeReload), m_publisher);
+    }
 
-        internal SceneReloadParticipant(
-            RuntimeSession runtimeSession,
-            SerializationRegistry serialization,
-            IAssetReferenceResolver assets
-        ) {
-            m_runtimeSession = runtimeSession;
-            m_reload = new SceneReloadService(runtimeSession.scenes, serialization, assets);
-        }
-
-        /// <summary>
-        /// Captures an immutable snapshot of the current observable state.
-        /// </summary>
-        /// <param name="context">
-        /// The operation scope that provides state, services, and ownership boundaries.
-        /// </param>
-        /// <returns>
-        /// The validated ieditor reload transaction that represents the completed operation.
-        /// </returns>
-        public IGenerationChange Capture(AssemblyReloadContext context)
-        {
-            ArgumentNullException.ThrowIfNull(context);
-            using IDisposable scope = m_runtimeSession.EnterExecutionScope();
-            TypeCacheReloadContext typeReload = context.GetContext<TypeCacheReloadContext>();
-            return new SceneReloadTransaction(m_runtimeSession, m_reload.Capture(typeReload));
-        }
-
-        /// <summary>
-        /// Recomputes diagnostics from the current candidate without publishing partial state.
-        /// </summary>
-        public void RefreshDiagnostics()
-        {
-            using IDisposable scope = m_runtimeSession.EnterExecutionScope();
-            SceneStateDiagnosticPublisher.PublishMissingElements(m_runtimeSession.scenes.loadedScenes);
-        }
+    /// <summary>
+    /// Recomputes diagnostics from the current candidate without publishing partial state.
+    /// </summary>
+    public void RefreshDiagnostics()
+    {
+        using IDisposable scope = m_runtimeSession.EnterExecutionScope();
+        m_publisher.PublishMissingElements(m_runtimeSession.scenes.loadedScenes);
     }
 
     private sealed class SceneReloadTransaction(
         RuntimeSession runtimeSession,
-        ISceneReloadStateTransfer migration
+        ISceneReloadStateTransfer migration,
+        SceneStateDiagnosticPublisher publisher
     ) : IGenerationChange
     {
         private IReadOnlyList<object> m_retiredOwners = [];
@@ -106,8 +96,8 @@ internal static class SceneReloadIntegration
             }
             m_retiredOwners = [];
             migration.Complete();
-            SceneStateDiagnosticPublisher.PublishReload(migration.diagnostics);
-            SceneStateDiagnosticPublisher.PublishMissingElements(runtimeSession.scenes.loadedScenes);
+            publisher.PublishReload(migration.diagnostics);
+            publisher.PublishMissingElements(runtimeSession.scenes.loadedScenes);
         }
 
         /// <summary>
@@ -127,33 +117,7 @@ internal static class SceneReloadIntegration
             using IDisposable scope = runtimeSession.EnterExecutionScope();
             m_retiredOwners = [];
             migration.RestorePreviousState();
-            SceneStateDiagnosticPublisher.PublishMissingElements(runtimeSession.scenes.loadedScenes);
-        }
-    }
-
-    private sealed class Registration(IDisposable registration) : IDisposable
-    {
-        private IDisposable? m_registration = registration;
-
-        /// <summary>
-        /// Unregisters Scene migration and clears diagnostics owned by that integration.
-        /// </summary>
-        public void Dispose()
-        {
-            IDisposable? current = m_registration;
-            if (current is null)
-            {
-                return;
-            }
-            m_registration = null;
-            try
-            {
-                current.Dispose();
-            }
-            finally
-            {
-                SceneStateDiagnosticPublisher.ClearAll();
-            }
+            publisher.PublishMissingElements(runtimeSession.scenes.loadedScenes);
         }
     }
 }

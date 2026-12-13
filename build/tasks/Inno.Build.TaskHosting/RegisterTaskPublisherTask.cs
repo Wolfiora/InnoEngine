@@ -12,6 +12,8 @@ namespace Inno.Build.TaskHosting;
 /// </summary>
 public sealed class RegisterTaskPublisherTask : BuildTask
 {
+    private readonly PathBoundary m_paths = new();
+
     /// <summary>
     /// Gets or sets the registered cache root containing private publisher directories.
     /// </summary>
@@ -44,8 +46,8 @@ public sealed class RegisterTaskPublisherTask : BuildTask
             string root = TaskRuntimePreparation.RequireAbsolute(PublisherRoot);
             string directory = TaskRuntimePreparation.RequireAbsolute(PublisherDirectory);
             string bootstrap = TaskRuntimePreparation.RequireAbsolute(BootstrapDirectory);
-            PathBoundary.RequireUnlinkedPath(root, directory);
-            PathBoundary.RequireUnlinkedPath(root, bootstrap);
+            m_paths.RequireUnlinkedPath(root, directory);
+            m_paths.RequireUnlinkedPath(root, bootstrap);
             string assembly = Path.GetFullPath(typeof(RegisterTaskPublisherTask).Assembly.Location);
             string expected = Path.Combine(directory, "Inno.Build.TaskHosting.dll");
             if (!string.Equals(

@@ -11,6 +11,8 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class BuildCacheRetirementFailureTests : IDisposable
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoCacheRetirementFailures", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -59,14 +61,14 @@ public sealed class BuildCacheRetirementFailureTests : IDisposable
     {
         string cache = Path.Combine(m_root, "cache");
         var publisher = new BuildCachePublisher(cache, BuildCacheArtifactRole.ProcessWorkingDirectory);
-        BuildCacheOwnerCatalog.Register(m_root, cache, "fixture", BuildCacheArtifactRole.ProcessWorkingDirectory);
+        m_buildCacheOwnerCatalog.Register(m_root, cache, "fixture", BuildCacheArtifactRole.ProcessWorkingDirectory);
         using (await publisher.AcquireUseAsync())
             using (await ProcessOwnedDirectory.CreateAsync(cache)) { }
         string claim = Directory.GetFiles(cache, "*.work.json").Single();
         MarkOwnerExited(claim);
         File.WriteAllText(claim + ".invalid.process", "unverifiable");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => BuildMaintenanceApplication.CleanAsync(
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m_buildMaintenanceApplication.CleanAsync(
             m_root,
             new BuildCachePolicy(timeBudget: TimeSpan.FromSeconds(30)),
             true,

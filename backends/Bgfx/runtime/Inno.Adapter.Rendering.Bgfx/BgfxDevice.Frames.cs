@@ -48,7 +48,7 @@ public sealed unsafe partial class BgfxDevice
             m_resetPending = false;
             if (capabilities.backend != GraphicsApi.noop)
             {
-                bgfx.reset(
+                nativeContext.reset(
                     checked((uint)m_backbufferWidth),
                     checked((uint)m_backbufferHeight),
                     m_resetFlags,
@@ -100,7 +100,7 @@ public sealed unsafe partial class BgfxDevice
 
         if (m_nextViewID == 0)
         {
-            bgfx.touch(0);
+            nativeContext.touch(0);
         }
 
         m_backendFrame = SubmitNativeFrame(bgfx.FrameFlags.None);
@@ -162,7 +162,7 @@ public sealed unsafe partial class BgfxDevice
     {
         for (int viewIndex = 0; viewIndex < m_nextViewID; viewIndex++)
         {
-            bgfx.reset_view(checked((ushort)viewIndex));
+            nativeContext.reset_view(checked((ushort)viewIndex));
         }
 
         m_nextViewID = 0;

@@ -10,7 +10,7 @@ namespace Inno.Editor.Rendering;
 /// <summary>
 /// Applies presentation-independent camera operations to a viewport's navigation state.
 /// </summary>
-public static class EditorViewportNavigation
+public sealed class EditorViewportNavigation
 {
     /// <summary>
     /// Translates the camera and its orbit pivot along the image plane.
@@ -24,7 +24,7 @@ public static class EditorViewportNavigation
     /// <param name="height">
     /// The viewport's positive logical height.
     /// </param>
-    public static void Pan(
+    public void Pan(
         EditorViewportNavigationState navigation,
         Vector2 mouseDelta,
         float height
@@ -52,7 +52,7 @@ public static class EditorViewportNavigation
     /// <param name="mouseDelta">
     /// The logical-pixel pointer delta.
     /// </param>
-    public static void Orbit(
+    public void Orbit(
         EditorViewportNavigationState navigation,
         EditorViewportNavigationProfile profile,
         Vector2 mouseDelta
@@ -89,7 +89,7 @@ public static class EditorViewportNavigation
     /// <param name="deltaTime">
     /// The elapsed frame time in seconds.
     /// </param>
-    public static void Fly(
+    public void Fly(
         EditorViewportNavigationState navigation,
         EditorViewportNavigationProfile profile,
         Vector2 mouseDelta,
@@ -133,7 +133,7 @@ public static class EditorViewportNavigation
     /// <param name="aspect">
     /// The positive width-to-height ratio.
     /// </param>
-    public static void Zoom(
+    public void Zoom(
         EditorViewportNavigationState navigation,
         EditorViewportNavigationProfile profile,
         float wheel,
@@ -185,7 +185,7 @@ public static class EditorViewportNavigation
     /// <param name="focus">
     /// The bounds to fit.
     /// </param>
-    public static void Frame(
+    public void Frame(
         EditorViewportNavigationState navigation,
         EditorViewportNavigationProfile profile,
         EditorViewportFocusBounds focus

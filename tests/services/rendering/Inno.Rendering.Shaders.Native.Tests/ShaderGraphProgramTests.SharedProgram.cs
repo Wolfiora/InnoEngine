@@ -28,25 +28,25 @@ public sealed partial class ShaderGraphProgramTests
     public void RemovingOnePassKeepsSharedNodesAndRemovingLastPassReleasesItsParameters()
     {
         GraphDocument original = SharedGraph();
-        GraphDocument changed = ShaderGraphPrograms.RemovePass(original, "Main", m_serialization, SerializationContext.empty);
+        GraphDocument changed = m_shaderGraphPrograms.RemovePass(original, "Main", m_serialization, SerializationContext.empty);
         Assert.Equal(original.nodes.Count, changed.nodes.Count);
         Assert.True(Lower(changed).succeeded);
-        Assert.Equal(5, ShaderGraphPrograms.Read(original, m_serialization, SerializationContext.empty).Length);
+        Assert.Equal(5, m_shaderGraphPrograms.Read(original, m_serialization, SerializationContext.empty).Length);
         foreach (string pass in new[] { "Premultiplied", "Additive", "Multiply", "Opaque" })
         {
-            changed = ShaderGraphPrograms.RemovePass(changed, pass, m_serialization, SerializationContext.empty);
+            changed = m_shaderGraphPrograms.RemovePass(changed, pass, m_serialization, SerializationContext.empty);
         }
         Assert.Empty(changed.nodes);
         Assert.Empty(changed.edges);
-        Assert.Empty(ShaderGraphDocument.ReadDefinition(changed, m_serialization, SerializationContext.empty).properties);
-        Assert.Empty(ShaderGraphPrograms.Read(changed, m_serialization, SerializationContext.empty));
+        Assert.Empty(m_shaderGraphDocument.ReadDefinition(changed, m_serialization, SerializationContext.empty).properties);
+        Assert.Empty(m_shaderGraphPrograms.Read(changed, m_serialization, SerializationContext.empty));
     }
 
     [Fact]
     public void RemovingAnOutputRemovesEveryAffectedPassAndItsNowUnreferencedStagePair()
     {
         GraphDocument original = SharedGraph();
-        GraphDocument changed = ShaderGraphBindings.RemoveNodes(
+        GraphDocument changed = m_shaderGraphBindings.RemoveNodes(
             original,
             [new GraphNodeID("fragment")],
             m_serialization,
@@ -54,8 +54,8 @@ public sealed partial class ShaderGraphProgramTests
         );
         Assert.Null(changed.FindNode(new GraphNodeID("vertex")));
         Assert.Null(changed.FindNode(new GraphNodeID("fragment")));
-        Assert.Empty(ShaderGraphPrograms.Read(changed, m_serialization, SerializationContext.empty));
-        Assert.Empty(ShaderGraphDocument.ReadDefinition(changed, m_serialization, SerializationContext.empty).passes);
+        Assert.Empty(m_shaderGraphPrograms.Read(changed, m_serialization, SerializationContext.empty));
+        Assert.Empty(m_shaderGraphDocument.ReadDefinition(changed, m_serialization, SerializationContext.empty).passes);
         Assert.Empty(changed.nodes);
     }
 
@@ -63,7 +63,7 @@ public sealed partial class ShaderGraphProgramTests
     public void PastePreservesSharedProgramsAndTechniqueRolesWithNewIdentities()
     {
         GraphDocument graph = SharedGraph();
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty);
         definition.techniques = [new ShaderTechniqueDefinition(
             new ShaderTechniqueID("surface"),
             new ShaderContractID("tests.surface"),
@@ -71,16 +71,16 @@ public sealed partial class ShaderGraphProgramTests
         )];
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
+            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
         );
-        byte[] original = GraphDocumentCodec.Encode(graph, m_serialization);
-        GraphDocument fragment = ShaderGraphClipboard.Copy(
+        byte[] original = m_graphCodec.Encode(graph, m_serialization);
+        GraphDocument fragment = m_shaderGraphClipboard.Copy(
             graph,
             [new GraphNodeID("vertex"), new GraphNodeID("fragment")],
             m_serialization,
             SerializationContext.empty
         );
-        ShaderGraphPasteResult pasted = ShaderGraphClipboard.Paste(
+        ShaderGraphPasteResult pasted = m_shaderGraphClipboard.Paste(
             graph,
             fragment,
             true,
@@ -88,15 +88,15 @@ public sealed partial class ShaderGraphProgramTests
             m_serialization,
             SerializationContext.empty
         );
-        Assert.Equal(original, GraphDocumentCodec.Encode(graph, m_serialization));
+        Assert.Equal(original, m_graphCodec.Encode(graph, m_serialization));
         Assert.Equal(graph.nodes.Count * 2, pasted.document.nodes.Count);
-        ShaderDefinition result = ShaderGraphDocument.ReadDefinition(pasted.document, m_serialization, SerializationContext.empty);
+        ShaderDefinition result = m_shaderGraphDocument.ReadDefinition(pasted.document, m_serialization, SerializationContext.empty);
         Assert.Equal(2, result.techniques.Length);
         Assert.NotEqual(result.techniques[0].id, result.techniques[1].id);
         Assert.All(result.techniques[1].passes, pass => Assert.EndsWith(" 2", pass.passName));
         Assert.Equal(
             2,
-            ShaderGraphPrograms.Read(pasted.document, m_serialization, SerializationContext.empty)
+            m_shaderGraphPrograms.Read(pasted.document, m_serialization, SerializationContext.empty)
                 .Where(program => program.pass.EndsWith(" 2", StringComparison.Ordinal))
                 .SelectMany(program => program.stages)
                 .Distinct()
@@ -112,8 +112,8 @@ public sealed partial class ShaderGraphProgramTests
         var node = new GraphNodeRecord(new GraphNodeID("unknown"), "uninstalled.node");
         node.SetValue("payload", new GraphSerializedValue([1, 3, 5]));
         graph.AddNode(node);
-        GraphDocument fragment = ShaderGraphClipboard.Copy(graph, [node.id], m_serialization, SerializationContext.empty);
-        ShaderGraphPasteResult pasted = ShaderGraphClipboard.Paste(
+        GraphDocument fragment = m_shaderGraphClipboard.Copy(graph, [node.id], m_serialization, SerializationContext.empty);
+        ShaderGraphPasteResult pasted = m_shaderGraphClipboard.Paste(
             graph,
             fragment,
             true,
@@ -123,13 +123,13 @@ public sealed partial class ShaderGraphProgramTests
         );
         Assert.Equal(2, pasted.document.nodes.Count);
         Assert.NotEqual(node.id, Assert.Single(pasted.insertedNodes));
-        Assert.Equal(GraphDocumentCodec.Encode(fragment, m_serialization), GraphDocumentCodec.Encode(graph, m_serialization));
+        Assert.Equal(m_graphCodec.Encode(fragment, m_serialization), m_graphCodec.Encode(graph, m_serialization));
     }
 
     private GraphDocument SharedGraph()
     {
         GraphDocument graph = Template();
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty);
         definition.passes = new[] { "Main", "Premultiplied", "Additive", "Multiply", "Opaque" }.Select(name =>
         {
             ShaderPassDefinition pass = definition.passes[0];
@@ -138,11 +138,11 @@ public sealed partial class ShaderGraphProgramTests
         }).ToArray();
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
+            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
         );
         foreach (ShaderPassDefinition pass in definition.passes)
         {
-            graph = ShaderGraphPrograms.Bind(
+            graph = m_shaderGraphPrograms.Bind(
                 graph,
                 pass.name,
                 [new GraphNodeID("vertex"), new GraphNodeID("fragment")],

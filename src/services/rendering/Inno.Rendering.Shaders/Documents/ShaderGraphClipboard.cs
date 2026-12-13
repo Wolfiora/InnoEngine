@@ -10,8 +10,12 @@ namespace Inno.Rendering.Shaders;
 /// <summary>
 /// Copies and pastes shader structures as detached atomic candidates, including their parameter and Pass contracts.
 /// </summary>
-public static class ShaderGraphClipboard
+public sealed class ShaderGraphClipboard
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderGraphPrograms m_shaderGraphPrograms = new();
+    private readonly ShaderGraphBindings m_shaderGraphBindings = new();
+
     /// <summary>
     /// Captures selected nodes and the owned contents of selected stage outputs.
     /// </summary>
@@ -30,7 +34,7 @@ public static class ShaderGraphClipboard
     /// <returns>
     /// Detached fragment retaining source declarations for a later paste.
     /// </returns>
-    public static GraphDocument Copy(
+    public GraphDocument Copy(
         GraphDocument graph,
         IEnumerable<GraphNodeID> nodes,
         SerializationRegistry serialization,
@@ -45,7 +49,7 @@ public static class ShaderGraphClipboard
         foreach (GraphNodeRecord node in fragment.nodes.ToArray())
         {
             if (!selected.Contains(node.id)
-                && !stages.Contains(ShaderGraphDocument.Read(node, "stage", string.Empty, serialization, context))
+                && !stages.Contains(m_shaderGraphDocument.Read(node, "stage", string.Empty, serialization, context))
             ) {
                 fragment.RemoveNode(node.id);
             }
@@ -77,7 +81,7 @@ public static class ShaderGraphClipboard
     /// <returns>
     /// A complete candidate suitable for one History transaction.
     /// </returns>
-    public static ShaderGraphPasteResult Paste(
+    public ShaderGraphPasteResult Paste(
         GraphDocument graph,
         GraphDocument fragment,
         bool preserveExternalStageReferences,
@@ -87,10 +91,10 @@ public static class ShaderGraphClipboard
     ) {
         GraphDocument candidate = graph.Clone();
         ShaderDefinition? definition = candidate.metadata.ContainsKey(ShaderGraphDocument.DEFINITION_KEY)
-                                       ? ShaderGraphDocument.ReadDefinition(candidate, serialization, context)
+                                       ? m_shaderGraphDocument.ReadDefinition(candidate, serialization, context)
                                        : null;
         ShaderDefinition? source = fragment.metadata.ContainsKey(ShaderGraphDocument.DEFINITION_KEY)
-                                   ? ShaderGraphDocument.ReadDefinition(fragment, serialization, context)
+                                   ? m_shaderGraphDocument.ReadDefinition(fragment, serialization, context)
                                    : null;
         Dictionary<GraphNodeID, GraphNodeID> remap = fragment.nodes.ToDictionary(
             static node => node.id,
@@ -98,11 +102,11 @@ public static class ShaderGraphClipboard
         );
         var passes = new Dictionary<string, string>(StringComparer.Ordinal);
         List<ShaderGraphPassProgram> programs = candidate.metadata.ContainsKey(ShaderGraphPrograms.BINDINGS_KEY)
-                                                ? ShaderGraphPrograms.Read(candidate, serialization, context).ToList()
+                                                ? m_shaderGraphPrograms.Read(candidate, serialization, context).ToList()
                                                 : [];
         if (definition is not null && source is not null)
         {
-            foreach (ShaderGraphPassProgram program in ShaderGraphPrograms.Read(fragment, serialization, context))
+            foreach (ShaderGraphPassProgram program in m_shaderGraphPrograms.Read(fragment, serialization, context))
             {
                 GraphNodeID[] copiedStages = program.stages.Select(static id => new GraphNodeID(id)).Where(remap.ContainsKey).ToArray();
                 if (copiedStages.Length == 0)
@@ -163,7 +167,7 @@ public static class ShaderGraphClipboard
             {
                 clone.SetValue(value.Key, value.Value.Clone());
             }
-            string stage = ShaderGraphDocument.Read(node, "stage", string.Empty, serialization, context);
+            string stage = m_shaderGraphDocument.Read(node, "stage", string.Empty, serialization, context);
             if (stage.Length != 0)
             {
                 if (remap.TryGetValue(new GraphNodeID(stage), out GraphNodeID mapped))
@@ -175,7 +179,7 @@ public static class ShaderGraphClipboard
                 ) {
                     stage = target.value;
                 }
-                clone.SetValue("stage", ShaderGraphDocument.Encode(stage, serialization, context));
+                clone.SetValue("stage", m_shaderGraphDocument.Encode(stage, serialization, context));
             }
             candidate.AddNode(clone);
         }
@@ -193,13 +197,13 @@ public static class ShaderGraphClipboard
         {
             candidate.SetMetadata(
                 ShaderGraphPrograms.BINDINGS_KEY,
-                ShaderGraphDocument.Encode(programs.ToArray(), serialization, context)
+                m_shaderGraphDocument.Encode(programs.ToArray(), serialization, context)
             );
             // Preserve copied defaults. Reject incompatible destination bindings before publishing any edit.
             if (source is not null)
             {
                 HashSet<string> bindings = fragment.nodes.Where(static node => node.definitionID == "inno.shader.stage-input")
-                    .Select(node => ShaderGraphDocument.Read(node, "settings", new ShaderGraphInputSettings(), serialization, context).id)
+                    .Select(node => m_shaderGraphDocument.Read(node, "settings", new ShaderGraphInputSettings(), serialization, context).id)
                     .ToHashSet(StringComparer.Ordinal);
                 definition.properties =
                 [
@@ -212,21 +216,21 @@ public static class ShaderGraphClipboard
             }
             candidate.SetMetadata(
                 ShaderGraphDocument.DEFINITION_KEY,
-                ShaderGraphDocument.Encode(serialization.Serialize(definition, context), serialization, context)
+                m_shaderGraphDocument.Encode(serialization.Serialize(definition, context), serialization, context)
             );
             foreach (GraphNodeRecord node in candidate.nodes
                 .Where(node => remap.Values.Contains(node.id) && node.definitionID == "inno.shader.stage-input")
                 .ToArray()
             ) {
-                candidate = ShaderGraphBindings.ChangeInput(
+                candidate = m_shaderGraphBindings.ChangeInput(
                     candidate,
                     node.id,
-                    ShaderGraphDocument.Read(node, "settings", new ShaderGraphInputSettings(), serialization, context),
+                    m_shaderGraphDocument.Read(node, "settings", new ShaderGraphInputSettings(), serialization, context),
                     serialization,
                     context
                 );
             }
-            ShaderDefinition updated = ShaderGraphDocument.ReadDefinition(candidate, serialization, context);
+            ShaderDefinition updated = m_shaderGraphDocument.ReadDefinition(candidate, serialization, context);
             foreach (ShaderPropertyDefinition property in definition.properties)
             {
                 ShaderPropertyDefinition next = updated.properties.Single(value => value.id == property.id);

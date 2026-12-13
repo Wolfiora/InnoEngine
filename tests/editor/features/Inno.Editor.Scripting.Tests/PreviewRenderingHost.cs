@@ -16,6 +16,12 @@ public sealed class PreviewRenderingHost : IEditorRenderingHost, IViewContentCol
     public IViewContentCollector viewContent => this;
     public ulong currentFrameIndex => (ulong)submitted.Count;
 
+    /// <inheritdoc/>
+    public RenderFrameStatistics? frameStatistics => null;
+
+    /// <inheritdoc/>
+    public string? defaultPipelineTypeID => null;
+
     public RenderTargetArtifactStatus readiness { get; set; } = RenderTargetArtifactStatus.Ready;
     public ulong readbackFrame { get; set; } = 42;
     public TaskCompletionSource? holdReadback { get; set; }

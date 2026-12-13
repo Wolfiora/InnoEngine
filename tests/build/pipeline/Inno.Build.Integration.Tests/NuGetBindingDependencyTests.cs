@@ -13,13 +13,16 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class NuGetBindingDependencyTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Theory]
     [InlineData("backends/Sdl3/native/Inno.Native.Sdl3/Inno.Native.Sdl3.csproj")]
     public async Task RuntimeConsumptionUsesAnExactPackageWithoutARepositorySourceReference(string project)
     {
         string root = TestRepository.GetRoot(typeof(NuGetBindingDependencyTests).Assembly);
         string host = ToolchainEnvironment.ResolveExecutable("dotnet");
-        string output = await ToolchainEnvironment.CaptureOutputAsync(
+        string output = await m_toolchainEnvironment.CaptureOutputAsync(
             host,
             [
                 "msbuild",
@@ -31,7 +34,7 @@ public sealed class NuGetBindingDependencyTests
                 "-getProperty:InnoBgcsPackageVersion"
             ],
             root,
-            DotNetSdkEnvironment.Create(host),
+            m_dotNetSdkEnvironment.Create(host),
             CancellationToken.None
         );
         using JsonDocument document = JsonDocument.Parse(output);
@@ -61,7 +64,7 @@ public sealed class NuGetBindingDependencyTests
         try
         {
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-            string output = await ToolchainEnvironment.CaptureOutputAsync(
+            string output = await m_toolchainEnvironment.CaptureOutputAsync(
                 host,
                 [
                     "msbuild",
@@ -74,7 +77,7 @@ public sealed class NuGetBindingDependencyTests
                     "-v:quiet"
                 ],
                 root,
-                DotNetSdkEnvironment.Create(host),
+                m_dotNetSdkEnvironment.Create(host),
                 cancellation.Token
             );
             using JsonDocument evaluation = JsonDocument.Parse(output);

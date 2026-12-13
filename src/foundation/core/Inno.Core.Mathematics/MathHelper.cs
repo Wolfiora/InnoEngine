@@ -6,40 +6,12 @@ namespace Inno.Core.Mathematics;
 /// <summary>
 /// Contains commonly used precalculated values and mathematical operations.
 /// </summary>
-public static class MathHelper
+public readonly struct MathHelper
 {
   /// <summary>
   /// The c tolerance value used as part of this type's public representation.
   /// </summary>
   public const float TOLERANCE = 1e-6f;
-
-    /// <summary>
-    /// Determines whether two floating-point numbers are approximately equal,
-    /// using a relative tolerance based on the magnitude of the numbers.
-    /// This is useful for comparing floats where rounding errors may occur.
-    /// </summary>
-    /// <param name="a">
-    /// The first float value to compare.
-    /// </param>
-    /// <param name="b">
-    /// The second float value to compare.
-    /// </param>
-    /// <param name="relTolerance">
-    /// The relative tolerance allowed between <paramref name="a"/> and <paramref name="b"/>.
-    /// Default is 1e-6. The comparison checks if the difference is within
-    /// <c>relTolerance * max(|a|, |b|)</c>.
-    /// </param>
-    /// <returns>
-    /// <c>true</c> if the absolute difference between <paramref name="a"/> and <paramref name="b"/>
-    /// is less than or equal to the relative tolerance multiplied by the larger magnitude of the two values;
-    /// otherwise, <c>false</c>.
-    /// </returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool AlmostEquals(
-        float a,
-        float b,
-        float relTolerance = TOLERANCE
-    ) => MathF.Abs(a - b) <= relTolerance * MathF.Max(MathF.Abs(a), MathF.Abs(b));
 
     /// <summary>
     /// Returns the Cartesian coordinate for one axis of a point that is defined by a given triangle and two normalized barycentric (areal) coordinates.
@@ -63,7 +35,7 @@ public static class MathHelper
     /// Cartesian coordinate of the specified point with respect to the axis being used.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float Barycentric(
+    public float Barycentric(
         float value1,
         float value2,
         float value3,
@@ -95,7 +67,7 @@ public static class MathHelper
     /// A position that is the result of the Catmull-Rom interpolation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static float CatmullRom(
+  public float CatmullRom(
       float value1,
       float value2,
       float value3,
@@ -110,24 +82,6 @@ public static class MathHelper
                        + (2.0 * (double) value1 - 5.0 * (double) value2 + 4.0 * (double) value3 - (double) value4) * num1
                        + (3.0 * (double) value2 - (double) value1 - 3.0 * (double) value3 + (double) value4) * num2));
   }
-
-  /// <summary>
-  /// Calculates the absolute value of the difference of two values.
-  /// </summary>
-  /// <param name="value1">
-  /// Source value.
-  /// </param>
-  /// <param name="value2">
-  /// The value2 consumed by distance; ownership remains with the caller unless explicitly stated otherwise.
-  /// </param>
-  /// <returns>
-  /// Distance between the two values.
-  /// </returns>
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static float Distance(
-      float value1,
-      float value2
-  ) => MathF.Abs(value1 - value2);
 
   /// <summary>
   /// Performs a Hermite spline interpolation.
@@ -151,7 +105,7 @@ public static class MathHelper
   /// The result of the Hermite spline interpolation.
   /// </returns>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static float Hermite(
+  public float Hermite(
       float value1,
       float tangent1,
       float value2,
@@ -197,7 +151,7 @@ public static class MathHelper
     /// See <see cref="M:MathHelper.LerpPrecise(System.Single,System.Single,System.Single)" /> for a less efficient version with more precision around edge cases.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float Lerp(
+    public float Lerp(
         float value1,
         float value2,
         float amount
@@ -219,7 +173,7 @@ public static class MathHelper
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float LerpUnclamped(
+    public float LerpUnclamped(
         float value1,
         float value2,
         float amount
@@ -255,7 +209,7 @@ public static class MathHelper
     /// Relevant StackOverflow Answer: http://stackoverflow.com/questions/4353525/floating-point-linear-interpolation#answer-23716956
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float LerpPrecise(
+    public float LerpPrecise(
         float value1,
         float value2,
         float amount
@@ -277,7 +231,7 @@ public static class MathHelper
     /// Interpolated value.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static float SmoothStep(
+  public float SmoothStep(
       float value1,
       float value2,
       float amount
@@ -285,6 +239,52 @@ public static class MathHelper
     float amount1 = Math.Clamp(amount, 0f, 1f);
     return Hermite(value1, 0f, value2, 0f, amount1);
   }
+
+    /// <summary>
+    /// Determines whether two floating-point numbers are approximately equal,
+    /// using a relative tolerance based on the magnitude of the numbers.
+    /// This is useful for comparing floats where rounding errors may occur.
+    /// </summary>
+    /// <param name="a">
+    /// The first float value to compare.
+    /// </param>
+    /// <param name="b">
+    /// The second float value to compare.
+    /// </param>
+    /// <param name="relTolerance">
+    /// The relative tolerance allowed between <paramref name="a"/> and <paramref name="b"/>.
+    /// Default is 1e-6. The comparison checks if the difference is within
+    /// <c>relTolerance * max(|a|, |b|)</c>.
+    /// </param>
+    /// <returns>
+    /// <c>true</c> if the absolute difference between <paramref name="a"/> and <paramref name="b"/>
+    /// is less than or equal to the relative tolerance multiplied by the larger magnitude of the two values;
+    /// otherwise, <c>false</c>.
+    /// </returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool AlmostEquals(
+        float a,
+        float b,
+        float relTolerance = TOLERANCE
+    ) => MathF.Abs(a - b) <= relTolerance * MathF.Max(MathF.Abs(a), MathF.Abs(b));
+
+  /// <summary>
+  /// Calculates the absolute value of the difference of two values.
+  /// </summary>
+  /// <param name="value1">
+  /// Source value.
+  /// </param>
+  /// <param name="value2">
+  /// The value2 consumed by distance; ownership remains with the caller unless explicitly stated otherwise.
+  /// </param>
+  /// <returns>
+  /// Distance between the two values.
+  /// </returns>
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static float Distance(
+      float value1,
+      float value2
+  ) => MathF.Abs(value1 - value2);
 
   /// <summary>
   /// Converts radians to degrees.

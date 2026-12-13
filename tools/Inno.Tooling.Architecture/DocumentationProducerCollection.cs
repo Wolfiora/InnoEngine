@@ -14,14 +14,15 @@ using Inno.Tooling.Documentation;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class DocumentationProducerCollection
+internal sealed class DocumentationProducerCollection
 {
     private const string REPOSITORY = "https://github.com/Wolfiora/InnoEngine";
 
-    internal static async Task<int> ExecuteAsync(
+    internal async Task<int> ExecuteAsync(
         string[] arguments,
         CancellationToken cancellationToken
     ) {
+        var atomicFile = new AtomicFile();
         if (arguments is not [string engine, string inputs, string output, string revision, string tree, .. var configurations]
             || configurations.Length == 0 || configurations.Distinct().Count() != configurations.Length
             || configurations.Any(item => item is not ("Debug" or "Release" or "SourceDebug"))
@@ -136,7 +137,7 @@ internal static class DocumentationProducerCollection
         ) {
             string path = $"reference/api/{key.configuration}-{key.target}-{key.model}.json";
             byte[] bytes = Encoding.UTF8.GetBytes(capture.text.Replace("\r\n", "\n", StringComparison.Ordinal));
-            AtomicFile.WriteAllBytes(Path.Combine(output, path), bytes);
+            atomicFile.WriteAllBytes(Path.Combine(output, path), bytes);
             manifests.Add(new JsonObject
             {
                 ["path"] = path,
@@ -163,8 +164,8 @@ internal static class DocumentationProducerCollection
         }
         const string PROJECT_MANIFEST = "reference/projects/catalog.json";
         byte[] catalog = JsonSerializer.SerializeToUtf8Bytes(inventory);
-        AtomicFile.WriteAllBytes(Path.Combine(output, PROJECT_MANIFEST), catalog);
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(Path.Combine(output, PROJECT_MANIFEST), catalog);
+        atomicFile.WriteAllBytes(
             Path.Combine(output, "reference/engine.lock.json"),
             JsonSerializer.SerializeToUtf8Bytes(new
             {

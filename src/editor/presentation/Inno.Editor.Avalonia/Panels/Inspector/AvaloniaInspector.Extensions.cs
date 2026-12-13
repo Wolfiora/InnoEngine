@@ -98,11 +98,10 @@ internal sealed partial class AvaloniaInspector
             return null;
         }
         AssetDeploymentScope scope = target.assetPath is { } path
-                                     ? AssetScopeRules.ReadPathScope(path)
+                                     ? m_assetScopeRules.ReadPathScope(path)
                                      : target.reference.HasValue ? AssetDeploymentScope.Runtime : AssetDeploymentScope.AuthoringOnly;
-        StackPanel controls = AvaloniaContentControls.Create(
+        StackPanel controls = m_contentControls.Create(
             content,
-            m_interactions,
             m_resolveAssetDrag,
             scope,
             createPropertyRow: createPropertyRow

@@ -7,12 +7,76 @@ namespace Inno.Assets.Pipeline;
 /// <summary>
 /// Defines authoring sample directories and their installed Plugin behavior.
 /// </summary>
-public static class AssetSample
+public sealed class AssetSample
 {
     /// <summary>
     /// Gets the logical File Browser type used for a sample directory.
     /// </summary>
     public const string FILE_TYPE = ".isample";
+
+    /// <summary>
+    /// Determines whether a source path is a sample directory or is contained by one.
+    /// </summary>
+    /// <param name="path">
+    /// The isolated source path to inspect.
+    /// </param>
+    /// <param name="isDirectory">
+    /// Whether the path itself represents a directory.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the path belongs to an installed Plugin source and any directory
+    /// segment starts with <c>~</c>. Project content is never hidden from authoring import by this method.
+    /// </returns>
+    public bool Contains(
+        AssetPath path,
+        bool isDirectory
+    ) => path.source != AssetSourceID.project && ContainsTildeDirectory(path, isDirectory);
+
+    /// <summary>
+    /// Gets the original sample directory name for a writable Project copy.
+    /// </summary>
+    /// <param name="path">
+    /// A sample directory path whose final segment starts with <c>~</c>.
+    /// </param>
+    /// <returns>
+    /// The unchanged final directory segment, including every leading <c>~</c>.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="path"/> does not identify a sample directory or has no
+    /// usable name after its prefix.
+    /// </exception>
+    public string GetImportName(AssetPath path)
+    {
+        if (!IsRoot(path))
+        {
+            throw new ArgumentException("The path must identify an installed Plugin sample directory.", nameof(path));
+        }
+        string name = Path.GetFileName(path.localPath);
+        if (string.IsNullOrWhiteSpace(name.TrimStart('~')))
+        {
+            throw new ArgumentException("A sample directory requires a name after its '~' prefix.", nameof(path));
+        }
+        return name;
+    }
+
+    /// <summary>
+    /// Determines whether a path belongs to an authoring-only sample subtree that must not enter a
+    /// Player runtime closure.
+    /// </summary>
+    /// <param name="path">
+    /// The isolated source path to inspect.
+    /// </param>
+    /// <param name="isDirectory">
+    /// Whether the path itself represents a directory.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when any directory segment starts with <c>~</c>, including in the
+    /// writable Project source.
+    /// </returns>
+    public bool IsRuntimeExcluded(
+        AssetPath path,
+        bool isDirectory
+    ) => ContainsTildeDirectory(path, isDirectory);
 
     /// <summary>
     /// Determines whether the final path segment uses the sample-directory naming convention.
@@ -45,70 +109,6 @@ public static class AssetSample
     /// authoring content.
     /// </returns>
     public static bool IsRoot(AssetPath path) => path.source != AssetSourceID.project && HasSampleDirectoryName(path);
-
-    /// <summary>
-    /// Determines whether a source path is a sample directory or is contained by one.
-    /// </summary>
-    /// <param name="path">
-    /// The isolated source path to inspect.
-    /// </param>
-    /// <param name="isDirectory">
-    /// Whether the path itself represents a directory.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the path belongs to an installed Plugin source and any directory
-    /// segment starts with <c>~</c>. Project content is never hidden from authoring import by this method.
-    /// </returns>
-    public static bool Contains(
-        AssetPath path,
-        bool isDirectory
-    ) => path.source != AssetSourceID.project && ContainsTildeDirectory(path, isDirectory);
-
-    /// <summary>
-    /// Gets the original sample directory name for a writable Project copy.
-    /// </summary>
-    /// <param name="path">
-    /// A sample directory path whose final segment starts with <c>~</c>.
-    /// </param>
-    /// <returns>
-    /// The unchanged final directory segment, including every leading <c>~</c>.
-    /// </returns>
-    /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="path"/> does not identify a sample directory or has no
-    /// usable name after its prefix.
-    /// </exception>
-    public static string GetImportName(AssetPath path)
-    {
-        if (!IsRoot(path))
-        {
-            throw new ArgumentException("The path must identify an installed Plugin sample directory.", nameof(path));
-        }
-        string name = Path.GetFileName(path.localPath);
-        if (string.IsNullOrWhiteSpace(name.TrimStart('~')))
-        {
-            throw new ArgumentException("A sample directory requires a name after its '~' prefix.", nameof(path));
-        }
-        return name;
-    }
-
-    /// <summary>
-    /// Determines whether a path belongs to an authoring-only sample subtree that must not enter a
-    /// Player runtime closure.
-    /// </summary>
-    /// <param name="path">
-    /// The isolated source path to inspect.
-    /// </param>
-    /// <param name="isDirectory">
-    /// Whether the path itself represents a directory.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when any directory segment starts with <c>~</c>, including in the
-    /// writable Project source.
-    /// </returns>
-    public static bool IsRuntimeExcluded(
-        AssetPath path,
-        bool isDirectory
-    ) => ContainsTildeDirectory(path, isDirectory);
 
     private static bool ContainsTildeDirectory(
         AssetPath path,

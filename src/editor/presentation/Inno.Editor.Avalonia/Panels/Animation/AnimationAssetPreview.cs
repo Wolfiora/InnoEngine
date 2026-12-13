@@ -66,7 +66,7 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
         {
             m_transport = AnimationPreviewControls.PlaybackToggle(() => m_playback.isPlaying, m_playback.Play, m_playback.Stop);
             IEnumerable<AnimationMotion> motions = m_clip is { } clip ? [clip] : m_asset.motions;
-            Control trackView = AnimationPreviewControls.CreateTracks(motions, m_documents.trackEditors, CreateTrack);
+            Control trackView = new AnimationPreviewControls(m_documents.trackEditors).CreateTracks(motions, CreateTrack);
             Content = AnimationPreviewControls.CreateSection(m_transport, trackView);
         }
         m_transport.IsEnabled = !simulating && m_tracks.Count > 0;

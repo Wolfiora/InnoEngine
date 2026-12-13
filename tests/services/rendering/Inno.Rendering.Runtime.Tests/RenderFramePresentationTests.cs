@@ -123,6 +123,22 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     }
 
     [Fact]
+    public void RetiringTheBoundRendererRevokesReadsAndWritesUntilTheScopeCloses()
+    {
+        using var renderer = new RenderRuntime(m_types, new RecordingRenderDevice(), new TestDiagnosticSink());
+        renderer.Attach();
+        using IDisposable scope = renderer.EnterExecutionScope();
+        GraphicsSettings.defaultPipeline = new RenderPipelineAsset();
+        renderer.Detach();
+
+        Assert.Throws<ObjectDisposedException>(() => GraphicsSettings.frameStatistics);
+        Assert.Throws<ObjectDisposedException>(() => GraphicsSettings.capabilities);
+        Assert.Throws<ObjectDisposedException>(() => GraphicsSettings.defaultPipeline);
+        Assert.Throws<ObjectDisposedException>(() => GraphicsSettings.defaultPipeline = null);
+        Assert.Throws<ObjectDisposedException>(() => renderer.EnterExecutionScope());
+    }
+
+    [Fact]
     public void GraphicsFacadeResolvesTheCurrentlyBoundRenderingRuntime()
     {
         IRenderDevice firstDevice = TestDeviceProxy.Create(out TestDeviceProxy firstProxy);
@@ -135,12 +151,15 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
 
         using (first.EnterExecutionScope())
         {
+            Assert.Null(GraphicsSettings.frameStatistics);
+            Assert.Null(GraphicsSettings.defaultPipeline);
+            Assert.Same(firstDevice.capabilities, GraphicsSettings.capabilities);
             first.Attach();
             Assert.True(first.TryActivateDefaultPipeline(asset));
             first.Submit(CreateRequest("First Runtime", asset));
             BeginRenderFrame(first, 0f);
             first.AfterRender(default);
-        first.EndFrame(default);
+            first.EndFrame(default);
             Assert.Equal(2, Assert.IsType<RenderFrameStatistics>(GraphicsSettings.frameStatistics).drawCount);
 
             using (second.EnterExecutionScope())
@@ -150,14 +169,16 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
                 second.Submit(CreateRequest("Second Runtime", asset));
                 BeginRenderFrame(second, 0f);
                 second.AfterRender(default);
-        second.EndFrame(default);
+                second.EndFrame(default);
                 Assert.Equal(7, Assert.IsType<RenderFrameStatistics>(GraphicsSettings.frameStatistics).drawCount);
             }
 
             Assert.Equal(2, Assert.IsType<RenderFrameStatistics>(GraphicsSettings.frameStatistics).drawCount);
         }
 
-        Assert.Null(GraphicsSettings.frameStatistics);
+        Assert.Throws<InvalidOperationException>(() => GraphicsSettings.frameStatistics);
+        Assert.Throws<InvalidOperationException>(() => GraphicsSettings.capabilities);
+        Assert.Throws<InvalidOperationException>(() => GraphicsSettings.defaultPipeline);
         Assert.Throws<InvalidOperationException>(() => GraphicsSettings.defaultPipeline = asset);
         second.Detach();
         first.Detach();

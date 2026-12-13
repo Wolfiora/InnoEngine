@@ -6,7 +6,7 @@ namespace Inno.Text;
 /// <summary>
 /// Encodes the compact runtime payload shared by the font importer and text runtime.
 /// </summary>
-public static class FontMetadataCodec
+public readonly struct FontMetadataCodec
 {
     private const uint MAGIC = 0x544E_4649;
     private const int SIZE = 16;
@@ -20,7 +20,7 @@ public static class FontMetadataCodec
     /// <returns>
     /// The compact runtime payload.
     /// </returns>
-    public static byte[] Encode(FontMetadata metadata)
+    public byte[] Encode(FontMetadata metadata)
     {
         var output = new byte[SIZE];
         BinaryPrimitives.WriteUInt32LittleEndian(output, MAGIC);
@@ -38,7 +38,7 @@ public static class FontMetadataCodec
     /// <returns>
     /// The decoded metadata.
     /// </returns>
-    public static FontMetadata Decode(ReadOnlySpan<byte> payload)
+    public FontMetadata Decode(ReadOnlySpan<byte> payload)
     {
         if (payload.Length != SIZE || BinaryPrimitives.ReadUInt32LittleEndian(payload) != MAGIC)
         {

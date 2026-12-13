@@ -30,9 +30,9 @@ internal sealed partial class EditorActionRouter
                 registration.type.Assembly.GetName().Name ?? string.Empty,
                 ContractName(registration.targetType),
                 ContractName(registration.argumentType),
-                EditorValueCodec.Describe(registration.argumentType, serialization),
+                m_editorValueCodec.Describe(registration.argumentType, serialization),
                 registration.attribute.transactional,
-                EditorXmlDocumentation.Describe(registration.type, registration.attribute.description)
+                m_editorXmlDocumentation.Describe(registration.type, registration.attribute.description)
             )).ToArray()
         );
         return action is null
@@ -110,7 +110,7 @@ internal sealed partial class EditorActionRouter
                 byte[]? structured = request.argumentJson is string json
                                      ? EncodeArgument(
                                          argumentType,
-                                         EditorValueCodec.ReadJson(json, argumentType, serialization)
+                                         m_editorValueCodec.ReadJson(json, argumentType, serialization)
                                          ?? throw new ArgumentException("The root action argument cannot be null."),
                                          serialization
                                      )

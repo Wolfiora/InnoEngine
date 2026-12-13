@@ -18,10 +18,14 @@ namespace Inno.Editor.Scripting;
 /// <param name="canCancel">
 /// Whether this exact operation currently admits cancellation.
 /// </param>
+/// <param name="isApplying">
+/// Whether the host is preparing or publishing a replacement generation.
+/// </param>
 public readonly record struct EditorScriptCompilationProgress(
     long operationID,
     float fraction,
     string status,
     bool cancellationRequested,
-    bool canCancel = false
+    bool canCancel = false,
+    bool isApplying = false
 );

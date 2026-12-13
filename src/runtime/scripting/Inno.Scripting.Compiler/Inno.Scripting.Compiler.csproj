@@ -10,6 +10,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Jobs/Inno.Core.Jobs.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../Inno.Scripting.Execution.Contracts/Inno.Scripting.Execution.Contracts.csproj" PrivateAssets="compile" />
     <ProjectReference
       Include="../../../foundation/core/Inno.Core.Collections/Inno.Core.Collections.csproj"
       PrivateAssets="compile" />

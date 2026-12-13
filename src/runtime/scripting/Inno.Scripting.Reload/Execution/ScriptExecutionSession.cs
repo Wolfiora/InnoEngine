@@ -14,19 +14,32 @@ namespace Inno.Scripting.Reload;
 /// </summary>
 public sealed class ScriptExecutionSession : IDisposable
 {
+    private const int REFRESH_LIMIT = 3;
+    private const int PREPARATION_SECONDS = 30;
+
     private readonly IScriptExecutionProject m_project;
     private readonly ScriptExecutionSupervisor m_supervisor;
     private readonly Guid m_sessionID = Guid.NewGuid();
     private long m_generation;
-    private long m_version;
-    private long m_capturedVersion;
     private string? m_revision;
-    private string? m_pendingRevision;
+    private ScriptCompilationResult? m_pendingCompilation;
     private Task<bool>? m_preparation;
+    private Task<bool>? m_discard;
     private CancellationTokenSource? m_cancellation;
     private ScriptExecutionIdentity? m_active;
     private bool m_presentationDirty;
+    private ScriptExecutionSceneSet? m_readyPresentation;
     private bool m_disposed;
+    private bool m_running;
+    private Task<ScriptExecutionReceipt>? m_sample;
+    private int m_refreshes;
+    private bool m_frozen;
+    private bool m_controlled;
+    private ScriptExecutionSceneSet? m_pendingSnapshot;
+    private ScriptExecutionSceneSet? m_committed;
+    private ScriptExecutionArtifacts? m_deployment;
+    private Task<ScriptExecutionCheckpoint?>? m_backgroundCapture;
+    private long m_lastCaptureFrame;
 
     /// <summary>
     /// Borrows the project and its worker supervisor until this world retires.
@@ -46,6 +59,21 @@ public sealed class ScriptExecutionSession : IDisposable
         m_project = project;
         m_supervisor = supervisor;
     }
+
+    /// <summary>
+    /// Gets the last completed worker frame observed by this owner, including inherited frames.
+    /// </summary>
+    public long acknowledgedFrame { get; private set; }
+
+    /// <summary>
+    /// Gets the ready dimensions of this generation's interactive surface.
+    /// </summary>
+    public (int width, int height)? presentedSize { get; private set; }
+
+    /// <summary>
+    /// Gets the most recent frame's text control request, scoped to this world.
+    /// </summary>
+    public ScriptExecutionTextInput? textInput { get; private set; }
 
     /// <summary>
     /// Gets the published identity, or null before initial publication and after retirement.
@@ -142,12 +170,11 @@ public sealed class ScriptExecutionSession : IDisposable
             return;
         }
 
-        ScriptExecutionCheckpoint? checkpoint = m_active is null ? null : Capture();
-        m_capturedVersion = m_version;
-        m_pendingRevision = compilation.outputDirectory;
+        ScriptExecutionIdentity? source = m_active;
+        m_pendingCompilation = compilation;
         m_generation = checked(m_generation + 1);
         ScriptExecutionIdentity candidate = next;
-        m_cancellation = new CancellationTokenSource();
+        m_cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(PREPARATION_SECONDS));
         try
         {
             m_preparation = m_project.UseRuntimeContentPackAsync(PrepareWorkerAsync, m_cancellation.Token);
@@ -158,26 +185,34 @@ public sealed class ScriptExecutionSession : IDisposable
             throw;
         }
 
-        Task<bool> PrepareWorkerAsync(
+        async Task<bool> PrepareWorkerAsync(
             string pack,
             CancellationToken cancellationToken
-        ) => checkpoint is null
-             ? m_supervisor.StageCompilationAsync(
-                 candidate,
-                 m_project.projectDirectory,
-                 compilation,
-                 initialScenes!,
-                 pack,
-                 cancellationToken
-             ).AsTask()
-             : m_supervisor.StageCompilationHandoffAsync(
-                 candidate,
-                 m_project.projectDirectory,
-                 compilation,
-                 checkpoint,
-                 pack,
-                 cancellationToken
-             ).AsTask();
+        ) {
+            if (source is null)
+            {
+                m_pendingSnapshot = initialScenes;
+                return await m_supervisor.StageCompilationAsync(
+                    candidate,
+                    m_project.projectDirectory,
+                    compilation,
+                    initialScenes!,
+                    pack,
+                    cancellationToken
+                ).ConfigureAwait(false);
+            }
+
+            ScriptExecutionCheckpoint checkpoint = await CaptureAsync(source.Value).ConfigureAwait(false);
+            m_pendingSnapshot = checkpoint.sceneSet;
+            return await m_supervisor.StageCompilationHandoffAsync(
+                candidate,
+                m_project.projectDirectory,
+                compilation,
+                checkpoint,
+                pack,
+                cancellationToken
+            ).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -203,18 +238,60 @@ public sealed class ScriptExecutionSession : IDisposable
             {
                 throw new InvalidOperationException("The project worker slot was unavailable.");
             }
-            if (m_version != m_capturedVersion && !m_supervisor.RefreshHandoffAsync(next, Capture()).AsTask().GetAwaiter().GetResult())
+            m_cancellation!.Token.ThrowIfCancellationRequested();
+            if (m_running && !m_frozen)
             {
-                throw new InvalidOperationException("The candidate rejected the final world checkpoint.");
+                m_frozen = true;
+                ScriptExecutionIdentity source = RequireActive();
+                m_sample = ChangeClockAsync(source, ScriptExecutionOperation.Pause, m_sample);
+                m_refreshes++;
+                m_preparation = RefreshAsync(source, next, m_sample, m_cancellation.Token);
+                return false;
             }
-            if (!m_supervisor.TryPublishWithRetirement(next, m_active, out Task previousExit))
+            if (m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false })
             {
-                throw new InvalidOperationException("The prepared generation lost its publication boundary.");
+                return false;
+            }
+            CompleteCapture();
+            CompleteSample();
+            if (!m_supervisor.TryPublishWithRetirement(next, m_active, out Task previousExit, out bool requiresRefresh))
+            {
+                if (!requiresRefresh)
+                {
+                    throw new InvalidOperationException("The prepared generation lost its publication boundary.");
+                }
+                if (++m_refreshes > REFRESH_LIMIT)
+                {
+                    throw new InvalidOperationException("The active world exceeded the checkpoint catch-up budget.");
+                }
+                m_preparation = RefreshAsync(RequireActive(), next, null, m_cancellation.Token);
+                return false;
             }
             m_active = next;
+            ScriptExecutionArtifacts? previous = m_deployment;
+            m_deployment = m_supervisor.RetainDeployment(next);
+            m_committed = m_pendingSnapshot;
+            if (m_committed?.capturedState is { } inherited)
+            {
+                acknowledgedFrame = inherited.frameCount;
+                m_lastCaptureFrame = inherited.frameCount;
+            }
+            if (m_presentationDirty || m_readyPresentation is not null)
+            {
+                m_readyPresentation = m_committed;
+                m_presentationDirty = false;
+            }
+            previous?.Dispose();
+            presentedSize = m_committed?.outputSize;
+            textInput = null;
             retirement = previousExit;
-            m_revision = m_pendingRevision;
+            m_revision = m_pendingCompilation!.outputDirectory;
             ClearPreparation();
+            if (m_running)
+            {
+                // The worker has already acknowledged its first surface. Poll observes the clock receipt.
+                m_sample = m_supervisor.ControlAsync(RequireActive(), ScriptExecutionOperation.Resume);
+            }
             return true;
         }
         catch
@@ -222,6 +299,128 @@ public sealed class ScriptExecutionSession : IDisposable
             Discard();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Starts autonomous Play on the worker owner thread after publication.
+    /// </summary>
+    public void Resume()
+    {
+        CompleteSample();
+        m_controlled = true;
+        if (!m_frozen)
+        {
+            Accept(m_supervisor.ControlAsync(RequireActive(), ScriptExecutionOperation.Resume).GetAwaiter().GetResult());
+        }
+        m_running = true;
+    }
+
+    /// <summary>
+    /// Drains accepted input and waits for the worker to stop between frames.
+    /// </summary>
+    public void Pause()
+    {
+        CompleteCapture();
+        CompleteSample();
+        Accept(m_supervisor.ControlAsync(RequireActive(), ScriptExecutionOperation.Pause).GetAwaiter().GetResult());
+        m_running = false;
+        CommitSnapshot();
+    }
+
+    /// <summary>
+    /// Observes the previous receipt without waiting and reserves capacity for another input sample.
+    /// </summary>
+    /// <returns>
+    /// True when the running worker can accept a new sample without dropping the previous one.
+    /// </returns>
+    public bool Poll()
+    {
+        if (m_sample is { IsCompleted: false })
+        {
+            return false;
+        }
+        if (m_backgroundCapture is { IsCompleted: false })
+        {
+            return false;
+        }
+        // A pending presentation capture precedes the latest sample on the worker channel.
+        CompleteCapture();
+        CompleteSample();
+        if (!m_running || m_frozen || m_discard is null && m_preparation is { IsCompleted: true })
+        {
+            return false;
+        }
+        if (!isPreparing && acknowledgedFrame - m_lastCaptureFrame >= 120)
+        {
+            m_lastCaptureFrame = acknowledgedFrame;
+            m_backgroundCapture = m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask();
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Submits detached viewport input without waiting for a frame. Call after a successful poll.
+    /// </summary>
+    /// <param name="input">
+    /// The bounded input snapshot for one worker frame.
+    /// </param>
+    /// <param name="size">
+    /// Surface extent or null for a hidden viewport.
+    /// </param>
+    public void Sample(
+        ReadOnlyMemory<byte> input,
+        (int width, int height)? size
+    ) {
+        if (!m_running || m_frozen || m_sample is not null)
+        {
+            throw new InvalidOperationException("Play is paused or a sample is still outstanding.");
+        }
+        m_sample = m_supervisor.ControlAsync(
+            RequireActive(),
+            ScriptExecutionOperation.Sample,
+            input: input,
+            size: size.GetValueOrDefault()
+        );
+    }
+
+    /// <summary>
+    /// Advances an exact number of fixed frames at a paused barrier and waits for acknowledgement.
+    /// </summary>
+    /// <param name="frames">
+    /// Positive frame count within the automation budget.
+    /// </param>
+    /// <param name="input">
+    /// Detached input for the first frame. Subsequent frames retain held controls.
+    /// </param>
+    /// <param name="size">
+    /// Requested surface size or null for simulation only.
+    /// </param>
+    public void Step(
+        int frames,
+        ReadOnlyMemory<byte> input,
+        (int width, int height)? size
+    ) {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frames);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(frames, 100_000);
+        if (m_running)
+        {
+            throw new InvalidOperationException("Step requires a paused world.");
+        }
+        long expected = checked(acknowledgedFrame + frames);
+        ScriptExecutionReceipt receipt = m_supervisor.ControlAsync(
+            RequireActive(),
+            ScriptExecutionOperation.Step,
+            frames,
+            input,
+            size.GetValueOrDefault()
+        ).GetAwaiter().GetResult();
+        Accept(receipt);
+        if (acknowledgedFrame != expected)
+        {
+            throw new InvalidOperationException("The worker did not acknowledge the requested step count.");
+        }
+        CommitSnapshot();
     }
 
     /// <summary>
@@ -244,18 +443,29 @@ public sealed class ScriptExecutionSession : IDisposable
         ReadOnlyMemory<byte> input,
         (int width, int height)? size
     ) {
-        (bool admitted, bool changed, ScriptExecutionRenderedFrame? output) = m_supervisor.AdvanceCoreAsync(
+        if (m_controlled)
+        {
+            throw new InvalidOperationException("Use the Play barriers after starting the worker clock.");
+        }
+        (
+            bool admitted,
+            bool changed,
+            ScriptExecutionRenderedFrame? output,
+            ScriptExecutionTextInput? request
+        ) = m_supervisor.AdvanceCoreAsync(
             RequireActive(),
             deltaTime,
             size,
             input,
+            default,
             CancellationToken.None
         ).AsTask().GetAwaiter().GetResult();
         if (!admitted)
         {
             throw new InvalidOperationException("The published world rejected the frame.");
         }
-        m_version++;
+        acknowledgedFrame++;
+        textInput = request;
         m_presentationDirty |= changed;
         return output;
     }
@@ -268,13 +478,20 @@ public sealed class ScriptExecutionSession : IDisposable
     /// </returns>
     public ScriptExecutionSceneSet? CaptureChangedScenes()
     {
-        if (!m_presentationDirty)
+        if (m_presentationDirty)
         {
-            return null;
+            if (m_running)
+            {
+                m_backgroundCapture ??= m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask();
+            }
+            else
+            {
+                CommitSnapshot();
+            }
         }
-        ScriptExecutionCheckpoint? checkpoint = m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask().GetAwaiter().GetResult();
-        m_presentationDirty = checkpoint is null;
-        return checkpoint?.sceneSet;
+        ScriptExecutionSceneSet? snapshot = m_readyPresentation;
+        m_readyPresentation = null;
+        return snapshot;
     }
 
     /// <summary>
@@ -330,36 +547,67 @@ public sealed class ScriptExecutionSession : IDisposable
             .GetResult();
         if (!changes.IsEmpty)
         {
-            m_version++;
+            CompleteCapture();
+            // A rejected recapture must never reinstate the pre-edit recovery receipt.
+            m_committed = null;
+            m_presentationDirty |= m_readyPresentation is not null;
+            m_readyPresentation = null;
+            CommitSnapshot();
         }
         return result;
     }
 
     /// <summary>
+    /// Replaces a failed generation from the last complete checkpoint and its original verified closure.
+    /// The replacement stops at the restored frame. The owner decides whether to resume it.
+    /// </summary>
+    /// <returns>
+    /// True after recovery or false while the current worker still owns the session.
+    /// </returns>
+    public bool RecoverIfFailed()
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ScriptExecutionIdentity failed = RequireActive();
+        if (m_supervisor.HasAuthority(failed))
+        {
+            return false;
+        }
+        m_running = false;
+        DrainOutstanding();
+        Discard();
+        if (!m_supervisor.RetireSessionAsync(m_sessionID).AsTask().GetAwaiter().GetResult())
+        {
+            throw new RetirementPendingException("The failed execution worker has not retired.");
+        }
+        ScriptExecutionSceneSet snapshot = m_committed ?? throw new InvalidOperationException("No committed checkpoint is available.");
+        ScriptExecutionArtifacts deployment = m_deployment ?? throw new InvalidOperationException("No committed deployment is available.");
+        m_generation = checked(m_generation + 1);
+        ScriptExecutionIdentity candidate = next;
+        ScriptExecutionArtifacts recovery = deployment.Retain();
+        bool staged = m_supervisor.StageAsync(
+            candidate,
+            recovery,
+            (
+                channel,
+                cancellationToken
+            ) => recovery.RestoreAsync(channel, snapshot, cancellationToken)
+        ).AsTask().GetAwaiter().GetResult();
+        if (!staged || !m_supervisor.TryPublish(candidate, expectedActive: null))
+        {
+            throw new InvalidOperationException("The committed execution checkpoint could not be recovered.");
+        }
+        m_active = candidate;
+        m_readyPresentation = null;
+        m_presentationDirty = true;
+        Accept(m_supervisor.ControlAsync(candidate, ScriptExecutionOperation.Pause).GetAwaiter().GetResult());
+        m_lastCaptureFrame = acknowledgedFrame;
+        return true;
+    }
+
+    /// <summary>
     /// Cancels a superseded preparation and confirms its retirement before another can start.
     /// </summary>
-    public void Discard()
-    {
-        if (m_preparation is null)
-        {
-            return;
-        }
-        m_cancellation!.Cancel();
-        try
-        {
-            _ = m_preparation.GetAwaiter().GetResult();
-        }
-        catch (Exception) when (m_preparation.IsCanceled || m_preparation.IsFaulted)
-        {
-            // The staging failure belongs to the superseded request. Confirm cleanup below.
-        }
-        if (m_preparation.IsCompletedSuccessfully && m_preparation.Result
-            && !m_supervisor.RetireInactiveAsync().AsTask().GetAwaiter().GetResult()
-        ) {
-            throw new RetirementPendingException("The execution candidate is still retiring.");
-        }
-        ClearPreparation();
-    }
+    public void Discard() => _ = Discard(wait: true);
 
     /// <inheritdoc/>
     public void Dispose()
@@ -368,22 +616,177 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             return;
         }
+        DrainOutstanding();
+        m_running = false;
         Discard();
         if (!m_supervisor.RetireSessionAsync(m_sessionID).AsTask().GetAwaiter().GetResult())
         {
             throw new RetirementPendingException("The execution world is still retiring.");
         }
+        m_deployment?.Dispose();
+        m_deployment = null;
+        m_committed = null;
+        m_readyPresentation = null;
         m_active = null;
         m_disposed = true;
     }
 
+    internal string projectDirectory => m_project.projectDirectory;
+    internal ScriptCompilationResult? pendingCompilation => m_pendingCompilation;
+
+    internal bool Discard(bool wait)
+    {
+        if (m_preparation is null) return true;
+
+        m_discard ??= DiscardAsync(m_preparation);
+        if (!wait && !m_discard.IsCompleted) return false;
+        try
+        {
+            if (!m_discard.GetAwaiter().GetResult())
+            {
+                throw new RetirementPendingException("The execution candidate is still retiring.");
+            }
+            ClearPreparation();
+            return true;
+        }
+        finally
+        {
+            m_discard = null;
+        }
+    }
+
     private ScriptExecutionIdentity next => new(m_supervisor.productBuildID, m_sessionID, m_generation);
+
+    private async Task<bool> DiscardAsync(Task<bool> preparation)
+    {
+        m_cancellation!.Cancel();
+        if (m_frozen && m_running && m_active is { } current && m_supervisor.HasAuthority(current))
+        {
+            // The live worker can resume while the rejected candidate releases its process slot.
+            m_sample = ChangeClockAsync(current, ScriptExecutionOperation.Resume, m_sample);
+            m_frozen = false;
+        }
+        bool staged = m_refreshes != 0;
+        try
+        {
+            staged |= await preparation.ConfigureAwait(false);
+        }
+        catch (Exception) when (preparation.IsCanceled || preparation.IsFaulted)
+        {
+            // The staging failure belongs to the superseded request. Confirm cleanup below.
+        }
+        return !staged || await m_supervisor.RetireInactiveAsync().ConfigureAwait(false);
+    }
+
+    private void CommitSnapshot()
+    {
+        CompleteCapture();
+        ScriptExecutionCheckpoint? checkpoint = m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask().GetAwaiter().GetResult();
+        if (checkpoint is not null)
+        {
+            CommitCapture(checkpoint);
+        }
+    }
+
+    private void CommitCapture(ScriptExecutionCheckpoint checkpoint)
+    {
+        m_committed = checkpoint.sceneSet;
+        m_lastCaptureFrame = m_committed.capturedState!.frameCount;
+        if (m_presentationDirty || m_readyPresentation is not null)
+        {
+            m_readyPresentation = m_committed;
+            m_presentationDirty = false;
+        }
+    }
+
+    private void CompleteCapture()
+    {
+        if (m_backgroundCapture is { } capture)
+        {
+            m_backgroundCapture = null;
+            if (capture.GetAwaiter().GetResult() is { } checkpoint && checkpoint.identity == m_active)
+            {
+                CommitCapture(checkpoint);
+            }
+        }
+    }
+
+    private void DrainOutstanding()
+    {
+        if (m_sample is { } sample)
+        {
+            try
+            {
+                CompleteSample();
+            }
+            catch (Exception) when (sample.IsFaulted || sample.IsCanceled)
+            {
+                // The generation is already being retired. Its final sample cannot be displayed.
+            }
+        }
+        if (m_backgroundCapture is { } capture)
+        {
+            try
+            {
+                CompleteCapture();
+            }
+            catch (Exception) when (capture.IsCanceled || capture.IsFaulted)
+            {
+                // Recovery can only use a fully acknowledged snapshot.
+            }
+        }
+    }
+
+    private void CompleteSample()
+    {
+        if (m_sample is { } sample)
+        {
+            m_sample = null;
+            Accept(sample.GetAwaiter().GetResult());
+        }
+    }
+
+    private void Accept(ScriptExecutionReceipt receipt)
+    {
+        acknowledgedFrame = receipt.frame;
+        presentedSize = receipt.presentedSize;
+        textInput = receipt.textInput;
+        m_presentationDirty |= receipt.changed;
+    }
+
+    // Preserve hierarchy notifications from an outstanding sample or pause across the clock barrier.
+    private async Task<ScriptExecutionReceipt> ChangeClockAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionOperation operation,
+        Task<ScriptExecutionReceipt>? previous
+    ) {
+        bool changed = previous is not null && (await previous.ConfigureAwait(false)).changed;
+        ScriptExecutionReceipt receipt = await m_supervisor.ControlAsync(identity, operation).ConfigureAwait(false);
+        return receipt with { changed = changed || receipt.changed };
+    }
 
     private ScriptExecutionIdentity RequireActive()
         => m_active ?? throw new InvalidOperationException("The execution world is not published.");
 
-    private ScriptExecutionCheckpoint Capture()
-        => m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask().GetAwaiter().GetResult()
+    private async Task<bool> RefreshAsync(
+        ScriptExecutionIdentity source,
+        ScriptExecutionIdentity candidate,
+        Task<ScriptExecutionReceipt>? pause,
+        CancellationToken cancellationToken
+    ) {
+        if (pause is not null)
+        {
+            await pause.ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        ScriptExecutionCheckpoint checkpoint = await CaptureAsync(source).ConfigureAwait(false);
+        m_pendingSnapshot = checkpoint.sceneSet;
+        return await m_supervisor.RefreshHandoffAsync(candidate, checkpoint, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Superseding the candidate must not interrupt a framed exchange on the live connection.
+    private async Task<ScriptExecutionCheckpoint> CaptureAsync(ScriptExecutionIdentity source)
+        => await m_supervisor.CaptureCheckpointAsync(source).ConfigureAwait(false)
            ?? throw new InvalidOperationException("The active world could not provide a live checkpoint.");
 
     private void ClearPreparation()
@@ -391,6 +794,9 @@ public sealed class ScriptExecutionSession : IDisposable
         m_cancellation!.Dispose();
         m_cancellation = null;
         m_preparation = null;
-        m_pendingRevision = null;
+        m_pendingCompilation = null;
+        m_refreshes = 0;
+        m_frozen = false;
+        m_pendingSnapshot = null;
     }
 }

@@ -2,19 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text;
 using Xunit;
-using Inno.Adapter.Storage.FileSystem;
-using Inno.Assets;
 using Inno.Core.Serialization;
 using Inno.Plugins;
-using Inno.Runtime;
-using Inno.Runtime.Contracts;
-using Inno.Scene;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Reload;
-using Inno.Storage.Runtime;
 
 namespace Inno.Editor.Scripting.Tests;
 
@@ -51,7 +44,8 @@ public sealed class RuntimeStoragePluginTests : ScriptingPipelineFixture
         string first = Path.Combine(fixture.projectRoot, "PlayerData", "first");
         string second = Path.Combine(fixture.projectRoot, "PlayerData", "second");
 
-        (string[] saved, WeakReference oldType) = RunSessions(fixture, (first, "save:7"), (second, "save:2"));
+        using var worker = new PluginExecutionFixture(fixture);
+        string[] saved = worker.RunSnapshots(compiled, "storage", "save:7", "save:2");
         Assert.Equal(new[] { "saved", "saved" }, saved);
         File.Delete(Path.Combine(fixture.projectRoot, "Assets", "optional.txt"));
         fixture.Rescan();
@@ -63,9 +57,8 @@ public sealed class RuntimeStoragePluginTests : ScriptingPipelineFixture
         Assert.True(updated.success, FormatDiagnostics(updated));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        Assert.False(oldType.IsAlive);
 
-        (string[] restored, _) = RunSessions(fixture, (first, "load"), (second, "load"));
+        string[] restored = worker.RunSnapshots(updated, "storage", "load", "load");
         Assert.Equal(
             new[] { "7:3:Inventory definition:rejected:rejected:2", "2:3:Inventory definition:rejected:rejected:2" },
             restored
@@ -78,51 +71,6 @@ public sealed class RuntimeStoragePluginTests : ScriptingPipelineFixture
             );
         }
     }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (string[] results, WeakReference type) RunSessions(
-        ScriptingFixture fixture,
-        params (string storage, string command)[] runs
-    ) {
-        RuntimeSession[] sessions = runs.Select(run => CreateSession(fixture, run.storage)).ToArray();
-        try
-        {
-            var results = new string[runs.Length];
-            Type? type = null;
-            for (int index = 0; index < runs.Length; index++)
-            {
-                using IDisposable scope = sessions[index].EnterExecutionScope();
-                using IDisposable assets = AssetExecutionContext.EnterScope(fixture.assets);
-                GameScene scene = SceneManager.LoadNewScene(runs[index].command);
-                type = fixture.ResolveActiveType("StoredSnapshotSystem");
-                scene.AddSystem(type);
-                sessions[index].Tick(0.01f);
-                results[index] = scene.name;
-            }
-            return (results, new WeakReference(type));
-        }
-        finally
-        {
-            foreach (RuntimeSession session in sessions)
-            {
-                session.Dispose();
-            }
-        }
-    }
-
-    private static RuntimeSession CreateSession(
-        ScriptingFixture fixture,
-        string storage
-    ) => fixture.host.CreateSession(new RuntimeSessionOptions
-    {
-        kind = RuntimeSessionKind.Play,
-        jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-        referenceResolvers = [fixture.assets],
-        createSubsystems = _ =>
-        [
-            RuntimeSubsystemBinding.For(_ => new StorageRuntime(new FileSystemApplicationStorage(storage)))
-        ]
-    });
 
     private static string Source(int revision) => $$"""
         using System;

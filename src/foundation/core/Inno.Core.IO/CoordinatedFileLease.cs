@@ -86,7 +86,7 @@ public sealed class CoordinatedFileLease : IDisposable
         string ownerPath = Path.GetFullPath(coordinationPath);
         string leaf = Path.GetFullPath(leafPath);
         string root = Path.GetDirectoryName(ownerPath)!;
-        PathBoundary.RequireUnlinkedPath(root, leaf);
+        new PathBoundary().RequireUnlinkedPath(root, leaf);
         if (string.Equals(ownerPath, leaf, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
         {
             throw new ArgumentException("The leaf must differ from its persistent owner gate.", nameof(leafPath));

@@ -25,7 +25,6 @@ public sealed class EditorRenderingModule : EditorModule
 {
     private const int RENDERING_STATISTICS_ORDER = 100;
     private const int VIEWPORT_STATISTICS_ORDER = 200;
-
     private readonly Dictionary<string, EditorViewportNavigationState> m_navigationStates = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ContentReadScope> m_contentScopes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> m_compositionErrors = new(StringComparer.Ordinal);
@@ -690,7 +689,7 @@ public sealed class EditorRenderingModule : EditorModule
     /// </param>
     protected override void OnUpdate(EditorContext context)
     {
-        RenderFrameStatistics? statistics = GraphicsSettings.frameStatistics;
+        RenderFrameStatistics? statistics = m_host.frameStatistics;
         if (statistics is null)
         {
             return;
@@ -814,7 +813,7 @@ public sealed class EditorRenderingModule : EditorModule
             pixelWidth,
             pixelHeight,
             GetNavigationState(viewportID),
-            m_contentScopes.GetValueOrDefault(viewportID, ContentReadScope.empty),
+            m_contentScopes.GetValueOrDefault(viewportID, new ContentReadScope([])),
             m_presentations.GetValueOrDefault(viewportID, new EditorViewportPresentation(EngineColor.DARKGRAY)),
             m_host.viewContent,
             m_host.currentFrameIndex,
@@ -850,9 +849,9 @@ public sealed class EditorRenderingModule : EditorModule
         {
             string pipeline = string.Join(
                 ", ",
-                contributions.Select(static contribution => (
+                contributions.Select(contribution => (
                     string.IsNullOrWhiteSpace(contribution.contribution.pipeline?.pipelineTypeId)
-                    ? GraphicsSettings.defaultPipeline?.pipelineTypeId ?? "Project Default"
+                    ? m_host.defaultPipelineTypeID ?? "Project Default"
                     : contribution.contribution.pipeline.pipelineTypeId
                 ))
             );

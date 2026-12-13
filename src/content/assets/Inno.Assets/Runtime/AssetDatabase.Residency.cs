@@ -6,6 +6,8 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Content;
+using Inno.Core.Execution;
+using Inno.Core.Jobs;
 
 namespace Inno.Assets;
 
@@ -15,6 +17,7 @@ namespace Inno.Assets;
 public sealed partial class AssetDatabase
 {
     private const int MAX_PENDING_LOADS = 32;
+    private readonly IBackgroundJobs m_payloadJobs = JobResourceManager.instance;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private readonly List<PendingAcquisition> m_pendingLoads = [];
     private readonly Dictionary<Guid, SharedPreparation> m_preparations = [];
@@ -144,7 +147,7 @@ public sealed partial class AssetDatabase
                 {
                     if (!m_payloadReads.TryGetValue(read, out SharedPayload? payload))
                     {
-                        payload = new SharedPayload(read, m_content.Acquire(read.key), m_payloadReadSlots);
+                        payload = new SharedPayload(m_payloadJobs, read, m_content.Acquire(read.key), m_payloadReadSlots);
                         m_payloadReads.Add(read, payload);
                         m_preparingBytes += read.length;
                         m_payloadReadsStarted++;
@@ -287,40 +290,6 @@ public sealed partial class AssetDatabase
         }
     }
 
-    private static async Task<byte[]> ReadPayloadAsync(
-        PayloadRead read,
-        ContentReadLease lease,
-        SemaphoreSlim slots,
-        CancellationToken cancellationToken
-    ) {
-        await slots.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return await ReadPayloadContentAsync(read, lease, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            slots.Release();
-        }
-    }
-
-    private static async Task<byte[]> ReadPayloadContentAsync(
-        PayloadRead read,
-        ContentReadLease lease,
-        CancellationToken cancellationToken
-    ) {
-        using Stream stream = lease.OpenRead();
-        var bytes = new byte[checked((int)read.length)];
-        await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (stream.ReadByte() != -1 || bytes.LongLength != read.length
-            || !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), read.hash, StringComparison.OrdinalIgnoreCase)
-        ) {
-            throw new InvalidDataException($"Runtime payload '{read.id:D}' failed integrity verification.");
-        }
-        return bytes;
-    }
-
     private static Task<Dictionary<Guid, byte[]>> StartPayloadPreparationAsync(SharedPayload[] reads)
     {
         if (ExecutionContext.IsFlowSuppressed())
@@ -359,6 +328,7 @@ public sealed partial class AssetDatabase
     private sealed class SharedPayload
     {
         internal SharedPayload(
+            IBackgroundJobs jobs,
             PayloadRead read,
             ContentReadLease lease,
             SemaphoreSlim slots
@@ -368,13 +338,13 @@ public sealed partial class AssetDatabase
             {
                 if (ExecutionContext.IsFlowSuppressed())
                 {
-                    this.preparation = Task.Run(() => PrepareAsync(read, lease, slots, cancellation.Token));
+                    this.preparation = jobs.RunIOAsync(() => PrepareAsync(read, lease, slots, cancellation.Token));
                 }
                 else
                 {
                     using (ExecutionContext.SuppressFlow())
                     {
-                        this.preparation = Task.Run(() => PrepareAsync(read, lease, slots, cancellation.Token));
+                        this.preparation = jobs.RunIOAsync(() => PrepareAsync(read, lease, slots, cancellation.Token));
                     }
                 }
             }
@@ -390,6 +360,40 @@ public sealed partial class AssetDatabase
         internal CancellationTokenSource cancellation { get; } = new();
         internal Task<byte[]> preparation { get; }
         internal int owners { get; set; }
+
+        private static async Task<byte[]> ReadPayloadAsync(
+            PayloadRead read,
+            ContentReadLease lease,
+            SemaphoreSlim slots,
+            CancellationToken cancellationToken
+        ) {
+            await slots.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await ReadPayloadContentAsync(read, lease, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                slots.Release();
+            }
+        }
+
+        private static async Task<byte[]> ReadPayloadContentAsync(
+            PayloadRead read,
+            ContentReadLease lease,
+            CancellationToken cancellationToken
+        ) {
+            using Stream stream = lease.OpenRead();
+            var bytes = new byte[checked((int)read.length)];
+            await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (stream.ReadByte() != -1 || bytes.LongLength != read.length
+                || !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), read.hash, StringComparison.OrdinalIgnoreCase)
+            ) {
+                throw new InvalidDataException($"Runtime payload '{read.id:D}' failed integrity verification.");
+            }
+            return bytes;
+        }
 
         private static async Task<byte[]> PrepareAsync(
             PayloadRead read,

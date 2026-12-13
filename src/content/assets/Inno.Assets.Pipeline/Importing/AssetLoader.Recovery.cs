@@ -62,7 +62,7 @@ public sealed partial class AssetLoader
                 id,
                 new SerializedMissingState(
                     new ReferenceKey(id, "$asset"),
-                    new ReferenceDescriptor(AssetReferenceProtocol.id, id, stableTypeID, lastKnownPath: path),
+                    new ReferenceDescriptor(new ReferenceKindID(IAssetReferenceResolver.KIND_ID), id, stableTypeID, lastKnownPath: path),
                     payload
                 )
             );

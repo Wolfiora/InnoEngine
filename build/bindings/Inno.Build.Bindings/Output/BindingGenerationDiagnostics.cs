@@ -9,9 +9,12 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Bindings;
 
-internal static class BindingGenerationDiagnostics
+internal sealed class BindingGenerationDiagnostics
 {
-    internal static void Generate(
+    private readonly BindingHostExecution m_bindingHostExecution = new();
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+
+    internal void Generate(
         NativeBuildContext context,
         BindingGenerationConfiguration definition,
         GenerationRequest request,
@@ -30,7 +33,7 @@ internal static class BindingGenerationDiagnostics
         string root = Path.Combine(context.engineRoot, "artifacts", "build-tools", "bindings", "sdk-workspaces");
         string workspace = selected.configuration.cache.directory;
         var cache = new BuildCachePublisher(root, BuildCacheArtifactRole.ReusableWorkspace);
-        BuildCacheOwnerCatalog.Register(
+        m_buildCacheOwnerCatalog.Register(
             context.engineRoot,
             root,
             "bgcs-workspaces",
@@ -43,7 +46,7 @@ internal static class BindingGenerationDiagnostics
             .GetAwaiter()
             .GetResult();
         cache.BeginWorkingDirectory(workspace, workspace + ".lock", definition.request.targetID, cancellationToken);
-        BindingHostExecution.Generate(selected, definition.profile, context.engineRoot, nativeOutput, managedOutput, cancellationToken);
+        m_bindingHostExecution.Generate(selected, definition.profile, context.engineRoot, nativeOutput, managedOutput, cancellationToken);
         cache.Record(workspace, workspace + ".lock", [], null, definition.request.targetID, cancellationToken);
     }
 

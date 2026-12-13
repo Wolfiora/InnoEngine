@@ -17,9 +17,11 @@ using Inno.Rendering;
 
 namespace Inno.Build.Cli;
 
-internal static class BindingCommand
+internal sealed class BindingCommand
 {
-    internal static async Task RunAsync(
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+
+    internal async Task RunAsync(
         BuildCommandContext request,
         BuildCommandLine options,
         CancellationToken cancellationToken
@@ -35,7 +37,7 @@ internal static class BindingCommand
         ProductNativeBuildPlan product = distribution.ResolveNativeProduct(target.value, productID).plan;
         if (request.nativeDependencies.Length != 0)
         {
-            using ProductNativeBuildResult imported = await NativeDependencyManifest.AcquireAsync(
+            using ProductNativeBuildResult imported = await m_nativeDependencyManifest.AcquireAsync(
                 root,
                 request.nativeDependencies,
                 target.value,

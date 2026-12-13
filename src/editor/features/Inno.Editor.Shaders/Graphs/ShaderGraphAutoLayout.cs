@@ -10,19 +10,21 @@ namespace Inno.Editor.Shaders;
 /// <summary>
 /// Creates a deterministic left-to-right authoring layout without changing shader semantics.
 /// </summary>
-internal static class ShaderGraphAutoLayout
+internal sealed class ShaderGraphAutoLayout
 {
     private const float COLUMN = 350f;
     private const float ROW = 190f;
     private const float LANE = 110f;
     private const int SWEEPS = 10;
 
-    internal static GraphDocument Apply(
+    internal GraphDocument Apply(
         GraphDocument source,
         SerializationRegistry serialization,
         SerializationContext context,
         Func<GraphNodeRecord, IReadOnlyList<ShaderNodePort>> describePorts
     ) {
+        var shaderGraphDocument = new ShaderGraphDocument();
+
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(describePorts);
@@ -30,7 +32,7 @@ internal static class ShaderGraphAutoLayout
         var placed = new HashSet<GraphNodeID>();
         float laneY = 70f;
         GraphNodeRecord[] outputs = graph.nodes.Where(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
-            .OrderBy(node => ShaderGraphDocument.Read(node, "settings", new ShaderGraphStageSettings(), serialization, context).stage)
+            .OrderBy(node => shaderGraphDocument.Read(node, "settings", new ShaderGraphStageSettings(), serialization, context).stage)
             .ThenBy(static node => node.id.value, StringComparer.Ordinal)
             .ToArray();
         if (outputs.Length == 0)
@@ -48,7 +50,7 @@ internal static class ShaderGraphAutoLayout
             GraphNodeRecord[] members = output.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID
                                         ? graph.nodes.Where(node => (
                                             node.id == output.id
-                                            || ShaderGraphDocument.Read(
+                                            || shaderGraphDocument.Read(
                                                 node,
                                                 "stage",
                                                 string.Empty,

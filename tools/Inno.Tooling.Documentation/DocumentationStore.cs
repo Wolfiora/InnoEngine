@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Build.Toolchains;
 using Inno.Core.IO;
+using Inno.Core.Jobs;
 using Inno.Tooling.Documentation.Indexing;
 
 namespace Inno.Tooling.Documentation;
@@ -18,8 +19,10 @@ namespace Inno.Tooling.Documentation;
 /// Publishes immutable documentation generations and opens protected read-only snapshots.
 /// No operation invokes an SDK, product build or network client.
 /// </summary>
-public static class DocumentationStore
+public sealed class DocumentationStore
 {
+    private DocumentationStore() {}
+
     /// <summary>
     /// Explicitly scans a Docs checkout and publishes a consistent generation using reusable parsed pages.
     /// </summary>
@@ -59,39 +62,43 @@ public static class DocumentationStore
         string cacheRoot,
         CancellationToken cancellationToken = default
     ) {
+        var buildCacheOwnerCatalog = new BuildCacheOwnerCatalog();
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         Stopwatch total = Stopwatch.StartNew();
         Stopwatch phase = Stopwatch.StartNew();
         var timings = new Dictionary<string, double>(StringComparer.Ordinal);
         long parsingTicks = 0;
         long registrationTicks = 0;
         string root = Path.GetFullPath(documentationRoot);
-        string content = PathBoundary.RequireUnlinkedPath(root, Path.Combine(root, "content", "en"));
-        string output = PathBoundary.RequireUnlinkedPath(Path.GetFullPath(workspaceRoot), Path.GetFullPath(cacheRoot));
+        string content = paths.RequireUnlinkedPath(root, Path.Combine(root, "content", "en"));
+        string output = paths.RequireUnlinkedPath(Path.GetFullPath(workspaceRoot), Path.GetFullPath(cacheRoot));
         if (output == root || output.StartsWith(content + Path.DirectorySeparatorChar, StringComparison.Ordinal))
         {
             throw new ArgumentException("Documentation cache must be outside authored content.", nameof(cacheRoot));
         }
         var publisher = new BuildCachePublisher(output, BuildCacheArtifactRole.ImmutableArtifact);
-        BuildCacheOwnerCatalog.Register(workspaceRoot, output, "documentation-snapshots", publisher.role, cancellationToken);
+        buildCacheOwnerCatalog.Register(workspaceRoot, output, "documentation-snapshots", publisher.role, cancellationToken);
         using FileLease activity = await publisher.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
         using FileLease writing = await FileLease.AcquireAsync(
             Path.Combine(output, "writer.lock"),
             Timeout.InfiniteTimeSpan,
             cancellationToken
         ).ConfigureAwait(false);
-        string bindingPath = PathBoundary.RequireUnlinkedPath(root, Path.Combine(root, "reference", "engine.lock.json"));
+        string bindingPath = paths.RequireUnlinkedPath(root, Path.Combine(root, "reference", "engine.lock.json"));
         byte[] bindingBytes = File.ReadAllBytes(bindingPath);
         DocumentationBinding binding = Deserialize<DocumentationBinding>(bindingBytes);
         RequireHash(binding.sourceTree, "engine source tree", allowGitTree: true);
         RequireHash(binding.revision, "engine revision", allowGitTree: true);
-        string projectPath = PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(root, binding.projectManifest));
+        string projectPath = paths.RequireUnlinkedPath(root, paths.Resolve(root, binding.projectManifest));
         byte[] projectBytes = File.ReadAllBytes(projectPath);
         if (DocumentationMarkdown.Hash(projectBytes) != binding.projectManifestIdentity)
         {
             throw new InvalidDataException("Project manifest does not match the engine binding.");
         }
         DocumentationProject[] projects = Deserialize<DocumentationProject[]>(projectBytes);
-        DocumentationReferenceStore.Prepared references = await DocumentationReferenceStore.PrepareAsync(
+        var referenceStore = new DocumentationReferenceStore();
+        DocumentationReferenceStore.Prepared references = await referenceStore.PrepareAsync(
             root,
             output,
             binding,
@@ -109,7 +116,8 @@ public static class DocumentationStore
             File.ReadAllText,
             StringComparer.Ordinal
         );
-        DocumentationComposedContent composed = DocumentationApiComposition.Prepare(root, binding, raw);
+        var markdown = new DocumentationMarkdown();
+        DocumentationComposedContent composed = new DocumentationApiComposition().Prepare(root, binding, raw);
         string[] sources = composed.pages.Keys.ToArray();
         var prepared = new (DocumentationPage page, DocumentationPageReference reference)[sources.Length];
         var entries = new SortedDictionary<string, DocumentationPageReference>(StringComparer.Ordinal);
@@ -117,7 +125,7 @@ public static class DocumentationStore
         RecordPhase("SetupAndLockWait");
         // Each content-addressed page has its own output and lease. Keep publication serialized,
         // bound filesystem pressure, and drain all preparation before validating the complete catalog.
-        await Parallel.ForEachAsync(
+        await JobResourceManager.instance.ForEachAsync(
             Enumerable.Range(0, sources.Length),
             new ParallelOptions
             {
@@ -135,7 +143,7 @@ public static class DocumentationStore
                 string text = composed.pages[path];
                 string key = DocumentationMarkdown.Hash(parserSchema + "\n" + relative + "\n" + text);
                 string directory = Path.Combine(output, "pages", key);
-                string payload = PathBoundary.RequireUnlinkedPath(output, Path.Combine(directory, "page.json"));
+                string payload = paths.RequireUnlinkedPath(output, Path.Combine(directory, "page.json"));
                 string lease = Path.Combine(output, "leases", key + ".lock");
                 using FileLease pageWriting = await FileLease.AcquireAsync(
                     lease,
@@ -159,11 +167,11 @@ public static class DocumentationStore
                 if (page is null)
                 {
                     long started = Stopwatch.GetTimestamp();
-                    page = DocumentationMarkdown.Parse(relative, text);
+                    page = markdown.Parse(relative, text);
                     Interlocked.Add(ref parsingTicks, Stopwatch.GetTimestamp() - started);
                     bytes = JsonSerializer.SerializeToUtf8Bytes(page, json);
                     cancellation.ThrowIfCancellationRequested();
-                    AtomicFile.WriteAllBytes(payload, bytes);
+                    atomicFile.WriteAllBytes(payload, bytes);
                     Interlocked.Increment(ref parsed);
                 }
                 long registrationStarted = Stopwatch.GetTimestamp();
@@ -204,7 +212,7 @@ public static class DocumentationStore
                     .SingleOrDefault()
             })
             .ToArray();
-        DocumentationCatalog.Validate(root, pages, projects);
+        new DocumentationCatalog().Validate(root, pages, projects);
         RecordPhase("CatalogValidation");
         DocumentationSearchEntry[] search = pages.SelectMany(page => page.sections.Select(section =>
         {
@@ -264,7 +272,7 @@ public static class DocumentationStore
             );
         }
         cancellationToken.ThrowIfCancellationRequested();
-        DocumentationReferenceStore.Verify(references);
+        referenceStore.Verify(references);
         RecordPhase("FreshnessValidation");
         if (previous?.identity == identity)
         {
@@ -293,7 +301,7 @@ public static class DocumentationStore
             Timeout.InfiniteTimeSpan,
             cancellationToken
         ).ConfigureAwait(false);
-        AtomicFile.WriteAllBytes(Path.Combine(generation, "manifest.json"), JsonSerializer.SerializeToUtf8Bytes(manifest, json));
+        atomicFile.WriteAllBytes(Path.Combine(generation, "manifest.json"), JsonSerializer.SerializeToUtf8Bytes(manifest, json));
         publisher.Record(
             generation,
             generationLease,
@@ -306,7 +314,7 @@ public static class DocumentationStore
             cancellationToken
         );
         // Cancellation is observed before this commit point; selection cannot expose a partial generation.
-        AtomicFile.WriteAllBytes(Path.Combine(output, "current.json"), JsonSerializer.SerializeToUtf8Bytes(identity));
+        atomicFile.WriteAllBytes(Path.Combine(output, "current.json"), JsonSerializer.SerializeToUtf8Bytes(identity));
         return Finish(
             $"Published {pages.Count} pages; parsed {parsed}, reused {pages.Count - parsed}. No source API verification was performed."
         );
@@ -363,9 +371,10 @@ public static class DocumentationStore
         DocumentationEvidence? sourceEvidence = null,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
         string output = Path.GetFullPath(cacheRoot);
-        PathBoundary.RequireUnlinkedPath(output, output);
-        string activityPath = PathBoundary.RequireUnlinkedPath(output, Path.Combine(output, "owner.lock"));
+        paths.RequireUnlinkedPath(output, output);
+        string activityPath = paths.RequireUnlinkedPath(output, Path.Combine(output, "owner.lock"));
         if (!File.Exists(activityPath))
         {
             throw new FileNotFoundException(
@@ -379,10 +388,10 @@ public static class DocumentationStore
             cancellationToken
         ).ConfigureAwait(false);
         string identity = snapshot
-            ?? Deserialize<string>(File.ReadAllBytes(PathBoundary.RequireUnlinkedPath(output, Path.Combine(output, "current.json"))));
+            ?? Deserialize<string>(File.ReadAllBytes(paths.RequireUnlinkedPath(output, Path.Combine(output, "current.json"))));
         RequireHash(identity, "snapshot");
         FileLease reading = await FileLease.AcquireSharedAsync(
-            PathBoundary.RequireUnlinkedPath(output, Path.Combine(output, "leases", identity + ".lock")),
+            paths.RequireUnlinkedPath(output, Path.Combine(output, "leases", identity + ".lock")),
             Timeout.InfiniteTimeSpan,
             cancellationToken
         ).ConfigureAwait(false);
@@ -433,10 +442,13 @@ public static class DocumentationStore
     );
 
     private static string[] EnumerateContent(string content)
-        => PathBoundary.EnumerateFiles(content)
+{
+        var paths = new PathBoundary();
+        return paths.EnumerateFiles(content)
             .Where(static path => path.EndsWith(".md", StringComparison.Ordinal))
             .OrderBy(path => Path.GetRelativePath(content, path).Replace('\\', '/'), StringComparer.Ordinal)
             .ToArray();
+    }
 
     private static string CreateSchemaIdentity(params string[] selectedInputs)
     {
@@ -469,7 +481,8 @@ public static class DocumentationStore
         string identity,
         bool requireCurrentSchema = true
     ) {
-        string path = PathBoundary.RequireUnlinkedPath(output, Path.Combine(output, "generations", identity, "manifest.json"));
+        var paths = new PathBoundary();
+        string path = paths.RequireUnlinkedPath(output, Path.Combine(output, "generations", identity, "manifest.json"));
         DocumentationManifest manifest = Deserialize<DocumentationManifest>(File.ReadAllBytes(path));
         if (manifest.identity != identity
             || (requireCurrentSchema && (manifest.schema != schema || manifest.parserSchema != parserSchema || manifest.references is null))
@@ -482,9 +495,10 @@ public static class DocumentationStore
 
     private static DocumentationManifest? TryReadCurrent(string output)
     {
+        var paths = new PathBoundary();
         try
         {
-            string pointer = PathBoundary.RequireUnlinkedPath(output, Path.Combine(output, "current.json"));
+            string pointer = paths.RequireUnlinkedPath(output, Path.Combine(output, "current.json"));
             if (!File.Exists(pointer))
             {
                 return null;

@@ -55,16 +55,16 @@ public sealed partial class ShaderDocuments
         };
         node.SetValue(
             "valueType",
-            ShaderGraphDocument.Encode(ShaderGraphType.Capture(port.type), m_serialization, context)
+            m_shaderGraphDocument.Encode(ShaderGraphType.Capture(port.type), m_serialization, context)
         );
-        string stage = ShaderGraphDocument.Read(
+        string stage = m_shaderGraphDocument.Read(
             graph.FindNode(edge.output.nodeID)!,
             "stage",
             string.Empty,
             m_serialization,
             context
         );
-        node.SetValue("stage", ShaderGraphDocument.Encode(stage, m_serialization, context));
+        node.SetValue("stage", m_shaderGraphDocument.Encode(stage, m_serialization, context));
         graph.AddNode(node);
         graph.RemoveEdge(edge.id);
         graph.AddEdge(

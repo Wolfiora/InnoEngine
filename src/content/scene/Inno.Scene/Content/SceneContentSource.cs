@@ -8,7 +8,7 @@ namespace Inno.Scene;
 /// <summary>
 /// Projects loaded scenes into the shared content protocol without depending on a rendering or audio model.
 /// </summary>
-public static class SceneContentSource
+public sealed class SceneContentSource
 {
     /// <summary>
     /// Captures the ordered roots and primary identity of one scene world.
@@ -19,7 +19,7 @@ public static class SceneContentSource
     /// <returns>
     /// A caller-owned, operation-scoped identity view.
     /// </returns>
-    public static ContentReadScope CreateScope(SceneWorld world)
+    public ContentReadScope CreateScope(SceneWorld world)
     {
         ArgumentNullException.ThrowIfNull(world);
         return CreateScope(world.loadedScenes, world.activeScene);
@@ -37,7 +37,7 @@ public static class SceneContentSource
     /// <returns>
     /// A caller-owned scope that retains no scene instances.
     /// </returns>
-    public static ContentReadScope CreateScope(
+    public ContentReadScope CreateScope(
         IEnumerable<GameScene> scenes,
         GameScene? activeScene
     ) {

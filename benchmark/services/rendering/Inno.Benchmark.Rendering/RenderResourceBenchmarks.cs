@@ -19,6 +19,9 @@ namespace Inno.Benchmark.Rendering;
 [MemoryDiagnoser]
 public class RenderResourceBenchmarks
 {
+    private readonly RenderTargetArtifactPath m_renderTargetArtifactPath = new();
+    private readonly RenderShaderArtifactCodec m_renderShaderArtifactCodec = new();
+
     private readonly byte[] m_pixels = new byte[320 * 256 * 4];
     private readonly RenderPersistentResourceID m_id = new("bench.raw");
     private readonly RenderTextureDescriptor m_descriptor = new(320, 256, RenderTextureFormat.RGBA8, RenderTextureUsage.Sampled);
@@ -69,14 +72,14 @@ public class RenderResourceBenchmarks
         );
         var payloads = new Dictionary<ContentKey, byte[]>
         {
-            [new ContentKey(RenderTargetArtifactPath.GetTexturePath(m_texture.GetTextureArtifactReference()))] = m_pixels,
+            [new ContentKey(m_renderTargetArtifactPath.GetTexturePath(m_texture.GetTextureArtifactReference()))] = m_pixels,
             [new ContentKey(
-                RenderTargetArtifactPath.GetShaderPath(
+                m_renderTargetArtifactPath.GetShaderPath(
                     shader.identity.persistentID,
                     m_device.capabilities.backend,
                     RenderShaderVariant.empty
                 )
-            )] = RenderShaderArtifactCodec.Encode(artifact)
+            )] = m_renderShaderArtifactCodec.Encode(artifact)
         };
         m_content = new CountingStore(new ContentTestStore(payloads));
         m_runtime = new RenderRuntime(

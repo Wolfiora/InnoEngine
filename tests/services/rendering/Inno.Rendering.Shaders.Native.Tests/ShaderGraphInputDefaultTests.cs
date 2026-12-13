@@ -16,6 +16,10 @@ namespace Inno.Rendering.Shaders.Native.Tests;
 [Collection("Shader registry fault injection")]
 public sealed class ShaderGraphInputDefaultTests : IDisposable
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderGraphNodes m_shaderGraphNodes = new();
+
+    private readonly GraphDocumentCodec m_graphCodec = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoShaderDefaults", Guid.NewGuid().ToString("N"));
     private readonly ModuleHost m_modules;
     private readonly TypeCatalog m_types;
@@ -47,7 +51,7 @@ public sealed class ShaderGraphInputDefaultTests : IDisposable
         value.scalarBits = [0x3F80_0000];
         Set(node, ShaderGraphDocument.INPUT_DEFAULT_PREFIX + "left", value);
         Set(node, ShaderGraphDocument.INPUT_DEFAULT_PREFIX + "right", value);
-        GraphDocument restored = GraphDocumentCodec.Decode(GraphDocumentCodec.Encode(graph, m_serialization), m_serialization);
+        GraphDocument restored = m_graphCodec.Decode(m_graphCodec.Encode(graph, m_serialization), m_serialization);
         var catalog = new ShaderNodeCompilerCatalog([new ShaderBinaryNodeCompiler(), new ShaderConstantNodeCompiler()]);
         ShaderGraphLoweringResult missing = Lower(restored, catalog);
         Assert.Equal(2, missing.diagnostics.Count(value => value.code == "SHADER_GRAPH_INPUT_REQUIRED"));
@@ -131,12 +135,12 @@ public sealed class ShaderGraphInputDefaultTests : IDisposable
     public void OptionalGraphNodeInputExpandsToTheRerouteInputDefault()
     {
         Guid sourceID = Guid.NewGuid();
-        GraphDocument child = ShaderGraphDocument.Create(
+        GraphDocument child = m_shaderGraphDocument.Create(
             new ShaderDefinition("Optional Node", [], [], []),
             m_serialization,
             SerializationContext.empty
         );
-        ShaderGraphNodes.WriteSettings(
+        m_shaderGraphNodes.WriteSettings(
             child,
             new ShaderGraphNodeSettings
             {
@@ -172,7 +176,7 @@ public sealed class ShaderGraphInputDefaultTests : IDisposable
             )
         );
 
-        GraphDocument parent = ShaderGraphDocument.Create(
+        GraphDocument parent = m_shaderGraphDocument.Create(
             new ShaderDefinition("Parent", [], [], []),
             m_serialization,
             SerializationContext.empty
@@ -184,10 +188,10 @@ public sealed class ShaderGraphInputDefaultTests : IDisposable
         Set(
             call,
             ShaderGraphNodes.INTERFACE_KEY,
-            ShaderGraphNodes.ReadInterface(child, m_serialization, SerializationContext.empty)
+            m_shaderGraphNodes.ReadInterface(child, m_serialization, SerializationContext.empty)
         );
 
-        GraphDocument expanded = ShaderGraphNodes.Expand(
+        GraphDocument expanded = m_shaderGraphNodes.Expand(
             parent,
             (
                 id,
@@ -280,5 +284,5 @@ public sealed class ShaderGraphInputDefaultTests : IDisposable
         GraphNodeRecord node,
         string key,
         T value
-    ) => node.SetValue(key, ShaderGraphDocument.Encode(value, m_serialization, SerializationContext.empty));
+    ) => node.SetValue(key, m_shaderGraphDocument.Encode(value, m_serialization, SerializationContext.empty));
 }

@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Inno.Tooling.Architecture;
 
 // Applies the `SuppressMessage("InnoStyle", ...)` attributes of one source to its findings (EX-01).
-internal static class StyleSuppressions
+internal sealed class StyleSuppressions(IReadOnlyList<StyleRule> allRules)
 {
     internal const string ID = "EX-01";
 
@@ -18,7 +18,7 @@ internal static class StyleSuppressions
 
     // Removes the suppressed findings and reports every suppression that breaks EX-01. Only a rule in `rules` ran, so
     // only its suppressions can be unused.
-    internal static List<StyleFinding> Apply(
+    internal List<StyleFinding> Apply(
         StyleSource source,
         IReadOnlyCollection<StyleFinding> findings,
         IReadOnlyCollection<StyleRule> rules,
@@ -78,11 +78,7 @@ internal static class StyleSuppressions
         return result;
     }
 
-    private static bool IsStyleSuppression(AttributeSyntax attribute)
-        => attribute.Name.ToString().Split('.')[^1] is "SuppressMessage" or "SuppressMessageAttribute"
-           && Literal(Positional(attribute, 0)) == CATEGORY;
-
-    private static string? Problem(
+    private string? Problem(
         AttributeSyntax attribute,
         out string ruleID,
         out string justification
@@ -95,7 +91,7 @@ internal static class StyleSuppressions
         if (ruleID.Length == 0) return "Name one rule ID as the second argument of the suppression.";
 
         string id = ruleID;
-        StyleRule[] rules = StyleEngine.RULES.Where(rule => rule.Covers(id)).ToArray();
+        StyleRule[] rules = allRules.Where(rule => rule.Covers(id)).ToArray();
         if (rules.Length == 0) return $"The style check does not report `{ruleID}`. Remove the suppression.";
         if (rules.Any(static rule => rule.isFixable))
         {
@@ -111,6 +107,10 @@ internal static class StyleSuppressions
                ? $"State the reason for the suppression of `{ruleID}` in `{JUSTIFICATION}`."
                : null;
     }
+
+    private static bool IsStyleSuppression(AttributeSyntax attribute)
+        => attribute.Name.ToString().Split('.')[^1] is "SuppressMessage" or "SuppressMessageAttribute"
+           && Literal(Positional(attribute, 0)) == CATEGORY;
 
     private static AttributeArgumentSyntax? Positional(
         AttributeSyntax attribute,

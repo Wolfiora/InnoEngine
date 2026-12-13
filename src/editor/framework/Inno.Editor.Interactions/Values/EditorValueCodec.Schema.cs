@@ -8,7 +8,7 @@ using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
 
-public static partial class EditorValueCodec
+public sealed partial class EditorValueCodec
 {
     /// <summary>
     /// Describes a borrowed current declaration using neutral metadata without retaining plugin types.
@@ -22,7 +22,7 @@ public static partial class EditorValueCodec
     /// <returns>
     /// Independently owned declarations, including nested shapes, on the caller's owner thread.
     /// </returns>
-    public static IReadOnlyList<EditorActionValueContract> Describe(
+    public IReadOnlyList<EditorActionValueContract> Describe(
         Type? root,
         SerializationRegistry? serialization
     ) {

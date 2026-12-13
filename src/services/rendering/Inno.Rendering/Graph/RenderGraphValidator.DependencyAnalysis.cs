@@ -3,7 +3,7 @@ using Inno.Core.Diagnostics;
 
 namespace Inno.Rendering;
 
-internal static partial class RenderGraphValidator
+internal sealed partial class RenderGraphValidator
 {
     private static void BuildResourceDependencies(
         IReadOnlyList<RenderTextureRecord> textures,

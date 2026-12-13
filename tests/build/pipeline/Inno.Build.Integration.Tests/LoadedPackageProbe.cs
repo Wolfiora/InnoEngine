@@ -10,9 +10,11 @@ using Xunit.Sdk;
 
 namespace Inno.Build.Integration.Tests;
 
-internal static class LoadedPackageProbe
+internal sealed class LoadedPackageProbe
 {
     internal const string VERIFIED = "loaded-content-mismatch-rejected;context-collected;assembly-collected";
+
+    private LoadedPackageProbe() {}
 
     internal static void AssertLoadedContent(
         string expected,

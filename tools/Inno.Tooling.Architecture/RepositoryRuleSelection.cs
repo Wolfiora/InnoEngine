@@ -10,8 +10,10 @@ namespace Inno.Tooling.Architecture;
 /// <summary>
 /// Selects repository rules for the caller's changed paths and work tags.
 /// </summary>
-public static class RepositoryRuleSelection
+public sealed class RepositoryRuleSelection
 {
+    private RepositoryRuleSelection() {}
+
     /// <summary>
     /// Validates the rule catalog and prints the rules applicable to this operation.
     /// </summary>

@@ -6,7 +6,7 @@ namespace Inno.Editor.ProjectTests;
 /// <summary>
 /// Reports project test failures with readable messages.
 /// </summary>
-public static class TestAssert
+public sealed class TestAssert
 {
     /// <summary>
     /// Fails unless a condition holds.
@@ -17,7 +17,7 @@ public static class TestAssert
     /// <param name="message">
     /// The failure message.
     /// </param>
-    public static void True(
+    public void True(
         bool condition,
         string message = "Expected true."
     ) {
@@ -39,7 +39,7 @@ public static class TestAssert
     /// <param name="actual">
     /// The actual value.
     /// </param>
-    public static void Equal<T>(
+    public void Equal<T>(
         T expected,
         T actual
     ) {
@@ -55,5 +55,5 @@ public static class TestAssert
     /// <param name="message">
     /// The failure message.
     /// </param>
-    public static void Fail(string message) => throw new TestFailedException(message);
+    public void Fail(string message) => throw new TestFailedException(message);
 }

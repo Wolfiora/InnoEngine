@@ -13,6 +13,8 @@ namespace Inno.Core.Collections.Tests;
 
 public sealed class GraphValidatorTests : IDisposable
 {
+    private readonly GraphValidator m_graphValidator = new();
+
     private readonly string m_testRoot = Path.Combine(
         Path.GetTempPath(),
         "InnoCoreGraphsTests",
@@ -49,7 +51,7 @@ public sealed class GraphValidatorTests : IDisposable
     {
         GraphDocument document = CreateConnectedDocument("float", "float");
 
-        GraphValidationResult result = GraphValidator.Validate(document, new Resolver(m_serialization));
+        GraphValidationResult result = m_graphValidator.Validate(document, new Resolver(m_serialization));
 
         Assert.True(result.isValid);
         Assert.Empty(result.diagnostics);
@@ -60,7 +62,7 @@ public sealed class GraphValidatorTests : IDisposable
     {
         GraphDocument document = CreateConnectedDocument("float", "vector3");
 
-        GraphValidationResult result = GraphValidator.Validate(
+        GraphValidationResult result = m_graphValidator.Validate(
             document,
             new Resolver(m_serialization),
             new Conversion()
@@ -74,7 +76,7 @@ public sealed class GraphValidatorTests : IDisposable
     {
         GraphDocument document = CreateConnectedDocument("texture2d", "float");
 
-        GraphValidationResult result = GraphValidator.Validate(document, new Resolver(m_serialization));
+        GraphValidationResult result = m_graphValidator.Validate(document, new Resolver(m_serialization));
 
         Assert.False(result.isValid);
         Assert.Contains(result.diagnostics, diagnostic => diagnostic.code == "GRAPH_INCOMPATIBLE_TYPES");
@@ -87,7 +89,7 @@ public sealed class GraphValidatorTests : IDisposable
         var node = new GraphNodeRecord(new GraphNodeID("missing"), "plugin.removed");
         document.AddNode(node);
 
-        GraphValidationResult result = GraphValidator.Validate(document, new Resolver(m_serialization));
+        GraphValidationResult result = m_graphValidator.Validate(document, new Resolver(m_serialization));
 
         Assert.True(result.isValid);
         Assert.Single(document.nodes);
@@ -105,7 +107,7 @@ public sealed class GraphValidatorTests : IDisposable
         document.AddEdge(CreateEdge("left-right", left.id, right.id));
         document.AddEdge(CreateEdge("right-left", right.id, left.id));
 
-        GraphValidationResult result = GraphValidator.Validate(document, new Resolver(m_serialization));
+        GraphValidationResult result = m_graphValidator.Validate(document, new Resolver(m_serialization));
 
         Assert.False(result.isValid);
         Assert.Contains(result.diagnostics, diagnostic => diagnostic.code == "GRAPH_CYCLE");

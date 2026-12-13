@@ -6,9 +6,11 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Inno.Runtime.Generators;
 
-internal static class RuntimeTypeCatalogGenerator
+internal sealed class RuntimeTypeCatalogGenerator
 {
-    internal static (
+    private readonly RuntimeRegistrationDiagnostics m_diagnostics = new();
+
+    internal (
         IReadOnlyList<INamedTypeSymbol> factories,
         IReadOnlyList<(INamedTypeSymbol definition, ITypeSymbol[] arguments)> rejected
     ) Analyze(
@@ -87,7 +89,7 @@ internal static class RuntimeTypeCatalogGenerator
                     }
                     else
                     {
-                        RuntimeRegistrationDiagnostics.ReportUnavailable(
+                        m_diagnostics.ReportUnavailable(
                             output,
                             construction,
                             "the converter or an argument is inaccessible from the generated assembly catalog"

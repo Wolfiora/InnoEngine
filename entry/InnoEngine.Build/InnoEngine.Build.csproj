@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <AssemblyMetadata Include="Inno.Build.DevelopmentTarget" Value="$(InnoDevelopmentTarget)" />
+    <ProjectReference Include="../../src/foundation/core/Inno.Core.Jobs/Inno.Core.Jobs.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../build/cli/Inno.Build.Cli/Inno.Build.Cli.csproj" PrivateAssets="compile" />
   </ItemGroup>
 </Project>

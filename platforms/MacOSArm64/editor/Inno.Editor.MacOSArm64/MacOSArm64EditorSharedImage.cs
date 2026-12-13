@@ -14,7 +14,7 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
     private const string OBJC = "/usr/lib/libobjc.A.dylib";
     private const string IOSURFACE = "/System/Library/Frameworks/IOSurface.framework/IOSurface";
     private const string CORE_FOUNDATION = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
-    private static readonly nint IOSURFACE_FRAMEWORK = NativeLibrary.Load(IOSURFACE);
+
     private readonly BgfxDevice m_device;
     private readonly nint m_surface;
     private readonly nint m_nativeTexture;
@@ -117,6 +117,8 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
         return ReleaseImportAsync(renderRetirement, presentation);
     }
 
+    internal nint surface => m_surface;
+
     private async Task ReleaseImportAsync(
         Task renderRetirement,
         Task presentation
@@ -166,33 +168,41 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
         int width,
         int height
     ) {
-        nint* keys = stackalloc nint[]
+        nint framework = NativeLibrary.Load(IOSURFACE);
+        try
         {
-            SurfaceKey("kIOSurfaceWidth"),
-            SurfaceKey("kIOSurfaceHeight"),
-            SurfaceKey("kIOSurfaceBytesPerElement"),
-            SurfaceKey("kIOSurfacePixelFormat")
-        };
-        nint number = GetClass("NSNumber");
-        nint createNumber = GetSelector("numberWithUnsignedLongLong:");
-        nint* values = stackalloc nint[]
+            nint* keys = stackalloc nint[]
+            {
+                SurfaceKey("kIOSurfaceWidth"),
+                SurfaceKey("kIOSurfaceHeight"),
+                SurfaceKey("kIOSurfaceBytesPerElement"),
+                SurfaceKey("kIOSurfacePixelFormat")
+            };
+            nint number = GetClass("NSNumber");
+            nint createNumber = GetSelector("numberWithUnsignedLongLong:");
+            nint* values = stackalloc nint[]
+            {
+                Number(number, createNumber, (ulong)width),
+                Number(number, createNumber, (ulong)height),
+                Number(number, createNumber, 4),
+                Number(number, createNumber, 0x5247_4241)
+            };
+            nint dictionary = Dictionary(
+                GetClass("NSDictionary"),
+                GetSelector("dictionaryWithObjects:forKeys:count:"),
+                values,
+                keys,
+                4
+            );
+            return CreateIOSurface(dictionary);
+        }
+        finally
         {
-            Number(number, createNumber, (ulong)width),
-            Number(number, createNumber, (ulong)height),
-            Number(number, createNumber, 4),
-            Number(number, createNumber, 0x5247_4241)
-        };
-        nint dictionary = Dictionary(
-            GetClass("NSDictionary"),
-            GetSelector("dictionaryWithObjects:forKeys:count:"),
-            values,
-            keys,
-            4
-        );
-        return CreateIOSurface(dictionary);
-    }
+            NativeLibrary.Free(framework);
+        }
 
-    private static nint SurfaceKey(string name) => Marshal.ReadIntPtr(NativeLibrary.GetExport(IOSURFACE_FRAMEWORK, name));
+        nint SurfaceKey(string name) => Marshal.ReadIntPtr(NativeLibrary.GetExport(framework, name));
+    }
 
     [DllImport(IOSURFACE, EntryPoint = "IOSurfaceCreate")]
     private static extern nint CreateIOSurface(nint dictionary);

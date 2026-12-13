@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Adapter.Modules.DotNet;
@@ -17,6 +18,30 @@ namespace Inno.Input.Tests;
 
 public sealed partial class InputRuntimeTests
 {
+    private readonly Gamepad m_gamepad = new();
+    private readonly InputExecutionContext m_inputExecutionContext = new();
+
+    [Fact]
+    public void CapturedFrameCannotReadTheNextFrameAfterItsScopeRetires()
+    {
+        using var runtime = new InputRuntime(new EventInputBackend(0), new IdentityAllocator(), new EventDispatcher());
+        runtime.Attach();
+        runtime.BeginFrame(default);
+        Assert.Same(runtime, InputExecutionContext.current);
+        ExecutionContext previous = ExecutionContext.Capture()!;
+        runtime.EndFrame(default);
+
+        runtime.BeginFrame(default);
+        ExecutionContext.Run(previous, state =>
+        {
+            Assert.False(m_inputExecutionContext.TryGet(out _));
+            Assert.Throws<InvalidOperationException>(() => Input.snapshot);
+        }, null);
+        Assert.Same(runtime, InputExecutionContext.current);
+        runtime.EndFrame(default);
+        Assert.False(m_inputExecutionContext.TryGet(out _));
+    }
+
     [Fact]
     public void DirectEventBackendRejectsGloballyConsumedInput()
     {
@@ -91,6 +116,33 @@ public sealed partial class InputRuntimeTests
         Assert.False(backend.Capture(1).IsKeyDown(KeyCode.Space));
         source.ProcessEvent(new KeyPressedEvent(42, KeyCode.Space));
         Assert.True(backend.Capture(2).IsKeyDown(KeyCode.Space));
+    }
+
+    [Fact]
+    public void ReopeningInputOnTheSameSourceRetiresThePreviousSubscriptionAndBinding()
+    {
+        using var source = new EventInputSource(windowID: 0);
+        using IInputBackend retired = source.CreateBackend();
+        using var previous = new InputRuntime(retired, new IdentityAllocator(), new EventDispatcher());
+        previous.Attach();
+        Assert.Throws<InvalidOperationException>(() => previous.Attach());
+        source.ProcessEvent(new KeyPressedEvent(42, KeyCode.Space));
+        previous.BeginFrame(default);
+        Assert.True(Input.IsKeyDown(KeyCode.Space));
+        ExecutionContext captured = ExecutionContext.Capture()!;
+        previous.EndFrame(default);
+        previous.Detach();
+
+        using var reopened = new InputRuntime(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
+        reopened.Attach();
+        source.ProcessEvent(new KeyPressedEvent(42, KeyCode.Enter));
+        reopened.BeginFrame(default);
+        Assert.Throws<ObjectDisposedException>(() => retired.Capture(1));
+        ExecutionContext.Run(captured, state => Assert.Throws<InvalidOperationException>(() => Input.snapshot), null);
+        Assert.Same(reopened, InputExecutionContext.current);
+        Assert.True(Input.IsKeyDown(KeyCode.Enter));
+        Assert.False(Input.WasKeyPressed(KeyCode.Space));
+        reopened.EndFrame(default);
     }
 
     [Fact]

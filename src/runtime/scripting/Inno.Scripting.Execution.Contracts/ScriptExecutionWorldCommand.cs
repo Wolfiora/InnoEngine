@@ -44,5 +44,9 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Retires one preview without retiring sibling worlds.
     /// </summary>
-    ClosePreview
+    ClosePreview,
+    /// <summary>
+    /// Controls the autonomous Play clock or samples the published surface.
+    /// </summary>
+    Control
 }
