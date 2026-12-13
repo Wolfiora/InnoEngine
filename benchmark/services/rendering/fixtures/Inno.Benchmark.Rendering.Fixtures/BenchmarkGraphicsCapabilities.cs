@@ -3,8 +3,10 @@ using Inno.Rendering;
 
 namespace Inno.Benchmark.Rendering.Fixtures;
 
-public static class BenchmarkGraphicsCapabilities
+public sealed class BenchmarkGraphicsCapabilities
 {
+    private BenchmarkGraphicsCapabilities() {}
+
     public static GraphicsCapabilities Create()
         => new(
             GraphicsApi.metal,

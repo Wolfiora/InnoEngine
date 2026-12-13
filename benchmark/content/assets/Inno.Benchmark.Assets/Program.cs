@@ -4,8 +4,10 @@ using Inno.Benchmark.Runner;
 
 namespace Inno.Benchmark.Assets;
 
-internal static class Program
+internal sealed class Program
 {
+    private Program() {}
+
     private static int Main(string[] args)
         => BenchmarkRunner.Run(typeof(Program).Assembly, args, new Dictionary<string, Action<ProbeReport>>
         {

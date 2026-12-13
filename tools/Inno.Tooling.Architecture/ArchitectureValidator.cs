@@ -14,7 +14,7 @@ namespace Inno.Tooling.Architecture;
 /// <summary>
 /// Checks repository dependency, API documentation and source ownership invariants.
 /// </summary>
-public static partial class ArchitectureValidator
+public sealed partial class ArchitectureValidator
 {
     private static readonly string[] PRODUCTION_ROOTS = ["entry", "src", "backends", "platforms", "build", "tools"];
 
@@ -34,6 +34,13 @@ public static partial class ArchitectureValidator
         "Former",
         "Deprecated"
     };
+
+    private readonly CSharpStyleValidator m_style = new();
+    private readonly PublicApiDocumentationValidator m_documentation = new();
+    private readonly RuntimeContentBoundaryValidator m_content = new();
+    private readonly GenerationCleanupValidator m_generation = new();
+
+    private ArchitectureValidator() {}
 
     /// <summary>
     /// Executes repository validation or an explicitly requested documentation maintenance operation.
@@ -208,7 +215,7 @@ public static partial class ArchitectureValidator
             {
                 throw new ArgumentException("Agent document checks do not claim product or SDK validation.");
             }
-            AgentDocumentValidator.Validate(repositoryRoot, failures);
+            new AgentDocumentValidator().Validate(repositoryRoot, failures);
             foreach (string failure in failures)
             {
                 Console.Error.WriteLine(failure);
@@ -235,6 +242,7 @@ public static partial class ArchitectureValidator
             cancellationToken
         );
         var sourceTrees = new Dictionary<string, SyntaxTree>(StringComparer.Ordinal);
+        var validator = new ArchitectureValidator();
         if (!metadataOnly)
         {
         foreach (string rootName in PRODUCTION_ROOTS)
@@ -245,7 +253,7 @@ public static partial class ArchitectureValidator
                 continue;
             }
             ValidateDirectories(repositoryRoot, root, failures);
-            ValidateSources(
+            validator.ValidateSources(
                 repositoryRoot,
                 root,
                 failures,
@@ -260,17 +268,17 @@ public static partial class ArchitectureValidator
 
         if (!metadataOnly)
         {
-            ValidateTestStyle(repositoryRoot, failures, selectedSources, suppressions);
-            UsingPolicyValidator.Validate(repositoryRoot, failures, sourceTrees);
+            validator.ValidateTestStyle(repositoryRoot, failures, selectedSources, suppressions);
+            new UsingPolicyValidator().Validate(repositoryRoot, failures, sourceTrees);
             ValidateProjectReferences(repositoryRoot, failures);
             ValidateProductionSolutionFolders(repositoryRoot, failures);
             ValidateTestSolutionFolders(repositoryRoot, failures);
-            ArchitectureRules.Validate(repositoryRoot, failures, sourceTrees, configuration, ownershipBase, cancellationToken);
+            new ArchitectureRules().Validate(repositoryRoot, failures, sourceTrees, configuration, ownershipBase, cancellationToken);
         }
         IReadOnlyDictionary<string, string>? outputs = null;
         if (dotnetHost is not null)
         {
-            outputs = MSBuildProjectGraphValidator.ValidateAsync(
+            outputs = new MSBuildProjectGraphValidator().ValidateAsync(
                 repositoryRoot,
                 configuration,
                 dotnetHost,
@@ -284,7 +292,7 @@ public static partial class ArchitectureValidator
         }
         if (!sourceOnly)
         {
-            PublicApiBoundaryValidator.Validate(
+            new PublicApiBoundaryValidator().Validate(
                 repositoryRoot,
                 configuration,
                 failures,
@@ -302,7 +310,7 @@ public static partial class ArchitectureValidator
             foreach (string project in projects.Where(
                 project => !Relative(repositoryRoot, project).StartsWith("tests/", StringComparison.Ordinal)
             )) {
-                ValidateSources(
+                validator.ValidateSources(
                     repositoryRoot,
                     Path.GetDirectoryName(project)!,
                     failures,
@@ -346,55 +354,25 @@ public static partial class ArchitectureValidator
 
     internal static Dictionary<string, SyntaxTree> OwnershipSources(
         string root,
+        IEnumerable<string>? directories,
         CancellationToken cancellationToken
     ) {
         var sources = new Dictionary<string, SyntaxTree>(StringComparer.Ordinal);
         var options = new CSharpParseOptions(LanguageVersion.CSharp14);
-        foreach (string path in PRODUCTION_ROOTS.SelectMany(name => EnumerateFiles(Path.Combine(root, name), "*.cs")))
+        foreach (string path in (directories ?? PRODUCTION_ROOTS).SelectMany(name => EnumerateFiles(Path.Combine(root, name), "*.cs")))
         {
             cancellationToken.ThrowIfCancellationRequested();
             string text = File.ReadAllText(path);
-            if (IsGenerated(text)) continue;
+            string relative = Relative(root, path);
+            if (!StyleEngine.IsHandwritten(relative, text)) continue;
 
-            sources.Add(path, CSharpSyntaxTree.ParseText(text, options, Relative(root, path), cancellationToken: cancellationToken));
+            sources.Add(path, CSharpSyntaxTree.ParseText(text, options, relative, cancellationToken: cancellationToken));
         }
         return sources;
     }
 
-    private static string ResolveRepositoryRoot(IReadOnlyList<string> arguments)
-    {
-        string start = arguments.Count == 0
-                       ? Directory.GetCurrentDirectory()
-                       : Path.GetFullPath(arguments[0]);
-        var current = new DirectoryInfo(start);
-        while (current is not null)
-        {
-            if (File.Exists(Path.Combine(current.FullName, "InnoEngine.sln")))
-            {
-                return current.FullName;
-            }
-            current = current.Parent;
-        }
-        throw new DirectoryNotFoundException("Could not locate the InnoEngine repository root.");
-    }
-
-    private static void ValidateDirectories(
-        string repositoryRoot,
-        string root,
-        ICollection<string> failures
-    ) {
-        foreach (string directory in EnumerateDirectories(root))
-        {
-            string name = Path.GetFileName(directory);
-            if (FORBIDDEN_DIRECTORY_NAMES.Contains(name))
-            {
-                failures.Add($"{Relative(repositoryRoot, directory)}: forbidden compatibility directory name '{name}'.");
-            }
-        }
-    }
-
     // Test sources follow the style rulebook; the production contracts below do not apply to them.
-    private static void ValidateTestStyle(
+    private void ValidateTestStyle(
         string repositoryRoot,
         ICollection<string> failures,
         IReadOnlySet<string>? selectedSources,
@@ -405,12 +383,12 @@ public static partial class ArchitectureValidator
             string relative = Relative(repositoryRoot, path);
             if (selectedSources is null || selectedSources.Contains(relative))
             {
-                CSharpStyleValidator.ValidateStyle(relative, File.ReadAllText(path), failures, suppressions);
+                m_style.ValidateStyle(relative, File.ReadAllText(path), failures, suppressions);
             }
         }
     }
 
-    private static void ValidateSources(
+    private void ValidateSources(
         string repositoryRoot,
         string root,
         ICollection<string> failures,
@@ -424,11 +402,9 @@ public static partial class ArchitectureValidator
         foreach (string path in EnumerateFiles(root, "*.cs"))
         {
             string source = File.ReadAllText(path);
-            if (IsGenerated(source))
-            {
-                continue;
-            }
             string relative = Relative(repositoryRoot, path);
+            if (!StyleEngine.IsHandwritten(relative, source)) continue;
+
             if (!sourceTrees.TryGetValue(path, out SyntaxTree? syntax))
             {
                 syntax = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.CSharp14), path: relative);
@@ -437,7 +413,7 @@ public static partial class ArchitectureValidator
             bool isSelected = selectedSources is null || selectedSources.Contains(relative);
             if (!semanticOnly)
             {
-                CSharpStyleValidator.Validate(relative, source, syntax, failures, suppressions, isSelected);
+                m_style.Validate(relative, source, syntax, failures, suppressions, isSelected);
             }
             if (relative.StartsWith("tools/Inno.Tooling.Architecture/", StringComparison.Ordinal)
                 || RepositorySourceInventory.IsTestPath(relative)
@@ -446,7 +422,7 @@ public static partial class ArchitectureValidator
             }
             if (isSelected)
             {
-                PublicApiDocumentationValidator.Validate(
+                m_documentation.Validate(
                     relative,
                     syntax,
                     failures,
@@ -457,7 +433,7 @@ public static partial class ArchitectureValidator
             }
             if (!sourceOnly && RuntimeContentBoundaryValidator.ShouldAudit(relative))
             {
-                RuntimeContentBoundaryValidator.Validate(relative, documentationModels.GetModel(path), failures);
+                m_content.Validate(relative, documentationModels.GetModel(path), failures);
             }
             if (!sourceOnly
                 && relative.StartsWith("platforms/", StringComparison.Ordinal)
@@ -486,7 +462,7 @@ public static partial class ArchitectureValidator
             {
                 continue;
             }
-            GenerationCleanupValidator.Validate(relative, syntax, failures);
+            m_generation.Validate(relative, syntax, failures);
             AddSourceFailure(
                 source.Contains("InternalsVisibleTo", StringComparison.Ordinal),
                 relative,
@@ -532,6 +508,38 @@ public static partial class ArchitectureValidator
         }
     }
 
+    private static string ResolveRepositoryRoot(IReadOnlyList<string> arguments)
+    {
+        string start = arguments.Count == 0
+                       ? Directory.GetCurrentDirectory()
+                       : Path.GetFullPath(arguments[0]);
+        var current = new DirectoryInfo(start);
+        while (current is not null)
+        {
+            if (File.Exists(Path.Combine(current.FullName, "InnoEngine.sln")))
+            {
+                return current.FullName;
+            }
+            current = current.Parent;
+        }
+        throw new DirectoryNotFoundException("Could not locate the InnoEngine repository root.");
+    }
+
+    private static void ValidateDirectories(
+        string repositoryRoot,
+        string root,
+        ICollection<string> failures
+    ) {
+        foreach (string directory in EnumerateDirectories(root))
+        {
+            string name = Path.GetFileName(directory);
+            if (FORBIDDEN_DIRECTORY_NAMES.Contains(name))
+            {
+                failures.Add($"{Relative(repositoryRoot, directory)}: forbidden compatibility directory name '{name}'.");
+            }
+        }
+    }
+
     private static int ExpandXmlDocumentation(string repositoryRoot)
     {
         int changedFileCount = 0;
@@ -545,7 +553,7 @@ public static partial class ArchitectureValidator
             foreach (string path in EnumerateFiles(root, "*.cs"))
             {
                 string source = File.ReadAllText(path);
-                if (IsGenerated(source))
+                if (!StyleEngine.IsHandwritten(Relative(repositoryRoot, path), source))
                 {
                     continue;
                 }
@@ -1161,10 +1169,6 @@ public static partial class ArchitectureValidator
     ) => RepositorySourceInventory.Files(root, pattern);
 
     private static bool IsIgnoredPath(string path) => path.Split(Path.DirectorySeparatorChar).Any(IGNORED_DIRECTORIES.Contains);
-
-    private static bool IsGenerated(string source)
-        => source.Contains("<auto-generated>", StringComparison.OrdinalIgnoreCase)
-           || source.Contains("[GeneratedCode", StringComparison.Ordinal);
 
     private static string Relative(
         string repositoryRoot,

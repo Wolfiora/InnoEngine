@@ -5,8 +5,10 @@ using Inno.Adapter.Content.FileSystem;
 using Inno.Content;
 using Inno.Testing.Content;
 
-internal static class Program
+internal sealed class Program
 {
+    private Program() {}
+
     private static async Task<int> Main(string[] arguments)
     {
         try

@@ -6,9 +6,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class GenerationCleanupValidator
+internal sealed class GenerationCleanupValidator
 {
-    internal static void Validate(
+    internal void Validate(
         string relative,
         SyntaxTree syntax,
         ICollection<string> failures

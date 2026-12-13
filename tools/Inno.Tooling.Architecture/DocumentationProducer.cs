@@ -14,9 +14,9 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class DocumentationProducer
+internal sealed class DocumentationProducer
 {
-    internal static async Task<int> ExportAsync(
+    internal async Task<int> ExportAsync(
         string[] arguments,
         CancellationToken cancellationToken
     ) {
@@ -278,32 +278,7 @@ internal static class DocumentationProducer
         }
     }
 
-    internal static Dictionary<string, string> LogicalReferences(string project)
-    {
-        XElement root = XDocument.Load(project).Root ?? throw new InvalidDataException("Empty IDE project.");
-        XNamespace ns = root.Name.Namespace;
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string name in new[] { "Runtime", "Editor" })
-        {
-            XElement reference = root.Elements(ns + "ItemGroup")
-                .Elements(ns + "Reference")
-                .Single(item => (string?)item.Attribute("Include") == "Inno.ScriptApi." + name);
-            string hint = reference.Elements(ns + "HintPath").Single().Value;
-            if (string.IsNullOrWhiteSpace(hint))
-            {
-                throw new InvalidDataException("Missing hint for " + name);
-            }
-            string path = Path.GetFullPath(hint, Path.GetDirectoryName(Path.GetFullPath(project))!);
-            if (!File.Exists(path))
-            {
-                throw new FileNotFoundException("Missing logical reference.", path);
-            }
-            result.Add(name.ToLowerInvariant(), path);
-        }
-        return result;
-    }
-
-    internal static async Task PrepareAsync(
+    internal async Task PrepareAsync(
         string engine,
         string sdk,
         string configuration,
@@ -353,6 +328,31 @@ internal static class DocumentationProducer
             "-nr:false",
             "--disable-build-servers"
         ], log, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static Dictionary<string, string> LogicalReferences(string project)
+    {
+        XElement root = XDocument.Load(project).Root ?? throw new InvalidDataException("Empty IDE project.");
+        XNamespace ns = root.Name.Namespace;
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string name in new[] { "Runtime", "Editor" })
+        {
+            XElement reference = root.Elements(ns + "ItemGroup")
+                .Elements(ns + "Reference")
+                .Single(item => (string?)item.Attribute("Include") == "Inno.ScriptApi." + name);
+            string hint = reference.Elements(ns + "HintPath").Single().Value;
+            if (string.IsNullOrWhiteSpace(hint))
+            {
+                throw new InvalidDataException("Missing hint for " + name);
+            }
+            string path = Path.GetFullPath(hint, Path.GetDirectoryName(Path.GetFullPath(project))!);
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException("Missing logical reference.", path);
+            }
+            result.Add(name.ToLowerInvariant(), path);
+        }
+        return result;
     }
 
     private static async Task RunLoggedAsync(

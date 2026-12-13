@@ -7,9 +7,9 @@ using System.Xml.Linq;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class DocumentationPackageReferences
+internal sealed class DocumentationPackageReferences
 {
-    internal static IReadOnlyList<string> Read(string projectDirectory)
+    internal IReadOnlyList<string> Read(string projectDirectory)
     {
         string assets = Path.Combine(projectDirectory, "obj", "project.assets.json");
         if (!File.Exists(assets))

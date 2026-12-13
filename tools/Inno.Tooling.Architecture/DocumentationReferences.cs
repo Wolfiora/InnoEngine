@@ -17,8 +17,10 @@ namespace Inno.Tooling.Architecture;
 /// <summary>
 /// Exports documentation project facts from the same source inventory used by architecture coverage.
 /// </summary>
-public static class DocumentationReferences
+public sealed class DocumentationReferences
 {
+    private DocumentationReferences() {}
+
     /// <summary>
     /// Runs a documentation command against the caller's explicit source and artifact inputs.
     /// </summary>
@@ -38,17 +40,17 @@ public static class DocumentationReferences
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments is ["certify", string planFile, string resultsFile, string directory, string receiptFile])
         {
-            DocumentationValidationReceipts.Collect(planFile, resultsFile, directory, receiptFile);
+            new DocumentationValidationReceipts().Collect(planFile, resultsFile, directory, receiptFile);
             return 0;
         }
         if (arguments is ["export-producer", .. var producer])
         {
-            return await DocumentationProducer.ExportAsync(producer, cancellationToken).ConfigureAwait(false);
+            return await new DocumentationProducer().ExportAsync(producer, cancellationToken).ConfigureAwait(false);
         }
         if (arguments is ["prepare-references", string engine, string sdk, string configuration,
             string managed, string solution, string log, .. var projects]
         ) {
-            await DocumentationProducer.PrepareAsync(
+            await new DocumentationProducer().PrepareAsync(
                 engine,
                 sdk,
                 configuration,
@@ -68,7 +70,7 @@ public static class DocumentationReferences
 
         if (arguments is ["collect-producers", .. var collection])
         {
-            return await DocumentationProducerCollection.ExecuteAsync(collection, cancellationToken).ConfigureAwait(false);
+            return await new DocumentationProducerCollection().ExecuteAsync(collection, cancellationToken).ConfigureAwait(false);
         }
 
         if (arguments.Length != 0 && arguments[0] == "export-plan")
@@ -129,7 +131,7 @@ public static class DocumentationReferences
     public static Task<int> PlanExportAsync(
         string[] arguments,
         CancellationToken cancellationToken = default
-    ) => DocumentationExportPlan.ExecuteAsync(arguments, cancellationToken);
+    ) => new DocumentationExportPlan().ExecuteAsync(arguments, cancellationToken);
 
     /// <summary>
     /// Exports selected CLR source contracts using the existing evaluated API extractor, independently of Wiki pages.
@@ -178,7 +180,7 @@ public static class DocumentationReferences
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments.Contains("--surface", StringComparer.Ordinal))
         {
-            return DocumentationScriptApi.Export(arguments, cancellationToken);
+            return new DocumentationScriptApi().Export(arguments, cancellationToken);
         }
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         var requested = new HashSet<string>(StringComparer.Ordinal);

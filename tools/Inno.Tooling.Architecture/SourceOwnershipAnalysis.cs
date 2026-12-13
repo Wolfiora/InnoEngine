@@ -26,6 +26,7 @@ internal sealed class SourceOwnershipAnalysis(
     private readonly OwnerProject m_unassigned = new(string.Empty, string.Empty, "Unassigned");
 
     private readonly Dictionary<string, OwnerProject> m_directories = projects
+        .Concat(BenchmarkProjects(root))
         .GroupBy(static project => Path.GetDirectoryName(project.path)!, StringComparer.Ordinal)
         .Where(static group => group.Count() == 1)
         .ToDictionary(static group => group.Key, static group => group.Single(), StringComparer.Ordinal);
@@ -34,7 +35,9 @@ internal sealed class SourceOwnershipAnalysis(
         IReadOnlyDictionary<string, SyntaxTree> sources,
         CancellationToken cancellationToken
     ) {
-        foreach ((string path, SyntaxTree tree) in sources)
+        // Test and benchmark code follows R02, but only production sources have an engine worker allocation contract.
+        Dictionary<string, SyntaxTree> support = ArchitectureValidator.OwnershipSources(root, ["tests", "benchmark"], cancellationToken);
+        foreach ((string path, SyntaxTree tree) in sources.Concat(support))
         {
             cancellationToken.ThrowIfCancellationRequested();
             OwnerProject project = FindOwner(path);
@@ -74,8 +77,10 @@ internal sealed class SourceOwnershipAnalysis(
                 cancellationToken.ThrowIfCancellationRequested();
                 SemanticModel model = compilation.GetSemanticModel(tree);
                 ownership.Validate(model, cancellationToken);
-                if (project.relative != "src/foundation/core/Inno.Core.Jobs/Inno.Core.Jobs.csproj")
-                {
+                if (!RepositorySourceInventory.IsTestPath(tree.FilePath)
+                    && !tree.FilePath.StartsWith("benchmark/", StringComparison.Ordinal)
+                    && project.relative != "src/foundation/core/Inno.Core.Jobs/Inno.Core.Jobs.csproj"
+                ) {
                     jobs.Validate(model, cancellationToken);
                 }
             }
@@ -118,4 +123,11 @@ internal sealed class SourceOwnershipAnalysis(
         m_compilations[project] = compilation;
         return compilation;
     }
+
+    // Benchmarks have their own solution. Keep their partial types in separate compilations.
+    private static IEnumerable<OwnerProject> BenchmarkProjects(string root)
+        => RepositorySourceInventory.Projects(Path.Combine(root, "benchmark"))
+            .Select(
+                path => new OwnerProject(path, Path.GetRelativePath(root, path).Replace('\\', '/'), Path.GetFileNameWithoutExtension(path))
+            );
 }

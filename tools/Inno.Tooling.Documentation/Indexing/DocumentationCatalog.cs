@@ -6,9 +6,9 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationCatalog
+internal sealed class DocumentationCatalog
 {
-    internal static void Validate(
+    internal void Validate(
         string root,
         IReadOnlyList<DocumentationPage> pages,
         IReadOnlyList<DocumentationProject> projects

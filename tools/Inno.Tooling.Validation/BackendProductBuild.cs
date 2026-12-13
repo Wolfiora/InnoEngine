@@ -89,7 +89,7 @@ internal sealed class BackendProductBuild
         string planList = Path.Combine(m_work, "input-plans.json");
         Write(planList, prepared.Select(item => Path.Combine(item.directory, "inputs.json")));
         string archive = Path.Combine(m_output, asset);
-        BackendPackageInventory.Assemble(m_staging, planList, m_native, m_target, archive, m_cancellation);
+        new BackendPackageInventory().Assemble(m_staging, planList, m_native, m_target, archive, m_cancellation);
         string digest = Hash(archive);
         string store = Path.Combine(m_work, "certified");
         string installed = Path.Combine(store, m_target);
@@ -137,7 +137,7 @@ internal sealed class BackendProductBuild
             directory
         ], m_cancellation).ConfigureAwait(false);
         ValidationPlan plan = ValidationPlanTransport.Read(path, m_root, m_sdk);
-        BackendInputPlan inputs = await ValidationPlanner.BackendInputsAsync(
+        BackendInputPlan inputs = await new ValidationPlanner().BackendInputsAsync(
             plan,
             m_target,
             File.ReadAllBytes(m_consumption),

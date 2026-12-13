@@ -21,9 +21,11 @@ internal sealed class ManagedInputEvaluation : IDisposable
         CoordinatedFileLease? ownership,
         BuildCachePublisher? cache,
         string directory,
-        string? targetID
+        string? targetID,
+        string? identity
     ) {
         this.properties = properties;
+        this.identity = identity;
         m_ownership = ownership;
         m_cache = cache;
         m_directory = directory;
@@ -34,6 +36,8 @@ internal sealed class ManagedInputEvaluation : IDisposable
     public void Dispose() => m_ownership?.Dispose();
 
     internal IReadOnlyDictionary<string, string> properties { get; }
+
+    internal string? identity { get; }
 
     internal void Complete(CancellationToken cancellationToken)
         => m_cache?.Record(m_directory, m_directory + ".lock", [], null, m_targetID, cancellationToken);
@@ -48,7 +52,7 @@ internal sealed class ManagedInputEvaluation : IDisposable
         // An explicitly supplied SDK layout remains the caller's owned concurrency boundary.
         if (properties.Keys.Any(static name => name.Equals("ArtifactsPath", StringComparison.OrdinalIgnoreCase)))
         {
-            return new(properties, null, null, string.Empty, null);
+            return new(properties, null, null, string.Empty, null, null);
         }
         string identity = new NativeBuildFingerprint().Create(
             new[]
@@ -67,7 +71,8 @@ internal sealed class ManagedInputEvaluation : IDisposable
             []
         );
         string root = Path.Combine(context.engineRoot, "artifacts", "managed", "evaluations");
-        string directory = Path.Combine(root, identity);
+        var layout = new ManagedWorkspaceLayout(root, identity);
+        string directory = layout.directory;
         var cache = new BuildCachePublisher(root, BuildCacheArtifactRole.ReusableWorkspace);
         new BuildCacheOwnerCatalog().Register(context.engineRoot, root, "managed-evaluations", cache.role, cancellationToken);
         using FileLease activity = await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
@@ -80,14 +85,14 @@ internal sealed class ManagedInputEvaluation : IDisposable
         try
         {
             string? target = properties.TryGetValue("InnoNativeTarget", out string? selected) ? selected : context.toolchain?.targetID;
-            cache.BeginWorkingDirectory(directory, directory + ".lock", target, cancellationToken);
+            layout.Begin(cache, target, cancellationToken);
             Dictionary<string, string> isolated = properties.ToDictionary(
                 static pair => pair.Key,
                 static pair => pair.Value,
                 StringComparer.OrdinalIgnoreCase
             );
             isolated.Add("ArtifactsPath", directory);
-            return new(new ReadOnlyDictionary<string, string>(isolated), ownership, cache, directory, target);
+            return new(new ReadOnlyDictionary<string, string>(isolated), ownership, cache, directory, target, identity);
         }
         catch
         {

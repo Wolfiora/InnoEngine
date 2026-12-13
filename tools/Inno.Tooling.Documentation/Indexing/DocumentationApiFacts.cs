@@ -7,8 +7,10 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationApiFacts
+internal sealed class DocumentationApiFacts
 {
+    private DocumentationApiFacts() {}
+
     internal static IReadOnlyDictionary<string, DocumentationApiFact[]> Read(
         string root,
         DocumentationBinding binding

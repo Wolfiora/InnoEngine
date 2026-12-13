@@ -16,13 +16,20 @@ using Inno.Tooling.Documentation;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationRunner
+internal sealed class ValidationRunner
 {
     internal const string BUILD_CACHE = "tools/Inno.Tooling.Validation/ValidationBuildReuse.cs";
     internal const string SUPPORT_PACK = "tools/Inno.Tooling.Validation/ValidationSupportPack.cs";
     internal const string TEST_EXECUTOR = "tools/Inno.Tooling.Validation/ValidationTestExecution.cs";
 
-    internal static async Task<ValidationEvidence> RunAsync(
+    private readonly ValidationWorkspace m_workspace = new();
+    private readonly ValidationDocumentationInputs m_documentationInputs = new();
+    private readonly ValidationTestEvidence m_evidence = new();
+    private readonly ValidationProcess m_process = new();
+    private readonly ValidationInputs m_inputs = new();
+    private readonly ValidationEnvironment m_environment = new();
+
+    internal async Task<ValidationEvidence> RunAsync(
         ValidationPlan plan,
         string directory,
         ValidationEvidence? previous,
@@ -30,6 +37,7 @@ internal static class ValidationRunner
         IReadOnlyList<ValidationEvidence>? prerequisites = null,
         CancellationToken cancellationToken = default
     ) {
+        var reuse = new ValidationBuildReuse();
         var managedProjectGraphCapture = new ManagedProjectGraphCapture();
         var atomicFile = new AtomicFile();
         HashSet<string>? selectedChecks = shard?.checks.ToHashSet(StringComparer.Ordinal);
@@ -44,7 +52,7 @@ internal static class ValidationRunner
                                                              ).ConfigureAwait(false);
         DocumentationCatalogReport? documentationCatalog = documentationSnapshot is null
             ? null
-            : await ValidationDocumentation.ReadCatalogAsync(plan, documentationSnapshot, cancellationToken).ConfigureAwait(false);
+            : await new ValidationDocumentation().ReadCatalogAsync(plan, documentationSnapshot, cancellationToken).ConfigureAwait(false);
         var results = new List<ValidationResult>(imported);
         List<ValidationRunFailure> failures = [];
         double closingSeconds = 0;
@@ -67,7 +75,7 @@ internal static class ValidationRunner
         ).ConfigureAwait(false);
         Console.WriteLine("Validation phase: acquire the selected workspace ownership and freeze current inputs.");
         using CoordinatedFileLease? workspace = checks.Any(static check => check.kind == "build" && check.exclusion is null)
-                                                ? await ValidationWorkspace.AcquireAsync(plan, cancellationToken).ConfigureAwait(false)
+                                                ? await m_workspace.AcquireAsync(plan, cancellationToken).ConfigureAwait(false)
                                                 : null;
         foreach (KeyValuePair<string, ValidationContext> context in plan.contexts)
         {
@@ -77,7 +85,7 @@ internal static class ValidationRunner
                 cancellationToken
             ).ConfigureAwait(false);
         }
-        Dictionary<string, string> current = await ValidationInputs.CaptureAsync(plan.root, cancellationToken).ConfigureAwait(false);
+        Dictionary<string, string> current = await m_inputs.CaptureAsync(plan.root, cancellationToken).ConfigureAwait(false);
         if (ValidationInputs.Identity(current) != plan.tree)
         {
             string[] changed = current.Keys.Union(plan.inputs.Keys).Where(path => (
@@ -176,7 +184,7 @@ internal static class ValidationRunner
                             }
                             break;
                         case "hot-builds":
-                            await ValidationBuildReuse.CheckAsync(
+                            await reuse.CheckAsync(
                                 plan,
                                 plan.contexts[contextID],
                                 Path.Combine(directory, "hot-builds"),
@@ -197,7 +205,7 @@ internal static class ValidationRunner
                                 {
                                     throw new InvalidDataException("Host NativeAOT restore requires the evaluated SDK runtime identifier.");
                                 }
-                                await ValidationProcess.RunAsync(
+                                await m_process.RunAsync(
                                     plan.dotnet,
                                     [
                                         "restore",
@@ -396,7 +404,7 @@ internal static class ValidationRunner
                                     "public sealed class DocumentationProbe { }",
                                     cancellationToken
                                 ).ConfigureAwait(false);
-                                await ValidationProcess.RunAsync(
+                                await m_process.RunAsync(
                                     plan.dotnet,
                                     [
                                         entry,
@@ -493,7 +501,7 @@ internal static class ValidationRunner
                                     Path.Combine(plan.artifacts, "editor-journey"),
                                     "--"
                                 ];
-                                await ValidationProcess.RunAsync(
+                                await m_process.RunAsync(
                                     plan.dotnet,
                                     [
                                         ..journey,
@@ -523,7 +531,7 @@ internal static class ValidationRunner
                                 }
                                 foreach (string scenario in check.scenarios ?? [])
                                 {
-                                    await ValidationProcess.RunAsync(
+                                    await m_process.RunAsync(
                                         plan.dotnet,
                                         [
                                             ..journey,
@@ -559,7 +567,7 @@ internal static class ValidationRunner
                                     .GetString()!;
                                 string deliverables = Path.Combine(plan.artifacts, "deliverables");
                                 Directory.CreateDirectory(deliverables);
-                                await ValidationProcess.RunAsync(
+                                await m_process.RunAsync(
                                     plan.dotnet,
                                     [
                                         entry,
@@ -582,7 +590,7 @@ internal static class ValidationRunner
                                     Path.Combine(directory, "support-pack.log"),
                                     cancellationToken: cancellationToken
                                 ).ConfigureAwait(false);
-                                ValidationSupportPack.Check(Path.Combine(deliverables, "PlayerSupportPack.zip"));
+                                new ValidationSupportPack().Check(Path.Combine(deliverables, "PlayerSupportPack.zip"));
                             }
                             break;
                         case "build":
@@ -609,7 +617,7 @@ internal static class ValidationRunner
                                     // before any compiler starts.
                                     if (compilationInputs.RequiresCompilation(dependencyInputs))
                                     {
-                                        await ValidationProcess.RunAsync(
+                                        await m_process.RunAsync(
                                             plan.dotnet,
                                             [
                                                 "clean",
@@ -630,7 +638,7 @@ internal static class ValidationRunner
                                             cancellationToken: cancellationToken
                                         ).ConfigureAwait(false);
                                     }
-                                    await ValidationProcess.RunAsync(
+                                    await m_process.RunAsync(
                                         plan.dotnet,
                                         [
                                             "build",
@@ -740,7 +748,7 @@ internal static class ValidationRunner
                                         batchSeconds[contextID] = Stopwatch.GetElapsedTime(batchStart).TotalSeconds;
                                     }
                                     foreach (KeyValuePair<string, (bool passed, string detail, int cases, double seconds)> evidence
-                                        in ValidationTestEvidence.Read(plan.root, testAssemblies, resultsDirectory, checks)
+                                        in m_evidence.Read(plan.root, testAssemblies, resultsDirectory, checks)
                                     ) {
                                         testDetails.Add(evidence.Key, evidence.Value);
                                     }
@@ -775,7 +783,7 @@ internal static class ValidationRunner
                     {
                         outputs = ValidationOutputs.Capture(plan, check, outputDigests, cancellationToken);
                         dependencyIdentity = dependencyInputs.Capture(check);
-                        documentationInputs = ValidationDocumentationInputs.Capture(plan, check, dependencyInputs);
+                        documentationInputs = m_documentationInputs.Capture(plan, check, dependencyInputs);
                         status = "Passed";
                     }
                 }
@@ -861,8 +869,8 @@ internal static class ValidationRunner
 
         async Task VerifyClosingStateAsync()
         {
-            Task<Dictionary<string, string>> sourceCapture = ValidationInputs.CaptureAsync(plan.root, cancellationToken);
-            Task<string> environmentCapture = JobResourceManager.instance.RunIOAsync(() => ValidationEnvironment.CaptureAsync(
+            Task<Dictionary<string, string>> sourceCapture = m_inputs.CaptureAsync(plan.root, cancellationToken);
+            Task<string> environmentCapture = JobResourceManager.instance.RunIOAsync(() => m_environment.CaptureAsync(
                 plan.root,
                 plan.dotnet,
                 plan.contexts.Values,
@@ -918,7 +926,7 @@ internal static class ValidationRunner
             }
             if (workspace is not null)
             {
-                ValidationWorkspace.RecordCompleted(plan, cancellationToken);
+                m_workspace.RecordCompleted(plan, cancellationToken);
             }
         }
 
@@ -1028,7 +1036,7 @@ internal static class ValidationRunner
             if (selectedCheck.ownershipBase is not null)
             {
                 checkout = Path.Combine(Path.GetTempPath(), "InnoOwnershipBase-" + Guid.NewGuid().ToString("N"));
-                await ValidationProcess.RunAsync(
+                await m_process.RunAsync(
                     "git",
                     ["worktree", "add", "--quiet", "--detach", checkout, selectedCheck.ownershipBase],
                     selectedPlan.root,
@@ -1048,7 +1056,7 @@ internal static class ValidationRunner
             {
                 if (checkout is not null)
                 {
-                    await ValidationProcess.RunAsync(
+                    await m_process.RunAsync(
                         "git",
                         ["worktree", "remove", checkout],
                         selectedPlan.root,

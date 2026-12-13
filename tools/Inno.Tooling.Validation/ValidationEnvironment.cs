@@ -13,9 +13,9 @@ using Inno.Core.Jobs;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationEnvironment
+internal sealed class ValidationEnvironment
 {
-    internal static async Task<ToolSnapshot> CaptureToolsAsync(
+    internal async Task<ToolSnapshot> CaptureToolsAsync(
         string root,
         string dotnet,
         CancellationToken cancellationToken
@@ -86,7 +86,7 @@ internal static class ValidationEnvironment
         return new(sdk, inputs, CaptureContents(root, sdk.hostPath, files, cancellationToken));
     }
 
-    internal static async Task<string> CaptureAsync(
+    internal async Task<string> CaptureAsync(
         string root,
         string dotnet,
         IEnumerable<ValidationContext>? contexts = null,

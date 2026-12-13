@@ -12,9 +12,9 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Validation;
 
-internal static partial class ValidationPlanner
+internal sealed partial class ValidationPlanner
 {
-    internal static async Task<ValidationPlan> BindBackendsAsync(
+    internal async Task<ValidationPlan> BindBackendsAsync(
         ValidationPlan plan,
         string packages,
         string? evidence = null,
@@ -198,7 +198,7 @@ internal static partial class ValidationPlanner
         static bool Digest(string? value) => value is { Length: 64 } && value.All(static c => char.IsAsciiHexDigitLower(c));
     }
 
-    internal static async Task<BackendInputPlan> BackendInputsAsync(
+    internal async Task<BackendInputPlan> BackendInputsAsync(
         ValidationPlan plan,
         string target,
         byte[]? selectionBytes = null,
@@ -515,7 +515,7 @@ internal static partial class ValidationPlanner
         static bool IsBackend(string path) => path.StartsWith("backends/", StringComparison.Ordinal);
     }
 
-    private static async Task<string[]> MissingNativeProductsAsync(
+    private async Task<string[]> MissingNativeProductsAsync(
         ValidationPlan plan,
         string target,
         string configuration,
@@ -568,7 +568,7 @@ internal static partial class ValidationPlanner
 
         // NativeDependencySource signs Git tree entries, including directory trees and unmaterialized submodule pins.
         // Check the recorded inputs before choosing a ZIP. This never opens its payload or invokes a producer.
-        string tree = await ValidationProcess.RunAsync(
+        string tree = await m_process.RunAsync(
             "git",
             ["ls-tree", "-r", "-t", "-z", plan.commit],
             plan.root,
@@ -578,7 +578,7 @@ internal static partial class ValidationPlanner
         Dictionary<string, string> entries = tree
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .ToDictionary(entry => entry[(entry.IndexOf('\t') + 1)..], StringComparer.Ordinal);
-        string status = await ValidationProcess.RunAsync(
+        string status = await m_process.RunAsync(
             "git",
             ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=none"],
             plan.root,

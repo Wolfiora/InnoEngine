@@ -11,9 +11,9 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Validation;
 
-internal static class BackendPackageInventory
+internal sealed class BackendPackageInventory
 {
-    internal static void Assemble(
+    internal void Assemble(
         string stage,
         string planList,
         string selection,

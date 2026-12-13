@@ -10,12 +10,12 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationApiPackage
+internal sealed class DocumentationApiPackage
 {
     private const string BINDING = "reference/engine.lock.json";
     private const string RECEIPT = "reference/api/export.json";
 
-    internal static async Task<int> ExecuteAsync(
+    internal async Task<int> ExecuteAsync(
         string operation,
         string[] arguments,
         CancellationToken cancellationToken

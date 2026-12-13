@@ -11,9 +11,9 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationApiSynchronization
+internal sealed class DocumentationApiSynchronization
 {
-    internal static async Task<int> ExecuteAsync(
+    internal async Task<int> ExecuteAsync(
         string operation,
         string[] arguments,
         CancellationToken cancellationToken
@@ -59,7 +59,7 @@ internal static class DocumentationApiSynchronization
         byte[] bindingBytes = File.ReadAllBytes(bindingPath);
         DocumentationBinding binding = JsonSerializer.Deserialize<DocumentationBinding>(bindingBytes)
                                        ?? throw new InvalidDataException("Missing engine API binding.");
-        DocumentationApiPlan plan = DocumentationApiContent.Plan(root, binding);
+        DocumentationApiPlan plan = new DocumentationApiContent().Plan(root, binding);
         if (operation == "api-plan")
         {
             Console.WriteLine(JsonSerializer.Serialize(plan));

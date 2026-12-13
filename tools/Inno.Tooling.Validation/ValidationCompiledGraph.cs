@@ -6,8 +6,10 @@ using System.Text.Json;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationCompiledGraph
+internal sealed class ValidationCompiledGraph
 {
+    private ValidationCompiledGraph() {}
+
     internal static IEnumerable<JsonElement> Select(
         ValidationPlan plan,
         ValidationCheck check

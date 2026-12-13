@@ -189,11 +189,12 @@ public sealed class DiagnosticHubTests : IDisposable
         var sink = new ProbeSink();
         m_hub.RegisterSink(sink);
         Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "Primary caller"));
-        OtherProducer.SetCompilation();
+        var other = new OtherProducer();
+        other.SetCompilation();
 
         Assert.Equal(2, sink.reports.Count);
 
-        OtherProducer.ClearCompilation();
+        other.ClearCompilation();
         Assert.Single(sink.reports);
         m_hub.UnregisterSink(sink);
     }
@@ -323,11 +324,11 @@ public sealed class DiagnosticHubTests : IDisposable
         internal int replaceCount { get; private set; }
     }
 
-    private static class OtherProducer
+    private sealed class OtherProducer
     {
-        internal static void SetCompilation()
+        internal void SetCompilation()
             => Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("B", "Other caller"));
 
-        internal static void ClearCompilation() => Diagnostics.Clear(COMPILATION_DIAGNOSTICS);
+        internal void ClearCompilation() => Diagnostics.Clear(COMPILATION_DIAGNOSTICS);
     }
 }

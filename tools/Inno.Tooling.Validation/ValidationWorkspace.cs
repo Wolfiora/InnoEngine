@@ -10,9 +10,9 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationWorkspace
+internal sealed class ValidationWorkspace
 {
-    internal static void RecordCompleted(
+    internal void RecordCompleted(
         ValidationPlan plan,
         CancellationToken cancellationToken
     ) {
@@ -23,7 +23,7 @@ internal static class ValidationWorkspace
         publisher.Record(plan.artifacts, plan.artifacts + ".lock", [], null, null, cancellationToken);
     }
 
-    internal static async Task<CoordinatedFileLease> AcquireReadAsync(
+    internal async Task<CoordinatedFileLease> AcquireReadAsync(
         ValidationPlan plan,
         CancellationToken cancellationToken
     ) {
@@ -45,7 +45,7 @@ internal static class ValidationWorkspace
         ).ConfigureAwait(false);
     }
 
-    internal static async Task<CoordinatedFileLease> AcquireAsync(
+    internal async Task<CoordinatedFileLease> AcquireAsync(
         ValidationPlan plan,
         CancellationToken cancellationToken
     ) {

@@ -7,9 +7,11 @@ using System.Xml.Linq;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationTestEvidence
+internal sealed class ValidationTestEvidence
 {
-    internal static Dictionary<string, (bool passed, string detail, int cases, double seconds)> Read(
+    private readonly ValidationTestHosts m_hosts = new();
+
+    internal Dictionary<string, (bool passed, string detail, int cases, double seconds)> Read(
         string root,
         Dictionary<string, string> projects,
         string directory,
@@ -26,7 +28,7 @@ internal static class ValidationTestEvidence
         );
         Dictionary<string, Dictionary<string, string[]>> hosts = projects.ToDictionary(
             static pair => pair.Key,
-            static pair => ValidationTestHosts.Read(pair.Value),
+            pair => m_hosts.Read(pair.Value),
             StringComparer.Ordinal
         );
         Dictionary<string, TimeSpan> durations = projects.Keys.ToDictionary(project => project, _ => TimeSpan.Zero, StringComparer.Ordinal);

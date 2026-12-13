@@ -9,9 +9,9 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class PublicApiBoundaryValidator
+internal sealed class PublicApiBoundaryValidator
 {
-    internal static void Validate(
+    internal void Validate(
         string root,
         string configuration,
         ICollection<string> failures,

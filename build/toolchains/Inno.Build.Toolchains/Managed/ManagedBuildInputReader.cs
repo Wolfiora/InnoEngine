@@ -76,21 +76,24 @@ internal sealed class ManagedBuildInputReader
             }
                 .Select(path => NativeBuildInput.FromPath(context.engineRoot, path))
         );
-        string[] declarations = captured.Elements("Declaration")
+        IEnumerable<string> declarations = captured.Elements("Declaration")
             .Select(static element => element.Value)
             .Prepend("sdk=" + sdk.sdkIdentity)
-            .Prepend("project=" + project)
-            .ToArray();
+            .Prepend("project=" + project);
+        if (evaluation.identity is string identity)
+        {
+            declarations = declarations.Append("managed-input-layout=" + identity);
+        }
         // Evaluator implementation participates without depending on unrelated tool assembly MVIDs.
-        declarations = declarations
+        string[] frozen = declarations
             .Append(
                 "evaluator="
             + ((string?)captured.Attribute("EvaluatorFingerprint") ?? throw new InvalidDataException("The evaluator identity is absent."))
             )
             .ToArray();
-        string fingerprint = m_nativeBuildFingerprint.Create(context, declarations, inputs, cancellationToken);
+        string fingerprint = m_nativeBuildFingerprint.Create(context, frozen, inputs, cancellationToken);
         evaluation.Complete(cancellationToken);
-        return new ManagedBuildInputCapture(fingerprint, declarations);
+        return new ManagedBuildInputCapture(fingerprint, frozen);
     }
 
     private async ValueTask<XElement> EvaluateAsync(

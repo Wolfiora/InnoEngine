@@ -8,21 +8,9 @@ using System.Threading;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class DocumentationPreparedExports
+internal sealed class DocumentationPreparedExports
 {
-    internal static string Key(
-        string project,
-        string input,
-        string configuration,
-        string target
-    ) => "prepared/1/" + project + "/" + input + "/" + configuration + "/" + target;
-
-    internal static string ScriptIdentity(IReadOnlyDictionary<string, string> inputs)
-        => Convert.ToHexStringLower(
-            SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(inputs.OrderBy(pair => pair.Key, StringComparer.Ordinal)))
-        );
-
-    internal static void Record(
+    internal void Record(
         string root,
         string completed,
         CancellationToken cancellationToken
@@ -79,4 +67,16 @@ internal static class DocumentationPreparedExports
         }
         cache.Report();
     }
+
+    internal static string Key(
+        string project,
+        string input,
+        string configuration,
+        string target
+    ) => "prepared/1/" + project + "/" + input + "/" + configuration + "/" + target;
+
+    internal static string ScriptIdentity(IReadOnlyDictionary<string, string> inputs)
+        => Convert.ToHexStringLower(
+            SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(inputs.OrderBy(pair => pair.Key, StringComparer.Ordinal)))
+        );
 }

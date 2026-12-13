@@ -9,9 +9,9 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class DocumentationValidationReceipts
+internal sealed class DocumentationValidationReceipts
 {
-    internal static void Collect(
+    internal void Collect(
         string planFile,
         string resultsFile,
         string directory,

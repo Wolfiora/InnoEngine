@@ -12,9 +12,11 @@ using Inno.Core.Jobs;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationProcess
+internal sealed class ValidationProcess
 {
-    internal static async Task<string> RunAsync(
+    private readonly DotNetSdkEnvironment m_environment = new();
+
+    internal async Task<string> RunAsync(
         string executable,
         IEnumerable<string> arguments,
         string directory,
@@ -22,7 +24,6 @@ internal static class ValidationProcess
         string? input = null,
         CancellationToken cancellationToken = default
     ) {
-        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
         var start = new ProcessStartInfo(executable)
         {
             WorkingDirectory = directory,
@@ -45,7 +46,7 @@ internal static class ValidationProcess
         bool dotnet = Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
         if (dotnet)
         {
-            foreach (KeyValuePair<string, string?> pair in dotNetSdkEnvironment.Create(executable))
+            foreach (KeyValuePair<string, string?> pair in m_environment.Create(executable))
             {
                 if (pair.Value is null)
                 {

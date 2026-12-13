@@ -24,14 +24,9 @@ internal sealed class FacadeForwarding(CSharpCompilation compilation)
         {
             foreach (SyntaxReference reference in member.DeclaringSyntaxReferences)
             {
-                Compilation? owner = compilation.ContainsSyntaxTree(reference.SyntaxTree)
-                                     ? compilation
-                                     : compilation.References.OfType<CompilationReference>()
-                                         .Select(static item => item.Compilation)
-                                         .FirstOrDefault(project => project.ContainsSyntaxTree(reference.SyntaxTree));
-                if (owner is null) return false;
+                SemanticModel? model = GetModel(reference.SyntaxTree);
+                if (model is null) return false;
 
-                SemanticModel model = owner.GetSemanticModel(reference.SyntaxTree);
                 switch (reference.GetSyntax())
                 {
                     case MethodDeclarationSyntax method:
@@ -67,7 +62,12 @@ internal sealed class FacadeForwarding(CSharpCompilation compilation)
                 && guard.Statement is ThrowStatementSyntax or BlockSyntax { Statements: [ThrowStatementSyntax] }
             ) {
                 IOperation? condition = model.GetOperation(guard.Condition);
-                if (!Resolves(condition is IIsPatternOperation match ? match.Value : condition, owners)) return false;
+                ThrowStatementSyntax rejection = guard.Statement.DescendantNodesAndSelf().OfType<ThrowStatementSyntax>().First();
+                if (!Resolves(condition is IIsPatternOperation match ? match.Value : condition, owners)
+                    || !IsRejection(model.GetOperation(rejection), owners)
+                ) {
+                    return false;
+                }
 
                 continue;
             }
@@ -95,14 +95,15 @@ internal sealed class FacadeForwarding(CSharpCompilation compilation)
     ) => operation switch
     {
         IPropertyReferenceOperation property when property.Property.Name == "current" && property.Property.SetMethod is null
-            => IsScopeLookup(property),
+            => property.Property.IsStatic && Forwards(property.Property),
         ILocalReferenceOperation local => owners?.Contains(local.Local) == true,
-        IPropertyReferenceOperation property => Resolves(property.Instance, owners) || ForwardsLocal(property.Property),
+        IPropertyReferenceOperation property => (Resolves(property.Instance, owners) || ForwardsLocal(property.Property))
+                                                && property.Arguments.All(argument => IsInput(argument.Value, owners)),
         IInvocationOperation call => (IsBindingResolution(call) || Resolves(call.Instance, owners) || ForwardsLocal(call.TargetMethod))
                                      && call.Arguments.All(argument => IsInput(argument.Value, owners)),
         IFieldReferenceOperation field => Resolves(field.Instance, owners),
         ISimpleAssignmentOperation assignment => Resolves(assignment.Target, owners) && IsInput(assignment.Value, owners),
-        IConversionOperation conversion => Resolves(conversion.Operand, owners),
+        IConversionOperation { OperatorMethod: null } conversion => Resolves(conversion.Operand, owners),
         IConditionalOperation conditional => ResolvesConditional(conditional, owners),
         _ => false
     };
@@ -113,10 +114,45 @@ internal sealed class FacadeForwarding(CSharpCompilation compilation)
         HashSet<ISymbol>? owners
     ) => operation switch
     {
+        IPropertyReferenceOperation property => Resolves(property, owners) || IsValueDefault(property.Property),
+        IFieldReferenceOperation field => field.Field.IsConst || Resolves(field, owners),
         IInvocationOperation => Resolves(operation, owners),
-        IAssignmentOperation or IIncrementOrDecrementOperation or IDelegateCreationOperation or IAwaitOperation => false,
+        IConversionOperation { OperatorMethod: not null } or IBinaryOperation { OperatorMethod: not null }
+        or IUnaryOperation { OperatorMethod: not null } => false,
+        IAssignmentOperation or IIncrementOrDecrementOperation or IDelegateCreationOperation or IAwaitOperation
+        or IObjectCreationOperation or IAnonymousObjectCreationOperation or IDynamicInvocationOperation => false,
         _ => operation.ChildOperations.All(child => IsInput(child, owners))
     };
+
+    // Facades can supply protocol identifiers and default options declared by ordinary value APIs.
+    private bool IsValueDefault(IPropertySymbol property)
+    {
+        if (!property.IsStatic || property.SetMethod is not null || !property.Type.IsValueType) return false;
+
+        foreach (SyntaxReference reference in property.DeclaringSyntaxReferences)
+        {
+            if (reference.GetSyntax() is not PropertyDeclarationSyntax declaration) continue;
+
+            ExpressionSyntax? value = declaration.Initializer?.Value ?? declaration.ExpressionBody?.Expression;
+            if (value is null || GetModel(reference.SyntaxTree) is not { } model) continue;
+
+            IOperation? operation = model.GetOperation(value);
+            return operation is IDefaultValueOperation
+                   || operation is IObjectCreationOperation { Initializer: null } creation
+                      && creation.Arguments.All(static argument => argument.Value.ConstantValue.HasValue);
+        }
+        return false;
+    }
+
+    private SemanticModel? GetModel(SyntaxTree tree)
+    {
+        Compilation? owner = compilation.ContainsSyntaxTree(tree)
+                             ? compilation
+                             : compilation.References.OfType<CompilationReference>()
+                                 .Select(static item => item.Compilation)
+                                 .FirstOrDefault(project => project.ContainsSyntaxTree(tree));
+        return owner?.GetSemanticModel(tree);
+    }
 
     private bool ResolvesConditional(
         IConditionalOperation conditional,
@@ -126,8 +162,7 @@ internal sealed class FacadeForwarding(CSharpCompilation compilation)
             && Resolves(match.Value, owners)
         ) {
             var matched = new HashSet<ISymbol>(SymbolEqualityComparer.Default) { local };
-            return Resolves(conditional.WhenTrue, matched)
-                   && conditional.WhenFalse is IConversionOperation { Operand: IThrowOperation } or IThrowOperation;
+            return Resolves(conditional.WhenTrue, matched) && IsRejection(conditional.WhenFalse, owners);
         }
         return IsInput(conditional.Condition, owners)
                && Resolves(conditional.WhenTrue, owners) && Resolves(conditional.WhenFalse, owners);
@@ -152,13 +187,17 @@ internal sealed class FacadeForwarding(CSharpCompilation compilation)
                );
     }
 
-    private bool IsScopeLookup(IPropertyReferenceOperation property)
-    {
-        INamedTypeSymbol type = property.Property.ContainingType;
-        return type.ContainingAssembly.Name == "Inno.Core.Execution" && SymbolEqualityComparer.Default.Equals(
-            type.OriginalDefinition,
-            type.ContainingAssembly.GetTypeByMetadataName("Inno.Core.Execution.ExecutionSlot`1")
-        ) || property.Property.IsStatic && Forwards(property.Property);
+    private bool IsRejection(
+        IOperation? operation,
+        HashSet<ISymbol>? owners
+    ) {
+        if (operation is IConversionOperation { OperatorMethod: null } converted) operation = converted.Operand;
+        if (operation is not IThrowOperation rejection) return false;
+
+        IOperation? exception = rejection.Exception;
+        if (exception is IConversionOperation { OperatorMethod: null } cast) exception = cast.Operand;
+        return exception is IObjectCreationOperation { Initializer: null } creation
+               && creation.Arguments.All(argument => IsInput(argument.Value, owners));
     }
 
     private bool ForwardsLocal(ISymbol member)

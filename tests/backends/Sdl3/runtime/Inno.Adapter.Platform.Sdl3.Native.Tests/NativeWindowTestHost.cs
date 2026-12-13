@@ -4,7 +4,7 @@ using Inno.Testing.Processes;
 
 namespace Inno.Adapter.Platform.Sdl3.Native.Tests;
 
-internal static class NativeWindowTestHost
+internal sealed class NativeWindowTestHost
 {
     private static readonly IReadOnlyDictionary<string, Action> CONTRACTS = new Dictionary<string, Action>
     {
@@ -40,6 +40,8 @@ internal static class NativeWindowTestHost
     };
 
     private static readonly NativeContractHost HOST = new(typeof(NativeWindowTestHost).Assembly.Location, CONTRACTS);
+
+    private NativeWindowTestHost() {}
 
     internal static bool RunIfRequired(string contract) => HOST.RunIfRequired(contract);
 

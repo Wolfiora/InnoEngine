@@ -10,9 +10,9 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationReferenceStore
+internal sealed class DocumentationReferenceStore
 {
-    internal static async Task<Prepared> PrepareAsync(
+    internal async Task<Prepared> PrepareAsync(
         string root,
         string output,
         DocumentationBinding binding,
@@ -124,7 +124,7 @@ internal static class DocumentationReferenceStore
         }
     }
 
-    internal static void Verify(Prepared prepared)
+    internal void Verify(Prepared prepared)
     {
         foreach (KeyValuePair<string, byte[]> input in prepared.inputs)
         {

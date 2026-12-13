@@ -11,9 +11,9 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class DocumentationExportPlan
+internal sealed class DocumentationExportPlan
 {
-    internal static async Task<int> ExecuteAsync(
+    internal async Task<int> ExecuteAsync(
         string[] arguments,
         CancellationToken cancellationToken
     ) {
@@ -36,7 +36,7 @@ internal static class DocumentationExportPlan
         string root = Path.GetFullPath(Required("--engine-root"));
         if (options.TryGetValue("--record-completed", out string? completed))
         {
-            DocumentationPreparedExports.Record(root, Path.GetFullPath(completed), cancellationToken);
+            new DocumentationPreparedExports().Record(root, Path.GetFullPath(completed), cancellationToken);
             return 0;
         }
         string dotnet = Path.GetFullPath(Required("--dotnet"));
@@ -89,7 +89,7 @@ internal static class DocumentationExportPlan
                 .Where(project => !nodes.ContainsKey(project))
                 .ToArray();
         }
-        IReadOnlyDictionary<string, string> inputIdentities = DocumentationExportInputs.Capture(root, nodes);
+        IReadOnlyDictionary<string, string> inputIdentities = new DocumentationExportInputs().Capture(root, nodes);
         string[] hosts = nodes.Values.Select(node => Property(node, "InnoDevelopmentTarget"))
             .Where(value => value.Length != 0)
             .Distinct(StringComparer.Ordinal)

@@ -7,8 +7,10 @@ using Inno.Tooling.Validation;
 
 namespace Inno.Tooling.Cli;
 
-internal static class Program
+internal sealed class Program
 {
+    private Program() {}
+
     private static async Task<int> Main(string[] arguments)
     {
         using var cancellation = new CancellationTokenSource();

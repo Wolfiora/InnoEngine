@@ -13,9 +13,13 @@ using Inno.Tooling.Documentation;
 
 namespace Inno.Tooling.Validation;
 
-internal static partial class ValidationPlanner
+internal sealed partial class ValidationPlanner
 {
-    internal static async Task<ValidationPlanningResult> CreateAsync(
+    private readonly ValidationProcess m_process = new();
+    private readonly ValidationInputs m_inputs = new();
+    private readonly ValidationEnvironment m_environment = new();
+
+    internal async Task<ValidationPlanningResult> CreateAsync(
         string root,
         string baseline,
         string dotnet,
@@ -69,7 +73,7 @@ internal static partial class ValidationPlanner
         Stopwatch elapsed = Stopwatch.StartNew();
         var timings = new Dictionary<string, double>(StringComparer.Ordinal);
         double previousStage = 0;
-        Dictionary<string, string> inputs = await ValidationInputs.CaptureAsync(root, cancellationToken).ConfigureAwait(false);
+        Dictionary<string, string> inputs = await m_inputs.CaptureAsync(root, cancellationToken).ConfigureAwait(false);
         string commit = (await GitAsync("rev-parse", "HEAD").ConfigureAwait(false)).Trim();
         string mergeBase = (await GitAsync("merge-base", baseline, commit).ConfigureAwait(false)).Trim();
         var changes = new HashSet<string>(
@@ -96,7 +100,7 @@ internal static partial class ValidationPlanner
                 "HEAD"
             ).ConfigureAwait(false)).Split('\0', StringSplitOptions.RemoveEmptyEntries)
         );
-        changes.UnionWith(await ValidationInputs.FindContentChangesAsync(root, commit, inputs, cancellationToken).ConfigureAwait(false));
+        changes.UnionWith(await m_inputs.FindContentChangesAsync(root, commit, inputs, cancellationToken).ConfigureAwait(false));
         changes.UnionWith(
             (await GitAsync(
                 "ls-files",
@@ -129,7 +133,7 @@ internal static partial class ValidationPlanner
         {
             properties["InnoNativeDependencyManifest"] = Path.Combine(root, nativeDependencies);
         }
-        ValidationEnvironment.ToolSnapshot toolSnapshot = await ValidationEnvironment.CaptureToolsAsync(
+        ValidationEnvironment.ToolSnapshot toolSnapshot = await m_environment.CaptureToolsAsync(
             root,
             dotnet,
             cancellationToken
@@ -162,7 +166,7 @@ internal static partial class ValidationPlanner
         RecordStage("managed-graph");
         var affected = new HashSet<string>(StringComparer.Ordinal);
         var documentationOwners = new HashSet<string>(StringComparer.Ordinal);
-        ValidationDocumentation.Selection? documentation = await ValidationDocumentation.CaptureAsync(
+        ValidationDocumentation.Selection? documentation = await new ValidationDocumentation().CaptureAsync(
             documentationCache,
             documentationSnapshot,
             byPath,
@@ -349,7 +353,7 @@ internal static partial class ValidationPlanner
             }
             finally
             {
-                await ValidationProcess.RunAsync(
+                await m_process.RunAsync(
                     "git",
                     ["worktree", "remove", "--force", checkout],
                     root,
@@ -844,7 +848,6 @@ internal static partial class ValidationPlanner
                 "any",
                 [],
                 inputs.Keys
-                    .Where(static path => !path.StartsWith("benchmark/", StringComparison.Ordinal))
                     .Where(static path => (
                         path.Split('/')[0] is "src" or "entry" or "backends" or "platforms" or "build" or "tools"
                         || path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
@@ -1379,7 +1382,7 @@ internal static partial class ValidationPlanner
             contexts.Add("backend-release", new ValidationContext(release, releaseGraph.RootElement.Clone()));
         }
         RecordStage("selection-and-release-graph");
-        string environmentIdentity = await ValidationEnvironment.CaptureAsync(
+        string environmentIdentity = await m_environment.CaptureAsync(
             root,
             sdk.hostPath,
             contexts.Values,
@@ -1838,7 +1841,7 @@ internal static partial class ValidationPlanner
         }
 
         Task<string> GitAsync(params string[] arguments)
-            => ValidationProcess.RunAsync("git", arguments, root, null, cancellationToken: cancellationToken);
+            => m_process.RunAsync("git", arguments, root, null, cancellationToken: cancellationToken);
 
         string[] CapturedInputs(IEnumerable<string> declared)
         {

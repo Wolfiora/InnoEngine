@@ -19,8 +19,10 @@ namespace Inno.Tooling.Documentation;
 /// Publishes immutable documentation generations and opens protected read-only snapshots.
 /// No operation invokes an SDK, product build or network client.
 /// </summary>
-public static class DocumentationStore
+public sealed class DocumentationStore
 {
+    private DocumentationStore() {}
+
     /// <summary>
     /// Explicitly scans a Docs checkout and publishes a consistent generation using reusable parsed pages.
     /// </summary>
@@ -95,7 +97,8 @@ public static class DocumentationStore
             throw new InvalidDataException("Project manifest does not match the engine binding.");
         }
         DocumentationProject[] projects = Deserialize<DocumentationProject[]>(projectBytes);
-        DocumentationReferenceStore.Prepared references = await DocumentationReferenceStore.PrepareAsync(
+        var referenceStore = new DocumentationReferenceStore();
+        DocumentationReferenceStore.Prepared references = await referenceStore.PrepareAsync(
             root,
             output,
             binding,
@@ -113,7 +116,8 @@ public static class DocumentationStore
             File.ReadAllText,
             StringComparer.Ordinal
         );
-        DocumentationComposedContent composed = DocumentationApiComposition.Prepare(root, binding, raw);
+        var markdown = new DocumentationMarkdown();
+        DocumentationComposedContent composed = new DocumentationApiComposition().Prepare(root, binding, raw);
         string[] sources = composed.pages.Keys.ToArray();
         var prepared = new (DocumentationPage page, DocumentationPageReference reference)[sources.Length];
         var entries = new SortedDictionary<string, DocumentationPageReference>(StringComparer.Ordinal);
@@ -163,7 +167,7 @@ public static class DocumentationStore
                 if (page is null)
                 {
                     long started = Stopwatch.GetTimestamp();
-                    page = DocumentationMarkdown.Parse(relative, text);
+                    page = markdown.Parse(relative, text);
                     Interlocked.Add(ref parsingTicks, Stopwatch.GetTimestamp() - started);
                     bytes = JsonSerializer.SerializeToUtf8Bytes(page, json);
                     cancellation.ThrowIfCancellationRequested();
@@ -208,7 +212,7 @@ public static class DocumentationStore
                     .SingleOrDefault()
             })
             .ToArray();
-        DocumentationCatalog.Validate(root, pages, projects);
+        new DocumentationCatalog().Validate(root, pages, projects);
         RecordPhase("CatalogValidation");
         DocumentationSearchEntry[] search = pages.SelectMany(page => page.sections.Select(section =>
         {
@@ -268,7 +272,7 @@ public static class DocumentationStore
             );
         }
         cancellationToken.ThrowIfCancellationRequested();
-        DocumentationReferenceStore.Verify(references);
+        referenceStore.Verify(references);
         RecordPhase("FreshnessValidation");
         if (previous?.identity == identity)
         {

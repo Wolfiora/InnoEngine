@@ -9,7 +9,7 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class MSBuildProjectGraphValidator
+internal sealed class MSBuildProjectGraphValidator
 {
     private static readonly HashSet<string> EXECUTABLE_PRODUCTS = new(StringComparer.Ordinal)
     {
@@ -34,7 +34,7 @@ internal static class MSBuildProjectGraphValidator
         ["Inno.Editor.Panels"] = "tests/editor/panels"
     };
 
-    internal static async Task<IReadOnlyDictionary<string, string>> ValidateAsync(
+    internal async Task<IReadOnlyDictionary<string, string>> ValidateAsync(
         string root,
         string configuration,
         string dotnetHost,

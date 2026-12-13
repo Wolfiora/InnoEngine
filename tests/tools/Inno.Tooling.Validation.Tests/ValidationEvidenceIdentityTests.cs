@@ -59,6 +59,8 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
 
     [Theory]
     [InlineData("tests/Example.Tests/Changed.cs", "global using System;")]
+    [InlineData("benchmark/Example/Changed.cs", "internal sealed class Probe;")]
+    [InlineData("benchmark/Example/Example.csproj", "<Project />")]
     [InlineData("docs/Example.cs.txt", "global using System;")]
     [InlineData("Shared.props", "<Project><PropertyGroup><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>")]
     public async Task RepositoryWideSourcePolicyInputsParticipateInEvidenceIdentity(

@@ -171,6 +171,17 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
         Assert.Equal(ordinary, File.ReadAllBytes(assets));
         Assert.False(Directory.Exists(Path.Combine(m_root, "App", "bin")));
 
+        string evaluations = Path.Combine(m_root, "artifacts", "managed", "evaluations");
+        string layout = Assert.Single(Directory.EnumerateDirectories(evaluations));
+        string contribution = Assert.Single(Directory.EnumerateDirectories(layout, "c-*"));
+        // Leave room for the checkout and SDK publish/<project>.<sha256>/<configuration>_<rid> suffix.
+        Assert.InRange(Path.GetRelativePath(m_root, contribution).Length, 1, 100);
+        Assert.NotEmpty(Directory.EnumerateFiles(contribution, "project.assets.json", SearchOption.AllDirectories));
+        (string marker, string other) = ReplaceIdentity(layout);
+        await Assert.ThrowsAsync<InvalidDataException>(() => snapshot.VerifyAsync().AsTask());
+        Assert.True(File.Exists(other));
+        Assert.False(File.Exists(marker));
+
         Task RestoreOrdinaryAsync()
             => m_toolchainEnvironment.RunAsync(
                 sdk.hostPath,
@@ -179,6 +190,40 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
                 m_dotNetSdkEnvironment.Create(sdk.hostPath),
                 CancellationToken.None
             );
+    }
+
+    [Fact]
+    public async Task ExplicitArtifactsPathOwnsContributionRestoresAndRejectsConflictingIdentities()
+    {
+        Write("App/Options.props", """
+            <Project>
+              <ItemGroup><InnoBuildInputProject Include="../Tool/Tool.csproj" /></ItemGroup>
+            </Project>
+            """);
+        string project = Path.Combine(m_root, "App", "App.csproj");
+        string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(dotnet, project);
+        string layout = Path.Combine(m_root, "custom");
+        var properties = new Dictionary<string, string> { ["ArtifactsPath"] = layout, ["Configuration"] = "Release" };
+
+        ManagedBuildInputSnapshot snapshot = await ManagedBuildInputSnapshot.CaptureAsync(
+            new NativeBuildContext(m_root, "release"),
+            sdk,
+            project,
+            properties
+        );
+        await snapshot.VerifyAsync();
+
+        Assert.False(Directory.Exists(Path.Combine(m_root, "artifacts", "managed", "evaluations")));
+        Assert.True(File.Exists(Path.Combine(layout, "obj", "App", "project.assets.json")));
+        string contribution = Assert.Single(Directory.EnumerateDirectories(layout, "c-*"));
+        string assets = Path.Combine(contribution, "obj", "Tool", "project.assets.json");
+        byte[] original = File.ReadAllBytes(assets);
+        (string marker, string other) = ReplaceIdentity(contribution);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => snapshot.VerifyAsync().AsTask());
+        Assert.True(File.Exists(other));
+        Assert.False(File.Exists(marker));
+        Assert.Equal(original, File.ReadAllBytes(assets));
     }
 
     [Fact]
@@ -267,6 +312,22 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
             new Dictionary<string, string> { ["Configuration"] = "Release" }
         );
         using ManagedBuildExecution execution = await snapshot.CreateExecutionAsync();
+        string bootstrap = Path.Combine(
+            new string('x', 30),
+            Path.GetRelativePath(context.engineRoot, execution.engineRoot),
+            "artifacts",
+            "build-tools",
+            "tasks",
+            "publishers",
+            new string('a', 32),
+            "Release",
+            "bootstrap",
+            "obj",
+            "Inno.Core.Serialization.Generators",
+            "release",
+            "Inno.Core.Serialization.Generators.dll"
+        );
+        Assert.InRange(bootstrap.Length, 1, 259);
         Assert.Equal("owned vendor tool", File.ReadAllText(Path.Combine(execution.engineRoot, "Vendor", "bin", "tool.dat")));
         string original = Path.Combine(m_root, "App", "App.cs");
         File.WriteAllText(original, "public sealed class Changed { }");
@@ -448,5 +509,15 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
         string file = Path.Combine(m_root, path);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, text);
+    }
+
+    private static (string marker, string other) ReplaceIdentity(string directory)
+    {
+        string marker = Assert.Single(Directory.EnumerateFiles(directory, "*.id"));
+        string digest = Path.GetFileNameWithoutExtension(marker);
+        Assert.Equal(64, digest.Length);
+        string other = Path.Combine(directory, digest[..^1] + (digest[^1] == '0' ? "1" : "0") + ".id");
+        File.Move(marker, other);
+        return (marker, other);
     }
 }

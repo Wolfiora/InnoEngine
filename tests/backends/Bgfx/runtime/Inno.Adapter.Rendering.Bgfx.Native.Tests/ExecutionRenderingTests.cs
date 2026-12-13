@@ -91,7 +91,8 @@ public sealed class ExecutionRenderingTests
                     []
                 );
                 await generation.PrepareAsync(channel, cancellationToken);
-                var scenes = new ScriptExecutionSceneSet(null, []) { outputSize = (1280, 720) };
+                // Offscreen capture supplies the extent with each frame. A checkpoint extent requests native presentation.
+                var scenes = new ScriptExecutionSceneSet(null, []);
                 await scenes.RestoreAsync(channel, cancellationToken);
             }
         }

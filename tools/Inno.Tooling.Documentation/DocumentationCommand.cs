@@ -12,8 +12,10 @@ namespace Inno.Tooling.Documentation;
 /// <summary>
 /// Adapts the shared documentation contracts to the existing Build command line.
 /// </summary>
-public static class DocumentationCommand
+public sealed class DocumentationCommand
 {
+    private DocumentationCommand() {}
+
     /// <summary>
     /// Explicitly indexes a selected checkout or queries an already prepared immutable snapshot.
     /// </summary>
@@ -51,11 +53,11 @@ public static class DocumentationCommand
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments.Length > 0 && arguments[0] is "api-package" or "api-import")
         {
-            return await DocumentationApiPackage.ExecuteAsync(arguments[0], arguments[1..], cancellationToken).ConfigureAwait(false);
+            return await new DocumentationApiPackage().ExecuteAsync(arguments[0], arguments[1..], cancellationToken).ConfigureAwait(false);
         }
         if (arguments.Length > 0 && arguments[0] is "api-plan" or "api-check" or "api-sync")
         {
-            return await DocumentationApiSynchronization.ExecuteAsync(
+            return await new DocumentationApiSynchronization().ExecuteAsync(
                 arguments[0],
                 arguments[1..],
                 cancellationToken

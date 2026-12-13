@@ -6,9 +6,9 @@ using System.Text.Json;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationDocumentationInputs
+internal sealed class ValidationDocumentationInputs
 {
-    internal static ValidationDocumentationInput[] Capture(
+    internal ValidationDocumentationInput[] Capture(
         ValidationPlan plan,
         ValidationCheck check,
         ValidationDependencyInputs dependencies

@@ -135,34 +135,32 @@ public sealed class ManagedBuildExecution : IDisposable
             ),
             []
         );
-        string workspace = Path.Combine(context.engineRoot, "artifacts", "managed", "workspaces", identity);
-        var cache = new BuildCachePublisher(
-            Path.Combine(context.engineRoot, "artifacts", "managed", "workspaces"),
-            BuildCacheArtifactRole.ReusableWorkspace
-        );
+        string root = Path.Combine(context.engineRoot, "artifacts", "managed", "workspaces");
+        var layout = new ManagedWorkspaceLayout(root, identity);
+        string workspace = layout.directory;
+        var cache = new BuildCachePublisher(root, BuildCacheArtifactRole.ReusableWorkspace);
         new BuildCacheOwnerCatalog().Register(
             context.engineRoot,
-            Path.GetDirectoryName(workspace)!,
+            root,
             "managed-workspaces",
             cache.role,
             cancellationToken
         );
         using FileLease cacheUse = await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
         CoordinatedFileLease ownership = await CoordinatedFileLease.AcquireAsync(
-            Path.Combine(Path.GetDirectoryName(workspace)!, "owner.lock"),
+            Path.Combine(root, "owner.lock"),
             workspace + ".lock",
             Timeout.InfiniteTimeSpan,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
         try
         {
-            cache.BeginWorkingDirectory(
-                workspace,
-                workspace + ".lock",
+            layout.Begin(
+                cache,
                 properties.TryGetValue("InnoNativeTarget", out string? selectedTarget) ? selectedTarget : context.toolchain?.targetID,
                 cancellationToken
             );
-            string sourceRoot = Path.Combine(workspace, "Sources");
+            string sourceRoot = Path.Combine(workspace, "s");
             string metadata = Path.Combine(workspace, "inputs.json");
             NativeInputSnapshot captured = context.inputState.CaptureRecordedInputs(context.engineRoot);
             NativeInputSnapshot.Entry[] selected = captured.entries

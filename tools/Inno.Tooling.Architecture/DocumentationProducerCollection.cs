@@ -14,11 +14,11 @@ using Inno.Tooling.Documentation;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class DocumentationProducerCollection
+internal sealed class DocumentationProducerCollection
 {
     private const string REPOSITORY = "https://github.com/Wolfiora/InnoEngine";
 
-    internal static async Task<int> ExecuteAsync(
+    internal async Task<int> ExecuteAsync(
         string[] arguments,
         CancellationToken cancellationToken
     ) {
