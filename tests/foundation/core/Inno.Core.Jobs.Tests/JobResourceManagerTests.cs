@@ -409,11 +409,19 @@ public sealed class JobResourceManagerTests
         }
         await using OwnedProcess independent = m_jobs.StartEntry(Stalled());
         StreamWriter input = independent.process.StandardInput;
-        independent.TransferToIndependentEntry();
-        Assert.Equal(1, m_jobs.GetProcessStatistics().processes);
-        entry.Dispose();
-        Assert.False(independent.exit.IsCompleted);
-        input.Close();
+        try
+        {
+            independent.TransferToIndependentEntry();
+            Assert.Equal(1, m_jobs.GetProcessStatistics().processes);
+            await using OwnedProcess worker = m_jobs.StartProcess(Stalled(), m_jobs.processCapacity);
+            entry.Dispose();
+            await worker.exit.WaitAsync(m_timeout);
+            Assert.False(independent.exit.IsCompleted);
+        }
+        finally
+        {
+            input.Close();
+        }
         await independent.exit.WaitAsync(m_timeout);
     }
 

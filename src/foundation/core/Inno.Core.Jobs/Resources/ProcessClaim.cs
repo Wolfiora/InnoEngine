@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace Inno.Core.Jobs;
 
 /// <summary>
-/// Reserves an entire grant before launch and retains it until failed start or confirmed exit.
+/// Reserves a grant before launch until failed start, independent application handoff or confirmed exit.
 /// </summary>
 internal sealed class ProcessClaim : IDisposable
 {
@@ -40,7 +40,12 @@ internal sealed class ProcessClaim : IDisposable
         m_cancellation.Dispose();
         int permits = Interlocked.Exchange(ref m_reserved, 0);
         if (permits > 0) m_processes.Release(permits);
-        LeaveEntry();
+        lock (m_sync)
+        {
+            m_children?.Remove(m_identity);
+            m_entry?.Signal();
+            m_entry = null;
+        }
     }
 
     internal int quota { get; }
@@ -51,16 +56,6 @@ internal sealed class ProcessClaim : IDisposable
         lock (m_sync)
         {
             m_children?.Add(m_identity, processID);
-        }
-    }
-
-    internal void LeaveEntry()
-    {
-        lock (m_sync)
-        {
-            m_children?.Remove(m_identity);
-            m_entry?.Signal();
-            m_entry = null;
         }
     }
 

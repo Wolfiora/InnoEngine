@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace Inno.Core.Jobs;
 
 /// <summary>
-/// Owns a child and its quota until the operating system confirms exit.
+/// Owns a child and its quota until confirmed exit or acknowledged independent application handoff.
 /// </summary>
 public sealed class OwnedProcess : IDisposable, IAsyncDisposable
 {
@@ -40,20 +40,24 @@ public sealed class OwnedProcess : IDisposable, IAsyncDisposable
     public Process process { get; }
 
     /// <summary>
-    /// Gets the confirmed exit code after returning the child grant.
+    /// Gets the confirmed exit code, including for a transferred application.
     /// </summary>
     public Task<int> exit { get; }
 
     /// <summary>
-    /// Gets the number of process capacity units charged to this child.
+    /// Gets the number of process capacity units reserved at launch.
     /// </summary>
     public int quota => m_claim.quota;
 
     /// <summary>
-    /// Releases an acknowledged independent entry from parent shutdown while retaining its exit observer.
+    /// Releases an acknowledged independent entry from parent shutdown and capacity accounting
+    /// while retaining its exit observer.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The child is a worker, has exited or is already stopping.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// Cancellation was requested before the handoff.
     /// </exception>
     public void TransferToIndependentEntry()
     {
@@ -65,9 +69,9 @@ public sealed class OwnedProcess : IDisposable, IAsyncDisposable
             }
             m_claim.cancellationToken.ThrowIfCancellationRequested();
             m_transferred = true;
-            m_claim.LeaveEntry();
         }
         m_registration.Dispose();
+        m_claim.Dispose();
     }
 
     /// <summary>
@@ -192,7 +196,12 @@ public sealed class OwnedProcess : IDisposable, IAsyncDisposable
         lock (m_sync)
         {
             m_exited = true;
-            if (m_transferred) process.Dispose();
+            if (m_transferred)
+            {
+                // Handoff owns the registration and claim. Only the process handle remains here.
+                process.Dispose();
+                return code;
+            }
         }
         await m_registration.DisposeAsync().ConfigureAwait(false);
         m_claim.Dispose();
