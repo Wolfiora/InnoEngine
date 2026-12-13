@@ -65,9 +65,12 @@ public sealed class EditorJourneyProtocolTests
             ("canceled-process", "Workflows", "exited with code 2"),
             ("missing-retirement", "Workflows", "did not retire its real product resources"),
             ("teardown-failure", "Workflows", "did not retire its real product resources"),
-            ("wrong-notification", "Workflows", "different journey"),
+            ("wrong-notification", "Workflows", "different session, request or protocol"),
+            ("wrong-project", "Lifecycle", "does not match the owned project"),
+            ("history-changed", "Lifecycle", "changed history"),
+            ("stale-accepted", "Workflows", "expected Conflict"),
             ("timeout", "Workflows", "exceeded its deadline"),
-            ("extension-failure", "Workflows", "The source extension failed: Original source failure"),
+            ("extension-failure", "Workflows", "Original source failure"),
             ("valid", "Lifecycle", null),
             ("missing-cycle", "Lifecycle", "must complete one open/close cycle"),
             ("appkit-exit", "Workflows", null),
@@ -85,7 +88,8 @@ public sealed class EditorJourneyProtocolTests
             var env = new System.Collections.Generic.Dictionary<string, string?>
             {
                 ["INNO_JOURNEY_PROTOCOL_CASE"] = name,
-                ["INNO_JOURNEY_PROTOCOL_SCENARIO"] = scenario
+                ["INNO_JOURNEY_PROTOCOL_SCENARIO"] = scenario,
+                ["INNO_JOURNEY_DOTNET"] = repository.dotnet
             };
             Exception? failure = await Record.ExceptionAsync(() => m_toolchainEnvironment.RunAsync(
                 repository.dotnet,
@@ -119,6 +123,9 @@ public sealed class EditorJourneyProtocolTests
             if (diagnostic == null)
             {
                 Assert.Null(failure);
+                string assets = Path.Combine(output, "Project", "Assets");
+                Assert.Empty(Directory.EnumerateFiles(assets, "*.editor.cs", SearchOption.AllDirectories));
+                Assert.Equal(scenario == "Workflows", File.Exists(Path.Combine(assets, "Acceptance", "WorkflowState.cs")));
             }
             else
             {
