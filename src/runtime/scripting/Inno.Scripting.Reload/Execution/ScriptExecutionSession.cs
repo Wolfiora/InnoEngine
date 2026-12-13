@@ -27,6 +27,8 @@ public sealed class ScriptExecutionSession : IDisposable
     private ScriptExecutionIdentity? m_active;
     private bool m_presentationDirty;
     private bool m_disposed;
+    private bool m_running;
+    private Task<ScriptExecutionReceipt>? m_sample;
 
     /// <summary>
     /// Borrows the project and its worker supervisor until this world retires.
@@ -46,6 +48,16 @@ public sealed class ScriptExecutionSession : IDisposable
         m_project = project;
         m_supervisor = supervisor;
     }
+
+    /// <summary>
+    /// Gets the last completed worker frame observed by this owner, including inherited frames.
+    /// </summary>
+    public long acknowledgedFrame { get; private set; }
+
+    /// <summary>
+    /// Gets the ready dimensions of this generation's interactive surface.
+    /// </summary>
+    public (int width, int height)? presentedSize { get; private set; }
 
     /// <summary>
     /// Gets the most recent frame's text control request, scoped to this world.
@@ -231,6 +243,100 @@ public sealed class ScriptExecutionSession : IDisposable
     }
 
     /// <summary>
+    /// Starts autonomous Play on the worker owner thread after publication.
+    /// </summary>
+    public void Resume()
+    {
+        CompleteSample();
+        Accept(m_supervisor.ControlAsync(RequireActive(), ScriptExecutionOperation.Resume).GetAwaiter().GetResult());
+        m_running = true;
+    }
+
+    /// <summary>
+    /// Drains accepted input and waits for the worker to stop between frames.
+    /// </summary>
+    public void Pause()
+    {
+        CompleteSample();
+        Accept(m_supervisor.ControlAsync(RequireActive(), ScriptExecutionOperation.Pause).GetAwaiter().GetResult());
+        m_running = false;
+    }
+
+    /// <summary>
+    /// Observes the previous receipt without waiting and reserves capacity for another input sample.
+    /// </summary>
+    /// <returns>
+    /// True when the running worker can accept a new sample without dropping the previous one.
+    /// </returns>
+    public bool Poll()
+    {
+        if (m_sample is { IsCompleted: false })
+        {
+            return false;
+        }
+        CompleteSample();
+        return m_running;
+    }
+
+    /// <summary>
+    /// Submits detached viewport input without waiting for a frame. Call after a successful poll.
+    /// </summary>
+    /// <param name="input">
+    /// The bounded input snapshot for one worker frame.
+    /// </param>
+    /// <param name="size">
+    /// Surface extent or null for a hidden viewport.
+    /// </param>
+    public void Sample(
+        ReadOnlyMemory<byte> input,
+        (int width, int height)? size
+    ) {
+        if (!m_running || m_sample is not null)
+        {
+            throw new InvalidOperationException("Play is paused or a sample is still outstanding.");
+        }
+        m_sample = m_supervisor.ControlAsync(
+            RequireActive(),
+            ScriptExecutionOperation.Sample,
+            input: input,
+            size: size.GetValueOrDefault()
+        );
+    }
+
+    /// <summary>
+    /// Advances an exact number of fixed frames at a paused barrier and waits for acknowledgement.
+    /// </summary>
+    /// <param name="frames">
+    /// Positive frame count within the automation budget.
+    /// </param>
+    /// <param name="input">
+    /// Detached input for the first frame. Subsequent frames retain held controls.
+    /// </param>
+    /// <param name="size">
+    /// Requested surface size or null for simulation only.
+    /// </param>
+    public void Step(
+        int frames,
+        ReadOnlyMemory<byte> input,
+        (int width, int height)? size
+    ) {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frames);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(frames, 100_000);
+        if (m_running)
+        {
+            throw new InvalidOperationException("Step requires a paused world.");
+        }
+        long expected = checked(acknowledgedFrame + frames);
+        Accept(m_supervisor.ControlAsync(
+            RequireActive(), ScriptExecutionOperation.Step, frames, input, size.GetValueOrDefault()
+        ).GetAwaiter().GetResult());
+        if (acknowledgedFrame != expected)
+        {
+            throw new InvalidOperationException("The worker did not acknowledge the requested step count.");
+        }
+    }
+
+    /// <summary>
     /// Advances the published generation with one detached input snapshot.
     /// </summary>
     /// <param name="deltaTime">
@@ -268,6 +374,7 @@ public sealed class ScriptExecutionSession : IDisposable
             throw new InvalidOperationException("The published world rejected the frame.");
         }
         m_version++;
+        acknowledgedFrame++;
         textInput = request;
         m_presentationDirty |= changed;
         return output;
@@ -381,6 +488,17 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             return;
         }
+        if (m_sample is { } sample)
+        {
+            try
+            {
+                CompleteSample();
+            }
+            catch (Exception) when (sample.IsFaulted || sample.IsCanceled)
+            {
+                // The generation is already being retired. Its final sample cannot be displayed.
+            }
+        }
         Discard();
         if (!m_supervisor.RetireSessionAsync(m_sessionID).AsTask().GetAwaiter().GetResult())
         {
@@ -388,6 +506,24 @@ public sealed class ScriptExecutionSession : IDisposable
         }
         m_active = null;
         m_disposed = true;
+    }
+
+    private void CompleteSample()
+    {
+        if (m_sample is { } sample)
+        {
+            m_sample = null;
+            Accept(sample.GetAwaiter().GetResult());
+        }
+    }
+
+    private void Accept(ScriptExecutionReceipt receipt)
+    {
+        acknowledgedFrame = receipt.frame;
+        presentedSize = receipt.presentedSize;
+        textInput = receipt.textInput;
+        m_presentationDirty |= receipt.changed;
+        m_version++;
     }
 
     private ScriptExecutionIdentity next => new(m_supervisor.productBuildID, m_sessionID, m_generation);

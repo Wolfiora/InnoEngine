@@ -110,7 +110,7 @@ public sealed class ScriptExecutionGenerationTests
 
     [Fact]
     public void APrivateWorkerLaunchAuthenticatesBeforeCreatingItsHost()
-        => Assert.Throws<InvalidDataException>(() => EditorScriptExecution.Run(
+        => Assert.Throws<InvalidDataException>(() => new EditorScriptExecution().Run(
             ScriptExecutionTestHost.buildID,
             Path.GetTempPath(),
             static () => throw new InvalidOperationException("An unauthenticated launch created an engine host."),

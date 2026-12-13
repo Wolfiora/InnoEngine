@@ -59,7 +59,7 @@ internal static class ScriptExecutionTestHost
             }
         }
         bool unresponsive = arguments is ["--hang-after-ready", ..];
-        ScriptExecutionWorker.Run(buildID, Serve);
+        new ScriptExecutionWorker().Run(buildID, Serve);
         return 0;
 
         void Serve(
@@ -81,7 +81,7 @@ internal static class ScriptExecutionTestHost
     }
 
     private static void RunClosure(string project)
-        => EditorScriptExecution.Run(
+        => new EditorScriptExecution().Run(
             buildID,
             project,
             CreateHost,

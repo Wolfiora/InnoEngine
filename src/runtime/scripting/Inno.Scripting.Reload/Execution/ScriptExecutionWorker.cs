@@ -14,7 +14,7 @@ namespace Inno.Scripting.Reload;
 /// <summary>
 /// Connects the private execution role of the installed Editor to its launching process.
 /// </summary>
-public static class ScriptExecutionWorker
+public sealed class ScriptExecutionWorker
 {
     /// <summary>
     /// Identifies the private role before it enters normal Editor composition.
@@ -38,7 +38,7 @@ public static class ScriptExecutionWorker
     /// <param name="cancellationToken">
     /// Cancels startup and worker service.
     /// </param>
-    public static void Run(
+    public void Run(
         Guid productBuildID,
         Action<ScriptExecutionIdentity, ScriptExecutionChannel, CancellationToken> serve,
         CancellationToken cancellationToken = default
@@ -72,7 +72,7 @@ public static class ScriptExecutionWorker
     /// <returns>
     /// The verified runtime content pack path and SHA-256 identity, or null for a generation without deployed assets.
     /// </returns>
-    public static (string path, string fingerprint)? LoadCompilation(
+    public (string path, string fingerprint)? LoadCompilation(
         ScriptExecutionChannel channel,
         string projectDirectory,
         ModuleHost modules,
@@ -102,7 +102,7 @@ public static class ScriptExecutionWorker
         return generation.contentPack is string file ? (Path.Combine(directory, file), generation.artifacts[file]) : null;
     }
 
-    private static async Task<(NamedPipeClientStream pipe, ScriptExecutionIdentity identity, ScriptExecutionChannel channel)> ConnectAsync(
+    private async Task<(NamedPipeClientStream pipe, ScriptExecutionIdentity identity, ScriptExecutionChannel channel)> ConnectAsync(
         Guid productBuildID,
         CancellationToken cancellationToken
     ) {
@@ -125,7 +125,7 @@ public static class ScriptExecutionWorker
             using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             startup.CancelAfter(STARTUP_TIMEOUT);
             await pipe.ConnectAsync(startup.Token).ConfigureAwait(false);
-            ScriptExecutionIdentity identity = await ScriptExecutionHandshake.AcceptAsync(
+            ScriptExecutionIdentity identity = await new ScriptExecutionHandshake().AcceptAsync(
                 channel,
                 productBuildID,
                 secret,

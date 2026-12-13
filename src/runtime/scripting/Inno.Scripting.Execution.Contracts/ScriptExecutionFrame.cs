@@ -605,6 +605,21 @@ public static class ScriptExecutionFrame
         {
             return null;
         }
+        if (request.Length == ScriptExecutionControl.HEADER_SIZE && request[0] == ScriptExecutionControl.COMMAND)
+        {
+            int length = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(46));
+            if (length is < 0 or > INPUT_BYTES_LIMIT)
+            {
+                throw new InvalidDataException("The Play sample exceeds its input budget.");
+            }
+            if (length > 0)
+            {
+                int offset = request.Length;
+                Array.Resize(ref request, offset + length);
+                await channel.ReadFrameIntoAsync(request.AsMemory(offset), cancellationToken).ConfigureAwait(false);
+            }
+            return (ScriptExecutionWorldCommand.Control, 0, request, default);
+        }
         if (request is [CAPTURE])
         {
             return (ScriptExecutionWorldCommand.Capture, 0, default, default);

@@ -7,7 +7,6 @@ using Inno.Core.Logging;
 using Inno.Editor.Audio;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
-using Inno.Editor.Rendering;
 using Inno.Editor.Scene;
 using Inno.Editor.Scripting;
 using Inno.Extensibility.Modules;
@@ -322,6 +321,11 @@ public sealed class EditorPlayModeController :
         {
             return false;
         }
+        if (world is { } current)
+        {
+            current.Pause();
+            Synchronize(current);
+        }
         m_paused = true;
         return true;
     }
@@ -339,6 +343,7 @@ public sealed class EditorPlayModeController :
         {
             return false;
         }
+        world?.Resume();
         m_paused = false;
         return true;
     }
@@ -362,6 +367,11 @@ public sealed class EditorPlayModeController :
         if (!isPaused)
         {
             return false;
+        }
+        if (world is not null)
+        {
+            Simulate(m_runtimeOptions.fixedDeltaTime, frames);
+            return isPlaying;
         }
         for (int frame = 0; frame < frames && m_state == EditorPlayModeState.Playing; frame++)
         {
@@ -417,20 +427,11 @@ public sealed class EditorPlayModeController :
            ? m_runtimeSession.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot
            : m_snapshot;
 
-    internal EditorViewportOutput? RequestGameOutput(
+    internal void RequestGameOutput(
         int width,
         int height
     ) {
-        if (world?.active is not { } current || width <= 0 || height <= 0)
-        {
-            return null;
-        }
-        const int PIXELS = ScriptExecutionRenderedFrame.PIXEL_BYTES_LIMIT / 4;
-        double scale = Math.Min(1, Math.Sqrt(PIXELS / ((double)width * height)));
-        int renderWidth = Math.Clamp((int)(width * scale), 1, PIXELS);
-        int renderHeight = Math.Clamp((int)(height * scale), 1, PIXELS / renderWidth);
-        m_outputSize = (renderWidth, renderHeight);
-        return execution!.readOutput(current.generation);
+        m_outputSize = world is not null && width > 0 && height > 0 ? (width, height) : null;
     }
 
     internal void Quiesce()
@@ -501,35 +502,48 @@ public sealed class EditorPlayModeController :
 
     private bool isLive => isPlaying && m_execution is not null;
 
-    private void Simulate(float deltaTime)
+    private void Synchronize(ScriptExecutionSession current)
     {
+        m_frameCount = current.acknowledgedFrame;
+        InputRuntime input = m_presentation!.subsystems.GetRequiredSubsystem<InputRuntime>();
+        m_input!.Apply(input, current.textInput, current.active!.Value.generation);
+        if (current.CaptureChangedScenes() is { } snapshot)
+        {
+            m_scenes.RefreshPlayMode(current.ReadState().sceneIDs, snapshot.activeSceneID, snapshot.scenes);
+        }
+    }
+
+    private void Simulate(
+        float deltaTime,
+        int frames = 0
+    ) {
         if (!isPlaying)
         {
             return;
         }
         try
         {
-            if (m_execution is { } world)
+            if (m_execution is { } current)
             {
+                if (frames == 0 && !current.Poll())
+                {
+                    return;
+                }
                 InputRuntime input = m_presentation!.subsystems.GetRequiredSubsystem<InputRuntime>();
-                m_snapshot = EditorExecutionInputBridge.Capture(input, m_frameCount, deltaTime);
-                (int width, int height)? size = m_outputSize;
-                m_outputSize = null;
-                if (world.Advance(deltaTime, execution!.encodeInput(m_snapshot), size) is { } image)
+                m_snapshot = m_input!.Capture(input, current.acknowledgedFrame, deltaTime);
+                ReadOnlyMemory<byte> sample = execution!.encodeInput(m_snapshot);
+                if (frames > 0)
                 {
-                    execution.present(
-                        image.identity.generation,
-                        image.frameNumber,
-                        image.width,
-                        image.height,
-                        image.pixels
-                    );
+                    current.Step(frames, sample, m_outputSize);
                 }
-                m_input!.Apply(input, world.textInput, world.active!.Value.generation);
-                if (world.CaptureChangedScenes() is { } snapshot)
+                long previous = m_frameCount;
+                Synchronize(current);
+                m_playTime += (m_frameCount - previous) * m_runtimeOptions.fixedDeltaTime;
+                if (frames == 0)
                 {
-                    m_scenes.RefreshPlayMode(world.ReadState().sceneIDs, snapshot.activeSceneID, snapshot.scenes);
+                    current.Sample(sample, m_outputSize);
                 }
+                return;
             }
             else
             {
@@ -613,6 +627,7 @@ public sealed class EditorPlayModeController :
                 m_input = new EditorExecutionInputBridge();
                 m_liveCompilation = ((IEditorLiveCompilation)m_scripting).BindExecution(m_execution);
                 m_activeSessionID = LogSessionID.Create();
+                m_execution.Resume();
             }
             else
             {
@@ -711,9 +726,9 @@ public sealed class EditorPlayModeController :
         if (m_execution is not null)
         {
             DisposeResource(ref m_liveCompilation, ref m_retirementFailures);
+            execution!.releaseOutput();
             m_input = null;
             m_outputSize = null;
-            execution!.releaseOutput();
             m_snapshot = InputSnapshot.empty;
         }
         DisposeResource(ref m_sceneLease, ref m_retirementFailures);

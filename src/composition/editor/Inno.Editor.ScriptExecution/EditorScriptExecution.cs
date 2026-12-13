@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using Inno.Adapter.Storage;
@@ -27,7 +28,7 @@ namespace Inno.Editor.ScriptExecution;
 /// <summary>
 /// Composes the shipped Editor entry's headless script execution role.
 /// </summary>
-public static class EditorScriptExecution
+public sealed class EditorScriptExecution
 {
     /// <summary>
     /// Gets the private argument that selects this role before any desktop initialization.
@@ -52,19 +53,29 @@ public static class EditorScriptExecution
     /// <param name="createRendering">
     /// The explicit platform factory for a worker-owned offscreen device and its composition programs.
     /// </param>
+    /// <param name="createPresentation">
+    /// Creates the generation-owned interactive surface. Preparation and completion run on the worker thread.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the private worker role.
     /// </param>
-    public static void Run(
+    public void Run(
         Guid productBuildID,
         string projectDirectory,
         Func<EngineHost> createHost,
         Func<ScriptExecutionModule, string, IModuleSource> createModuleSource,
         Func<(IRenderDevice device, IRenderLayerCompositionProgramProvider programs)>? createRendering = null,
+        Func<ScriptExecutionIdentity, (int width, int height), (
+            IRenderDevice device,
+            IRenderLayerCompositionProgramProvider programs,
+            Action<int, int> prepare,
+            Action complete
+        )>? createPresentation = null,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(createHost);
-        ScriptExecutionWorker.Run(productBuildID, Serve, cancellationToken);
+        var worker = new ScriptExecutionWorker();
+        worker.Run(productBuildID, Serve, cancellationToken);
 
         void Serve(
             ScriptExecutionIdentity identity,
@@ -72,7 +83,7 @@ public static class EditorScriptExecution
             CancellationToken cancellationToken
         ) {
             using EngineHost host = createHost();
-            (string path, string fingerprint)? contentPack = ScriptExecutionWorker.LoadCompilation(
+            (string path, string fingerprint)? contentPack = worker.LoadCompilation(
                 channel,
                 projectDirectory,
                 host.modules,
@@ -99,13 +110,17 @@ public static class EditorScriptExecution
             Restore(sceneSet);
             EditorExecutionRendering? rendering = null;
             (int width, int height)? outputSize = sceneSet.outputSize;
+            var control = new ScriptExecutionControl(identity);
+            var clock = new Stopwatch();
+            bool running = false;
+            bool interactive = false;
             long frameNumber = 0;
+            (int width, int height)? presentedSize = null;
             List<(GameScene scene, ulong revision)> hierarchy = [];
             GameScene? activeScene = null;
             _ = UpdateHierarchy();
             try
             {
-                PrepareRendering();
                 ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
                 ServeFrames();
             }
@@ -243,7 +258,7 @@ public static class EditorScriptExecution
                 ScriptExecutionFrame.ReplyToPropertyAsync(channel, json, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
 
-            static void Tick(
+            void Tick(
                 RuntimeSession session,
                 FrameInputBackend backend,
                 ReadOnlyMemory<byte> snapshot,
@@ -260,9 +275,41 @@ public static class EditorScriptExecution
                 }
             }
 
-            void PrepareRendering()
+            void PrepareRendering(bool present)
             {
-                if (rendering is null && outputSize is { } size && createRendering is not null)
+                if (outputSize is not { } size)
+                {
+                    presentedSize = null;
+                    return;
+                }
+                if (rendering is not null && interactive != present)
+                {
+                    rendering.Dispose();
+                    rendering = null;
+                    presentedSize = null;
+                }
+                interactive = present;
+                if (rendering is not null)
+                {
+                    return;
+                }
+                if (present && createPresentation is not null)
+                {
+                    var surface = createPresentation(identity, size);
+                    rendering = new EditorExecutionRendering(
+                        identity,
+                        host,
+                        world,
+                        content,
+                        surface.device,
+                        surface.programs,
+                        size,
+                        interactive: true,
+                        surface.prepare,
+                        surface.complete
+                    );
+                }
+                else if (!present && createRendering is not null)
                 {
                     (IRenderDevice device, IRenderLayerCompositionProgramProvider programs) = createRendering();
                     rendering = new EditorExecutionRendering(identity, host, world, content, device, programs, size);
@@ -309,10 +356,91 @@ public static class EditorScriptExecution
                 return changed;
             }
 
+            long ReadFrame()
+            {
+                using IDisposable scope = world.EnterExecutionScope();
+                return Time.frameCount;
+            }
+
+            void AdvancePlay(ReadOnlyMemory<byte> snapshot)
+            {
+                input.retainHeld = true;
+                PrepareRendering(present: true);
+                using (IDisposable? graphics = rendering?.EnterExecutionScope())
+                {
+                    Tick(world, input, snapshot, world.options.fixedDeltaTime);
+                }
+                if (outputSize is { } size && rendering is not null)
+                {
+                    presentedSize = rendering.Present(world, ReadFrame(), size) ? size : null;
+                }
+            }
+
+            void HandleControl(ReadOnlyMemory<byte> message)
+            {
+                var barrier = control.Admit(message);
+                switch (barrier.operation)
+                {
+                    case ScriptExecutionOperation.Resume:
+                        running = true;
+                        clock.Restart();
+                        break;
+                    case ScriptExecutionOperation.Pause:
+                        running = false;
+                        clock.Reset();
+                        break;
+                    case ScriptExecutionOperation.Step when !running:
+                        outputSize = barrier.size == default ? null : barrier.size;
+                        for (int index = 0; index < barrier.frames; index++)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            AdvancePlay(index == 0 ? barrier.input : default);
+                        }
+                        break;
+                    case ScriptExecutionOperation.Sample when running:
+                        outputSize = barrier.size == default ? null : barrier.size;
+                        // Consume the sample once, at the next worker deadline. The Editor never waits for it in Tick.
+                        int delay = Remaining();
+                        if (delay > 0 && cancellationToken.WaitHandle.WaitOne(delay))
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                        }
+                        clock.Restart();
+                        AdvancePlay(barrier.input);
+                        break;
+                    default:
+                        throw new InvalidDataException("The requested barrier conflicts with the Play clock.");
+                }
+                var receipt = new ScriptExecutionReceipt(ReadFrame(), UpdateHierarchy(), presentedSize, input.textInput);
+                control.ReplyAsync(channel, receipt, cancellationToken).AsTask().GetAwaiter().GetResult();
+            }
+
+            int Remaining()
+                => Math.Max(0, (int)Math.Ceiling((world.options.fixedDeltaTime - clock.Elapsed.TotalSeconds) * 1000));
+
             void ServeFrames()
             {
-                while (ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is { } request)
+                while (true)
                 {
+                    var pending = ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask();
+                    while (running && !pending.IsCompleted)
+                    {
+                        if (pending.Wait(Remaining(), cancellationToken))
+                        {
+                            break;
+                        }
+                        clock.Restart();
+                        AdvancePlay(default);
+                    }
+                    if (pending.GetAwaiter().GetResult() is not { } request)
+                    {
+                        return;
+                    }
+                    if (running && Remaining() == 0 && request.command != ScriptExecutionWorldCommand.Control)
+                    {
+                        clock.Restart();
+                        AdvancePlay(default);
+                    }
                     if (request.command == ScriptExecutionWorldCommand.OpenPreview)
                     {
                         ReplyState(OpenPreview(new Guid(request.input.Span)));
@@ -374,7 +502,6 @@ public static class EditorScriptExecution
                         Restore(sceneSet);
                         _ = UpdateHierarchy();
                         outputSize = sceneSet.outputSize;
-                        PrepareRendering();
                         ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
                         continue;
                     }
@@ -384,9 +511,19 @@ public static class EditorScriptExecution
                         preparationJournal = null;
                         sceneSet = null;
                     }
+                    if (request.command == ScriptExecutionWorldCommand.Control)
+                    {
+                        HandleControl(request.input);
+                        continue;
+                    }
+                    if (running)
+                    {
+                        throw new InvalidDataException("Manual frames require a paused worker.");
+                    }
+                    input.retainHeld = false;
                     bool requestOutput = request.command == ScriptExecutionWorldCommand.AdvanceWithOutput;
                     outputSize = requestOutput ? request.size : null;
-                    PrepareRendering();
+                    PrepareRendering(present: false);
                     using (IDisposable? graphics = rendering?.EnterExecutionScope())
                     {
                         Tick(world, input, request.input, request.deltaTime);
@@ -402,7 +539,7 @@ public static class EditorScriptExecution
         }
     }
 
-    private static ScriptExecutionSceneSet? Capture(
+    private ScriptExecutionSceneSet? Capture(
         RuntimeSession world,
         (int width, int height)? outputSize,
         CancellationToken cancellationToken
@@ -427,7 +564,7 @@ public static class EditorScriptExecution
         }
     }
 
-    private static ReadOnlyMemory<byte>? InspectObject(
+    private ReadOnlyMemory<byte>? InspectObject(
         EngineHost host,
         RuntimeSession world,
         ReadOnlyMemory<byte> request
@@ -484,7 +621,7 @@ public static class EditorScriptExecution
         }
     }
 
-    private static string? ReadProperty(
+    private string? ReadProperty(
         EngineHost host,
         RuntimeSession world,
         Guid target,
@@ -517,14 +654,14 @@ public static class EditorScriptExecution
     }
 
     // Project accessors can throw domain exceptions before any reply has been written.
-    private static bool CanRejectSnapshot(Exception failure)
+    private bool CanRejectSnapshot(Exception failure)
         => failure is not OutOfMemoryException
            and not StackOverflowException
            and not AccessViolationException
            and not OperationCanceledException
            && RetirementPendingException.Find(failure) is null;
 
-    private static ScriptExecutionWorldState? ReadWorldState(RuntimeSession world)
+    private ScriptExecutionWorldState? ReadWorldState(RuntimeSession world)
     {
         IReadOnlyList<GameScene> loaded = world.scenes.loadedScenes;
         if (loaded.Count > ScriptExecutionSceneSet.SCENE_LIMIT)
@@ -546,7 +683,7 @@ public static class EditorScriptExecution
         );
     }
 
-    private static PackContentStore OpenContent(
+    private PackContentStore OpenContent(
         string path,
         string fingerprint,
         EngineHost host,
@@ -559,7 +696,11 @@ public static class EditorScriptExecution
 
     private sealed class FrameInputBackend : IInputBackend
     {
-        InputSnapshot IInputBackend.Capture(long frameIndex) => EditorExecutionInput.Decode(pending, frameIndex);
+        private readonly EditorExecutionInput m_codec = new();
+        private InputSnapshot? m_previous;
+
+        InputSnapshot IInputBackend.Capture(long frameIndex)
+            => m_previous = m_codec.Decode(pending, frameIndex, retainHeld ? m_previous : null);
 
         void IInputBackend.AttachDevices(IInputDeviceSource source) {}
 
@@ -576,6 +717,7 @@ public static class EditorScriptExecution
 
         void IDisposable.Dispose() => pending = default;
 
+        internal bool retainHeld { private get; set; }
         internal ScriptExecutionTextInput? textInput { get; private set; }
         internal ReadOnlyMemory<byte> pending { private get; set; }
     }
