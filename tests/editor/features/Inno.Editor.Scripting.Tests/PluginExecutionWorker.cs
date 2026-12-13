@@ -196,7 +196,7 @@ internal sealed class PluginExecutionWorker(
         }
     }
 
-    private static void CheckScene(
+    private void CheckScene(
         EngineHost host,
         RuntimeSession session,
         float deltaTime
