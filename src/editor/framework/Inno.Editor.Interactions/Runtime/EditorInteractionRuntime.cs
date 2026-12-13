@@ -173,6 +173,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
             return;
         }
         _ = m_catalog.extensions;
+        m_catalog.AttachAuthoring();
         m_started = true;
     }
 

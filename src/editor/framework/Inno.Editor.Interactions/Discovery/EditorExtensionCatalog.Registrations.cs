@@ -14,7 +14,7 @@ internal sealed partial class EditorExtensionCatalog
         ActionRegistration[] actions,
         MenuSourceRegistration[] menuSources,
         DropRegistration[] drops,
-        PanelRegistration[] panels,
+        PanelRegistration[] hostPanels,
         ModalRegistration[] modals,
         HistoryHandlerRegistration[] historyHandlers,
         QueryRegistration[] queries,
@@ -29,9 +29,10 @@ internal sealed partial class EditorExtensionCatalog
     ) {
         internal Guid generation { get; } = Guid.NewGuid();
 
-        internal IReadOnlyList<EditorPanelAttribute> panelDeclarations { get; } = Array.AsReadOnly(
-            panels.Select(static registration => registration.attribute).ToArray()
-        );
+        internal PanelRegistration[] panels { get; set; } = hostPanels;
+
+        internal IReadOnlyList<EditorPanelAttribute> panelDeclarations
+            => Array.AsReadOnly(panels.Select(static registration => registration.attribute).ToArray());
 
         internal HashSet<EditorModule> quarantinedModules { get; } = new(ReferenceEqualityComparer.Instance);
         internal HashSet<EditorPanel> quarantinedPanels { get; } = new(ReferenceEqualityComparer.Instance);

@@ -252,6 +252,11 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         out string? displayName
     ) {
         displayName = null;
+        if (m_projectLanguages.TryGetValue(languageID, out TextLanguageRegistration? projected))
+        {
+            displayName = projected.declaration.displayName;
+            return projected.provider;
+        }
         if (m_active is not { } snapshot
             || !snapshot.textLanguages.TryGetValue(languageID, out TextLanguageRegistration? registration)
             || registration.provider is EditorModule module && !IsModuleAvailable(snapshot, module)
@@ -366,6 +371,8 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
 
     internal void Shutdown(bool saveState = true)
     {
+        m_hostServices.OfType<EditorReloadCoordinator>().SingleOrDefault()?.DetachAuthoring(this);
+        m_projectLanguages.Clear();
         List<Exception> failures = [];
         if (m_active is not null)
         {

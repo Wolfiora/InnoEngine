@@ -516,6 +516,7 @@ public sealed class ScriptReloadHost : IDisposable
                         m_modules.generations,
                         m_assets,
                         m_plugins.CreateReloadChange(),
+                        m_reloads,
                         () => (
                             ReferenceEquals(m_stagingRequest, m_pendingCompilation)
                             && m_requestedReload == ScriptReloadRequest.None

@@ -19,11 +19,23 @@ namespace Inno.Scripting.Reload;
 /// <param name="types">
 /// Stable type and property declarations without runtime assembly references.
 /// </param>
+/// <param name="panels">
+/// Host-rendered panel declarations.
+/// </param>
+/// <param name="languages">
+/// Text completion services.
+/// </param>
+/// <param name="historyKinds">
+/// History protocols supported by the worker.
+/// </param>
 public sealed record AuthoringManifest(
     long revision,
     IReadOnlyList<AuthoringCommand> commands,
     IReadOnlyList<AuthoringImporter> importers,
-    IReadOnlyList<AuthoringType> types
+    IReadOnlyList<AuthoringType> types,
+    IReadOnlyList<AuthoringPanel> panels,
+    IReadOnlyList<AuthoringLanguage> languages,
+    IReadOnlyList<string> historyKinds
 );
 
 /// <summary>

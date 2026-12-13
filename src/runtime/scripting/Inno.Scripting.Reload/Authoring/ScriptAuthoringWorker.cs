@@ -26,6 +26,9 @@ public sealed class ScriptAuthoringWorker
 {
     private readonly Dictionary<string, IAuthoringHandler> m_handlers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringImporter> m_importers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IAuthoringHistory> m_history = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IAuthoringLanguage> m_languages = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AuthoringPanel> m_panels = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, Type> m_elements = [];
     private readonly Stack<IDisposable> m_owners = [];
     private long? m_revision;
@@ -146,6 +149,14 @@ public sealed class ScriptAuthoringWorker
             {
                 throw new InvalidDataException("Missing authoring handler.");
             }
+            if (request.text is { } text)
+            {
+                return JsonSerializer.SerializeToUtf8Bytes(m_languages[request.id].Analyze(text));
+            }
+            if (request.transition is { } transition)
+            {
+                return JsonSerializer.SerializeToUtf8Bytes(m_history[request.id].Transition(transition));
+            }
             if (request.source is { } source && request.query is null)
             {
                 return m_importers[request.id].Import(source);
@@ -227,14 +238,31 @@ public sealed class ScriptAuthoringWorker
             }
             var fact = new AuthoringType(reference.stableID, type.FullName ?? type.Name, properties, kind, defaults, settingID);
             declarations.Add(fact);
-            if (!typeof(IAuthoringHandler).IsAssignableFrom(type) && !typeof(IAuthoringImporter).IsAssignableFrom(type))
-            {
+            if (!typeof(IAuthoringHandler).IsAssignableFrom(type)
+                && !typeof(IAuthoringImporter).IsAssignableFrom(type)
+                && !typeof(IAuthoringPanel).IsAssignableFrom(type)
+                && !typeof(IAuthoringLanguage).IsAssignableFrom(type)
+                && !typeof(IAuthoringHistory).IsAssignableFrom(type)
+            ) {
                 continue;
             }
             object instance = types.CreateInstance(type);
             if (instance is IDisposable owner)
             {
                 m_owners.Push(owner);
+            }
+            if (instance is IAuthoringPanel panel)
+            {
+                AuthoringPanel declaration = panel.panel;
+                m_panels.Add(declaration.id, declaration);
+            }
+            if (instance is IAuthoringLanguage language)
+            {
+                m_languages.Add(language.language.id, language);
+            }
+            if (instance is IAuthoringHistory history)
+            {
+                m_history.Add(history.kind, history);
             }
             if (instance is IAuthoringHandler handler)
             {
@@ -249,7 +277,10 @@ public sealed class ScriptAuthoringWorker
             revision,
             m_handlers.Values.Select(static handler => handler.command).ToArray(),
             m_importers.Values.Select(static importer => importer.importer).ToArray(),
-            declarations
+            declarations,
+            m_panels.Values.ToArray(),
+            m_languages.Values.Select(static provider => provider.language).ToArray(),
+            m_history.Keys.ToArray()
         );
     }
 

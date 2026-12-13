@@ -44,12 +44,11 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     {
         const string PANEL_ID = "tests.restored-panel";
         m_fixture.Write("Editor/RestoredPanel.editor.cs", $$"""
-            using InnoEditor.Interactions;
+            using InnoEditor.Authoring;
 
-            [EditorPanel("{{PANEL_ID}}", "Restored Panel", defaultOpen: false)]
-            public sealed class RestoredPanel : EditorPanel
+            public sealed class RestoredPanel : IAuthoringPanel
             {
-                protected override void OnDraw(EditorContext context) {}
+                public AuthoringPanel panel => new("{{PANEL_ID}}", "Restored Panel", false, ["Worker content"]);
             }
             """);
         var reloads = new EditorReloadCoordinator();
@@ -599,24 +598,14 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     {
         const string HISTORY_KIND = "tests/shutdown-history";
         m_fixture.Write("Editor/ShutdownHistoryHandler.editor.cs", $$"""
-            using InnoEditor.Interactions;
+            using InnoEditor.Authoring;
 
-            [EditorHistoryHandler("{{HISTORY_KIND}}")]
-            public sealed class ShutdownHistoryHandler : EditorHistoryHandler
+            public sealed class ShutdownHistoryHandler : IAuthoringHistory
             {
-                protected override void Validate(EditorHistoryChange change) {}
+                public string kind => "{{HISTORY_KIND}}";
 
-                protected override EditorHistoryAvailability Query(
-                    EditorHistoryContext context,
-                    EditorHistoryChange change,
-                    EditorHistoryDirection direction
-                ) => EditorHistoryAvailability.Available();
-
-                protected override EditorHistoryResult Apply(
-                    EditorHistoryContext context,
-                    EditorHistoryChange change,
-                    EditorHistoryDirection direction
-                ) => EditorHistoryResult.Success();
+                public string Transition(AuthoringTransition transition)
+                    => transition.payload is [1] ? string.Empty : "Unknown change";
             }
             """);
         var reloads = new EditorReloadCoordinator();
@@ -764,16 +753,6 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.Equal(EditorPlayModeState.Playing, play.state);
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static string? ReadLanguageDisplayName(
-        IEditorInteractionHost interactions,
-        string languageID
-    ) {
-        _ = EditorTextLanguages.Find(interactions, languageID, out string? displayName);
-        return displayName;
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
     private void VerifyCliEdit(
         EditorInteractionRuntime runtime,
         EditorObjectReference target,
@@ -851,16 +830,23 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         }
     }
 
-    private static string TextProvider(string symbol) => $$"""
-        using System.Threading;
-        using InnoEditor.Core;
-        using InnoEditor.Interactions;
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string? ReadLanguageDisplayName(
+        IEditorInteractionHost interactions,
+        string languageID
+    ) {
+        _ = EditorTextLanguages.Find(interactions, languageID, out string? displayName);
+        return displayName;
+    }
 
-        [EditorTextLanguage("tests.cache", "{{symbol}}")]
-        public sealed class TextProvider : IEditorTextLanguage
+    private static string TextProvider(string symbol) => $$"""
+        using InnoEditor.Authoring;
+
+        public sealed class TextProvider : IAuthoringLanguage
         {
-            public EditorTextAnalysis Analyze(EditorTextSnapshot snapshot, CancellationToken cancellationToken)
-                => new EditorTextAnalysis([], [new EditorTextSymbol("{{symbol}}", string.Empty)], []);
+            public AuthoringLanguage language => new("tests.cache", "{{symbol}}");
+
+            public AuthoringSymbol[] Analyze(AuthoringText document) => [new("{{symbol}}", string.Empty)];
         }
         """;
 

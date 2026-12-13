@@ -11,7 +11,9 @@ internal sealed record AuthoringRequest(
     AuthoringSource? source = null,
     bool retire = false,
     AuthoringElement? element = null,
-    AuthoringEdit[]? edits = null
+    AuthoringEdit[]? edits = null,
+    AuthoringText? text = null,
+    AuthoringTransition? transition = null
 );
 
 internal sealed record AuthoringResponse(

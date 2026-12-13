@@ -18,6 +18,8 @@ public sealed class EditorReloadCoordinator : IScriptReloadCoordinator
     private readonly List<GuardReference> m_guards = [];
     private readonly object m_sync = new();
     private readonly Action<Action> m_atBoundary;
+    private WeakReference<ScriptAuthoringSession>? m_authoring;
+    private WeakReference<IEditorAuthoringProjection>? m_projection;
 
     /// <summary>
     /// Creates a coordinator for a host that already drives script updates between runtime frames.
@@ -36,6 +38,57 @@ public sealed class EditorReloadCoordinator : IScriptReloadCoordinator
         ArgumentNullException.ThrowIfNull(atBoundary);
         m_atBoundary = atBoundary;
     }
+
+    /// <summary>
+    /// Attaches the workbench to this project's current and future authoring generations.
+    /// </summary>
+    /// <param name="projection">
+    /// The host registry, weakly held for the lifetime of this workbench.
+    /// </param>
+    public void AttachAuthoring(IEditorAuthoringProjection projection)
+    {
+        ArgumentNullException.ThrowIfNull(projection);
+        if (m_authoring?.TryGetTarget(out ScriptAuthoringSession? session) == true && session.manifest is { } manifest)
+        {
+            IGenerationChange change = projection.Prepare(session, manifest);
+            try
+            {
+                change.PrepareForActivation();
+                change.Apply();
+            }
+            catch
+            {
+                change.RollbackStructure();
+                change.RestorePreviousState();
+                throw;
+            }
+            change.Complete();
+        }
+        m_projection = new WeakReference<IEditorAuthoringProjection>(projection);
+    }
+
+    /// <summary>
+    /// Releases a retiring workbench's registration.
+    /// </summary>
+    /// <param name="projection">
+    /// The retiring registry.
+    /// </param>
+    public void DetachAuthoring(IEditorAuthoringProjection projection)
+    {
+        if (m_projection?.TryGetTarget(out IEditorAuthoringProjection? current) == true && projection == current)
+        {
+            m_projection = null;
+        }
+    }
+
+    /// <inheritdoc/>
+    public IGenerationChange? PrepareAuthoring(
+        ScriptAuthoringSession session,
+        AuthoringManifest manifest
+    ) => m_projection?.TryGetTarget(out IEditorAuthoringProjection? owner) == true ? owner.Prepare(session, manifest) : null;
+
+    /// <inheritdoc/>
+    public void AuthoringPublished(ScriptAuthoringSession session) => m_authoring = new WeakReference<ScriptAuthoringSession>(session);
 
     /// <summary>
     /// Schedules a completed candidate for consideration at the host's next safe activation point.

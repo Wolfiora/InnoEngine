@@ -158,6 +158,52 @@ public sealed class ScriptAuthoringSession : IDisposable
         return candidate;
     }
 
+    /// <summary>
+    /// Reads the completions for a single document revision.
+    /// </summary>
+    /// <param name="generation">
+    /// Published generation observed by the language registry.
+    /// </param>
+    /// <param name="id">
+    /// Language identity.
+    /// </param>
+    /// <param name="document">
+    /// Detached text snapshot.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels admission or discards the reply.
+    /// </param>
+    /// <returns>
+    /// Detached symbols for this document.
+    /// </returns>
+    public Task<AuthoringSymbol[]> AnalyzeAsync(
+        long generation,
+        string id,
+        AuthoringText document,
+        CancellationToken cancellationToken = default
+    ) => ReadAsync<AuthoringSymbol[]>(generation, new AuthoringRequest(id: id, text: document), cancellationToken);
+
+    /// <summary>
+    /// Queries or applies a History operation to worker-owned extension state.
+    /// </summary>
+    /// <param name="generation">
+    /// Current History handler generation.
+    /// </param>
+    /// <param name="kind">
+    /// History payload protocol.
+    /// </param>
+    /// <param name="transition">
+    /// Requested change and direction.
+    /// </param>
+    /// <returns>
+    /// Empty on success or a rejection reason.
+    /// </returns>
+    public Task<string> TransitionAsync(
+        long generation,
+        string kind,
+        AuthoringTransition transition
+    ) => ReadAsync<string>(generation, new AuthoringRequest(id: kind, transition: transition), CancellationToken.None);
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -230,6 +276,7 @@ public sealed class ScriptAuthoringSession : IDisposable
         GenerationCoordinator generations,
         AssetPipeline assets,
         IGenerationChange pluginChange,
+        IScriptReloadCoordinator coordinator,
         Func<bool> isCurrent
     ) {
         lock (m_sync)
@@ -238,7 +285,13 @@ public sealed class ScriptAuthoringSession : IDisposable
             AuthoringManifest facts = candidate.ReadManifest();
             IGenerationChange imports = assets.PrepareAuthoringImporters(facts.importers, candidate);
             var publication = new Publication(this, m_active, candidate, isCurrent);
-            generations.Execute("publish authoring generation", publication, [imports, pluginChange]);
+            List<IGenerationChange> changes = [imports, pluginChange];
+            if (coordinator.PrepareAuthoring(this, facts) is { } projection)
+            {
+                changes.Add(projection);
+            }
+            generations.Execute("publish authoring generation", publication, changes);
+            coordinator.AuthoringPublished(this);
         }
     }
 
@@ -248,6 +301,24 @@ public sealed class ScriptAuthoringSession : IDisposable
         {
             Retire(worker);
         }
+    }
+
+    private async Task<T> ReadAsync<T>(
+        long generation,
+        AuthoringRequest request,
+        CancellationToken cancellationToken
+    ) {
+        Worker worker = m_active ?? throw new InvalidOperationException("Authoring is unavailable.");
+        if (worker.revision != generation)
+        {
+            throw new InvalidOperationException("The authoring provider is stale.");
+        }
+        byte[] bytes = await worker.RequestAsync(request, cancellationToken).ConfigureAwait(false);
+        if (m_active != worker)
+        {
+            throw new InvalidOperationException("The authoring provider retired during the operation.");
+        }
+        return JsonSerializer.Deserialize<T>(bytes) ?? throw new InvalidDataException("Missing authoring response.");
     }
 
     private void Retire(Worker? worker)
@@ -312,6 +383,15 @@ public sealed class ScriptAuthoringSession : IDisposable
                 || manifest.commands.DistinctBy(static command => command.id).Count() != manifest.commands.Count
                 || manifest.types.DistinctBy(static type => type.id).Count() != manifest.types.Count
                 || manifest.types.Any(static type => type.id == Guid.Empty)
+                || manifest.panels.Any(static panel => (
+                    string.IsNullOrWhiteSpace(panel.id)
+                    || string.IsNullOrWhiteSpace(panel.title)
+                    || panel.labels.Any(string.IsNullOrWhiteSpace)
+                ))
+                || manifest.historyKinds.Any(string.IsNullOrWhiteSpace)
+                || manifest.languages.Any(static language => (
+                    string.IsNullOrWhiteSpace(language.id) || string.IsNullOrWhiteSpace(language.title)
+                ))
             ) {
                 throw new InvalidDataException("Invalid or conflicting authoring contributions.");
             }
