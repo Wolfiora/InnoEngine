@@ -107,7 +107,7 @@ public sealed class ExecutionRenderingTests
         {
             return false;
         }
-        EditorScriptExecution.Run(
+        new EditorScriptExecution().Run(
             BUILD,
             project,
             static () => new EngineHostBuilder().UseMetadataSources(

@@ -38,9 +38,9 @@ public sealed class ScriptExecutionGenerationTests
         var oversizedText = new InputSnapshot(0, textInput: [new string('a', ScriptExecutionFrame.INPUT_BYTES_LIMIT)]);
         var oversizedChanges = new InputSnapshot(0, changes: new InputChange[1025]);
         InputSnapshot deviceChange = InputSnapshot.empty.WithDevices([], [default]);
-        Assert.Throws<InvalidDataException>(() => EditorExecutionInput.Encode(oversizedText));
-        Assert.Throws<InvalidDataException>(() => EditorExecutionInput.Encode(oversizedChanges));
-        Assert.Throws<NotSupportedException>(() => EditorExecutionInput.Encode(deviceChange));
+        Assert.Throws<InvalidDataException>(() => new EditorExecutionInput().Encode(oversizedText));
+        Assert.Throws<InvalidDataException>(() => new EditorExecutionInput().Encode(oversizedChanges));
+        Assert.Throws<NotSupportedException>(() => new EditorExecutionInput().Encode(deviceChange));
     }
 
     [Theory]
@@ -66,7 +66,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(await supervisor.StageAsync(identity, directory, PrepareAsync));
             Assert.True(supervisor.TryPublish(identity, expectedActive: null));
 
-            byte[] input = EditorExecutionInput.Encode(
+            byte[] input = new EditorExecutionInput().Encode(
                 new InputSnapshot(0, keysDown: [KeyCode.A], composition: new TextComposition("©", 0, 1))
             ).ToArray();
             switch (field)
@@ -522,7 +522,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Equal(initial.randomSeed, resumed.randomSeed);
             Assert.Equal(initial.sceneIDs, resumed.sceneIDs);
             Assert.Equal(initial.activeSceneID, resumed.activeSceneID);
-            ReadOnlyMemory<byte> frameInput = EditorExecutionInput.Encode(
+            ReadOnlyMemory<byte> frameInput = new EditorExecutionInput().Encode(
                 new InputSnapshot(
                     0,
                     keysDown: [KeyCode.A],

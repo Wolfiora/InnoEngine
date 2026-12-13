@@ -14,15 +14,19 @@ namespace Inno.Editor.ScriptExecution;
 
 internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, IDisposable
 {
-    private static readonly RenderPhaseID COPY_PHASE = new("inno.editor.execution-copy");
+    private readonly RenderPhaseID m_copyPhase = new("inno.editor.execution-copy");
 
-    private readonly RenderTexture m_color;
+    private readonly RenderTexture? m_color;
+    private readonly Action<int, int>? m_prepare;
+    private readonly Action? m_complete;
+    private long m_presentedFrame = -1;
+    private (int width, int height) m_size;
     private readonly IRenderDevice m_device;
     private readonly ScriptExecutionIdentity m_identity;
     private readonly DiagnosticReporter m_diagnostics;
     private readonly RuntimeSubsystemPipeline m_pipeline;
     private readonly RenderRuntime m_runtime;
-    private RenderTextureDescriptor m_readbackDescriptor;
+    private RenderTextureDescriptor? m_readbackDescriptor;
     private PersistentTextureHandle m_readback;
     private Task<RenderTextureReadbackResult>? m_pending;
     private ulong? m_copiedFrame;
@@ -38,10 +42,21 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         IRuntimeContentStore? content,
         IRenderDevice device,
         IRenderLayerCompositionProgramProvider programs,
-        (int width, int height) size
+        (int width, int height) size,
+        bool interactive = false,
+        Action<int, int>? prepare = null,
+        Action? complete = null
     ) {
-        m_color = new RenderTexture("Game output", ColorDescriptor(size));
-        m_readbackDescriptor = ReadbackDescriptor(size);
+        if (interactive)
+        {
+            m_prepare = prepare ?? throw new ArgumentNullException(nameof(prepare));
+            m_complete = complete ?? throw new ArgumentNullException(nameof(complete));
+        }
+        else
+        {
+            m_color = new RenderTexture("Game output", ColorDescriptor(size));
+            m_readbackDescriptor = ReadbackDescriptor(size);
+        }
         m_identity = identity;
         m_device = device;
         m_diagnostics = host.diagnostics.CreateReporter(new DiagnosticSource("inno.editor.execution.rendering", "Rendering"));
@@ -58,7 +73,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 host.types,
                 device,
                 m_diagnostics,
-                contributors: [this],
+                contributors: interactive ? null : [this],
                 targetArtifacts: artifacts,
                 contentScopeProvider: () => SceneContentSource.CreateScope(world.scenes),
                 compositionProgramProvider: programs,
@@ -91,6 +106,10 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     /// <inheritdoc/>
     public void PrepareFrame(ulong frameIndex)
     {
+        if (m_color is null || m_readbackDescriptor is null)
+        {
+            throw new InvalidOperationException("Only capture sessions have an offscreen target.");
+        }
         int width = m_color.descriptor.width;
         int height = m_color.descriptor.height;
         bool resized = width != m_readbackDescriptor.width || height != m_readbackDescriptor.height;
@@ -138,7 +157,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         RenderGraphBuilder graph,
         ulong frameIndex
     ) {
-        if (m_pending is not null || !m_runtime.targets.TryGetTexture(m_color, out PersistentTextureHandle color))
+        if (m_color is null || m_readbackDescriptor is null || m_pending is not null || !m_runtime.targets.TryGetTexture(m_color, out PersistentTextureHandle color))
         {
             return;
         }
@@ -146,7 +165,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         RenderTextureHandle destination = graph.ImportTexture("Game readback", m_readback, m_readbackDescriptor);
         graph.AddCopyPass(
             "Copy game output",
-            COPY_PHASE,
+            m_copyPhase,
             (source, destination, owner: this, frameIndex),
             static (
                 copy,
@@ -162,17 +181,58 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
 
     internal IDisposable EnterExecutionScope() => m_runtime.EnterExecutionScope();
 
+    internal bool Present(
+        RuntimeSession world,
+        long frameNumber,
+        (int width, int height) size
+    ) {
+        if (m_prepare is null || m_complete is null)
+        {
+            throw new InvalidOperationException("Interactive output requires a native presentation surface.");
+        }
+        if (frameNumber <= m_presentedFrame || size.width <= 0 || size.height <= 0)
+        {
+            return false;
+        }
+
+        m_prepare(size.width, size.height);
+        if (m_size != size)
+        {
+            m_device.SetPrimaryPresentationSize(new RenderPresentationSize(size.width, size.height));
+            m_size = size;
+        }
+        using IDisposable graphics = EnterExecutionScope();
+        RenderFrame(world);
+        if (GraphicsSettings.frameStatistics is not { viewCount: > 0 })
+        {
+            return false;
+        }
+        m_complete();
+        m_presentedFrame = frameNumber;
+        return true;
+    }
+
     internal ScriptExecutionRenderedFrame? Render(
         RuntimeSession world,
         long frameNumber,
         (int width, int height) size
     ) {
+        if (m_color is null)
+        {
+            throw new InvalidOperationException("Capture requires an offscreen render session.");
+        }
         if (size != (m_color.descriptor.width, m_color.descriptor.height))
         {
             m_color.Resize(ColorDescriptor(size));
         }
         m_requestedFrame = frameNumber;
         m_ready = null;
+        RenderFrame(world);
+        return m_ready;
+    }
+
+    private void RenderFrame(RuntimeSession world)
+    {
         using IDisposable scope = world.EnterExecutionScope();
         var frame = new RuntimeFrame(
             Time.frameCount - 1,
@@ -192,10 +252,9 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         {
             m_pipeline.EndFrame(frame);
         }
-        return m_ready;
     }
 
-    private static RenderTextureDescriptor ColorDescriptor((int width, int height) size)
+    private RenderTextureDescriptor ColorDescriptor((int width, int height) size)
         => new(
             size.width,
             size.height,
@@ -203,7 +262,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             RenderTextureUsage.ColorAttachment | RenderTextureUsage.CopySource
         );
 
-    private static RenderTextureDescriptor ReadbackDescriptor((int width, int height) size)
+    private RenderTextureDescriptor ReadbackDescriptor((int width, int height) size)
         => new(
             size.width,
             size.height,

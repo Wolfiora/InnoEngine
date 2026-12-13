@@ -1011,7 +1011,7 @@ internal sealed class EditorPreviewModule(
             }
             // Capture the viewport endpoint without running a second simulation in the presentation world.
             InputRuntime input = session.subsystems.GetRequiredSubsystem<InputRuntime>();
-            InputSnapshot snapshot = EditorExecutionInputBridge.Capture(input, preview.frameIndex, deltaTime);
+            InputSnapshot snapshot = preview.input.Capture(input, preview.frameIndex, deltaTime);
             worker.Advance(deltaTime, options.execution!.encodeInput(snapshot));
             preview.input.Apply(input, worker.textInput, m_execution!.active!.Value.generation);
             preview.frameIndex++;

@@ -13,13 +13,13 @@ namespace Inno.Editor.ScriptExecution;
 /// <summary>
 /// Encodes Editor keyboard, pointer and text input for one simulation frame.
 /// </summary>
-public static class EditorExecutionInput
+public sealed class EditorExecutionInput
 {
     private const int ITEM_LIMIT = 1024;
     private const KeyModifier MODIFIER_MASK = KeyModifier.Alt | KeyModifier.Control | KeyModifier.Shift | KeyModifier.Super;
-    private static readonly KeyCode[] KEYS = Enum.GetValues<KeyCode>();
-    private static readonly MouseButton[] BUTTONS = Enum.GetValues<MouseButton>();
-    private static readonly Encoding UTF8 = new UTF8Encoding(false, true);
+    private readonly KeyCode[] m_keys = Enum.GetValues<KeyCode>();
+    private readonly MouseButton[] m_buttons = Enum.GetValues<MouseButton>();
+    private readonly Encoding m_encoding = new UTF8Encoding(false, true);
 
     /// <summary>
     /// Freezes one Editor input capture as a detached frame payload. Device connections require
@@ -31,7 +31,7 @@ public static class EditorExecutionInput
     /// <returns>
     /// The encoded input, bounded by the execution frame budget.
     /// </returns>
-    public static ReadOnlyMemory<byte> Encode(InputSnapshot snapshot)
+    public ReadOnlyMemory<byte> Encode(InputSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (snapshot.devices.Count != 0 || snapshot.deviceChanges.Count != 0)
@@ -40,11 +40,11 @@ public static class EditorExecutionInput
         }
 
         using var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream, UTF8);
-        WriteItems(writer, Array.FindAll(KEYS, snapshot.IsKeyDown), WriteKey);
+        using var writer = new BinaryWriter(stream, m_encoding);
+        WriteItems(writer, Array.FindAll(m_keys, snapshot.IsKeyDown), WriteKey);
         WriteItems(writer, snapshot.keysPressed, WriteKey);
         WriteItems(writer, snapshot.keysReleased, WriteKey);
-        WriteItems(writer, Array.FindAll(BUTTONS, snapshot.IsMouseButtonDown), WriteButton);
+        WriteItems(writer, Array.FindAll(m_buttons, snapshot.IsMouseButtonDown), WriteButton);
         WriteItems(writer, snapshot.mouseButtonsPressed, WriteButton);
         WriteItems(writer, snapshot.mouseButtonsReleased, WriteButton);
         WritePoint(writer, snapshot.mousePosition);
@@ -58,20 +58,33 @@ public static class EditorExecutionInput
         return stream.ToArray();
     }
 
-    internal static InputSnapshot Decode(
+    internal InputSnapshot Decode(
         ReadOnlyMemory<byte> input,
-        long frameIndex
+        long frameIndex,
+        InputSnapshot? previous = null
     ) {
         if (input.IsEmpty)
         {
-            return new InputSnapshot(frameIndex);
+            // Autonomous ticks retain continuous state, never key edges, text commits or motion.
+            if (previous is null)
+            {
+                return new InputSnapshot(frameIndex);
+            }
+            return new InputSnapshot(
+                frameIndex,
+                keysDown: Array.FindAll(m_keys, previous.IsKeyDown),
+                mouseButtonsDown: Array.FindAll(m_buttons, previous.IsMouseButtonDown),
+                mousePosition: previous.mousePosition,
+                modifiers: previous.modifiers,
+                composition: previous.composition
+            );
         }
 
         RequireBudget(input.Length);
         using MemoryStream stream = MemoryMarshal.TryGetArray(input, out ArraySegment<byte> buffer)
                                     ? new MemoryStream(buffer.Array!, buffer.Offset, buffer.Count, writable: false)
                                     : new MemoryStream(input.ToArray(), writable: false);
-        using var reader = new BinaryReader(stream, UTF8);
+        using var reader = new BinaryReader(stream, m_encoding);
         var snapshot = new InputSnapshot(
             frameIndex,
             ReadItems(reader, ReadKey),
@@ -95,7 +108,7 @@ public static class EditorExecutionInput
         return snapshot;
     }
 
-    private static void WriteItems<T>(
+    private void WriteItems<T>(
         BinaryWriter writer,
         IReadOnlyCollection<T> items,
         Action<BinaryWriter, T> write
@@ -108,7 +121,7 @@ public static class EditorExecutionInput
         }
     }
 
-    private static T[] ReadItems<T>(
+    private T[] ReadItems<T>(
         BinaryReader reader,
         Func<BinaryReader, T> read
     ) {
@@ -120,7 +133,7 @@ public static class EditorExecutionInput
         return items;
     }
 
-    private static void WriteChange(
+    private void WriteChange(
         BinaryWriter writer,
         InputChange change
     ) {
@@ -138,7 +151,7 @@ public static class EditorExecutionInput
         writer.Write(change.repeat);
     }
 
-    private static InputChange ReadChange(BinaryReader reader)
+    private InputChange ReadChange(BinaryReader reader)
         => new(
             RequireDefined((InputChangeKind)reader.ReadInt32()),
             ReadKey(reader),
@@ -150,7 +163,7 @@ public static class EditorExecutionInput
             reader.ReadBoolean()
         );
 
-    private static void WriteComposition(
+    private void WriteComposition(
         BinaryWriter writer,
         TextComposition? composition
     ) {
@@ -163,19 +176,19 @@ public static class EditorExecutionInput
         }
     }
 
-    private static TextComposition? ReadComposition(BinaryReader reader)
+    private TextComposition? ReadComposition(BinaryReader reader)
         => reader.ReadBoolean() ? new TextComposition(ReadText(reader), reader.ReadInt32(), reader.ReadInt32()) : null;
 
-    private static void WriteText(
+    private void WriteText(
         BinaryWriter writer,
         string text
     ) {
         RequireBudget(writer.BaseStream.Length + text.Length);
-        RequireBudget(writer.BaseStream.Length + UTF8.GetByteCount(text));
+        RequireBudget(writer.BaseStream.Length + m_encoding.GetByteCount(text));
         writer.Write(text);
     }
 
-    private static void WritePoint(
+    private void WritePoint(
         BinaryWriter writer,
         Vector2 point
     ) {
@@ -183,23 +196,23 @@ public static class EditorExecutionInput
         writer.Write(point.y);
     }
 
-    private static void WriteKey(
+    private void WriteKey(
         BinaryWriter writer,
         KeyCode key
     ) => writer.Write((int)key);
 
-    private static void WriteButton(
+    private void WriteButton(
         BinaryWriter writer,
         MouseButton button
     ) => writer.Write((int)button);
 
-    private static Vector2 ReadPoint(BinaryReader reader) => new(reader.ReadSingle(), reader.ReadSingle());
+    private Vector2 ReadPoint(BinaryReader reader) => new(reader.ReadSingle(), reader.ReadSingle());
 
-    private static KeyCode ReadKey(BinaryReader reader) => RequireDefined((KeyCode)reader.ReadInt32());
+    private KeyCode ReadKey(BinaryReader reader) => RequireDefined((KeyCode)reader.ReadInt32());
 
-    private static MouseButton ReadButton(BinaryReader reader) => RequireDefined((MouseButton)reader.ReadInt32());
+    private MouseButton ReadButton(BinaryReader reader) => RequireDefined((MouseButton)reader.ReadInt32());
 
-    private static string ReadText(BinaryReader reader)
+    private string ReadText(BinaryReader reader)
     {
         int length = reader.Read7BitEncodedInt();
         Stream stream = reader.BaseStream;
@@ -207,10 +220,10 @@ public static class EditorExecutionInput
         {
             throw new InvalidDataException("Frame input contains a truncated text value.");
         }
-        return UTF8.GetString(reader.ReadBytes(length));
+        return m_encoding.GetString(reader.ReadBytes(length));
     }
 
-    private static T RequireDefined<T>(T value)
+    private T RequireDefined<T>(T value)
         where T : struct, Enum
     {
         if (!Enum.IsDefined(value))
@@ -220,7 +233,7 @@ public static class EditorExecutionInput
         return value;
     }
 
-    private static KeyModifier ReadModifiers(BinaryReader reader)
+    private KeyModifier ReadModifiers(BinaryReader reader)
     {
         KeyModifier modifiers = (KeyModifier)reader.ReadInt32();
         return (modifiers & ~MODIFIER_MASK) == 0
@@ -228,12 +241,12 @@ public static class EditorExecutionInput
                : throw new InvalidDataException("Frame input contains unrecognized modifier flags.");
     }
 
-    private static int RequireCount(int count)
+    private int RequireCount(int count)
         => count is >= 0 and <= ITEM_LIMIT
            ? count
            : throw new InvalidDataException("Frame input exceeds its item budget.");
 
-    private static void RequireBudget(long length)
+    private void RequireBudget(long length)
     {
         if (length > ScriptExecutionFrame.INPUT_BYTES_LIMIT)
         {

@@ -43,7 +43,7 @@ internal sealed class EditorExecutionInputBridge
         m_request = request;
     }
 
-    internal static InputSnapshot Capture(
+    internal InputSnapshot Capture(
         InputRuntime input,
         long frameIndex,
         float deltaTime

@@ -86,15 +86,7 @@ public sealed class EditorPlayExecutionTests
                 {
                     createSession = () => world = new ScriptExecutionSession(product.project, product.execution!),
                     createInput = input.CreateBackend,
-                    encodeInput = EditorExecutionInput.Encode,
-                    present = static (
-                        _,
-                        _,
-                        _,
-                        _,
-                        _
-                    ) => throw new InvalidOperationException("This host has no renderer."),
-                    readOutput = static _ => default,
+                    encodeInput = new EditorExecutionInput().Encode,
                     releaseOutput = static () => {}
                 }
             };

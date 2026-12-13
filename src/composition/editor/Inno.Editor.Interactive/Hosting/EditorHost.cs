@@ -631,9 +631,7 @@ internal sealed class EditorHost : ShellHost
                     viewportInputs.ReportOutput(EditorViewportInputs.GAME_VIEW, 0, 0, 0);
                     return gameInputSource.CreateBackend();
                 },
-                encodeInput = EditorExecutionInput.Encode,
-                present = renderingHost.SubmitGameImage,
-                readOutput = renderingHost.ReadGameOutput,
+                encodeInput = new EditorExecutionInput().Encode,
                 releaseOutput = () =>
                 {
                     viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
