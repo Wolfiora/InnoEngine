@@ -206,6 +206,10 @@ public sealed partial class AssetLoader
             m_childContributors.For(importer.targetAssetType).Select(entry =>
                 $"\n{entry.id}:{ComputeSha256Hex(ReadContributorSettings(metadata, entry.id))}")
         );
+        if (m_importers.authoring.active.source is { } worker)
+        {
+            childHashes += string.Concat(ChildProducers(importer, worker).Select(entry => $"\n{entry.id}:{worker.fingerprint}"));
+        }
         return childHashes.Length == 0
                ? primaryHash
                : ComputeSha256Hex(Encoding.UTF8.GetBytes(primaryHash + childHashes));

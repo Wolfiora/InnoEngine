@@ -37,6 +37,8 @@ public sealed class ScriptAuthoringWorker
     private readonly Stack<IDisposable> m_owners = [];
     private readonly Dictionary<string, IAuthoringAction> m_actions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringTextQuery> m_queries = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (AuthoringContributor descriptor, IAuthoringChildContributor handler)> m_contributors = [];
+    private readonly Dictionary<Guid, Type> m_dataTypes = [];
     private long? m_revision;
 
     /// <summary>
@@ -184,6 +186,11 @@ public sealed class ScriptAuthoringWorker
             {
                 return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, edits));
             }
+            if (request.createData != Guid.Empty)
+            {
+                AssetObject value = (AssetObject)types.current.CreateInstance(m_dataTypes[request.createData]);
+                return serialization.Encode(writer => writer.WriteProperties(value));
+            }
             if (request.id is null)
             {
                 throw new InvalidDataException("Missing authoring handler.");
@@ -206,6 +213,28 @@ public sealed class ScriptAuthoringWorker
             }
             if (request.source is { } source && request.query is null)
             {
+                if (request.contribute)
+                {
+                    (AuthoringContributor declaration, IAuthoringChildContributor producer) = m_contributors[request.id];
+                    List<AuthoringChildResult> children = [];
+                    foreach (AuthoringChild child in producer.Contribute(source))
+                    {
+                        if (types.current.GetTypeRef(child.asset.GetType()).stableID != declaration.childTypeID)
+                        {
+                            throw new InvalidDataException("Child asset does not match the declared type.");
+                        }
+                        byte[] bytes = serialization.Encode(writer => writer.WriteProperties(child.asset));
+                        var resultChild = new AuthoringChildResult(
+                            child.localID,
+                            bytes,
+                            child.presentation,
+                            child.runtimePayload,
+                            child.deploymentScope
+                        );
+                        children.Add(resultChild);
+                    }
+                    return JsonSerializer.SerializeToUtf8Bytes(children);
+                }
                 AuthoringImportResult result;
                 if (m_typedImporters.TryGetValue(request.id, out IAuthoringAssetImporter? typed))
                 {
@@ -244,6 +273,8 @@ public sealed class ScriptAuthoringWorker
         TypeCacheSnapshot types = catalog.current;
         ProjectSettingsStore? settings = null;
         List<AuthoringType> declarations = [];
+        List<AuthoringDataType> dataTypes = [];
+        List<AuthoringSetting> editorSettings = [];
         List<AuthoringLanguage> languages = [];
         List<AuthoringInspector> inspectors = [];
         List<AuthoringModule> modules = [];
@@ -315,11 +346,32 @@ public sealed class ScriptAuthoringWorker
             }
             var fact = new AuthoringType(reference.stableID, type.FullName ?? type.Name, properties, kind, defaults, settingID);
             declarations.Add(fact);
+            if (typeof(AssetObject).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) is not null)
+            {
+                string? scope = type.Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                    .FirstOrDefault(static value => value.Key == "Inno.ScriptScope")?.Value;
+                if (scope != "Tests")
+                {
+                    string file = type.Assembly.GetName().Name + ".dll";
+                    ScriptExecutionModule? origin = deployment.modules.FirstOrDefault(
+                        item => item.primary == file || item.preload.Contains(file)
+                    );
+                    bool editor = scope == "Editor" || origin?.editorScopes.GetValueOrDefault(file, origin.editor) == true;
+                    AuthoringDataField[] fields = serialization.GetMetadata(type).members
+                        .Where(static member => (member.visibility & PropertyVisibility.Serialize) != 0)
+                        .Select(member => new AuthoringDataField(member.name, Shape(member.type), member.visibility))
+                        .ToArray();
+                    m_dataTypes.Add(reference.stableID, type);
+                    dataTypes.Add(new AuthoringDataType(reference.stableID, type.FullName ?? type.Name, editor, fields));
+                }
+            }
             if (!typeof(IAuthoringHandler).IsAssignableFrom(type)
                 && !typeof(IAuthoringImporter).IsAssignableFrom(type)
+                && !typeof(IAuthoringChildContributor).IsAssignableFrom(type)
                 && !typeof(IAuthoringAssetImporter).IsAssignableFrom(type)
                 && !typeof(IAuthoringAction).IsAssignableFrom(type)
                 && !typeof(IAuthoringTextQuery).IsAssignableFrom(type)
+                && !typeof(IAuthoringSetting).IsAssignableFrom(type)
                 && !typeof(IAuthoringModule).IsAssignableFrom(type)
                 && !typeof(IAuthoringInspector).IsAssignableFrom(type)
                 && !typeof(IAuthoringPanel).IsAssignableFrom(type)
@@ -336,6 +388,28 @@ public sealed class ScriptAuthoringWorker
             {
                 throw types.CaptureActivationFailure(type, "activate Editor extension", exception);
             }
+        }
+
+        string Shape(Type value)
+        {
+            if (typeof(AssetObject).IsAssignableFrom(value) && builtins.TryGetTypeRef(value, out TypeRef asset))
+            {
+                return asset.stableID.ToString("D");
+            }
+            if (value.IsSZArray)
+            {
+                return "array/" + Shape(value.GetElementType()!);
+            }
+            if (value.IsGenericType && value.GetGenericTypeDefinition() == typeof(List<>))
+            {
+                return "list/" + Shape(value.GetGenericArguments()[0]);
+            }
+            if (value.IsGenericType && value.GetGenericTypeDefinition() == typeof(Dictionary<,>)
+                && value.GetGenericArguments()[0] == typeof(string)
+            ) {
+                return "map/" + Shape(value.GetGenericArguments()[1]);
+            }
+            return value.FullName ?? value.Name;
         }
 
         void Register(object instance)
@@ -358,6 +432,10 @@ public sealed class ScriptAuthoringWorker
                 ArgumentException.ThrowIfNullOrWhiteSpace(declaration.id);
                 m_queries.Add(declaration.id, query);
                 queries.Add(declaration);
+            }
+            if (instance is IAuthoringSetting setting)
+            {
+                editorSettings.Add(setting.setting);
             }
             if (instance is IAuthoringModule module)
             {
@@ -392,6 +470,18 @@ public sealed class ScriptAuthoringWorker
             {
                 m_handlers.Add(handler.command.id, handler);
             }
+            if (instance is IAuthoringChildContributor producer)
+            {
+                AuthoringContributor descriptor = producer.contributor;
+                ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.id);
+                Type parent = new TypeRef(descriptor.parentTypeID).Resolve(types);
+                Type child = new TypeRef(descriptor.childTypeID).Resolve(types);
+                if (!typeof(AssetObject).IsAssignableFrom(parent) || !typeof(AssetObject).IsAssignableFrom(child) || child.IsAbstract)
+                {
+                    throw new InvalidDataException("Invalid child contributor types.");
+                }
+                m_contributors.Add(descriptor.id, (descriptor, producer));
+            }
             if (instance is IAuthoringAssetImporter typed)
             {
                 AuthoringImporter descriptor = typed.importer;
@@ -424,7 +514,10 @@ public sealed class ScriptAuthoringWorker
             inspectors,
             modules,
             actions,
-            queries
+            queries,
+            m_contributors.Values.Select(static item => item.descriptor).ToArray(),
+            dataTypes,
+            editorSettings
         );
     }
 

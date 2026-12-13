@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Inno.Assets;
 using Inno.Editor.Core;
 using Inno.Extensibility.Reload;
+using Inno.Extensibility.Types;
 using Inno.Scripting.Api;
 using Inno.Scripting.Reload;
 
@@ -10,6 +12,7 @@ namespace Inno.Editor.Interactions;
 
 internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjection
 {
+    private Dictionary<Guid, AuthoringInspector[]> m_dataInspectors = [];
     private Dictionary<string, TextLanguageRegistration> m_projectLanguages = new(StringComparer.Ordinal);
 
     IGenerationChange IEditorAuthoringProjection.Prepare(
@@ -17,6 +20,34 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         AuthoringManifest manifest
     ) {
         Snapshot snapshot = extensions;
+        Type Resolve(AuthoringReference field)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(field.label);
+            if (!snapshot.typeSnapshot.TryGetTarget(out TypeCacheSnapshot? types))
+            {
+                throw new InvalidOperationException("The picker type catalog has retired.");
+            }
+            Type type = new TypeRef(field.assetTypeID).Resolve(types);
+            if (!typeof(AssetObject).IsAssignableFrom(type))
+            {
+                throw new InvalidOperationException($"Unknown picker contract '{field.assetTypeID}'.");
+            }
+            return type;
+        }
+
+        Dictionary<Guid, AuthoringInspector[]> inspectors = manifest.inspectors
+            .Where(item => item.assignmentJson is not null)
+            .GroupBy(item => item.typeID)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+        IEditorSettingProjection? projection = snapshot.hostModules
+            .Select(item => item.module)
+            .OfType<IEditorSettingProjection>()
+            .SingleOrDefault();
+        if (projection is null && manifest.settings.Count > 0)
+        {
+            throw new InvalidOperationException("Settings require the host settings service.");
+        }
+        IGenerationChange? settings = projection?.Prepare(manifest.settings.Select(item => (item, Resolve(item.field))).ToArray());
         ActionRegistration[] actions = ProjectActions(snapshot, session, manifest);
         QueryRegistration[] textQueries = ProjectQueries(snapshot, session, manifest);
         var languages = new Dictionary<string, TextLanguageRegistration>(StringComparer.Ordinal);
@@ -71,7 +102,8 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
                                                   : snapshot.hostModules.Select(static item => item.module)
                                                       .OfType<IEditorPreviewPanelFactory>()
                                                       .Single();
-            var view = new ProjectPanel(panel, factory);
+            Type[] contracts = panel.references?.Select(Resolve).ToArray() ?? [];
+            var view = new ProjectPanel(panel, factory, contracts);
             PanelRegistration? previous = snapshot.panels.FirstOrDefault(item => item.attribute.id == panel.id);
             bool open = m_state.TryGetPanelOpen(panel.id, out bool saved) ? saved : panel.defaultOpen;
             view.SetOpen(previous?.panel.isOpen ?? open);
@@ -88,7 +120,18 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             history.Add(new HistoryHandlerRegistration(attribute, typeof(ProjectHistory), handler));
         }
         EditorHistory.HandlerUpdate handlers = m_interactions.historyHost.PrepareHandlerUpdate(CreateHistoryHandlerMap(history));
-        return new ProjectChange(this, snapshot, modules.ToArray(), registrations, languages, actions, textQueries, handlers);
+        return new ProjectChange(
+            this,
+            snapshot,
+            modules.ToArray(),
+            registrations,
+            languages,
+            actions,
+            textQueries,
+            handlers,
+            settings,
+            inspectors
+        );
     }
 
     internal void AttachAuthoring() => m_hostServices.OfType<EditorReloadCoordinator>().SingleOrDefault()?.AttachAuthoring(this);
@@ -103,9 +146,12 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         Dictionary<string, TextLanguageRegistration> languages,
         ActionRegistration[] actions,
         QueryRegistration[] queries,
-        EditorHistory.HandlerUpdate handlers
+        EditorHistory.HandlerUpdate handlers,
+        IGenerationChange? settings,
+        Dictionary<Guid, AuthoringInspector[]> inspectors
     ) : IGenerationChange
     {
+        private readonly Dictionary<Guid, AuthoringInspector[]> m_inspectors = catalog.m_dataInspectors;
         private readonly Guid m_generation = snapshot.generation;
         private readonly ActionRegistration[] m_previousActions = snapshot.actions;
         private readonly QueryRegistration[] m_previousQueries = snapshot.queries;
@@ -118,6 +164,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         /// <inheritdoc/>
         public void PrepareForActivation()
         {
+            settings?.PrepareForActivation();
             if (catalog.m_active != snapshot || snapshot.panels != m_previous)
             {
                 throw new InvalidOperationException("The workbench changed during authoring preparation.");
@@ -131,6 +178,8 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             catalog.m_interactions.PrepareGenerationTransition();
             m_transition = true;
             handlers.Activate();
+            settings?.Apply();
+            catalog.m_dataInspectors = inspectors;
             if (m_previousModules.Length > snapshot.hostModules.Length)
             {
                 catalog.SaveState();
@@ -163,6 +212,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         /// <inheritdoc/>
         public void Complete()
         {
+            settings?.Complete();
             handlers.Complete();
             catalog.m_interactions.CompleteGenerationTransition();
             foreach (ModuleRegistration registration in snapshot.hostModules)
@@ -189,6 +239,8 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             catalog.m_projectLanguages = m_languages;
             Detach(panels);
             Stop(modules);
+            catalog.m_dataInspectors = m_inspectors;
+            settings?.RollbackStructure();
             handlers.Rollback();
             if (m_transition)
             {
@@ -197,7 +249,11 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         }
 
         /// <inheritdoc/>
-        public void RestorePreviousState() => catalog.NotifyExtensionsChanged();
+        public void RestorePreviousState()
+        {
+            settings?.RestorePreviousState();
+            catalog.NotifyExtensionsChanged();
+        }
 
         private void Stop(ModuleRegistration[] registrations)
         {
@@ -228,7 +284,8 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
 
     private sealed class ProjectPanel(
         AuthoringPanel declaration,
-        IEditorPreviewPanelFactory? factory
+        IEditorPreviewPanelFactory? factory,
+        Type[] contracts
     ) : EditorContentPanel
     {
         /// <inheritdoc/>
@@ -240,6 +297,11 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             {
                 EditorActionRequest request = factory!.CreatePreview(context, preview.initializer, preview.initialState, preview.paused);
                 content.StartPreview(context.actions, request);
+            }
+            for (int index = 0; index < contracts.Length; index++)
+            {
+                AuthoringReference field = declaration.references![index];
+                content.AddAssetReference(contracts[index], field.label, null, _ => {});
             }
             foreach (string label in declaration.labels)
             {

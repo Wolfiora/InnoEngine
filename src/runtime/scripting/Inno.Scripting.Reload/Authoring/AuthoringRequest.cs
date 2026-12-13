@@ -16,7 +16,9 @@ internal sealed record AuthoringRequest(
     AuthoringText? text = null,
     AuthoringTransition? transition = null,
     AuthoringActionInput? action = null,
-    bool captureText = false
+    bool captureText = false,
+    bool contribute = false,
+    Guid createData = default
 );
 
 internal sealed record AuthoringResponse(

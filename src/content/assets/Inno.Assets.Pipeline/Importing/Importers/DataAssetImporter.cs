@@ -40,6 +40,12 @@ internal sealed class DataAssetImporter : AssetImporter<AssetObject>
                                            && classification == AssemblyScope.Editor
                                            ? AssetDeploymentScope.AuthoringOnly
                                            : AssetDeploymentScope.Runtime;
+        if (asset is AuthoringImportTable.DetachedAsset detached && context.services.references is AssetLoader loader)
+        {
+            AuthoringDataType schema = loader.importerRegistry.authoring.active.source!.dataTypes
+                .Single(item => item.id == detached.typeID);
+            typeScope = schema.editor ? AssetDeploymentScope.AuthoringOnly : AssetDeploymentScope.Runtime;
+        }
         if (!m_assetScopeRules.CanReference(scope, typeScope))
         {
             throw new InvalidOperationException(

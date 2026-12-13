@@ -68,7 +68,7 @@ internal sealed partial class EditorInteractions
         using ActionInvocation invocation = EnterActionScope();
         if (
             !path.isValid || string.IsNullOrWhiteSpace(path.localPath) || assetID == Guid.Empty
-            || m_catalog is not { } catalog || !catalog.HasInspector(targetType) || !isCurrent()
+            || m_catalog is not { } catalog || !catalog.HasInspector(targetType, assetID) || !isCurrent()
         ) {
             return null;
         }

@@ -9,7 +9,7 @@ namespace Inno.Assets.Pipeline;
 /// <summary>
 /// Reads detached authoring bytes and saves them independently of successful import.
 /// </summary>
-public sealed class AssetSourceStore
+public sealed partial class AssetSourceStore
 {
     private readonly NativeAssetSourceSerialization m_nativeAssetSourceSerialization = new();
     private readonly AtomicFile m_atomicFile = new();

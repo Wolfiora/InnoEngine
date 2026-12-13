@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Inno.Assets;
 using Inno.Extensibility.Types;
+using Inno.Scripting.Api;
 
 namespace Inno.Assets.Pipeline;
 
@@ -32,6 +33,18 @@ public sealed partial class AssetLoader
                 .Select(CreateChildInfo)
                 .ToArray();
         });
+
+    internal void ValidateContributors(IAuthoringImportSource source)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (AuthoringContributor entry in source.contributors)
+        {
+            if (!ids.Add(entry.id) || m_childContributors.Contains(entry.id))
+            {
+                throw new InvalidOperationException($"Duplicate child producer '{entry.id}'.");
+            }
+        }
+    }
 
     internal AssetChildInfo? GetChildInfo(Guid persistentID)
         => Execute<AssetChildInfo?>(() => (
@@ -74,7 +87,53 @@ public sealed partial class AssetLoader
                 writer.Close();
             }
         }
+        if (m_importers.authoring.active.source is { } worker)
+        {
+            foreach (AuthoringContributor entry in ChildProducers(importer, worker))
+            {
+                var input = new AuthoringSource(source.persistentID, source.assetPath.ToString(), source.sourceBytes.ToArray());
+                AuthoringChildResult[] outputs = worker.ContributeAsync(entry.id, input, m_importCancellation).GetAwaiter().GetResult();
+                m_importCancellation.ThrowIfCancellationRequested();
+                var writer = new AssetChildWriter(entry.id);
+                try
+                {
+                    foreach (AuthoringChildResult output in outputs)
+                    {
+                        AssetObject asset;
+                        if (m_types.TryResolve(new TypeRef(entry.childTypeID), out Type? type))
+                        {
+                            asset = (AssetObject)m_types.current.CreateInstance(type!);
+                            RestoreAssetState(asset, output.state);
+                        }
+                        else
+                        {
+                            asset = new AuthoringImportTable.DetachedAsset { typeID = entry.childTypeID, state = output.state };
+                        }
+                        writer.Add(output.localID, asset, output.presentation, output.runtimePayload, output.deploymentScope);
+                    }
+                    children.AddRange(writer.Complete());
+                }
+                finally
+                {
+                    writer.Close();
+                }
+            }
+        }
         return children;
+    }
+
+    private IEnumerable<AuthoringContributor> ChildProducers(
+        AssetImporter importer,
+        IAuthoringImportSource worker
+    ) {
+        if (worker.contributors.Count == 0)
+        {
+            return [];
+        }
+        Guid typeID = importer is AuthoringImportTable.Proxy { typeID: var id } && id != Guid.Empty
+                      ? id
+                      : m_types.TryGetTypeRef(importer.targetAssetType, out TypeRef type) ? type.stableID : Guid.Empty;
+        return worker.contributors.Where(entry => entry.parentTypeID == typeID);
     }
 
     private AssetRecord[] BuildChildRecordsLocked(
@@ -110,7 +169,12 @@ public sealed partial class AssetLoader
             {
                 throw new InvalidOperationException($"Producer '{child.producerID}' must publish a detached child object.");
             }
-            if (!m_types.TryGetTypeRef(child.asset.GetType(), out TypeRef type))
+            TypeRef type;
+            if (child.asset is AuthoringImportTable.DetachedAsset detached)
+            {
+                type = new TypeRef(detached.typeID);
+            }
+            else if (!m_types.TryGetTypeRef(child.asset.GetType(), out type))
             {
                 throw new InvalidOperationException($"Child type '{child.asset.GetType().FullName}' requires a StableTypeID.");
             }
@@ -151,6 +215,11 @@ public sealed partial class AssetLoader
             AssetChildImport child = children[i];
             var dependencies = new AssetDependencyCollection();
             AssetMeta meta = builds[i].meta;
+            if (child.asset is AuthoringImportTable.DetachedAsset detached)
+            {
+                meta.assetStateBytes = detached.state;
+                continue;
+            }
             meta.assetStateBytes = m_serialization.Encode(
                 writer => writer.WriteProperties(child.asset),
                 m_assetSerializationContext.Create(this, dependencies)

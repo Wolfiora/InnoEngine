@@ -14,8 +14,12 @@ namespace Inno.Scripting.Api;
 /// <param name="label">
 /// Caption for the host's versioned property command.
 /// </param>
+/// <param name="assignmentJson">
+/// Optional native data value assigned by the labeled action.
+/// </param>
 public sealed record AuthoringInspector(
     Guid typeID,
     string property,
-    string label
+    string label,
+    string? assignmentJson = null
 );

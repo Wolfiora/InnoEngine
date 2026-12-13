@@ -230,6 +230,11 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     AssetPipeline IAuthoringAssetLookup.authoringPipeline => this;
 
     /// <summary>
+    /// Gets native source templates of the published worker.
+    /// </summary>
+    public IReadOnlyList<AuthoringDataType> dataTypes => authoringSource?.dataTypes ?? [];
+
+    /// <summary>
     /// Occurs after an asset database transaction has committed.
     /// </summary>
     public event Action<AssetChangeSet>? changed
@@ -338,6 +343,28 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     }
 
     /// <summary>
+    /// Creates a native source from worker-owned default properties.
+    /// </summary>
+    /// <param name="typeID">
+    /// The stable type of an available template.
+    /// </param>
+    /// <returns>
+    /// An encoded source ready for a normal asset creation transaction.
+    /// </returns>
+    public byte[] CreateDataSource(Guid typeID)
+    {
+        IAuthoringImportSource source = authoringSource ?? throw new InvalidOperationException("Authoring is unavailable.");
+        _ = source.dataTypes.Single(item => item.id == typeID);
+        byte[] state = source.CreateDataAsync(typeID).GetAwaiter().GetResult();
+        if (source != authoringSource)
+        {
+            throw new InvalidOperationException("The selected template retired during creation.");
+        }
+        var asset = new AuthoringImportTable.DetachedAsset { typeID = typeID, state = state };
+        return CreateSourceStore().Encode(asset);
+    }
+
+    /// <summary>
     /// Checks remote declarations against built-in importers before the generation transaction starts.
     /// </summary>
     /// <param name="declarations">
@@ -355,8 +382,9 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     ) {
         ArgumentNullException.ThrowIfNull(declarations);
         ArgumentNullException.ThrowIfNull(source);
-        AssetImporterRegistry registry = GetLoader().importerRegistry;
-        return registry.PrepareAuthoring(declarations, source);
+        AssetLoader loader = GetLoader();
+        loader.ValidateContributors(source);
+        return loader.importerRegistry.PrepareAuthoring(declarations, source);
     }
 
     private void Subscribe<THandler>(
@@ -381,6 +409,8 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
             observers = (THandler?)Delegate.Remove(observers, observer);
         }
     }
+
+    internal IAuthoringImportSource? authoringSource => m_loader?.importerRegistry.authoring.active.source;
 
     private IDisposable AcquireOperation()
     {

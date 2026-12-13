@@ -21,11 +21,15 @@ namespace Inno.Scripting.Api;
 /// <param name="preview">
 /// Optional preview of the selected scene while this panel is open.
 /// </param>
+/// <param name="references">
+/// Optional asset pickers owned by the visible interval.
+/// </param>
 public sealed record AuthoringPanel(
     string id,
     string title,
     bool defaultOpen,
     string[] labels,
     string? iconID = null,
-    AuthoringPreview? preview = null
+    AuthoringPreview? preview = null,
+    AuthoringReference[]? references = null
 );

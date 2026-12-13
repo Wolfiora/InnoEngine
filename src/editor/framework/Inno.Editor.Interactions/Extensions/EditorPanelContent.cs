@@ -112,16 +112,46 @@ public sealed class EditorPanelContent
         string? token,
         Action<string?> changed,
         AssetPath? owner = null
-    ) where TAsset : AssetObject
-    {
+    ) where TAsset : AssetObject => AddAssetReference(typeof(TAsset), label, token, changed, owner);
+
+    /// <summary>
+    /// Adds an asset picker with a resolved host contract.
+    /// </summary>
+    /// <param name="type">
+    /// Engine asset type required for selection.
+    /// </param>
+    /// <param name="label">
+    /// The field caption.
+    /// </param>
+    /// <param name="token">
+    /// The initial stable token.
+    /// </param>
+    /// <param name="changed">
+    /// The owner thread callback for this interval.
+    /// </param>
+    /// <param name="owner">
+    /// Optional referencing source.
+    /// </param>
+    [ScriptingApiIgnore]
+    public void AddAssetReference(
+        Type type,
+        string label,
+        string? token,
+        Action<string?> changed,
+        AssetPath? owner = null
+    ) {
         EnsureBuilding();
+        if (!typeof(AssetObject).IsAssignableFrom(type))
+        {
+            throw new ArgumentException("An asset contract is required.", nameof(type));
+        }
         ArgumentNullException.ThrowIfNull(label);
         ArgumentNullException.ThrowIfNull(changed);
         if (owner is { isValid: false })
         {
             throw new ArgumentException("The reference owner must be a valid asset path.", nameof(owner));
         }
-        m_items.Add(new AssetReferenceItem(label, typeof(TAsset), owner, token, changed));
+        m_items.Add(new AssetReferenceItem(label, type, owner, token, changed));
     }
 
     /// <summary>

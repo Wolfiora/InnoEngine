@@ -334,7 +334,7 @@ public sealed partial class AssetLoader
                 $"Authoring-only importer '{importer.GetType().FullName}' cannot write a 'runtime' artifact output."
             );
         }
-        if (product.asset is AuthoringImportTable.DetachedAsset candidate && importer.targetAssetType != candidate.GetType())
+        if (product.asset is AuthoringImportTable.DetachedAsset candidate && !importer.targetAssetType.IsInstanceOfType(candidate))
         {
             AssetObject target = (AssetObject)m_types.current.CreateInstance(importer.targetAssetType);
             RestoreAssetState(target, candidate.state);

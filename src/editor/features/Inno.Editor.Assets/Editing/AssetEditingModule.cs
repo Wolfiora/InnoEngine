@@ -93,6 +93,7 @@ public sealed partial class AssetEditingModule : EditorModule
         => m_creations.templates
             .Where(static registration => registration.declaration.showInCreateMenu)
             .Select(static registration => registration.declaration)
+            .Concat(m_pipeline.dataTypes.Select(CreateMenu))
             .ToArray();
 
     /// <summary>
@@ -163,7 +164,7 @@ public sealed partial class AssetEditingModule : EditorModule
         string directory,
         string templateID
     ) {
-        if (!m_pipeline.isInitialized || !m_creations.TryGet(templateID, out _))
+        if (!m_pipeline.isInitialized || !m_creations.TryGet(templateID, out _) && !creationTemplates.Any(value => value.id == templateID))
         {
             return false;
         }
@@ -191,7 +192,10 @@ public sealed partial class AssetEditingModule : EditorModule
         string directory,
         string templateID
     ) {
-        if (!m_creations.TryGet(templateID, out AssetCreationRegistry.Registration? registration) || registration is null)
+        m_creations.TryGet(templateID, out AssetCreationRegistry.Registration? registration);
+        AssetCreationMenuAttribute? declaration = registration?.declaration
+                                                  ?? creationTemplates.SingleOrDefault(item => item.id == templateID);
+        if (declaration is null)
         {
             throw new InvalidOperationException($"Asset creation template '{templateID}' is unavailable.");
         }
@@ -200,7 +204,6 @@ public sealed partial class AssetEditingModule : EditorModule
         {
             throw new InvalidOperationException("The selected Asset directory is not writable.");
         }
-        AssetCreationMenuAttribute declaration = registration.declaration;
         var parent = new AssetPath(directory);
         AssetSourceMount mount = m_pipeline.sourceMounts.Single(source => source.id == parent.source);
         string prefix = parent.localPath.TrimEnd('/');
@@ -217,6 +220,11 @@ public sealed partial class AssetEditingModule : EditorModule
             suffix++;
         }
         while (File.Exists(mount.Resolve(path.localPath)) || File.Exists(mount.Resolve(path.localPath) + ".imeta"));
+        if (registration is null)
+        {
+            AuthoringDataType type = m_pipeline.dataTypes.Single(item => $"inno.data.{item.id:D}" == templateID);
+            return CreateSource(path, m_pipeline.CreateDataSource(type.id));
+        }
         AssetObject candidate = registration.template.Create()
                                 ?? throw new InvalidOperationException($"Asset creation template '{templateID}' returned no asset.");
         if (candidate.GetType() != registration.template.assetType)
@@ -662,6 +670,15 @@ public sealed partial class AssetEditingModule : EditorModule
             throw new InvalidOperationException($"Asset '{relativePath}' could not be deleted.");
         }
     }
+
+    private AssetCreationMenuAttribute CreateMenu(AuthoringDataType type)
+        => new(
+            $"inno.data.{type.id:D}",
+            $"Data/{type.name}",
+            type.editor ? ".editor.iasset" : ".iasset",
+            type.name[(type.name.LastIndexOf('.') + 1)..],
+            groupOrder: 100
+        );
 
     private AssetOperationValidation ValidateRename(
         AssetEditor editor,

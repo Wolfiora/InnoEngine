@@ -36,6 +36,15 @@ public sealed partial class NativeAssetSourceSerialization
     {
         ArgumentNullException.ThrowIfNull(asset);
         ArgumentNullException.ThrowIfNull(services);
+        if (asset is AuthoringImportTable.DetachedAsset detached)
+        {
+            return services.serialization.Serialize(new NativeAssetSourceDocument
+            {
+                stableAssetTypeId = detached.typeID,
+                propertyData = detached.state,
+                dependencies = detached.dependencies
+            });
+        }
         TypeRef type = services.types.GetTypeRef(asset.GetType());
         var dependencies = new AssetDependencyCollection();
         SerializationContext context = services.context.With(dependencies);
@@ -80,6 +89,22 @@ public sealed partial class NativeAssetSourceSerialization
         Type assetType = typeof(TAsset);
         if (assetType == typeof(AssetObject))
         {
+            IAuthoringImportSource? worker = services.references switch
+            {
+                AssetPipeline pipeline => pipeline.authoringSource,
+                AssetLoader loader => loader.importerRegistry.authoring.active.source,
+                _ => null
+            };
+            if (worker?.dataTypes.Any(item => item.id == document.stableAssetTypeId) == true)
+            {
+                dependencies = document.dependencies ?? [];
+                return (TAsset)(AssetObject)new AuthoringImportTable.DetachedAsset
+                {
+                    typeID = document.stableAssetTypeId,
+                    state = document.propertyData,
+                    dependencies = dependencies.ToArray()
+                };
+            }
             if (!services.types.TryResolve(new TypeRef(document.stableAssetTypeId), out Type? declaredType)
                 || declaredType is null || declaredType.IsAbstract || declaredType.ContainsGenericParameters
                 || !assetType.IsAssignableFrom(declaredType)

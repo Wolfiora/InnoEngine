@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Assets.Pipeline;
 using Inno.Scripting.Api;
 
 namespace Inno.Scripting.Reload;
@@ -40,6 +41,15 @@ namespace Inno.Scripting.Reload;
 /// <param name="queries">
 /// Read-only text query declarations.
 /// </param>
+/// <param name="contributors">
+/// Child producers dispatched alongside parent import.
+/// </param>
+/// <param name="dataTypes">
+/// Native source creation templates.
+/// </param>
+/// <param name="settings">
+/// Editor settings backed by the host document.
+/// </param>
 public sealed record AuthoringManifest(
     long revision,
     IReadOnlyList<AuthoringCommand> commands,
@@ -51,7 +61,10 @@ public sealed record AuthoringManifest(
     IReadOnlyList<AuthoringInspector> inspectors,
     IReadOnlyList<AuthoringModule> modules,
     IReadOnlyList<AuthoringAction> actions,
-    IReadOnlyList<AuthoringTextQuery> queries
+    IReadOnlyList<AuthoringTextQuery> queries,
+    IReadOnlyList<AuthoringContributor> contributors,
+    IReadOnlyList<AuthoringDataType> dataTypes,
+    IReadOnlyList<AuthoringSetting> settings
 );
 
 /// <summary>

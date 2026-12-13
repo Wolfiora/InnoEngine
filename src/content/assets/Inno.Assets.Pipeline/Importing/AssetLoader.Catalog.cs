@@ -442,6 +442,18 @@ public sealed partial class AssetLoader
         {
             return null;
         }
+        if (record.meta.importerId == "inno.assets.data" && record.meta.parentPersistentId == Guid.Empty
+            && m_importers.authoring.active.source?.dataTypes.Any(item => item.id == record.stableTypeID) == true
+        ) {
+            return typeof(AuthoringImportTable.DetachedAsset);
+        }
+        if (record.meta.parentPersistentId != Guid.Empty
+            && m_importers.authoring.active.source?.contributors.Any(
+                item => item.id == record.meta.childProducerId && item.childTypeID == record.stableTypeID
+            ) == true && !m_types.TryResolve(new TypeRef(record.stableTypeID), out _)
+        ) {
+            return typeof(AuthoringImportTable.DetachedAsset);
+        }
         if (record.asset is AuthoringImportTable.DetachedAsset)
         {
             return m_importers.FindByID(record.meta.importerId) is AuthoringImportTable.Proxy proxy && proxy.typeID == record.stableTypeID

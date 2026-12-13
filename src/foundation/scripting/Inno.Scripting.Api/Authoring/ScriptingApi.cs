@@ -30,3 +30,6 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AuthoringTextQuery), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IAuthoringAction), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IAuthoringTextQuery), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AuthoringReference), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AuthoringSetting), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(IAuthoringSetting), ScriptingApiScope.Editor)]

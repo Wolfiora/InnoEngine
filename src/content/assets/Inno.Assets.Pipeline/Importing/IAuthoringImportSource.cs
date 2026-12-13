@@ -22,6 +22,48 @@ public interface IAuthoringImportSource
     string fingerprint { get; }
 
     /// <summary>
+    /// Gets native source templates declared in this generation.
+    /// </summary>
+    IReadOnlyList<AuthoringDataType> dataTypes { get; }
+
+    /// <summary>
+    /// Gets child producers declared by this revision.
+    /// </summary>
+    IReadOnlyList<AuthoringContributor> contributors { get; }
+
+    /// <summary>
+    /// Instantiates the selected asset in its declaring process.
+    /// </summary>
+    /// <param name="typeID">
+    /// Stable template type.
+    /// </param>
+    /// <returns>
+    /// Initial native property bytes.
+    /// </returns>
+    Task<byte[]> CreateDataAsync(Guid typeID);
+
+    /// <summary>
+    /// Requests serialized child assets from the declaring worker.
+    /// </summary>
+    /// <param name="id">
+    /// Unique contributor identifier.
+    /// </param>
+    /// <param name="source">
+    /// Frozen source inputs.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels staging before publication.
+    /// </param>
+    /// <returns>
+    /// Children to commit with the parent.
+    /// </returns>
+    Task<AuthoringChildResult[]> ContributeAsync(
+        string id,
+        AuthoringSource source,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
     /// Requests an artifact without transferring catalog or document ownership.
     /// </summary>
     /// <param name="id">
@@ -59,4 +101,30 @@ public sealed record AuthoringImportResult(
     Guid typeID,
     byte[] state,
     IReadOnlyDictionary<string, byte[]> outputs
+);
+
+/// <summary>
+/// Carries serialized child properties and presentation to the import transaction.
+/// </summary>
+/// <param name="localID">
+/// Stable local identity.
+/// </param>
+/// <param name="state">
+/// Encoded child properties.
+/// </param>
+/// <param name="presentation">
+/// Display metadata.
+/// </param>
+/// <param name="runtimePayload">
+/// Runtime output bytes.
+/// </param>
+/// <param name="deploymentScope">
+/// Requested deployment visibility.
+/// </param>
+public sealed record AuthoringChildResult(
+    Guid localID,
+    byte[] state,
+    AssetChildPresentation presentation,
+    byte[] runtimePayload,
+    AssetDeploymentScope deploymentScope
 );

@@ -61,11 +61,19 @@ internal sealed class AuthoringImportTable
                 }
             }
         }
+        foreach (AuthoringContributor entry in source.contributors)
+        {
+            if (builtins.byID.ContainsKey(entry.id) || candidate.byID.ContainsKey(entry.id))
+            {
+                throw new InvalidOperationException($"Child producer '{entry.id}' duplicates an importer.");
+            }
+        }
         return new Change(this, previous, candidate);
     }
 
     internal sealed class DetachedAsset : AssetObject
     {
+        internal AssetDependency[] dependencies { get; set; } = [];
         internal Guid typeID { get; set; }
         internal byte[] state { get; set; } = [];
     }

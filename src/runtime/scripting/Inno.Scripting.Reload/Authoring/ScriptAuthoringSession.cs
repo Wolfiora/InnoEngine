@@ -409,6 +409,28 @@ public sealed class ScriptAuthoringSession : IDisposable
         public string fingerprint { get; private set; } = string.Empty;
 
         /// <inheritdoc/>
+        public IReadOnlyList<AuthoringDataType> dataTypes { get; private set; } = [];
+
+        /// <inheritdoc/>
+        public IReadOnlyList<AuthoringContributor> contributors { get; private set; } = [];
+
+        /// <inheritdoc/>
+        public Task<byte[]> CreateDataAsync(Guid typeID)
+            => RequestAsync(new AuthoringRequest(createData: typeID), CancellationToken.None);
+
+        /// <inheritdoc/>
+        public async Task<AuthoringChildResult[]> ContributeAsync(
+            string id,
+            AuthoringSource source,
+            CancellationToken cancellationToken
+        ) {
+            var request = new AuthoringRequest(id: id, source: source, contribute: true);
+            byte[] bytes = await RequestAsync(request, cancellationToken).ConfigureAwait(false);
+            return JsonSerializer.Deserialize<AuthoringChildResult[]>(bytes)
+                   ?? throw new InvalidDataException("Missing child contribution result.");
+        }
+
+        /// <inheritdoc/>
         public async Task<AuthoringImportResult> ImportAsync(
             string id,
             AuthoringSource source,
@@ -439,6 +461,8 @@ public sealed class ScriptAuthoringSession : IDisposable
             );
             fingerprint = Convert.ToHexString(SHA256.HashData(artifacts));
             AuthoringManifest manifest = ReadManifest();
+            contributors = manifest.contributors;
+            dataTypes = manifest.dataTypes;
             var inspectors = new HashSet<(Guid, string)>();
             foreach (AuthoringInspector inspector in manifest.inspectors)
             {
