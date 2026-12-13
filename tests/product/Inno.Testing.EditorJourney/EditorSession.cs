@@ -25,9 +25,12 @@ internal sealed class EditorSession(
         Target? target = null,
         object? arguments = null
     ) {
+        Descriptor descriptor = await DescribeAsync(new Request("queries") { query = query }, arguments);
         JsonElement data = await SendAsync(new Request("query")
         {
             query = query,
+            expectedGeneration = descriptor.generation,
+            argumentContract = descriptor.argumentContract,
             targets = target is null ? [] : [target],
             arguments = arguments
         });
@@ -87,13 +90,25 @@ internal sealed class EditorSession(
         return result.GetProperty("objects").Deserialize<Target[]>()!.Single();
     }
 
-    private async Task<Request> PrepareAsync(Command command)
-    {
-        JsonElement declarations = await SendAsync(new Request("describe") { action = command.action });
+    private async Task<Descriptor> DescribeAsync(
+        Request request,
+        object? arguments
+    ) {
+        JsonElement declarations = await SendAsync(request);
         Descriptor descriptor = declarations.Deserialize<Descriptor[]>()!
-            .Where(candidate => (candidate.argumentContract.Length != 0) == (command.arguments is not null))
+            .Where(candidate => (candidate.argumentContract.Length != 0) == (arguments is not null))
             .Distinct()
             .Single();
+        if (descriptor.generation == Guid.Empty)
+        {
+            throw new InvalidDataException($"Missing generation for {request.action}{request.query}.");
+        }
+        return descriptor;
+    }
+
+    private async Task<Request> PrepareAsync(Command command)
+    {
+        Descriptor descriptor = await DescribeAsync(new Request("describe") { action = command.action }, command.arguments);
         return new Request("execute")
         {
             action = command.action,

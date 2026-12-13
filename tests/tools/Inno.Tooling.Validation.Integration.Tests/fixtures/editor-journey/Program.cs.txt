@@ -72,6 +72,12 @@ while (Console.ReadLine() is string line)
             or "authoring/invoke" or "scene/save-scene-to-directory";
         data = new[] { new { generation, argumentContract = argument ? "fixture" : "" } };
     }
+    if (operation == "queries")
+    {
+        bool argument = request.GetProperty("query").GetString() == "scene/types";
+        data = new[] { new { generation, argumentContract = argument ? "fixture" : "" } };
+    }
+    if (operation is "query" or "execute" && request.GetProperty("expectedGeneration").GetGuid() != generation) return 6;
     if (operation == "query")
     {
         int target = request.GetProperty("targets").EnumerateArray().Select(value => value.GetProperty("runtimeID").GetInt32()).FirstOrDefault();
