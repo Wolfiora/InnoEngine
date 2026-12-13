@@ -83,21 +83,7 @@ internal sealed class CompilerFixture : IDisposable
             scan,
             m_host.modules.generations
         );
-        string dotnetHost = Path.Combine(
-            Path.GetFullPath("../../..", RuntimeEnvironment.GetRuntimeDirectory()),
-            OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
-        );
-        this.compiler = new ScriptCompiler(
-            new ScriptCompilerOptions
-            {
-                projectRootDirectory = projectRoot,
-                workerHost = resident ? dotnetHost : null,
-                workerEntryAssembly = resident ? typeof(CompilerTestHost).Assembly.Location : null,
-                compilationEnvironment = compilationEnvironment ?? new SdkScriptCompilationEnvironment(dotnetHost, projectRoot)
-            },
-            m_assets,
-            m_plugins
-        );
+        this.compiler = CreateCompiler(resident, compilationEnvironment);
     }
 
     /// <inheritdoc/>
@@ -116,6 +102,27 @@ internal sealed class CompilerFixture : IDisposable
     internal string projectRoot { get; }
 
     internal ScriptCompiler compiler { get; }
+
+    internal ScriptCompiler CreateCompiler(
+        bool resident,
+        IScriptCompilationEnvironmentProvider? compilationEnvironment = null
+    ) {
+        string dotnetHost = Path.Combine(
+            Path.GetFullPath("../../..", RuntimeEnvironment.GetRuntimeDirectory()),
+            OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
+        );
+        return new ScriptCompiler(
+            new ScriptCompilerOptions
+            {
+                projectRootDirectory = projectRoot,
+                workerHost = resident ? dotnetHost : null,
+                workerEntryAssembly = resident ? typeof(CompilerTestHost).Assembly.Location : null,
+                compilationEnvironment = compilationEnvironment ?? new SdkScriptCompilationEnvironment(dotnetHost, projectRoot)
+            },
+            m_assets,
+            m_plugins
+        );
+    }
 
     internal void Write(
         string relativePath,

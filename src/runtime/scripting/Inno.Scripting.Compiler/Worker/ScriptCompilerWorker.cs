@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.Diagnostics;
+using Inno.Core.Jobs;
 
 namespace Inno.Scripting.Compiler;
 
@@ -22,7 +23,7 @@ public sealed class ScriptCompilerWorker(
 ) {
     private readonly ScriptApiCatalog m_api = new();
     private readonly ScriptProjectGenerator m_projects = new();
-    private ScriptCompilerEngine m_engine = new();
+    private ScriptCompilerEngine m_engine = new(JobResourceManager.instance.processCapacity > 1);
     private FrameworkReferenceResolver m_framework = new();
 
     /// <summary>
@@ -46,7 +47,7 @@ public sealed class ScriptCompilerWorker(
         GCMemoryInfo memory = GC.GetGCMemoryInfo();
         if (memory.HighMemoryLoadThresholdBytes > 0 && memory.MemoryLoadBytes >= memory.HighMemoryLoadThresholdBytes)
         {
-            m_engine = new ScriptCompilerEngine();
+            m_engine = new ScriptCompilerEngine(JobResourceManager.instance.processCapacity > 1);
             m_framework = new FrameworkReferenceResolver();
         }
         ScriptCompilerRequest? request = null;

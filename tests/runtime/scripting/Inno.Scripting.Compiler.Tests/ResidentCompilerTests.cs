@@ -13,6 +13,45 @@ namespace Inno.Scripting.Compiler.Tests;
 
 public sealed class ResidentCompilerTests
 {
+    /// <summary>
+    /// Checks that a warm worker emits the same artifacts and warnings as a fresh serial compiler after a save.
+    /// </summary>
+    /// <returns>
+    /// Completion after both compilers emit from the same project snapshot.
+    /// </returns>
+    [Fact]
+    public async Task ResidentBodyEditMatchesIndependentInProcessEmit()
+    {
+        using var fixture = new CompilerFixture(resident: true);
+        fixture.Write("Caller.cs", "#warning Caller\npublic class Caller { public int Read() => new Probe().Value; }");
+        fixture.Write("Probe.cs", "#warning Probe\npublic class Probe { public int Value => 1; }");
+        ScriptCompilationResult first = fixture.Compile();
+        Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
+
+        // Force a fresh emit of downstream assemblies too. A warm hit would embed the original dependency MVID.
+        string cache = Path.GetDirectoryName(first.outputDirectory!)!;
+        Directory.Move(cache, Path.Combine(fixture.projectRoot, "InitialArtifacts"));
+        fixture.Write("Probe.cs", "#warning Probe\npublic class Probe { public int Value => 2; }");
+        ScriptCompilationResult edited = fixture.Compile();
+        fixture.compiler.Dispose();
+        Assert.True(edited.success, string.Join(Environment.NewLine, edited.diagnostics));
+        foreach (string file in new[] { "Inno.GameScripts.dll", "Inno.GameScripts.pdb" })
+        {
+            Assert.NotEqual(first.artifactFingerprints[file], edited.artifactFingerprints[file]);
+        }
+
+        // Remove both assembly and generation hits so the second compiler must emit from the same committed sources.
+        Directory.Move(cache, Path.Combine(fixture.projectRoot, "ResidentArtifacts"));
+        using ScriptCompiler independent = fixture.CreateCompiler(resident: false);
+        ScriptCompilationResult rebuilt = await independent.CompileAuthoringGenerationAsync();
+
+        Assert.True(rebuilt.success, string.Join(Environment.NewLine, rebuilt.diagnostics));
+        Assert.Contains("Inno.GameScripts", rebuilt.compiledAssemblyNames);
+        Assert.Equal(2, edited.diagnostics.Count(static diagnostic => diagnostic.id == "CS1030"));
+        Assert.Equal(rebuilt.diagnostics, edited.diagnostics);
+        Assert.Equal(rebuilt.artifactFingerprints, edited.artifactFingerprints);
+    }
+
     [Fact]
     public void WarmCompilerSurvivesSavesAndDiagnosticsAndRestartsAfterExit()
     {

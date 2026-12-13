@@ -14,6 +14,9 @@ namespace Inno.Scripting.Compiler;
 /// </summary>
 public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
 {
+    private const int MAX_COMPILER_QUOTA = 4;
+    private const int OTHER_ROLE_CAPACITY = 8;
+
     private readonly object m_sync = new();
     private readonly ScriptWorkerRole m_role;
     private readonly string m_directory;
@@ -235,7 +238,13 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
         start.Environment[ScriptRoleConnection.SECRET_NAME] = Convert.ToBase64String(secret);
         try
         {
-            m_worker = JobResourceManager.instance.StartProcess(start, cancellationToken: cancellationToken);
+            JobResourceManager jobs = JobResourceManager.instance;
+            // Jobs sets the child's processor count. Leave room for an SDK evaluation (four units),
+            // Authoring, ProjectTests and two execution workers during reload before increasing the grant.
+            int quota = m_role == ScriptWorkerRole.Compiler
+                        ? Math.Clamp(jobs.processCapacity - OTHER_ROLE_CAPACITY, 1, MAX_COMPILER_QUOTA)
+                        : 1;
+            m_worker = jobs.StartProcess(start, quota, cancellationToken);
             return new ScriptRoleConnection(
                 m_worker.process.StandardOutput.BaseStream,
                 m_worker.process.StandardInput.BaseStream,
