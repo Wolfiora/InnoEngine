@@ -215,6 +215,56 @@ public sealed class RenderOverlayAdmissionTests : RenderRuntimeFixture
         runtime.Detach();
     }
 
+    [Fact]
+    public void LayerOverlayRecordsProducerPassesBetweenWorldColorAndComposition()
+    {
+        using RenderRuntime runtime = CreateRuntime(out TestDeviceProxy proxy, out TestDiagnosticSink diagnostics);
+        var source = new NeutralOverlaySource(runtime.resources) { recordLayer = RecordHudLayer };
+        runtime.RegisterOverlaySource(source);
+
+        RenderFrame(runtime);
+
+        AssertNoOverlayIssues(diagnostics);
+        List<string> passes = PassNames(proxy);
+        int world = passes.FindIndex(name => name.Contains("Layer 1", StringComparison.Ordinal));
+        int hud = passes.FindIndex(name => name.Contains("HUD Mesh", StringComparison.Ordinal));
+        int overlay = passes.FindIndex(
+            name => name.Contains("Overlay 1", StringComparison.Ordinal) && !name.Contains("HUD", StringComparison.Ordinal)
+        );
+        Assert.True(world >= 0 && hud > world && overlay > hud, string.Join("\n", passes));
+        CompiledRenderTexture layer = Assert.Single(
+            proxy.lastGraph!.textures,
+            texture => !texture.imported && texture.name.Contains("Overlay 1 Layer", StringComparison.Ordinal)
+        );
+        Assert.Equal((100, 50), (layer.descriptor.width, layer.descriptor.height));
+        Assert.DoesNotContain(
+            proxy.lastGraph.textures,
+            texture => texture.imported && texture.name.Contains("Overlay", StringComparison.Ordinal)
+        );
+        runtime.Detach();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FailedLayerRecordingRollsBackOnlyItsOverlay(bool throws)
+    {
+        using RenderRuntime runtime = CreateRuntime(out TestDeviceProxy proxy, out TestDiagnosticSink diagnostics);
+        var source = new NeutralOverlaySource(runtime.resources)
+        {
+            recordLayer = throws ? ThrowAfterHudPass : static _ => {}
+        };
+        runtime.RegisterOverlaySource(source);
+
+        RenderFrame(runtime);
+
+        AssertRejected(diagnostics, throws ? "a layer that failed to record" : "RENDER_GRAPH_UNINITIALIZED_READ");
+        Assert.DoesNotContain(diagnostics.items, item => item.code == "RENDER_OUTPUT_COMPOSITION_FAILED");
+        AssertWorldOnly(proxy);
+        Assert.DoesNotContain(PassNames(proxy), name => name.Contains("HUD Mesh", StringComparison.Ordinal));
+        runtime.Detach();
+    }
+
     private RenderRuntime CreateRuntime(
         out TestDeviceProxy proxy,
         out TestDiagnosticSink diagnostics
@@ -229,51 +279,6 @@ public sealed class RenderOverlayAdmissionTests : RenderRuntimeFixture
             diagnostics,
             compositionProgramProvider: new TestCompositionProgramProvider()
         );
-    }
-
-    [Fact]
-    public void LayerOverlayRecordsProducerPassesBetweenWorldColorAndComposition()
-    {
-        using RenderRuntime runtime = CreateRuntime(out TestDeviceProxy proxy, out TestDiagnosticSink diagnostics);
-        var source = new NeutralOverlaySource(runtime.resources) { recordLayer = RecordHudLayer };
-        runtime.RegisterOverlaySource(source);
-
-        RenderFrame(runtime);
-
-        AssertNoOverlayIssues(diagnostics);
-        List<string> passes = PassNames(proxy);
-        int world = passes.FindIndex(name => name.Contains("Layer 1", StringComparison.Ordinal));
-        int hud = passes.FindIndex(name => name.Contains("HUD Mesh", StringComparison.Ordinal));
-        int overlay = passes.FindIndex(name => name.Contains("Overlay 1", StringComparison.Ordinal) && !name.Contains("HUD", StringComparison.Ordinal));
-        Assert.True(world >= 0 && hud > world && overlay > hud, string.Join("\n", passes));
-        CompiledRenderTexture layer = Assert.Single(
-            proxy.lastGraph!.textures,
-            texture => !texture.imported && texture.name.Contains("Overlay 1 Layer", StringComparison.Ordinal)
-        );
-        Assert.Equal((100, 50), (layer.descriptor.width, layer.descriptor.height));
-        Assert.DoesNotContain(proxy.lastGraph.textures, texture => texture.imported && texture.name.Contains("Overlay", StringComparison.Ordinal));
-        runtime.Detach();
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void FailedLayerRecordingRollsBackOnlyItsOverlay(bool throws)
-    {
-        using RenderRuntime runtime = CreateRuntime(out TestDeviceProxy proxy, out TestDiagnosticSink diagnostics);
-        var source = new NeutralOverlaySource(runtime.resources)
-        {
-            recordLayer = throws ? ThrowAfterHudPass : static _ => {},
-        };
-        runtime.RegisterOverlaySource(source);
-
-        RenderFrame(runtime);
-
-        AssertRejected(diagnostics, throws ? "a layer that failed to record" : "RENDER_GRAPH_UNINITIALIZED_READ");
-        Assert.DoesNotContain(diagnostics.items, item => item.code == "RENDER_OUTPUT_COMPOSITION_FAILED");
-        AssertWorldOnly(proxy);
-        Assert.DoesNotContain(PassNames(proxy), name => name.Contains("HUD Mesh", StringComparison.Ordinal));
-        runtime.Detach();
     }
 
     private static void RenderFrame(RenderRuntime runtime)

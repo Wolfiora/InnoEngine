@@ -16,6 +16,24 @@ namespace Inno.Rendering.Runtime;
 /// </remarks>
 public sealed class RenderOverlay
 {
+    private RenderOverlay(
+        string outputID,
+        long version,
+        RenderViewport destination,
+        float opacity
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputID);
+        ArgumentOutOfRangeException.ThrowIfNegative(version);
+        if (!float.IsFinite(opacity) || opacity < 0f || opacity > 1f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(opacity), opacity, "Opacity must be finite and between zero and one.");
+        }
+        this.outputID = outputID;
+        this.version = version;
+        this.destination = destination;
+        this.opacity = opacity;
+    }
+
     /// <summary>
     /// Creates an overlay submission for one output.
     /// </summary>
@@ -46,7 +64,8 @@ public sealed class RenderOverlay
         long version,
         RenderViewport destination,
         float opacity = 1f
-    ) : this(outputID, version, destination, opacity) {
+    ) : this(outputID, version, destination, opacity)
+    {
         if (!textureID.isValid)
         {
             throw new ArgumentException("An overlay requires a producer-owned texture identity.", nameof(textureID));
@@ -88,27 +107,10 @@ public sealed class RenderOverlay
         RenderViewport destination,
         Action<RenderOverlayLayerContext> recordLayer,
         float opacity = 1f
-    ) : this(outputID, version, destination, opacity) {
+    ) : this(outputID, version, destination, opacity)
+    {
         ArgumentNullException.ThrowIfNull(recordLayer);
         this.recordLayer = recordLayer;
-    }
-
-    private RenderOverlay(
-        string outputID,
-        long version,
-        RenderViewport destination,
-        float opacity
-    ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(outputID);
-        ArgumentOutOfRangeException.ThrowIfNegative(version);
-        if (!float.IsFinite(opacity) || opacity < 0f || opacity > 1f)
-        {
-            throw new ArgumentOutOfRangeException(nameof(opacity), opacity, "Opacity must be finite and between zero and one.");
-        }
-        this.outputID = outputID;
-        this.version = version;
-        this.destination = destination;
-        this.opacity = opacity;
     }
 
     /// <summary>

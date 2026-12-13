@@ -172,7 +172,15 @@ public sealed partial class RenderRuntime
                 }
                 layers.Add(color);
             }
-            m_compositor.AddPasses(graph, composition.name, layers, CreateOverlayStage(overlays), output, composition.viewport, composition.format);
+            m_compositor.AddPasses(
+                graph,
+                composition.name,
+                layers,
+                CreateOverlayStage(overlays),
+                output,
+                composition.viewport,
+                composition.format
+            );
             if (output.isValid)
             {
                 graph.MarkOutput(output);

@@ -182,7 +182,10 @@ public sealed partial class RenderRuntime
                overlays,
                m_uploads,
                m_resourceService,
-               (layer, reason) => PublishOverlayRejection(layer.sourceName, layer.output.outputID, reason)
+               (
+                   layer,
+                   reason
+               ) => PublishOverlayRejection(layer.sourceName, layer.output.outputID, reason)
            );
 
     private void PublishOverlayRejection(

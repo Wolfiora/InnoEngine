@@ -205,28 +205,6 @@ internal sealed class RenderLayerCompositor : IDisposable
         }
     }
 
-    private static RenderTextureHandle AddOverlaySource(
-        RenderGraphBuilder graph,
-        string name,
-        OverlayLayer layer,
-        OverlayStage stage,
-        RenderTextureFormat format
-    ) {
-        if (layer.overlay.recordLayer is not { } record)
-        {
-            return graph.ImportTexture(name, layer.texture, layer.descriptor!);
-        }
-        var descriptor = new RenderTextureDescriptor(
-            layer.overlay.destination.width,
-            layer.overlay.destination.height,
-            format,
-            RenderTextureUsage.ColorAttachment | RenderTextureUsage.Sampled
-        );
-        RenderTextureHandle target = graph.CreateTexture($"{name} Layer", descriptor);
-        record(new RenderOverlayLayerContext(graph, target, descriptor, layer.output, stage.uploads, stage.resources));
-        return target;
-    }
-
     private void AddOverlayComposite(
         RenderGraphBuilder graph,
         string name,
@@ -350,6 +328,28 @@ internal sealed class RenderLayerCompositor : IDisposable
         transfer.ReadTexture(source);
         transfer.ClearPresentationTarget(default);
         transfer.HasSideEffect();
+    }
+
+    private static RenderTextureHandle AddOverlaySource(
+        RenderGraphBuilder graph,
+        string name,
+        OverlayLayer layer,
+        OverlayStage stage,
+        RenderTextureFormat format
+    ) {
+        if (layer.overlay.recordLayer is not { } record)
+        {
+            return graph.ImportTexture(name, layer.texture, layer.descriptor!);
+        }
+        var descriptor = new RenderTextureDescriptor(
+            layer.overlay.destination.width,
+            layer.overlay.destination.height,
+            format,
+            RenderTextureUsage.ColorAttachment | RenderTextureUsage.Sampled
+        );
+        RenderTextureHandle target = graph.CreateTexture($"{name} Layer", descriptor);
+        record(new RenderOverlayLayerContext(graph, target, descriptor, layer.output, stage.uploads, stage.resources));
+        return target;
     }
 
     private static void DrawFullscreen(
