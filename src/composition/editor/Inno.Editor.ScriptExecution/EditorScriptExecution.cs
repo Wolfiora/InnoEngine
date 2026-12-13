@@ -166,9 +166,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         RuntimeSubsystemBinding.For(owner => new InputRuntime(backend, owner.identities, owner.events)),
                         AnimationRuntime.CreateBinding()
                     ];
-                    if (content is not null && createUI is not null)
+                    if (createUI is not null)
                     {
-                        bindings.Add(createUI(owner.assets));
+                        bindings.Add(createUI(content is not null ? owner.assets : new EmptyAssetArtifactLookup()));
                     }
                     if (kind == RuntimeSessionKind.Preview)
                     {
@@ -826,5 +826,22 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             => m_previous is null ? default : m_codec.Encode(m_codec.Decode(default, 0, m_previous));
 
         internal void Restore(ReadOnlyMemory<byte> input) => m_previous = m_codec.Decode(input, 0);
+    }
+
+    private sealed class EmptyAssetArtifactLookup : IAssetArtifactLookup
+    {
+        ArtifactLease IAssetArtifactLookup.AcquireArtifact(
+            Guid persistentID,
+            string outputName
+        ) => throw new InvalidOperationException("This runtime session was created without a deployed asset database.");
+
+        bool IAssetArtifactLookup.TryGetArtifact(
+            Guid persistentID,
+            string outputName,
+            out AssetArtifactInfo? artifact
+        ) {
+            artifact = null;
+            return false;
+        }
     }
 }
