@@ -378,6 +378,51 @@ public sealed class AssetImportTests : AssetLoaderFixture
     }
 
     [Fact]
+    public void WatcherReimportsEditedSourceWithoutReplacingUnchangedSidecarOrEntry()
+    {
+        using var workspace = new TestWorkspace();
+        const string PATH = "Text/edit.mutableasset";
+        workspace.WriteText(PATH, "one");
+        using (AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs))
+        {
+            loader.Rescan();
+        }
+        string metadata = workspace.SourcePath(PATH + ".imeta");
+        File.SetLastWriteTimeUtc(metadata, DateTime.UtcNow.AddDays(-1));
+        DateTime timestamp = File.GetLastWriteTimeUtc(metadata);
+        byte[] sidecar = File.ReadAllBytes(metadata);
+        using var pipeline = new AssetPipeline(
+            m_modules,
+            m_types,
+            m_serialization,
+            m_identities,
+            m_diagnostics,
+            m_logs,
+            new AssetPipelineOptions(workspace.assetRoot, workspace.libraryRoot) { fileWatcherFlushDelayMs = 20 }
+        );
+        var path = new AssetPath(new AssetSourceID(), PATH);
+        MutableAsset asset = Assert.IsType<MutableAsset>(pipeline.Load(path, typeof(MutableAsset)));
+        Assert.True(pipeline.TryGetFileSystemEntry(path, out AssetFileEntry entry));
+
+        foreach (string value in new[] { "two", "six" })
+        {
+            workspace.WriteText(PATH, value);
+            Assert.True(
+                SpinWait.SpinUntil(() =>
+                {
+                    pipeline.Update();
+                    return asset.value == value;
+                }, TimeSpan.FromSeconds(5))
+            );
+
+            Assert.True(pipeline.TryGetFileSystemEntry(path, out AssetFileEntry current));
+            Assert.Same(entry, current);
+            Assert.Equal(sidecar, File.ReadAllBytes(metadata));
+            Assert.Equal(timestamp, File.GetLastWriteTimeUtc(metadata));
+        }
+    }
+
+    [Fact]
     public void WarmRescanDiscoversChangedDependencyRenameAndRemovalWithoutEvents()
     {
         using var workspace = new TestWorkspace();

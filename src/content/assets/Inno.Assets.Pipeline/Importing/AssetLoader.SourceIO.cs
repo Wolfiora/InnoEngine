@@ -241,7 +241,10 @@ public sealed partial class AssetLoader
             }
             return;
         }
-        WriteAtomic(metaPath, data);
+        if (existingBytes is null || !existingBytes.AsSpan().SequenceEqual(data))
+        {
+            WriteAtomic(metaPath, data);
+        }
     }
 
     private bool TryReadSourceMeta(

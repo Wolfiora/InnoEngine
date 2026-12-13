@@ -29,6 +29,7 @@ public sealed class AssetFileSystem : IDisposable
     private readonly IReadOnlyDictionary<AssetSourceID, AssetSourceMount> m_mounts;
     private readonly Func<AssetPath, Guid?>? m_persistentIdentityResolver;
     private bool m_identitiesActive;
+    private bool m_refreshRequired;
     private bool m_disposed;
 
     /// <summary>
@@ -175,6 +176,7 @@ public sealed class AssetFileSystem : IDisposable
     public void Start()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
+        m_refreshRequired = true;
         m_watcher.Start();
     }
 
@@ -402,7 +404,7 @@ public sealed class AssetFileSystem : IDisposable
         requiresFullRescan = result.requiresFullRescan;
         if (result.changes.Count > 0 || requiresFullRescan)
         {
-            RefreshSafely();
+            RefreshSafely(!requiresFullRescan && result.changes.Count == 1 ? result.changes[0] : null);
         }
         return result.changes;
     }
@@ -507,7 +509,7 @@ public sealed class AssetFileSystem : IDisposable
         }
     }
 
-    private void RefreshSafely()
+    private void RefreshSafely(AssetChangedEvent? singleChange = null)
     {
         if (m_disposed)
         {
@@ -516,19 +518,51 @@ public sealed class AssetFileSystem : IDisposable
 
         try
         {
+            if (!m_refreshRequired
+                && singleChange is { changeType: WatcherChangeTypes.Changed } change
+                && IsIndexedFileCurrent(change.relativePath)
+            ) {
+                return;
+            }
             Refresh();
+            m_refreshRequired = false;
         }
         catch (IOException)
         {
             // A rename can briefly expose an incomplete directory snapshot. The next watcher
             // batch or explicit refresh will reconcile it without terminating the host process.
-            return;
+            m_refreshRequired = true;
         }
         catch (UnauthorizedAccessException)
         {
             // File permissions can change between enumeration and indexing.
-            return;
+            m_refreshRequired = true;
         }
+    }
+
+    private bool IsIndexedFileCurrent(string relativePath)
+    {
+        // A replacement can fold into a Changed event. Recheck the live file and sidecar identity
+        // before reusing the index. The loader still reconciles the changed source bytes.
+        var path = new AssetPath(new AssetSourceID(), relativePath);
+        lock (m_sync)
+        {
+            AssetFileEntry? entry = m_entries.First(m_pathKey, path.ToString());
+            if (entry is null
+                || entry.isDirectory
+                || entry.assetPath != path
+                || !File.Exists(m_mounts[path.source].Resolve(path.localPath))
+            ) {
+                return false;
+            }
+            return entry.identity.persistentID == ResolveEntryID(path);
+        }
+    }
+
+    private Guid ResolveEntryID(AssetPath path)
+    {
+        Guid sourceID = m_persistentIdentityResolver?.Invoke(path) ?? CreateFallbackPersistentID(path.ToString());
+        return CreateEntryPersistentID(sourceID);
     }
 
     private List<SourceEntry> CollectEntries()
@@ -568,8 +602,7 @@ public sealed class AssetFileSystem : IDisposable
             bool isReadOnly,
             bool isDirectory
         ) {
-            Guid sourceID = m_persistentIdentityResolver?.Invoke(path) ?? CreateFallbackPersistentID(path.ToString());
-            Guid entryID = CreateEntryPersistentID(sourceID);
+            Guid entryID = ResolveEntryID(path);
             if (!identities.Add(entryID))
             {
                 throw new InvalidDataException($"Asset source path '{path}' duplicates a persistent entry identity.");
