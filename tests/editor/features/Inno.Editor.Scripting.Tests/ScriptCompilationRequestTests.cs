@@ -258,6 +258,16 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         WriteVersion(m_fixture, 2);
         m_fixture.Rescan();
         IScriptCompilationTicket ticket = scripting.RequestCompilation();
+        EditorModalExtension modal = runtime.modals.Single(value => value.id == "scripting.compilation");
+        Assert.Equal("Compiling Scripts", modal.title);
+        PumpEditorUntil(
+            m_fixture,
+            runtime,
+            () => modal.TryGetProgress(out EditorModalProgress progress) && progress.title == "Applying Scripts",
+            () => scripting.progress.status,
+            focused: false
+        );
+        Assert.True(scripting.progress.isApplying);
         PumpEditorUntil(
             m_fixture,
             runtime,

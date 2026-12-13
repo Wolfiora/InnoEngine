@@ -50,6 +50,7 @@ internal sealed partial class EditorWorkbench
                     m_pendingProgressCancellation = null;
                     modal.CancelProgress(operationID);
                 }
+                active.Title = progress.title ?? modal.title;
                 active.Refresh(progress);
             }
             else
@@ -65,7 +66,7 @@ internal sealed partial class EditorWorkbench
 
         var dialog = new AvaloniaProgressWindow(operationID => m_pendingProgressCancellation = operationID)
         {
-            Title = modal.title
+            Title = progress.title ?? modal.title
         };
         m_progressWindow = dialog;
         m_progressOwner = new WeakReference<EditorModalExtension>(modal);

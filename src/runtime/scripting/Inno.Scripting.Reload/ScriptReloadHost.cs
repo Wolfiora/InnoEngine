@@ -983,7 +983,8 @@ public sealed class ScriptReloadHost : IDisposable
                     current.cancellationRequested || cancellationRequested,
                     (m_activeCompilationCancellation is not null || m_stagingCancellation is not null)
                     && m_activeProgressOperation == current.operationID
-                    && (canCancel || isCompilerUpdate) && !current.cancellationRequested && !cancellationRequested
+                    && (canCancel || isCompilerUpdate) && !current.cancellationRequested && !cancellationRequested,
+                    m_stagingCancellation is not null
                 )
             );
         }

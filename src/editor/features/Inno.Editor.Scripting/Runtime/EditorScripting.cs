@@ -140,7 +140,8 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
                 current?.fraction ?? 0f,
                 message,
                 current?.cancellationRequested ?? false,
-                current?.canCancel ?? false
+                current?.canCancel ?? false,
+                current?.isApplying ?? false
             );
         }
     }

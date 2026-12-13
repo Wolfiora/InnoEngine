@@ -15,7 +15,13 @@ internal sealed class ScriptCompilationModal(IEditorScriptCompilation scripting)
         get
         {
             EditorScriptCompilationProgress snapshot = scripting.progress;
-            return new(snapshot.operationID, snapshot.status, snapshot.fraction, snapshot.canCancel && !snapshot.cancellationRequested);
+            return new(
+                snapshot.operationID,
+                snapshot.status,
+                snapshot.fraction,
+                snapshot.canCancel && !snapshot.cancellationRequested,
+                snapshot.isApplying ? "Applying Scripts" : null
+            );
         }
     }
 
