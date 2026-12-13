@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -13,6 +14,7 @@ internal static class WindowsProcessLauncher
 {
     private const int MAX_PATH = 260;
     private const int STANDARD_INPUT_HANDLE = -10;
+    private const uint CREATE_UNICODE_ENVIRONMENT = 0x0000_0400;
     private const uint CREATE_NO_WINDOW = 0x0800_0000;
     private const uint CREATE_SUSPENDED = 0x0000_0004;
     private const uint EXTENDED_STARTUPINFO_PRESENT = 0x0008_0000;
@@ -117,6 +119,12 @@ internal static class WindowsProcessLauncher
                 attributeList = attributeList
             };
             var commandLine = new StringBuilder(BuildCommandLine(startInfo));
+            string environment = string.Join(
+                '\0',
+                startInfo.Environment
+                    .OrderBy(static pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+                    .Select(static pair => $"{pair.Key}={pair.Value}")
+            ) + "\0\0";
             if (!CreateProcessW(
                 ToApplicationName(startInfo.FileName),
                 commandLine,
@@ -125,8 +133,9 @@ internal static class WindowsProcessLauncher
                 true,
                 (startInfo.CreateNoWindow ? CREATE_NO_WINDOW : 0)
                 | CREATE_SUSPENDED
-                | EXTENDED_STARTUPINFO_PRESENT,
-                nint.Zero,
+                | EXTENDED_STARTUPINFO_PRESENT
+                | CREATE_UNICODE_ENVIRONMENT,
+                environment,
                 startInfo.WorkingDirectory,
                 ref startup,
                 out ProcessInformation information
@@ -576,7 +585,7 @@ internal static class WindowsProcessLauncher
         nint threadAttributes,
         [MarshalAs(UnmanagedType.Bool)] bool inheritHandles,
         uint creationFlags,
-        nint environment,
+        string environment,
         string currentDirectory,
         ref StartupInfoEx startupInfo,
         out ProcessInformation processInformation

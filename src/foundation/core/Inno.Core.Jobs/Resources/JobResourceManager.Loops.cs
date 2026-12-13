@@ -16,6 +16,35 @@ public sealed partial class JobResourceManager
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(body);
+        ForEach(items, options, (
+            item,
+            _
+        ) => body(item));
+    }
+
+    /// <summary>
+    /// Runs a bounded loop that supports early termination by the caller.
+    /// </summary>
+    /// <typeparam name="T">
+    /// The item type.
+    /// </typeparam>
+    /// <param name="items">
+    /// Independent inputs consumed by participating workers.
+    /// </param>
+    /// <param name="options">
+    /// Parallelism ceiling and cancellation policy.
+    /// </param>
+    /// <param name="body">
+    /// Item operation and access to the shared loop's stop state.
+    /// </param>
+    public void ForEach<T>(
+        IEnumerable<T> items,
+        ParallelOptions options,
+        Action<T, ParallelLoopState> body
+    ) {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(body);
         options.CancellationToken.ThrowIfCancellationRequested();
 
         // The foreground caller always participates, even when background work has saturated every helper.

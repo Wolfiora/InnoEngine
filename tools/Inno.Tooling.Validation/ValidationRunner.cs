@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Xml.Linq;
 using Inno.Build.Toolchains;
 using Inno.Core.IO;
+using Inno.Core.Jobs;
 using Inno.Tooling.Architecture;
 using Inno.Tooling.Documentation;
 
@@ -862,7 +863,7 @@ internal static class ValidationRunner
         async Task VerifyClosingStateAsync()
         {
             Task<Dictionary<string, string>> sourceCapture = ValidationInputs.CaptureAsync(plan.root, cancellationToken);
-            Task<string> environmentCapture = Task.Run(() => ValidationEnvironment.CaptureAsync(
+            Task<string> environmentCapture = JobResourceManager.instance.RunIOAsync(() => ValidationEnvironment.CaptureAsync(
                 plan.root,
                 plan.dotnet,
                 plan.contexts.Values,

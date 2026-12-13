@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Build.Toolchains;
+using Inno.Core.Jobs;
 
 namespace Inno.Tooling.Validation;
 
@@ -198,9 +199,8 @@ internal static class ValidationEnvironment
         }
         var identities = new string[roots.Count];
         // Each worker owns its input snapshot. All bytes and inventories are read again at the closing freshness check.
-        Parallel.For(
-            0,
-            roots.Count,
+        JobResourceManager.instance.ForEach(
+            Enumerable.Range(0, roots.Count),
             new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4), CancellationToken = cancellationToken },
             index => identities[index] = NativeBuildFingerprint.Create(
                 [],

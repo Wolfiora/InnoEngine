@@ -6,6 +6,8 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Content;
+using Inno.Core.Execution;
+using Inno.Core.Jobs;
 
 namespace Inno.Assets;
 
@@ -15,6 +17,7 @@ namespace Inno.Assets;
 public sealed partial class AssetDatabase
 {
     private const int MAX_PENDING_LOADS = 32;
+    private readonly IBackgroundJobs m_payloadJobs = JobResourceManager.instance;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private readonly List<PendingAcquisition> m_pendingLoads = [];
     private readonly Dictionary<Guid, SharedPreparation> m_preparations = [];
@@ -144,7 +147,7 @@ public sealed partial class AssetDatabase
                 {
                     if (!m_payloadReads.TryGetValue(read, out SharedPayload? payload))
                     {
-                        payload = new SharedPayload(read, m_content.Acquire(read.key), m_payloadReadSlots);
+                        payload = new SharedPayload(m_payloadJobs, read, m_content.Acquire(read.key), m_payloadReadSlots);
                         m_payloadReads.Add(read, payload);
                         m_preparingBytes += read.length;
                         m_payloadReadsStarted++;
@@ -359,6 +362,7 @@ public sealed partial class AssetDatabase
     private sealed class SharedPayload
     {
         internal SharedPayload(
+            IBackgroundJobs jobs,
             PayloadRead read,
             ContentReadLease lease,
             SemaphoreSlim slots
@@ -368,13 +372,13 @@ public sealed partial class AssetDatabase
             {
                 if (ExecutionContext.IsFlowSuppressed())
                 {
-                    this.preparation = Task.Run(() => PrepareAsync(read, lease, slots, cancellation.Token));
+                    this.preparation = jobs.RunIOAsync(() => PrepareAsync(read, lease, slots, cancellation.Token));
                 }
                 else
                 {
                     using (ExecutionContext.SuppressFlow())
                     {
-                        this.preparation = Task.Run(() => PrepareAsync(read, lease, slots, cancellation.Token));
+                        this.preparation = jobs.RunIOAsync(() => PrepareAsync(read, lease, slots, cancellation.Token));
                     }
                 }
             }

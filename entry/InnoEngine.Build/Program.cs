@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Build.Cli;
+using Inno.Core.Jobs;
 
 namespace InnoEngine.Build;
 
@@ -23,6 +24,7 @@ internal static class Program
         Console.CancelKeyPress += onCancel;
         try
         {
+            using IDisposable jobs = JobResourceManager.instance.EnterEntry(cancellation.Token);
             return await BuildApplication.RunAsync(CreateArguments(arguments), cancellation.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)

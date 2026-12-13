@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.IO;
+using Inno.Core.Jobs;
 
 namespace Inno.Tooling.Validation;
 
@@ -55,9 +56,8 @@ internal static class ValidationInputs
         string[] paths = files.Split('\0', StringSplitOptions.RemoveEmptyEntries).Distinct().Order(StringComparer.Ordinal).ToArray();
         var identities = new string[paths.Length];
         // Independent owners may read concurrently, but every scan still reads current bytes and drains all workers.
-        await Parallel.ForAsync(
-            0,
-            paths.Length,
+        await JobResourceManager.instance.ForEachAsync(
+            Enumerable.Range(0, paths.Length),
             new ParallelOptions
             {
                 MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4),

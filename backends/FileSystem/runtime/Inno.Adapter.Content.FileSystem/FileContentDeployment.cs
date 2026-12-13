@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Adapter.Content.FileSystem;
 using Inno.Content;
+using Inno.Core.Jobs;
 using Inno.Core.Serialization;
 using Inno.Storage;
 
@@ -88,7 +89,7 @@ public sealed class FileContentDeployment
         PackContentStore? source = null;
         try
         {
-            source = await Task.Run(() => ContentPackReader.Open(
+            source = await JobResourceManager.instance.RunAsync(() => ContentPackReader.Open(
                 stream,
                 pack,
                 serialization,

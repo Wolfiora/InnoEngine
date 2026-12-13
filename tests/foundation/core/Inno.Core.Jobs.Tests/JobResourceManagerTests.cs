@@ -1,0 +1,273 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace Inno.Core.Jobs.Tests;
+
+[Collection(nameof(JobResourceManagerTests))]
+public sealed class JobResourceManagerTests
+{
+    private readonly JobResourceManager m_jobs = JobResourceManager.instance;
+    private readonly TimeSpan m_timeout = TimeSpan.FromSeconds(30);
+
+    [Fact]
+    public async Task SaturatedBackgroundCancelsQueuedWorkWhileFramesAndShutdownAdvance()
+    {
+        Assert.Same(m_jobs, JobResourceManager.instance);
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int remaining = m_jobs.computeCapacity;
+        Task[] work = Enumerable.Range(0, remaining).Select(_ => m_jobs.RunAsync(() =>
+        {
+            if (Interlocked.Decrement(ref remaining) == 0) entered.SetResult();
+
+            Assert.True(release.Wait(m_timeout));
+        })).ToArray();
+        try
+        {
+            await entered.Task.WaitAsync(m_timeout);
+            using var cancellation = new CancellationTokenSource();
+            bool ran = false;
+            Task queued = m_jobs.RunAsync(() => ran = true, cancellation.Token);
+            Task io = m_jobs.RunIOAsync(() => Task.FromResult(ran = true), cancellation.Token);
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued.WaitAsync(m_timeout));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => io.WaitAsync(m_timeout));
+            Assert.False(ran);
+            int recorded = 0;
+            m_jobs.ForEach([1, 2], new ParallelOptions(), value => recorded += value);
+            Assert.Equal(3, recorded);
+            await m_jobs.RunShutdownAsync(() => Task.CompletedTask).WaitAsync(m_timeout);
+            using var frame = new JobScheduler(JobExecutionMode.SingleThread);
+            frame.BeginFrame();
+            frame.Schedule(() => recorded++);
+            frame.EndFrame();
+            Assert.Equal(4, recorded);
+        }
+        finally
+        {
+            release.Set();
+            await Task.WhenAll(work).WaitAsync(m_timeout);
+        }
+    }
+
+    [Fact]
+    public async Task PendingIOYieldsAllComputePermitsAndPostsBoundedOwnerCompletions()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int remaining = m_jobs.computeCapacity + 1;
+        Task[] waits = Enumerable.Range(0, remaining).Select(_ => m_jobs.RunIOAsync(async () =>
+        {
+            if (Interlocked.Decrement(ref remaining) == 0) started.SetResult();
+
+            await release.Task;
+        })).ToArray();
+        try
+        {
+            await started.Task.WaitAsync(m_timeout);
+            Assert.Equal(7, await m_jobs.RunAsync(() => 7).WaitAsync(m_timeout));
+        }
+        finally
+        {
+            release.SetResult();
+            await Task.WhenAll(waits).WaitAsync(m_timeout);
+        }
+
+        await m_jobs.RunAsync(() =>
+        {
+            using var frame = new JobScheduler(JobExecutionMode.SingleThread, new JobSchedulerOptions { mainThreadDrainBudget = 1 });
+            int owner = Environment.CurrentManagedThreadId;
+            List<int> completions = [];
+            using DedicatedThreadLease worker = m_jobs.StartThread("owner-queue", () =>
+            {
+                frame.EnqueueMainThread(() => completions.Add(Environment.CurrentManagedThreadId));
+                frame.EnqueueMainThread(() => completions.Add(Environment.CurrentManagedThreadId));
+            });
+            Assert.True(worker.Join(m_timeout));
+            frame.DrainMainThreadQueue();
+            Assert.Equal([owner], completions);
+            frame.DrainMainThreadQueue();
+            Assert.Equal([owner, owner], completions);
+        }).WaitAsync(m_timeout);
+    }
+
+    [Fact]
+    public async Task SaturatedRetirementStillAllowsBackgroundAndCancelsQueuedShutdown()
+    {
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task running = m_jobs.RunShutdownAsync(() =>
+        {
+            entered.SetResult();
+            Assert.True(release.Wait(m_timeout));
+            return Task.CompletedTask;
+        });
+        try
+        {
+            await entered.Task.WaitAsync(m_timeout);
+            using var cancellation = new CancellationTokenSource();
+            Task queued = m_jobs.RunShutdownAsync(() => throw new InvalidOperationException(), cancellation.Token);
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued.WaitAsync(m_timeout));
+            await m_jobs.RunAsync(() => 1).WaitAsync(m_timeout);
+        }
+        finally
+        {
+            release.Set();
+            await running.WaitAsync(m_timeout);
+        }
+    }
+
+    [Fact]
+    public void DedicatedClaimsSurviveJoinTimeoutAndReturnOnlyAfterExit()
+    {
+        using var release = new ManualResetEventSlim();
+        List<DedicatedThreadLease> workers = [];
+        try
+        {
+            for (int index = 0; index < m_jobs.dedicatedCapacity; index++)
+            {
+                workers.Add(m_jobs.StartThread("dedicated", () => Assert.True(release.Wait(m_timeout))));
+            }
+            Assert.False(workers[0].Join(TimeSpan.Zero));
+            Assert.Throws<InvalidOperationException>(() => m_jobs.StartThread("excess", () => {}));
+        }
+        finally
+        {
+            release.Set();
+            foreach (DedicatedThreadLease worker in workers)
+            {
+                worker.Dispose();
+            }
+        }
+        using DedicatedThreadLease replacement = m_jobs.StartThread("replacement", () => {});
+        Assert.True(replacement.Join(m_timeout));
+    }
+
+    [Fact]
+    public async Task EntryCancelsQueuedProjectsAndTerminatesStalledChildrenBeforeRegrant()
+    {
+        using IDisposable entry = m_jobs.EnterEntry();
+        Assert.Throws<InvalidOperationException>(() => m_jobs.EnterEntry());
+        await using OwnedProcess slow = m_jobs.StartProcess(Stalled(), m_jobs.processCapacity);
+        using var cancellation = new CancellationTokenSource();
+        Task<OwnedProcess> other = m_jobs.StartProcessAsync(Stalled(), cancellationToken: cancellation.Token);
+        Assert.False(other.IsCompleted);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => other.WaitAsync(m_timeout));
+        Task<OwnedProcess> pending = m_jobs.StartProcessAsync(Stalled());
+        entry.Dispose();
+        Assert.True(slow.process.HasExited);
+        await slow.exit.WaitAsync(m_timeout);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(m_timeout));
+        using IDisposable next = m_jobs.EnterEntry();
+        ProcessOutput result = await m_jobs.RunProcessAsync(Shell("exit 0", "exit 0"), m_jobs.processCapacity);
+        Assert.Equal(0, result.exitCode);
+    }
+
+    [Fact]
+    public async Task FailedStartsAndPrelaunchCancellationPreserveTheFullGrant()
+    {
+        var missing = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N")));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => m_jobs.RunProcessAsync(
+            missing,
+            m_jobs.processCapacity,
+            new CancellationToken(canceled: true)
+        ));
+        await Assert.ThrowsAsync<Win32Exception>(() => m_jobs.RunProcessAsync(missing, m_jobs.processCapacity));
+        ProcessOutput result = await m_jobs.RunProcessAsync(
+            Shell("echo $INNO_JOB_QUOTA:$DOTNET_PROCESSOR_COUNT", "echo %INNO_JOB_QUOTA%:%DOTNET_PROCESSOR_COUNT%"),
+            m_jobs.processCapacity
+        ).WaitAsync(m_timeout);
+        Assert.Equal($"{m_jobs.processCapacity}:{m_jobs.processCapacity}", result.output.Trim());
+    }
+
+    [Fact]
+    public async Task CancellationAfterLaunchReclaimsCapacityBeforeCompetingProjectStarts()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await using OwnedProcess first = m_jobs.StartProcess(Stalled(), m_jobs.processCapacity, cancellation.Token);
+        Task<OwnedProcess> second = m_jobs.StartProcessAsync(Stalled(), m_jobs.processCapacity);
+        Assert.False(second.IsCompleted);
+        cancellation.Cancel();
+        await using OwnedProcess replacement = await second.WaitAsync(m_timeout);
+        Assert.True(first.process.HasExited);
+        Assert.Equal(m_jobs.processCapacity, replacement.quota);
+        await first.exit.WaitAsync(m_timeout);
+    }
+
+    [Fact]
+    public async Task IndependentHandoffSurvivesParentShutdownAndRejectsCanceledOrExitedEntries()
+    {
+        using IDisposable entry = m_jobs.EnterEntry();
+        using var cancellation = new CancellationTokenSource();
+        await using (OwnedProcess canceled = m_jobs.StartEntry(Stalled(), cancellation.Token))
+        {
+            cancellation.Cancel();
+            await canceled.exit.WaitAsync(m_timeout);
+            Assert.Throws<InvalidOperationException>(canceled.TransferToIndependentEntry);
+        }
+        await using (OwnedProcess exited = m_jobs.StartEntry(Shell("exit 0", "exit 0")))
+        {
+            await exited.exit.WaitAsync(m_timeout);
+            Assert.Throws<InvalidOperationException>(exited.TransferToIndependentEntry);
+        }
+        await using OwnedProcess independent = m_jobs.StartEntry(Stalled());
+        StreamWriter input = independent.process.StandardInput;
+        independent.TransferToIndependentEntry();
+        entry.Dispose();
+        Assert.False(independent.exit.IsCompleted);
+        input.Close();
+        await independent.exit.WaitAsync(m_timeout);
+    }
+
+    [Fact]
+    public async Task BothPipesDrainBeyondKernelCapacityAndPreserveNonzeroExit()
+    {
+        ProcessStartInfo start = Shell(
+            "i=0; while [ $i -lt 9000 ]; do echo stdout0123456789; echo stderr0123456789 >&2; i=$((i+1)); done; exit 7",
+            "(for /L %i in (1,1,9000) do @(echo stdout0123456789& echo stderr0123456789 1>&2)) & exit 7"
+        );
+        ProcessOutput output = await m_jobs.RunProcessAsync(start).WaitAsync(m_timeout);
+        Assert.Equal(7, output.exitCode);
+        Assert.Equal(9000, output.output.Count(value => value == '\n'));
+        Assert.Equal(9000, output.error.Count(value => value == '\n'));
+    }
+
+    [Fact]
+    public async Task OversizedPipeFailsAndReleasesTheGrant()
+    {
+        ProcessStartInfo start = Shell(
+            "head -c 9000000 /dev/zero >&2",
+            "for /L %i in (1,1,100000) do @echo " + new string('x', 100) + " 1>&2"
+        );
+        await Assert.ThrowsAsync<InvalidDataException>(() => m_jobs.RunProcessAsync(start).WaitAsync(m_timeout));
+        await using OwnedProcess replacement = m_jobs.StartProcess(Stalled(), m_jobs.processCapacity);
+    }
+
+    private ProcessStartInfo Stalled()
+    {
+        ProcessStartInfo start = Shell("read line", "set /p line=");
+        start.RedirectStandardInput = true;
+        return start;
+    }
+
+    private ProcessStartInfo Shell(
+        string unix,
+        string windows
+    ) {
+        if (OperatingSystem.IsWindows())
+        {
+            return new ProcessStartInfo("cmd.exe") { ArgumentList = { "/d", "/c", windows } };
+        }
+
+        return new ProcessStartInfo("/bin/sh") { ArgumentList = { "-c", unix } };
+    }
+}

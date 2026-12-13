@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Jobs/Inno.Core.Jobs.csproj" PrivateAssets="compile" />
     <ProjectReference
       Include="../../../Interop/native/Inno.Native.LibraryLoading/Inno.Native.LibraryLoading.csproj"
       PrivateAssets="compile" />

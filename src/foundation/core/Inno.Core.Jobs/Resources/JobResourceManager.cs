@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.Execution;
@@ -160,9 +161,6 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
     /// <param name="work">
     /// The worker loop stopped by the owner before disposal.
     /// </param>
-    /// <param name="sta">
-    /// Requests a single-threaded apartment on Windows.
-    /// </param>
     /// <returns>
     /// The lease retained until confirmed termination.
     /// </returns>
@@ -171,8 +169,39 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
     /// </exception>
     public DedicatedThreadLease StartThread(
         string name,
+        ThreadStart work
+    ) => StartThreadCore(name, work, null);
+
+    /// <summary>
+    /// Starts a single-threaded apartment worker when selected by Windows composition.
+    /// </summary>
+    /// <param name="name">
+    /// The diagnostic thread name.
+    /// </param>
+    /// <param name="work">
+    /// The apartment's entry point, owned through join.
+    /// </param>
+    /// <returns>
+    /// A dedicated thread lease retaining its grant until join.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// All dedicated threads have been claimed.
+    /// </exception>
+    [SupportedOSPlatform("windows")]
+    public DedicatedThreadLease StartStaThread(
+        string name,
+        ThreadStart work
+    ) => StartThreadCore(name, work, static thread => thread.SetApartmentState(ApartmentState.STA));
+
+    IDisposable IDedicatedThreads.StartThread(
+        string name,
+        ThreadStart work
+    ) => StartThread(name, work);
+
+    private DedicatedThreadLease StartThreadCore(
+        string name,
         ThreadStart work,
-        bool sta = false
+        Action<Thread>? configure
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(work);
@@ -183,7 +212,7 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
 
         try
         {
-            return new DedicatedThreadLease(name, work, sta, m_dedicated);
+            return new DedicatedThreadLease(name, work, configure, m_dedicated);
         }
         catch
         {
@@ -191,11 +220,6 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
             throw;
         }
     }
-
-    IDisposable IDedicatedThreads.StartThread(
-        string name,
-        ThreadStart work
-    ) => StartThread(name, work);
 
     private SemaphoreSlim GetGate(
         string name,

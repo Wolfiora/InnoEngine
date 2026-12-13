@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Core.Execution;
+using Inno.Core.Jobs;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Reload;
 using Inno.References;
@@ -147,7 +148,7 @@ public sealed partial class AssetPipeline
         AssetLoader activeLoader = GetLoader();
         transaction.recovery = activeLoader.CaptureRecoveryStates();
         AssetSourceMount[] mounts = sourceMounts.ToArray();
-        return Task.Run(() =>
+        return JobResourceManager.instance.RunAsync(() =>
         {
             PreparedSourceMounts prepared = PrepareSourceMountCatalog(activeLoader, mounts, cancellationToken);
             try
@@ -241,7 +242,7 @@ public sealed partial class AssetPipeline
     }
 
     internal Task CleanSampleStorageAsync(string transactionRoot)
-        => Task.Run(() => DeleteTransactionDirectorySafely(transactionRoot));
+        => JobResourceManager.instance.RunAsync(() => DeleteTransactionDirectorySafely(transactionRoot));
 
     private void FinishSampleImport(AssetSampleImportTransaction transaction)
     {

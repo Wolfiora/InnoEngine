@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using AvaloniaEdit.Document;
+using Inno.Core.Jobs;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.Settings;
@@ -62,11 +63,14 @@ internal sealed partial class AvaloniaCodeEditor
             EditorTextAnalysis? analysis = null;
             if (revision is not null)
             {
-                analysis = await Task.Run(() => revision.AnalyzeAsync(request.token), request.token).ConfigureAwait(false);
+                analysis = await JobResourceManager.instance.RunIOAsync(
+                    () => revision.AnalyzeAsync(request.token),
+                    request.token
+                ).ConfigureAwait(false);
             }
             else if (request.provider.TryGetTarget(out IEditorTextSemanticLanguage? provider) && provider is IEditorTextLanguage syntax)
             {
-                analysis = await Task.Run(
+                analysis = await JobResourceManager.instance.RunAsync(
                     () => syntax.Analyze(request.snapshot, request.token),
                     request.token
                 ).ConfigureAwait(false);
@@ -104,7 +108,7 @@ internal sealed partial class AvaloniaCodeEditor
         try
         {
             IEditorTextSemanticRevision? revision = await request.OpenAsync().WaitAsync(token).ConfigureAwait(false);
-            IReadOnlyList<EditorTextCompletion>? items = revision is null ? null : await Task.Run(
+            IReadOnlyList<EditorTextCompletion>? items = revision is null ? null : await JobResourceManager.instance.RunIOAsync(
                 () => revision.CompleteAsync(offset, token),
                 token
             ).ConfigureAwait(false);
@@ -228,7 +232,7 @@ internal sealed partial class AvaloniaCodeEditor
         try
         {
             IEditorTextSemanticRevision? revision = await request.OpenAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
-            string? text = revision is null ? null : await Task.Run(
+            string? text = revision is null ? null : await JobResourceManager.instance.RunIOAsync(
                 () => revision.HoverAsync(offset, cancellationToken),
                 cancellationToken
             ).ConfigureAwait(false);

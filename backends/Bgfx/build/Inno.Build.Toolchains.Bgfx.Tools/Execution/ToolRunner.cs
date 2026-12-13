@@ -6,6 +6,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Build.Toolchains;
+using Inno.Core.Jobs;
 using Inno.Native.LibraryLoading;
 
 namespace Inno.Build.Toolchains.Bgfx.Tools;
@@ -160,61 +161,12 @@ public sealed class ToolRunner
             startInfo.ArgumentList.Add(argument);
         }
 
-        Process process;
-        StreamReader standardOutputReader;
-        StreamReader standardErrorReader;
-        if (OperatingSystem.IsWindows())
-        {
-            (process, standardOutputReader, standardErrorReader) = WindowsProcessLauncher.Start(startInfo);
-        }
-        else
-        {
-            process = Process.Start(startInfo)
-                      ?? throw new InvalidOperationException($"Failed to start tool: {toolPath}");
-            standardOutputReader = process.StandardOutput;
-            standardErrorReader = process.StandardError;
-        }
-
-        using (process)
-        using (standardOutputReader)
-        using (standardErrorReader)
-        {
-            Task<string> standardOutput = standardOutputReader.ReadToEndAsync();
-            Task<string> standardError = standardErrorReader.ReadToEndAsync();
-            try
-            {
-                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-                return new ToolRunResult(
-                    process.ExitCode,
-                    await standardOutput.ConfigureAwait(false),
-                    await standardError.ConfigureAwait(false)
-                );
-            }
-            catch
-            {
-                try
-                {
-                    if (!process.HasExited)
-                    {
-                        process.Kill(entireProcessTree: true);
-                    }
-                }
-                catch (InvalidOperationException) when (process.HasExited)
-                {
-                    // Exit can race with cancellation before the process tree is stopped.
-                }
-                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-                try
-                {
-                    await Task.WhenAll(standardOutput, standardError).ConfigureAwait(false);
-                }
-                catch (Exception)
-                {
-                    // Observe both readers before preserving the original operation failure.
-                }
-                throw;
-            }
-        }
+        ProcessOutput result = await JobResourceManager.instance.RunProcessAsync(
+            startInfo,
+            OperatingSystem.IsWindows() ? WindowsProcessLauncher.Start : null,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
+        return new ToolRunResult(result.exitCode, result.output, result.error);
     }
 
     internal string ResolveShaderInclude(string name)

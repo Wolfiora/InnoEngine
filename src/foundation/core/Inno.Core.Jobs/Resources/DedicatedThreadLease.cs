@@ -16,7 +16,7 @@ public sealed class DedicatedThreadLease : IDisposable
     internal DedicatedThreadLease(
         string name,
         ThreadStart work,
-        bool sta,
+        Action<Thread>? configure,
         SemaphoreSlim claim
     ) {
         m_claim = claim;
@@ -31,15 +31,8 @@ public sealed class DedicatedThreadLease : IDisposable
                 m_failure = ExceptionDispatchInfo.Capture(exception);
             }
         }) { IsBackground = true, Name = name };
-        if (sta)
-        {
-            if (!OperatingSystem.IsWindows())
-            {
-                throw new PlatformNotSupportedException("STA workers require Windows.");
-            }
-            m_thread.SetApartmentState(ApartmentState.STA);
-        }
-        m_thread.Start();
+        configure?.Invoke(m_thread);
+        m_thread.UnsafeStart();
     }
 
     /// <summary>

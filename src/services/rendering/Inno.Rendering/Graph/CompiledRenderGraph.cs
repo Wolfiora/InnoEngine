@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
+using Inno.Core.Execution;
+using Inno.Core.Jobs;
 
 namespace Inno.Rendering;
 
@@ -12,6 +14,7 @@ namespace Inno.Rendering;
 /// </summary>
 public sealed class CompiledRenderGraph
 {
+    private readonly IParallelJobs m_recordingJobs = JobResourceManager.instance;
     private readonly IReadOnlyList<CompiledRenderPass> m_passes;
     private readonly CompiledRenderPass[] m_parallelPasses;
     private readonly IReadOnlyList<CompiledRenderTexture> m_textures;
@@ -169,7 +172,7 @@ public sealed class CompiledRenderGraph
         var recorded = new ConcurrentDictionary<CompiledRenderPass, RecordedRenderCommandEncoder>();
         try
         {
-            Parallel.ForEach(
+            m_recordingJobs.ForEach(
                 m_parallelPasses,
                 new ParallelOptions
                 {

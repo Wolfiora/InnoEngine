@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Build.Toolchains;
 using Inno.Core.IO;
+using Inno.Core.Jobs;
 using Inno.Tooling.Documentation.Indexing;
 
 namespace Inno.Tooling.Documentation;
@@ -117,7 +118,7 @@ public static class DocumentationStore
         RecordPhase("SetupAndLockWait");
         // Each content-addressed page has its own output and lease. Keep publication serialized,
         // bound filesystem pressure, and drain all preparation before validating the complete catalog.
-        await Parallel.ForEachAsync(
+        await JobResourceManager.instance.ForEachAsync(
             Enumerable.Range(0, sources.Length),
             new ParallelOptions
             {

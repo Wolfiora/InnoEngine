@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Content;
 using Inno.Core.IO;
+using Inno.Core.Jobs;
 
 namespace Inno.Adapter.Content.FileSystem;
 
@@ -61,7 +62,7 @@ public static class FileContentPreparation
         string? current = ReadCurrent(cache);
         bool valid = current is not null
                      && File.Exists(PathBoundary.RequireUnlinkedPath(cache, Path.Combine(cache, "leases", current + ".lock")))
-                     && await Task.Run(() => ContentCacheValidator.Validate(
+                     && await JobResourceManager.instance.RunAsync(() => ContentCacheValidator.Validate(
                          Path.Combine(cache, "generations", current),
                          source.index,
                          cancellationToken

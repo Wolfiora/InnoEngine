@@ -9,6 +9,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Core.Identity;
+using Inno.Core.Jobs;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
@@ -180,7 +181,10 @@ public sealed partial class AssetPipeline
         WaitForIdle();
         AssetLoader loader = GetLoader();
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
-        return await Task.Run(() => export(loader, serialization), CancellationToken.None).ConfigureAwait(false);
+        return await JobResourceManager.instance.RunAsync(
+            () => export(loader, serialization),
+            CancellationToken.None
+        ).ConfigureAwait(false);
     }
 
     private void CollectArtifactsIfDue(

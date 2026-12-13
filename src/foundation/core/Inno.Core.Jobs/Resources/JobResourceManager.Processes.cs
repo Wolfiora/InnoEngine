@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -9,6 +10,8 @@ namespace Inno.Core.Jobs;
 
 public sealed partial class JobResourceManager
 {
+    private const int MAX_STREAM_BYTES = 16 * 1024 * 1024;
+
     /// <summary>
     /// Binds the application entry's cancellation and child drain to all tool and role launches.
     /// </summary>
@@ -122,6 +125,9 @@ public sealed partial class JobResourceManager
     /// <exception cref="OperationCanceledException">
     /// Cancellation stopped admission or execution.
     /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// A captured stream exceeded 16 MiB of decoded text.
+    /// </exception>
     public Task<ProcessOutput> RunProcessAsync(
         ProcessStartInfo start,
         int quota = 1,
@@ -148,6 +154,9 @@ public sealed partial class JobResourceManager
     /// </returns>
     /// <exception cref="ArgumentException">
     /// A noninteractive tool requests a standard input pipe.
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// A captured stream exceeded 16 MiB of decoded text.
     /// </exception>
     public async Task<ProcessOutput> RunProcessAsync(
         ProcessStartInfo start,
@@ -176,8 +185,8 @@ public sealed partial class JobResourceManager
         ).ConfigureAwait(false);
         using StreamReader standardOutput = output ?? child.process.StandardOutput;
         using StreamReader standardError = error ?? child.process.StandardError;
-        Task<string> readOutput = standardOutput.ReadToEndAsync();
-        Task<string> readError = standardError.ReadToEndAsync();
+        Task<string> readOutput = CaptureAsync(standardOutput);
+        Task<string> readError = CaptureAsync(standardError);
         int code = await child.DrainAsync([readOutput, readError], cancellationToken).ConfigureAwait(false);
         return new ProcessOutput(code, await readOutput.ConfigureAwait(false), await readError.ConfigureAwait(false));
 
@@ -186,6 +195,22 @@ public sealed partial class JobResourceManager
             (Process process, output, error) = launcher!(settings);
             return process;
         }
+    }
+
+    private async Task<string> CaptureAsync(StreamReader stream)
+    {
+        var result = new StringBuilder();
+        var buffer = new char[4096];
+        int count;
+        while ((count = await stream.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) != 0)
+        {
+            if (result.Length + count > MAX_STREAM_BYTES / sizeof(char))
+            {
+                throw new InvalidDataException($"Tool output exceeded the {MAX_STREAM_BYTES} byte capture limit.");
+            }
+            result.Append(buffer, 0, count);
+        }
+        return result.ToString();
     }
 
     private async Task<OwnedProcess> LaunchAsync(
@@ -214,8 +239,9 @@ public sealed partial class JobResourceManager
         {
             lock (AppDomain.CurrentDomain)
             {
-                var entry = AppContext.GetData(ENTRY_KEY) as (CancellationTokenSource, CountdownEvent)?;
-                entry?.Item1.Token.ThrowIfCancellationRequested();
+                object? owner = AppContext.GetData(ENTRY_KEY);
+                (CancellationTokenSource stop, CountdownEvent outstanding)? entry = owner as (CancellationTokenSource, CountdownEvent)?;
+                entry?.stop.Token.ThrowIfCancellationRequested();
                 claim = new ProcessClaim(m_processes, quota, entry, cancellationToken);
             }
 

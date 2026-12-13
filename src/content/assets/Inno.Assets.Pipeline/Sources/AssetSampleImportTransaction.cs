@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Core.Execution;
+using Inno.Core.Jobs;
 using Inno.Core.Serialization;
 using Inno.References;
 
@@ -61,7 +62,7 @@ public sealed class AssetSampleImportTransaction : IDisposable
         {
             try
             {
-                return await Task.Run(() =>
+                return await JobResourceManager.instance.RunAsync(() =>
                 {
                     List<string> entries = AssetSampleSnapshot.Capture(
                         absoluteSource,

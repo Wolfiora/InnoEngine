@@ -178,7 +178,8 @@ public sealed class OwnedProcess : IDisposable, IAsyncDisposable
                                               or Win32Exception
                                               or AggregateException
                                               or NotSupportedException
-            ) {
+            )
+            {
                 m_stopFailure = exception;
             }
         }

@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Build.Toolchains;
+using Inno.Core.Jobs;
 
 namespace Inno.Tooling.Validation;
 
@@ -40,7 +41,8 @@ internal static class ValidationProcess
         {
             start.ArgumentList.Add(argument);
         }
-        if (Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+        bool dotnet = Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
+        if (dotnet)
         {
             foreach (KeyValuePair<string, string?> pair in DotNetSdkEnvironment.Create(executable))
             {
@@ -58,7 +60,12 @@ internal static class ValidationProcess
             new FileStream(log, FileMode.CreateNew, FileAccess.Write, FileShare.Read),
             new UTF8Encoding(false)
         ) { AutoFlush = true });
-        using Process process = Process.Start(start) ?? throw new InvalidOperationException("Validation process did not start.");
+        await using OwnedProcess child = await JobResourceManager.instance.StartProcessAsync(
+            start,
+            quota: dotnet ? Math.Min(4, JobResourceManager.instance.processCapacity) : 1,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
+        Process process = child.process;
         Stopwatch elapsed = Stopwatch.StartNew();
         long characters = 0;
         long lastOutput = Stopwatch.GetTimestamp();
@@ -70,33 +77,12 @@ internal static class ValidationProcess
         Task<string> errors = DrainAsync(process.StandardError);
         try
         {
-            if (input is not null)
-            {
-                await process.StandardInput.WriteAsync(input.AsMemory(), cancellationToken).ConfigureAwait(false);
-                process.StandardInput.Close();
-            }
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            throw;
+            await child.DrainAsync([output, errors, WriteInputAsync()], cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            try
-            {
-                await Task.WhenAll(output, errors).ConfigureAwait(false);
-            }
-            finally
-            {
-                progressStop.Cancel();
-                await progress.ConfigureAwait(false);
-            }
+            progressStop.Cancel();
+            await progress.ConfigureAwait(false);
         }
         if (log is not null)
         {
@@ -113,6 +99,14 @@ internal static class ValidationProcess
         }
         return output.Result;
 
+        async Task WriteInputAsync()
+        {
+            if (input is null) return;
+
+            await process.StandardInput.WriteAsync(input.AsMemory(), cancellationToken).ConfigureAwait(false);
+            process.StandardInput.Close();
+        }
+
         // A failed union is referenced by every affected owner. Preserve its full output once in the log,
         // while keeping receipts bounded and retaining both the first diagnostic and the final summary.
         static string FailureExcerpt(string content)
@@ -127,7 +121,21 @@ internal static class ValidationProcess
             int count;
             while ((count = await reader.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false)) != 0)
             {
-                content.Append(buffer, 0, count);
+                // Logs preserve the complete output on disk. Keep just the failure excerpt in memory.
+                if (log is not null && content.Length + count > 4096)
+                {
+                    content.Append(buffer, 0, count);
+                    content.Remove(2048, content.Length - 4096);
+                }
+                else
+                {
+                    const int MAX_CAPTURE_BYTES = 64 * 1024 * 1024;
+                    if (content.Length + count > MAX_CAPTURE_BYTES / sizeof(char))
+                    {
+                        throw new InvalidDataException($"Validation output exceeded {MAX_CAPTURE_BYTES} bytes.");
+                    }
+                    content.Append(buffer, 0, count);
+                }
                 if (log is not null)
                 {
                     lock (progressSync)

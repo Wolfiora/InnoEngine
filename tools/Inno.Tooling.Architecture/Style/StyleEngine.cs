@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Inno.Core.Jobs;
 
 namespace Inno.Tooling.Architecture;
 
@@ -133,8 +134,9 @@ internal static class StyleEngine
         var suppressions = new ConcurrentBag<StyleSuppression>();
         int files = 0;
         int changedFiles = 0;
-        Parallel.ForEach(
+        JobResourceManager.instance.ForEach(
             paths,
+            new ParallelOptions(),
             path =>
             {
                 string relativePath = Path.GetRelativePath(root, path).Replace('\\', '/');

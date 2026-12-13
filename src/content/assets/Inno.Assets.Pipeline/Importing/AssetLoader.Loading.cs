@@ -14,6 +14,7 @@ using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Core.IO;
 using Inno.Core.Identity;
+using Inno.Core.Jobs;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
@@ -25,6 +26,8 @@ namespace Inno.Assets.Pipeline;
 
 public sealed partial class AssetLoader
 {
+    private readonly IBackgroundJobs m_loadJobs = JobResourceManager.instance;
+
     /// <summary>
     /// Loads a canonical asset by isolated source path.
     /// </summary>
@@ -146,7 +149,7 @@ public sealed partial class AssetLoader
             ObjectDisposedException.ThrowIf(m_disposeRequested, this);
             if (!m_inFlightPathLoads.TryGetValue(normalized, out operation!))
             {
-                operation = Task.Run(() => Load(AssetPath.Parse(normalized), typeof(AssetObject)));
+                operation = m_loadJobs.RunAsync(() => Load(AssetPath.Parse(normalized), typeof(AssetObject)));
                 m_inFlightPathLoads.Add(normalized, operation);
                 _ = operation.ContinueWith(
                     _ => RemovePathOperation(normalized, operation),
@@ -186,7 +189,7 @@ public sealed partial class AssetLoader
             ObjectDisposedException.ThrowIf(m_disposeRequested, this);
             if (!m_inFlightIDLoads.TryGetValue(persistentID, out operation!))
             {
-                operation = Task.Run(() => Load(persistentID, typeof(AssetObject)));
+                operation = m_loadJobs.RunAsync(() => Load(persistentID, typeof(AssetObject)));
                 m_inFlightIDLoads.Add(persistentID, operation);
                 _ = operation.ContinueWith(
                     _ => RemoveIDOperation(persistentID, operation),

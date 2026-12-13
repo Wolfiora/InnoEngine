@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Inno.Core.Execution;
+using Inno.Core.Jobs;
 using Inno.Extensibility.Modules;
 
 namespace Inno.Core.Logging;
@@ -24,7 +25,7 @@ public sealed class LogRouter : IDisposable
     private readonly int m_queueCapacity;
     private readonly int m_drainBudget;
     private readonly SemaphoreSlim m_signal = new(0);
-    private readonly Thread? m_worker;
+    private readonly IDisposable? m_worker;
     private volatile bool m_running = true;
     private volatile LogLevel m_minimumLevel = LogLevel.Debug;
     private volatile bool m_disposed;
@@ -61,12 +62,8 @@ public sealed class LogRouter : IDisposable
         m_drainBudget = drainBudget;
         if (deliveryMode == LogDeliveryMode.Background)
         {
-            m_worker = new Thread(ProcessQueue)
-            {
-                IsBackground = true,
-                Name = $"Inno.LogRouter.{Guid.NewGuid():N}"
-            };
-            m_worker.Start();
+            IDedicatedThreads threads = JobResourceManager.instance;
+            m_worker = threads.StartThread($"Inno.LogRouter.{Guid.NewGuid():N}", ProcessQueue);
         }
     }
 
@@ -310,7 +307,7 @@ public sealed class LogRouter : IDisposable
             m_running = false;
             m_signal.Release();
         }
-        m_worker?.Join();
+        m_worker?.Dispose();
         if (m_worker is null)
         {
             DrainInline();

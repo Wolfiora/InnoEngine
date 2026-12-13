@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Core.Jobs;
 
 namespace Inno.Build.Toolchains;
 
@@ -585,51 +586,18 @@ public static class ToolchainEnvironment
             }
         }
         cancellationToken.ThrowIfCancellationRequested();
-        using var process = new Process { StartInfo = start };
-        if (!process.Start())
+        bool dotnet = Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
+        await using OwnedProcess child = await JobResourceManager.instance.StartProcessAsync(
+            start,
+            quota: dotnet ? Math.Min(4, JobResourceManager.instance.processCapacity) : 1,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
+        Task output = ForwardAsync(child.process.StandardOutput, standardOutput);
+        Task error = ForwardAsync(child.process.StandardError, standardError ?? Console.Error);
+        int code = await child.DrainAsync([output, error], cancellationToken).ConfigureAwait(false);
+        if (code != 0)
         {
-            throw new InvalidOperationException($"Cannot start '{start.FileName}'.");
-        }
-        Task output = ForwardAsync(process.StandardOutput, standardOutput);
-        Task error = ForwardAsync(process.StandardError, standardError ?? Console.Error);
-        Task exited = process.WaitForExitAsync(cancellationToken);
-        try
-        {
-            List<Task> pending = [exited, output, error];
-            while (pending.Count > 0)
-            {
-                Task completed = await Task.WhenAny(pending).ConfigureAwait(false);
-                await completed.ConfigureAwait(false);
-                pending.Remove(completed);
-            }
-        }
-        catch
-        {
-            try
-            {
-                if (!process.HasExited)
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-            }
-            catch (InvalidOperationException) when (process.HasExited)
-            {
-                // The process completed between the exit check and failure cleanup.
-            }
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            try
-            {
-                await Task.WhenAll(exited, output, error).ConfigureAwait(false);
-            }
-            catch (Exception)
-            {
-                // Observe all pumps while preserving the failure that initiated process cleanup.
-            }
-            throw;
-        }
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"'{start.FileName}' failed with exit code {process.ExitCode}.");
+            throw new InvalidOperationException($"'{start.FileName}' failed with exit code {code}.");
         }
     }
 

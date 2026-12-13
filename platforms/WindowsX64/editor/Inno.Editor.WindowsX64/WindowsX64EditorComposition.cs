@@ -20,6 +20,7 @@ using Inno.Build.Distribution.Standard;
 using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Build.WindowsX64;
 using Inno.Core.Input;
+using Inno.Core.Jobs;
 using Inno.Core.Logging;
 using Inno.Editor.Application;
 using Inno.Editor.Automation;
@@ -120,24 +121,18 @@ public static class WindowsX64EditorComposition
                 return new AvaloniaEditorDesktop().Run(arguments, StartProjectAsync, showTemplateStatusIcon: false, cancellationToken);
             }
 
-            var result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var desktop = new Thread(() =>
-            {
-                try
-                {
-                    result.SetResult(
-                        new AvaloniaEditorDesktop().Run(arguments, StartProjectAsync, showTemplateStatusIcon: false, cancellationToken)
-                    );
-                }
-                catch (Exception exception)
-                {
-                    result.SetException(exception);
-                }
-            });
-            desktop.SetApartmentState(ApartmentState.STA);
-            desktop.Start();
-            desktop.Join();
-            return result.Task.GetAwaiter().GetResult();
+            int result = 0;
+            DedicatedThreadLease desktop = JobResourceManager.instance.StartStaThread(
+                "Inno.Editor.Desktop",
+                () => result = new AvaloniaEditorDesktop().Run(
+                    arguments,
+                    StartProjectAsync,
+                    showTemplateStatusIcon: false,
+                    cancellationToken
+                )
+            );
+            desktop.Join(Timeout.InfiniteTimeSpan);
+            return result;
         }
         catch (OperationCanceledException)
         {
