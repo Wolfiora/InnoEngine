@@ -116,8 +116,10 @@ public sealed partial class SceneEdits
         EngineObject target,
         ScenePropertyAssignment assignment
     ) {
-        SerializedProperty property = ResolveEditableProperty(target, assignment.property);
-        string contract = PropertyContract(property.propertyType);
+        Type type = m_workspace.IsDetachedPlayTarget(target)
+                    ? ResolvePlayScalar(target, assignment.property)
+                    : ResolveEditableProperty(target, assignment.property).propertyType;
+        string contract = PropertyContract(type);
         if (!string.Equals(contract, assignment.valueContract, StringComparison.Ordinal))
         {
             throw new ArgumentException(
@@ -137,7 +139,7 @@ public sealed partial class SceneEdits
         }
         if (assignment.componentName is not null)
         {
-            ValidateComponent(property.propertyType, assignment.componentName);
+            ValidateComponent(type, assignment.componentName);
         }
     }
 
@@ -153,6 +155,7 @@ public sealed partial class SceneEdits
             throw new ArgumentException("A property assignment requires an explicit target.", nameof(targets));
         }
         var prepared = new List<(EngineObject target, SerializedProperty property, object? value)>(targets.Count);
+        List<(EngineObject target, ScenePropertyValueDelta delta)> detached = [];
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         IAssetReferenceResolver assets = m_workspace.pipeline.ForScope(AssetDeploymentScope.Runtime);
         foreach (EngineObject target in targets.Distinct())
@@ -163,6 +166,11 @@ public sealed partial class SceneEdits
                 m_workspace.RefreshPlayProperties(target);
             }
             ValidatePropertyAssignment(target, assignment);
+            if (m_workspace.IsDetachedPlayTarget(target))
+            {
+                detached.Add((target, PrepareDetachedDelta(target, assignment, assets)));
+                continue;
+            }
             SerializedProperty property = ResolveEditableProperty(target, assignment.property);
             byte[] data = assignment.json is string json
                           ? ScenePropertySerialization.EncodeValue(
@@ -203,7 +211,65 @@ public sealed partial class SceneEdits
             cancellationToken.ThrowIfCancellationRequested();
             _ = ChangeProperty(target, property.name, () => property.SetValue(value), historyName, mergeKey);
         }
+        foreach ((EngineObject target, ScenePropertyValueDelta delta) in detached)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (delta.before.AsSpan().SequenceEqual(delta.after))
+            {
+                continue;
+            }
+            ScenePropertyHistoryData history = ScenePropertyHistoryData.Create(
+                target.identity.persistentID,
+                delta.propertyName,
+                [delta]
+            );
+            var change = new EditorHistoryChange(
+                SceneHistoryKinds.PROPERTY,
+                EditorHistoryPayload.FromBytes(history.Encode()),
+                mergeKey
+            );
+            m_workspace.InspectDetached(target, delta.after);
+            RecordWithRollback(
+                () => m_interactions.history.RecordApplied(historyName, change),
+                () => m_workspace.InspectDetached(target, delta.before)
+            );
+        }
         transaction.Commit();
+    }
+
+    private Type ResolvePlayScalar(
+        EngineObject target,
+        string property
+    ) {
+        if (!CanEdit(target) || !m_interactions.TryGetModule(out SceneQueries? queries) || queries is null)
+        {
+            throw new InvalidOperationException("The current Play target cannot be edited.");
+        }
+        return queries.ResolveDetachedScalar(target, property);
+    }
+
+    private ScenePropertyValueDelta PrepareDetachedDelta(
+        EngineObject target,
+        ScenePropertyAssignment assignment,
+        IAssetReferenceResolver assets
+    ) {
+        Type type = ResolvePlayScalar(target, assignment.property);
+        SerializationRegistry serialization = m_workspace.serialization;
+        object? value = assignment.json is string json
+                        ? EditorValueCodec.ReadJson(
+                            json,
+                            type,
+                            serialization,
+                            new ScenePropertyReferences(ResolveOwnerScene(target), m_workspace, m_interactions)
+                        )
+                        : ScenePropertySerialization.DecodeValue(target, assignment.data, type, serialization, assets);
+        SerializationPropertySnapshot current = m_workspace.ReadDetachedPlayProperties(target)
+            .Single(member => member.name == assignment.property);
+        return new ScenePropertyValueDelta(
+            current.name,
+            serialization.EncodePropertySnapshots([current]),
+            serialization.EncodeScalarProperty(current.name, type, value)
+        );
     }
 
     private SerializedProperty ResolveEditableProperty(

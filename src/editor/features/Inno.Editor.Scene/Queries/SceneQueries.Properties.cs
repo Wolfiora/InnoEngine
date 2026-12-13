@@ -100,6 +100,24 @@ public sealed partial class SceneQueries
                && !(kind == SceneObjectKind.Object && name is "tag" or "layer");
     }
 
+    internal Type ResolveDetachedScalar(
+        EngineObject target,
+        string property
+    ) {
+        AuthoringType? declaration = target switch
+        {
+            MissingGameComponent component => FindDeclaration(component.missingType, SceneObjectKind.Component),
+            MissingGameSystem system => FindDeclaration(system.missingType, SceneObjectKind.System),
+            _ => null
+        };
+        if (declaration is null || !declaration.properties.TryGetValue(property, out string? contract)
+            || ScalarType(contract) is not { } type
+        ) {
+            throw new ArgumentException("The current declaration has no such scalar property.", nameof(property));
+        }
+        return type;
+    }
+
     private IReadOnlyList<ScenePropertySnapshot> CaptureDetached(
         AuthoringType declaration,
         byte[] state,

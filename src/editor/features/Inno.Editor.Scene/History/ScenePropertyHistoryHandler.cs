@@ -64,8 +64,10 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
                     $"Scene object '{data.targetID}' is not serializable in the current generation."
                 );
             }
-            HashSet<string> currentProperties = ScenePropertySerialization
-                .CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets)
+            IReadOnlyList<SerializationPropertySnapshot> snapshots = m_workspace.IsDetachedPlayTarget(target)
+                ? m_workspace.ReadDetachedPlayProperties(target)
+                : ScenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets);
+            HashSet<string> currentProperties = snapshots
                 .Select(static property => property.name)
                 .ToHashSet(StringComparer.Ordinal);
             bool propertiesExist = data.deltas.All(delta => currentProperties.Contains(delta.propertyName));
@@ -122,6 +124,16 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         byte[][] rollback;
         try
         {
+            if (m_workspace.IsDetachedPlayTarget(target))
+            {
+                SerializationPropertySnapshot[] properties = data.deltas
+                    .Select(delta => m_workspace.serialization.DecodePropertySnapshots(
+                        direction == EditorHistoryDirection.Redo ? delta.after : delta.before
+                    ).Single(member => member.name == delta.propertyName))
+                    .ToArray();
+                m_workspace.InspectDetached(target, m_workspace.serialization.EncodePropertySnapshots(properties));
+                return EditorHistoryResult.Success();
+            }
             m_workspace.RefreshPlayProperties(target);
             rollback = data.deltas
                 .Select(delta => ScenePropertySerialization.CaptureProperty(

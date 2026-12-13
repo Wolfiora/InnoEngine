@@ -256,6 +256,67 @@ public sealed class SerializationRegistry : IDisposable
     }
 
     /// <summary>
+    /// Unpacks independently encoded members without resolving their original declaring assembly.
+    /// </summary>
+    /// <param name="data">
+    /// A complete property snapshot captured by the serializer.
+    /// </param>
+    /// <returns>
+    /// Owned member bytes in capture order. The transport omits declared types, so each type is object.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IReadOnlyList<SerializationPropertySnapshot> DecodePropertySnapshots(ReadOnlySpan<byte> data)
+    {
+        EnsureInitialized();
+        return PropertySnapshotBinaryFormat.Decode(data);
+    }
+
+    /// <summary>
+    /// Encodes one named scalar for assignment to an independently hosted object.
+    /// </summary>
+    /// <param name="name">
+    /// Exact serialized member name.
+    /// </param>
+    /// <param name="type">
+    /// Primitive, decimal or string type from the current declaration.
+    /// </param>
+    /// <param name="value">
+    /// Proposed value of the declared type.
+    /// </param>
+    /// <returns>
+    /// One encoded property suitable for property restore and history.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public byte[] EncodeScalarProperty(
+        string name,
+        Type type,
+        object? value
+    ) {
+        EnsureInitialized();
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(type);
+        if (!type.IsPrimitive && type != typeof(string) && type != typeof(decimal))
+        {
+            throw new ArgumentException("A scalar property declaration is required.", nameof(type));
+        }
+        if (value is null ? type.IsValueType : !type.IsInstanceOfType(value))
+        {
+            throw new ArgumentException("The property value does not match its declaration.", nameof(value));
+        }
+        using ConverterRegistryLease converters = m_converters.Capture();
+        var operation = new SerializationOperation(CreateContext(null), converters);
+        try
+        {
+            SerializationNode node = ValuePipeline.Write(value, type, operation, name, allowDefaultObject: false);
+            return PropertySnapshotBinaryFormat.Encode([new KeyValuePair<string, SerializationNode>(name, node)]);
+        }
+        finally
+        {
+            operation.Fail();
+        }
+    }
+
+    /// <summary>
     /// Reads selected scalar properties from an independent snapshot without constructing its declaring type.
     /// </summary>
     /// <param name="data">

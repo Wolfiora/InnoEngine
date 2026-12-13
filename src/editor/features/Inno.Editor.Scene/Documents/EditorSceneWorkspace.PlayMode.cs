@@ -169,6 +169,25 @@ internal sealed partial class EditorSceneWorkspace
         }
     }
 
+    internal bool IsDetachedPlayTarget(EngineObject target)
+        => target is MissingGameComponent or MissingGameSystem
+           && m_playModeSession?.inspectObject is not null
+           && world.Find<EngineObject>(target.identity.persistentID) == target;
+
+    internal IReadOnlyList<SerializationPropertySnapshot> ReadDetachedPlayProperties(EngineObject target)
+        => m_serialization.DecodePropertySnapshots(InspectDetached(target, default).Span);
+
+    internal ReadOnlyMemory<byte> InspectDetached(
+        EngineObject target,
+        ReadOnlyMemory<byte> changes
+    ) {
+        if (!IsDetachedPlayTarget(target))
+        {
+            throw new InvalidOperationException("The detached target has left the current Play world.");
+        }
+        return m_playModeSession!.inspectObject!(target.identity.persistentID, changes);
+    }
+
     internal void RefreshPlayProperties(EngineObject target)
     {
         if (m_playModeSession?.inspectObject is not { } inspect
@@ -177,6 +196,16 @@ internal sealed partial class EditorSceneWorkspace
             return;
         }
         ReadOnlyMemory<byte> properties = inspect(target.identity.persistentID, default);
+        if (target is MissingGameComponent component)
+        {
+            component.ReplaceSerializedState(properties.Span);
+            return;
+        }
+        if (target is MissingGameSystem system)
+        {
+            system.ReplaceSerializedState(properties.Span);
+            return;
+        }
         SerializationPropertyRestoreResult result = ScenePropertySerialization.RestoreProperties(
             target,
             properties.Span,
