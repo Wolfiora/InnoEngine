@@ -486,10 +486,11 @@ internal sealed class AvaloniaWorkbenchDock
     {
         // Dock binds its deferred presenter's ContentTemplate locally. Register the
         // document body in the owning dock's template lookup, including floating hosts.
-        owner.DataTemplates.Add(new FuncDataTemplate<Document>((
+        var content = new FuncDataTemplate<Document>((
             document,
             _
-        ) => document is null ? null : GetSlot(document.Id)));
+        ) => document is null ? null : GetSlot(document.Id));
+        owner.DataTemplates.Add(content);
         var icon = new FuncDataTemplate<Document>((
             document,
             _
