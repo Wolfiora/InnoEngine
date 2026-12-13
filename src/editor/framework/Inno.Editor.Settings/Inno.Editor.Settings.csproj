@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Reload/Inno.Extensibility.Reload.csproj" />
+    <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Reload/Inno.Extensibility.Reload.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../Inno.Editor.Core/Inno.Editor.Core.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Events/Inno.Core.Events.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Logging/Inno.Core.Logging.csproj" PrivateAssets="compile" />

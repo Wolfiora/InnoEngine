@@ -50,10 +50,23 @@ internal sealed class AvaloniaViewportTextInput : TextInputMethodClient
         set {}
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Updates the focused viewport's composition without a known caret position.
+    /// </summary>
+    /// <param name="text">
+    /// Uncommitted text, or null or empty to cancel the composition.
+    /// </param>
     public override void SetPreeditText(string? text) => SetPreeditText(text, null);
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Forwards an input method update to the window that owns the active viewport.
+    /// </summary>
+    /// <param name="text">
+    /// Uncommitted text, or null or empty to cancel the composition.
+    /// </param>
+    /// <param name="cursorPos">
+    /// UTF-16 caret offset in the composition. Missing or invalid offsets indicate an unknown position.
+    /// </param>
     public override void SetPreeditText(
         string? text,
         int? cursorPos
