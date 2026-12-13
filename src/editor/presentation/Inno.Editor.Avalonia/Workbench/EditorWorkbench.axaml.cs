@@ -69,6 +69,8 @@ internal sealed partial class EditorWorkbench : UserControl
         AvaloniaPlatformWindow window = presentation.window;
         presentation.theme.isLight = false;
         InitializeComponent();
+        // Handle the empty title strip before Avalonia's pointer focus handler reaches the drag surface.
+        TitleToolbar.AddHandler(PointerPressedEvent, OnTitleToolbarPressed, RoutingStrategies.Tunnel);
         WindowMinimize.IsEnabled = window.window.CanMinimize;
         UpdateWindowButtons();
         m_console = new AvaloniaConsole(() => m_pending.Enqueue(
@@ -398,7 +400,7 @@ internal sealed partial class EditorWorkbench : UserControl
     ) {
         Window window = m_presentation.window.window;
         if (
-            sender is not Border title
+            args.Source != TitleDragArea
             || !args.Pointer.IsPrimary
             || args.GetCurrentPoint(window).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed
         ) {
@@ -413,7 +415,7 @@ internal sealed partial class EditorWorkbench : UserControl
         // Wait for movement before handing off to the native drag loop so it cannot consume a double-click.
         m_titlePress = args;
         m_titlePressPosition = args.GetPosition(window);
-        args.Pointer.Capture(title);
+        args.Pointer.Capture(TitleDragArea);
     }
 
     private void OnTitleToolbarMoved(
