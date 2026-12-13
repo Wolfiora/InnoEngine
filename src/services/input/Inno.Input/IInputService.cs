@@ -10,9 +10,18 @@ public interface IInputService
     /// </summary>
     InputSnapshot snapshot { get; }
 
+    /// <summary>
+    /// Returns the current action frame, or an empty frame for a raw-only service.
+    /// </summary>
     internal InputActionFrame ReadActions()
         => this is IInputActionService service ? service.actions : InputActionFrame.empty;
 
+    /// <summary>
+    /// Requests a map state change for the next frame when action mapping is available.
+    /// </summary>
+    /// <param name="mapID">The case-sensitive map ID.</param>
+    /// <param name="enabled">Whether the map should participate.</param>
+    /// <returns>Whether the service declared the map and accepted the change.</returns>
     internal bool TrySetActionMapEnabled(
         string mapID,
         bool enabled
