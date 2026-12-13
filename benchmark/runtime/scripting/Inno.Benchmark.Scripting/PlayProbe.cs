@@ -8,6 +8,7 @@ using System.Threading;
 using Inno.Adapter.Input;
 using Inno.Audio;
 using Inno.Audio.Runtime;
+using Inno.Core.Jobs;
 using Inno.Editor.Application;
 using Inno.Editor.Audio;
 using Inno.Editor.Core;
@@ -198,6 +199,9 @@ internal sealed class PlayProbe(
             {
                 phase = "play",
                 revision,
+                compute = JobResourceManager.instance.GetComputeStatistics(),
+                entry = JobResourceManager.instance.GetProcessStatistics(),
+                workers = ((IEditorAuthoring)scripting).authoring.workerBudget.GetStatistics(),
                 generation = loop.generation,
                 detectionMs = Stopwatch.GetElapsedTime(start, detected.Value).TotalMilliseconds,
                 queueMs = Stopwatch.GetElapsedTime(detected.Value, dispatched!.Value).TotalMilliseconds,

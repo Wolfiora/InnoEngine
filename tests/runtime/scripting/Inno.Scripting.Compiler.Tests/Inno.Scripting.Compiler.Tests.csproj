@@ -26,6 +26,7 @@
     <ProjectReference Include="../../../../src/runtime/plugins/Inno.Plugins.Authoring/Inno.Plugins.Authoring.csproj" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Serialization/Inno.Core.Serialization.csproj" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Identity/Inno.Core.Identity.csproj" />
+    <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Jobs/Inno.Core.Jobs.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Settings/Inno.Core.Settings.csproj" />
     <ProjectReference Include="../../../../build/toolchains/Inno.Build.Toolchains/Inno.Build.Toolchains.csproj" />
     <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Modules.DotNet/Inno.Adapter.Modules.DotNet.csproj" />

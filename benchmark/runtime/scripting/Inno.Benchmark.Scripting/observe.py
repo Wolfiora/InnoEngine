@@ -15,12 +15,14 @@ ROLES = ("--script-compiler", "--script-authoring", "--script-execution-worker")
 class Observer:
     def __init__(self, pid):
         self.root = psutil.Process(pid)
-        self.known = {pid}
+        self.roles = {self.root: "editor"}
+        self.cpu = {}
         self.begin()
 
     def begin(self):
         self.last = time.monotonic()
         self.launches = {}
+        self.cpu_ms = {}
         self.peaks = {"rssMiB": 0, "processes": 0, "threads": 0, "gapMs": 0, "polls": 0}
 
     def poll(self):
@@ -36,13 +38,19 @@ class Observer:
         for process in tree:
             try:
                 with process.oneshot():
-                    if process.pid not in self.known:
+                    if process not in self.roles:
                         args = process.cmdline()
                         role = next((role for role in ROLES if role in args), None)
                         if role is None:
                             role = "sdk" if process.name() in ("dotnet", "dotnet.exe") else process.name()
                         self.launches[process.pid] = role
-                        self.known.add(process.pid)
+                        self.roles[process] = role
+                    role = self.roles[process]
+                    times = process.cpu_times()
+                    seconds = times.user + times.system
+                    elapsed = max(0, seconds - self.cpu.get(process, 0))
+                    self.cpu[process] = seconds
+                    self.cpu_ms[role] = self.cpu_ms.get(role, 0) + elapsed * 1000
                     rss += process.memory_info().rss
                     threads += process.num_threads()
                     count += 1
@@ -54,7 +62,7 @@ class Observer:
 
     def report(self, record):
         self.peaks["gapMs"] = max(self.peaks["gapMs"], 1000 * (time.monotonic() - self.last))
-        record.update(self.peaks, launches=self.launches)
+        record.update(self.peaks, launches=self.launches, sampledCpuMsByRole=self.cpu_ms)
         print(json.dumps(record), flush=True)
         self.begin()
 

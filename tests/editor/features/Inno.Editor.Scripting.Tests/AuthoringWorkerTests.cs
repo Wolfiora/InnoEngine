@@ -152,6 +152,21 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         Assert.True(second.success, FormatDiagnostics(second));
         Task staging = reload.PreparePendingReloadAsync();
         Assert.True(SpinWait.SpinUntil(() => reload.authoring.workerCount == 2, TimeSpan.FromSeconds(5)));
+        ScriptWorkerBudget budget = reload.authoring.workerBudget;
+        ScriptWorkerBudgetStatistics pending = budget.GetStatistics();
+        Assert.Equal(3, pending.capacity);
+        Assert.Equal(3, pending.inUse);
+        Assert.Equal(3, pending.peak);
+        Assert.Equal(1, pending.queued);
+        Assert.Equal("Authoring", pending.authoring.role);
+        Assert.Equal(1, pending.authoring.inUse);
+        Assert.Equal(1, pending.authoring.queued);
+        Assert.Equal("Shared replacement", pending.authoring.waitReason);
+        Assert.Equal("Execution", pending.execution.role);
+        Assert.Equal(2, pending.execution.capacity);
+        Assert.Equal(2, pending.execution.inUse);
+        Assert.Equal(2, pending.execution.peak);
+        Assert.Empty(pending.execution.waitReason);
         Assert.False(staging.IsCompleted);
         Assert.Equal(published, reload.authoring.processID);
         AdvanceActive();
@@ -164,8 +179,21 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         AdvanceActive();
         Assert.False(blocked.IsCompleted);
         Assert.Equal(2, project.launchCount);
+        ScriptWorkerBudgetStatistics waiting = budget.GetStatistics();
+        Assert.Equal(2, waiting.authoring.inUse);
+        Assert.Equal(2, waiting.authoring.peak);
+        Assert.Empty(waiting.authoring.waitReason);
+        Assert.Equal(1, waiting.execution.inUse);
+        Assert.Equal(1, waiting.execution.queued);
+        Assert.Equal("Shared replacement", waiting.execution.waitReason);
         stop.Cancel();
         Assert.ThrowsAny<OperationCanceledException>(() => blocked.GetAwaiter().GetResult());
+        ScriptWorkerBudgetStatistics canceled = budget.GetStatistics();
+        Assert.Equal(0, canceled.queued);
+        Assert.Empty(canceled.execution.waitReason);
+        Assert.Equal(waiting.rejected + 1, canceled.rejected);
+        Assert.Equal(waiting.execution.rejected + 1, canceled.execution.rejected);
+        Assert.Equal(waiting.authoring.rejected, canceled.authoring.rejected);
         Assert.True(execution.HasAuthority(active));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
@@ -173,6 +201,7 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         Assert.True(Stage(next, second));
         Assert.Equal(3, project.launchCount);
         RetireCandidate();
+        Assert.Equal(2, budget.GetStatistics().inUse);
 
         void AdvanceActive() => Assert.True(execution.AdvanceFrameAsync(active, 1f / 60f).AsTask().GetAwaiter().GetResult());
 
@@ -210,6 +239,11 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         Task third = reload.PreparePendingReloadAsync();
         Assert.False(SpinWait.SpinUntil(() => third.IsCompleted, TimeSpan.FromMilliseconds(250)));
         Assert.Equal(2, session.workerCount);
+        ScriptWorkerRoleStatistics pending = session.workerBudget.GetStatistics().authoring;
+        Assert.Equal(2, pending.capacity);
+        Assert.Equal(2, pending.inUse);
+        Assert.Equal(1, pending.queued);
+        Assert.Equal("Role capacity", pending.waitReason);
         Assert.Equal(second.Id, session.processID);
         Stopwatch shutdown = Stopwatch.StartNew();
         reload.Dispose();
@@ -227,6 +261,12 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         Assert.True(first.HasExited);
         Assert.True(second.HasExited);
         Assert.Equal(0, session.workerCount);
+        ScriptWorkerRoleStatistics retired = session.workerBudget.GetStatistics().authoring;
+        Assert.Equal(0, retired.inUse);
+        Assert.Equal(2, retired.peak);
+        Assert.Equal(0, retired.queued);
+        Assert.Equal(pending.rejected + 1, retired.rejected);
+        Assert.Empty(retired.waitReason);
         m_fixture.compiler.CollectArtifacts([]);
         Assert.False(Directory.Exists(directory));
 

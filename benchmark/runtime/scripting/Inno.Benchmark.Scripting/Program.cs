@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Inno.Core.Execution;
 using Inno.Core.Input;
+using Inno.Core.Jobs;
 using Inno.Editor.Application;
 using Inno.Editor.Avalonia;
 using Inno.Editor.Core;
@@ -24,6 +25,7 @@ internal sealed class Program
         Console.WriteLine(JsonSerializer.Serialize(new { pid = Environment.ProcessId, packages, samples }));
         try
         {
+            using IDisposable entry = JobResourceManager.instance.EnterEntry();
             using var resources = new LifetimeScope();
             using var product = new EditorProductSession(CreateOptions(directory), resources);
             using IDisposable scope = product.EnterExecutionScope();

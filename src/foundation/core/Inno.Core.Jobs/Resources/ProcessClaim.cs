@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -11,18 +12,24 @@ internal sealed class ProcessClaim : IDisposable
 {
     private readonly SemaphoreSlim m_processes;
     private readonly CancellationTokenSource m_cancellation;
+    private readonly object m_sync;
+    private readonly Dictionary<object, int>? m_children;
+    private readonly object m_identity = new();
     private CountdownEvent? m_entry;
     private int m_reserved;
 
     internal ProcessClaim(
         SemaphoreSlim processes,
         int quota,
-        (CancellationTokenSource stop, CountdownEvent outstanding)? entry,
+        object sync,
+        (CancellationTokenSource stop, CountdownEvent outstanding, Dictionary<object, int> children)? entry,
         CancellationToken cancellationToken
     ) {
         this.quota = quota;
         m_processes = processes;
         m_entry = entry?.outstanding;
+        m_sync = sync;
+        m_children = entry?.children;
         m_cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, entry?.stop.Token ?? default);
         m_entry?.AddCount();
     }
@@ -39,7 +46,23 @@ internal sealed class ProcessClaim : IDisposable
     internal int quota { get; }
     internal CancellationToken cancellationToken => m_cancellation.Token;
 
-    internal void LeaveEntry() => Interlocked.Exchange(ref m_entry, null)?.Signal();
+    internal void Attach(int processID)
+    {
+        lock (m_sync)
+        {
+            m_children?.Add(m_identity, processID);
+        }
+    }
+
+    internal void LeaveEntry()
+    {
+        lock (m_sync)
+        {
+            m_children?.Remove(m_identity);
+            m_entry?.Signal();
+            m_entry = null;
+        }
+    }
 
     internal async Task ReserveAsync(
         SemaphoreSlim launch,

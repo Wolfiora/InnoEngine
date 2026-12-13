@@ -13,11 +13,38 @@ public sealed class ScriptWorkerBudget
     private const int ROLE_LIMIT = 2;
     private const int PROJECT_LIMIT = 3;
 
-    private readonly SemaphoreSlim m_authoring = new(ROLE_LIMIT, ROLE_LIMIT);
-    private readonly SemaphoreSlim m_execution = new(ROLE_LIMIT, ROLE_LIMIT);
+    private readonly object m_sync = new();
+    private readonly Role m_authoring = new("Authoring");
+    private readonly Role m_execution = new("Execution");
     private readonly SemaphoreSlim m_project = new(PROJECT_LIMIT, PROJECT_LIMIT);
+    private int m_peak;
 
-    internal int authoringCount => ROLE_LIMIT - m_authoring.CurrentCount;
+    /// <summary>
+    /// Captures the current use of the project's worker slots and pending replacement requests.
+    /// </summary>
+    /// <returns>
+    /// A consistent snapshot of both roles. Workers retain their slots until retirement confirms exit.
+    /// </returns>
+    public ScriptWorkerBudgetStatistics GetStatistics()
+    {
+        lock (m_sync)
+        {
+            int inUse = m_authoring.inUse + m_execution.inUse;
+            ScriptWorkerRoleStatistics authoring = m_authoring.GetStatistics(inUse);
+            ScriptWorkerRoleStatistics execution = m_execution.GetStatistics(inUse);
+            return new ScriptWorkerBudgetStatistics(
+                PROJECT_LIMIT,
+                inUse,
+                m_peak,
+                authoring.queued + execution.queued,
+                authoring.rejected + execution.rejected,
+                authoring,
+                execution
+            );
+        }
+    }
+
+    internal int authoringCount => ROLE_LIMIT - m_authoring.slots.CurrentCount;
 
     internal ValueTask<IDisposable> ReserveAuthoringAsync(CancellationToken cancellationToken)
         => ReserveAsync(m_authoring, cancellationToken);
@@ -26,38 +53,83 @@ public sealed class ScriptWorkerBudget
         => ReserveAsync(m_execution, cancellationToken);
 
     private async ValueTask<IDisposable> ReserveAsync(
-        SemaphoreSlim role,
+        Role role,
         CancellationToken cancellationToken
     ) {
-        // A third request from either role must leave the other role's first place available.
-        await role.WaitAsync(cancellationToken).ConfigureAwait(false);
+        lock (m_sync)
+        {
+            role.queued++;
+        }
+        bool reserved = false;
         try
         {
+            // A third request from either role must leave the other role's first place available.
+            await role.slots.WaitAsync(cancellationToken).ConfigureAwait(false);
+            reserved = true;
             await m_project.WaitAsync(cancellationToken).ConfigureAwait(false);
-            return new Claim(m_project, role);
         }
-        catch
+        catch (OperationCanceledException)
         {
-            role.Release();
+            lock (m_sync)
+            {
+                role.queued--;
+                role.rejected++;
+                if (reserved) role.slots.Release();
+            }
             throw;
+        }
+
+        lock (m_sync)
+        {
+            role.queued--;
+            role.inUse++;
+            role.peak = Math.Max(role.peak, role.inUse);
+            m_peak = Math.Max(m_peak, m_authoring.inUse + m_execution.inUse);
+        }
+        return new Claim(this, role);
+    }
+
+    private void Release(Role role)
+    {
+        lock (m_sync)
+        {
+            role.inUse--;
+            m_project.Release();
+            role.slots.Release();
+        }
+    }
+
+    private sealed class Role(string name)
+    {
+        internal SemaphoreSlim slots { get; } = new(ROLE_LIMIT, ROLE_LIMIT);
+        internal int queued { get; set; }
+        internal int inUse { get; set; }
+        internal int peak { get; set; }
+        internal long rejected { get; set; }
+
+        internal ScriptWorkerRoleStatistics GetStatistics(int projectUse)
+        {
+            string reason = GetWaitReason(projectUse);
+            return new ScriptWorkerRoleStatistics(name, ROLE_LIMIT, inUse, peak, queued, rejected, reason);
+        }
+
+        private string GetWaitReason(int projectUse)
+        {
+            if (queued == 0) return string.Empty;
+            if (inUse == ROLE_LIMIT) return "Role capacity";
+
+            return projectUse == PROJECT_LIMIT ? "Shared replacement" : "Worker admission";
         }
     }
 
     private sealed class Claim(
-        SemaphoreSlim project,
-        SemaphoreSlim role
+        ScriptWorkerBudget owner,
+        Role role
     ) : IDisposable
     {
-        private SemaphoreSlim? m_project = project;
+        private ScriptWorkerBudget? m_owner = owner;
 
         /// <inheritdoc/>
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref m_project, null) is { } reservation)
-            {
-                reservation.Release();
-                role.Release();
-            }
-        }
+        public void Dispose() => Interlocked.Exchange(ref m_owner, null)?.Release(role);
     }
 }

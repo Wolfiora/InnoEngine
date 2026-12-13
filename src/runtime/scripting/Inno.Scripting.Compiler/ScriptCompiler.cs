@@ -106,6 +106,32 @@ public sealed class ScriptCompiler : IDisposable
     public void GenerateProjectFiles(
         ScriptCompilationResult? compilation = null,
         CancellationToken cancellationToken = default
+    ) => GenerateProjectFilesAsync(compilation, cancellationToken).GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Publishes IDE project files while yielding to asynchronous Compiler admission and protocol waits.
+    /// </summary>
+    /// <param name="compilation">
+    /// A successful authoring result from this compiler, or null to capture inputs on the calling thread.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels capture, admission or the active Compiler exchange.
+    /// </param>
+    /// <returns>
+    /// Completion after publication or the observed compilation failure.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The result belongs to another project or lacks a successful authoring generation.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The authoring pipeline is unavailable or the worker cannot admit this operation.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// The caller canceled publication or the Compiler exchange timed out.
+    /// </exception>
+    public async Task GenerateProjectFilesAsync(
+        ScriptCompilationResult? compilation = null,
+        CancellationToken cancellationToken = default
     ) {
         if (compilation is not null && m_session is null)
         {
@@ -126,11 +152,9 @@ public sealed class ScriptCompiler : IDisposable
                 includeEditor: true,
                 presentationCompiler: m_options.presentationCompiler
             );
-            manifest = new ScriptManifestCapture(m_options)
+            manifest = await new ScriptManifestCapture(m_options)
                 .CaptureAsync(sources, null, cancellationToken)
-                .AsTask()
-                .GetAwaiter()
-                .GetResult();
+                .ConfigureAwait(false);
         }
         else if (compilation.success && ReferenceEquals(compilation.owner, m_options)
                  && compilation.manifest is { sources.includesEditor: true } captured
@@ -144,7 +168,7 @@ public sealed class ScriptCompiler : IDisposable
 
         if (m_session is not null)
         {
-            m_session.ProjectAsync(manifest, cancellationToken).GetAwaiter().GetResult();
+            await m_session.ProjectAsync(manifest, cancellationToken).ConfigureAwait(false);
             return;
         }
         var projection = new ScriptProjectInputs(m_options, manifest, m_framework, m_api, cancellationToken);

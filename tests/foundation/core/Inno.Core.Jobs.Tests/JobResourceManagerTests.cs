@@ -18,6 +18,99 @@ public sealed class JobResourceManagerTests
     private readonly TimeSpan m_timeout = TimeSpan.FromSeconds(30);
 
     [Fact]
+    public async Task OneUnitAlternatesWorkersAndQueuedRequestsWhileOwnersCanHelp()
+    {
+        JobComputeStatistics original = m_jobs.GetComputeStatistics();
+        m_jobs.ConfigureCompute(0, isPlaying: true);
+        try
+        {
+            using ProcessComputeLease process = await m_jobs.AcquireProcessComputeAsync("Compiler", m_jobs.processCapacity);
+            Assert.Equal(1, process.quota);
+            using var frame = new JobScheduler(JobExecutionMode.WorkerPool, new JobSchedulerOptions { workerCount = 2 });
+            frame.BeginFrame();
+            int owner = Environment.CurrentManagedThreadId;
+            int helper = 0;
+            JobHandle job = frame.Schedule(() => helper = Environment.CurrentManagedThreadId);
+            Task<int> background = m_jobs.RunAsync(() => m_jobs.GetComputeStatistics().inUse);
+            JobComputeStatistics busy = m_jobs.GetComputeStatistics();
+            Assert.Equal(1, busy.capacity);
+            Assert.Equal(1, busy.inUse);
+            Assert.Equal(2, busy.queued);
+            Assert.Equal(1, busy.roles.Single(static role => role.role == "Compiler").inUse);
+            Assert.All(busy.roles.Where(static role => role.queued > 0), static role => Assert.NotEmpty(role.waitReason));
+            frame.Complete(job);
+            Assert.Equal(owner, helper);
+
+            using var ran = new ManualResetEventSlim();
+            frame.Schedule(() =>
+            {
+                Assert.Equal(1, m_jobs.GetComputeStatistics().roles.Single(static role => role.role == "Frame").inUse);
+                ran.Set();
+            });
+            process.Dispose();
+            process.Dispose();
+            Assert.True(ran.Wait(m_timeout));
+            frame.EndFrame();
+            frame.Dispose();
+
+            Assert.Equal(1, await background.WaitAsync(m_timeout));
+            Assert.Equal(0, m_jobs.GetComputeStatistics().inUse);
+            Assert.Equal(0, m_jobs.GetComputeStatistics().queued);
+        }
+        finally
+        {
+            m_jobs.ConfigureCompute(original.capacity, original.isPlaying);
+        }
+    }
+
+    [Fact]
+    public async Task ResizingReevaluatesQueuedChildGrantsAndCancellationUnblocksTheNextRequest()
+    {
+        JobComputeStatistics original = m_jobs.GetComputeStatistics();
+        m_jobs.ConfigureCompute(int.MaxValue, isPlaying: false);
+        try
+        {
+            using ProcessComputeLease first = await m_jobs.AcquireProcessComputeAsync("Compiler", m_jobs.processCapacity);
+            Assert.Equal(Math.Min(m_jobs.maximumComputeCapacity, m_jobs.processCapacity), first.quota);
+            using var cancellation = new CancellationTokenSource();
+            Task<ProcessComputeLease> canceled = m_jobs.AcquireProcessComputeAsync(
+                "Compiler",
+                m_jobs.processCapacity,
+                cancellation.Token
+            ).AsTask();
+            Task<ProcessComputeLease> next = m_jobs.AcquireProcessComputeAsync("Compiler", m_jobs.processCapacity).AsTask();
+            Task<int> later = m_jobs.RunAsync(static () => 7);
+            m_jobs.ConfigureCompute(2, isPlaying: true);
+            cancellation.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.WaitAsync(m_timeout));
+            Assert.False(next.IsCompleted);
+            Assert.Equal(first.quota, m_jobs.GetComputeStatistics().inUse);
+            first.Dispose();
+            using ProcessComputeLease second = await next.WaitAsync(m_timeout);
+            Assert.Equal(1, second.quota);
+            Assert.False(later.IsCompleted);
+            JobComputeStatistics busy = m_jobs.GetComputeStatistics();
+            Assert.True(busy.isPlaying);
+            Assert.Equal(1, busy.queued);
+            Assert.True(busy.peak >= first.quota);
+            await m_jobs.RunShutdownAsync(static () => Task.CompletedTask).WaitAsync(m_timeout);
+            second.Dispose();
+            Assert.Equal(7, await later.WaitAsync(m_timeout));
+
+            await m_jobs.RunIOAsync(async () =>
+            {
+                using ProcessComputeLease nested = await m_jobs.AcquireProcessComputeAsync("Compiler", m_jobs.processCapacity);
+                Assert.Equal(1, nested.quota);
+            }).WaitAsync(m_timeout);
+        }
+        finally
+        {
+            m_jobs.ConfigureCompute(original.capacity, original.isPlaying);
+        }
+    }
+
+    [Fact]
     public async Task DispatchFlowsAuthorizedSlotsWithoutUnrelatedAmbientState()
     {
         var ambient = new AsyncLocal<string?> { Value = "unrelated" };
@@ -106,10 +199,12 @@ public sealed class JobResourceManagerTests
             {
                 pending.Add(m_jobs.RunIOAsync(() => release.Task));
             }
+            long rejected = m_jobs.GetComputeStatistics().rejected;
             Assert.Throws<InvalidOperationException>(() =>
             {
                 _ = m_jobs.RunIOAsync(() => Task.CompletedTask);
             });
+            Assert.Equal(rejected + 1, m_jobs.GetComputeStatistics().rejected);
             await m_jobs.RunAsync(() => 7).WaitAsync(m_timeout);
         }
         finally
@@ -223,6 +318,13 @@ public sealed class JobResourceManagerTests
         using var cancellation = new CancellationTokenSource();
         Task<OwnedProcess> other = m_jobs.StartProcessAsync(Stalled(), cancellationToken: cancellation.Token);
         Assert.False(other.IsCompleted);
+        JobProcessStatistics usage = m_jobs.GetProcessStatistics();
+        Assert.Equal(2, usage.processes);
+        Assert.Equal(1, usage.pending);
+        Assert.Equal(0, usage.unavailable);
+        Assert.True(usage.threads > 0);
+        Assert.True(usage.residentBytes > 0);
+        Assert.True(usage.cpuTime > TimeSpan.Zero);
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => other.WaitAsync(m_timeout));
         Task<OwnedProcess> pending = m_jobs.StartProcessAsync(Stalled());
@@ -230,6 +332,8 @@ public sealed class JobResourceManagerTests
         Assert.True(slow.process.HasExited);
         await slow.exit.WaitAsync(m_timeout);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(m_timeout));
+        Assert.Equal(1, m_jobs.GetProcessStatistics().processes);
+        Assert.Equal(0, m_jobs.GetProcessStatistics().pending);
         using IDisposable next = m_jobs.EnterEntry();
         ProcessOutput result = await m_jobs.RunProcessAsync(Shell("exit 0", "exit 0"), m_jobs.processCapacity);
         Assert.Equal(0, result.exitCode);
@@ -306,6 +410,7 @@ public sealed class JobResourceManagerTests
         await using OwnedProcess independent = m_jobs.StartEntry(Stalled());
         StreamWriter input = independent.process.StandardInput;
         independent.TransferToIndependentEntry();
+        Assert.Equal(1, m_jobs.GetProcessStatistics().processes);
         entry.Dispose();
         Assert.False(independent.exit.IsCompleted);
         input.Close();

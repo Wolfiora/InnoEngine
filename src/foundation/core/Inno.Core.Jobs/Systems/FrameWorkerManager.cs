@@ -16,7 +16,8 @@ namespace Inno.Core.Jobs;
 internal sealed class FrameWorkerManager
 {
     private readonly object m_lifecycle = new();
-    private readonly object m_dispatch = new();
+    private readonly JobComputeBudget m_compute = JobResourceManager.instance.compute;
+    private readonly object m_dispatch;
     private readonly List<WorkerRuntime> m_workers = [];
     private readonly HashSet<FrameQueue> m_domains = [];
     private readonly LinkedList<FrameQueue> m_runnable = [];
@@ -25,6 +26,7 @@ internal sealed class FrameWorkerManager
 
     private FrameWorkerManager()
     {
+        m_dispatch = m_compute.sync;
         if (AssemblyLoadContext.GetLoadContext(typeof(FrameWorkerManager).Assembly) != AssemblyLoadContext.Default)
         {
             throw new InvalidOperationException("Frame scheduling requires the shared Core.Jobs assembly.");
@@ -97,6 +99,7 @@ internal sealed class FrameWorkerManager
         lock (m_dispatch)
         {
             queue.Enqueue(record, CurrentWorkerID());
+            m_compute.QueueFrame();
             if (queue.count == 1)
             {
                 m_runnable.AddLast(queue.node);
@@ -111,7 +114,10 @@ internal sealed class FrameWorkerManager
     {
         lock (m_dispatch)
         {
-            return queue.count == 0 ? null : Take(queue, CurrentWorkerID());
+            if (queue.count == 0) return null;
+
+            m_compute.HelpFrame();
+            return Take(queue, CurrentWorkerID());
         }
     }
 
@@ -125,7 +131,14 @@ internal sealed class FrameWorkerManager
         }
         while (WaitForJob(workerID) is { } job)
         {
-            Execute(job);
+            try
+            {
+                Execute(job);
+            }
+            finally
+            {
+                m_compute.Release(JobComputeBudget.FRAME, 1);
+            }
         }
     }
 
@@ -168,14 +181,19 @@ internal sealed class FrameWorkerManager
         {
             while (workerID < m_workers.Count)
             {
-                for (LinkedListNode<FrameQueue>? node = m_runnable.First; node is not null; node = node.Next)
+                LinkedListNode<FrameQueue>? node = m_runnable.First;
+                while (node is not null && workerID >= node.Value.workerCount)
                 {
-                    if (workerID < node.Value.workerCount)
-                    {
-                        return Take(node.Value, workerID);
-                    }
+                    node = node.Next;
                 }
-                Monitor.Wait(m_dispatch);
+                if (node is null)
+                {
+                    Monitor.Wait(m_dispatch);
+                    continue;
+                }
+                if (m_compute.TryStartFrame()) return Take(node.Value, workerID);
+
+                m_compute.WaitForFrameCapacity();
             }
             return null;
         }

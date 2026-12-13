@@ -165,6 +165,7 @@ public sealed class JobDomainTests
         using IDisposable submitter = slot.Enter("B");
         using IDisposable affinity = owner.Enter("owner", threadAffine: true);
         ambient.Value = "submitter";
+        using var submitted = new ManualResetEventSlim();
         using var stolen = new ManualResetEventSlim();
         using var finished = new ManualResetEventSlim();
         jobs.BeginFrame();
@@ -193,6 +194,7 @@ public sealed class JobDomainTests
                         stolen.Set();
                     }
                 });
+                submitted.Set();
                 Assert.True(stolen.Wait(TimeSpan.FromSeconds(10)));
                 Assert.Equal("producer", ambient.Value);
                 Assert.Equal("nested", slot.current);
@@ -202,6 +204,12 @@ public sealed class JobDomainTests
                 finished.Set();
             }
         });
+        if (JobResourceManager.instance.computeCapacity == 1)
+        {
+            // A single admitted worker must keep its binding alive while the owner steals the child.
+            Assert.True(submitted.Wait(TimeSpan.FromSeconds(10)));
+            jobs.Complete(parent);
+        }
         Assert.True(finished.Wait(TimeSpan.FromSeconds(10)));
         jobs.Complete(parent);
         AggregateException failures = Assert.Throws<AggregateException>(jobs.EndFrame);

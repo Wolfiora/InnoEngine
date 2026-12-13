@@ -166,6 +166,12 @@ public sealed class EditorPlayExecutionTests
             Guid animatorID = animator.identity.persistentID;
             Execute("enter");
             PumpUntil(() => State().state == EditorPlayModeState.Playing);
+            PumpUntil(() => runtime.context.statistics.GetSnapshot().Any(
+                item => item.id.value == "inno.jobs.workers.Execution" && item.value.StartsWith("1/2", StringComparison.Ordinal)
+            ));
+            IReadOnlyList<EditorStatistic> statistics = runtime.context.statistics.GetSnapshot();
+            Assert.Contains(statistics, static value => value.id.value == "inno.jobs.compute.Frame");
+            Assert.Contains(statistics, static value => value.id.value == "inno.jobs.workers.Authoring");
             ScriptExecutionIdentity first = world!.active!.Value;
             string activeDirectory = scripting!.lastCompilation!.outputDirectory!;
             string cache = Path.GetDirectoryName(activeDirectory)!;

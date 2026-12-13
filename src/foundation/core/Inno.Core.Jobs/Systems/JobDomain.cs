@@ -439,6 +439,7 @@ internal sealed class JobDomain
         if (count > m_capacity - m_count)
         {
             m_rejected += count;
+            JobResourceManager.instance.compute.Reject(JobComputeBudget.FRAME, count);
             throw new InvalidOperationException("The frame job capacity has been reached.");
         }
     }

@@ -9,6 +9,7 @@ using Inno.Adapter.Serialization.DotNet;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
 using Inno.Core.Input;
+using Inno.Core.Jobs;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
@@ -16,6 +17,7 @@ using Inno.Editor.Diagnostics;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Settings;
+using Inno.Editor.SettingsEditing;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 
@@ -61,6 +63,7 @@ public sealed class EditorSettingsTests : IDisposable
     public void Dispose()
     {
         m_runtime.Dispose();
+        m_playMode.Dispose();
         m_console.Dispose();
         SettingsCaptureModule.current = null;
         SettingsCaptureModule.console = null;
@@ -216,6 +219,42 @@ public sealed class EditorSettingsTests : IDisposable
     }
 
     [Fact]
+    public void ComputeBudgetClampsToHostCapacityAndPreservesCustomLimitsAcrossHistory()
+    {
+        const string PATH = "Editor/Resources/Compute Budget";
+        var budget = new JobBudgetSetting();
+        EditorSettingObject value = m_settings.Get(PATH);
+        JobResourceManager jobs = JobResourceManager.instance;
+        Assert.Equal(jobs.automaticComputeCapacity, jobs.computeCapacity);
+        Assert.Equal(11, budget.Resolve(value, 11, 12));
+        budget.Set(value, JobBudgetMode.Custom, 6);
+        Assert.Equal(3, budget.Resolve(value, 2, 3));
+        Assert.Equal(11, budget.Resolve(m_settings.Get(PATH), 11, 12));
+        Assert.True(Apply(new Dictionary<string, EditorSettingObject> { [PATH] = value }));
+        int custom = Math.Min(6, jobs.maximumComputeCapacity);
+        Assert.Equal(custom, jobs.computeCapacity);
+        Assert.False(jobs.GetComputeStatistics().isPlaying);
+        Assert.True(m_playMode.EnterPlayMode());
+        Assert.True(jobs.GetComputeStatistics().isPlaying);
+        budget.Set(value, JobBudgetMode.EnergySaving, 6);
+        Assert.True(Apply(new Dictionary<string, EditorSettingObject> { [PATH] = value }));
+        Assert.Equal(1, budget.Resolve(m_settings.Get(PATH), 1, 1));
+        Assert.Equal(5, budget.Resolve(m_settings.Get(PATH), 11, 12));
+        int saving = Math.Max(1, jobs.automaticComputeCapacity / 2);
+        Assert.Equal(saving, jobs.computeCapacity);
+        Assert.True(m_runtime.interactions.history.Undo().succeeded);
+        Assert.Equal(custom, jobs.computeCapacity);
+        Assert.Equal((JobBudgetMode.Custom, 6), budget.Get(m_settings.Get(PATH)));
+        Assert.True(m_runtime.interactions.history.Redo().succeeded);
+        Assert.Equal(saving, jobs.computeCapacity);
+        Assert.Equal((JobBudgetMode.EnergySaving, 6), budget.Get(m_settings.Get(PATH)));
+        Assert.True(jobs.GetComputeStatistics().isPlaying);
+        Assert.True(m_playMode.ExitPlayMode());
+        Assert.False(jobs.GetComputeStatistics().isPlaying);
+        Assert.Equal(saving, jobs.computeCapacity);
+    }
+
+    [Fact]
     public void ClearOnPlaySettingDefaultsToTrueAndImmediatelyControlsTheConsole()
     {
         const string PATH = "Editor/Diagnostics/Console/Clear on Play";
@@ -341,12 +380,18 @@ public sealed class EditorSettingsTests : IDisposable
         }
     }
 
-    private sealed class FakePlayMode : IEditorPlayMode
+    private sealed class FakePlayMode : IEditorPlayMode, IDisposable
     {
         private readonly EventDispatcher m_stateDispatcher = new();
+        private readonly EventHub m_events;
 
-        public EditorPlayModeState state => EditorPlayModeState.Editing;
-        public bool isPlaying => false;
+        internal FakePlayMode()
+        {
+            m_events = m_stateDispatcher.CreateHub();
+        }
+
+        public EditorPlayModeState state { get; private set; } = EditorPlayModeState.Editing;
+        public bool isPlaying => state == EditorPlayModeState.Playing;
         public string? lastFailure => null;
         public LogSessionID activeSessionID => default(LogSessionID);
 
@@ -354,17 +399,33 @@ public sealed class EditorSettingsTests : IDisposable
 
         public long frameCount => 0;
 
-        public IDisposable ListenStateChanges(Action<EditorPlayModeState> listener) => m_stateDispatcher.CreateHub();
+        public IDisposable ListenStateChanges(Action<EditorPlayModeState> listener)
+            => m_events.Listen<StateChanged>(_ => listener(state));
 
-        public bool EnterPlayMode() => false;
+        public bool EnterPlayMode() => ChangeState(EditorPlayModeState.Playing);
 
-        public bool ExitPlayMode() => false;
+        public bool ExitPlayMode() => ChangeState(EditorPlayModeState.Editing);
 
         public bool Pause() => false;
 
         public bool Resume() => false;
 
         public bool Step(int frames) => false;
+
+        public void Dispose()
+        {
+            m_events.Dispose();
+            m_stateDispatcher.Dispose();
+        }
+
+        private bool ChangeState(EditorPlayModeState next)
+        {
+            state = next;
+            m_stateDispatcher.Emit(new StateChanged());
+            return true;
+        }
+
+        private sealed class StateChanged : Event;
     }
 
     [EditorSettingPath("Editor/Tests")]

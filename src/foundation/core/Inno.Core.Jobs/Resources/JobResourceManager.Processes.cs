@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -35,9 +36,60 @@ public sealed partial class JobResourceManager
             }
 
             var owner = new Entry(m_state, cancellationToken);
-            m_state.Add(ENTRY_KEY, (owner.stop, owner.outstanding));
+            m_state.Add(ENTRY_KEY, (owner.stop, owner.outstanding, owner.children));
             return owner;
         }
+    }
+
+    /// <summary>
+    /// Samples the entry and its directly owned children, including workers still retiring.
+    /// Transferred independent entries stop contributing at handoff. Operating system counters
+    /// include runtime and driver threads and may omit a process that exits during sampling.
+    /// </summary>
+    /// <returns>
+    /// A point-in-time sample with a separate count of processes whose counters were unavailable.
+    /// </returns>
+    public JobProcessStatistics GetProcessStatistics()
+    {
+        int[] ids;
+        lock (m_state)
+        {
+            Dictionary<object, int>? children = GetEntry()?.children;
+            ids = new int[1 + (children?.Count ?? 0)];
+            ids[0] = Environment.ProcessId;
+            children?.Values.CopyTo(ids, 1);
+        }
+
+        int unavailable = 0;
+        int threads = 0;
+        long residentBytes = 0;
+        TimeSpan cpu = TimeSpan.Zero;
+        foreach (int id in ids)
+        {
+            try
+            {
+                using Process process = Process.GetProcessById(id);
+                TimeSpan time = process.TotalProcessorTime;
+                long resident = process.WorkingSet64;
+                threads += process.Threads.Count;
+                residentBytes += resident;
+                cpu += time;
+            }
+            catch (Exception exception) when (
+                exception is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException
+            )
+            {
+                unavailable++;
+            }
+        }
+        return new JobProcessStatistics(
+            ids.Length,
+            unavailable,
+            threads,
+            residentBytes,
+            cpu,
+            MAX_PENDING - m_pending.CurrentCount
+        );
     }
 
     /// <summary>
@@ -240,10 +292,9 @@ public sealed partial class JobResourceManager
         {
             lock (m_state)
             {
-                object? owner = m_state.GetValueOrDefault(ENTRY_KEY);
-                (CancellationTokenSource stop, CountdownEvent outstanding)? entry = owner as (CancellationTokenSource, CountdownEvent)?;
+                (CancellationTokenSource stop, CountdownEvent outstanding, Dictionary<object, int> children)? entry = GetEntry();
                 entry?.stop.Token.ThrowIfCancellationRequested();
-                claim = new ProcessClaim(m_processes, quota, entry, cancellationToken);
+                claim = new ProcessClaim(m_processes, quota, m_state, entry, cancellationToken);
             }
 
             await claim.ReserveAsync(m_launch, wait).ConfigureAwait(false);
@@ -258,6 +309,7 @@ public sealed partial class JobResourceManager
             Process process = launcher is null
                               ? Process.Start(start) ?? throw new InvalidOperationException($"Cannot start '{start.FileName}'.")
                               : launcher(start);
+            claim.Attach(process.Id);
             var child = new OwnedProcess(process, claim, independent);
             claim = null;
             return child;
@@ -268,6 +320,9 @@ public sealed partial class JobResourceManager
             m_pending.Release();
         }
     }
+
+    private (CancellationTokenSource stop, CountdownEvent outstanding, Dictionary<object, int> children)? GetEntry()
+        => m_state.GetValueOrDefault(ENTRY_KEY) as (CancellationTokenSource, CountdownEvent, Dictionary<object, int>)?;
 
     private sealed class Entry(
         Dictionary<string, object> state,
@@ -309,5 +364,6 @@ public sealed partial class JobResourceManager
 
         internal CancellationTokenSource stop { get; } = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         internal CountdownEvent outstanding { get; } = new(1);
+        internal Dictionary<object, int> children { get; } = [];
     }
 }

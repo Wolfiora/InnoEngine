@@ -49,11 +49,7 @@ public sealed partial class JobResourceManager
 
         // The foreground caller always participates, even when background work has saturated every helper.
         int limit = GetLimit(options);
-        int helpers = 0;
-        while (helpers + 1 < limit && m_compute.Wait(0))
-        {
-            helpers++;
-        }
+        int helpers = m_compute.ReserveHelpers(limit - 1);
         try
         {
             var dispatch = new JobDispatch();
@@ -71,7 +67,7 @@ public sealed partial class JobResourceManager
         }
         finally
         {
-            if (helpers > 0) m_compute.Release(helpers);
+            if (helpers > 0) m_compute.Release(JobComputeBudget.BACKGROUND, helpers);
         }
     }
 

@@ -31,6 +31,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     private readonly EditorReloadCoordinator m_reloads;
     private readonly ScriptCompiler m_compiler;
     private readonly ScriptAuthoringSession m_authoring;
+    private readonly EditorJobStatistics m_jobs;
     private readonly Logger m_log;
     private readonly DiagnosticHub m_diagnostics;
     private readonly ScriptDiagnosticPublisher m_reports;
@@ -76,6 +77,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         m_modules = modules;
         m_compiler = compiler;
         m_authoring = authoring;
+        m_jobs = new EditorJobStatistics(authoring.workerBudget);
         m_reloads = reloads;
         m_log = logs.CreateLogger<EditorScripting>();
     }
@@ -283,6 +285,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     /// </param>
     protected override void OnUpdate(EditorContext context)
     {
+        m_jobs.Publish(context);
         m_blockFollowingUpdates = false;
         m_manager?.ReconcileInputs();
         if (m_liveProjection is { } projection)
@@ -536,8 +539,8 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     private async Task GenerateLiveProjectionAsync(
         ScriptCompilationResult result,
         CancellationToken cancellationToken
-    ) => await JobResourceManager.instance.RunAsync(
-        () => m_compiler.GenerateProjectFiles(result, cancellationToken),
+    ) => await JobResourceManager.instance.RunIOAsync(
+        () => m_compiler.GenerateProjectFilesAsync(result, cancellationToken),
         cancellationToken
     ).ConfigureAwait(false);
 

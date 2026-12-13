@@ -24,6 +24,7 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
     private readonly string? m_entryAssembly;
     private OwnedProcess? m_worker;
     private ScriptRoleConnection? m_connection;
+    private CancellationTokenSource? m_admission;
     private Task m_retirement = Task.CompletedTask;
     private long m_revision;
     private bool m_busy;
@@ -123,6 +124,8 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
             throw new InvalidDataException("The role request is too large.");
         }
         cancellationToken.ThrowIfCancellationRequested();
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(ScriptRoleConnection.TIMEOUT_SECONDS));
         Task previousExit;
         lock (m_sync)
         {
@@ -132,23 +135,37 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
                 throw new InvalidOperationException($"The {m_role} channel cannot admit revision {revision}.");
             }
             m_busy = true;
+            m_admission = timeout;
             m_revision = revision;
             previousExit = m_worker?.exit.IsCompleted == true ? RetireLockedAsync() : m_retirement;
         }
 
-        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(ScriptRoleConnection.TIMEOUT_SECONDS));
+        ProcessComputeLease? compute = null;
+        OwnedProcess? active = null;
         try
         {
             await previousExit.ConfigureAwait(false);
             timeout.Token.ThrowIfCancellationRequested();
+            if (m_role == ScriptWorkerRole.Compiler)
+            {
+                JobResourceManager jobs = JobResourceManager.instance;
+                // Keep lifetime slots for SDK evaluation, Authoring, ProjectTests and reload workers.
+                int limit = Math.Clamp(jobs.processCapacity - OTHER_ROLE_CAPACITY, 1, MAX_COMPILER_QUOTA);
+                compute = await jobs.AcquireProcessComputeAsync(nameof(ScriptWorkerRole.Compiler), limit, timeout.Token)
+                    .ConfigureAwait(false);
+                await MatchQuotaAsync(compute.quota).ConfigureAwait(false);
+            }
+
             ScriptRoleConnection connection;
             bool starting;
             lock (m_sync)
             {
+                m_admission = null;
                 ObjectDisposedException.ThrowIf(m_disposed, this);
+                timeout.Token.ThrowIfCancellationRequested();
                 starting = m_connection is null;
-                connection = m_connection ??= Launch(timeout.Token);
+                connection = m_connection ??= Launch(compute?.quota ?? 1, timeout.Token);
+                active = m_worker;
             }
             using CancellationTokenRegistration abort = timeout.Token.Register(Interrupt);
             if (starting)
@@ -174,14 +191,29 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
             {
                 retirement = RetireLockedAsync();
             }
-            await retirement.ConfigureAwait(false);
+            try
+            {
+                await retirement.ConfigureAwait(false);
+            }
+            catch
+            {
+                if (compute is not null && active is not null)
+                {
+                    // A timed-out termination still owns compute until the exit observer confirms retirement.
+                    _ = ReleaseAfterExitAsync(active, compute);
+                    compute = null;
+                }
+                throw;
+            }
             timeout.Token.ThrowIfCancellationRequested();
             throw;
         }
         finally
         {
+            compute?.Dispose();
             lock (m_sync)
             {
+                m_admission = null;
                 m_busy = false;
             }
         }
@@ -206,12 +238,32 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
         lock (m_sync)
         {
             m_disposed = true;
+            m_admission?.Cancel();
             return new ValueTask(RetireLockedAsync());
         }
     }
 
-    private ScriptRoleConnection Launch(CancellationToken cancellationToken)
+    private async Task ReleaseAfterExitAsync(
+        OwnedProcess worker,
+        ProcessComputeLease compute
+    ) {
+        await worker.exit.ConfigureAwait(false);
+        compute.Dispose();
+    }
+
+    // The CLR reads the processor limit at startup. Resize only between requests.
+    private Task MatchQuotaAsync(int quota)
     {
+        lock (m_sync)
+        {
+            return m_worker is not null && m_worker.quota != quota ? RetireLockedAsync() : m_retirement;
+        }
+    }
+
+    private ScriptRoleConnection Launch(
+        int quota,
+        CancellationToken cancellationToken
+    ) {
         string executable = Environment.ProcessPath ?? throw new InvalidOperationException("Missing Editor executable.");
         bool managedHost = string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase);
         var start = new ProcessStartInfo(m_entryAssembly is null || managedHost ? executable : "dotnet")
@@ -238,13 +290,7 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
         start.Environment[ScriptRoleConnection.SECRET_NAME] = Convert.ToBase64String(secret);
         try
         {
-            JobResourceManager jobs = JobResourceManager.instance;
-            // Jobs sets the child's processor count. Leave room for an SDK evaluation (four units),
-            // Authoring, ProjectTests and two execution workers during reload before increasing the grant.
-            int quota = m_role == ScriptWorkerRole.Compiler
-                        ? Math.Clamp(jobs.processCapacity - OTHER_ROLE_CAPACITY, 1, MAX_COMPILER_QUOTA)
-                        : 1;
-            m_worker = jobs.StartProcess(start, quota, cancellationToken);
+            m_worker = JobResourceManager.instance.StartProcess(start, quota, cancellationToken);
             return new ScriptRoleConnection(
                 m_worker.process.StandardOutput.BaseStream,
                 m_worker.process.StandardInput.BaseStream,

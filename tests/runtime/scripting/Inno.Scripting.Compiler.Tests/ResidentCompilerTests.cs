@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
+using Inno.Core.Jobs;
 
 namespace Inno.Scripting.Compiler.Tests;
 
@@ -50,6 +51,38 @@ public sealed class ResidentCompilerTests
         Assert.Equal(2, edited.diagnostics.Count(static diagnostic => diagnostic.id == "CS1030"));
         Assert.Equal(rebuilt.diagnostics, edited.diagnostics);
         Assert.Equal(rebuilt.artifactFingerprints, edited.artifactFingerprints);
+    }
+
+    [Fact]
+    public async Task ResidentWorkerResizesBetweenRequestsAndYieldsComputeWhileIdle()
+    {
+        JobResourceManager jobs = JobResourceManager.instance;
+        JobComputeStatistics original = jobs.GetComputeStatistics();
+        try
+        {
+            jobs.ConfigureCompute(jobs.maximumComputeCapacity, isPlaying: false);
+            using var fixture = new CompilerFixture(resident: true);
+            fixture.Write("Probe.cs", "public class Probe {}");
+            ScriptCompilationResult first = fixture.Compile();
+            Assert.True(first.success);
+            int initial = Assert.IsType<int>(fixture.compiler.processID);
+            JobComputeRoleStatistics idle = Compiler();
+            Assert.Equal(0, idle.inUse);
+            Assert.True(idle.peak >= idle.capacity);
+            jobs.ConfigureCompute(1, isPlaying: true);
+            await jobs.RunIOAsync(() => fixture.compiler.GenerateProjectFilesAsync(first)).WaitAsync(TimeSpan.FromSeconds(30));
+            int resized = Assert.IsType<int>(fixture.compiler.processID);
+            Assert.Equal(idle.capacity > 1, resized != initial);
+            Assert.Equal(1, Compiler().capacity);
+            Assert.Equal(0, Compiler().inUse);
+            Assert.Equal(0, Compiler().queued);
+        }
+        finally
+        {
+            jobs.ConfigureCompute(original.capacity, original.isPlaying);
+        }
+
+        JobComputeRoleStatistics Compiler() => jobs.GetComputeStatistics().roles.Single(static role => role.role == "Compiler");
     }
 
     [Fact]
