@@ -8,6 +8,8 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Editor.Interactions;
+using Inno.Extensibility.Types;
+using Inno.Scene;
 using Inno.Scripting.Api;
 using Inno.Scripting.Reload;
 
@@ -20,16 +22,32 @@ public sealed partial class SceneQueries
     /// <inheritdoc/>
     protected override void OnUpdate(EditorContext context) => AdvanceAuthoringCommand(context);
 
-    internal IEnumerable<AuthoringCommandSnapshot> Commands(
-        IEditorInteractionHost interactions,
-        EditorObjectReference target
+    internal AuthoringType? FindDeclaration(
+        TypeRef reference,
+        SceneObjectKind kind
     ) {
+        AuthoringElementKind role = kind == SceneObjectKind.Component ? AuthoringElementKind.Component : AuthoringElementKind.System;
+        return authoring?.manifest?.types.SingleOrDefault(item => item.id == reference.stableID && item.kind == role);
+    }
+
+    internal IEnumerable<AuthoringCommandSnapshot> Commands(EditorObjectReference target)
+    {
         AuthoringManifest? manifest = authoring?.manifest;
-        if (manifest is null || manifest.commands.Count == 0)
+        if (manifest is null)
         {
             return [];
         }
-        TargetSnapshot snapshot = CaptureTarget(interactions, target);
+        TargetSnapshot snapshot = CaptureTarget(target);
+        if (snapshot.element is { } element)
+        {
+            AuthoringType? declaration = manifest.types.SingleOrDefault(item => item.id == element.typeID);
+            return declaration?.properties.Select(pair => new AuthoringCommandSnapshot(
+                "property/" + pair.Key,
+                $"Set {pair.Key} ({pair.Value})",
+                manifest.revision,
+                snapshot.revision
+            )) ?? [];
+        }
         return manifest.commands.Select(command => new AuthoringCommandSnapshot(
             command.id,
             command.title,
@@ -40,15 +58,15 @@ public sealed partial class SceneQueries
 
     internal bool CanInvoke(AuthoringInvocation invocation)
         => m_command is null && authoring?.manifest is { } manifest && manifest.revision == invocation.generation
-           && manifest.commands.Any(command => command.id == invocation.id);
+           && (invocation.id.StartsWith("property/", StringComparison.Ordinal)
+               || manifest.commands.Any(command => command.id == invocation.id));
 
     internal EditorActionResult Invoke(
-        IEditorInteractionHost interactions,
         EditorObjectReference target,
         AuthoringInvocation invocation,
         CancellationToken cancellationToken
     ) {
-        TargetSnapshot snapshot = CaptureTarget(interactions, target);
+        TargetSnapshot snapshot = CaptureTarget(target);
         if (invocation.revision != snapshot.revision)
         {
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "The queried target has changed.");
@@ -67,13 +85,35 @@ public sealed partial class SceneQueries
             query,
             cancellation,
             completion,
-            authoring!.ExecuteAsync(invocation.id, query, cancellation.Token)
+            PrepareAsync(authoring!, invocation.id, query, snapshot.element, cancellation.Token)
         );
         return EditorActionResult.Pending(completion.Task);
     }
 
     private ScriptAuthoringSession? authoring
         => m_interactions.TryGetModule(out Inno.Editor.Scripting.IEditorAuthoring? module) ? module?.authoring : null;
+
+    private async Task<PreparedBatch> PrepareAsync(
+        ScriptAuthoringSession session,
+        string id,
+        AuthoringQuery query,
+        AuthoringElement? element,
+        CancellationToken cancellationToken
+    ) {
+        if (element is null)
+        {
+            AuthoringEdit[] edits = await session.ExecuteAsync(id, query, cancellationToken).ConfigureAwait(false);
+            return new PreparedBatch(edits, null);
+        }
+        if (!id.StartsWith("property/", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Expected a declared property command.");
+        }
+        var edit = new AuthoringEdit(id["property/".Length..], query.input);
+        AuthoringElement result = await session.PrepareElementAsync(query.generation, element, [edit], cancellationToken)
+            .ConfigureAwait(false);
+        return new PreparedBatch([], result);
+    }
 
     private void AdvanceAuthoringCommand(EditorContext context)
     {
@@ -85,14 +125,22 @@ public sealed partial class SceneQueries
         using CancellationTokenSource cancellation = command.cancellation;
         try
         {
-            AuthoringEdit[] edits = command.edits.GetAwaiter().GetResult();
+            PreparedBatch prepared = command.edits.GetAwaiter().GetResult();
             cancellation.Token.ThrowIfCancellationRequested();
-            TargetSnapshot snapshot = CaptureTarget(context.queries, command.target);
+            TargetSnapshot snapshot = CaptureTarget(command.target);
             if (authoring?.manifest?.revision != command.query.generation || snapshot.document != command.query.document)
             {
                 command.completion.SetResult(EditorActionResult.Failure(EditorActionStatus.Conflict, "The command is stale."));
                 return;
             }
+            if (prepared.element is { } candidate)
+            {
+                EngineObject target = Resolve<EngineObject>(command.target);
+                context.modules.Get<SceneEdits>().ApplySerializedProperties(target, candidate);
+                command.completion.SetResult(EditorActionResult.Success(command.target));
+                return;
+            }
+            AuthoringEdit[] edits = prepared.edits;
             if (edits.Length == 0)
             {
                 command.completion.SetResult(EditorActionResult.Success(command.target));
@@ -131,15 +179,29 @@ public sealed partial class SceneQueries
         }
     }
 
-    private TargetSnapshot CaptureTarget(
-        IEditorQueries queries,
-        EditorObjectReference target
-    ) {
-        EditorQueryResult result = queries.CaptureQuery(new EditorQueryRequest("scene/properties", [target], count: 1000));
-        if (result.value is not IReadOnlyList<ScenePropertySnapshot> properties)
+    private TargetSnapshot CaptureTarget(EditorObjectReference target)
+    {
+        EngineObject instance = Resolve<EngineObject>(target);
+        AuthoringElement? element = instance switch
         {
-            throw new InvalidOperationException(result.message);
+            MissingGameComponent component => new AuthoringElement(
+                component.missingType.stableID,
+                component.CaptureSerializedState(),
+                new Dictionary<string, string>()
+            ),
+            MissingGameSystem system => new AuthoringElement(
+                system.missingType.stableID,
+                system.CaptureSerializedState(),
+                new Dictionary<string, string>()
+            ),
+            _ => null
+        };
+        if (element is not null)
+        {
+            string state = JsonSerializer.Serialize(element);
+            return new TargetSnapshot(Revision(state), state, [], element);
         }
+        IReadOnlyList<ScenePropertySnapshot> properties = GetProperties(target);
         string document = JsonSerializer.Serialize(
             properties.Select(
                 static property => new
@@ -152,18 +214,27 @@ public sealed partial class SceneQueries
                 }
             )
         );
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(document));
         return new TargetSnapshot(
-            BinaryPrimitives.ReadInt64LittleEndian(hash) & long.MaxValue,
+            Revision(document),
             document,
-            properties.ToDictionary(static property => property.inspection.name, StringComparer.Ordinal)
+            properties.ToDictionary(static property => property.inspection.name, StringComparer.Ordinal),
+            null
         );
     }
+
+    private long Revision(string document)
+        => BinaryPrimitives.ReadInt64LittleEndian(SHA256.HashData(Encoding.UTF8.GetBytes(document))) & long.MaxValue;
+
+    private sealed record PreparedBatch(
+        AuthoringEdit[] edits,
+        AuthoringElement? element
+    );
 
     private sealed record TargetSnapshot(
         long revision,
         string document,
-        Dictionary<string, ScenePropertySnapshot> properties
+        Dictionary<string, ScenePropertySnapshot> properties,
+        AuthoringElement? element
     );
 
     private sealed record PendingCommand(
@@ -171,6 +242,6 @@ public sealed partial class SceneQueries
         AuthoringQuery query,
         CancellationTokenSource cancellation,
         TaskCompletionSource<EditorActionResult> completion,
-        Task<AuthoringEdit[]> edits
+        Task<PreparedBatch> edits
     );
 }

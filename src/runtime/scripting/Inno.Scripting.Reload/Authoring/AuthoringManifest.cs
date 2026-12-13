@@ -38,8 +38,16 @@ public sealed record AuthoringManifest(
 /// <param name="properties">
 /// Serialized property names and declared type names.
 /// </param>
+/// <param name="kind">
+/// Scene role of a document type, or none for other contributions.
+/// </param>
+/// <param name="defaults">
+/// Detached serialized default properties for a new scene element.
+/// </param>
 public sealed record AuthoringType(
     Guid id,
     string name,
-    IReadOnlyDictionary<string, string> properties
+    IReadOnlyDictionary<string, string> properties,
+    AuthoringElementKind kind,
+    byte[] defaults
 );

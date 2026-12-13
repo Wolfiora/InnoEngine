@@ -10,6 +10,7 @@ using Inno.Core.IO;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
+using Inno.Scene;
 using Inno.Scripting.Api;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Execution;
@@ -23,6 +24,7 @@ public sealed class ScriptAuthoringWorker
 {
     private readonly Dictionary<string, IAuthoringHandler> m_handlers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringImporter> m_importers = new(StringComparer.Ordinal);
+    private readonly Dictionary<Guid, Type> m_elements = [];
     private readonly Stack<IDisposable> m_owners = [];
     private long? m_revision;
 
@@ -115,6 +117,17 @@ public sealed class ScriptAuthoringWorker
                 ReleaseOwners();
                 return [];
             }
+            if (revision == m_revision && request.element is { } element && request.edits is { } edits)
+            {
+                try
+                {
+                    return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, edits));
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    return "null"u8.ToArray();
+                }
+            }
             if (revision != m_revision || request.id is null || request.deployment is not null)
             {
                 throw new InvalidDataException("Stale authoring generation.");
@@ -158,7 +171,23 @@ public sealed class ScriptAuthoringWorker
                     properties.Add(member.name, member.type.FullName ?? member.type.Name);
                 }
             }
-            declarations.Add(new AuthoringType(reference.stableID, type.FullName ?? type.Name, properties));
+            AuthoringElementKind kind = AuthoringElementKind.None;
+            if (typeof(GameComponent).IsAssignableFrom(type))
+            {
+                kind = AuthoringElementKind.Component;
+            }
+            else if (typeof(GameSystem).IsAssignableFrom(type))
+            {
+                kind = AuthoringElementKind.System;
+            }
+            if (kind != AuthoringElementKind.None)
+            {
+                m_elements.Add(reference.stableID, type);
+            }
+            byte[] defaults = kind == AuthoringElementKind.None
+                              ? []
+                              : serialization.CapturePropertiesData((ISerializable)types.CreateInstance(type));
+            declarations.Add(new AuthoringType(reference.stableID, type.FullName ?? type.Name, properties, kind, defaults));
             if (!typeof(IAuthoringHandler).IsAssignableFrom(type) && !typeof(IAuthoringImporter).IsAssignableFrom(type))
             {
                 continue;
@@ -182,6 +211,41 @@ public sealed class ScriptAuthoringWorker
             m_handlers.Values.Select(static handler => handler.command).ToArray(),
             m_importers.Values.Select(static importer => importer.importer).ToArray(),
             declarations
+        );
+    }
+
+    private AuthoringElement PrepareElement(
+        TypeCacheSnapshot types,
+        SerializationRegistry serialization,
+        AuthoringElement element,
+        AuthoringEdit[] edits
+    ) {
+        ISerializable target = (ISerializable)types.CreateInstance(m_elements[element.typeID]);
+        SerializationPropertyRestoreResult restored = serialization.RestorePropertiesData(target, element.properties);
+        if (!restored.success || (restored.ignoredCount > 0 && edits.Length > 0))
+        {
+            throw new InvalidDataException("Editing would discard serialized properties.");
+        }
+        Dictionary<string, SerializedProperty> properties = serialization.GetProperties(target)
+            .Where(static property => (
+                property.canRead && property.canWrite && (property.visibility & PropertyVisibility.Serialize) != 0
+                && (property.visibility & PropertyVisibility.Deserialize) != 0
+                && (property.propertyType.IsPrimitive || property.propertyType == typeof(string) || property.propertyType == typeof(decimal))
+            ))
+            .ToDictionary(static property => property.name, StringComparer.Ordinal);
+        foreach (AuthoringEdit edit in edits)
+        {
+            SerializedProperty property = properties[edit.path];
+            property.SetValue(JsonSerializer.Deserialize(edit.value, property.propertyType));
+        }
+        return new AuthoringElement(
+            element.typeID,
+            edits.Length == 0 ? element.properties : serialization.CapturePropertiesData(target),
+            properties.ToDictionary(
+                static pair => pair.Key,
+                static pair => JsonSerializer.Serialize(pair.Value.GetValue(), pair.Value.propertyType),
+                StringComparer.Ordinal
+            )
         );
     }
 

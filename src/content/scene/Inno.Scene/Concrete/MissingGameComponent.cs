@@ -50,11 +50,26 @@ public sealed class MissingGameComponent : GameComponent
     /// </summary>
     public string missingTypeName { get; }
 
+    /// <summary>
+    /// Copies the serialized properties for a versioned authoring query.
+    /// </summary>
+    /// <returns>
+    /// Detached property bytes, excluding dependencies and reference aliases.
+    /// </returns>
+    public byte[] CaptureSerializedState() => (byte[])m_serializedState.Clone();
+
+    /// <summary>
+    /// Replaces properties after an authorized document edit while preserving references and identity.
+    /// </summary>
+    /// <param name="properties">
+    /// Complete validated properties returned by the active authoring generation.
+    /// </param>
+    public void ReplaceSerializedState(ReadOnlySpan<byte> properties)
+        => m_serializedState = properties.ToArray();
+
     internal IReadOnlyDictionary<Guid, Guid> referenceAliases => m_referenceAliases;
 
     internal IReadOnlyList<AssetDependency> dependencies => m_dependencies;
-
-    internal byte[] CaptureSerializedState() => (byte[])m_serializedState.Clone();
 
     internal void RestoreState(SceneElementState state)
     {

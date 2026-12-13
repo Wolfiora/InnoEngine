@@ -8,6 +8,7 @@ using Inno.Extensibility.Types;
 using Inno.Runtime;
 using Inno.Scene;
 using Inno.Scripting.Api;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scene;
 
@@ -157,16 +158,21 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
             SceneObjectKind.System => m_workspace.types.GetSubTypesOf<GameSystem>(),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), "Only component and system declarations are extensible.")
         };
+        AuthoringElementKind role = kind == SceneObjectKind.Component ? AuthoringElementKind.Component : AuthoringElementKind.System;
+        IEnumerable<SceneTypeSnapshot> remote = (authoring?.manifest?.types ?? [])
+            .Where(item => item.kind == role)
+            .Select(item => new SceneTypeSnapshot(item.id, item.name, kind));
         return Array.AsReadOnly(
             declared.Select(reference => (reference, type: reference.Resolve(m_workspace.types)))
                 .Where(static item => (
                     !item.type.IsAbstract && !item.type.ContainsGenericParameters
                     && item.type != typeof(MissingGameComponent) && item.type != typeof(MissingGameSystem)
                 ))
-                .OrderBy(static item => item.reference.stableID)
+                .Select(item => new SceneTypeSnapshot(item.reference.stableID, item.type.FullName ?? item.type.Name, kind))
+                .Concat(remote)
+                .OrderBy(static item => item.typeID)
                 .Skip(offset)
                 .Take(count)
-                .Select(item => new SceneTypeSnapshot(item.reference.stableID, item.type.FullName ?? item.type.Name, kind))
                 .ToArray()
         );
     }
@@ -277,7 +283,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
             typeName,
             target is GameScene document ? document.name : target is GameObject gameObject ? gameObject.name : typeName,
             m_workspace.CanEdit(scene),
-            target is MissingGameComponent or MissingGameSystem,
+            target is MissingGameComponent or MissingGameSystem && FindDeclaration(type, kind) is null,
             target switch
             {
                 GameObject value => value.activeSelf,

@@ -9,6 +9,7 @@ using Inno.Extensibility.Types;
 using Inno.Scene;
 using Inno.Scene.Components;
 using Inno.Scene.Layers;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scene;
 
@@ -38,41 +39,7 @@ public sealed partial class SceneEdits
         ArgumentNullException.ThrowIfNull(componentType);
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(owner.scene);
-        GameComponent component = owner.AddComponent(componentType);
-        try
-        {
-            TypeRef typeRef = GetTypeRef(componentType);
-            byte[] state = SceneElementSerialization.CaptureState(component, m_workspace.serialization, m_workspace.assets);
-            RecordElement(
-                historyName ?? $"Add {componentType.Name}",
-                new SceneElementHistoryData(
-                    SceneElementKind.Component,
-                    owner.scene.identity.persistentID,
-                    owner.identity.persistentID,
-                    component.identity.persistentID,
-                    typeRef,
-                    beforeIndex: -1,
-                    afterIndex: owner.GetComponentIndex(component),
-                    existsBefore: false,
-                    existsAfter: true,
-                    beforeState: [],
-                    afterState: state,
-                    incomingReferences: []
-                )
-            );
-            return component;
-        }
-        catch (Exception exception)
-        {
-            RollbackAndRethrow(exception, () =>
-            {
-                if (!component.isDestroyed && !owner.RemoveComponent(component))
-                {
-                    throw new InvalidOperationException("The unrecorded component could not be removed.");
-                }
-            });
-            throw;
-        }
+        return RecordNewComponent(owner, owner.AddComponent(componentType), historyName ?? $"Add {componentType.Name}");
     }
 
     /// <summary>
@@ -298,39 +265,7 @@ public sealed partial class SceneEdits
         ArgumentNullException.ThrowIfNull(systemType);
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
-        GameSystem system = scene.AddSystem(systemType);
-        try
-        {
-            RecordElement(
-                historyName ?? $"Add {systemType.Name}",
-                new SceneElementHistoryData(
-                    SceneElementKind.System,
-                    scene.identity.persistentID,
-                    Guid.Empty,
-                    system.identity.persistentID,
-                    GetTypeRef(systemType),
-                    beforeIndex: -1,
-                    afterIndex: scene.GetSystemIndex(system),
-                    existsBefore: false,
-                    existsAfter: true,
-                    beforeState: [],
-                    afterState: SceneElementSerialization.CaptureState(system, m_workspace.serialization, m_workspace.assets),
-                    incomingReferences: []
-                )
-            );
-            return system;
-        }
-        catch (Exception exception)
-        {
-            RollbackAndRethrow(exception, () =>
-            {
-                if (!system.isDestroyed && !scene.RemoveSystem(system))
-                {
-                    throw new InvalidOperationException("The unrecorded system could not be removed.");
-                }
-            });
-            throw;
-        }
+        return RecordNewSystem(scene, scene.AddSystem(systemType), historyName ?? $"Add {systemType.Name}");
     }
 
     /// <summary>
@@ -537,6 +472,174 @@ public sealed partial class SceneEdits
             ),
             () => scene.SetSystemIndex(system, beforeIndex)
         );
+    }
+
+    internal GameComponent AddSerializedComponent(
+        GameObject owner,
+        AuthoringType declaration
+    ) {
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
+        m_workspace.EnsureEditable(owner.scene);
+        GameComponent component = owner.scene.AttachSerializedComponent(
+            owner,
+            new TypeRef(declaration.id),
+            declaration.name,
+            declaration.defaults
+        );
+        return RecordNewComponent(owner, component, $"Add {declaration.name}");
+    }
+
+    internal GameSystem AddSerializedSystem(
+        GameScene scene,
+        AuthoringType declaration
+    ) {
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
+        m_workspace.EnsureEditable(scene);
+        GameSystem system = scene.AttachSerializedSystem(
+            new TypeRef(declaration.id),
+            declaration.name,
+            declaration.defaults
+        );
+        return RecordNewSystem(scene, system, $"Add {declaration.name}");
+    }
+
+    internal void ApplySerializedProperties(
+        EngineObject target,
+        AuthoringElement candidate
+    ) {
+        using IDisposable execution = m_workspace.EnterSceneExecutionScope();
+        TypeRef type = GetElementType(target);
+        if (candidate.typeID != type.stableID)
+        {
+            throw new InvalidOperationException("The prepared edit targets a different scene declaration.");
+        }
+        GameObject? owner = (target as MissingGameComponent)?.gameObject;
+        GameScene scene = owner?.scene ?? ResolveOwnerScene((MissingGameSystem)target);
+        m_workspace.EnsureEditable(scene);
+        int index = owner is null ? scene.GetSystemIndex((GameSystem)target) : owner.GetComponentIndex((GameComponent)target);
+        byte[] before = SceneElementSerialization.CaptureState(target, m_workspace.serialization, m_workspace.assets);
+        byte[] after;
+        try
+        {
+            if (target is MissingGameComponent component)
+            {
+                component.ReplaceSerializedState(candidate.properties);
+            }
+            else
+            {
+                ((MissingGameSystem)target).ReplaceSerializedState(candidate.properties);
+            }
+            after = SceneElementSerialization.CaptureState(target, m_workspace.serialization, m_workspace.assets);
+        }
+        catch (Exception exception)
+        {
+            RollbackAndRethrow(exception, () => RequireElementRestore(target, before));
+            throw;
+        }
+        if (before.AsSpan().SequenceEqual(after))
+        {
+            return;
+        }
+        RecordWithRollback(
+            () => RecordElement(
+                "Change Script Properties",
+                new SceneElementHistoryData(
+                    owner is null ? SceneElementKind.System : SceneElementKind.Component,
+                    scene.identity.persistentID,
+                    owner?.identity.persistentID ?? Guid.Empty,
+                    target.identity.persistentID,
+                    type,
+                    index,
+                    index,
+                    existsBefore: true,
+                    existsAfter: true,
+                    before,
+                    after,
+                    incomingReferences: []
+                )
+            ),
+            () => RequireElementRestore(target, before)
+        );
+    }
+
+    private GameComponent RecordNewComponent(
+        GameObject owner,
+        GameComponent component,
+        string historyName
+    ) {
+        try
+        {
+            TypeRef typeRef = GetElementType(component);
+            byte[] state = SceneElementSerialization.CaptureState(component, m_workspace.serialization, m_workspace.assets);
+            RecordElement(
+                historyName,
+                new SceneElementHistoryData(
+                    SceneElementKind.Component,
+                    owner.scene.identity.persistentID,
+                    owner.identity.persistentID,
+                    component.identity.persistentID,
+                    typeRef,
+                    beforeIndex: -1,
+                    afterIndex: owner.GetComponentIndex(component),
+                    existsBefore: false,
+                    existsAfter: true,
+                    beforeState: [],
+                    afterState: state,
+                    incomingReferences: []
+                )
+            );
+            return component;
+        }
+        catch (Exception exception)
+        {
+            RollbackAndRethrow(exception, () =>
+            {
+                if (!component.isDestroyed && !owner.RemoveComponent(component))
+                {
+                    throw new InvalidOperationException("The unrecorded component could not be removed.");
+                }
+            });
+            throw;
+        }
+    }
+
+    private GameSystem RecordNewSystem(
+        GameScene scene,
+        GameSystem system,
+        string historyName
+    ) {
+        try
+        {
+            RecordElement(
+                historyName,
+                new SceneElementHistoryData(
+                    SceneElementKind.System,
+                    scene.identity.persistentID,
+                    Guid.Empty,
+                    system.identity.persistentID,
+                    GetElementType(system),
+                    beforeIndex: -1,
+                    afterIndex: scene.GetSystemIndex(system),
+                    existsBefore: false,
+                    existsAfter: true,
+                    beforeState: [],
+                    afterState: SceneElementSerialization.CaptureState(system, m_workspace.serialization, m_workspace.assets),
+                    incomingReferences: []
+                )
+            );
+            return system;
+        }
+        catch (Exception exception)
+        {
+            RollbackAndRethrow(exception, () =>
+            {
+                if (!system.isDestroyed && !scene.RemoveSystem(system))
+                {
+                    throw new InvalidOperationException("The unrecorded system could not be removed.");
+                }
+            });
+            throw;
+        }
     }
 
     private TypeRef GetElementType(EngineObject element)

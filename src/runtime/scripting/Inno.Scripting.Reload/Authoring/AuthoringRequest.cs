@@ -9,7 +9,9 @@ internal sealed record AuthoringRequest(
     string? id = null,
     AuthoringQuery? query = null,
     AuthoringSource? source = null,
-    bool retire = false
+    bool retire = false,
+    AuthoringElement? element = null,
+    AuthoringEdit[]? edits = null
 );
 
 internal sealed record AuthoringDeployment(
