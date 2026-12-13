@@ -16,9 +16,9 @@ public sealed class FileLogSink : ILogSink, IDisposable
     public const string LOG_FILE_PREFIX = "log_";
 
     private const string LOG_FILE_EXTENSION = ".log";
-    private static readonly UTF8Encoding ENCODING = new(encoderShouldEmitUTF8Identifier: false);
-    private static readonly int NEWLINE_BYTES = ENCODING.GetByteCount(Environment.NewLine);
 
+    private readonly UTF8Encoding m_encoding = new(encoderShouldEmitUTF8Identifier: false);
+    private readonly int m_newlineBytes;
     private readonly string m_logDirectory;
     private readonly long m_maxFileSize;
     private readonly int m_maxFiles;
@@ -63,6 +63,7 @@ public sealed class FileLogSink : ILogSink, IDisposable
         m_logDirectory = Path.GetFullPath(logDirectory);
         m_maxFileSize = maxFileSizeBytes;
         m_maxFiles = maxFiles;
+        m_newlineBytes = m_encoding.GetByteCount(Environment.NewLine);
         Directory.CreateDirectory(m_logDirectory);
         try
         {
@@ -104,7 +105,7 @@ public sealed class FileLogSink : ILogSink, IDisposable
         {
             ObjectDisposedException.ThrowIf(m_disposed, this);
             string line = FormatEntry(entry);
-            int bytes = ENCODING.GetByteCount(line) + NEWLINE_BYTES;
+            int bytes = m_encoding.GetByteCount(line) + m_newlineBytes;
             if (m_currentSize > 0 && bytes > m_maxFileSize - m_currentSize)
             {
                 RotateFile();
@@ -192,7 +193,7 @@ public sealed class FileLogSink : ILogSink, IDisposable
         );
         try
         {
-            m_writer = new StreamWriter(stream, ENCODING);
+            m_writer = new StreamWriter(stream, m_encoding);
             m_currentSize = 0;
         }
         catch

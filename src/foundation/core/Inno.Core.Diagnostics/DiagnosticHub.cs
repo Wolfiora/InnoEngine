@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using Inno.Core.Execution;
 
 namespace Inno.Core.Diagnostics;
@@ -9,15 +8,15 @@ namespace Inno.Core.Diagnostics;
 /// <summary>
 /// Owns one host's complete diagnostic state and its presentation subscriptions.
 /// </summary>
-public sealed class DiagnosticHub
+public sealed class DiagnosticHub : IDisposable
 {
-    private static readonly ExecutionSlot<DiagnosticHub> CURRENT_SCOPE = new("hub");
-
     private readonly Dictionary<string, DiagnosticReport> m_reports = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> m_producerEpochs = new(StringComparer.Ordinal);
     private readonly List<IDiagnosticSink> m_sinks = [];
     private readonly object m_sync = new();
     private long m_nextProducerEpoch;
+    private volatile bool m_disposed;
+    private Action<Exception>? m_sinkFailed;
 
     /// <summary>
     /// Occurs when a diagnostic presentation sink fails and is quarantined.
@@ -27,7 +26,24 @@ public sealed class DiagnosticHub
     /// throws, the current implementation reports to standard error; a failure of that secondary
     /// writer can propagate. Unregistration or quarantine does not dispose the presentation sink.
     /// </remarks>
-    public event Action<Exception>? sinkFailed;
+    public event Action<Exception>? sinkFailed
+    {
+        add
+        {
+            lock (m_sync)
+            {
+                ObjectDisposedException.ThrowIf(m_disposed, this);
+                m_sinkFailed += value;
+            }
+        }
+        remove
+        {
+            lock (m_sync)
+            {
+                m_sinkFailed -= value;
+            }
+        }
+    }
 
     /// <summary>
     /// Activates a producer at an owner safe point, revoking any previous registration with the same ID.
@@ -46,6 +62,7 @@ public sealed class DiagnosticHub
         ArgumentException.ThrowIfNullOrWhiteSpace(source.id);
         lock (m_sync)
         {
+            ObjectDisposedException.ThrowIf(m_disposed, this);
             long epoch = checked(++m_nextProducerEpoch);
             m_producerEpochs[source.id] = epoch;
             Clear(source);
@@ -59,7 +76,17 @@ public sealed class DiagnosticHub
     /// <returns>
     /// A strict last-in-first-out scope owned by the caller.
     /// </returns>
-    public IDisposable EnterScope() => CURRENT_SCOPE.Enter(this);
+    /// <exception cref="ObjectDisposedException">
+    /// The host has retired its diagnostics.
+    /// </exception>
+    public IDisposable EnterScope()
+    {
+        lock (m_sync)
+        {
+            ObjectDisposedException.ThrowIf(m_disposed, this);
+            return ExecutionBindingManager.instance.Enter<BindingKey, DiagnosticHub>(this);
+        }
+    }
 
     /// <summary>
     /// Registers a sink and synchronously replays every active report before registration completes.
@@ -71,16 +98,17 @@ public sealed class DiagnosticHub
     /// Thrown when <paramref name="sink"/> is null.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Thrown when the sink cannot accept the current diagnostic snapshot.
+    /// The sink is already registered or cannot accept the current diagnostic snapshot.
     /// </exception>
     public void RegisterSink(IDiagnosticSink sink)
     {
         ArgumentNullException.ThrowIfNull(sink);
         lock (m_sync)
         {
+            ObjectDisposedException.ThrowIf(m_disposed, this);
             if (m_sinks.Contains(sink))
             {
-                return;
+                throw new InvalidOperationException("The diagnostic sink is already registered.");
             }
             try
             {
@@ -96,6 +124,7 @@ public sealed class DiagnosticHub
                     exception
                 );
             }
+            ObjectDisposedException.ThrowIf(m_disposed, this);
             m_sinks.Add(sink);
         }
     }
@@ -152,6 +181,7 @@ public sealed class DiagnosticHub
         var report = new DiagnosticReport(source, Array.AsReadOnly(entries), DateTime.Now);
         lock (m_sync)
         {
+            ObjectDisposedException.ThrowIf(m_disposed, this);
             m_reports[source.id] = report;
             NotifySinks(static (
                 sink,
@@ -174,6 +204,7 @@ public sealed class DiagnosticHub
         ValidateSource(source);
         lock (m_sync)
         {
+            ObjectDisposedException.ThrowIf(m_disposed, this);
             if (!m_reports.Remove(source.id, out DiagnosticReport? report))
             {
                 return;
@@ -199,11 +230,40 @@ public sealed class DiagnosticHub
     {
         lock (m_sync)
         {
+            ObjectDisposedException.ThrowIf(m_disposed, this);
             return Array.AsReadOnly(m_reports.Values.OrderBy(static report => report.source.id, StringComparer.Ordinal).ToArray());
         }
     }
 
-    internal static DiagnosticHub current => CURRENT_SCOPE.current;
+    /// <summary>
+    /// Revokes all producer registrations and releases borrowed presentation subscriptions.
+    /// </summary>
+    public void Dispose()
+    {
+        lock (m_sync)
+        {
+            if (m_disposed) return;
+
+            m_disposed = true;
+            m_sinkFailed = null;
+            m_sinks.Clear();
+            m_producerEpochs.Clear();
+            m_reports.Clear();
+            callers.Clear();
+        }
+    }
+
+    internal DiagnosticCallerResolver callers { get; } = new();
+
+    internal static DiagnosticHub current
+    {
+        get
+        {
+            DiagnosticHub hub = ExecutionBindingManager.instance.Resolve<BindingKey, DiagnosticHub>();
+            ObjectDisposedException.ThrowIf(hub.m_disposed, hub);
+            return hub;
+        }
+    }
 
     internal object synchronizationRoot => m_sync;
 
@@ -246,12 +306,13 @@ public sealed class DiagnosticHub
         {
             try
             {
+                if (m_disposed) return;
                 callback(sinks[index], value);
             }
             catch (Exception exception)
             {
                 m_sinks.Remove(sinks[index]);
-                Action<Exception>? observer = sinkFailed;
+                Action<Exception>? observer = m_sinkFailed;
                 if (observer is null)
                 {
                     Console.Error.WriteLine($"Diagnostic sink failed and was quarantined: {exception}");
@@ -281,4 +342,6 @@ public sealed class DiagnosticHub
             throw new ArgumentException("A valid diagnostic source is required.", nameof(source));
         }
     }
+
+    private sealed class BindingKey;
 }

@@ -372,10 +372,9 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
     {
         ArgumentNullException.ThrowIfNull(contributors);
         ProjectSettingsContributor[] snapshot = contributors.ToArray();
-        ProjectSettings.ValidateContributorOrder(snapshot);
         lock (m_sync)
         {
-            _ = RequireCurrent();
+            RequireCurrent().ValidateContributorOrder(snapshot);
             m_contributors = snapshot;
         }
     }

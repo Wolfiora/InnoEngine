@@ -10,8 +10,6 @@ namespace Inno.Runtime;
 /// </summary>
 public static class SessionCoroutines
 {
-    private static readonly ExecutionSlot<RuntimeSession> SESSION = new("session coroutines");
-
     /// <summary>
     /// Transfers an enumerator to the active session. Retirement of its owner, executing module or wait ends the routine.
     /// </summary>
@@ -33,7 +31,7 @@ public static class SessionCoroutines
     ) {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(routine);
-        return SESSION.current.StartCoroutine(owner, routine);
+        return ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().StartCoroutine(owner, routine);
     }
 
     /// <summary>
@@ -45,7 +43,8 @@ public static class SessionCoroutines
     /// <returns>
     /// Whether the live routine was scheduled for cancellation.
     /// </returns>
-    public static bool Stop(CoroutineHandle handle) => SESSION.current.StopCoroutine(handle);
+    public static bool Stop(CoroutineHandle handle)
+        => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().StopCoroutine(handle);
 
     /// <summary>
     /// Stops the current generation's routines owned by the supplied object.
@@ -53,9 +52,13 @@ public static class SessionCoroutines
     /// <param name="owner">
     /// The exact owner supplied on admission.
     /// </param>
-    public static void StopAll(object owner) => SESSION.current.StopCoroutines(owner);
+    public static void StopAll(object owner)
+        => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().StopCoroutines(owner);
 
-    internal static IDisposable EnterScope(RuntimeSession session) => SESSION.Enter(session, threadAffine: true);
+    internal static IDisposable EnterScope(RuntimeSession session)
+        => ExecutionBindingManager.instance.Enter<BindingKey, RuntimeSession>(session, threadAffine: true);
 
-    internal static IDisposable Suspend() => SESSION.Suspend();
+    internal static IDisposable Suspend() => ExecutionBindingManager.instance.Suspend<BindingKey, RuntimeSession>();
+
+    private sealed class BindingKey;
 }

@@ -10,9 +10,6 @@ namespace Inno.Scene;
 
 internal sealed class SceneStore
 {
-    private static readonly Lock TYPE_CACHE_SYNC = new();
-    private static readonly List<WeakReference<SceneStore>> STORES = [];
-
     private readonly SceneTypeCatalog m_types;
     private readonly IndexedObjectStore<SceneObjectRecord> m_objects = new();
     private readonly IndexedObjectKey<GameObject> m_objectKey;
@@ -48,11 +45,7 @@ internal sealed class SceneStore
     {
         ArgumentNullException.ThrowIfNull(types);
         m_types = types;
-        lock (TYPE_CACHE_SYNC)
-        {
-            STORES.RemoveAll(static reference => !reference.TryGetTarget(out _));
-            STORES.Add(new WeakReference<SceneStore>(this));
-        }
+        types.Track(this);
 
         m_objectKey = m_objects.DefineKey<GameObject>("scene.object", IndexedObjectKeyFlags.Unique);
         m_objectPersistentIDKey = m_objects.DefineKey<Guid>("scene.object.persistent-id", IndexedObjectKeyFlags.Unique);
@@ -508,18 +501,18 @@ internal sealed class SceneStore
     }
 
     internal IReadOnlyList<GameObject> Query(SceneComponentTypeDescriptor requestedType)
-        => Query(ComponentQueryKey.Create(requestedType.runtimeTypeID));
+        => Query(CreateQueryKey(requestedType.runtimeTypeID));
 
     internal IReadOnlyList<GameObject> Query(
         SceneComponentTypeDescriptor first,
         SceneComponentTypeDescriptor second
-    ) => Query(ComponentQueryKey.Create(first.runtimeTypeID, second.runtimeTypeID));
+    ) => Query(CreateQueryKey(first.runtimeTypeID, second.runtimeTypeID));
 
     internal IReadOnlyList<GameObject> Query(
         SceneComponentTypeDescriptor first,
         SceneComponentTypeDescriptor second,
         SceneComponentTypeDescriptor third
-    ) => Query(ComponentQueryKey.Create(first.runtimeTypeID, second.runtimeTypeID, third.runtimeTypeID));
+    ) => Query(CreateQueryKey(first.runtimeTypeID, second.runtimeTypeID, third.runtimeTypeID));
 
     internal IDisposable BeginExecutionPhase()
     {
@@ -566,24 +559,6 @@ internal sealed class SceneStore
             return;
         }
         ClearImmediately();
-    }
-
-    internal static void InvalidateAllTypeCaches()
-    {
-        lock (TYPE_CACHE_SYNC)
-        {
-            for (int i = STORES.Count - 1; i >= 0; i--)
-            {
-                if (STORES[i].TryGetTarget(out SceneStore? store))
-                {
-                    store.InvalidateTypeCaches();
-                }
-                else
-                {
-                    STORES.RemoveAt(i);
-                }
-            }
-        }
     }
 
     private IReadOnlyList<GameObject> Query(ComponentQueryKey query)
@@ -864,6 +839,49 @@ internal sealed class SceneStore
         InvalidateStructureCaches();
     }
 
+    private ComponentQueryKey CreateQueryKey(int first) => new(first, default, default, 1);
+
+    private ComponentQueryKey CreateQueryKey(
+        int first,
+        int second
+    ) => first == second
+         ? CreateQueryKey(first)
+         : first.CompareTo(second) < 0
+           ? new ComponentQueryKey(first, second, default, 2)
+           : new ComponentQueryKey(second, first, default, 2);
+
+    private ComponentQueryKey CreateQueryKey(
+        int first,
+        int second,
+        int third
+    ) {
+        if (first.CompareTo(second) > 0)
+        {
+            (first, second) = (second, first);
+        }
+        if (second.CompareTo(third) > 0)
+        {
+            (second, third) = (third, second);
+        }
+        if (first.CompareTo(second) > 0)
+        {
+            (first, second) = (second, first);
+        }
+        if (first == third)
+        {
+            return CreateQueryKey(first);
+        }
+        if (first == second)
+        {
+            return CreateQueryKey(first, third);
+        }
+        if (second == third)
+        {
+            return CreateQueryKey(first, second);
+        }
+        return new ComponentQueryKey(first, second, third, 3);
+    }
+
     private IReadOnlyList<GameObject> SelectObjects(IReadOnlyList<SceneObjectRecord> records)
     {
         var result = new GameObject[records.Count];
@@ -906,55 +924,7 @@ internal sealed class SceneStore
         int second,
         int third,
         int count
-    ) {
-        internal static ComponentQueryKey Create(int first) => new(first, default, default, 1);
-
-        internal static ComponentQueryKey Create(
-            int first,
-            int second
-        ) => first == second
-             ? Create(first)
-             : Compare(first, second) < 0
-               ? new ComponentQueryKey(first, second, default, 2)
-               : new ComponentQueryKey(second, first, default, 2);
-
-        internal static ComponentQueryKey Create(
-            int first,
-            int second,
-            int third
-        ) {
-            if (Compare(first, second) > 0)
-            {
-                (first, second) = (second, first);
-            }
-            if (Compare(second, third) > 0)
-            {
-                (second, third) = (third, second);
-            }
-            if (Compare(first, second) > 0)
-            {
-                (first, second) = (second, first);
-            }
-            if (first == third)
-            {
-                return Create(first);
-            }
-            if (first == second)
-            {
-                return Create(first, third);
-            }
-            if (second == third)
-            {
-                return Create(first, second);
-            }
-            return new ComponentQueryKey(first, second, third, 3);
-        }
-
-        private static int Compare(
-            int left,
-            int right
-        ) => left.CompareTo(right);
-    }
+    );
 
     private sealed class ExecutionScope : IDisposable
     {

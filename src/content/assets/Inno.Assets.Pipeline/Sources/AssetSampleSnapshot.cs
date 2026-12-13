@@ -91,7 +91,7 @@ internal static class AssetSampleSnapshot
         {
             cancellationToken.ThrowIfCancellationRequested();
             byte[] original = File.ReadAllBytes(path);
-            byte[] rewritten = SerializedIdentityRemapper.Rewrite(original, identities, paths);
+            byte[] rewritten = new SerializedIdentityRemapper().Rewrite(original, identities, paths);
             if (!original.AsSpan().SequenceEqual(rewritten))
             {
                 File.WriteAllBytes(path, rewritten);

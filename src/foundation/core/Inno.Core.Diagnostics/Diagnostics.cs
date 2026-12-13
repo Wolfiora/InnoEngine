@@ -54,7 +54,8 @@ public static class Diagnostics
         IEnumerable<Diagnostic> diagnostics
     ) {
         ArgumentNullException.ThrowIfNull(diagnostics);
-        DiagnosticHub.current.Set(DiagnosticCallerResolver.Resolve(group), diagnostics);
+        DiagnosticHub hub = DiagnosticHub.current;
+        hub.Set(hub.callers.Resolve(group), diagnostics);
     }
 
     /// <summary>
@@ -118,7 +119,8 @@ public static class Diagnostics
         string? displayName = null
     ) {
         ArgumentNullException.ThrowIfNull(diagnostics);
-        DiagnosticHub.current.Set(DiagnosticCallerResolver.Resolve(group, targetID, displayName), diagnostics);
+        DiagnosticHub hub = DiagnosticHub.current;
+        hub.Set(hub.callers.Resolve(group, targetID, displayName), diagnostics);
     }
 
     /// <summary>
@@ -131,7 +133,11 @@ public static class Diagnostics
     /// Thrown when <paramref name="group"/> is empty.
     /// </exception>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void Clear(string group) => DiagnosticHub.current.Clear(DiagnosticCallerResolver.Resolve(group));
+    public static void Clear(string group)
+    {
+        DiagnosticHub hub = DiagnosticHub.current;
+        hub.Clear(hub.callers.Resolve(group));
+    }
 
     /// <summary>
     /// Clears one targeted diagnostic group owned by the calling type.
@@ -149,5 +155,8 @@ public static class Diagnostics
     public static void Clear(
         Guid targetID,
         string group
-    ) => DiagnosticHub.current.Clear(DiagnosticCallerResolver.Resolve(group, targetID));
+    ) {
+        DiagnosticHub hub = DiagnosticHub.current;
+        hub.Clear(hub.callers.Resolve(group, targetID));
+    }
 }

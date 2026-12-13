@@ -13,7 +13,7 @@ namespace Inno.Plugins.Authoring;
 internal sealed class PluginCatalog
 {
     private readonly object m_sync = new();
-    private Snapshot m_current = Snapshot.empty;
+    private Snapshot m_current = new();
     private PluginScanResult m_discovery = new([], []);
     private long m_revision;
 
@@ -136,14 +136,14 @@ internal sealed class PluginCatalog
     {
         lock (m_sync)
         {
-            m_current = Snapshot.empty;
+            m_current = new Snapshot();
             m_discovery = new PluginScanResult([], []);
             m_revision++;
             changed = null;
         }
     }
 
-    private static void InvokeObservers(Action? handlers)
+    private void InvokeObservers(Action? handlers)
     {
         if (handlers is null)
         {
@@ -183,9 +183,7 @@ internal sealed class PluginCatalog
         IReadOnlyList<PluginCandidate> ordered,
         FrozenDictionary<AssetSourceID, PluginCandidate> bySource
     ) {
-        internal static Snapshot empty { get; } = new(
-            [],
-            new Dictionary<AssetSourceID, PluginCandidate>().ToFrozenDictionary()
-        );
+        internal Snapshot()
+            : this([], FrozenDictionary<AssetSourceID, PluginCandidate>.Empty) {}
     }
 }

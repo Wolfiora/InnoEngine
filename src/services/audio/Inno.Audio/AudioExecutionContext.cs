@@ -8,15 +8,13 @@ namespace Inno.Audio;
 /// </summary>
 public static class AudioExecutionContext
 {
-    private static readonly ExecutionSlot<IAudioService> CURRENT_SCOPE = new("audio");
-
     /// <summary>
     /// Gets the audio service bound to the current asynchronous execution context.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// Thrown when no audio service is active for the caller.
     /// </exception>
-    public static IAudioService current => CURRENT_SCOPE.current;
+    public static IAudioService current => ExecutionBindingManager.instance.Resolve<BindingKey, IAudioService>();
 
     /// <summary>
     /// Binds an audio service until the returned strict last-in-first-out scope is disposed.
@@ -33,6 +31,8 @@ public static class AudioExecutionContext
     public static IDisposable EnterScope(IAudioService audio)
     {
         ArgumentNullException.ThrowIfNull(audio);
-        return CURRENT_SCOPE.Enter(audio);
+        return ExecutionBindingManager.instance.Enter<BindingKey, IAudioService>(audio);
     }
+
+    private sealed class BindingKey;
 }

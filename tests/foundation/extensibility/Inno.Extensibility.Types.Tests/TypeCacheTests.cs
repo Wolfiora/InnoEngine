@@ -41,6 +41,21 @@ public sealed class TypeCacheTests : IDisposable
     }
 
     [Fact]
+    public void ProjectionRetriesFailedConstructionAndRetiresWithItsGeneration()
+    {
+        TypeCacheSnapshot first = m_types.current;
+        Assert.Throws<InvalidOperationException>(() => first.GetOrCreateProjection<object>(
+            static _ => throw new InvalidOperationException()
+        ));
+        object projection = first.GetOrCreateProjection(static _ => new object());
+        Assert.Same(projection, first.GetOrCreateProjection(static _ => new object()));
+
+        m_types.Rebuild();
+
+        Assert.NotSame(projection, m_types.current.GetOrCreateProjection(static _ => new object()));
+    }
+
+    [Fact]
     public void CandidateConstructionRollbackReleasesAllNewResourcesAndKeepsLastGood()
     {
         using var registry = new CandidateOwnershipRegistry(m_types);

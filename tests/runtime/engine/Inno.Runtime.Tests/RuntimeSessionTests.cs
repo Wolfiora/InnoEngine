@@ -5,6 +5,8 @@ using System.IO;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
+using Inno.Core.Diagnostics;
+using Inno.Core.Identity;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.References;
@@ -21,6 +23,79 @@ public sealed class RuntimeSessionTests : IDisposable
         "InnoRuntimeSessionTests",
         Guid.NewGuid().ToString("N")
     );
+
+    [Fact]
+    public void OutOfOrderCloseIsRetryableAndSessionRetirementRevokesFacades()
+    {
+        using EngineHost host = CreateHost("Scopes");
+        using RuntimeSession first = host.CreateSession(CreateOptions("first", RuntimeSessionKind.Play));
+        using RuntimeSession second = host.CreateSession(CreateOptions("second", RuntimeSessionKind.Play));
+        first.Tick(0.01f);
+        using IDisposable outer = first.EnterExecutionScope();
+        GameScene scene = SceneManager.LoadNewScene("First");
+        using IDisposable inner = second.EnterExecutionScope();
+        Assert.Throws<InvalidOperationException>(outer.Dispose);
+        Assert.Equal(0, Time.frameCount);
+        Assert.Empty(SceneManager.loadedScenes);
+        Assert.Same(second.identities, IdentityAllocator.current);
+        Assert.Equal(second.sessionID, LogSessionContext.current);
+
+        inner.Dispose();
+        Assert.Equal(1, Time.frameCount);
+        Assert.Same(scene, Assert.Single(SceneManager.loadedScenes));
+        Assert.Same(first.identities, IdentityAllocator.current);
+        Assert.Equal(first.sessionID, LogSessionContext.current);
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => Time.frameCount);
+        Assert.Throws<ObjectDisposedException>(() => Random.value);
+        Assert.Throws<ObjectDisposedException>(() => SceneManager.loadedScenes);
+        Assert.Throws<ObjectDisposedException>(() => Log.Info("retired"));
+        Assert.Throws<ObjectDisposedException>(() => Diagnostics.Clear("retired"));
+        Assert.False(IdentityAllocator.hasCurrent);
+        outer.Dispose();
+        Assert.Throws<InvalidOperationException>(() => Time.frameCount);
+        Assert.Throws<InvalidOperationException>(() => SceneManager.loadedScenes);
+        Assert.Throws<InvalidOperationException>(() => Log.Info("unbound"));
+    }
+
+    [Fact]
+    public void ReopeningTheSameProjectReleasesHostSubscriptionsAndSessionSinks()
+    {
+        var firstSink = new ProjectSink();
+        var nextSink = new ProjectSink();
+        using (EngineHost host = CreateHost("Project"))
+        {
+            using RuntimeSession first = Open(host, firstSink);
+            using IDisposable scope = first.EnterExecutionScope();
+            Log.Info("first");
+            host.logs.Flush();
+            Diagnostics.Set("build", Diagnostic.Error("FAIL", "Project build failed."));
+            Assert.Single(host.diagnostics.Capture());
+        }
+
+        Assert.True(firstSink.disposed);
+        using EngineHost reopened = CreateHost("Project");
+        using RuntimeSession next = Open(reopened, nextSink);
+        using IDisposable current = next.EnterExecutionScope();
+        Assert.Empty(reopened.diagnostics.Capture());
+        Log.Info("second");
+        reopened.logs.Flush();
+        Assert.Contains("first", firstSink.messages);
+        Assert.DoesNotContain("second", firstSink.messages);
+        Assert.Contains("second", nextSink.messages);
+        Assert.DoesNotContain("first", nextSink.messages);
+
+        RuntimeSession Open(
+            EngineHost owner,
+            ProjectSink sink
+        ) => owner.CreateSession(new RuntimeSessionOptions
+        {
+            kind = RuntimeSessionKind.Play,
+            applicationID = "same.project",
+            createLogSink = _ => sink,
+            jobExecutionMode = RuntimeJobExecutionMode.SingleThread
+        });
+    }
 
     [Fact]
     public void SimulationHandoffPreservesPauseAndTheRemainderOfTheFixedStep()
@@ -381,6 +456,17 @@ public sealed class RuntimeSessionTests : IDisposable
         fixedDeltaTime = 0.02f,
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread
     };
+
+    private sealed class ProjectSink : ILogSink, IDisposable
+    {
+        public List<string> messages { get; } = [];
+
+        public bool disposed { get; private set; }
+
+        public void Receive(LogEntry entry) => messages.Add(entry.message);
+
+        public void Dispose() => disposed = true;
+    }
 
     private sealed class ProbeFeature(
         string id,

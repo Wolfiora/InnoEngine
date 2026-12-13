@@ -1,5 +1,4 @@
 using System;
-using System.Threading;
 using Inno.Core.Execution;
 
 namespace Inno.Core.Settings;
@@ -13,15 +12,24 @@ namespace Inno.Core.Settings;
 /// </remarks>
 public static class ProjectSettingsExecutionContext
 {
-    private static readonly ExecutionSlot<IProjectSettingsLookup> CURRENT_SCOPE = new("settings");
-
     /// <summary>
     /// Gets the settings lookup bound to the current asynchronous execution context.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// Thrown when no settings lookup is active for the caller.
     /// </exception>
-    public static IProjectSettingsLookup current => CURRENT_SCOPE.current;
+    /// <exception cref="ObjectDisposedException">
+    /// The bound project has closed.
+    /// </exception>
+    public static IProjectSettingsLookup current
+    {
+        get
+        {
+            IProjectSettingsLookup settings = ExecutionBindingManager.instance.Resolve<BindingKey, IProjectSettingsLookup>();
+            ObjectDisposedException.ThrowIf(settings is ProjectSettingsStore { isInitialized: false }, settings);
+            return settings;
+        }
+    }
 
     /// <summary>
     /// Binds a settings lookup until the returned strict last-in-first-out scope is disposed.
@@ -35,9 +43,15 @@ public static class ProjectSettingsExecutionContext
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="settings"/> is <see langword="null"/>.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    /// The supplied project has closed.
+    /// </exception>
     public static IDisposable EnterScope(IProjectSettingsLookup settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return CURRENT_SCOPE.Enter(settings);
+        ObjectDisposedException.ThrowIf(settings is ProjectSettingsStore { isInitialized: false }, settings);
+        return ExecutionBindingManager.instance.Enter<BindingKey, IProjectSettingsLookup>(settings);
     }
+
+    private sealed class BindingKey;
 }

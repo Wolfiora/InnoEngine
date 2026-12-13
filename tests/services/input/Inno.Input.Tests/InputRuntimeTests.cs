@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Adapter.Modules.DotNet;
@@ -17,6 +18,27 @@ namespace Inno.Input.Tests;
 
 public sealed partial class InputRuntimeTests
 {
+    [Fact]
+    public void CapturedFrameCannotReadTheNextFrameAfterItsScopeRetires()
+    {
+        using var runtime = new InputRuntime(new EventInputBackend(0), new IdentityAllocator(), new EventDispatcher());
+        runtime.Attach();
+        runtime.BeginFrame(default);
+        Assert.Same(runtime, InputExecutionContext.current);
+        ExecutionContext previous = ExecutionContext.Capture()!;
+        runtime.EndFrame(default);
+
+        runtime.BeginFrame(default);
+        ExecutionContext.Run(previous, static state =>
+        {
+            Assert.False(InputExecutionContext.TryGet(out _));
+            Assert.Throws<InvalidOperationException>(() => Input.snapshot);
+        }, null);
+        Assert.Same(runtime, InputExecutionContext.current);
+        runtime.EndFrame(default);
+        Assert.False(InputExecutionContext.TryGet(out _));
+    }
+
     [Fact]
     public void DirectEventBackendRejectsGloballyConsumedInput()
     {

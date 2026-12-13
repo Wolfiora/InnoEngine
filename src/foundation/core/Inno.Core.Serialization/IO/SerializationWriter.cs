@@ -245,7 +245,7 @@ public sealed class SerializationWriter
         {
             ObjectSerializationNode? prior = array.next as ObjectSerializationNode;
             SerializationCaptureAttempt attempt = captureKey is null
-                ? SerializationCaptureAttempt.EMPTY
+                ? new SerializationCaptureAttempt(null, [])
                 : SerializationCaptureAttempt.Capture(m_operation, typeof(TValue), value, prior?.captureKey, captureKey: captureKey);
             SerializationCaptureKey? key = attempt.key;
             if (key is not null && ReferenceEquals(key, prior?.captureKey))

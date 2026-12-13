@@ -11,7 +11,7 @@ namespace Inno.Runtime;
 [StableTypeID("89fa21b9-3c11-457a-a04b-3d5bc53f43c3")]
 internal sealed class TransformRotationChannels : AnimationPropertyChannels
 {
-    private static readonly IReadOnlyDictionary<string, AnimationPropertyChannel> AXES = Vector3PropertyChannels.CreateChannels(
+    private readonly IReadOnlyDictionary<string, AnimationPropertyChannel> m_axes = new Vector3ChannelFactory().Create(
         (
             owner,
             _
@@ -31,6 +31,6 @@ internal sealed class TransformRotationChannels : AnimationPropertyChannels
         Type componentType,
         SerializationMemberMetadata property
     ) => componentType == typeof(Transform) && property.name == nameof(Transform.localRotation)
-         ? AXES
+         ? m_axes
          : ReadOnlyDictionary<string, AnimationPropertyChannel>.Empty;
 }

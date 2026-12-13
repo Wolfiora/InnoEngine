@@ -1,12 +1,10 @@
 using System;
-using Inno.Core.Execution;
 using Inno.Core.Mathematics;
 
 namespace Inno.Runtime;
 
 internal sealed class RuntimeRandom
 {
-    private static readonly ExecutionSlot<RuntimeRandom> CURRENT_SCOPE = new("random");
     private RandomStream m_stream;
 
     internal RuntimeRandom(int seed)
@@ -15,11 +13,7 @@ internal sealed class RuntimeRandom
         m_stream = new RandomStream(seed);
     }
 
-    internal static RuntimeRandom current => CURRENT_SCOPE.current;
-
     internal int seed { get; private set; }
-
-    internal IDisposable EnterScope() => CURRENT_SCOPE.Enter(this, threadAffine: true);
 
     internal (ulong low, ulong high) CaptureState() => m_stream.CaptureState();
 

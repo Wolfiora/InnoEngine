@@ -213,7 +213,7 @@ public sealed class SerializationCaptureKeyBuilder
         RequireOperation();
         if (m_unavailable || m_identityCount == 0)
         {
-            return SerializationCaptureAttempt.EMPTY;
+            return new SerializationCaptureAttempt(null, []);
         }
         SerializationCaptureKey key = m_parts is null && m_previous is not null && m_previous.parts.Length == m_count
                                       ? m_previous
@@ -334,8 +334,6 @@ internal readonly record struct SerializationCaptureAttempt(
     SerializationCaptureKey? key,
     SerializationCaptureIdentity[] identities
 ) {
-    internal static readonly SerializationCaptureAttempt EMPTY = new(null, []);
-
     internal SerializationCaptureKey? Verify(SerializationCaptureAttempt after)
     {
         if (key is null || after.key is null || !key.HasSameInputs(after.key))
@@ -368,7 +366,7 @@ internal readonly record struct SerializationCaptureAttempt(
     ) {
         if (!operation.isSnapshotCapture)
         {
-            return EMPTY;
+            return new SerializationCaptureAttempt(null, []);
         }
         SerializationCaptureKeyBuilder builder;
         if (captureKey is not null)
@@ -381,12 +379,12 @@ internal readonly record struct SerializationCaptureAttempt(
         }
         else
         {
-            return EMPTY;
+            return new SerializationCaptureAttempt(null, []);
         }
         try
         {
             bool complete = captureKey is not null ? captureKey(value, builder) : converter!.CaptureKey(value, builder);
-            return complete ? builder.Complete() : EMPTY;
+            return complete ? builder.Complete() : new SerializationCaptureAttempt(null, []);
         }
         finally
         {

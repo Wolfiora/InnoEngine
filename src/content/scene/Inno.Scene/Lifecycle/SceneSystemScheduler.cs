@@ -15,6 +15,7 @@ internal sealed class SceneSystemScheduler
 {
     private readonly GameScene m_scene;
     private readonly SceneTypeCatalog m_types;
+    private readonly SystemEntryExecutionComparer m_executionComparer = new();
     private readonly GameBehaviorLifecycleRunner m_behaviors;
     private readonly IndexedObjectStore<SystemEntry> m_systems = new();
     private readonly IndexedObjectKey<GameSystem> m_systemKey;
@@ -441,7 +442,7 @@ internal sealed class SceneSystemScheduler
         }
         if (needsSort || !IsExecutionOrderValid(m_executionSnapshot))
         {
-            Array.Sort(m_executionSnapshot, SystemEntryExecutionComparer.instance);
+            Array.Sort(m_executionSnapshot, m_executionComparer);
         }
         return m_executionSnapshot;
     }
@@ -465,7 +466,7 @@ internal sealed class SceneSystemScheduler
     {
         for (int i = 1; i < entries.Length; i++)
         {
-            if (SystemEntryExecutionComparer.instance.Compare(entries[i - 1], entries[i]) > 0)
+            if (m_executionComparer.Compare(entries[i - 1], entries[i]) > 0)
             {
                 return false;
             }
@@ -519,7 +520,5 @@ internal sealed class SceneSystemScheduler
                    ? orderComparison
                    : left.displayIndex.CompareTo(right.displayIndex);
         }
-
-        internal static SystemEntryExecutionComparer instance { get; } = new();
     }
 }

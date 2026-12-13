@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using Inno.Core.Execution;
 
 namespace Inno.Core.Identity;
@@ -8,12 +7,11 @@ namespace Inno.Core.Identity;
 /// <summary>
 /// Owns the persistent-to-runtime identity map for one isolated runtime session.
 /// </summary>
-public sealed class IdentityAllocator
+public sealed class IdentityAllocator : IDisposable
 {
-    private static readonly ExecutionSlot<IdentityAllocator> CURRENT_SCOPE = new("allocator");
-    private static int s_nextDomainID;
-
     private readonly IdentityRegistry m_registry;
+    private readonly object m_observerSync = new();
+    private Action<IdentityObject>? m_objectUnregistered;
 
     /// <summary>
     /// Creates an isolated runtime identity domain.
@@ -23,19 +21,16 @@ public sealed class IdentityAllocator
     /// </exception>
     public IdentityAllocator()
     {
-        int nextDomainID = Interlocked.Increment(ref s_nextDomainID);
-        if (nextDomainID <= 0)
-        {
-            throw new InvalidOperationException("The process exhausted available identity domains.");
-        }
-        this.domainID = new IdentityDomainID(nextDomainID);
+        this.domainID = IdentityDomainManager.instance.Allocate();
         m_registry = new IdentityRegistry(domainID);
     }
 
     /// <summary>
     /// Gets whether the current asynchronous execution context is bound to an allocator.
     /// </summary>
-    public static bool hasCurrent => CURRENT_SCOPE.TryGet(out _);
+    public static bool hasCurrent
+        => ExecutionBindingManager.instance.TryGet<BindingKey, IdentityAllocator>(out IdentityAllocator? allocator)
+           && !allocator.m_registry.retired;
 
     /// <summary>
     /// Gets the allocator bound to the current asynchronous execution context.
@@ -43,7 +38,18 @@ public sealed class IdentityAllocator
     /// <exception cref="InvalidOperationException">
     /// Thrown when the caller is outside a runtime session execution scope.
     /// </exception>
-    public static IdentityAllocator current => CURRENT_SCOPE.current;
+    /// <exception cref="ObjectDisposedException">
+    /// The allocator has retired.
+    /// </exception>
+    public static IdentityAllocator current
+    {
+        get
+        {
+            IdentityAllocator allocator = ExecutionBindingManager.instance.Resolve<BindingKey, IdentityAllocator>();
+            ObjectDisposedException.ThrowIf(allocator.m_registry.retired, allocator);
+            return allocator;
+        }
+    }
 
     /// <summary>
     /// Gets the number of currently registered identity entries.
@@ -66,7 +72,24 @@ public sealed class IdentityAllocator
     /// Every observer is invoked. Multiple observer failures are reported as one
     /// <see cref="AggregateException"/> after notification completes.
     /// </remarks>
-    public event Action<IdentityObject>? objectUnregistered;
+    public event Action<IdentityObject>? objectUnregistered
+    {
+        add
+        {
+            lock (m_observerSync)
+            {
+                ObjectDisposedException.ThrowIf(m_registry.retired, this);
+                m_objectUnregistered += value;
+            }
+        }
+        remove
+        {
+            lock (m_observerSync)
+            {
+                m_objectUnregistered -= value;
+            }
+        }
+    }
 
     /// <summary>
     /// Binds this allocator to the current asynchronous execution context until the returned scope is disposed.
@@ -77,7 +100,14 @@ public sealed class IdentityAllocator
     /// <exception cref="InvalidOperationException">
     /// Thrown when scopes are disposed out of order.
     /// </exception>
-    public IDisposable EnterScope() => CURRENT_SCOPE.Enter(this);
+    /// <exception cref="ObjectDisposedException">
+    /// The allocator has retired.
+    /// </exception>
+    public IDisposable EnterScope()
+    {
+        ObjectDisposedException.ThrowIf(m_registry.retired, this);
+        return ExecutionBindingManager.instance.Enter<BindingKey, IdentityAllocator>(this);
+    }
 
     /// <summary>
     /// Registers an object and assigns its session-local runtime identity.
@@ -97,6 +127,9 @@ public sealed class IdentityAllocator
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Thrown when a different live object is already registered with the resolved persistent identity.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    /// The allocator has retired.
     /// </exception>
     public bool Register(
         IdentityObject obj,
@@ -125,6 +158,7 @@ public sealed class IdentityAllocator
         IdentityObject obj,
         Guid persistentID
     ) {
+        ObjectDisposedException.ThrowIf(m_registry.retired, this);
         ArgumentNullException.ThrowIfNull(obj);
         if (persistentID == Guid.Empty)
         {
@@ -159,7 +193,11 @@ public sealed class IdentityAllocator
         {
             return false;
         }
-        Action<IdentityObject>? handlers = objectUnregistered;
+        Action<IdentityObject>? handlers;
+        lock (m_observerSync)
+        {
+            handlers = m_objectUnregistered;
+        }
         if (handlers is null)
         {
             return true;
@@ -233,4 +271,19 @@ public sealed class IdentityAllocator
     public TIdentity? Get<TIdentity>(Guid persistentID)
         where TIdentity : IdentityObject
             => m_registry.Get<TIdentity>(persistentID);
+
+    /// <summary>
+    /// Revokes all runtime handles and releases observers without emitting per-object removal events.
+    /// Persistent identities remain available for registration in another session.
+    /// </summary>
+    public void Dispose()
+    {
+        lock (m_observerSync)
+        {
+            m_registry.Retire();
+            m_objectUnregistered = null;
+        }
+    }
+
+    private sealed class BindingKey;
 }

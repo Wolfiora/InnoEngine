@@ -32,9 +32,6 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
     internal const string META_POSTFIX = ".imeta";
     private const string REJECTED_SOURCE_REFERENCE = "REJECTED_SOURCE_REFERENCE:";
 
-    [ThreadStatic]
-    private static AssetLoader? s_activeLoader;
-
     private readonly AssetRuntimeOwner m_runtimeOwner;
     private readonly ArtifactRetention m_artifactRetention = new();
     private readonly SemaphoreSlim m_operationGate = new(1, 1);
@@ -78,6 +75,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
     private bool m_disposed;
     private bool m_disposeRequested;
     private int m_admittedOperations;
+    private volatile int m_operationThreadID;
     private bool m_retirementActive;
     private bool m_identitiesActive = true;
     private bool m_deferUnavailableExtensions;

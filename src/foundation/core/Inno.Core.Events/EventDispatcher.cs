@@ -9,7 +9,7 @@ namespace Inno.Core.Events;
 /// Thread-safe event dispatcher that owns a set of <see cref="EventHub"/> instances
 /// and routes events to hubs in descending <see cref="EventHub.order"/>.
 /// </summary>
-public sealed class EventDispatcher
+public sealed class EventDispatcher : IDisposable
 {
     private readonly ConcurrentQueue<Event> m_queue = new();
     private readonly Lock m_hubsGate = new();
@@ -18,6 +18,8 @@ public sealed class EventDispatcher
     private EventHub[] m_hubsSnapshot = [];
     private long m_nextHubSequence;
     private int m_pendingCount;
+    private volatile bool m_disposed;
+    private Action<Event>? m_dispatched;
 
     /// <summary>
     /// Creates a dispatcher with bounded pending work and a finite per-flush budget.
@@ -54,7 +56,24 @@ public sealed class EventDispatcher
     /// They must not change consumption or call HandleInHub. Observer failures propagate to the caller.
     /// Owners must unsubscribe before retiring their callbacks or extensions.
     /// </remarks>
-    public event Action<Event>? dispatched;
+    public event Action<Event>? dispatched
+    {
+        add
+        {
+            lock (m_hubsGate)
+            {
+                ObjectDisposedException.ThrowIf(m_disposed, this);
+                m_dispatched += value;
+            }
+        }
+        remove
+        {
+            lock (m_hubsGate)
+            {
+                m_dispatched -= value;
+            }
+        }
+    }
 
     /// <summary>
     /// Creates a new hub attached to this dispatcher.
@@ -69,6 +88,7 @@ public sealed class EventDispatcher
     {
         lock (m_hubsGate)
         {
+            ObjectDisposedException.ThrowIf(m_disposed, this);
             var hub = new EventHub(this, order, m_nextHubSequence++);
             List<EventHub> hubs = [..m_hubsSnapshot, hub];
             SortHubs(hubs);
@@ -109,12 +129,18 @@ public sealed class EventDispatcher
     public bool TryEnqueue(Event e)
     {
         ArgumentNullException.ThrowIfNull(e);
+        ObjectDisposedException.ThrowIf(m_disposed, this);
         if (Interlocked.Increment(ref m_pendingCount) > m_queueCapacity)
         {
             Interlocked.Decrement(ref m_pendingCount);
             return false;
         }
         m_queue.Enqueue(e);
+        if (m_disposed)
+        {
+            DiscardPending();
+            throw new ObjectDisposedException(nameof(EventDispatcher));
+        }
         return true;
     }
 
@@ -123,6 +149,7 @@ public sealed class EventDispatcher
     /// </summary>
     public void Flush()
     {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
         int remaining = Math.Min(m_queue.Count, m_flushBudget);
         while (remaining-- > 0 && m_queue.TryDequeue(out Event? e))
         {
@@ -161,6 +188,7 @@ public sealed class EventDispatcher
     public void Emit(Event e)
     {
         ArgumentNullException.ThrowIfNull(e);
+        ObjectDisposedException.ThrowIf(m_disposed, this);
         if (!e.isGlobalHandled)
         {
             EventHub[] hubs = Volatile.Read(ref m_hubsSnapshot);
@@ -179,13 +207,38 @@ public sealed class EventDispatcher
                 }
             }
         }
-        dispatched?.Invoke(e);
+        Volatile.Read(ref m_dispatched)?.Invoke(e);
+    }
+
+    /// <summary>
+    /// Stops event admission, detaches all subscriptions and discards pending events.
+    /// </summary>
+    /// <remarks>
+    /// The lifetime owner must quiesce active callbacks before releasing their resources.
+    /// </remarks>
+    public void Dispose()
+    {
+        EventHub[] hubs;
+        lock (m_hubsGate)
+        {
+            if (m_disposed) return;
+            m_disposed = true;
+            hubs = m_hubsSnapshot;
+            Volatile.Write(ref m_hubsSnapshot, []);
+            m_dispatched = null;
+        }
+        foreach (EventHub hub in hubs)
+        {
+            hub.Dispose();
+        }
+        DiscardPending();
     }
 
     internal void RemoveHub(EventHub hub)
     {
         lock (m_hubsGate)
         {
+            if (m_disposed) return;
             List<EventHub> hubs = [..m_hubsSnapshot];
             hubs.Remove(hub);
             SortHubs(hubs);
@@ -197,6 +250,7 @@ public sealed class EventDispatcher
     {
         lock (m_hubsGate)
         {
+            if (m_disposed) return;
             List<EventHub> hubs = [..m_hubsSnapshot];
             SortHubs(hubs);
             Volatile.Write(ref m_hubsSnapshot, [..hubs]);
@@ -209,12 +263,12 @@ public sealed class EventDispatcher
             b
         ) =>
         {
-                                                                      int byOrder = b.order.CompareTo(a.order);
-                                                                      if (byOrder != 0)
-                                                                      {
-                                                                          return byOrder;
-                                                                      }
+            int byOrder = b.order.CompareTo(a.order);
+            if (byOrder != 0)
+            {
+                return byOrder;
+            }
 
-                                                                      return a.sequence.CompareTo(b.sequence);
-                                                                  });
+            return a.sequence.CompareTo(b.sequence);
+        });
 }

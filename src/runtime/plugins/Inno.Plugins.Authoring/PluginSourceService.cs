@@ -22,12 +22,12 @@ namespace Inno.Plugins.Authoring;
 /// </summary>
 public sealed class PluginSourceService
 {
-    private static readonly HashSet<string> FORBIDDEN_BINARY_EXTENSIONS = new(StringComparer.OrdinalIgnoreCase)
+    private readonly HashSet<string> m_forbiddenBinaryExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".exe", ".dylib", ".so", ".a", ".lib"
     };
 
-    private static readonly HashSet<string> IGNORED_SYSTEM_FILE_NAMES = new(StringComparer.OrdinalIgnoreCase)
+    private readonly HashSet<string> m_ignoredSystemFileNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ".DS_Store", "Thumbs.db", "desktop.ini"
     };
@@ -148,7 +148,7 @@ public sealed class PluginSourceService
             .Where(path =>
             {
                 string name = Path.GetFileName(path);
-                if (name.StartsWith(".", StringComparison.Ordinal) || IGNORED_SYSTEM_FILE_NAMES.Contains(name))
+                if (name.StartsWith(".", StringComparison.Ordinal) || m_ignoredSystemFileNames.Contains(name))
                 {
                     return false;
                 }
@@ -360,16 +360,16 @@ public sealed class PluginSourceService
         }
     }
 
-    private static void ValidateSourceExtension(string path)
+    private void ValidateSourceExtension(string path)
     {
         if (!path.EndsWith("/", StringComparison.Ordinal)
-            && FORBIDDEN_BINARY_EXTENSIONS.Contains(Path.GetExtension(path))
+            && m_forbiddenBinaryExtensions.Contains(Path.GetExtension(path))
         ) {
             throw new InvalidDataException($"Plugin source '{path}' is a forbidden prebuilt binary.");
         }
     }
 
-    private static void ValidateManagedDependencies(
+    private void ValidateManagedDependencies(
         IReadOnlyList<ValidatedPackageEntry> entries,
         IReadOnlyList<string> managedDependencies
     ) {
@@ -405,7 +405,7 @@ public sealed class PluginSourceService
         }
     }
 
-    private static void ValidateContent(IReadOnlyList<string> entries)
+    private void ValidateContent(IReadOnlyList<string> entries)
     {
         HashSet<string> paths = entries.ToHashSet(StringComparer.Ordinal);
         if (!paths.Any(static value => value.StartsWith("Assets/", StringComparison.Ordinal)))
@@ -461,7 +461,7 @@ public sealed class PluginSourceService
         }
     }
 
-    private static IReadOnlyList<PluginCandidate> ValidateDependencyGraph(
+    private IReadOnlyList<PluginCandidate> ValidateDependencyGraph(
         IReadOnlyList<PluginCandidate> candidates,
         List<PluginDiagnostic> diagnostics
     ) {
@@ -556,21 +556,21 @@ public sealed class PluginSourceService
         return graph.TopologicalSort().Select(pluginID => byID[pluginID]).ToArray();
     }
 
-    private static bool IsManifestDataFailure(Exception exception)
+    private bool IsManifestDataFailure(Exception exception)
         => exception is InvalidDataException
            or InvalidOperationException
            or ArgumentException
            or NotSupportedException
            or OverflowException;
 
-    private static bool ContainsCode(IEnumerable<string> paths)
+    private bool ContainsCode(IEnumerable<string> paths)
         => paths.Any(static path => (
             path.StartsWith("Assets/", StringComparison.Ordinal)
             && (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
                 || path.EndsWith(".iasmdef", StringComparison.OrdinalIgnoreCase))
         ));
 
-    private static bool IsIgnoredSystemFile(string path)
+    private bool IsIgnoredSystemFile(string path)
     {
         if (path.EndsWith("/", StringComparison.Ordinal))
         {
@@ -578,10 +578,10 @@ public sealed class PluginSourceService
         }
         int separator = path.LastIndexOf('/');
         string fileName = separator < 0 ? path : path[(separator + 1)..];
-        return IGNORED_SYSTEM_FILE_NAMES.Contains(fileName);
+        return m_ignoredSystemFileNames.Contains(fileName);
     }
 
-    private static string ValidatePortablePath(string value)
+    private string ValidatePortablePath(string value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -610,7 +610,7 @@ public sealed class PluginSourceService
         return path;
     }
 
-    private static bool IsWindowsDeviceName(string segment)
+    private bool IsWindowsDeviceName(string segment)
     {
         string name = Path.GetFileNameWithoutExtension(segment).ToUpperInvariant();
         return name is "CON" or "PRN" or "AUX" or "NUL"
@@ -619,9 +619,9 @@ public sealed class PluginSourceService
                   && name[3] is >= '1' and <= '9';
     }
 
-    private static bool IsSymbolicLink(ZipArchiveEntry entry) => ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000;
+    private bool IsSymbolicLink(ZipArchiveEntry entry) => ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000;
 
-    private static void ValidateMaterializedSnapshot(
+    private void ValidateMaterializedSnapshot(
         IReadOnlyList<ValidatedPackageEntry> entries,
         string destinationRoot
     ) {
@@ -659,7 +659,7 @@ public sealed class PluginSourceService
         }
     }
 
-    private static string ResolveContainedPath(
+    private string ResolveContainedPath(
         string root,
         string relativePath
     ) {
@@ -673,7 +673,7 @@ public sealed class PluginSourceService
         }
     }
 
-    private static string ComputePackageContentHash(IReadOnlyList<ValidatedPackageEntry> entries)
+    private string ComputePackageContentHash(IReadOnlyList<ValidatedPackageEntry> entries)
     {
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (ValidatedPackageEntry item in entries.OrderBy(static entry => entry.path, StringComparer.Ordinal))
@@ -689,7 +689,7 @@ public sealed class PluginSourceService
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    private static void AppendPath(
+    private void AppendPath(
         IncrementalHash hash,
         string path
     ) {
@@ -700,7 +700,7 @@ public sealed class PluginSourceService
         hash.AppendData(pathBytes);
     }
 
-    private static void AppendStream(
+    private void AppendStream(
         IncrementalHash hash,
         Stream stream
     ) {

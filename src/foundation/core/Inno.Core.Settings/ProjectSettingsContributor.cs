@@ -62,7 +62,7 @@ public sealed class ProjectSettingsContributor
     /// </summary>
     public IReadOnlyList<ProjectSettingRecord> settings => Array.AsReadOnly(m_settings.Select(Clone).ToArray());
 
-    private static ProjectSettingRecord Clone(ProjectSettingRecord record)
+    private ProjectSettingRecord Clone(ProjectSettingRecord record)
         => new()
     {
         id = record.id,

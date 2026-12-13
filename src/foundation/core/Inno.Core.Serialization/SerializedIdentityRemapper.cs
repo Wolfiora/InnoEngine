@@ -1,18 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 
 namespace Inno.Core.Serialization;
 
 /// <summary>
 /// Rewrites selected scalar identities in a serialized value and its nested serialized payloads.
 /// </summary>
-public static class SerializedIdentityRemapper
+public sealed class SerializedIdentityRemapper
 {
-    private static readonly byte[] VALUE_MAGIC = Encoding.UTF8.GetBytes("INNO-BINARY-CURRENT");
-    private static readonly byte[] PROPERTY_MAGIC = Encoding.UTF8.GetBytes("INNO-PROPERTY-SNAPSHOT-CURRENT");
-
     /// <summary>
     /// Replaces exact Guid and string values while retaining the binary serialization structure.
     /// </summary>
@@ -31,17 +27,17 @@ public static class SerializedIdentityRemapper
     /// <exception cref="System.IO.InvalidDataException">
     /// The recognized serialized format is malformed.
     /// </exception>
-    public static byte[] Rewrite(
+    public byte[] Rewrite(
         ReadOnlySpan<byte> source,
         IReadOnlyDictionary<Guid, Guid> identities,
         IReadOnlyDictionary<string, string>? paths = null
     ) {
         ArgumentNullException.ThrowIfNull(identities);
-        if (HasMagic(source, VALUE_MAGIC))
+        if (HasMagic(source, "INNO-BINARY-CURRENT"u8))
         {
             return BinarySerializationFormat.Encode(RewriteNode(BinarySerializationFormat.Decode(source), identities, paths));
         }
-        if (HasMagic(source, PROPERTY_MAGIC))
+        if (HasMagic(source, "INNO-PROPERTY-SNAPSHOT-CURRENT"u8))
         {
             IReadOnlyList<SerializationPropertySnapshot> snapshots = PropertySnapshotBinaryFormat.Decode(source);
             return PropertySnapshotBinaryFormat.Encode(
@@ -56,7 +52,7 @@ public static class SerializedIdentityRemapper
         return source.ToArray();
     }
 
-    private static SerializationNode RewriteNode(
+    private SerializationNode RewriteNode(
         SerializationNode node,
         IReadOnlyDictionary<Guid, Guid> identities,
         IReadOnlyDictionary<string, string>? paths
@@ -107,7 +103,7 @@ public static class SerializedIdentityRemapper
         }
     }
 
-    private static bool HasMagic(
+    private bool HasMagic(
         ReadOnlySpan<byte> source,
         ReadOnlySpan<byte> magic
     ) => source.Length > magic.Length && source[0] == magic.Length

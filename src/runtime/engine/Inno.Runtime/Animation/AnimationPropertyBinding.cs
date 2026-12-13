@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using Inno.Animation;
 using Inno.Assets;
 using Inno.Core.Serialization;
@@ -29,11 +28,6 @@ public readonly record struct AnimationPropertyBinding(
     string? channel = null
 ) {
     private const string PREFIX = "inno.property/";
-
-    private static readonly ConditionalWeakTable<TypeCacheSnapshot, Dictionary<Type, Dictionary<string, AnimationPropertyTransition>>>
-        TRANSITIONS = new();
-
-    private static readonly ConditionalWeakTable<TypeCacheSnapshot, Dictionary<Type, List<AnimationPropertyChannels>>> CHANNELS = new();
 
     /// <summary>
     /// Gets the stable identifier stored in an extension track.
@@ -186,7 +180,9 @@ public readonly record struct AnimationPropertyBinding(
         Type componentType,
         SerializationMemberMetadata property
     ) {
-        List<AnimationPropertyChannels>? providers = CHANNELS.GetValue(types.current, DiscoverChannels).GetValueOrDefault(property.type);
+        List<AnimationPropertyChannels>? providers = types.current
+            .GetOrCreateProjection(static snapshot => new ChannelIndex(snapshot))
+            .byValueType.GetValueOrDefault(property.type);
         if (providers is null)
         {
             return ReadOnlyDictionary<string, AnimationPropertyChannel>.Empty;
@@ -294,45 +290,53 @@ public readonly record struct AnimationPropertyBinding(
     private static Dictionary<string, AnimationPropertyTransition>? FindTransitions(
         TypeCatalog types,
         Type valueType
-    ) => TRANSITIONS.GetValue(types.current, Discover).GetValueOrDefault(valueType);
+    ) => types.current
+        .GetOrCreateProjection(static snapshot => new TransitionIndex(snapshot))
+        .byValueType.GetValueOrDefault(valueType);
 
-    private static Dictionary<Type, Dictionary<string, AnimationPropertyTransition>> Discover(TypeCacheSnapshot types)
+    private sealed class TransitionIndex
     {
-        var transitions = new Dictionary<Type, Dictionary<string, AnimationPropertyTransition>>();
-        foreach (TypeRef reference in types.GetSubTypesOf<AnimationPropertyTransition>())
+        internal TransitionIndex(TypeCacheSnapshot types)
         {
-            Type type = reference.Resolve(types);
-            if (!type.IsAbstract && types.CanCreateInstance(reference)
-                && types.CreateInstance(type) is AnimationPropertyTransition transition
-            ) {
-                if (!transitions.TryGetValue(transition.valueType, out Dictionary<string, AnimationPropertyTransition>? modes))
-                {
-                    modes = new Dictionary<string, AnimationPropertyTransition>(StringComparer.Ordinal);
-                    transitions.Add(transition.valueType, modes);
+            foreach (TypeRef reference in types.GetSubTypesOf<AnimationPropertyTransition>())
+            {
+                Type type = reference.Resolve(types);
+                if (!type.IsAbstract && types.CanCreateInstance(reference)
+                    && types.CreateInstance(type) is AnimationPropertyTransition transition
+                ) {
+                    if (!byValueType.TryGetValue(transition.valueType, out Dictionary<string, AnimationPropertyTransition>? modes))
+                    {
+                        modes = new Dictionary<string, AnimationPropertyTransition>(StringComparer.Ordinal);
+                        byValueType.Add(transition.valueType, modes);
+                    }
+                    modes.Add(reference.stableID.ToString("N"), transition);
                 }
-                modes.Add(reference.stableID.ToString("N"), transition);
             }
         }
-        return transitions;
+
+        internal Dictionary<Type, Dictionary<string, AnimationPropertyTransition>> byValueType { get; } = [];
     }
 
-    private static Dictionary<Type, List<AnimationPropertyChannels>> DiscoverChannels(TypeCacheSnapshot types)
+    private sealed class ChannelIndex
     {
-        var channels = new Dictionary<Type, List<AnimationPropertyChannels>>();
-        foreach (TypeRef reference in types.GetSubTypesOf<AnimationPropertyChannels>())
+        internal ChannelIndex(TypeCacheSnapshot types)
         {
-            Type type = reference.Resolve(types);
-            if (!type.IsAbstract && types.CanCreateInstance(reference)
-                && types.CreateInstance(type) is AnimationPropertyChannels provider
-            ) {
-                if (!channels.TryGetValue(provider.valueType, out List<AnimationPropertyChannels>? providers))
-                {
-                    providers = [];
-                    channels.Add(provider.valueType, providers);
+            foreach (TypeRef reference in types.GetSubTypesOf<AnimationPropertyChannels>())
+            {
+                Type type = reference.Resolve(types);
+                if (!type.IsAbstract && types.CanCreateInstance(reference)
+                    && types.CreateInstance(type) is AnimationPropertyChannels provider
+                ) {
+                    if (!byValueType.TryGetValue(provider.valueType, out List<AnimationPropertyChannels>? providers))
+                    {
+                        providers = [];
+                        byValueType.Add(provider.valueType, providers);
+                    }
+                    providers.Add(provider);
                 }
-                providers.Add(provider);
             }
         }
-        return channels;
+
+        internal Dictionary<Type, List<AnimationPropertyChannels>> byValueType { get; } = [];
     }
 }

@@ -7,7 +7,7 @@ internal sealed class MultiKeyStorage<TKey, T> : IKeyStorage<TKey, T>
     where T : class
     where TKey : notnull
 {
-    private static readonly HashSet<T> EMPTY_SET = new(IndexedObjectStore<T>.ReferenceEqualityComparer<T>.INSTANCE);
+    private readonly HashSet<T> m_emptySet = new(ReferenceEqualityComparer.Instance);
 
     private readonly Dictionary<TKey, HashSet<T>> m_map = new(EqualityComparer<TKey>.Default);
 
@@ -29,7 +29,7 @@ internal sealed class MultiKeyStorage<TKey, T> : IKeyStorage<TKey, T>
     ) {
         if (!m_map.TryGetValue(key, out HashSet<T>? set))
         {
-            set = new HashSet<T>(IndexedObjectStore<T>.ReferenceEqualityComparer<T>.INSTANCE);
+            set = new HashSet<T>(ReferenceEqualityComparer.Instance);
             m_map[key] = set;
         }
 
@@ -146,7 +146,7 @@ internal sealed class MultiKeyStorage<TKey, T> : IKeyStorage<TKey, T>
     /// The validated hash sett? that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public HashSet<T>? GetSet(TKey key) => m_map.TryGetValue(key, out HashSet<T>? set) ? set : EMPTY_SET;
+    public HashSet<T>? GetSet(TKey key) => m_map.TryGetValue(key, out HashSet<T>? set) ? set : m_emptySet;
 
     /// <summary>
     /// Removes all retained entries and returns the instance to an empty reusable state.

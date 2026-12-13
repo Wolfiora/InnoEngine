@@ -12,6 +12,7 @@ namespace Inno.Runtime;
 /// </summary>
 public sealed class StaticTypeCatalogSource : ITypeCatalogSource
 {
+    private readonly ConstructionValidator m_validator = new();
     private readonly Dictionary<Assembly, IReadOnlyList<Type>> m_types;
     private readonly Dictionary<Type, Func<object>?> m_factories;
     private readonly Dictionary<Type, TypeCatalogMetadata> m_metadata;
@@ -30,7 +31,7 @@ public sealed class StaticTypeCatalogSource : ITypeCatalogSource
     public StaticTypeCatalogSource(IReadOnlyList<Action<ITypeCatalogRegistrar>> catalogs)
     {
         ArgumentNullException.ThrowIfNull(catalogs);
-        var registrations = new Registration();
+        var registrations = new Registration(m_validator);
         var assemblies = new HashSet<Assembly>();
         try
         {
@@ -101,7 +102,7 @@ public sealed class StaticTypeCatalogSource : ITypeCatalogSource
     ) {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(arguments);
-        ValidateArguments(definition, arguments);
+        m_validator.ValidateArguments(definition, arguments);
         if (m_rejectedConstructions.TryGetValue(definition, out List<Type[]>? rejected)
             && rejected.Any(values => values.SequenceEqual(arguments))
         ) {
@@ -140,24 +141,27 @@ public sealed class StaticTypeCatalogSource : ITypeCatalogSource
                : throw new InvalidOperationException($"The linked factory for '{type}' returned an incompatible instance.");
     }
 
-    private static void ValidateArguments(
-        Type definition,
-        IReadOnlyList<Type> arguments
-    ) {
-        ArgumentNullException.ThrowIfNull(definition);
-        ArgumentNullException.ThrowIfNull(arguments);
-        if (!definition.IsGenericTypeDefinition)
-        {
-            throw new ArgumentException("The declaration must be a generic type definition.", nameof(definition));
-        }
-        if (arguments.Count != definition.GetGenericArguments().Length
-            || arguments.Any(static argument => argument is null || argument.ContainsGenericParameters)
+    private sealed class ConstructionValidator
+    {
+        internal void ValidateArguments(
+            Type definition,
+            IReadOnlyList<Type> arguments
         ) {
-            throw new ArgumentException("The complete closed type argument set is required.", nameof(arguments));
+            ArgumentNullException.ThrowIfNull(definition);
+            ArgumentNullException.ThrowIfNull(arguments);
+            if (!definition.IsGenericTypeDefinition)
+            {
+                throw new ArgumentException("The declaration must be a generic type definition.", nameof(definition));
+            }
+            if (arguments.Count != definition.GetGenericArguments().Length
+                || arguments.Any(static argument => argument is null || argument.ContainsGenericParameters)
+            ) {
+                throw new ArgumentException("The complete closed type argument set is required.", nameof(arguments));
+            }
         }
     }
 
-    private sealed class Registration : ITypeCatalogRegistrar
+    private sealed class Registration(ConstructionValidator validator) : ITypeCatalogRegistrar
     {
         internal readonly Dictionary<Type, Func<object>?> factories = [];
         internal readonly Dictionary<Type, TypeCatalogMetadata> metadata = [];
@@ -201,7 +205,7 @@ public sealed class StaticTypeCatalogSource : ITypeCatalogSource
             IReadOnlyList<Type> arguments
         ) {
             RequireOpen();
-            ValidateArguments(definition, arguments);
+            validator.ValidateArguments(definition, arguments);
             if (!rejectedConstructions.TryGetValue(definition, out List<Type[]>? rejected))
             {
                 rejectedConstructions.Add(definition, rejected = []);

@@ -54,7 +54,7 @@ public sealed partial class RuntimeSubsystemPipeline
                 implementations.Add(binding, type);
                 bindings.Add(binding);
             }
-            return new Generation(Order(bindings), implementations);
+            return new Generation(pipeline.Order(bindings), implementations);
         }
 
         /// <inheritdoc/>
@@ -161,7 +161,7 @@ public sealed partial class RuntimeSubsystemPipeline
                 Entry entry = snapshot.release[^1];
                 try
                 {
-                    RetireEntry(entry);
+                    pipeline.RetireEntry(entry);
                 }
                 catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
                 {

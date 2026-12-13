@@ -20,7 +20,7 @@ public static class Random
     /// <exception cref="InvalidOperationException">
     /// Thrown when no runtime session is bound to the current thread.
     /// </exception>
-    public static int seed => RuntimeRandom.current.seed;
+    public static int seed => RuntimeSession.current.random.seed;
 
     /// <summary>
     /// Gets a uniformly distributed value in [0, 1).
@@ -28,7 +28,7 @@ public static class Random
     /// <exception cref="InvalidOperationException">
     /// Thrown when no runtime session is bound to the current thread.
     /// </exception>
-    public static float value => RuntimeRandom.current.NextSingle();
+    public static float value => RuntimeSession.current.random.NextSingle();
 
     /// <summary>
     /// Gets a uniformly distributed point inside or on the unit circle.
@@ -40,7 +40,7 @@ public static class Random
     {
         get
         {
-            RuntimeRandom random = RuntimeRandom.current;
+            RuntimeRandom random = RuntimeSession.current.random;
             while (true)
             {
                 float x = random.NextSingle() * 2f - 1f;
@@ -63,7 +63,7 @@ public static class Random
     {
         get
         {
-            float angle = RuntimeRandom.current.NextSingle() * MathF.Tau;
+            float angle = RuntimeSession.current.random.NextSingle() * MathF.Tau;
             return new Vector2(MathF.Cos(angle), MathF.Sin(angle));
         }
     }
@@ -89,7 +89,7 @@ public static class Random
     public static int Range(
         int minInclusive,
         int maxExclusive
-    ) => RuntimeRandom.current.NextInt32(minInclusive, maxExclusive);
+    ) => RuntimeSession.current.random.NextInt32(minInclusive, maxExclusive);
 
     /// <summary>
     /// Returns a uniformly distributed floating-point value.
@@ -117,7 +117,7 @@ public static class Random
         {
             throw new ArgumentOutOfRangeException(nameof(max), "Random bounds must be finite and ordered.");
         }
-        float value = min + RuntimeRandom.current.NextSingle() * (max - min);
+        float value = min + RuntimeSession.current.random.NextSingle() * (max - min);
         return value < max ? value : min;
     }
 }

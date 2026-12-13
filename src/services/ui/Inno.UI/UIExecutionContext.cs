@@ -8,12 +8,10 @@ namespace Inno.UI;
 /// </summary>
 public static class UIExecutionContext
 {
-    private static readonly ExecutionSlot<IUIService> CURRENT_SCOPE = new("ui");
-
     /// <summary>
     /// Gets the UI service bound to the current execution context.
     /// </summary>
-    public static IUIService current => CURRENT_SCOPE.current;
+    public static IUIService current => ExecutionBindingManager.instance.Resolve<BindingKey, IUIService>();
 
     /// <summary>
     /// Binds a UI service until the returned strict last-in-first-out scope is disposed.
@@ -27,6 +25,8 @@ public static class UIExecutionContext
     public static IDisposable EnterScope(IUIService ui)
     {
         ArgumentNullException.ThrowIfNull(ui);
-        return CURRENT_SCOPE.Enter(ui);
+        return ExecutionBindingManager.instance.Enter<BindingKey, IUIService>(ui);
     }
+
+    private sealed class BindingKey;
 }

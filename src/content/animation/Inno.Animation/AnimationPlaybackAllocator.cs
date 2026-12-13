@@ -1,5 +1,5 @@
 using System;
-using System.Threading;
+using Inno.Core.Identity;
 
 namespace Inno.Animation;
 
@@ -8,8 +8,6 @@ namespace Inno.Animation;
 /// </summary>
 public sealed class AnimationPlaybackAllocator
 {
-    private static int s_nextGeneration;
-
     /// <summary>
     /// Creates a process-unique playback owner.
     /// </summary>
@@ -18,12 +16,7 @@ public sealed class AnimationPlaybackAllocator
     /// </exception>
     public AnimationPlaybackAllocator()
     {
-        int next = Interlocked.Increment(ref s_nextGeneration);
-        if (next <= 0)
-        {
-            throw new InvalidOperationException("Animation owner generations are exhausted.");
-        }
-        this.generation = (uint)next;
+        this.generation = (uint)IdentityDomainManager.instance.Allocate().value;
     }
 
     /// <summary>

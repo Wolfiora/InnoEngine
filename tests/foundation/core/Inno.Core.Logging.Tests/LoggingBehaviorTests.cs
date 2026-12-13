@@ -23,6 +23,31 @@ public sealed class LoggingBehaviorTests : IDisposable
     }
 
     [Fact]
+    public void RetiredRouterRejectsNewObserversAndLogCalls()
+    {
+        using var router = new LogRouter();
+        using IDisposable scope = router.EnterScope();
+        router.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => router.sinkFailed += (
+            _,
+            _
+        ) => {});
+        Assert.Throws<ObjectDisposedException>(() => Log.Info("stale"));
+    }
+
+    [Fact]
+    public void DuplicateRegistrationFailsWithoutChangingDelivery()
+    {
+        using var sink = new ProbeSink();
+        m_router.RegisterSink(sink);
+        Assert.Throws<InvalidOperationException>(() => m_router.RegisterSink(sink));
+        Log.Info("once");
+        m_router.Flush();
+        Assert.Equal("once", Assert.Single(sink.entries).message);
+        m_router.UnregisterSink(sink);
+    }
+
+    [Fact]
     public void InlineDeliveryIsImmediateAndQuarantinesAFailingSink()
     {
         using var router = new LogRouter(deliveryMode: LogDeliveryMode.Inline);

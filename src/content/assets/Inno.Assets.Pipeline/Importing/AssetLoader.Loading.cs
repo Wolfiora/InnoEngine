@@ -527,7 +527,7 @@ public sealed partial class AssetLoader
 
     private T Execute<T>(Func<T> action)
     {
-        if (ReferenceEquals(s_activeLoader, this))
+        if (m_operationThreadID == Environment.CurrentManagedThreadId)
         {
             return action();
         }
@@ -540,15 +540,14 @@ public sealed partial class AssetLoader
         try
         {
             m_operationGate.Wait();
-            AssetLoader? previous = s_activeLoader;
-            s_activeLoader = this;
+            m_operationThreadID = Environment.CurrentManagedThreadId;
             try
             {
                 return action();
             }
             finally
             {
-                s_activeLoader = previous;
+                m_operationThreadID = 0;
                 m_operationGate.Release();
             }
         }

@@ -535,7 +535,7 @@ public sealed class ProjectSettings : IDisposable
                 .ToArray()
         );
 
-    internal static void ValidateContributorOrder(IReadOnlyList<ProjectSettingsContributor> contributors)
+    internal void ValidateContributorOrder(IReadOnlyList<ProjectSettingsContributor> contributors)
     {
         DependencyGraph<string> graph = CreateContributorGraph(contributors);
         IReadOnlyList<string> ordered;
@@ -762,29 +762,7 @@ public sealed class ProjectSettings : IDisposable
         return result;
     }
 
-    private bool RecordsEqual(
-        ProjectSettingRecord left,
-        ProjectSettingRecord right
-    ) => left.id == right.id
-         && left.stableTypeId == right.stableTypeId
-         && (left.propertyData ?? []).AsSpan().SequenceEqual(right.propertyData ?? []);
-
-    private void ValidateRecord(
-        ProjectSettingID id,
-        ProjectSettingsRegistry.Definition definition,
-        ProjectSettingRecord record
-    ) {
-        if (record.stableTypeId != definition.stableTypeID)
-        {
-            throw new InvalidOperationException($"Project setting '{id}' has an incompatible stable type.");
-        }
-        if (record.propertyData is null || record.propertyData.Length == 0)
-        {
-            throw new InvalidOperationException($"Project setting '{id}' contains an empty contribution payload.");
-        }
-    }
-
-    private static DependencyGraph<string> CreateContributorGraph(IReadOnlyList<ProjectSettingsContributor> contributors)
+    private DependencyGraph<string> CreateContributorGraph(IReadOnlyList<ProjectSettingsContributor> contributors)
     {
         var graph = new DependencyGraph<string>(StringComparer.Ordinal);
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -812,7 +790,29 @@ public sealed class ProjectSettings : IDisposable
         return graph;
     }
 
-    private static void ValidateDocument(ProjectSettingsDocument document)
+    private bool RecordsEqual(
+        ProjectSettingRecord left,
+        ProjectSettingRecord right
+    ) => left.id == right.id
+         && left.stableTypeId == right.stableTypeId
+         && (left.propertyData ?? []).AsSpan().SequenceEqual(right.propertyData ?? []);
+
+    private void ValidateRecord(
+        ProjectSettingID id,
+        ProjectSettingsRegistry.Definition definition,
+        ProjectSettingRecord record
+    ) {
+        if (record.stableTypeId != definition.stableTypeID)
+        {
+            throw new InvalidOperationException($"Project setting '{id}' has an incompatible stable type.");
+        }
+        if (record.propertyData is null || record.propertyData.Length == 0)
+        {
+            throw new InvalidOperationException($"Project setting '{id}' contains an empty contribution payload.");
+        }
+    }
+
+    private void ValidateDocument(ProjectSettingsDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (document.overrides is null)

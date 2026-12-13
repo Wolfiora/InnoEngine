@@ -9,6 +9,45 @@ public sealed class IdentityAllocatorTests
     private readonly IdentityAllocator m_allocator = new();
 
     [Fact]
+    public void RetirementRevokesStoredIdentitiesAndRejectsNewRegistrations()
+    {
+        var entity = new Entity();
+        using IDisposable scope = m_allocator.EnterScope();
+        Assert.True(m_allocator.Register(entity));
+        Identity identity = entity.identity;
+        Assert.NotNull(identity.runtimeIdentity);
+        m_allocator.Dispose();
+        Assert.Null(identity.runtimeIdentity);
+        Assert.Null(identity.Resolve<Entity>());
+        Assert.Null(m_allocator.Get<Entity>(identity.persistentID));
+        Assert.False(IdentityAllocator.hasCurrent);
+        Assert.Throws<ObjectDisposedException>(() => IdentityAllocator.current);
+        Assert.Throws<ObjectDisposedException>(() => m_allocator.Register(entity));
+        using var reopened = new IdentityAllocator();
+        Assert.True(reopened.Register(entity));
+        Assert.NotEqual(m_allocator.domainID, reopened.domainID);
+        Assert.Same(entity, reopened.Get<Entity>(identity.persistentID));
+        Assert.Null(identity.Resolve<Entity>());
+    }
+
+    [Fact]
+    public void OutOfOrderDisposalLeavesNestedIdentityScopeIntactAndRetryable()
+    {
+        var nested = new IdentityAllocator();
+        IDisposable outer = m_allocator.EnterScope();
+        IDisposable inner = nested.EnterScope();
+
+        Assert.Throws<InvalidOperationException>(outer.Dispose);
+        Assert.Same(nested, IdentityAllocator.current);
+        inner.Dispose();
+        Assert.Same(m_allocator, IdentityAllocator.current);
+        outer.Dispose();
+
+        Assert.False(IdentityAllocator.hasCurrent);
+        Assert.Throws<InvalidOperationException>(static () => IdentityAllocator.current);
+    }
+
+    [Fact]
     public void GetIdentityDoesNotAutoRegisterObject()
     {
         var entity = new Entity();

@@ -517,7 +517,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         }
     }
 
-    private static RuntimeSubsystemBinding[] Order(IReadOnlyList<RuntimeSubsystemBinding> bindings)
+    private RuntimeSubsystemBinding[] Order(IReadOnlyList<RuntimeSubsystemBinding> bindings)
     {
         var byID = new Dictionary<RuntimeSubsystemID, RuntimeSubsystemBinding>();
         foreach (RuntimeSubsystemBinding binding in bindings)
@@ -557,7 +557,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         return graph.TopologicalSort().Select(id => byID[id]).ToArray();
     }
 
-    private static int CompareBindings(
+    private int CompareBindings(
         RuntimeSubsystemBinding left,
         RuntimeSubsystemBinding right
     ) {
@@ -567,7 +567,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
                : StringComparer.Ordinal.Compare(left.descriptor.id.value, right.descriptor.id.value);
     }
 
-    private static void RetireEntry(Entry entry)
+    private void RetireEntry(Entry entry)
     {
         if (entry.isAttached)
         {

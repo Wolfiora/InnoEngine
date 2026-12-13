@@ -16,8 +16,6 @@ namespace Inno.Scene;
 /// </summary>
 public sealed class SceneWorld : IDisposable
 {
-    private static readonly ExecutionSlot<SceneWorld> CURRENT_SCOPE = new("scene world");
-
     private readonly List<GameScene> m_loadedScenes = [];
     private readonly HashSet<GameScene> m_preparingScenes = [];
     private readonly IdentityAllocator m_identities;
@@ -123,7 +121,7 @@ public sealed class SceneWorld : IDisposable
     {
         EnsureActive();
         IDisposable identityScope = m_identities.EnterScope();
-        return new Scope(CURRENT_SCOPE.Enter(this), identityScope);
+        return new Scope(ExecutionBindingManager.instance.Enter<BindingKey, SceneWorld>(this), identityScope);
     }
 
     /// <summary>
@@ -561,7 +559,15 @@ public sealed class SceneWorld : IDisposable
     /// <exception cref="InvalidOperationException">
     /// Thrown when the caller is outside a scene execution scope.
     /// </exception>
-    internal static SceneWorld current => CURRENT_SCOPE.current;
+    internal static SceneWorld current
+    {
+        get
+        {
+            SceneWorld world = ExecutionBindingManager.instance.Resolve<BindingKey, SceneWorld>();
+            world.EnsureActive();
+            return world;
+        }
+    }
 
     internal SceneTypeCatalog typeCatalog => m_types;
 
@@ -627,8 +633,10 @@ public sealed class SceneWorld : IDisposable
                 return;
             }
             worldScope.Dispose();
-            m_disposed = true;
             identityScope.Dispose();
+            m_disposed = true;
         }
     }
+
+    private sealed class BindingKey;
 }

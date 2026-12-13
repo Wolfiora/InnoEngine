@@ -18,8 +18,6 @@ namespace Inno.Runtime;
 /// </remarks>
 public static class SessionSnapshots
 {
-    private static readonly ExecutionSlot<RuntimeSession> SESSION = new("session snapshots");
-
     /// <summary>
     /// Encodes a complete neutral root using the current session's pinned converter generation.
     /// </summary>
@@ -48,7 +46,7 @@ public static class SessionSnapshots
         T value,
         CancellationToken cancellationToken = default
     ) where T : class, ISerializable
-        => SESSION.current.SerializeSnapshot(value, cancellationToken);
+        => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().SerializeSnapshot(value, cancellationToken);
 
     /// <summary>
     /// Decodes an independently owned candidate without applying it to the current game.
@@ -81,9 +79,12 @@ public static class SessionSnapshots
         ReadOnlySpan<byte> bytes,
         CancellationToken cancellationToken = default
     ) where T : class, ISerializable
-        => SESSION.current.DeserializeSnapshot<T>(bytes, cancellationToken);
+        => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().DeserializeSnapshot<T>(bytes, cancellationToken);
 
-    internal static IDisposable EnterScope(RuntimeSession session) => SESSION.Enter(session, threadAffine: true);
+    internal static IDisposable EnterScope(RuntimeSession session)
+        => ExecutionBindingManager.instance.Enter<BindingKey, RuntimeSession>(session, threadAffine: true);
 
-    internal static IDisposable Suspend() => SESSION.Suspend();
+    internal static IDisposable Suspend() => ExecutionBindingManager.instance.Suspend<BindingKey, RuntimeSession>();
+
+    private sealed class BindingKey;
 }

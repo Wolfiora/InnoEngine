@@ -10,6 +10,7 @@ namespace Inno.Core.Identity;
 /// </summary>
 internal sealed class IdentityRegistry
 {
+    private readonly RuntimeIDCodec m_codec = new();
     private readonly ReaderWriterLockSlim m_lock = new(LockRecursionPolicy.NoRecursion);
 
     private readonly List<RegistryEntry> m_active = [];
@@ -22,6 +23,7 @@ internal sealed class IdentityRegistry
     private readonly Stack<int> m_freeSlots = new();
 
     private readonly Dictionary<Guid, int> m_slotByPersistent = [];
+    private volatile bool m_retired;
 
     internal IdentityRegistry(IdentityDomainID domainID)
     {
@@ -68,6 +70,7 @@ internal sealed class IdentityRegistry
         m_lock.EnterWriteLock();
         try
         {
+            ObjectDisposedException.ThrowIf(m_retired, this);
             Identity identity = obj.identity;
             Guid resolvedPersistentID = persistentID.GetValueOrDefault(identity.persistentID);
             if (resolvedPersistentID == Guid.Empty)
@@ -100,7 +103,7 @@ internal sealed class IdentityRegistry
 
             int slot = AllocateSlot();
             int generation = m_generations[slot];
-            int runtimeID = RuntimeIDCodec.Pack(slot, generation);
+            int runtimeID = m_codec.Pack(slot, generation);
 
             int denseIndex = m_active.Count;
             m_active.Add(new RegistryEntry(obj, resolvedPersistentID));
@@ -308,6 +311,28 @@ internal sealed class IdentityRegistry
 
     internal IdentityDomainID domainID { get; }
 
+    internal bool retired => m_retired;
+
+    internal void Retire()
+    {
+        m_lock.EnterWriteLock();
+        try
+        {
+            m_retired = true;
+            m_active.Clear();
+            m_slotByObject.Clear();
+            m_denseToSlot.Clear();
+            m_sparseToDense.Clear();
+            m_generations.Clear();
+            m_freeSlots.Clear();
+            m_slotByPersistent.Clear();
+        }
+        finally
+        {
+            m_lock.ExitWriteLock();
+        }
+    }
+
     internal bool TryGetRuntimeID(
         in Identity identity,
         out int runtimeID
@@ -363,8 +388,8 @@ internal sealed class IdentityRegistry
         int runtimeID,
         out int denseIndex
     ) {
-        int slot = RuntimeIDCodec.UnpackSlot(runtimeID);
-        int generation = RuntimeIDCodec.UnpackGeneration(runtimeID);
+        int slot = m_codec.UnpackSlot(runtimeID);
+        int generation = m_codec.UnpackGeneration(runtimeID);
         if ((uint)slot >= (uint)m_generations.Count)
         {
             denseIndex = -1;
