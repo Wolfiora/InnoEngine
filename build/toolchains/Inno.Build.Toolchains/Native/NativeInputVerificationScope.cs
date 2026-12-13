@@ -21,7 +21,7 @@ internal sealed class NativeInputVerificationScope
     ) {
         lock (m_gate)
         {
-            return NativeInputSnapshot.Capture(inputs, m_inputs, cancellationToken);
+            return new NativeInputSnapshot(inputs, m_inputs, cancellationToken);
         }
     }
 }

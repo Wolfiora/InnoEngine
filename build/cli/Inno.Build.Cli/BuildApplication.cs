@@ -10,8 +10,10 @@ namespace Inno.Build.Cli;
 /// <summary>
 /// Executes explicit engine and project build commands for a caller-owned development lifetime.
 /// </summary>
-public static partial class BuildApplication
+public sealed partial class BuildApplication
 {
+    private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
+
     /// <summary>
     /// Runs one build command without taking ownership of the caller's cancellation source.
     /// </summary>
@@ -27,7 +29,7 @@ public static partial class BuildApplication
     /// <exception cref="ArgumentNullException">
     /// The argument array is absent.
     /// </exception>
-    public static async Task<int> RunAsync(
+    public async Task<int> RunAsync(
         string[] arguments,
         CancellationToken cancellationToken
     ) {
@@ -58,11 +60,12 @@ public static partial class BuildApplication
                 case "plugin":
                 case "scripts":
                 case "import-sample":
-                    return await ProjectBuildWorkflow.RunAsync(arguments, cancellationToken).ConfigureAwait(false);
+                    var projectBuildWorkflow = new ProjectBuildWorkflow();
+                    return await projectBuildWorkflow.RunAsync(arguments, cancellationToken).ConfigureAwait(false);
                 case "verify":
                     if (Array.IndexOf(options, "--metadata-only") >= 0 && Array.IndexOf(options, "--dotnet") < 0)
                     {
-                        options = [..options, "--dotnet", StandardBuildEnvironment.ResolveManagedHost()];
+                        options = [..options, "--dotnet", m_standardBuildEnvironment.ResolveManagedHost()];
                     }
                     return ArchitectureValidator.Execute(options, cancellationToken);
                 case "style":
@@ -74,7 +77,8 @@ public static partial class BuildApplication
                 case "validate":
                     return await ValidationCommand.ExecuteAsync(options, cancellationToken).ConfigureAwait(false);
                 case "verify-native":
-                    return await NativeBindingsVerification.RunAsync(options, cancellationToken).ConfigureAwait(false);
+                    var nativeBindingsVerification = new NativeBindingsVerification();
+                    return await nativeBindingsVerification.RunAsync(options, cancellationToken).ConfigureAwait(false);
                 case "native-dependencies":
                 case "support":
                 case "editor":
@@ -82,7 +86,7 @@ public static partial class BuildApplication
                 case "bindings":
                 case "support-pack":
                 case "shader":
-                    BuildCommandLine parsed = BuildCommandLine.Parse(options);
+                    var parsed = new BuildCommandLine(options);
                     string[] specific = command switch
                     {
                         "native-dependencies" => ["product", "release", "input", "output", "operation", "configurations"],
@@ -107,35 +111,47 @@ public static partial class BuildApplication
                         ..specific
                     ]);
                     var context = new BuildCommandContext(parsed);
+                    var cleanCommand = new CleanCommand();
                     switch (command)
                     {
                         case "native-dependencies":
-                            await NativeDependenciesCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
+                            var nativeDependenciesCommand = new NativeDependenciesCommand();
+                            await nativeDependenciesCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
                             break;
                         case "support":
-                            await SupportBuildCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
+                            var supportBuildCommand = new SupportBuildCommand();
+                            await supportBuildCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
                             break;
                         case "editor":
-                            await EditorBuildCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
+                            var editorBuildCommand = new EditorBuildCommand();
+                            await editorBuildCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
                             break;
                         case "clean":
-                            await CleanCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
+                            await cleanCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
                             break;
                         case "bindings":
-                            await BindingCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
+                            var bindingCommand = new BindingCommand();
+                            await bindingCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
                             break;
                         case "support-pack":
-                            await SupportPackCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
+                            var supportPackCommand = new SupportPackCommand();
+                            await supportPackCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
                             break;
                         case "shader":
-                            await ShaderCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
+                            var shaderCommand = new ShaderCommand();
+                            await shaderCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
                             break;
                     }
                     if (command is "support" or "editor" or "support-pack" or "bindings" or "shader")
                     {
                         try
                         {
-                            await CleanCommand.CleanCachesAsync(context, parsed, automatic: true, cancellationToken).ConfigureAwait(false);
+                            await cleanCommand.CleanCachesAsync(
+                                context,
+                                parsed,
+                                automatic: true,
+                                cancellationToken
+                            ).ConfigureAwait(false);
                         }
                         catch (Exception cleanupFailure)
                         {

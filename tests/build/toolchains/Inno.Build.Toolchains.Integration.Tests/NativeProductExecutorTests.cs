@@ -11,6 +11,9 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class NativeProductExecutorTests : IDisposable
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoProductExecutor", Guid.NewGuid().ToString("N"));
     private readonly NativeComponentDescriptor m_owner = new("probe", "component/Native.csproj", "component/Toolchain.csproj");
     private int m_productions;
@@ -49,7 +52,7 @@ public sealed class NativeProductExecutorTests : IDisposable
     public async Task UnsupportedLinkageIsRejectedBeforeBindingOrStaging()
     {
         NativeBuildContext context = Context();
-        string sdk = ToolchainEnvironment.ResolveExecutable("dotnet");
+        string sdk = m_toolchainEnvironment.ResolveExecutable("dotnet");
         var selection = new NativeToolchainSelection(
             "probe-target",
             new BuildHostDescriptor("ProbeHost", "processor"),
@@ -83,7 +86,7 @@ public sealed class NativeProductExecutorTests : IDisposable
     public async Task IncompleteRoleInventoryIsRejectedBeforePublication()
     {
         NativeBuildContext context = Context();
-        await Assert.ThrowsAsync<InvalidDataException>(() => NativeArtifactPublisher.PublishAsync(
+        await Assert.ThrowsAsync<InvalidDataException>(() => m_nativeArtifactPublisher.PublishAsync(
             context,
             Recipe(context),
             static (
@@ -115,7 +118,7 @@ public sealed class NativeProductExecutorTests : IDisposable
         File.WriteAllText(Path.Combine(m_root, "InnoEngine.sln"), "fixture");
         File.WriteAllText(Path.Combine(m_root, "component", "Native.csproj"), "<Project />");
         File.WriteAllText(Path.Combine(m_root, "component", "Toolchain.csproj"), "<Project />");
-        string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
+        string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
         var tools = new NativeToolchainSelection(
             "probe-target",
             new BuildHostDescriptor("ProbeHost", "processor"),
@@ -134,7 +137,7 @@ public sealed class NativeProductExecutorTests : IDisposable
             m_owner,
             "probe",
             "probe-target",
-            [NativeBuildInput.FromPath(m_root, Path.Combine(m_root, "component", "Native.csproj"))],
+            [m_nativeBuildInputResolver.FromPath(m_root, Path.Combine(m_root, "component", "Native.csproj"))],
             ["probe-recipe"]
         );
 
@@ -142,7 +145,7 @@ public sealed class NativeProductExecutorTests : IDisposable
         NativeBuildContext context,
         IReadOnlyDictionary<string, NativeBuildProduct> dependencies,
         CancellationToken cancellationToken
-    ) => NativeArtifactPublisher.PublishAsync(
+    ) => m_nativeArtifactPublisher.PublishAsync(
         context,
         Recipe(context),
         (

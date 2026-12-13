@@ -13,6 +13,8 @@ namespace Inno.Build.Products.Tests;
 
 public sealed class NativeBuildContextTests : IDisposable
 {
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly NativeBuildRecipe.Factory m_nativeBuildRecipeFactory = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoNativeBuildTests", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -28,10 +30,10 @@ public sealed class NativeBuildContextTests : IDisposable
         NativeBuildContext plain = Context(m_root);
         NativeBuildContext separated = Context(m_root + Path.DirectorySeparatorChar);
         Assert.Equal(plain.engineRoot, separated.engineRoot);
-        NativeBuildRecipe first = NativeBuildRecipe.CreateForComponent(plain, owner, "fixture", "fixture-target", [], [], []);
-        NativeBuildRecipe second = NativeBuildRecipe.CreateForComponent(separated, owner, "fixture", "fixture-target", [], [], []);
+        NativeBuildRecipe first = m_nativeBuildRecipeFactory.CreateForComponent(plain, owner, "fixture", "fixture-target", [], [], []);
+        NativeBuildRecipe second = m_nativeBuildRecipeFactory.CreateForComponent(separated, owner, "fixture", "fixture-target", [], [], []);
         Assert.Equal(first.declarations, second.declarations);
-        Assert.Equal(NativeBuildFingerprint.Create(first.declarations, []), NativeBuildFingerprint.Create(second.declarations, []));
+        Assert.Equal(m_nativeBuildFingerprint.Create(first.declarations, []), m_nativeBuildFingerprint.Create(second.declarations, []));
         Assert.Contains("executionRoot=" + new PhysicalPathResolver().Resolve(m_root), first.declarations);
     }
 

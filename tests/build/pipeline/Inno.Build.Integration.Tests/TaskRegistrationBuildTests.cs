@@ -13,6 +13,9 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class TaskRegistrationBuildTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public async Task PreEvaluatedProjectsBindPrivatePublishersToTheWorkerTaskRegistry()
     {
@@ -165,24 +168,24 @@ public sealed class TaskRegistrationBuildTests
                     public void Shutdown() { }
                 }
                 """);
-            string dotnet = ToolchainEnvironment.ResolveExecutable("dotnet");
+            string dotnet = m_toolchainEnvironment.ResolveExecutable("dotnet");
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-            IReadOnlyDictionary<string, string?> environment = DotNetSdkEnvironment.Create(dotnet);
-            await ToolchainEnvironment.RunAsync(
+            IReadOnlyDictionary<string, string?> environment = m_dotNetSdkEnvironment.Create(dotnet);
+            await m_toolchainEnvironment.RunAsync(
                 dotnet,
                 ["build", project, "--disable-build-servers", "-m:1", "-nr:false", "-p:UseSharedCompilation=false"],
                 repository,
                 environment,
                 timeout.Token
             );
-            string sdk = (await ToolchainEnvironment.CaptureOutputAsync(
+            string sdk = (await m_toolchainEnvironment.CaptureOutputAsync(
                 dotnet,
                 ["msbuild", project, "-nologo", "-getProperty:MSBuildBinPath"],
                 repository,
                 environment,
                 timeout.Token
             )).Trim();
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchainEnvironment.RunAsync(
                 dotnet,
                 [Path.Combine(root, "bin/Debug/net10.0/Runner.dll"), fixture, sdk, report, repository],
                 repository,

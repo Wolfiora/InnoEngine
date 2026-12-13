@@ -14,6 +14,7 @@ namespace Inno.Build.SupportPacks;
 /// </summary>
 public sealed class PlayerSupportPackPublisher
 {
+    private readonly PlayerSupportPackPreparationIndex m_playerSupportPackPreparationIndex = new();
     private readonly IReadOnlyDictionary<BuildTargetID, IPlayerSupportPackSource> m_sources;
 
     /// <summary>
@@ -121,7 +122,7 @@ public sealed class PlayerSupportPackPublisher
             .AcquireAsync(Path.Combine(output, target.value + ".lock"), Timeout.InfiniteTimeSpan, cancellationToken)
             .ConfigureAwait(false);
         var catalog = new PlayerSupportPackCatalog(output);
-        string? prepared = PlayerSupportPackPreparationIndex.Read(output, target.value, plan.preparationIdentity);
+        string? prepared = m_playerSupportPackPreparationIndex.Read(output, target.value, plan.preparationIdentity);
         if (prepared is not null)
         {
             try
@@ -164,7 +165,7 @@ public sealed class PlayerSupportPackPublisher
             ).ConfigureAwait(false);
             try
             {
-                PlayerSupportPackPreparationIndex.Write(
+                m_playerSupportPackPreparationIndex.Write(
                     output,
                     target.value,
                     plan.preparationIdentity,

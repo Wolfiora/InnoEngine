@@ -12,27 +12,32 @@ namespace Inno.Build.Cli;
 
 internal sealed class BuildCommandContext
 {
+    private readonly BuildCommandContext.RootResolver m_buildCommandContextRootResolver = new();
+    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
+    private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     internal BuildCommandContext(BuildCommandLine options)
     {
         this.nativeDependencies = options.Read("native-dependencies", string.Empty);
-        this.root = ResolveEngineRoot(options.Read("engine-root", string.Empty));
+        this.root = m_buildCommandContextRootResolver.ResolveEngineRoot(options.Read("engine-root", string.Empty));
         if (nativeDependencies.Length > 0)
         {
             this.nativeDependencies = Path.GetFullPath(nativeDependencies, root);
         }
         this.configuration = options.Read("configuration", "Release");
-        ToolchainEnvironment.ValidateConfiguration(configuration.ToLowerInvariant());
+        m_toolchainEnvironment.ValidateConfiguration(configuration.ToLowerInvariant());
         this.configuration = configuration.Equals("debug", StringComparison.OrdinalIgnoreCase) ? "Debug" : "Release";
         this.toolsTarget = new BuildTargetID(options.Require("tools-target"));
         this.target = new BuildTargetID(options.Read("target", toolsTarget.value));
-        string dotnet = ToolchainEnvironment.ResolveExecutable(options.Read("dotnet", "dotnet"));
-        this.composition = StandardBuildEnvironment.Capture(
+        string dotnet = m_toolchainEnvironment.ResolveExecutable(options.Read("dotnet", "dotnet"));
+        this.composition = m_standardBuildEnvironment.Capture(
             Path.GetDirectoryName(typeof(BuildApplication).Assembly.Location)!,
             toolsTarget,
             dotnet,
             nativeDependencies.Length == 0 ? null : nativeDependencies
         );
-        this.distribution = StandardBuildDistribution.Create(composition).build;
+        this.distribution = m_standardBuildDistributionFactory.Create(composition).build;
     }
 
     internal string nativeDependencies { get; }
@@ -73,13 +78,18 @@ internal sealed class BuildCommandContext
             ..(nativeDependencies.Length == 0 ? Array.Empty<string>() : ["-p:InnoNativeDependencyManifest=" + nativeDependencies])
         ];
 
-    internal static string ResolveEngineRoot(string? selectedRoot)
+    internal sealed class RootResolver
     {
-        string root = Path.GetFullPath(string.IsNullOrWhiteSpace(selectedRoot) ? ToolchainEnvironment.FindRepoRoot() : selectedRoot);
-        if (!File.Exists(Path.Combine(root, "InnoEngine.sln")))
+        private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
+        internal string ResolveEngineRoot(string? selectedRoot)
         {
-            throw new DirectoryNotFoundException($"Engine checkout is unavailable at '{root}'.");
+            string root = Path.GetFullPath(string.IsNullOrWhiteSpace(selectedRoot) ? m_toolchainEnvironment.FindRepoRoot() : selectedRoot);
+            if (!File.Exists(Path.Combine(root, "InnoEngine.sln")))
+            {
+                throw new DirectoryNotFoundException($"Engine checkout is unavailable at '{root}'.");
+            }
+            return root;
         }
-        return root;
     }
 }

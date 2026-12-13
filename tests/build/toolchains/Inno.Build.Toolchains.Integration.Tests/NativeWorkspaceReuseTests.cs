@@ -14,6 +14,10 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class NativeWorkspaceReuseTests : IDisposable
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoWorkspaceTests", Guid.NewGuid().ToString("N"));
     private readonly string m_bindingRoot = Path.Combine(Path.GetTempPath(), "InnoWorkspaceBindings", Guid.NewGuid().ToString("N"));
     private readonly NativeComponentDescriptor m_owner = new("fixture", "native/fixture.csproj", "build/fixture.csproj");
@@ -58,7 +62,7 @@ public sealed class NativeWorkspaceReuseTests : IDisposable
                 [new NativeBuildInput("input.cpp", source)],
                 ["shared", "compiler-flag"]
             );
-        using NativeBuildProduct first = await NativeArtifactPublisher.PublishAsync(
+        using NativeBuildProduct first = await m_nativeArtifactPublisher.PublishAsync(
             new NativeBuildContext(m_root, "release"),
             Recipe(),
             ProduceAsync
@@ -66,12 +70,12 @@ public sealed class NativeWorkspaceReuseTests : IDisposable
         DateTime timestamp = File.GetLastWriteTimeUtc(source);
         await File.WriteAllTextAsync(source, "other");
         File.SetLastWriteTimeUtc(source, timestamp);
-        using NativeBuildProduct changed = await NativeArtifactPublisher.PublishAsync(
+        using NativeBuildProduct changed = await m_nativeArtifactPublisher.PublishAsync(
             new NativeBuildContext(m_root, "release"),
             Recipe(),
             ProduceAsync
         );
-        using NativeBuildProduct hit = await NativeArtifactPublisher.PublishAsync(
+        using NativeBuildProduct hit = await m_nativeArtifactPublisher.PublishAsync(
             new NativeBuildContext(m_root, "release"),
             Recipe(),
             ProduceAsync
@@ -109,7 +113,7 @@ public sealed class NativeWorkspaceReuseTests : IDisposable
         }
         foreach (string argument in new[] { "-O0", "-O2" })
         {
-            using NativeBuildProduct product = await NativeArtifactPublisher.PublishAsync(
+            using NativeBuildProduct product = await m_nativeArtifactPublisher.PublishAsync(
                 new NativeBuildContext(m_root, "release"),
                 new NativeBuildRecipe(m_owner, "fixture", "fixture-x64", [new NativeBuildInput("input.cpp", source)], [argument]),
                 ProduceAsync
@@ -139,7 +143,7 @@ public sealed class NativeWorkspaceReuseTests : IDisposable
         var tools = new NativeToolchainSelection(
             "fixture-x64",
             new BuildHostDescriptor("Fixture", "x64"),
-            new Dictionary<string, string> { ["fixture"] = ToolchainEnvironment.ResolveExecutable("dotnet") },
+            new Dictionary<string, string> { ["fixture"] = m_toolchainEnvironment.ResolveExecutable("dotnet") },
             new Dictionary<string, string>(),
             [],
             [],
@@ -191,13 +195,13 @@ public sealed class NativeWorkspaceReuseTests : IDisposable
                 owner,
                 "fixture",
                 "fixture-x64",
-                [NativeBuildInput.FromPath(m_root, bridge), NativeBuildInput.FromPath(m_root, managed)],
+                [m_nativeBuildInputResolver.FromPath(m_root, bridge), m_nativeBuildInputResolver.FromPath(m_root, managed)],
                 [
                     (aggregate ? owner.nativeProject + "=" : "bindings=") + generation,
                     (aggregate ? "componentArgument=" : string.Empty) + "-DINNO_FIXTURE_BRIDGE_ROOT=" + bridge
                 ]
             );
-            using NativeBuildProduct product = await NativeArtifactPublisher.PublishAsync(
+            using NativeBuildProduct product = await m_nativeArtifactPublisher.PublishAsync(
                 context,
                 recipe,
                 async (
@@ -208,7 +212,7 @@ public sealed class NativeWorkspaceReuseTests : IDisposable
                 {
                     string current = scoped.GetNativeBuildRoot(owner);
                     string physical = new DirectoryInfo(current).LinkTarget ?? current;
-                    NativeCMakeSource sources = await NativeCMakeExecutor.PrepareSourceAsync(scoped, owner, cancellation);
+                    NativeCMakeSource sources = await m_nativeCMakeExecutor.PrepareSourceAsync(scoped, owner, cancellation);
                     string input = sources.ResolvePath(header);
                     if (workspace is not null)
                     {

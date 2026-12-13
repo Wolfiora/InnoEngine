@@ -13,9 +13,13 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Cli;
 
-internal static class NativePlatformInputs
+internal sealed class NativePlatformInputs
 {
-    internal static async Task PrepareAsync(
+    private readonly NativeArtifactTransfer m_nativeArtifactTransfer = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+
+    internal async Task PrepareAsync(
+        NativeDependenciesCommand command,
         BuildCommandContext request,
         string output,
         string previous,
@@ -62,7 +66,7 @@ internal static class NativePlatformInputs
                 {
                     try
                     {
-                        reusable = await NativeDependencyManifest.SelectAsync(
+                        reusable = await m_nativeDependencyManifest.SelectAsync(
                             request.root,
                             prior,
                             target,
@@ -90,7 +94,7 @@ internal static class NativePlatformInputs
                         foreach (string digest in Digests(seed.Value))
                         {
                             RequireDigest(digest);
-                            _ = await NativeArtifactTransfer.ImportAsync(
+                            _ = await m_nativeArtifactTransfer.ImportAsync(
                                 request.root,
                                 Path.Combine(previous, "native", digest + ".zip"),
                                 cancellationToken
@@ -98,14 +102,14 @@ internal static class NativePlatformInputs
                         }
                         imported = true;
                     }
-                    string fragment = await NativeDependenciesCommand.ProduceAsync(
+                    string fragment = await command.ProduceAsync(
                         request,
                         product,
                         configuration,
                         output,
                         cancellationToken
                     ).ConfigureAwait(false);
-                    await NativeDependenciesCommand.VerifyBindingsAsync(
+                    await command.VerifyBindingsAsync(
                         request,
                         product,
                         configuration,
@@ -174,14 +178,14 @@ internal static class NativePlatformInputs
         );
     }
 
-    private static HashSet<string> Digests(JsonElement inventory)
+    private HashSet<string> Digests(JsonElement inventory)
         => inventory.GetProperty("assets")
             .EnumerateArray()
             .Concat(inventory.GetProperty("aggregates").EnumerateArray())
             .Select(asset => asset.GetProperty("sha256").GetString()!)
             .ToHashSet(StringComparer.Ordinal);
 
-    private static void RequireDigest(string digest)
+    private void RequireDigest(string digest)
     {
         if (!Regex.IsMatch(digest, @"\A[a-f0-9]{64}\z"))
         {
@@ -189,7 +193,7 @@ internal static class NativePlatformInputs
         }
     }
 
-    private static JsonElement Read(string path) => JsonSerializer.Deserialize<JsonElement>(File.ReadAllBytes(path));
+    private JsonElement Read(string path) => JsonSerializer.Deserialize<JsonElement>(File.ReadAllBytes(path));
 
     private sealed record ProductRequest(
         string target,

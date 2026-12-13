@@ -12,6 +12,9 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class SolutionBootstrapOwnershipTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Theory]
     [InlineData("entry/InnoEngine.Editor/InnoEngine.Editor.csproj", true)]
     [InlineData("entry/InnoEngine.Editor/InnoEngine.Editor.csproj", false)]
@@ -31,11 +34,11 @@ public sealed class SolutionBootstrapOwnershipTests
         {
             string tasks = Path.Combine(root, "tasks");
             string artifacts = Path.Combine(root, "managed");
-            string host = ToolchainEnvironment.ResolveExecutable("dotnet");
+            string host = m_toolchainEnvironment.ResolveExecutable("dotnet");
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(1));
             using var output = new StringWriter();
             using var error = new StringWriter();
-            Exception? failure = await Record.ExceptionAsync(() => ToolchainEnvironment.RunAsync(
+            Exception? failure = await Record.ExceptionAsync(() => m_toolchainEnvironment.RunAsync(
                 host,
                 [
                     "clean",
@@ -49,7 +52,7 @@ public sealed class SolutionBootstrapOwnershipTests
                     "-nr:false"
                 ],
                 repository,
-                DotNetSdkEnvironment.Create(host),
+                m_dotNetSdkEnvironment.Create(host),
                 output,
                 error,
                 cancellation.Token
@@ -102,15 +105,15 @@ public sealed class SolutionBootstrapOwnershipTests
 
             async Task InvokeAsync(string owner)
             {
-                string host = ToolchainEnvironment.ResolveExecutable("dotnet");
+                string host = m_toolchainEnvironment.ResolveExecutable("dotnet");
                 using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(1));
                 using var output = new StringWriter();
                 using var error = new StringWriter();
-                Exception? failure = await Record.ExceptionAsync(() => ToolchainEnvironment.RunAsync(
+                Exception? failure = await Record.ExceptionAsync(() => m_toolchainEnvironment.RunAsync(
                     host,
                     ["msbuild", project, "-t:Build", "-nr:false", "-p:InnoTaskBootstrapOwner=" + owner],
                     root,
-                    DotNetSdkEnvironment.Create(host),
+                    m_dotNetSdkEnvironment.Create(host),
                     output,
                     error,
                     cancellation.Token
@@ -167,18 +170,18 @@ public sealed class SolutionBootstrapOwnershipTests
                   EndGlobalSection
                 EndGlobal
                 """);
-            string host = ToolchainEnvironment.ResolveExecutable("dotnet");
+            string host = m_toolchainEnvironment.ResolveExecutable("dotnet");
             string? previous = null;
             for (int build = 0; build < 2; build++)
             {
                 using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(1));
                 using var output = new StringWriter();
                 using var error = new StringWriter();
-                Exception? failure = await Record.ExceptionAsync(() => ToolchainEnvironment.RunAsync(
+                Exception? failure = await Record.ExceptionAsync(() => m_toolchainEnvironment.RunAsync(
                     host,
                     ["msbuild", solution, "-m:2", "-nodeReuse:false", "-v:quiet"],
                     fixture,
-                    DotNetSdkEnvironment.Create(host),
+                    m_dotNetSdkEnvironment.Create(host),
                     output,
                     error,
                     cancellation.Token

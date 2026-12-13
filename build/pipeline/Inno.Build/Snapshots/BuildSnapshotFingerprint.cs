@@ -11,9 +11,9 @@ using Inno.Plugins.Authoring;
 
 namespace Inno.Build;
 
-internal static class BuildSnapshotFingerprint
+internal sealed class BuildSnapshotFingerprint
 {
-    internal static async ValueTask<string> ComputeAsync(
+    internal async ValueTask<string> ComputeAsync(
         long assetRevision,
         IReadOnlyList<string> runtimeAssemblies,
         IReadOnlyList<PluginCandidate> plugins,
@@ -46,7 +46,7 @@ internal static class BuildSnapshotFingerprint
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    internal static bool MatchesPlugins(
+    internal bool MatchesPlugins(
         IReadOnlyList<PluginCandidate> expected,
         IReadOnlyList<PluginCandidate> actual
     ) {
@@ -65,7 +65,7 @@ internal static class BuildSnapshotFingerprint
         return true;
     }
 
-    private static void Append(
+    private void Append(
         IncrementalHash hash,
         string value
     ) {

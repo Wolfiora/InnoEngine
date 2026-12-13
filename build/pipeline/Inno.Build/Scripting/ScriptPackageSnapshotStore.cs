@@ -16,6 +16,7 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
     private const int ENTRY_LIMIT = 16;
     private const int CACHE_BYTE_LIMIT = 512 * 1024 * 1024;
     private const string EXTENSION = ".snapshot";
+    private readonly ScriptPackageSnapshot.Reader m_scriptPackageSnapshotReader = new();
 
     private readonly ConcurrentDictionary<(string selection, bool refresh), TaskCompletionSource<ScriptPackageAssets>> m_requests = new();
 
@@ -101,7 +102,7 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
             );
             if (stream.Length is > 0 and <= ScriptPackageSnapshot.MAXIMUM_BYTES)
             {
-                snapshot = ScriptPackageSnapshot.Deserialize(selection, stream);
+                snapshot = m_scriptPackageSnapshotReader.Deserialize(selection, stream);
                 if (!refresh)
                 {
                     assets = snapshot?.ReadAssets(stream, cancellationToken);
@@ -156,18 +157,18 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
 
     private string SnapshotPath(string selection) => Path.Combine(directory, selection + EXTENSION);
 
-    private static bool IsOwnedEntry(FileInfo file)
+    private bool IsOwnedEntry(FileInfo file)
         => file.Name.Length == 64 + EXTENSION.Length
            && IsSnapshotName(file.Name)
            && (file.Attributes & FileAttributes.ReparsePoint) == 0;
 
-    private static bool IsStagedEntry(FileInfo file)
+    private bool IsStagedEntry(FileInfo file)
         => file.Name.Length > 64 + EXTENSION.Length
            && IsSnapshotName(file.Name)
            && AtomicFile.IsCandidatePath(file.Name)
            && (file.Attributes & FileAttributes.ReparsePoint) == 0;
 
-    private static bool IsSnapshotName(string name)
+    private bool IsSnapshotName(string name)
         => name.AsSpan(64, EXTENSION.Length).SequenceEqual(EXTENSION)
            && name.AsSpan(0, 64).IndexOfAnyExcept("0123456789abcdef") < 0;
 }

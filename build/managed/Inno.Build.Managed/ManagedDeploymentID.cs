@@ -8,6 +8,26 @@ namespace Inno.Build.Managed;
 public readonly record struct ManagedDeploymentID
 {
     /// <summary>
+    /// Identifies the desktop CoreCLR publisher.
+    /// </summary>
+    public const string CORE_CLR = "coreclr";
+
+    /// <summary>
+    /// Identifies the Mono WebAssembly interpreter publisher.
+    /// </summary>
+    public const string MONO_WASM = "mono-wasm";
+
+    /// <summary>
+    /// Identifies the Mono WebAssembly ahead-of-time publisher.
+    /// </summary>
+    public const string MONO_WASM_AOT = "mono-wasm-aot";
+
+    /// <summary>
+    /// Identifies the .NET NativeAOT publisher.
+    /// </summary>
+    public const string NATIVE_AOT = "nativeaot";
+
+    /// <summary>
     /// Validates a stable portable provider identity.
     /// </summary>
     /// <param name="value">
@@ -28,26 +48,6 @@ public readonly record struct ManagedDeploymentID
         }
         this.value = value;
     }
-
-    /// <summary>
-    /// Identifies the desktop CoreCLR publisher.
-    /// </summary>
-    public static ManagedDeploymentID coreClr { get; } = new("coreclr");
-
-    /// <summary>
-    /// Identifies the Mono WebAssembly interpreter publisher.
-    /// </summary>
-    public static ManagedDeploymentID monoWasm { get; } = new("mono-wasm");
-
-    /// <summary>
-    /// Identifies the Mono WebAssembly ahead-of-time publisher.
-    /// </summary>
-    public static ManagedDeploymentID monoWasmAot { get; } = new("mono-wasm-aot");
-
-    /// <summary>
-    /// Identifies the .NET NativeAOT publisher.
-    /// </summary>
-    public static ManagedDeploymentID nativeAot { get; } = new("nativeaot");
 
     /// <summary>
     /// Gets the exact stable provider identity.

@@ -13,7 +13,7 @@ namespace Inno.Build;
 [GenerateSerializationConverter]
 public sealed class BuildProfile : ISerializable
 {
-    private static readonly HashSet<string> WINDOWS_RESERVED_NAMES = new(StringComparer.OrdinalIgnoreCase)
+    private readonly HashSet<string> m_windowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "CON", "PRN", "AUX", "NUL",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
@@ -154,7 +154,7 @@ public sealed class BuildProfile : ISerializable
         }
     }
 
-    private static bool IsPortableIdentifier(string value)
+    private bool IsPortableIdentifier(string value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -169,10 +169,10 @@ public sealed class BuildProfile : ISerializable
 
     private bool IsPortableDataPath(string value)
         => value is not null
-           && (value.Length == 0 || value.Split('/').All(static segment => (
+           && (value.Length == 0 || value.Split('/').All(segment => (
                segment is not "." and not ".."
                && !segment.EndsWith('.')
-               && !WINDOWS_RESERVED_NAMES.Contains(segment.Split('.', 2)[0])
+               && !m_windowsReservedNames.Contains(segment.Split('.', 2)[0])
                && IsPortableIdentifier(segment)
            )));
 
@@ -190,6 +190,6 @@ public sealed class BuildProfile : ISerializable
             return false;
         }
         string stem = value.Split('.', 2)[0];
-        return !WINDOWS_RESERVED_NAMES.Contains(stem);
+        return !m_windowsReservedNames.Contains(stem);
     }
 }

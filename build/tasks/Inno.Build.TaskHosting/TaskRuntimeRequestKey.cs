@@ -13,9 +13,11 @@ using Microsoft.Build.Graph;
 
 namespace Inno.Build.TaskHosting;
 
-internal static class TaskRuntimeRequestKey
+internal sealed class TaskRuntimeRequestKey
 {
-    internal static TaskRuntimeRequestSnapshot Capture(
+    private readonly TaskRuntimePackageInputs m_taskRuntimePackageInputs = new();
+
+    internal TaskRuntimeRequestSnapshot Capture(
         string project,
         string artifacts,
         IReadOnlyList<string> targets,
@@ -37,7 +39,7 @@ internal static class TaskRuntimeRequestKey
         // Execution ownership reaches nested tool builds, but is not a compiler input itself.
         // Evaluated source, imports and compiler properties below still capture any derived behavior.
         declarations.AddRange(
-            globals.Where(static entry => IsInputProperty(entry.Key))
+            globals.Where(entry => IsInputProperty(entry.Key))
                 .OrderBy(static entry => entry.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(static entry => entry.Key + "=" + entry.Value)
         );
@@ -81,9 +83,9 @@ internal static class TaskRuntimeRequestKey
             {
                 inputs.Add(import);
             }
-            needsRestore |= !TaskRuntimePackageInputs.Collect(instance, inputs, cancellationToken);
+            needsRestore |= !m_taskRuntimePackageInputs.Collect(instance, inputs, cancellationToken);
             declarations.AddRange(
-                instance.GlobalProperties.Where(static entry => IsInputProperty(entry.Key))
+                instance.GlobalProperties.Where(entry => IsInputProperty(entry.Key))
                     .OrderBy(static entry => entry.Key, StringComparer.OrdinalIgnoreCase)
                     .Select(entry => instance.FullPath + "|" + entry.Key + "=" + entry.Value)
             );
@@ -184,6 +186,6 @@ internal static class TaskRuntimeRequestKey
         );
     }
 
-    private static bool IsInputProperty(string name)
+    private bool IsInputProperty(string name)
         => !string.Equals(name, "InnoTaskBootstrapOwner", StringComparison.OrdinalIgnoreCase);
 }

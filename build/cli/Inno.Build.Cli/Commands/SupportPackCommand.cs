@@ -8,9 +8,9 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Cli;
 
-internal static class SupportPackCommand
+internal sealed class SupportPackCommand
 {
-    internal static async Task RunAsync(
+    internal async Task RunAsync(
         BuildCommandContext context,
         BuildCommandLine options,
         CancellationToken cancellationToken

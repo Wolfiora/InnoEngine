@@ -13,9 +13,9 @@ using Inno.Core.IO;
 
 namespace Inno.Build.TaskHosting;
 
-internal static class TaskRuntimePreparation
+internal sealed class TaskRuntimePreparation
 {
-    internal static ITaskItem[]? ReadRequest(
+    internal ITaskItem[]? ReadRequest(
         string cache,
         string request,
         string load,
@@ -64,7 +64,7 @@ internal static class TaskRuntimePreparation
         return CreateOutputs(files);
     }
 
-    internal static void RecordRequest(
+    internal void RecordRequest(
         string cache,
         string request,
         ITaskItem[] outputs
@@ -82,17 +82,17 @@ internal static class TaskRuntimePreparation
         );
     }
 
-    internal static string Fingerprint(IReadOnlyList<RuntimeFile> files)
+    internal string Fingerprint(IReadOnlyList<RuntimeFile> files)
         => Convert.ToHexString(
             SHA256.HashData(
                 Encoding.UTF8.GetBytes(string.Join('\n', files.Select(static file => file.relative + "|" + file.hash)))
             )
         );
 
-    internal static ITaskItem[] Publish(
+    internal ITaskItem[] Publish(
         string cache,
         ITaskItem[] inputs,
-        IBuildEngine4 engine,
+        TaskRuntimeBuildScope scope,
         string load,
         CancellationToken cancellationToken
     ) {
@@ -120,11 +120,11 @@ internal static class TaskRuntimePreparation
         }).ToArray();
         publisher.Record(destination, destination + ".lock", [], null, null, cancellationToken);
         RegisterReader(load, Path.Combine(destination, "Runtime", "Inno.Build.Tasks.dll"));
-        TaskRuntimeBuildScope.Register(engine, "publication:" + cache + "/" + fingerprint, output);
+        scope.Register("publication:" + cache + "/" + fingerprint, output);
         return output;
     }
 
-    internal static RuntimeFile[] FreezeFiles(ITaskItem[] inputFiles)
+    internal RuntimeFile[] FreezeFiles(ITaskItem[] inputFiles)
     {
         if (inputFiles.Length == 0)
         {
@@ -150,7 +150,7 @@ internal static class TaskRuntimePreparation
         return files;
     }
 
-    internal static string RequireAbsolute(string path)
+    internal string RequireAbsolute(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (!Path.IsPathFullyQualified(path))
@@ -160,7 +160,7 @@ internal static class TaskRuntimePreparation
         return Path.GetFullPath(path);
     }
 
-    internal static void ValidateSources(
+    internal void ValidateSources(
         IReadOnlyList<RuntimeFile> files,
         CancellationToken cancellationToken
     ) {
@@ -174,7 +174,7 @@ internal static class TaskRuntimePreparation
         }
     }
 
-    internal static bool IsComplete(
+    internal bool IsComplete(
         string runtime,
         IReadOnlyList<RuntimeFile> files,
         CancellationToken cancellationToken
@@ -201,7 +201,7 @@ internal static class TaskRuntimePreparation
         return true;
     }
 
-    internal static void PublishCandidate(
+    internal void PublishCandidate(
         string destination,
         IReadOnlyList<RuntimeFile> files,
         CancellationToken cancellationToken
@@ -243,13 +243,13 @@ internal static class TaskRuntimePreparation
         }
     }
 
-    internal static string Hash(string path)
+    internal string Hash(string path)
     {
         using FileStream input = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(input));
     }
 
-    internal static void RegisterWorkspaceReader(
+    internal void RegisterWorkspaceReader(
         string load,
         string workspace,
         CancellationToken cancellationToken
@@ -259,7 +259,7 @@ internal static class TaskRuntimePreparation
             .RecordProcessUse(operation, operation + ".lock", [workspace], cancellationToken);
     }
 
-    internal static void RegisterReader(
+    internal void RegisterReader(
         string load,
         string assembly
     ) {
@@ -277,7 +277,7 @@ internal static class TaskRuntimePreparation
         ).RecordProcessUse(operation, operation + ".lock", [host]);
     }
 
-    internal static void RegisterProcessOwner(string directory)
+    internal void RegisterProcessOwner(string directory)
     {
         string operation = Path.GetDirectoryName(directory)!;
         new BuildCachePublisher(
@@ -286,7 +286,7 @@ internal static class TaskRuntimePreparation
         ).RecordProcessUse(operation, operation + ".lock", []);
     }
 
-    private static ITaskItem[] CreateOutputs(IReadOnlyList<RuntimeFile> files)
+    private ITaskItem[] CreateOutputs(IReadOnlyList<RuntimeFile> files)
         => files.Select(file =>
         {
             var item = new TaskItem(file.source);

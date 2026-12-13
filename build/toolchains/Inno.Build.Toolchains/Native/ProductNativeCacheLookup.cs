@@ -8,9 +8,14 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Toolchains;
 
-internal static class ProductNativeCacheLookup
+internal sealed class ProductNativeCacheLookup
 {
-    internal static async Task<IReadOnlyList<NativeBuildProduct>?> TryAcquireAsync(
+    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly NativeWorkspaceIdentity m_nativeWorkspaceIdentity = new();
+
+    internal async Task<IReadOnlyList<NativeBuildProduct>?> TryAcquireAsync(
         NativeBuildContext context,
         IReadOnlyList<ProductNativeBuildStep> steps,
         CancellationToken cancellationToken
@@ -25,7 +30,7 @@ internal static class ProductNativeCacheLookup
             Path.Combine(context.engineRoot, "artifacts", "native"),
             BuildCacheArtifactRole.ImmutableArtifact
         );
-        BuildCacheOwnerCatalog.Register(
+        m_buildCacheOwnerCatalog.Register(
             context.engineRoot,
             Path.Combine(context.engineRoot, "artifacts", "native"),
             "native",
@@ -81,8 +86,8 @@ internal static class ProductNativeCacheLookup
                     recipe = recipe.WithBindingGeneration(context.engineRoot, binding);
                 }
                 NativeInputSnapshot snapshot = context.inputState.CaptureInitial(recipe.inputs, cancellationToken);
-                string fingerprint = NativeBuildFingerprint.Create(recipe.declarations, snapshot);
-                string identity = NativeWorkspaceIdentity.Create(selected, recipe, snapshot);
+                string fingerprint = m_nativeBuildFingerprint.Create(recipe.declarations, snapshot);
+                string identity = m_nativeWorkspaceIdentity.Create(selected, recipe, snapshot);
                 string workspace = selected.WithIdentity(step.component, recipe.targetID, identity).GetNativeBuildRoot(step.component);
                 string directory = Path.Combine(context.engineRoot, "artifacts", "native", step.id, recipe.targetID, fingerprint);
                 var candidate = new Candidate(selected, recipe, fingerprint, directory, workspace, binding);
@@ -122,7 +127,7 @@ internal static class ProductNativeCacheLookup
             NativeBuildContext verification = context.BeginInputVerification("native-product-lock");
             foreach (Candidate candidate in candidates)
             {
-                if (NativeBuildFingerprint.Create(
+                if (m_nativeBuildFingerprint.Create(
                     verification,
                     candidate.recipe.declarations,
                     candidate.recipe.inputs,
@@ -168,13 +173,13 @@ internal static class ProductNativeCacheLookup
         }
     }
 
-    private static StringComparer pathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    private StringComparer pathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-    private static async ValueTask<NativeBuildProduct?> AcquireProductAsync(
+    private async ValueTask<NativeBuildProduct?> AcquireProductAsync(
         Candidate candidate,
         CancellationToken cancellationToken
     ) {
-        BuildArtifactReadLease? reading = await BuildArtifactReadLease.TryAcquireAsync(
+        BuildArtifactReadLease? reading = await m_buildArtifactReadLeaseSource.TryAcquireAsync(
             candidate.directory,
             Path.Combine(candidate.context.engineRoot, "artifacts", "native"),
             candidate.fingerprint,

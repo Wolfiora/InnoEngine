@@ -152,7 +152,7 @@ public sealed class NativeBindingProfile
         );
     }
 
-    private static string ValidatePath(string path)
+    private string ValidatePath(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || Path.IsPathFullyQualified(path) || path.Contains(':')
             || path.Replace('\\', '/').Split('/').Any(static part => part is "" or "." or "..")

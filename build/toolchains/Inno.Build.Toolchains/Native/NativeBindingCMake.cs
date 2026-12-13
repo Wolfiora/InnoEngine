@@ -8,9 +8,11 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Toolchains;
 
-internal static class NativeBindingCMake
+internal sealed class NativeBindingCMake
 {
-    internal static void Write(
+    private readonly NativeBindingCompilation.Reader m_nativeBindingCompilationReader = new();
+
+    internal void Write(
         NativeBuildContext context,
         NativeCMakeSource sources,
         string path,
@@ -28,7 +30,7 @@ internal static class NativeBindingCMake
             {
                 continue;
             }
-            NativeBindingCompilation compilation = NativeBindingCompilation.Load(generation.nativeDirectory);
+            NativeBindingCompilation compilation = m_nativeBindingCompilationReader.Load(generation.nativeDirectory);
             string ResolveRoot(string id)
                 => sources.ResolvePath(compilation.ResolveRoot(context.engineRoot, generation.nativeDirectory, id));
             compilation.VerifyInputs(ResolveRoot, cancellationToken);
@@ -109,7 +111,7 @@ internal static class NativeBindingCMake
         AtomicFile.WriteAllBytes(path, Encoding.UTF8.GetBytes(text.ToString()));
     }
 
-    private static string Literal(string value)
+    private string Literal(string value)
     {
         if (value.Contains(';') || value.AsSpan().IndexOfAnyInRange('\0', '\x1f') >= 0)
         {

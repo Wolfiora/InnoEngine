@@ -11,7 +11,7 @@ namespace Inno.Build.Products.Standard;
 /// <summary>
 /// Composes validated standard product deployment metadata.
 /// </summary>
-public static class StandardNativeDeployment
+public sealed class StandardNativeDeployment
 {
     /// <summary>
     /// Creates a validator for the platform-selected native suffix.
@@ -25,10 +25,10 @@ public static class StandardNativeDeployment
     /// <returns>
     /// A validator that rejects foreign or incomplete deployment metadata.
     /// </returns>
-    public static IPlayerSupportPackValidator CreateValidator(
+    public IPlayerSupportPackValidator CreateValidator(
         BuildTargetID target,
         string extension
-    ) => new DeploymentValidator(target, extension);
+    ) => new DeploymentValidator(this, target, extension);
 
     /// <summary>
     /// Encodes the exact runtime payload selected by the platform layout.
@@ -42,7 +42,7 @@ public static class StandardNativeDeployment
     /// <returns>
     /// Native loading metadata for the complete closure.
     /// </returns>
-    public static IReadOnlyDictionary<string, byte[]> CreateMetadata(
+    public IReadOnlyDictionary<string, byte[]> CreateMetadata(
         IReadOnlyList<NativeBuildProduct> products,
         IReadOnlyDictionary<string, string> payloads
     ) {
@@ -68,7 +68,7 @@ public static class StandardNativeDeployment
         return new Dictionary<string, byte[]> { [NativeDeploymentIndex.FILE_NAME] = index.Encode() };
     }
 
-    private static void Add(
+    private void Add(
         IDictionary<string, string> mapping,
         string alias,
         string path
@@ -80,7 +80,7 @@ public static class StandardNativeDeployment
         mapping[alias] = path;
     }
 
-    private static void AddLibraryAliases(
+    private void AddLibraryAliases(
         IDictionary<string, string> libraries,
         string stem,
         string path
@@ -93,6 +93,7 @@ public static class StandardNativeDeployment
     }
 
     private sealed class DeploymentValidator(
+        StandardNativeDeployment deployment,
         BuildTargetID target,
         string extension
     ) : IPlayerSupportPackValidator
@@ -121,7 +122,7 @@ public static class StandardNativeDeployment
             var expectedLibraries = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (string path in actual.Where(path => path.EndsWith(extension, StringComparison.Ordinal)))
             {
-                AddLibraryAliases(expectedLibraries, Path.GetFileName(path)[..^extension.Length], path);
+                deployment.AddLibraryAliases(expectedLibraries, Path.GetFileName(path)[..^extension.Length], path);
             }
             if (index.libraries.Count != expectedLibraries.Count
                 || expectedLibraries.Any(pair => !index.libraries.TryGetValue(pair.Key, out string? path) || path != pair.Value)

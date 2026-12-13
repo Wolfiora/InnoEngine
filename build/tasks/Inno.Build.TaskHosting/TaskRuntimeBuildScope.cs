@@ -10,12 +10,13 @@ using Inno.Core.IO;
 
 namespace Inno.Build.TaskHosting;
 
-internal static class TaskRuntimeBuildScope
-{
+internal sealed class TaskRuntimeBuildScope(
+    IBuildEngine4 engine,
+    TaskRuntimePreparation preparation
+) {
     private const string PREFIX = "Inno.TaskRuntime.Build/";
 
-    internal static ITaskItem[]? Read(
-        IBuildEngine4 engine,
+    internal ITaskItem[]? Read(
         string identity,
         string load,
         bool verifyOutputs = true,
@@ -45,11 +46,11 @@ internal static class TaskRuntimeBuildScope
                 .GetAwaiter()
                 .GetResult();
             if (verifyOutputs
-                && !TaskRuntimePreparation.IsComplete(runtime, TaskRuntimePreparation.FreezeFiles(outputs), cancellationToken)
+                && !preparation.IsComplete(runtime, preparation.FreezeFiles(outputs), cancellationToken)
             ) {
                 return null;
             }
-            TaskRuntimePreparation.RegisterReader(load, assembly);
+            preparation.RegisterReader(load, assembly);
             return outputs;
         }
         catch (TimeoutException)
@@ -58,8 +59,7 @@ internal static class TaskRuntimeBuildScope
         }
     }
 
-    internal static void Register(
-        IBuildEngine4 engine,
+    internal void Register(
         string identity,
         ITaskItem[] outputs
     ) {
@@ -75,7 +75,7 @@ internal static class TaskRuntimeBuildScope
         engine.RegisterTaskObject(PREFIX + identity, rows, RegisteredTaskObjectLifetime.Build, allowEarlyCollection: false);
     }
 
-    private static ITaskItem[] Restore(string[][] rows)
+    private ITaskItem[] Restore(string[][] rows)
     {
         var outputs = new List<ITaskItem>(rows.Length);
         foreach (string[] row in rows)

@@ -14,6 +14,10 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class NativeArtifactPublicationTests : IDisposable
 {
+    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeInputMaterializer m_nativeInputMaterializer = new();
+    private readonly ProductNativeDeployment m_productNativeDeployment = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoNativePublication", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -41,10 +45,10 @@ public sealed class NativeArtifactPublicationTests : IDisposable
                 prepared.TrySetResult();
             }
         }
-        using NativeBuildProduct first = await NativeArtifactPublisher.PublishAsync(context, recipe, ProduceAsync);
+        using NativeBuildProduct first = await m_nativeArtifactPublisher.PublishAsync(context, recipe, ProduceAsync);
         File.WriteAllText(first.files[0], "damaged");
         using var cancellation = new CancellationTokenSource();
-        Task<NativeBuildProduct> waiting = NativeArtifactPublisher.PublishAsync(
+        Task<NativeBuildProduct> waiting = m_nativeArtifactPublisher.PublishAsync(
             CreateContext(),
             recipe,
             ProduceAsync,
@@ -57,7 +61,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
         Assert.Equal("damaged", File.ReadAllText(first.files[0]));
         first.Dispose();
-        using NativeBuildProduct repaired = await NativeArtifactPublisher.PublishAsync(CreateContext(), recipe, ProduceAsync);
+        using NativeBuildProduct repaired = await m_nativeArtifactPublisher.PublishAsync(CreateContext(), recipe, ProduceAsync);
         Assert.Equal("complete", File.ReadAllText(repaired.files[0]));
     }
 
@@ -68,7 +72,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         string source = Path.Combine(m_root, "source.h");
         File.WriteAllText(source, "int first;");
         string intermediate = Path.Combine(m_root, "Intermediate", "input.h");
-        using NativeBuildProduct result1 = await NativeArtifactPublisher.PublishAsync(
+        using NativeBuildProduct result1 = await m_nativeArtifactPublisher.PublishAsync(
             context,
             CreateRecipe(
                 context,
@@ -88,9 +92,9 @@ public sealed class NativeArtifactPublicationTests : IDisposable
                 cancellation
             ) =>
             {
-                Assert.True(await NativeInputMaterializer.CopyAsync(scoped, source, intermediate, cancellation));
+                Assert.True(await m_nativeInputMaterializer.CopyAsync(scoped, source, intermediate, cancellation));
                 DateTime original = File.GetLastWriteTimeUtc(intermediate);
-                Assert.False(await NativeInputMaterializer.CopyAsync(scoped, source, intermediate, cancellation));
+                Assert.False(await m_nativeInputMaterializer.CopyAsync(scoped, source, intermediate, cancellation));
                 Assert.Equal(original, File.GetLastWriteTimeUtc(intermediate));
                 File.WriteAllText(Path.Combine(output, "result.native"), "complete");
             }
@@ -98,7 +102,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
 
         context = CreateContext();
         File.WriteAllText(source, "int newer;");
-        await Assert.ThrowsAsync<InvalidOperationException>(() => NativeArtifactPublisher.PublishAsync(
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m_nativeArtifactPublisher.PublishAsync(
             context,
             CreateRecipe(
                 context,
@@ -119,7 +123,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
             ) =>
             {
                 File.WriteAllText(source, "int wrong;");
-                await NativeInputMaterializer.CopyAsync(scoped, source, intermediate, cancellation);
+                await m_nativeInputMaterializer.CopyAsync(scoped, source, intermediate, cancellation);
             }
         ));
         Assert.Equal("int first;", File.ReadAllText(intermediate));
@@ -134,7 +138,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         string intermediate = Path.Combine(m_root, "input.h");
         File.WriteAllText(source, "source");
         File.WriteAllText(intermediate, "previous");
-        using NativeBuildProduct result2 = await NativeArtifactPublisher.PublishAsync(
+        using NativeBuildProduct result2 = await m_nativeArtifactPublisher.PublishAsync(
             context,
             CreateRecipe(
                 context,
@@ -157,7 +161,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
                 using var canceled = new CancellationTokenSource();
                 canceled.Cancel();
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                    NativeInputMaterializer.CopyAsync(scoped, source, intermediate, canceled.Token).AsTask());
+                    m_nativeInputMaterializer.CopyAsync(scoped, source, intermediate, canceled.Token).AsTask());
                 File.WriteAllText(Path.Combine(output, "result.native"), "complete");
             }
         );
@@ -187,7 +191,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
             Task<NativeBuildProduct> PublishAsync()
             {
                 NativeBuildContext operation = CreateContext();
-                return NativeArtifactPublisher.PublishAsync(
+                return m_nativeArtifactPublisher.PublishAsync(
                     operation,
                     CreateRecipe(
                         operation,
@@ -256,7 +260,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
             await File.WriteAllTextAsync(Path.Combine(output, "api.native"), "complete", cancellationToken);
         }
         Task<NativeBuildProduct> PublishAsync()
-            => NativeArtifactPublisher.PublishAsync(
+            => m_nativeArtifactPublisher.PublishAsync(
                 context,
                 CreateRecipe(
                     context,
@@ -302,7 +306,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
             string output,
             CancellationToken cancellationToken
         ) => File.WriteAllTextAsync(Path.Combine(output, "api.native"), "complete", cancellationToken);
-        using NativeBuildProduct result3 = await NativeArtifactPublisher.PublishAsync(
+        using NativeBuildProduct result3 = await m_nativeArtifactPublisher.PublishAsync(
             context,
             CreateRecipe(
                 context,
@@ -318,7 +322,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
             ),
             ProduceAsync
         );
-        using NativeBuildProduct result4 = await NativeArtifactPublisher.PublishAsync(
+        using NativeBuildProduct result4 = await m_nativeArtifactPublisher.PublishAsync(
             context,
             CreateRecipe(
                 context,
@@ -340,7 +344,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         DateTime timestamp = File.GetLastWriteTimeUtc(source);
         File.WriteAllText(source, "unsafe");
         File.SetLastWriteTimeUtc(source, timestamp);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => NativeArtifactPublisher.PublishAsync(
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m_nativeArtifactPublisher.PublishAsync(
             context,
             CreateRecipe(
                 context,
@@ -370,7 +374,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
             string output,
             CancellationToken cancellationToken
         ) => File.WriteAllTextAsync(Path.Combine(output, "api.native"), "complete", cancellationToken);
-        using NativeBuildProduct first = await NativeArtifactPublisher.PublishAsync(
+        using NativeBuildProduct first = await m_nativeArtifactPublisher.PublishAsync(
             context,
             CreateRecipe(
                 context,
@@ -389,7 +393,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
 
         File.WriteAllText(Path.Combine(source, "added.h"), "new closure");
         context = CreateContext();
-        await Assert.ThrowsAsync<IOException>(() => NativeArtifactPublisher.PublishAsync(
+        await Assert.ThrowsAsync<IOException>(() => m_nativeArtifactPublisher.PublishAsync(
             context,
             CreateRecipe(
                 context,
@@ -412,7 +416,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         Assert.Equal("complete", File.ReadAllText(first.files[0]));
 
         context = CreateContext();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => NativeArtifactPublisher.PublishAsync(
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m_nativeArtifactPublisher.PublishAsync(
             context,
             CreateRecipe(
                 context,
@@ -446,7 +450,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         NativeBuildContext context = CreateContext();
         string source = Path.Combine(m_root, "source.h");
         File.WriteAllText(source, "source");
-        using NativeBuildProduct product = await NativeArtifactPublisher.PublishAsync(
+        using NativeBuildProduct product = await m_nativeArtifactPublisher.PublishAsync(
             context,
             CreateRecipe(
                 context,
@@ -499,7 +503,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         string application = Path.Combine(m_root, "Application");
         await Task.WhenAll(
             Enumerable.Range(0, 3)
-                .Select(_ => ProductNativeDeployment.InstallAsync([product], plan, application).AsTask())
+                .Select(_ => m_productNativeDeployment.InstallAsync([product], plan, application).AsTask())
         );
         string deployed = Path.Combine(application, "native", "fixture", "fixture-x64", "api.native");
         Assert.Equal("complete", File.ReadAllText(deployed));
@@ -509,31 +513,31 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         {
             string candidate = Path.Combine(m_root, name);
             Directory.CreateDirectory(candidate);
-            await ProductNativeDeployment.StageAsync([product], plan, candidate);
+            await m_productNativeDeployment.StageAsync([product], plan, candidate);
             Assert.Equal(new[] { "native" }, Directory.EnumerateDirectories(candidate).Select(Path.GetFileName));
             Assert.Empty(Directory.EnumerateFiles(candidate));
             Assert.Equal("complete", File.ReadAllText(Path.Combine(candidate, "native", "fixture", "fixture-x64", "api.native")));
             Assert.Single(Directory.EnumerateFiles(candidate, "*", SearchOption.AllDirectories));
-            await Assert.ThrowsAsync<IOException>(() => ProductNativeDeployment.StageAsync([product], plan, candidate).AsTask());
+            await Assert.ThrowsAsync<IOException>(() => m_productNativeDeployment.StageAsync([product], plan, candidate).AsTask());
         }
 
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            ProductNativeDeployment.InstallAsync([product], plan, application, cancellation.Token).AsTask());
+            m_productNativeDeployment.InstallAsync([product], plan, application, cancellation.Token).AsTask());
         Assert.Equal("complete", File.ReadAllText(deployed));
         string canceledCandidate = Path.Combine(m_root, "CanceledCandidate");
         Directory.CreateDirectory(canceledCandidate);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            ProductNativeDeployment.StageAsync([product], plan, canceledCandidate, cancellation.Token).AsTask());
+            m_productNativeDeployment.StageAsync([product], plan, canceledCandidate, cancellation.Token).AsTask());
         Assert.Empty(Directory.EnumerateFileSystemEntries(canceledCandidate));
 
         File.WriteAllText(product.files.Single(file => file.EndsWith("api.native", StringComparison.Ordinal)), "tampered");
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            ProductNativeDeployment.InstallAsync([product], plan, application).AsTask());
+            m_productNativeDeployment.InstallAsync([product], plan, application).AsTask());
         Assert.Equal("complete", File.ReadAllText(deployed));
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            ProductNativeDeployment.StageAsync([product], plan, canceledCandidate).AsTask());
+            m_productNativeDeployment.StageAsync([product], plan, canceledCandidate).AsTask());
         Assert.Empty(Directory.EnumerateFileSystemEntries(canceledCandidate));
         Assert.Empty(Directory.EnumerateDirectories(application, "*.staging-*"));
 
@@ -552,7 +556,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         string source = Path.Combine(m_root, "source.h");
         File.WriteAllText(source, "source");
         using var cancellation = new CancellationTokenSource();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => NativeArtifactPublisher.PublishAsync(
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => m_nativeArtifactPublisher.PublishAsync(
             context,
             CreateRecipe(
                 context,
@@ -600,7 +604,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         return new(m_root, "release");
     }
 
-    private static NativeBuildRecipe CreateRecipe(
+    private NativeBuildRecipe CreateRecipe(
         NativeBuildContext context,
         NativeComponentDescriptor owner,
         string component,
@@ -612,7 +616,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         component,
         targetID,
         inputPaths.Concat(context.toolchain?.inputPaths ?? [])
-            .Select(path => NativeBuildInput.FromPath(context.engineRoot, path)),
+            .Select(path => m_nativeBuildInputResolver.FromPath(context.engineRoot, path)),
         declarations.Concat(context.toolchain?.declarations ?? [])
     );
 
@@ -620,12 +624,13 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         string path,
         string target
     ) {
+        var toolchainEnvironment = new ToolchainEnvironment();
         if (!OperatingSystem.IsWindows())
         {
             Directory.CreateSymbolicLink(path, target);
             return;
         }
-        await ToolchainEnvironment.RunAsync(
+        await toolchainEnvironment.RunAsync(
             "cmd.exe",
             ["/d", "/c", "mklink", "/J", path, target],
             Path.GetDirectoryName(path)!,

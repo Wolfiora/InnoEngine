@@ -14,11 +14,11 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Transfers the certified files for one backend target. Each archive contains exactly one current inventory.
 /// </summary>
-public static class BackendPrebuiltArchive
+public sealed class BackendPrebuiltArchive
 {
     private const string MANIFEST = "manifest.json";
     private const long MAX_BYTES = 8L * 1024 * 1024 * 1024;
-    private static readonly DateTimeOffset EPOCH = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private readonly DateTimeOffset m_epoch = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>
     /// Creates a fresh platform ZIP from an explicit inventory and an owned staging directory.
@@ -36,7 +36,7 @@ public static class BackendPrebuiltArchive
     /// <param name="cancellationToken">
     /// Cancels copying without replacing the previous destination.
     /// </param>
-    public static void Create(
+    public void Create(
         string staging,
         string inventoryPath,
         string archivePath,
@@ -76,7 +76,7 @@ public static class BackendPrebuiltArchive
                         path,
                         path.EndsWith(".zip", StringComparison.Ordinal) ? CompressionLevel.NoCompression : CompressionLevel.Fastest
                     );
-                    entry.LastWriteTime = EPOCH;
+                    entry.LastWriteTime = m_epoch;
                     entry.ExternalAttributes = 0;
                     return entry;
                 }
@@ -112,7 +112,7 @@ public static class BackendPrebuiltArchive
     /// <returns>
     /// A task that completes after the verified directory is installed.
     /// </returns>
-    public static async Task ExtractAsync(
+    public async Task ExtractAsync(
         string archivePath,
         string sha256,
         string target,
@@ -184,7 +184,7 @@ public static class BackendPrebuiltArchive
         AtomicDirectory.Publish(payload, output, cancellationToken);
     }
 
-    private static Inventory Read(Stream input)
+    private Inventory Read(Stream input)
     {
         Inventory inventory = JsonSerializer.Deserialize<Inventory>(input) ?? throw new InvalidDataException("Missing backend inventory.");
         if (inventory.version != 1 || string.IsNullOrWhiteSpace(inventory.target) || inventory.files is not { Length: > 0 and <= 50_000 })
@@ -203,7 +203,7 @@ public static class BackendPrebuiltArchive
                 || !paths.Add(file.path)
                 || file.path.Equals(MANIFEST, StringComparison.OrdinalIgnoreCase)
                 || file.path.Equals("receipt.json", StringComparison.OrdinalIgnoreCase)
-                || file.path.Split('/').Any(static part => (
+                || file.path.Split('/').Any(part => (
                     part is "" or "." or ".." || part.EndsWith('.') || part.EndsWith(' ')
                     || part.Any(static c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-'))
                     || IsReservedName(part)
@@ -215,17 +215,17 @@ public static class BackendPrebuiltArchive
         return inventory with { files = inventory.files.OrderBy(static file => file.path, StringComparer.Ordinal).ToArray() };
     }
 
-    private static bool IsReservedName(string part)
+    private bool IsReservedName(string part)
     {
         string name = part.Split('.')[0].ToUpperInvariant();
         return name is "CON" or "PRN" or "AUX" or "NUL"
                || name.Length == 4 && name[..3] is ("LPT" or "COM") && name[3] is >= '1' and <= '9';
     }
 
-    private static bool IsDigest(string? value)
+    private bool IsDigest(string? value)
         => value is { Length: 64 } && value.All(static c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f');
 
-    private static void CopyVerified(
+    private void CopyVerified(
         Stream input,
         Stream output,
         string digest,

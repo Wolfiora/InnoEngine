@@ -11,9 +11,9 @@ using Inno.Runtime;
 
 namespace Inno.Build;
 
-internal static class PlayerCodeCompositionWriter
+internal sealed class PlayerCodeCompositionWriter
 {
-    internal static async ValueTask WriteAsync(
+    internal async ValueTask WriteAsync(
         string playerDirectory,
         GameCodeDeployment deployment,
         IReadOnlyList<string> managedDependencies,
@@ -85,7 +85,7 @@ internal static class PlayerCodeCompositionWriter
         ).ConfigureAwait(false);
     }
 
-    private static string Quote(string value)
+    private string Quote(string value)
     {
         var literal = new StringBuilder("\"");
         foreach (char character in value)

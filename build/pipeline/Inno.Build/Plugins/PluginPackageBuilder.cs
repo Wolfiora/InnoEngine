@@ -21,9 +21,10 @@ namespace Inno.Build;
 
 internal sealed class PluginPackageBuilder
 {
-    private static readonly DateTimeOffset ARCHIVE_TIME = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private readonly BuildResult.Factory m_buildResultFactory = new();
+    private readonly DateTimeOffset m_archiveTime = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    private static readonly HashSet<string> FORBIDDEN_EXTENSIONS = new(StringComparer.OrdinalIgnoreCase)
+    private readonly HashSet<string> m_forbiddenExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".exe", ".dylib", ".so", ".a", ".lib", ".pdb"
     };
@@ -102,7 +103,7 @@ internal sealed class PluginPackageBuilder
                         $"Dependencies/{dependency.pluginID}.iplugin",
                         CompressionLevel.Optimal
                     );
-                    packageEntry.LastWriteTime = ARCHIVE_TIME;
+                    packageEntry.LastWriteTime = m_archiveTime;
                     await using Stream packageStream = packageEntry.Open();
                     using var nested = new ZipArchive(packageStream, ZipArchiveMode.Create, leaveOpen: true);
                     await WriteBytesAsync(nested, "Plugin.inno", dependency.manifest, cancellationToken)
@@ -135,7 +136,7 @@ internal sealed class PluginPackageBuilder
             }
             AtomicFile.Install(temporary, destination);
             progress?.Report(new BuildProgress("commit", 1d, "Plugin package committed atomically."));
-            return BuildResult.Success(
+            return m_buildResultFactory.Success(
                 destination,
                 target: null,
                 contentHash,
@@ -238,7 +239,7 @@ internal sealed class PluginPackageBuilder
         }
         foreach (string relative in relativeFiles)
         {
-            if (FORBIDDEN_EXTENSIONS.Contains(Path.GetExtension(relative)))
+            if (m_forbiddenExtensions.Contains(Path.GetExtension(relative)))
             {
                 throw new InvalidOperationException($"Plugin content '{relative}' is a forbidden binary.");
             }
@@ -259,11 +260,11 @@ internal sealed class PluginPackageBuilder
         foreach (string directory in CollectDirectories(relativeFiles))
         {
             string metadata = Path.Combine(projectMount.rootPath, directory.Replace('/', Path.DirectorySeparatorChar)) + ".imeta";
-            projectEntries.Add(SourceEntry.Capture(metadata, $"Assets/{directory}.imeta"));
+            projectEntries.Add(CaptureSource(metadata, $"Assets/{directory}.imeta"));
         }
         foreach (string relative in relativeFiles)
         {
-            SourceEntry source = SourceEntry.Capture(projectMount.Resolve(relative), "Assets/" + relative);
+            SourceEntry source = CaptureSource(projectMount.Resolve(relative), "Assets/" + relative);
             projectEntries.Add(source);
             if (managedDependencies.Contains(relative))
             {
@@ -279,7 +280,7 @@ internal sealed class PluginPackageBuilder
                 }
                 continue;
             }
-            projectEntries.Add(SourceEntry.Capture(source.sourcePath + ".imeta", "Assets/" + relative + ".imeta"));
+            projectEntries.Add(CaptureSource(source.sourcePath + ".imeta", "Assets/" + relative + ".imeta"));
         }
         projectEntries.Sort(static (
             left,
@@ -293,7 +294,7 @@ internal sealed class PluginPackageBuilder
             {
                 SourceEntry[] entries = Directory
                     .EnumerateFiles(plugin.sourceMount.rootPath, "*", SearchOption.AllDirectories)
-                    .Select(path => SourceEntry.Capture(
+                    .Select(path => CaptureSource(
                         path,
                         "Assets/" + Path.GetRelativePath(plugin.sourceMount.rootPath, path).Replace('\\', '/')
                     ))
@@ -365,7 +366,7 @@ internal sealed class PluginPackageBuilder
     ) {
         source.EnsureUnchanged();
         ZipArchiveEntry entry = archive.CreateEntry(source.archivePath, CompressionLevel.Optimal);
-        entry.LastWriteTime = ARCHIVE_TIME;
+        entry.LastWriteTime = m_archiveTime;
         await using Stream output = entry.Open();
         await using var input = new FileStream(
             source.sourcePath,
@@ -386,7 +387,7 @@ internal sealed class PluginPackageBuilder
         CancellationToken cancellationToken
     ) {
         ZipArchiveEntry entry = archive.CreateEntry(path, CompressionLevel.Optimal);
-        entry.LastWriteTime = ARCHIVE_TIME;
+        entry.LastWriteTime = m_archiveTime;
         await using Stream output = entry.Open();
         await output.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
     }
@@ -443,7 +444,19 @@ internal sealed class PluginPackageBuilder
         return result;
     }
 
-    private static bool IsWithin(
+    private SourceEntry CaptureSource(
+        string sourcePath,
+        string archivePath
+    ) {
+        var info = new FileInfo(sourcePath);
+        if (!info.Exists)
+        {
+            throw new InvalidOperationException($"Plugin source dependency '{sourcePath}' is missing.");
+        }
+        return new SourceEntry(info.FullName, archivePath.Replace('\\', '/'), info.Length, info.LastWriteTimeUtc);
+    }
+
+    private bool IsWithin(
         string root,
         string candidate
     ) {
@@ -483,18 +496,6 @@ internal sealed class PluginPackageBuilder
             {
                 throw new InvalidOperationException($"Plugin source '{sourcePath}' changed during package creation.");
             }
-        }
-
-        internal static SourceEntry Capture(
-            string sourcePath,
-            string archivePath
-        ) {
-            var info = new FileInfo(sourcePath);
-            if (!info.Exists)
-            {
-                throw new InvalidOperationException($"Plugin source dependency '{sourcePath}' is missing.");
-            }
-            return new SourceEntry(info.FullName, archivePath.Replace('\\', '/'), info.Length, info.LastWriteTimeUtc);
         }
     }
 }

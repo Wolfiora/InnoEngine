@@ -12,8 +12,12 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Transports verified native payloads without copying publisher registrations, leases or writable workspaces.
 /// </summary>
-public static class NativeArtifactTransfer
+public sealed class NativeArtifactTransfer
 {
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
+    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+
     /// <summary>
     /// Exports only locally registered immutable native and binding generations under their existing read leases.
     /// </summary>
@@ -38,7 +42,7 @@ public static class NativeArtifactTransfer
     /// <exception cref="OperationCanceledException">
     /// Export was canceled before installation.
     /// </exception>
-    public static async Task<int> ExportAsync(
+    public async Task<int> ExportAsync(
         string engineRoot,
         string archivePath,
         IReadOnlySet<string>? selectedArtifacts = null,
@@ -55,7 +59,7 @@ public static class NativeArtifactTransfer
             {
                 using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
                 {
-                foreach (BuildCacheOwnerDescriptor owner in BuildCacheOwnerCatalog.ReadOwners(root, cancellationToken)
+                foreach (BuildCacheOwnerDescriptor owner in m_buildCacheOwnerCatalog.ReadOwners(root, cancellationToken)
                     .Where(static owner => owner.id is "native" or "bindings")
                 ) {
                     if (owner.directory != Path.Combine(root, "artifacts", owner.id))
@@ -80,7 +84,7 @@ public static class NativeArtifactTransfer
                             continue;
                         }
                         string[] parts = RequireArtifactPath(relative);
-                        using BuildArtifactReadLease reading = await BuildArtifactReadLease.AcquireAsync(
+                        using BuildArtifactReadLease reading = await m_buildArtifactReadLeaseSource.AcquireAsync(
                             artifact.directory,
                             owner.directory,
                             parts[3],
@@ -151,14 +155,14 @@ public static class NativeArtifactTransfer
     /// <exception cref="OperationCanceledException">
     /// Import was canceled before further candidates could be installed.
     /// </exception>
-    public static async Task<int> ImportAsync(
+    public async Task<int> ImportAsync(
         string engineRoot,
         string archivePath,
         CancellationToken cancellationToken = default
     ) {
         string root = Path.GetFullPath(engineRoot);
         string stagingRoot = Path.Combine(root, "artifacts", "native-transfer");
-        BuildCacheOwnerCatalog.Register(
+        m_buildCacheOwnerCatalog.Register(
             root,
             stagingRoot,
             "native-transfer",
@@ -205,7 +209,7 @@ public static class NativeArtifactTransfer
         {
             cancellationToken.ThrowIfCancellationRequested();
             string[] parts = RequireArtifactPath(artifact);
-            if (!BuildArtifactManifest.IsComplete(PathBoundary.Resolve(staging.directory, artifact), parts[3], OutputRoots(parts[0])))
+            if (!m_buildArtifactManifest.IsComplete(PathBoundary.Resolve(staging.directory, artifact), parts[3], OutputRoots(parts[0])))
             {
                 throw new InvalidDataException("Native transfer failed exact manifest and payload verification: " + artifact);
             }
@@ -240,7 +244,7 @@ public static class NativeArtifactTransfer
         return imported;
     }
 
-    private static string[] RequireArtifactPath(string relative)
+    private string[] RequireArtifactPath(string relative)
     {
         string[] parts = relative.Split('/');
         if (parts.Length != 4 || parts[0] is not ("native" or "bindings") || parts.Any(static part => (
@@ -254,5 +258,5 @@ public static class NativeArtifactTransfer
         return parts;
     }
 
-    private static string[] OutputRoots(string owner) => owner == "native" ? ["Outputs", "Metadata"] : ["Generated", "Native"];
+    private string[] OutputRoots(string owner) => owner == "native" ? ["Outputs", "Metadata"] : ["Generated", "Native"];
 }

@@ -12,8 +12,10 @@ namespace Inno.Build.Composition;
 /// <summary>
 /// Creates common build pipelines from a single distribution and explicitly borrowed authoring owners.
 /// </summary>
-public static class BuildPipelineFactory
+public sealed class BuildPipelineFactory
 {
+    private readonly SourcePlayerSupportPackProvisioner.Factory m_sourcePlayerSupportPackProvisionerFactory = new();
+
     /// <summary>
     /// Validates and binds the distribution to one authoring host without starting a build.
     /// </summary>
@@ -44,7 +46,7 @@ public static class BuildPipelineFactory
     /// <returns>
     /// A pipeline retaining the supplied owners without taking responsibility for their disposal.
     /// </returns>
-    public static BuildPipeline Create(
+    public BuildPipeline Create(
         BuildCompositionContext context,
         BuildDistribution distribution,
         EngineHost engine,
@@ -68,7 +70,7 @@ public static class BuildPipelineFactory
             supportPackRoot,
             distribution.CreateBindings(assets, engine.serialization, engine.types),
             distribution.managedDeployments,
-            SourcePlayerSupportPackProvisioner.TryCreateForHost(
+            m_sourcePlayerSupportPackProvisionerFactory.TryCreateForHost(
                 context.applicationDirectory,
                 distribution.supportPacks,
                 context.dotnetHost,

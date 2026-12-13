@@ -9,8 +9,11 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Resolves the managed SDK using the prepared entry project's directory and normal global.json rules.
 /// </summary>
-public static class DotNetSdkResolver
+public sealed class DotNetSdkResolver
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     /// <summary>
     /// Asks the selected host to resolve its SDK from the project location without guessing installed versions.
     /// </summary>
@@ -32,7 +35,7 @@ public static class DotNetSdkResolver
     /// <exception cref="InvalidOperationException">
     /// The selected host cannot resolve a valid SDK identity and absolute base path.
     /// </exception>
-    public static ValueTask<DotNetSdkDescriptor> ResolveAsync(
+    public ValueTask<DotNetSdkDescriptor> ResolveAsync(
         string hostPath,
         string projectPath,
         CancellationToken cancellationToken = default
@@ -74,7 +77,7 @@ public static class DotNetSdkResolver
     /// <exception cref="OperationCanceledException">
     /// The caller cancels SDK discovery.
     /// </exception>
-    public static async ValueTask<DotNetSdkDescriptor> ResolveDirectoryAsync(
+    public async ValueTask<DotNetSdkDescriptor> ResolveDirectoryAsync(
         string hostPath,
         string ownerDirectory,
         CancellationToken cancellationToken = default
@@ -86,12 +89,12 @@ public static class DotNetSdkResolver
         {
             throw new DirectoryNotFoundException($"The managed SDK source owner is absent: '{directory}'.");
         }
-        hostPath = ToolchainEnvironment.ResolveExecutable(hostPath);
-        string information = await ToolchainEnvironment.CaptureOutputAsync(
+        hostPath = m_toolchainEnvironment.ResolveExecutable(hostPath);
+        string information = await m_toolchainEnvironment.CaptureOutputAsync(
             hostPath,
             ["--info"],
             directory,
-            DotNetSdkEnvironment.Create(hostPath, new Dictionary<string, string>
+            m_dotNetSdkEnvironment.Create(hostPath, new Dictionary<string, string>
             {
                 ["DOTNET_CLI_UI_LANGUAGE"] = "en-US"
             }),

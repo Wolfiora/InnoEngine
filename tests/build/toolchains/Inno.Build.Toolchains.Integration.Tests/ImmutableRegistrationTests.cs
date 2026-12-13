@@ -10,6 +10,7 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class ImmutableRegistrationTests : IDisposable
 {
+    private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoImmutableRegistration", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -31,7 +32,7 @@ public sealed class ImmutableRegistrationTests : IDisposable
             Assert.Equal(time, File.GetLastWriteTimeUtc(record));
             publisher.Record(generation, generation + ".lock", [page], "selected", null);
         }
-        BuildCacheCleanupPlan protectedPlan = BuildCacheCleanupPlan.Create(
+        BuildCacheCleanupPlan protectedPlan = m_buildCacheCleanupPlanPlanner.Create(
             Path.GetDirectoryName(m_root)!,
             [publisher.Describe("documentation")],
             new BuildCachePolicy(0, 0),

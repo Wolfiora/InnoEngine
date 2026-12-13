@@ -13,6 +13,8 @@ namespace Inno.Build.Bindings.Integration.Tests;
 
 public sealed class BindingMaterializationTests : IDisposable
 {
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
+    private readonly BuildArtifactWriteLease.Source m_buildArtifactWriteLeaseSource = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoBindingConsumption", Guid.NewGuid().ToString("N"));
     private readonly RecordingBuildEngine m_engine = new();
 
@@ -21,7 +23,7 @@ public sealed class BindingMaterializationTests : IDisposable
         Directory.CreateDirectory(Path.Combine(m_root, "artifact", "Generated"));
         Directory.CreateDirectory(Path.Combine(m_root, "artifact", "Native"));
         File.WriteAllText(Path.Combine(m_root, "artifact", "Generated", "Bindings.cs"), "public static class Binding { }");
-        BuildArtifactManifest.Write(Path.Combine(m_root, "artifact"), "selected", ["Native", "Generated"]);
+        m_buildArtifactManifest.Write(Path.Combine(m_root, "artifact"), "selected", ["Native", "Generated"]);
     }
 
     public void Dispose() => Directory.Delete(m_root, recursive: true);
@@ -38,7 +40,7 @@ public sealed class BindingMaterializationTests : IDisposable
         MaterializeBindingsTask second = CreateTask();
         Assert.True(second.Execute());
         Assert.Equal(timestamp, File.GetLastWriteTimeUtc(second.MaterializedSource));
-        using (BuildArtifactWriteLease retirement = await BuildArtifactWriteLease.AcquireAsync(first.ArtifactDirectory, m_root))
+        using (BuildArtifactWriteLease retirement = await m_buildArtifactWriteLeaseSource.AcquireAsync(first.ArtifactDirectory, m_root))
         {
             Directory.Delete(first.ArtifactDirectory, recursive: true);
         }
@@ -72,12 +74,12 @@ public sealed class BindingMaterializationTests : IDisposable
     public async Task CancellationDoesNotDisturbAnExclusivePublisher()
     {
         MaterializeBindingsTask task = CreateTask();
-        using BuildArtifactWriteLease publisher = await BuildArtifactWriteLease.AcquireAsync(task.ArtifactDirectory, m_root);
+        using BuildArtifactWriteLease publisher = await m_buildArtifactWriteLeaseSource.AcquireAsync(task.ArtifactDirectory, m_root);
         Task<bool> waiting = Task.Run(task.Execute);
         task.Cancel();
         Assert.False(await waiting);
         Assert.False(Directory.Exists(task.IntermediateDirectory));
-        Assert.True(BuildArtifactManifest.IsComplete(task.ArtifactDirectory, task.Fingerprint, ["Native", "Generated"]));
+        Assert.True(m_buildArtifactManifest.IsComplete(task.ArtifactDirectory, task.Fingerprint, ["Native", "Generated"]));
     }
 
     [Fact]

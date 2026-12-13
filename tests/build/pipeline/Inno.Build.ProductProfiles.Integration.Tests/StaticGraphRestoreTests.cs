@@ -15,6 +15,9 @@ namespace Inno.Build.ProductProfiles.Integration.Tests;
 
 public sealed class StaticGraphRestoreTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     /// <summary>
     /// Preserves each supported SDK host's explicit product properties on runtime project references.
     /// </summary>
@@ -35,9 +38,9 @@ public sealed class StaticGraphRestoreTests
         string expectedTarget
     ) {
         string root = TestRepository.GetRoot(typeof(StaticGraphRestoreTests).Assembly);
-        string host = ToolchainEnvironment.ResolveExecutable("dotnet");
+        string host = m_toolchainEnvironment.ResolveExecutable("dotnet");
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        string output = await ToolchainEnvironment.CaptureOutputAsync(
+        string output = await m_toolchainEnvironment.CaptureOutputAsync(
             host,
             [
                 "msbuild",
@@ -49,7 +52,7 @@ public sealed class StaticGraphRestoreTests
                 "-nr:false"
             ],
             root,
-            DotNetSdkEnvironment.Create(host),
+            m_dotNetSdkEnvironment.Create(host),
             cancellation.Token
         );
         using JsonDocument evaluation = JsonDocument.Parse(output);
@@ -79,7 +82,7 @@ public sealed class StaticGraphRestoreTests
         try
         {
             string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
-                          ?? ToolchainEnvironment.ResolveExecutable("dotnet");
+                          ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
             string entry = Path.Combine(root, "entry", "InnoEngine.Editor", "InnoEngine.Editor.csproj");
             string artifacts = Path.Combine(fixture, "managed");
             string[] common = ["-p:Configuration=Debug", "-p:ArtifactsPath=" + artifacts, "-nodeReuse:false"];
@@ -96,11 +99,11 @@ public sealed class StaticGraphRestoreTests
                 "-p:InnoProductBuildProperties=" + properties.GetProperty("InnoProductBuildProperties").GetString()
             ];
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchainEnvironment.RunAsync(
                 host,
                 ["msbuild", entry, "-t:RestoreProductTargetGraph", "-v:quiet", .. common],
                 root,
-                DotNetSdkEnvironment.Create(host),
+                m_dotNetSdkEnvironment.Create(host),
                 cancellation.Token
             );
 
@@ -143,8 +146,8 @@ public sealed class StaticGraphRestoreTests
     {
         string root = TestRepository.GetRoot(typeof(StaticGraphRestoreTests).Assembly);
         string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
-                      ?? ToolchainEnvironment.ResolveExecutable("dotnet");
-        IReadOnlyDictionary<string, string?> environment = DotNetSdkEnvironment.Create(host);
+                      ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        IReadOnlyDictionary<string, string?> environment = m_dotNetSdkEnvironment.Create(host);
         string owner = Path.Combine(Path.GetTempPath(), "InnoStaticGraphRestoreTests");
         string fixture = PathBoundary.Resolve(owner, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(fixture);
@@ -164,7 +167,7 @@ public sealed class StaticGraphRestoreTests
                 </Project>
                 """);
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchainEnvironment.RunAsync(
                 host,
                 ["msbuild", driver, "-t:Verify", "-m:1", "-nodeReuse:false", "-nologo", "-v:minimal"],
                 root,
@@ -183,12 +186,14 @@ public sealed class StaticGraphRestoreTests
         string project,
         IReadOnlyList<string> properties
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         using var output = new StringWriter();
         using var error = new StringWriter();
         string query = "-getProperty:ProjectAssetsFile,InnoProductRestoreProject,InnoDevelopmentEditorProject,"
                        + "InnoNativeTarget,InnoToolTarget,InnoProductBuildProperties";
-        await ToolchainEnvironment.RunAsync(
+        await toolchainEnvironment.RunAsync(
             host,
             [
                 "msbuild",
@@ -199,7 +204,7 @@ public sealed class StaticGraphRestoreTests
                 "-getItem:ProjectReference"
             ],
             Path.GetDirectoryName(project)!,
-            DotNetSdkEnvironment.Create(host),
+            dotNetSdkEnvironment.Create(host),
             output,
             error,
             cancellation.Token

@@ -17,19 +17,19 @@ namespace Inno.Build;
 /// </summary>
 public sealed class PlayerSupportPackCatalog
 {
-    private static readonly HashSet<string> FORBIDDEN_EXTENSIONS = new(StringComparer.OrdinalIgnoreCase)
+    private readonly HashSet<string> m_forbiddenExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".cs", ".csproj", ".dbg", ".map", ".pdb", ".rsp", ".sln", ".xml"
     };
 
-    private static readonly HashSet<string> EDITOR_EXECUTION_ASSEMBLIES = new(StringComparer.OrdinalIgnoreCase)
+    private readonly HashSet<string> m_editorExecutionAssemblies = new(StringComparer.OrdinalIgnoreCase)
     {
         "Inno.Editor.ScriptExecution.dll",
         "Inno.Scripting.Execution.Contracts.dll",
         "Inno.Scripting.Reload.dll"
     };
 
-    private static readonly string[] FORBIDDEN_NAME_TOKENS =
+    private readonly string[] m_forbiddenNameTokens =
     [
         "Microsoft.CodeAnalysis",
         "Roslyn",
@@ -323,10 +323,10 @@ public sealed class PlayerSupportPackCatalog
         }
     }
 
-    internal static void ValidatePlayerFile(string path)
+    internal void ValidatePlayerFile(string path)
     {
         string name = Path.GetFileName(path);
-        if (EDITOR_EXECUTION_ASSEMBLIES.Contains(name))
+        if (m_editorExecutionAssemblies.Contains(name))
         {
             throw new InvalidDataException($"Player output contains Editor execution assembly '{name}'.");
         }
@@ -419,8 +419,8 @@ public sealed class PlayerSupportPackCatalog
                 continue;
             }
             string name = Path.GetFileName(file);
-            if (FORBIDDEN_EXTENSIONS.Contains(Path.GetExtension(name))
-                || FORBIDDEN_NAME_TOKENS.Any(token => name.Contains(token, StringComparison.OrdinalIgnoreCase))
+            if (m_forbiddenExtensions.Contains(Path.GetExtension(name))
+                || m_forbiddenNameTokens.Any(token => name.Contains(token, StringComparison.OrdinalIgnoreCase))
             ) {
                 throw new InvalidDataException(
                     $"Player Support Pack '{target}' contains forbidden build-time file '{name}'."

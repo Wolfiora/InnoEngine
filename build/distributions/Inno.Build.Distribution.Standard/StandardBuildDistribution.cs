@@ -55,76 +55,86 @@ public sealed class StandardBuildDistribution
            : throw new NotSupportedException($"No shader configuration is registered for '{target}'.");
 
     /// <summary>
-    /// Composes one explicit binding per implemented platform without resolving tools.
+    /// Creates <see cref="StandardBuildDistribution"/> instances for the current build operation.
     /// </summary>
-    /// <param name="context">
-    /// The explicitly selected SDK and execution host.
-    /// </param>
-    /// <param name="tools">
-    /// Borrowed frozen content-compilation tools, or null to consume this application's explicit deployment.
-    /// </param>
-    /// <returns>
-    /// A frozen standard distribution with backend configuration bound to the same platform identities.
-    /// </returns>
-    public static StandardBuildDistribution Create(
-        BuildCompositionContext context,
-        ToolRunner? tools = null
-    ) {
-        ArgumentNullException.ThrowIfNull(context);
-        tools ??= new ToolRunner(context.host.services.workspaces);
-        (BuildPlatformContribution platform, BgfxShaderTargetProfile shaders, GameContentCompilerFactory compiler)[] bindings =
-        [
-            (WindowsX64BuildIntegration.Create(
-                context
-            ), WindowsX64BgfxIntegration.shaderProfile, WindowsX64BgfxIntegration.CreateContentCompilerFactory(tools)),
-            (MacOSArm64BuildIntegration.Create(
-                context
-            ), MacOSArm64BgfxIntegration.shaderProfile, MacOSArm64BgfxIntegration.CreateContentCompilerFactory(tools)),
-            (BrowserWasm32BuildIntegration.Create(
-                context
-            ), BrowserWasm32BgfxIntegration.shaderProfile, BrowserWasm32BgfxIntegration.CreateContentCompilerFactory(tools))
-        ];
-        foreach ((BuildPlatformContribution platform, BgfxShaderTargetProfile shaders, GameContentCompilerFactory _) in bindings)
-        {
-            if (platform.descriptor.id.value != shaders.id)
-            {
-                throw new InvalidOperationException("Platform publication and shader target identities disagree.");
-            }
-        }
-        string[] Runtimes(ManagedDeploymentID deployment)
-            => bindings
-                .Where(binding => binding.platform.managedDeployments.Contains(deployment))
-                .Select(static binding => binding.platform.descriptor.runtimeIdentifier)
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-        var build = new BuildDistribution(
-            bindings.Select(static binding => new GameBuildContribution(binding.platform, binding.compiler)).ToArray(),
+    public sealed class Factory
+    {
+        /// <summary>
+        /// Composes one explicit binding per implemented platform without resolving tools.
+        /// </summary>
+        /// <param name="context">
+        /// The explicitly selected SDK and execution host.
+        /// </param>
+        /// <param name="tools">
+        /// Borrowed frozen content-compilation tools, or null to consume this application's explicit deployment.
+        /// </param>
+        /// <returns>
+        /// A frozen standard distribution with backend configuration bound to the same platform identities.
+        /// </returns>
+        public StandardBuildDistribution Create(
+            BuildCompositionContext context,
+            ToolRunner? tools = null
+        ) {
+            ArgumentNullException.ThrowIfNull(context);
+            tools ??= new ToolRunner(context.host.services.workspaces);
+            (BuildPlatformContribution platform, BgfxShaderTargetProfile shaders, GameContentCompilerFactory compiler)[] bindings =
             [
-                new CoreClrDeploymentCompiler(context.dotnetHost, Runtimes(ManagedDeploymentID.coreClr), context.host.services.workspaces),
-                new MonoWasmDeploymentCompiler(
-                    context.dotnetHost,
-                    Runtimes(ManagedDeploymentID.monoWasm),
-                    context.host.services.workspaces,
-                    aheadOfTime: false
-                ),
-                new MonoWasmDeploymentCompiler(
-                    context.dotnetHost,
-                    Runtimes(ManagedDeploymentID.monoWasmAot),
-                    context.host.services.workspaces,
-                    aheadOfTime: true
-                ),
-                new NativeAotDeploymentCompiler(
-                    context.dotnetHost,
-                    Runtimes(ManagedDeploymentID.nativeAot),
-                    context.host.services.workspaces
+                (WindowsX64BuildIntegration.Create(
+                    context
+                ), WindowsX64BgfxIntegration.shaderProfile, WindowsX64BgfxIntegration.CreateContentCompilerFactory(tools)),
+                (MacOSArm64BuildIntegration.Create(
+                    context
+                ), MacOSArm64BgfxIntegration.shaderProfile, MacOSArm64BgfxIntegration.CreateContentCompilerFactory(tools)),
+                (BrowserWasm32BuildIntegration.Create(
+                    context
+                ), BrowserWasm32BgfxIntegration.shaderProfile, BrowserWasm32BgfxIntegration.CreateContentCompilerFactory(tools))
+            ];
+            foreach ((BuildPlatformContribution platform, BgfxShaderTargetProfile shaders, GameContentCompilerFactory _) in bindings)
+            {
+                if (platform.descriptor.id.value != shaders.id)
+                {
+                    throw new InvalidOperationException("Platform publication and shader target identities disagree.");
+                }
+            }
+            string[] Runtimes(ManagedDeploymentID deployment)
+                => bindings
+                    .Where(binding => binding.platform.managedDeployments.Contains(deployment))
+                    .Select(static binding => binding.platform.descriptor.runtimeIdentifier)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
+            var build = new BuildDistribution(
+                bindings.Select(static binding => new GameBuildContribution(binding.platform, binding.compiler)).ToArray(),
+                [
+                    new CoreClrDeploymentCompiler(
+                        context.dotnetHost,
+                        Runtimes(new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR)),
+                        context.host.services.workspaces
+                    ),
+                    new MonoWasmDeploymentCompiler(
+                        context.dotnetHost,
+                        Runtimes(new ManagedDeploymentID(ManagedDeploymentID.MONO_WASM)),
+                        context.host.services.workspaces,
+                        aheadOfTime: false
+                    ),
+                    new MonoWasmDeploymentCompiler(
+                        context.dotnetHost,
+                        Runtimes(new ManagedDeploymentID(ManagedDeploymentID.MONO_WASM_AOT)),
+                        context.host.services.workspaces,
+                        aheadOfTime: true
+                    ),
+                    new NativeAotDeploymentCompiler(
+                        context.dotnetHost,
+                        Runtimes(new ManagedDeploymentID(ManagedDeploymentID.NATIVE_AOT)),
+                        context.host.services.workspaces
+                    )
+                ]
+            );
+            return new(
+                build,
+                new ReadOnlyDictionary<BuildTargetID, BgfxShaderTargetProfile>(
+                    bindings.ToDictionary(static binding => binding.platform.descriptor.id, static binding => binding.shaders)
                 )
-            ]
-        );
-        return new(
-            build,
-            new ReadOnlyDictionary<BuildTargetID, BgfxShaderTargetProfile>(
-                bindings.ToDictionary(static binding => binding.platform.descriptor.id, static binding => binding.shaders)
-            )
-        );
+            );
+        }
     }
 }

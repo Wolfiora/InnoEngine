@@ -23,6 +23,11 @@ namespace Inno.Build;
 
 internal sealed class GameBuildPipeline
 {
+    private readonly BuildFileSystem m_buildFileSystem = new();
+    private readonly BuildResult.Factory m_buildResultFactory = new();
+    private readonly BuildSnapshotFingerprint m_buildSnapshotFingerprint = new();
+    private readonly ContentPackWriter m_contentPackWriter = new();
+    private readonly PlayerCodeCompositionWriter m_playerCodeCompositionWriter = new();
     private readonly AssetPipeline m_assets;
     private readonly PluginEnvironment m_plugins;
     private readonly ProjectSettingsStore m_settings;
@@ -138,7 +143,7 @@ internal sealed class GameBuildPipeline
             {
                 stagingCancellation.Cancel();
                 BuildDiagnostic[] diagnostics = compilation.diagnostics.Select(ToBuildDiagnostic).ToArray();
-                return BuildResult.Failure(request.profile.target, diagnostics);
+                return m_buildResultFactory.Failure(request.profile.target, diagnostics);
             }
 
             string[] assemblies = compilation.runtimeAssemblyPaths
@@ -149,7 +154,7 @@ internal sealed class GameBuildPipeline
             if (assemblies.Length == 0 || assemblies.Any(static path => !File.Exists(path)))
             {
                 stagingCancellation.Cancel();
-                return BuildResult.Failure(
+                return m_buildResultFactory.Failure(
                     request.profile.target,
                     [new BuildDiagnostic(
                         BuildDiagnosticSeverity.Error,
@@ -174,7 +179,7 @@ internal sealed class GameBuildPipeline
 
             AssetRuntimeContentInfo assetInfo = await assetExportTask.ConfigureAwait(false);
             await targetContentTask.ConfigureAwait(false);
-            await BuildFileSystem.MergeDirectoryAsync(targetContent, rawContent, stagingToken)
+            await m_buildFileSystem.MergeDirectoryAsync(targetContent, rawContent, stagingToken)
                 .ConfigureAwait(false);
             EnsureGenerationUnchanged(assetRevision, pluginRevision, settingsRevision);
 
@@ -185,17 +190,17 @@ internal sealed class GameBuildPipeline
             for (int index = 0; index < assemblies.Length; index++)
             {
                 stagingToken.ThrowIfCancellationRequested();
-                PlayerSupportPackCatalog.ValidatePlayerFile(assemblies[index]);
+                m_supportPacks.ValidatePlayerFile(assemblies[index]);
                 string destination = Path.Combine(managed, Path.GetFileName(assemblies[index]));
                 if (File.Exists(destination))
                 {
                     throw new InvalidOperationException($"Runtime assembly '{Path.GetFileName(destination)}' is duplicated.");
                 }
-                await BuildFileSystem.CopyFileAsync(assemblies[index], destination, stagingToken)
+                await m_buildFileSystem.CopyFileAsync(assemblies[index], destination, stagingToken)
                     .ConfigureAwait(false);
             }
 
-            string snapshotFingerprint = await BuildSnapshotFingerprint
+            string snapshotFingerprint = await m_buildSnapshotFingerprint
                 .ComputeAsync(assetRevision, assemblies, plugins, settings, stagingToken)
                 .ConfigureAwait(false);
             string packagedContent = Path.Combine(staging, "PackagedContent");
@@ -205,7 +210,7 @@ internal sealed class GameBuildPipeline
                 .ConfigureAwait(false);
 
             progress?.Report(new BuildProgress("pack", 0.55d, "Writing the deterministic content pack."));
-            (_, string contentHash) = await ContentPackWriter
+            (_, string contentHash) = await m_contentPackWriter
                 .WriteAsync(rawContent, packagedContent, serialization, stagingToken)
                 .ConfigureAwait(false);
             var catalog = new RuntimeContentCatalog
@@ -228,12 +233,12 @@ internal sealed class GameBuildPipeline
             EnsureGenerationUnchanged(assetRevision, pluginRevision, settingsRevision);
 
             string playerLink = Path.Combine(staging, "PlayerLink");
-            await BuildFileSystem.CopyDirectoryAsync(
+            await m_buildFileSystem.CopyDirectoryAsync(
                 Path.Combine(supportPack, "PlayerLink"),
                 playerLink,
                 stagingToken
             ).ConfigureAwait(false);
-            await PlayerCodeCompositionWriter.WriteAsync(
+            await m_playerCodeCompositionWriter.WriteAsync(
                 playerLink,
                 GameCodeDeployment.FromManifest(runtimeModules),
                 managedDependencies,
@@ -275,13 +280,13 @@ internal sealed class GameBuildPipeline
             foreach (string file in Directory.EnumerateFiles(normalizedComposed, "*", SearchOption.AllDirectories))
             {
                 stagingToken.ThrowIfCancellationRequested();
-                PlayerSupportPackCatalog.ValidatePlayerFile(file);
+                m_supportPacks.ValidatePlayerFile(file);
             }
             stagingToken.ThrowIfCancellationRequested();
             string final = Path.Combine(outputRoot, Path.GetFileName(normalizedComposed));
             try
             {
-                BuildFileSystem.InstallDirectoryAtomically(normalizedComposed, final);
+                m_buildFileSystem.InstallDirectoryAtomically(normalizedComposed, final);
             }
             catch (DirectoryCleanupException cleanupFailure)
             {
@@ -304,7 +309,7 @@ internal sealed class GameBuildPipeline
                     )
                 );
             }
-            return BuildResult.Success(
+            return m_buildResultFactory.Success(
                 final,
                 request.profile.target,
                 contentHash,
@@ -516,7 +521,7 @@ internal sealed class GameBuildPipeline
         }
     }
 
-    private static BuildDiagnostic ToBuildDiagnostic(ScriptDiagnostic diagnostic)
+    private BuildDiagnostic ToBuildDiagnostic(ScriptDiagnostic diagnostic)
     {
         BuildDiagnosticSeverity severity = diagnostic.severity switch
         {
@@ -530,7 +535,7 @@ internal sealed class GameBuildPipeline
         return new BuildDiagnostic(severity, diagnostic.id, diagnostic.message + location);
     }
 
-    private static bool IsWithin(
+    private bool IsWithin(
         string root,
         string candidate
     ) {

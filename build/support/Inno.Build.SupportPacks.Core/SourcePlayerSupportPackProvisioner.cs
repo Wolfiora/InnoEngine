@@ -11,6 +11,7 @@ namespace Inno.Build.SupportPacks;
 /// </summary>
 public sealed class SourcePlayerSupportPackProvisioner : IPlayerSupportPackProvisioner
 {
+    private readonly SourcePlayerSupportPackProvisioner.Factory m_sourcePlayerSupportPackProvisionerFactory = new();
     private readonly string m_engineRoot;
     private readonly string m_dotnetHost;
     private readonly PlayerSupportPackPublisher m_publisher;
@@ -58,7 +59,7 @@ public sealed class SourcePlayerSupportPackProvisioner : IPlayerSupportPackProvi
         m_dotnetHost = dotnetHost;
         ArgumentException.ThrowIfNullOrWhiteSpace(engineRoot);
         m_engineRoot = Path.GetFullPath(engineRoot);
-        if (!IsEngineRoot(m_engineRoot))
+        if (!m_sourcePlayerSupportPackProvisionerFactory.IsEngineRoot(m_engineRoot))
         {
             throw new DirectoryNotFoundException($"Engine source checkout '{m_engineRoot}' is unavailable.");
         }
@@ -99,66 +100,78 @@ public sealed class SourcePlayerSupportPackProvisioner : IPlayerSupportPackProvi
     }
 
     /// <summary>
-    /// Finds the checkout that owns the running Editor or build command.
+    /// Creates <see cref="SourcePlayerSupportPackProvisioner"/> instances for the current build operation.
     /// </summary>
-    /// <param name="startDirectory">
-    /// The host binary directory from which to search upward.
-    /// </param>
-    /// <param name="publisher">
-    /// The publisher containing the host-selected platform sources.
-    /// </param>
-    /// <param name="dotnetHost">
-    /// The SDK executable explicitly selected by the host.
-    /// </param>
-    /// <param name="reportDiagnostic">
-    /// The borrowed host reporter, retained only by the returned provisioner.
-    /// </param>
-    /// <param name="nativeDependencies">
-    /// The explicit consume-only selection retained by the returned provisioner, or null for local source preparation.
-    /// </param>
-    /// <returns>
-    /// A source provisioner, or null when the host is a source-independent distribution.
-    /// </returns>
-    /// <exception cref="DirectoryNotFoundException">
-    /// An explicit <c>INNO_ENGINE_ROOT</c> does not identify a complete engine checkout.
-    /// </exception>
-    public static SourcePlayerSupportPackProvisioner? TryCreateForHost(
-        string startDirectory,
-        PlayerSupportPackPublisher publisher,
-        string dotnetHost,
-        Action<string> reportDiagnostic,
-        string? nativeDependencies = null
-    ) {
-        ArgumentNullException.ThrowIfNull(publisher);
-        ArgumentNullException.ThrowIfNull(reportDiagnostic);
-        ArgumentException.ThrowIfNullOrWhiteSpace(startDirectory);
-        ArgumentException.ThrowIfNullOrWhiteSpace(dotnetHost);
-        string? configured = Environment.GetEnvironmentVariable("INNO_ENGINE_ROOT");
-        if (!string.IsNullOrWhiteSpace(configured))
-        {
-            return new SourcePlayerSupportPackProvisioner(configured, publisher, dotnetHost, reportDiagnostic, nativeDependencies);
-        }
-        for (DirectoryInfo? directory = new(Path.GetFullPath(startDirectory));
-             directory is not null;
-             directory = directory.Parent
+    public sealed class Factory
+    {
+        /// <summary>
+        /// Finds the checkout that owns the running Editor or build command.
+        /// </summary>
+        /// <param name="startDirectory">
+        /// The host binary directory from which to search upward.
+        /// </param>
+        /// <param name="publisher">
+        /// The publisher containing the host-selected platform sources.
+        /// </param>
+        /// <param name="dotnetHost">
+        /// The SDK executable explicitly selected by the host.
+        /// </param>
+        /// <param name="reportDiagnostic">
+        /// The borrowed host reporter, retained only by the returned provisioner.
+        /// </param>
+        /// <param name="nativeDependencies">
+        /// The explicit consume-only selection retained by the returned provisioner, or null for local source preparation.
+        /// </param>
+        /// <returns>
+        /// A source provisioner, or null when the host is a source-independent distribution.
+        /// </returns>
+        /// <exception cref="DirectoryNotFoundException">
+        /// An explicit <c>INNO_ENGINE_ROOT</c> does not identify a complete engine checkout.
+        /// </exception>
+        public SourcePlayerSupportPackProvisioner? TryCreateForHost(
+            string startDirectory,
+            PlayerSupportPackPublisher publisher,
+            string dotnetHost,
+            Action<string> reportDiagnostic,
+            string? nativeDependencies = null
         ) {
-            if (IsEngineRoot(directory.FullName))
+            ArgumentNullException.ThrowIfNull(publisher);
+            ArgumentNullException.ThrowIfNull(reportDiagnostic);
+            ArgumentException.ThrowIfNullOrWhiteSpace(startDirectory);
+            ArgumentException.ThrowIfNullOrWhiteSpace(dotnetHost);
+            string? configured = Environment.GetEnvironmentVariable("INNO_ENGINE_ROOT");
+            if (!string.IsNullOrWhiteSpace(configured))
             {
-                return new SourcePlayerSupportPackProvisioner(
-                    directory.FullName,
-                    publisher,
-                    dotnetHost,
-                    reportDiagnostic,
-                    nativeDependencies
-                );
+                return new SourcePlayerSupportPackProvisioner(configured, publisher, dotnetHost, reportDiagnostic, nativeDependencies);
             }
+            for (DirectoryInfo? directory = new(Path.GetFullPath(startDirectory));
+                 directory is not null;
+                 directory = directory.Parent
+            ) {
+                if (IsEngineRoot(directory.FullName))
+                {
+                    return new SourcePlayerSupportPackProvisioner(
+                        directory.FullName,
+                        publisher,
+                        dotnetHost,
+                        reportDiagnostic,
+                        nativeDependencies
+                    );
+                }
+            }
+            return null;
         }
-        return null;
-    }
 
-    private static bool IsEngineRoot(string path)
-        => File.Exists(Path.Combine(path, "InnoEngine.sln"))
-           && File.Exists(
-               Path.Combine(path, "build", "distributions", "Inno.Build.Distribution.Standard", "Inno.Build.Distribution.Standard.csproj")
-           );
+        internal bool IsEngineRoot(string path)
+            => File.Exists(Path.Combine(path, "InnoEngine.sln"))
+               && File.Exists(
+                   Path.Combine(
+                       path,
+                       "build",
+                       "distributions",
+                       "Inno.Build.Distribution.Standard",
+                       "Inno.Build.Distribution.Standard.csproj"
+                   )
+               );
+    }
 }

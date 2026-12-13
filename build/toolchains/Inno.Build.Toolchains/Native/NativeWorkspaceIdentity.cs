@@ -4,9 +4,11 @@ using System.Linq;
 
 namespace Inno.Build.Toolchains;
 
-internal static class NativeWorkspaceIdentity
+internal sealed class NativeWorkspaceIdentity
 {
-    internal static string Create(
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+
+    internal string Create(
         NativeBuildContext context,
         NativeBuildRecipe recipe,
         NativeInputSnapshot snapshot
@@ -20,7 +22,7 @@ internal static class NativeWorkspaceIdentity
             )))
         );
         var bindings = new NativeBindingInputPaths(context);
-        return NativeBuildFingerprint.Create(
+        return m_nativeBuildFingerprint.Create(
             recipe.declarations
                 .Where(static value => !value.StartsWith("bindings=", StringComparison.Ordinal))
                 .Select(bindings.NormalizeDeclaration)

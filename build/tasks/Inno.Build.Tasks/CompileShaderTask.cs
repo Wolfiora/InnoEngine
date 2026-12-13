@@ -22,6 +22,13 @@ namespace Inno.Build.Tasks;
 /// </summary>
 public sealed class CompileShaderTask : BuildTask, ICancelableTask
 {
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
+    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+    private readonly StandardBuildCaches m_standardBuildCaches = new();
+    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
+    private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
     private readonly object m_gate = new();
     private CancellationTokenSource? m_cancellation;
     private bool m_canceled;
@@ -99,8 +106,10 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         }
         try
         {
-            BuildCompositionContext execution = StandardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(ToolTarget));
-            BgfxShaderTargetProfile platform = StandardBuildDistribution.Create(execution).ResolveShaderTarget(new BuildTargetID(Target));
+            BuildCompositionContext execution = m_standardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(ToolTarget));
+            BgfxShaderTargetProfile platform = m_standardBuildDistributionFactory
+                .Create(execution)
+                .ResolveShaderTarget(new BuildTargetID(Target));
             if (!GraphicsApi.TryParse(Renderer, out GraphicsApi renderer))
             {
                 throw new ArgumentException("The shader platform or rendering API is invalid.");
@@ -142,8 +151,10 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         CancellationToken cancellationToken
     ) {
         var context = new NativeBuildContext(EngineRoot, "release");
-        BuildCompositionContext execution = StandardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(ToolTarget));
-        context = context.WithBindingGenerator(StandardBuildDistribution.Create(execution).build.ResolveBindingGenerator(ToolTarget));
+        BuildCompositionContext execution = m_standardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(ToolTarget));
+        context = context.WithBindingGenerator(
+            m_standardBuildDistributionFactory.Create(execution).build.ResolveBindingGenerator(ToolTarget)
+        );
         string cacheKey = "Inno.Build.ShaderTools|"
                           + context.engineRoot
                           + "|"
@@ -175,25 +186,25 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
             .GetResult();
         if (NativeDependencyManifestPath.Length != 0)
         {
-            IReadOnlyList<NativeDependencyAsset> selected = NativeDependencyManifest.SelectAsync(
+            IReadOnlyList<NativeDependencyAsset> selected = m_nativeDependencyManifest.SelectAsync(
                 EngineRoot,
                 NativeDependencyManifestPath,
                 ToolTarget,
                 context.configuration,
-                StandardBuildDistribution.Create(execution).build.ResolveNativeProduct(ToolTarget, "shader-tools").plan,
+                m_standardBuildDistributionFactory.Create(execution).build.ResolveNativeProduct(ToolTarget, "shader-tools").plan,
                 cancellationToken
             ).GetAwaiter().GetResult();
             cacheKey += "|" + string.Join("|", selected.Select(static asset => asset.sha256).Order(StringComparer.Ordinal));
         }
         // Only neutral file names cross task load contexts. MSBuild releases the record when this build ends.
         string[]? record = engine.GetRegisteredTaskObject(cacheKey, RegisteredTaskObjectLifetime.Build) as string[];
-        if (record is not null && (record.Length < 3 || !BuildArtifactManifest.IsComplete(record[0], record[1], ["Outputs", "Metadata"])))
+        if (record is not null && (record.Length < 3 || !m_buildArtifactManifest.IsComplete(record[0], record[1], ["Outputs", "Metadata"])))
         {
             throw new InvalidDataException("The build-owned offline tool product changed after preparation.");
         }
         if (record is null)
         {
-            BuildDistribution distribution = StandardBuildDistribution.Create(execution).build;
+            BuildDistribution distribution = m_standardBuildDistributionFactory.Create(execution).build;
             if (NativeDependencyManifestPath.Length == 0)
             {
                 context = context.WithToolchain(
@@ -206,10 +217,10 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
             }
             NativeProductContribution contribution = distribution.ResolveNativeProduct(ToolTarget, "shader-tools");
             ProductNativeBuildPlan plan = contribution.plan;
-            StandardBuildCaches.CreateOwners(context.engineRoot, plan.steps.Select(static step => step.component).ToArray());
+            m_standardBuildCaches.CreateOwners(context.engineRoot, plan.steps.Select(static step => step.component).ToArray());
             using ProductNativeBuildResult products = NativeDependencyManifestPath.Length == 0
                                                       ? contribution.BuildAsync(context, cancellationToken).GetAwaiter().GetResult()
-                                                      : NativeDependencyManifest.AcquireAsync(
+                                                      : m_nativeDependencyManifest.AcquireAsync(
                                                           EngineRoot,
                                                           NativeDependencyManifestPath,
                                                           ToolTarget,
@@ -229,7 +240,7 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
                 context.statistics.nativeProcesses
             );
         }
-        reading = BuildArtifactReadLease
+        reading = m_buildArtifactReadLeaseSource
             .AcquireAsync(
                 record[0],
                 Path.Combine(EngineRoot, "artifacts", "native"),
@@ -294,8 +305,8 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
             .Order(StringComparer.Ordinal)
             .Select(path => new NativeBuildInput("compiler-runtime/" + Path.GetFileName(path), path))
             .ToArray();
-        string fingerprint = NativeBuildFingerprint.Create(declarations, inputs, cancellationToken);
-        if (BuildArtifactManifest.IsComplete(directory, fingerprint, ["Outputs", "Metadata"]))
+        string fingerprint = m_nativeBuildFingerprint.Create(declarations, inputs, cancellationToken);
+        if (m_buildArtifactManifest.IsComplete(directory, fingerprint, ["Outputs", "Metadata"]))
         {
             Log.LogMessage(MessageImportance.Normal, "INNO-SHADER reused {0}: {1}", Renderer, fingerprint);
             return;
@@ -309,7 +320,7 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         Directory.CreateDirectory(candidateOutputs);
         try
         {
-            using (ProcessOwnedDirectory compilation = StandardBuildCaches.CreateShaderWorkspaceAsync(EngineRoot, cancellationToken)
+            using (ProcessOwnedDirectory compilation = m_standardBuildCaches.CreateShaderWorkspaceAsync(EngineRoot, cancellationToken)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult()
@@ -326,11 +337,11 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
                 );
             }
             source.VerifyUnchanged(cancellationToken);
-            if (NativeBuildFingerprint.Create(declarations, inputs, cancellationToken) != fingerprint)
+            if (m_nativeBuildFingerprint.Create(declarations, inputs, cancellationToken) != fingerprint)
             {
                 throw new InvalidDataException("Shader inputs changed during compilation; the candidate was not published.");
             }
-            BuildArtifactManifest.Write(candidate, fingerprint, ["Outputs", "Metadata"]);
+            m_buildArtifactManifest.Write(candidate, fingerprint, ["Outputs", "Metadata"]);
             cancellationToken.ThrowIfCancellationRequested();
             try
             {

@@ -22,6 +22,8 @@ namespace Inno.Build.Products.Tests;
 
 public sealed class PlatformOwnershipContractTests
 {
+    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
+
     [Fact]
     public void HostedTargetsCoverTheDistributionAndDeclareOneProducerHost()
     {
@@ -145,7 +147,7 @@ public sealed class PlatformOwnershipContractTests
             new BuildHostDescriptor("Windows", "x64"),
             new BuildTargetID("windows-x64")
         );
-        StandardBuildDistribution distribution = StandardBuildDistribution.Create(context);
+        StandardBuildDistribution distribution = m_standardBuildDistributionFactory.Create(context);
 
         Assert.Same(
             BrowserWasm32BgfxShaderProfiles.target,
@@ -171,8 +173,8 @@ public sealed class PlatformOwnershipContractTests
             new BuildHostDescriptor("MacOS", "arm64"),
             new BuildTargetID("macos-arm64")
         );
-        BuildDistribution first = StandardBuildDistribution.Create(windows).build;
-        BuildDistribution second = StandardBuildDistribution.Create(apple).build;
+        BuildDistribution first = m_standardBuildDistributionFactory.Create(windows).build;
+        BuildDistribution second = m_standardBuildDistributionFactory.Create(apple).build;
 
         Assert.Equal(first.availableTargets, second.availableTargets);
         Assert.Contains(new BuildTargetID("browser-wasm"), first.availableTargets);

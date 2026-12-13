@@ -13,6 +13,8 @@ namespace Inno.Build.Products.Tests;
 
 public sealed class PlatformBackendIntegrationTests
 {
+    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
+
     [Fact]
     public void IntegrationsPreserveExactShaderAndNativeTargetIdentities()
     {
@@ -24,7 +26,7 @@ public sealed class PlatformBackendIntegrationTests
             new BuildHostDescriptor("Windows", "x64"),
             new BuildTargetID("windows-x64")
         );
-        StandardBuildDistribution standard = StandardBuildDistribution.Create(context);
+        StandardBuildDistribution standard = m_standardBuildDistributionFactory.Create(context);
         Assert.Same(WindowsX64BgfxIntegration.shaderProfile, standard.ResolveShaderTarget(new BuildTargetID("windows-x64")));
         Assert.Same(MacOSArm64BgfxIntegration.shaderProfile, standard.ResolveShaderTarget(new BuildTargetID("macos-arm64")));
         Assert.Same(BrowserWasm32BgfxIntegration.shaderProfile, standard.ResolveShaderTarget(new BuildTargetID("browser-wasm")));

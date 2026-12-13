@@ -12,6 +12,9 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class DevelopmentEntryBuildTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Theory]
     [InlineData("win-x64", false)]
     [InlineData("win-x64", true)]
@@ -22,9 +25,9 @@ public sealed class DevelopmentEntryBuildTests
         bool designTime
     ) {
         string root = TestRepository.GetRoot(typeof(DevelopmentEntryBuildTests).Assembly);
-        string dotnet = ToolchainEnvironment.ResolveExecutable("dotnet");
+        string dotnet = m_toolchainEnvironment.ResolveExecutable("dotnet");
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
-        string output = await ToolchainEnvironment.CaptureOutputAsync(
+        string output = await m_toolchainEnvironment.CaptureOutputAsync(
             dotnet,
             [
                 "msbuild",
@@ -39,7 +42,7 @@ public sealed class DevelopmentEntryBuildTests
                 "-getItem:ProjectReference"
             ],
             root,
-            DotNetSdkEnvironment.Create(dotnet),
+            m_dotNetSdkEnvironment.Create(dotnet),
             timeout.Token
         );
         using JsonDocument document = JsonDocument.Parse(output);

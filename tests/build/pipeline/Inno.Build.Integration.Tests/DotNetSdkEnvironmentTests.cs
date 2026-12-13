@@ -10,10 +10,14 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class DotNetSdkEnvironmentTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public async Task SelectedSdkIgnoresAnInvokingBuildsSdkIdentityAndPreservesItsNativeEnvironment()
     {
-        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
         string? parent = Environment.GetEnvironmentVariable("MSBuildSDKsPath");
         var inherited = new Dictionary<string, string>
         {
@@ -22,7 +26,7 @@ public sealed class DotNetSdkEnvironmentTests
             ["DOTNET_MSBUILD_SDK_RESOLVER_SDKS_DIR"] = "not-a-resolver-sdk",
             ["INNO_SELECTED_NATIVE_SDK"] = "explicit-native-sdk"
         };
-        IReadOnlyDictionary<string, string?> selected = DotNetSdkEnvironment.Create(host, inherited);
+        IReadOnlyDictionary<string, string?> selected = m_dotNetSdkEnvironment.Create(host, inherited);
         Assert.Null(selected["MSBuildSDKsPath"]);
         Assert.Null(selected["MSBUILD_EXE_PATH"]);
         Assert.Equal("explicit-native-sdk", selected["INNO_SELECTED_NATIVE_SDK"]);
@@ -36,7 +40,7 @@ public sealed class DotNetSdkEnvironmentTests
                 project,
                 "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"
             );
-            string output = await ToolchainEnvironment.CaptureOutputAsync(
+            string output = await m_toolchainEnvironment.CaptureOutputAsync(
                 host,
                 ["msbuild", project, "-nologo", "-nodeReuse:false", "-getProperty:TargetFramework"],
                 root,
@@ -44,15 +48,15 @@ public sealed class DotNetSdkEnvironmentTests
                 CancellationToken.None
             );
             Assert.Equal("net10.0", output.Trim());
-            string resolvedHost = ToolchainEnvironment.ResolveExecutable(host);
+            string resolvedHost = m_toolchainEnvironment.ResolveExecutable(host);
             string relativeHost = Path.GetRelativePath(Environment.CurrentDirectory, resolvedHost);
-            DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveAsync(relativeHost, project);
+            DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(relativeHost, project);
             Assert.Equal(resolvedHost, sdk.hostPath);
-            string sdkVersion = await ToolchainEnvironment.CaptureOutputAsync(
+            string sdkVersion = await m_toolchainEnvironment.CaptureOutputAsync(
                 sdk.hostPath,
                 [sdk.cliPath, "--version"],
                 root,
-                DotNetSdkEnvironment.Create(sdk.hostPath),
+                m_dotNetSdkEnvironment.Create(sdk.hostPath),
                 CancellationToken.None
             );
             Assert.Equal(sdk.sdkIdentity, sdkVersion.Trim());

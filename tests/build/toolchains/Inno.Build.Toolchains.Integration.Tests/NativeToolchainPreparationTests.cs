@@ -22,6 +22,10 @@ public sealed class NativeToolchainPreparationTests
 
     private static async Task VerifyInstallationInputsAsync(bool executableAlias)
     {
+        var nativeBuildFingerprint = new NativeBuildFingerprint();
+        var nativeBuildInputResolver = new NativeBuildInput.Resolver();
+        var nativeToolchainPreparation = new NativeToolchainPreparation();
+        var toolchainEnvironment = new ToolchainEnvironment();
         string root = Path.Combine(
             new PhysicalPathResolver().Resolve(Path.GetTempPath()),
             "InnoCMakeInputs",
@@ -52,7 +56,7 @@ public sealed class NativeToolchainPreparationTests
             }
             else if (OperatingSystem.IsWindows())
             {
-                await ToolchainEnvironment.RunAsync(
+                await toolchainEnvironment.RunAsync(
                     "cmd.exe",
                     ["/d", "/c", "mklink", "/J", aliasBin, physicalBin],
                     root,
@@ -64,7 +68,7 @@ public sealed class NativeToolchainPreparationTests
                 Directory.CreateSymbolicLink(aliasBin, physicalBin);
             }
 
-            NativeToolchainSelection selection = NativeToolchainPreparation.Freeze(
+            NativeToolchainSelection selection = nativeToolchainPreparation.Freeze(
                 "fixture-x64",
                 new BuildHostDescriptor("Fixture", "x64"),
                 new Dictionary<string, string> { ["cmake"] = selected },
@@ -88,10 +92,10 @@ public sealed class NativeToolchainPreparationTests
             Assert.NotEqual(changedModule, Capture());
 
             string Capture()
-                => NativeBuildFingerprint.Create(
+                => nativeBuildFingerprint.Create(
                     new NativeBuildContext(root, "release"),
                     selection.declarations,
-                    selection.inputPaths.Select(path => NativeBuildInput.FromPath(root, path)),
+                    selection.inputPaths.Select(path => nativeBuildInputResolver.FromPath(root, path)),
                     CancellationToken.None
                 );
         }

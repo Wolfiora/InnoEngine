@@ -46,14 +46,14 @@ internal sealed class NativeBuildInputState
     ) {
         lock (m_gate)
         {
-            return NativeInputSnapshot.Capture(inputs, m_initialInputs, cancellationToken);
+            return new NativeInputSnapshot(inputs, m_initialInputs, cancellationToken);
         }
     }
 
     internal NativeInputSnapshot CaptureVerification(
         IEnumerable<NativeBuildInput> inputs,
         CancellationToken cancellationToken
-    ) => NativeInputSnapshot.Capture(inputs, new NativeInputReadCache(this, "verification"), cancellationToken);
+    ) => new NativeInputSnapshot(inputs, new NativeInputReadCache(this, "verification"), cancellationToken);
 
     internal void RecordHash(
         long bytes,

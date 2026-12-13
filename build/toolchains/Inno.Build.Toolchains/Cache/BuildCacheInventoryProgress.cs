@@ -14,6 +14,9 @@ internal sealed class BuildCacheInventoryProgress(
     string workspace,
     bool readOnly
 ) {
+    private readonly BuildCachePaths m_cachePaths = new();
+    private readonly BuildCacheFileInventory m_buildCacheFileInventory = new();
+
     internal long Measure(
         string directory,
         string metadata,
@@ -29,7 +32,7 @@ internal sealed class BuildCacheInventoryProgress(
         catch (TimeoutException)
         {
             // A live writer's changing size is never persisted as completed inventory.
-            return BuildCacheFileInventory.Measure(directory, role, cancellationToken);
+            return m_buildCacheFileInventory.Measure(directory, role, cancellationToken);
         }
         using (reading)
         {
@@ -56,7 +59,7 @@ internal sealed class BuildCacheInventoryProgress(
                     return saved.GetProperty("bytes").GetInt64();
                 }
             }
-            long bytes = BuildCacheFileInventory.Measure(directory, role, cancellationToken);
+            long bytes = m_buildCacheFileInventory.Measure(directory, role, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (!readOnly)
             {
@@ -75,8 +78,7 @@ internal sealed class BuildCacheInventoryProgress(
         }
     }
 
-    internal static void PruneRetired(
-        string workspace,
+    internal void PruneRetired(
         IReadOnlyList<BuildCacheOwnerDescriptor> owners,
         CancellationToken cancellationToken
     ) {
@@ -103,7 +105,7 @@ internal sealed class BuildCacheInventoryProgress(
                 throw new InvalidDataException("Inventory checkpoint does not match its registered path identity.");
             }
             string directory = PathBoundary.Resolve(workspace, relative);
-            if (!owners.Any(owner => owner.directory != directory && BuildCacheCleanupPlan.IsContained(owner.directory, directory))
+            if (!owners.Any(owner => owner.directory != directory && m_cachePaths.IsContained(owner.directory, directory))
                 || Directory.Exists(directory)
             ) {
                 continue;

@@ -9,6 +9,8 @@ namespace Inno.Build.Bindings;
 /// </summary>
 public sealed partial class NativeBindingGenerator
 {
+    private readonly BindingInputPlanning m_bindingInputPlanning = new();
+
     /// <exception cref="System.NotSupportedException">
     /// Configuration inheritance uses a remote input without local build ownership.
     /// </exception>
@@ -17,5 +19,5 @@ public sealed partial class NativeBindingGenerator
         NativeBuildContext context,
         NativeBindingGenerationRequest request,
         CancellationToken cancellationToken
-    ) => BindingInputPlanning.ComputeAsync(context, request, m_profile, cancellationToken);
+    ) => m_bindingInputPlanning.ComputeAsync(context, request, m_profile, cancellationToken);
 }

@@ -7,6 +7,10 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class NativeArtifactIdentityTests : IDisposable
 {
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
+    private readonly NativeBindingGenerationDescriptor.Store m_nativeBindingGenerationDescriptorStore = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly NativeBuildRecipe.Factory m_nativeBuildRecipeFactory = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoNativeArtifactTests", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -19,14 +23,14 @@ public sealed class NativeArtifactIdentityTests : IDisposable
             new NativeBuildInput("sdk", Path.GetDirectoryName(script)!),
             new NativeBuildInput("sdk/bin", Path.GetDirectoryName(compiler)!)
         ];
-        string original = NativeBuildFingerprint.Create(["wasm32"], inputs);
+        string original = m_nativeBuildFingerprint.Create(["wasm32"], inputs);
         Write("sdk/__pycache__/compiler.cpython-311.pyc", "derived-bytecode");
-        Assert.Equal(original, NativeBuildFingerprint.Create(["wasm32"], inputs));
+        Assert.Equal(original, m_nativeBuildFingerprint.Create(["wasm32"], inputs));
         File.WriteAllText(script, "print('two')");
-        Assert.NotEqual(original, NativeBuildFingerprint.Create(["wasm32"], inputs));
+        Assert.NotEqual(original, m_nativeBuildFingerprint.Create(["wasm32"], inputs));
         File.WriteAllText(script, "print('one')");
         File.WriteAllText(compiler, "compiler-two");
-        Assert.NotEqual(original, NativeBuildFingerprint.Create(["wasm32"], inputs));
+        Assert.NotEqual(original, m_nativeBuildFingerprint.Create(["wasm32"], inputs));
     }
 
     [Fact]
@@ -45,7 +49,7 @@ public sealed class NativeArtifactIdentityTests : IDisposable
             owner,
             new NativeComponentBuildOptions(NativeLibraryKind.Shared)
         );
-        NativeBuildRecipe recipe = NativeBuildRecipe.CreateForComponent(
+        NativeBuildRecipe recipe = m_nativeBuildRecipeFactory.CreateForComponent(
             context,
             owner,
             "fixture",
@@ -61,11 +65,11 @@ public sealed class NativeArtifactIdentityTests : IDisposable
                 Write(Path.GetRelativePath(m_root, input.physicalPath), "common executor");
             }
         }
-        string identity = NativeBuildFingerprint.Create(recipe.declarations, recipe.inputs);
+        string identity = m_nativeBuildFingerprint.Create(recipe.declarations, recipe.inputs);
         File.WriteAllText(packaging, "unrelated packaging changed");
-        Assert.Equal(identity, NativeBuildFingerprint.Create(recipe.declarations, recipe.inputs));
+        Assert.Equal(identity, m_nativeBuildFingerprint.Create(recipe.declarations, recipe.inputs));
         File.WriteAllText(builder, "native recipe changed");
-        Assert.NotEqual(identity, NativeBuildFingerprint.Create(recipe.declarations, recipe.inputs));
+        Assert.NotEqual(identity, m_nativeBuildFingerprint.Create(recipe.declarations, recipe.inputs));
     }
 
     [Fact]
@@ -73,13 +77,13 @@ public sealed class NativeArtifactIdentityTests : IDisposable
     {
         string header = Write("include/api.h", "int sample(void);");
         string compiler = Write("tools/clang", "compiler");
-        string first = NativeBuildFingerprint.Create(
+        string first = m_nativeBuildFingerprint.Create(
             ["sdk-a", "wasm32"],
             [new NativeBuildInput("include/api.h", header), new NativeBuildInput("tools/clang", compiler)]
         );
         Assert.Equal(
             first,
-            NativeBuildFingerprint.Create(
+            m_nativeBuildFingerprint.Create(
                 ["sdk-a", "wasm32"],
                 [
                     new NativeBuildInput("tools/clang", compiler),
@@ -90,14 +94,14 @@ public sealed class NativeArtifactIdentityTests : IDisposable
         );
         Assert.NotEqual(
             first,
-            NativeBuildFingerprint.Create(
+            m_nativeBuildFingerprint.Create(
                 ["sdk-b", "wasm32"],
                 [new NativeBuildInput("include/api.h", header), new NativeBuildInput("tools/clang", compiler)]
             )
         );
         Assert.NotEqual(
             first,
-            NativeBuildFingerprint.Create(
+            m_nativeBuildFingerprint.Create(
                 ["wasm32", "sdk-a"],
                 [new NativeBuildInput("include/api.h", header), new NativeBuildInput("tools/clang", compiler)]
             )
@@ -105,7 +109,7 @@ public sealed class NativeArtifactIdentityTests : IDisposable
         File.WriteAllText(header, "long sample(void);");
         Assert.NotEqual(
             first,
-            NativeBuildFingerprint.Create(
+            m_nativeBuildFingerprint.Create(
                 ["sdk-a", "wasm32"],
                 [new NativeBuildInput("include/api.h", header), new NativeBuildInput("tools/clang", compiler)]
             )
@@ -118,10 +122,10 @@ public sealed class NativeArtifactIdentityTests : IDisposable
     {
         string first = Write("checkout-a/include/api.h", "int one(void);");
         string relocated = Write("checkout-b/include/api.h", "int one(void);");
-        string fingerprint = NativeBuildFingerprint.Create(["target"], [new NativeBuildInput("include/api.h", first)]);
+        string fingerprint = m_nativeBuildFingerprint.Create(["target"], [new NativeBuildInput("include/api.h", first)]);
         Assert.Equal(
             fingerprint,
-            NativeBuildFingerprint.Create(["target"], [new NativeBuildInput("include/api.h", relocated)])
+            m_nativeBuildFingerprint.Create(["target"], [new NativeBuildInput("include/api.h", relocated)])
         );
         DateTime timestamp = File.GetLastWriteTimeUtc(relocated);
         long length = new FileInfo(relocated).Length;
@@ -130,7 +134,7 @@ public sealed class NativeArtifactIdentityTests : IDisposable
         Assert.Equal(length, new FileInfo(relocated).Length);
         Assert.NotEqual(
             fingerprint,
-            NativeBuildFingerprint.Create(["target"], [new NativeBuildInput("include/api.h", relocated)])
+            m_nativeBuildFingerprint.Create(["target"], [new NativeBuildInput("include/api.h", relocated)])
         );
     }
 
@@ -139,27 +143,27 @@ public sealed class NativeArtifactIdentityTests : IDisposable
     {
         string source = Write("Generated/Bindings.cs", "generated");
         Write("Native/api.h", "bridge");
-        BuildArtifactManifest.Write(m_root, "identity", ["Generated", "Native"]);
-        Assert.True(BuildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
-        Assert.False(BuildArtifactManifest.IsComplete(m_root, "other", ["Generated", "Native"]));
+        m_buildArtifactManifest.Write(m_root, "identity", ["Generated", "Native"]);
+        Assert.True(m_buildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
+        Assert.False(m_buildArtifactManifest.IsComplete(m_root, "other", ["Generated", "Native"]));
         File.WriteAllText(source, "tampered");
-        Assert.False(BuildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
+        Assert.False(m_buildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
         File.WriteAllText(source, "generated");
         string extra = Write("Generated/Extra.cs", "extra");
-        Assert.False(BuildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
+        Assert.False(m_buildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
         File.Delete(extra);
-        Assert.True(BuildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
+        Assert.True(m_buildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
         File.Delete(source);
-        Assert.False(BuildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
+        Assert.False(m_buildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
     }
 
     [Fact]
     public void ManifestRejectsEscapingDirectoriesAndMalformedRecords()
     {
         Write("Generated/Bindings.cs", "generated");
-        Assert.Throws<ArgumentException>(() => BuildArtifactManifest.Write(m_root, "identity", [".."]));
+        Assert.Throws<ArgumentException>(() => m_buildArtifactManifest.Write(m_root, "identity", [".."]));
         Write("generation-manifest.json", "{ broken");
-        Assert.False(BuildArtifactManifest.IsComplete(m_root, "identity", ["Generated"]));
+        Assert.False(m_buildArtifactManifest.IsComplete(m_root, "identity", ["Generated"]));
     }
 
     [Fact]
@@ -176,9 +180,9 @@ public sealed class NativeArtifactIdentityTests : IDisposable
             artifactDirectory = string.Empty,
             artifactOwnerDirectory = string.Empty
         }.Write(descriptor);
-        Assert.Equal(bindings, NativeBindingGenerationDescriptor.Load(descriptor).bindingsPath);
+        Assert.Equal(bindings, m_nativeBindingGenerationDescriptorStore.Load(descriptor).bindingsPath);
         File.Delete(bindings);
-        Assert.Throws<InvalidDataException>(() => NativeBindingGenerationDescriptor.Load(descriptor));
+        Assert.Throws<InvalidDataException>(() => m_nativeBindingGenerationDescriptorStore.Load(descriptor));
     }
 
     public void Dispose()

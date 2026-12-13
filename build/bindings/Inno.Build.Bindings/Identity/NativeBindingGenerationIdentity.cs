@@ -19,21 +19,25 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Build.Bindings;
 
-internal static class NativeBindingGenerationIdentity
+internal sealed class NativeBindingGenerationIdentity
 {
-    private static readonly JsonSerializerOptions OPTIONS = new()
+    private readonly BindingHostFactory m_bindingHostFactory = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
+
+    private readonly JsonSerializerOptions m_options = new()
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
 
-    internal static string Compute(
+    internal string Compute(
         GenerationRequest request,
         BindingGenerationConfiguration definition,
         NativeBuildContext context,
         CancellationToken cancellationToken
     ) {
-        using HostServices services = BindingHostFactory.CreateHostServices(context.engineRoot);
-        BindingHostBuilder builder = BindingHostFactory.CreateBuilder(definition.profile, cancellationToken);
+        using HostServices services = m_bindingHostFactory.CreateHostServices(context.engineRoot);
+        BindingHostBuilder builder = m_bindingHostFactory.CreateBuilder(definition.profile, cancellationToken);
         foreach (string plugin in request.configuration.extensions.plugins)
         {
             builder.AddPluginManifest(plugin, services.paths);
@@ -85,13 +89,13 @@ internal static class NativeBindingGenerationIdentity
                 definition.request.outputMode.ToString()
             ];
             IEnumerable<NativeBuildInput> profileInputs = definition.profile.inputPaths.Select(
-                path => NativeBuildInput.FromPath(context.engineRoot, Path.GetFullPath(path, context.engineRoot))
+                path => m_nativeBuildInputResolver.FromPath(context.engineRoot, Path.GetFullPath(path, context.engineRoot))
             );
             List<NativeBuildInput> inputs = request.configurationSnapshot.files
                 .Concat(request.pluginSnapshots.SelectMany(static snapshot => snapshot.files))
                 .Concat(analysis.snapshot.files)
                 .Concat(analysis.argumentInputs?.files ?? [])
-                .Select(input => NativeBuildInput.FromPath(context.engineRoot, input.path))
+                .Select(input => m_nativeBuildInputResolver.FromPath(context.engineRoot, input.path))
                 .ToList();
             inputs.AddRange(profileInputs);
             Assembly implementation = typeof(NativeBindingGenerator).Assembly;
@@ -126,7 +130,7 @@ internal static class NativeBindingGenerationIdentity
                 throw new DirectoryNotFoundException("The restored BGCS SDK worker content is missing: " + resources);
             }
             inputs.Add(new NativeBuildInput("binding-worker-assets", resources));
-            return NativeBuildFingerprint.Create(context, declarations, inputs, cancellationToken);
+            return m_nativeBuildFingerprint.Create(context, declarations, inputs, cancellationToken);
         }
         finally
         {
@@ -134,16 +138,16 @@ internal static class NativeBindingGenerationIdentity
         }
     }
 
-    private static string SerializeIdentity<T>(T value)
+    private string SerializeIdentity<T>(T value)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using var writer = new Utf8JsonWriter(buffer);
-        WriteIdentity(writer, JsonSerializer.SerializeToElement(value, OPTIONS));
+        WriteIdentity(writer, JsonSerializer.SerializeToElement(value, m_options));
         writer.Flush();
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    private static void WriteIdentity(
+    private void WriteIdentity(
         Utf8JsonWriter writer,
         JsonElement value
     ) {

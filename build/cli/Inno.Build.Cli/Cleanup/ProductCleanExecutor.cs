@@ -7,9 +7,11 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Cli;
 
-internal static class ProductCleanExecutor
+internal sealed class ProductCleanExecutor
 {
-    internal static ValueTask<FileLease> AcquireAsync(
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
+    internal ValueTask<FileLease> AcquireAsync(
         BuildCommandContext context,
         CancellationToken cancellationToken
     ) => FileLease.AcquireAsync(
@@ -26,7 +28,7 @@ internal static class ProductCleanExecutor
         cancellationToken
     );
 
-    internal static void Execute(
+    internal void Execute(
         ProductCleanPlan plan,
         bool dryRun,
         CancellationToken cancellationToken
@@ -42,7 +44,7 @@ internal static class ProductCleanExecutor
             Console.WriteLine($"{(dryRun ? "Would clean" : "Cleaning")} {directory}");
             if (!dryRun)
             {
-                ToolchainEnvironment.DeleteDirectory(directory);
+                m_toolchainEnvironment.DeleteDirectory(directory);
             }
         }
     }

@@ -20,29 +20,38 @@ using Inno.Tooling.Validation;
 
 namespace Inno.Build.Cli;
 
-internal static partial class NativeBindingsVerification
+internal sealed partial class NativeBindingsVerification
 {
-    internal static async Task<int> RunAsync(
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly NativeVerificationOptions.Parser m_nativeVerificationOptionsParser = new();
+    private readonly ProductNativeDeployment m_productNativeDeployment = new();
+    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
+    private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
+    internal async Task<int> RunAsync(
         string[] args,
         CancellationToken cancellationToken
     ) {
         if (args.Any(static argument => argument is "help" or "--help" or "-h"))
         {
-            Console.WriteLine(NativeVerificationOptions.usage);
+            Console.WriteLine(m_nativeVerificationOptionsParser.usage);
             return 0;
         }
 
         string? successfulRoot = null;
         try
         {
-            NativeVerificationOptions options = NativeVerificationOptions.Parse(args);
+            NativeVerificationOptions options = m_nativeVerificationOptionsParser.Parse(args);
             string repositoryRoot = options.engineRoot;
-            BuildCompositionContext execution = StandardBuildEnvironment.Capture(
+            BuildCompositionContext execution = m_standardBuildEnvironment.Capture(
                 AppContext.BaseDirectory,
                 new BuildTargetID(options.target),
                 options.dotnet
             );
-            BuildDistribution distribution = StandardBuildDistribution.Create(execution).build;
+            BuildDistribution distribution = m_standardBuildDistributionFactory.Create(execution).build;
             BuildPlatformContribution platform = distribution.platforms.SingleOrDefault(
                 platform => platform.descriptor.id.value == options.target
             )
@@ -65,7 +74,7 @@ internal static partial class NativeBindingsVerification
 
             string target = options.target;
             string operationRoot = Path.Combine(repositoryRoot, "artifacts", "build-tools", "verification");
-            BuildCacheOwnerCatalog.Register(
+            m_buildCacheOwnerCatalog.Register(
                 repositoryRoot,
                 operationRoot,
                 "native-verification",
@@ -80,7 +89,7 @@ internal static partial class NativeBindingsVerification
             Console.WriteLine("[inno-bindings] Verify deterministic generation against the checked-in host sources.");
             foreach (string project in bindingProjects)
             {
-                await ToolchainEnvironment.RunAsync(
+                await m_toolchainEnvironment.RunAsync(
                     options.dotnet,
                     [
                         "build",
@@ -100,7 +109,7 @@ internal static partial class NativeBindingsVerification
                         "--nologo"
                     ],
                     repositoryRoot,
-                    DotNetSdkEnvironment.Create(options.dotnet),
+                    m_dotNetSdkEnvironment.Create(options.dotnet),
                     cancellationToken
                 ).ConfigureAwait(false);
             }
@@ -108,7 +117,7 @@ internal static partial class NativeBindingsVerification
             AuditNativeImports(repositoryRoot);
 
             Console.WriteLine("[inno-bindings] Restore the complete InnoEngine solution.");
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchainEnvironment.RunAsync(
                 options.dotnet,
                 [
                     "restore",
@@ -122,7 +131,7 @@ internal static partial class NativeBindingsVerification
                     "--nologo"
                 ],
                 repositoryRoot,
-                DotNetSdkEnvironment.Create(options.dotnet),
+                m_dotNetSdkEnvironment.Create(options.dotnet),
                 cancellationToken
             ).ConfigureAwait(false);
 
@@ -134,7 +143,7 @@ internal static partial class NativeBindingsVerification
             using ProductNativeBuildResult nativeOwnership = native.products;
 
             Console.WriteLine("[inno-bindings] Build the complete InnoEngine solution.");
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchainEnvironment.RunAsync(
                 options.dotnet,
                 [
                     "build",
@@ -151,7 +160,7 @@ internal static partial class NativeBindingsVerification
                     "--nologo"
                 ],
                 repositoryRoot,
-                DotNetSdkEnvironment.Create(options.dotnet),
+                m_dotNetSdkEnvironment.Create(options.dotnet),
                 cancellationToken
             ).ConfigureAwait(false);
 
@@ -193,7 +202,7 @@ internal static partial class NativeBindingsVerification
             {
                 try
                 {
-                    await BuildMaintenanceApplication.CleanAsync(
+                    await m_buildMaintenanceApplication.CleanAsync(
                         successfulRoot,
                         new BuildCachePolicy(),
                         false,
@@ -210,7 +219,7 @@ internal static partial class NativeBindingsVerification
         }
     }
 
-    private static void ValidateInputs(IReadOnlyList<string> bindingProjects)
+    private void ValidateInputs(IReadOnlyList<string> bindingProjects)
     {
         foreach (string project in bindingProjects)
         {
@@ -222,7 +231,7 @@ internal static partial class NativeBindingsVerification
         }
     }
 
-    private static IReadOnlyList<string> DiscoverBindingProjects(
+    private IReadOnlyList<string> DiscoverBindingProjects(
         string repositoryRoot,
         ProductNativeBuildPlan plan
     ) {
@@ -242,7 +251,7 @@ internal static partial class NativeBindingsVerification
         return projects;
     }
 
-    private static void AuditNativeImports(string repositoryRoot)
+    private void AuditNativeImports(string repositoryRoot)
     {
         const int MAX_REPORTED_VIOLATIONS = 50;
         string nativeRoot = Path.Combine(repositoryRoot, "backends");
@@ -285,7 +294,7 @@ internal static partial class NativeBindingsVerification
         Console.WriteLine("[inno-bindings] No hand-authored native imports exist outside generated binding roots.");
     }
 
-    private static async Task<(ProductNativeBuildPlan plan, ProductNativeBuildResult products)> BuildNativeDependenciesAsync(
+    private async Task<(ProductNativeBuildPlan plan, ProductNativeBuildResult products)> BuildNativeDependenciesAsync(
         NativeBuildContext context,
         NativeProductContribution contribution,
         CancellationToken cancellationToken
@@ -294,7 +303,7 @@ internal static partial class NativeBindingsVerification
         return (contribution.plan, await contribution.BuildAsync(context, cancellationToken).ConfigureAwait(false));
     }
 
-    private static IReadOnlyList<string> DiscoverTestProjects(string repositoryRoot)
+    private IReadOnlyList<string> DiscoverTestProjects(string repositoryRoot)
     {
         string nativeTestsRoot = Path.Combine(repositoryRoot, "backends");
         List<string> projects = Directory.EnumerateFiles(nativeTestsRoot, "*.csproj", SearchOption.AllDirectories)
@@ -323,7 +332,7 @@ internal static partial class NativeBindingsVerification
         return projects;
     }
 
-    private static async Task<string> RunTestsAsync(
+    private async Task<string> RunTestsAsync(
         string repositoryRoot,
         NativeVerificationOptions options,
         IReadOnlyList<string> testProjects,
@@ -335,7 +344,7 @@ internal static partial class NativeBindingsVerification
         Console.WriteLine("[inno-bindings] Run every native binding, Text, and UI test project.");
         async Task<string> TargetPathAsync(string project)
         {
-            string path = (await ToolchainEnvironment.CaptureOutputAsync(
+            string path = (await m_toolchainEnvironment.CaptureOutputAsync(
                 options.dotnet,
                 [
                     "msbuild",
@@ -347,7 +356,7 @@ internal static partial class NativeBindingsVerification
                     "-p:ArtifactsPath=" + artifactsPath
                 ],
                 repositoryRoot,
-                DotNetSdkEnvironment.Create(options.dotnet),
+                m_dotNetSdkEnvironment.Create(options.dotnet),
                 cancellationToken
             ).ConfigureAwait(false)).Trim();
             return Path.IsPathFullyQualified(path) && File.Exists(path)
@@ -359,7 +368,7 @@ internal static partial class NativeBindingsVerification
         {
             string assembly = await TargetPathAsync(project).ConfigureAwait(false);
             assemblies.Add(project, assembly);
-            await ProductNativeDeployment.InstallAsync(nativeProducts, nativePlan, Path.GetDirectoryName(assembly)!, cancellationToken)
+            await m_productNativeDeployment.InstallAsync(nativeProducts, nativePlan, Path.GetDirectoryName(assembly)!, cancellationToken)
                 .ConfigureAwait(false);
         }
         string results = Path.Combine(
@@ -406,7 +415,7 @@ internal static partial class NativeBindingsVerification
         return Path.GetRelativePath(repositoryRoot, results).Replace('\\', '/');
     }
 
-    private static async Task<string> WriteReportAsync(
+    private async Task<string> WriteReportAsync(
         string repositoryRoot,
         string target,
         IReadOnlyList<string> bindingProjects,
@@ -415,7 +424,7 @@ internal static partial class NativeBindingsVerification
         string testResults,
         CancellationToken cancellationToken
     ) {
-        string innoRevision = (await ToolchainEnvironment.CaptureOutputAsync(
+        string innoRevision = (await m_toolchainEnvironment.CaptureOutputAsync(
             "git",
             ["-C", repositoryRoot, "rev-parse", "HEAD"],
             repositoryRoot,
@@ -427,7 +436,7 @@ internal static partial class NativeBindingsVerification
                                 ?? throw new InvalidDataException("The binding implementation has no frozen package version.");
         string implementationHash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(bindingImplementation.Location)));
         bool innoDirty = !string.IsNullOrWhiteSpace(
-            await ToolchainEnvironment.CaptureOutputAsync(
+            await m_toolchainEnvironment.CaptureOutputAsync(
                 "git",
                 ["-C", repositoryRoot, "status", "--porcelain", "--untracked-files=all"],
                 repositoryRoot,
@@ -494,5 +503,5 @@ internal static partial class NativeBindingsVerification
     }
 
     [GeneratedRegex(@"\[(DllImport|LibraryImport)\b|partial\s+.*\bextern\b|static\s+extern\b")]
-    private static partial Regex NativeImportPattern();
+    private partial Regex NativeImportPattern();
 }

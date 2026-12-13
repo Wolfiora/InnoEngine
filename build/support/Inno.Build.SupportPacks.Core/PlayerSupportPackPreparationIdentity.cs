@@ -14,6 +14,10 @@ namespace Inno.Build.SupportPacks;
 /// </summary>
 public sealed class PlayerSupportPackPreparationIdentity
 {
+    private readonly ManagedBuildInputSnapshot.Reader m_managedBuildInputSnapshotReader = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
     private readonly NativeBuildContext m_context;
     private readonly ProductNativeBuildPlan m_nativePlan;
     private readonly DotNetSdkDescriptor m_sdk;
@@ -88,72 +92,6 @@ public sealed class PlayerSupportPackPreparationIdentity
         }
     }
 
-    /// <summary>
-    /// Captures Native declarations, selected binding inputs, the managed graph and explicit packaging inputs.
-    /// </summary>
-    /// <param name="context">
-    /// The borrowed operation with a frozen SDK and binding input provider.
-    /// </param>
-    /// <param name="nativePlan">
-    /// The exact product component closure used by preparation.
-    /// </param>
-    /// <param name="sdk">
-    /// The selected managed SDK also used for the actual Player build.
-    /// </param>
-    /// <param name="project">
-    /// The existing Player entry project whose graph supplies managed sources.
-    /// </param>
-    /// <param name="properties">
-    /// The compiler and product properties used by the managed preparation build.
-    /// </param>
-    /// <param name="preparationInputs">
-    /// The complete explicit platform layout, template, validator and preparation implementation inputs.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels input evaluation and hashing without publishing a Pack.
-    /// </param>
-    /// <returns>
-    /// A frozen identity; no Native compilation, binding generation or Player build is executed.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    /// A required operation or input declaration is null.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// The selected source, SDK or generator input graph cannot be resolved.
-    /// </exception>
-    /// <exception cref="OperationCanceledException">
-    /// Input capture was canceled.
-    /// </exception>
-    public static async ValueTask<PlayerSupportPackPreparationIdentity> CaptureAsync(
-        NativeBuildContext context,
-        ProductNativeBuildPlan nativePlan,
-        DotNetSdkDescriptor sdk,
-        string project,
-        IReadOnlyDictionary<string, string> properties,
-        IReadOnlyList<string> preparationInputs,
-        CancellationToken cancellationToken = default
-    ) {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(nativePlan);
-        ArgumentNullException.ThrowIfNull(sdk);
-        ArgumentNullException.ThrowIfNull(properties);
-        ArgumentNullException.ThrowIfNull(preparationInputs);
-        ArgumentException.ThrowIfNullOrWhiteSpace(project);
-        var frozen = new ReadOnlyDictionary<string, string>(
-            properties.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.OrdinalIgnoreCase)
-        );
-        var result = new PlayerSupportPackPreparationIdentity(
-            context,
-            nativePlan,
-            sdk,
-            project,
-            frozen,
-            Array.AsReadOnly(preparationInputs.ToArray())
-        );
-        result.fingerprint = await result.ComputeAsync(context, cancellationToken).ConfigureAwait(false);
-        return result;
-    }
-
     private async ValueTask<string> ComputeAsync(
         NativeBuildContext context,
         CancellationToken cancellationToken
@@ -162,7 +100,7 @@ public sealed class PlayerSupportPackPreparationIdentity
         List<string> declarations = ["support-pack-preparation", m_nativePlan.productID];
         if (m_properties.TryGetValue("InnoNativeDependencyManifest", out string? manifest))
         {
-            IReadOnlyList<NativeDependencyAsset> assets = await NativeDependencyManifest.SelectAsync(
+            IReadOnlyList<NativeDependencyAsset> assets = await m_nativeDependencyManifest.SelectAsync(
                 context.engineRoot,
                 manifest,
                 m_properties["InnoNativeTarget"],
@@ -182,7 +120,7 @@ public sealed class PlayerSupportPackPreparationIdentity
             foreach (NativeBuildRecipe recipe in recipes)
             {
                 declarations.Add(
-                    recipe.component + "=" + NativeBuildFingerprint.Create(context, recipe.declarations, recipe.inputs, cancellationToken)
+                    recipe.component + "=" + m_nativeBuildFingerprint.Create(context, recipe.declarations, recipe.inputs, cancellationToken)
                 );
             }
             NativeComponentDescriptor[] generated = m_nativePlan.steps.Select(static step => step.component)
@@ -207,7 +145,7 @@ public sealed class PlayerSupportPackPreparationIdentity
                 );
             }
             }
-        ManagedBuildInputSnapshot managed = await ManagedBuildInputSnapshot.CaptureAsync(
+        ManagedBuildInputSnapshot managed = await m_managedBuildInputSnapshotReader.CaptureAsync(
             context,
             m_sdk,
             m_project,
@@ -226,11 +164,83 @@ public sealed class PlayerSupportPackPreparationIdentity
             .Append(
                 Path.Combine(context.engineRoot, "build", "toolchains", "Inno.Build.Toolchains", "Native", "ProductNativeDeployment.cs")
             );
-        return NativeBuildFingerprint.Create(
+        return m_nativeBuildFingerprint.Create(
             context,
             declarations,
-            inputs.Select(path => NativeBuildInput.FromPath(context.engineRoot, path)),
+            inputs.Select(path => m_nativeBuildInputResolver.FromPath(context.engineRoot, path)),
             cancellationToken
         );
+    }
+
+    /// <summary>
+    /// Reads and validates <see cref="PlayerSupportPackPreparationIdentity"/> inputs for the current build operation.
+    /// </summary>
+    public sealed class Reader
+    {
+        /// <summary>
+        /// Captures Native declarations, selected binding inputs, the managed graph and explicit packaging inputs.
+        /// </summary>
+        /// <param name="context">
+        /// The borrowed operation with a frozen SDK and binding input provider.
+        /// </param>
+        /// <param name="nativePlan">
+        /// The exact product component closure used by preparation.
+        /// </param>
+        /// <param name="sdk">
+        /// The selected managed SDK also used for the actual Player build.
+        /// </param>
+        /// <param name="project">
+        /// The existing Player entry project whose graph supplies managed sources.
+        /// </param>
+        /// <param name="properties">
+        /// The compiler and product properties used by the managed preparation build.
+        /// </param>
+        /// <param name="preparationInputs">
+        /// The complete explicit platform layout, template, validator and preparation implementation inputs.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Cancels input evaluation and hashing without publishing a Pack.
+        /// </param>
+        /// <returns>
+        /// A frozen identity; no Native compilation, binding generation or Player build is executed.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// A required operation or input declaration is null.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// The selected source, SDK or generator input graph cannot be resolved.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Input capture was canceled.
+        /// </exception>
+        public async ValueTask<PlayerSupportPackPreparationIdentity> CaptureAsync(
+            NativeBuildContext context,
+            ProductNativeBuildPlan nativePlan,
+            DotNetSdkDescriptor sdk,
+            string project,
+            IReadOnlyDictionary<string, string> properties,
+            IReadOnlyList<string> preparationInputs,
+            CancellationToken cancellationToken = default
+        ) {
+            ArgumentNullException.ThrowIfNull(context);
+            ArgumentNullException.ThrowIfNull(nativePlan);
+            ArgumentNullException.ThrowIfNull(sdk);
+            ArgumentNullException.ThrowIfNull(properties);
+            ArgumentNullException.ThrowIfNull(preparationInputs);
+            ArgumentException.ThrowIfNullOrWhiteSpace(project);
+            var frozen = new ReadOnlyDictionary<string, string>(
+                properties.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.OrdinalIgnoreCase)
+            );
+            var result = new PlayerSupportPackPreparationIdentity(
+                context,
+                nativePlan,
+                sdk,
+                project,
+                frozen,
+                Array.AsReadOnly(preparationInputs.ToArray())
+            );
+            result.fingerprint = await result.ComputeAsync(context, cancellationToken).ConfigureAwait(false);
+            return result;
+        }
     }
 }

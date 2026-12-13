@@ -9,9 +9,9 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Supplies shared environment isolation and SDK input validation without selecting a platform.
 /// </summary>
-public static class NativeToolchainPreparation
+public sealed class NativeToolchainPreparation
 {
-    private static readonly string[] AMBIENT_COMPILER_VARIABLES =
+    private readonly string[] m_ambientCompilerVariables =
     [
         "CL", "_CL_", "LINK", "_LINK_", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS",
         "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH",
@@ -24,8 +24,8 @@ public static class NativeToolchainPreparation
     /// <returns>
     /// A caller-owned dictionary to populate with explicitly selected SDK variables.
     /// </returns>
-    public static Dictionary<string, string> CreateEnvironment()
-        => AMBIENT_COMPILER_VARIABLES.ToDictionary(
+    public Dictionary<string, string> CreateEnvironment()
+        => m_ambientCompilerVariables.ToDictionary(
             static variable => variable,
             static _ => string.Empty,
             StringComparer.OrdinalIgnoreCase
@@ -71,7 +71,7 @@ public static class NativeToolchainPreparation
     /// <exception cref="IOException">
     /// A selected CMake executable alias cannot be resolved to its installation.
     /// </exception>
-    public static NativeToolchainSelection Freeze(
+    public NativeToolchainSelection Freeze(
         string targetID,
         BuildHostDescriptor host,
         IReadOnlyDictionary<string, string> tools,

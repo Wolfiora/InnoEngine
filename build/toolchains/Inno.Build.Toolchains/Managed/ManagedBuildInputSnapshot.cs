@@ -15,6 +15,8 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class ManagedBuildInputSnapshot
 {
+    private readonly ManagedBuildExecution.Factory m_managedBuildExecutionFactory = new();
+    private readonly ManagedBuildInputReader m_managedBuildInputReader = new();
     private readonly NativeBuildContext m_context;
     private readonly DotNetSdkDescriptor m_sdk;
     private readonly string m_project;
@@ -58,7 +60,7 @@ public sealed class ManagedBuildInputSnapshot
     /// The project does not belong to the operation's source root.
     /// </exception>
     public ValueTask<ManagedBuildExecution> CreateExecutionAsync(CancellationToken cancellationToken = default)
-        => ManagedBuildExecution.CreateAsync(m_context, m_sdk, m_project, m_properties, cancellationToken);
+        => m_managedBuildExecutionFactory.CreateAsync(m_context, m_sdk, m_project, m_properties, cancellationToken);
 
     /// <summary>
     /// Re-evaluates the graph and re-reads its current bytes in a fresh verification phase.
@@ -77,7 +79,7 @@ public sealed class ManagedBuildInputSnapshot
     /// </exception>
     public async ValueTask VerifyAsync(CancellationToken cancellationToken = default)
     {
-        ManagedBuildInputCapture current = await ManagedBuildInputReader.CaptureAsync(
+        ManagedBuildInputCapture current = await m_managedBuildInputReader.CaptureAsync(
             m_context.BeginInputVerification("managed-inputs"),
             m_sdk,
             m_project,
@@ -119,73 +121,81 @@ public sealed class ManagedBuildInputSnapshot
     }
 
     /// <summary>
-    /// Evaluates an explicit managed graph using its frozen SDK and hashes its declared compilation inputs.
+    /// Reads and validates <see cref="ManagedBuildInputSnapshot"/> inputs for the current build operation.
     /// </summary>
-    /// <param name="context">
-    /// The borrowed operation that owns phase-local content reads and tool statistics.
-    /// </param>
-    /// <param name="sdk">
-    /// The SDK already selected for this project; evaluation must use its exact CLI entry.
-    /// </param>
-    /// <param name="project">
-    /// The existing entry project whose references define the managed source closure.
-    /// </param>
-    /// <param name="properties">
-    /// The immutable compiler and product properties also passed to the actual managed build.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels SDK evaluation, drains its process and removes this operation's request directory.
-    /// </param>
-    /// <returns>
-    /// A snapshot that can be freshly verified after waiting or executing; no Player compilation is performed.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    /// A required operation, SDK or property collection is null.
-    /// </exception>
-    /// <exception cref="FileNotFoundException">
-    /// A required source, compiler, restored package input or SDK declaration is absent.
-    /// </exception>
-    /// <exception cref="IOException">
-    /// The source entry escapes the physical checkout or a filesystem alias cannot be resolved.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// The selected SDK cannot evaluate the declared graph.
-    /// </exception>
-    /// <exception cref="OperationCanceledException">
-    /// Evaluation or hashing was canceled.
-    /// </exception>
-    /// <remarks>
-    /// Restore and evaluation use an owned SDK output layout, independently of ordinary IDE outputs.
-    /// An explicit ArtifactsPath remains the caller's responsibility, including its concurrency protection.
-    /// </remarks>
-    public static async ValueTask<ManagedBuildInputSnapshot> CaptureAsync(
-        NativeBuildContext context,
-        DotNetSdkDescriptor sdk,
-        string project,
-        IReadOnlyDictionary<string, string> properties,
-        CancellationToken cancellationToken = default
-    ) {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(sdk);
-        ArgumentNullException.ThrowIfNull(properties);
-        ArgumentException.ThrowIfNullOrWhiteSpace(project);
-        cancellationToken.ThrowIfCancellationRequested();
-        string selected = new PhysicalPathResolver().Resolve(Path.GetFullPath(project, context.engineRoot));
-        PathBoundary.RequireContained(context.engineRoot, selected);
-        if (!File.Exists(selected))
-        {
-            throw new FileNotFoundException("The managed input entry project is absent.", selected);
+    public sealed class Reader
+    {
+        private readonly ManagedBuildInputReader m_managedBuildInputReader = new();
+
+        /// <summary>
+        /// Evaluates an explicit managed graph using its frozen SDK and hashes its declared compilation inputs.
+        /// </summary>
+        /// <param name="context">
+        /// The borrowed operation that owns phase-local content reads and tool statistics.
+        /// </param>
+        /// <param name="sdk">
+        /// The SDK already selected for this project; evaluation must use its exact CLI entry.
+        /// </param>
+        /// <param name="project">
+        /// The existing entry project whose references define the managed source closure.
+        /// </param>
+        /// <param name="properties">
+        /// The immutable compiler and product properties also passed to the actual managed build.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Cancels SDK evaluation, drains its process and removes this operation's request directory.
+        /// </param>
+        /// <returns>
+        /// A snapshot that can be freshly verified after waiting or executing; no Player compilation is performed.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// A required operation, SDK or property collection is null.
+        /// </exception>
+        /// <exception cref="FileNotFoundException">
+        /// A required source, compiler, restored package input or SDK declaration is absent.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// The source entry escapes the physical checkout or a filesystem alias cannot be resolved.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// The selected SDK cannot evaluate the declared graph.
+        /// </exception>
+        /// <exception cref="OperationCanceledException">
+        /// Evaluation or hashing was canceled.
+        /// </exception>
+        /// <remarks>
+        /// Restore and evaluation use an owned SDK output layout, independently of ordinary IDE outputs.
+        /// An explicit ArtifactsPath remains the caller's responsibility, including its concurrency protection.
+        /// </remarks>
+        public async ValueTask<ManagedBuildInputSnapshot> CaptureAsync(
+            NativeBuildContext context,
+            DotNetSdkDescriptor sdk,
+            string project,
+            IReadOnlyDictionary<string, string> properties,
+            CancellationToken cancellationToken = default
+        ) {
+            ArgumentNullException.ThrowIfNull(context);
+            ArgumentNullException.ThrowIfNull(sdk);
+            ArgumentNullException.ThrowIfNull(properties);
+            ArgumentException.ThrowIfNullOrWhiteSpace(project);
+            cancellationToken.ThrowIfCancellationRequested();
+            string selected = new PhysicalPathResolver().Resolve(Path.GetFullPath(project, context.engineRoot));
+            PathBoundary.RequireContained(context.engineRoot, selected);
+            if (!File.Exists(selected))
+            {
+                throw new FileNotFoundException("The managed input entry project is absent.", selected);
+            }
+            var frozen = new ReadOnlyDictionary<string, string>(
+                properties.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.OrdinalIgnoreCase)
+            );
+            ManagedBuildInputCapture identity = await m_managedBuildInputReader.CaptureAsync(
+                context,
+                sdk,
+                selected,
+                frozen,
+                cancellationToken
+            ).ConfigureAwait(false);
+            return new(context, sdk, selected, frozen, identity);
         }
-        var frozen = new ReadOnlyDictionary<string, string>(
-            properties.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.OrdinalIgnoreCase)
-        );
-        ManagedBuildInputCapture identity = await ManagedBuildInputReader.CaptureAsync(
-            context,
-            sdk,
-            selected,
-            frozen,
-            cancellationToken
-        ).ConfigureAwait(false);
-        return new(context, sdk, selected, frozen, identity);
     }
 }

@@ -11,6 +11,7 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class NativeBindingCompilationTests : IDisposable
 {
+    private readonly NativeBindingCompilation.Reader m_nativeBindingCompilationReader = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoBindingCompilation", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -20,7 +21,7 @@ public sealed class NativeBindingCompilationTests : IDisposable
         Directory.CreateDirectory(native);
         NativeBindingCompilation compilation = Create();
         File.WriteAllText(Path.Combine(native, "compilation.json"), JsonSerializer.Serialize(compilation));
-        compilation = NativeBindingCompilation.Load(native);
+        compilation = m_nativeBindingCompilationReader.Load(native);
         string copied = Path.Combine(m_root, "frozen");
         Directory.CreateDirectory(Path.Combine(copied, "nested"));
         File.WriteAllText(Path.Combine(copied, "nested", "api.hpp"), "verified", new UTF8Encoding(false));
@@ -45,7 +46,7 @@ public sealed class NativeBindingCompilationTests : IDisposable
         NativeBindingCompilation compilation = Create();
         compilation.files[0] = compilation.files[0] with { relativePath = relative };
         File.WriteAllText(Path.Combine(m_root, "compilation.json"), JsonSerializer.Serialize(compilation));
-        Assert.Throws<InvalidDataException>(() => NativeBindingCompilation.Load(m_root));
+        Assert.Throws<InvalidDataException>(() => m_nativeBindingCompilationReader.Load(m_root));
     }
 
     [Fact]
@@ -82,9 +83,9 @@ public sealed class NativeBindingCompilationTests : IDisposable
             json.Replace("\"frozen\":true,", string.Empty, StringComparison.Ordinal)
                 .Replace(",\"frozen\":true", string.Empty, StringComparison.Ordinal)
         );
-        Assert.Throws<JsonException>(() => NativeBindingCompilation.Load(m_root));
+        Assert.Throws<JsonException>(() => m_nativeBindingCompilationReader.Load(m_root));
         File.WriteAllText(path, json.Insert(1, "\"unrecognized\":true,"));
-        Assert.Throws<JsonException>(() => NativeBindingCompilation.Load(m_root));
+        Assert.Throws<JsonException>(() => m_nativeBindingCompilationReader.Load(m_root));
     }
 
     public void Dispose()

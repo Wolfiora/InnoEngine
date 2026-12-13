@@ -101,10 +101,12 @@ public sealed class BindingGenerationProcessTests
         string root,
         string name
     ) {
-        string dotnet = ToolchainEnvironment.ResolveExecutable(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet");
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
+        string dotnet = toolchainEnvironment.ResolveExecutable(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet");
         string output = Path.Combine(root, name + ".identity");
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        await ToolchainEnvironment.RunAsync(
+        await toolchainEnvironment.RunAsync(
             dotnet,
             [
                 "test",
@@ -124,7 +126,7 @@ public sealed class BindingGenerationProcessTests
                 OUTPUT + "=" + output
             ],
             root,
-            DotNetSdkEnvironment.Create(dotnet),
+            dotNetSdkEnvironment.Create(dotnet),
             timeout.Token
         );
         return File.ReadAllText(output);

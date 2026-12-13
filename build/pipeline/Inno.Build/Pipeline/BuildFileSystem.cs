@@ -6,9 +6,9 @@ using Inno.Core.IO;
 
 namespace Inno.Build;
 
-internal static class BuildFileSystem
+internal sealed class BuildFileSystem
 {
-    internal static async ValueTask MergeDirectoryAsync(
+    internal async ValueTask MergeDirectoryAsync(
         string source,
         string destination,
         CancellationToken cancellationToken
@@ -36,7 +36,7 @@ internal static class BuildFileSystem
         }
     }
 
-    internal static async ValueTask CopyDirectoryAsync(
+    internal async ValueTask CopyDirectoryAsync(
         string source,
         string destination,
         CancellationToken cancellationToken
@@ -60,7 +60,7 @@ internal static class BuildFileSystem
         }
     }
 
-    internal static async ValueTask CopyFileAsync(
+    internal async ValueTask CopyFileAsync(
         string source,
         string destination,
         CancellationToken cancellationToken
@@ -89,7 +89,7 @@ internal static class BuildFileSystem
         }
     }
 
-    internal static void InstallDirectoryAtomically(
+    internal void InstallDirectoryAtomically(
         string source,
         string destination
     ) => AtomicDirectory.Install(source, destination);

@@ -8,9 +8,11 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Isolates a managed tool invocation from the invoking IDE's SDK and MSBuild process identity.
 /// </summary>
-public static class DotNetSdkEnvironment
+public sealed class DotNetSdkEnvironment
 {
-    private static readonly string[] AMBIENT_SDK_VARIABLES =
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
+    private readonly string[] m_ambientSdkVariables =
     [
         "MSBuildSDKsPath", "MSBUILD_EXE_PATH", "MSBuildExtensionsPath",
         "MSBuildExtensionsPath32", "MSBuildExtensionsPath64",
@@ -37,12 +39,12 @@ public static class DotNetSdkEnvironment
     /// <exception cref="FileNotFoundException">
     /// The selected managed executable cannot be resolved.
     /// </exception>
-    public static IReadOnlyDictionary<string, string?> Create(
+    public IReadOnlyDictionary<string, string?> Create(
         string hostPath,
         IReadOnlyDictionary<string, string>? environment = null
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostPath);
-        string host = ToolchainEnvironment.ResolveExecutable(hostPath);
+        string host = m_toolchainEnvironment.ResolveExecutable(hostPath);
         var selected = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         if (environment is not null)
         {
@@ -51,7 +53,7 @@ public static class DotNetSdkEnvironment
                 selected[name] = value;
             }
         }
-        foreach (string variable in AMBIENT_SDK_VARIABLES)
+        foreach (string variable in m_ambientSdkVariables)
         {
             selected[variable] = null;
         }

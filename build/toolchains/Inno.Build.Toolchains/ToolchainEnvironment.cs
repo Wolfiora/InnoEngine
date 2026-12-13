@@ -13,7 +13,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Provides deterministic host-process and workspace operations shared by native dependency toolchains.
 /// </summary>
-public static class ToolchainEnvironment
+public sealed class ToolchainEnvironment
 {
     /// <summary>
     /// Runs a child build using a complete argument string, without a shell.
@@ -42,7 +42,7 @@ public static class ToolchainEnvironment
     /// <exception cref="IOException">
     /// Redirected output cannot be read or forwarded; the process tree is terminated before failure returns.
     /// </exception>
-    public static Task RunAsync(
+    public Task RunAsync(
         string fileName,
         string arguments,
         string workingDirectory,
@@ -84,7 +84,7 @@ public static class ToolchainEnvironment
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled.
     /// </exception>
-    public static Task RunAsync(
+    public Task RunAsync(
         NativeBuildContext context,
         string fileName,
         IReadOnlyList<string> arguments,
@@ -125,7 +125,7 @@ public static class ToolchainEnvironment
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled.
     /// </exception>
-    public static Task RunAsync(
+    public Task RunAsync(
         NativeBuildContext context,
         string fileName,
         string arguments,
@@ -171,7 +171,7 @@ public static class ToolchainEnvironment
     /// <exception cref="IOException">
     /// Redirected output cannot be read or forwarded; the process tree is terminated before failure returns.
     /// </exception>
-    public static Task RunAsync(
+    public Task RunAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         string workingDirectory,
@@ -212,7 +212,7 @@ public static class ToolchainEnvironment
     /// <exception cref="OperationCanceledException">
     /// Execution was canceled.
     /// </exception>
-    public static Task RunAsync(
+    public Task RunAsync(
         NativeBuildContext context,
         string fileName,
         IReadOnlyList<string> arguments,
@@ -267,7 +267,7 @@ public static class ToolchainEnvironment
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled after retiring its owned process tree.
     /// </exception>
-    public static Task RunAsync(
+    public Task RunAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         string workingDirectory,
@@ -301,7 +301,7 @@ public static class ToolchainEnvironment
     /// <exception cref="FileNotFoundException">
     /// The executable is unavailable at the supplied path or on PATH.
     /// </exception>
-    public static string ResolveExecutable(string name)
+    public string ResolveExecutable(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (File.Exists(name))
@@ -342,7 +342,7 @@ public static class ToolchainEnvironment
     /// <returns>
     /// Complete standard output after successful discovery; errors and cancellation propagate.
     /// </returns>
-    public static async Task<string> CaptureOutputAsync(
+    public async Task<string> CaptureOutputAsync(
         ProcessStartInfo start,
         CancellationToken cancellationToken
     ) {
@@ -383,7 +383,7 @@ public static class ToolchainEnvironment
     /// <exception cref="IOException">
     /// Redirected output cannot be read or forwarded; the process tree is terminated before failure returns.
     /// </exception>
-    public static async Task<string> CaptureOutputAsync(
+    public async Task<string> CaptureOutputAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         string workingDirectory,
@@ -411,7 +411,7 @@ public static class ToolchainEnvironment
     /// <exception cref="ArgumentException">
     /// The configuration is unsupported.
     /// </exception>
-    public static void ValidateConfiguration(string configuration)
+    public void ValidateConfiguration(string configuration)
     {
         if (configuration is not (ToolchainLayout.DEBUG_CONFIGURATION or ToolchainLayout.RELEASE_CONFIGURATION))
         {
@@ -428,7 +428,7 @@ public static class ToolchainEnvironment
     /// <exception cref="InvalidOperationException">
     /// Thrown when no repository marker exists above the toolchain assembly directory.
     /// </exception>
-    public static string FindRepoRoot()
+    public string FindRepoRoot()
     {
         string location = typeof(ToolchainEnvironment).Assembly.Location;
         string outputRoot = string.IsNullOrEmpty(location) ? AppContext.BaseDirectory : Path.GetDirectoryName(location)!;
@@ -458,7 +458,7 @@ public static class ToolchainEnvironment
     /// <returns>
     /// <see langword="true"/> when at least one token occurs in the value; otherwise <see langword="false"/>.
     /// </returns>
-    public static bool ContainsAny(
+    public bool ContainsAny(
         string value,
         params string[] needles
     ) {
@@ -485,7 +485,7 @@ public static class ToolchainEnvironment
     /// <returns>
     /// The deterministic output file name.
     /// </returns>
-    public static string NormalizeOutputName(
+    public string NormalizeOutputName(
         string fileName,
         string config
     ) {
@@ -504,7 +504,7 @@ public static class ToolchainEnvironment
     /// <returns>
     /// The normalized artifact stem without a configuration suffix.
     /// </returns>
-    public static string TrimConfigSuffix(string baseName)
+    public string TrimConfigSuffix(string baseName)
     {
         if (baseName.EndsWith("Release", StringComparison.OrdinalIgnoreCase))
         {
@@ -527,7 +527,7 @@ public static class ToolchainEnvironment
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="path"/> is empty or does not resolve to an absolute path.
     /// </exception>
-    public static void DeleteDirectory(string path)
+    public void DeleteDirectory(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (!Path.IsPathFullyQualified(path))
@@ -541,10 +541,10 @@ public static class ToolchainEnvironment
         }
     }
 
-    private static IReadOnlyDictionary<string, string?> CaptureEnvironmentOverrides(IReadOnlyDictionary<string, string> environment)
+    private IReadOnlyDictionary<string, string?> CaptureEnvironmentOverrides(IReadOnlyDictionary<string, string> environment)
         => environment.ToDictionary(static entry => entry.Key, static entry => (string?)entry.Value, StringComparer.OrdinalIgnoreCase);
 
-    private static async Task RunCoreAsync(
+    private async Task RunCoreAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         string workingDirectory,
@@ -560,7 +560,7 @@ public static class ToolchainEnvironment
         await RunProcessAsync(start, environment, standardOutput, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task RunProcessAsync(
+    private async Task RunProcessAsync(
         ProcessStartInfo start,
         IReadOnlyDictionary<string, string?>? environment,
         TextWriter standardOutput,
@@ -602,7 +602,7 @@ public static class ToolchainEnvironment
         }
     }
 
-    private static async Task ForwardAsync(
+    private async Task ForwardAsync(
         StreamReader source,
         TextWriter destination
     ) {

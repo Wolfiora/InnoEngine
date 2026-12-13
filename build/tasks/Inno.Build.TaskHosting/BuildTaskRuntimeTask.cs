@@ -16,6 +16,8 @@ namespace Inno.Build.TaskHosting;
 /// </summary>
 public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
 {
+    private readonly TaskRuntimePreparation m_taskRuntimePreparation = new();
+    private readonly TaskRuntimeRequestKey m_taskRuntimeRequestKey = new();
     private readonly object m_cancellationGate = new();
     private readonly CancellationTokenSource m_cancellation = new();
     private bool m_finished;
@@ -80,6 +82,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
             {
                 throw new InvalidOperationException("Task-runtime preparation requires the MSBuild Build-lifetime registry.");
             }
+            var scope = new TaskRuntimeBuildScope(engine, m_taskRuntimePreparation);
             string project = RequireAbsolute(ProjectFile);
             string artifacts = RequireAbsolute(ArtifactsDirectory);
             string load = RequireAbsolute(LoadDirectory);
@@ -109,16 +112,16 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
                 engine,
                 token
             );
-            TaskRuntimePreparation.RegisterWorkspaceReader(load, artifacts, token);
-            TaskRuntimeRequestSnapshot initial = TaskRuntimeRequestKey.Capture(project, artifacts, targets, properties, token);
+            m_taskRuntimePreparation.RegisterWorkspaceReader(load, artifacts, token);
+            TaskRuntimeRequestSnapshot initial = m_taskRuntimeRequestKey.Capture(project, artifacts, targets, properties, token);
             bool restoreRequired = initial.needsRestore;
             bool restoreRequested = targets.Contains("Restore", StringComparer.OrdinalIgnoreCase);
             string? request = restoreRequired ? null : initial.key;
-            if (request is not null && (TaskRuntimeBuildScope.Read(engine, request, load, cancellationToken: token)
-                                        ?? TaskRuntimePreparation.ReadRequest(cache, request, load, token)) is ITaskItem[] reused
+            if (request is not null && (scope.Read(request, load, cancellationToken: token)
+                                        ?? m_taskRuntimePreparation.ReadRequest(cache, request, load, token)) is ITaskItem[] reused
             ) {
                 TargetOutputs = reused;
-                TaskRuntimeBuildScope.Register(engine, request, reused);
+                scope.Register(request, reused);
                 Log.LogMessage(MessageImportance.High, "INNO-TASK-RUNTIME reused {0}", request);
                 return true;
             }
@@ -165,7 +168,13 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
                     }
                 }
                 TaskRuntimeRequestSnapshot restoredInputs = restoreRequired || restoreRequested
-                                                            ? TaskRuntimeRequestKey.Capture(project, artifacts, targets, properties, token)
+                                                            ? m_taskRuntimeRequestKey.Capture(
+                                                                project,
+                                                                artifacts,
+                                                                targets,
+                                                                properties,
+                                                                token
+                                                            )
                                                             : initial;
                 foreach (TaskRuntimeRestoreRequest inputRestore in restoredInputs.restoreRequests
                     .DistinctBy(static input => (
@@ -200,7 +209,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
                 }
                 TaskRuntimeRequestSnapshot locked = restoredInputs != initial && restoredInputs.restoreRequests.Count == 0
                                                     ? restoredInputs
-                                                    : TaskRuntimeRequestKey.Capture(project, artifacts, targets, properties, token);
+                                                    : m_taskRuntimeRequestKey.Capture(project, artifacts, targets, properties, token);
                 if (locked.needsRestore)
                 {
                     throw new InvalidOperationException("Task-runtime dependencies are not restored.");
@@ -210,11 +219,11 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
                     throw new InvalidOperationException("Task-runtime inputs changed while waiting for build ownership.");
                 }
                 request = locked.key;
-                if ((TaskRuntimeBuildScope.Read(engine, request, load, cancellationToken: token)
-                     ?? TaskRuntimePreparation.ReadRequest(cache, request, load, token)) is ITaskItem[] completed
+                if ((scope.Read(request, load, cancellationToken: token)
+                     ?? m_taskRuntimePreparation.ReadRequest(cache, request, load, token)) is ITaskItem[] completed
                 ) {
                     TargetOutputs = completed;
-                    TaskRuntimeBuildScope.Register(engine, request, completed);
+                    scope.Register(request, completed);
                     Log.LogMessage(MessageImportance.High, "INNO-TASK-RUNTIME reused {0}", request);
                     return true;
                 }
@@ -245,7 +254,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
                 {
                     throw new InvalidDataException("The task project returned no runtime closure.");
                 }
-                TaskRuntimeRequestSnapshot compiled = TaskRuntimeRequestKey.Capture(project, artifacts, targets, properties, token);
+                TaskRuntimeRequestSnapshot compiled = m_taskRuntimeRequestKey.Capture(project, artifacts, targets, properties, token);
                 if (compiled.key != request)
                 {
                     throw new InvalidOperationException(
@@ -253,14 +262,14 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
                         + locked.DescribeChanges(compiled)
                     );
                 }
-                TargetOutputs = TaskRuntimePreparation.Publish(cache, TargetOutputs, engine, load, token);
-                TaskRuntimePreparation.RegisterReader(
+                TargetOutputs = m_taskRuntimePreparation.Publish(cache, TargetOutputs, scope, load, token);
+                m_taskRuntimePreparation.RegisterReader(
                     load,
                     TargetOutputs.Single(static item => item.GetMetadata("RelativePath") == "Inno.Build.Tasks.dll").ItemSpec
                 );
                 workspaces.Record(artifacts, artifacts + ".lock", [], null, null, token);
-                TaskRuntimeBuildScope.Register(engine, request, TargetOutputs);
-                TaskRuntimePreparation.RecordRequest(cache, request, TargetOutputs);
+                scope.Register(request, TargetOutputs);
+                m_taskRuntimePreparation.RecordRequest(cache, request, TargetOutputs);
                 Log.LogMessage(MessageImportance.High, "INNO-TASK-RUNTIME prepared {0}", request);
             }
             return true;

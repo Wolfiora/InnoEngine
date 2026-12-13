@@ -12,9 +12,12 @@ using BGCS.Core.Hosting;
 
 namespace Inno.Build.Bindings;
 
-internal static class BindingHostExecution
+internal sealed class BindingHostExecution
 {
-    internal static void Generate(
+    private readonly BindingHostFactory m_bindingHostFactory = new();
+    private readonly BindingNativeCompilation m_bindingNativeCompilation = new();
+
+    internal void Generate(
         GenerationRequest request,
         NativeBindingProfile profile,
         string engineRoot,
@@ -23,7 +26,7 @@ internal static class BindingHostExecution
         CancellationToken cancellationToken
     ) => GenerateAsync(request, profile, engineRoot, nativeOutput, managedOutput, cancellationToken).GetAwaiter().GetResult();
 
-    private static async Task GenerateAsync(
+    private async Task GenerateAsync(
         GenerationRequest request,
         NativeBindingProfile profile,
         string engineRoot,
@@ -31,8 +34,8 @@ internal static class BindingHostExecution
         string managedOutput,
         CancellationToken cancellationToken
     ) {
-        await using BindingHost host = BindingHostFactory.CreateBuilder(profile, cancellationToken).Build();
-        await using HostServices services = BindingHostFactory.CreateHostServices(engineRoot);
+        await using BindingHost host = m_bindingHostFactory.CreateBuilder(profile, cancellationToken).Build();
+        await using HostServices services = m_bindingHostFactory.CreateHostServices(engineRoot);
         GenerationResult result = await host.GenerateAsync(request, cancellationToken).ConfigureAwait(false);
         foreach (BindingDiagnostic diagnostic in result.diagnostics)
         {
@@ -107,6 +110,6 @@ internal static class BindingHostExecution
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(Path.Combine(result.outputRoot, artifact.relativePath), destination, overwrite: false);
         }
-        BindingNativeCompilation.Write(manifest, result, request, engineRoot, nativeOutput, cancellationToken);
+        m_bindingNativeCompilation.Write(manifest, result, request, engineRoot, nativeOutput, cancellationToken);
     }
 }

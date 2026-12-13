@@ -62,7 +62,7 @@ public sealed class GameContentCompilerBindingTests
     private sealed class FixturePackager : IGameBuildTarget
     {
         public BuildTargetID id => new("fixture-platform");
-        public ManagedDeploymentID defaultManagedDeployment => ManagedDeploymentID.coreClr;
+        public ManagedDeploymentID defaultManagedDeployment => new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR);
         public string runtimeIdentifier => "fixture-rid";
         public string displayName => "Fixture";
 

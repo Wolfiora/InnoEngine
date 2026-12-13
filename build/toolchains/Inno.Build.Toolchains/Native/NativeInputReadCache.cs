@@ -14,6 +14,7 @@ namespace Inno.Build.Toolchains;
 
 internal sealed class NativeInputReadCache
 {
+    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
     private readonly NativeBuildInputState m_state;
     private readonly string m_phase;
     private readonly Dictionary<string, IReadOnlyList<(string relative, string physical)>> m_roots;
@@ -43,7 +44,7 @@ internal sealed class NativeInputReadCache
     internal NativeInputSnapshot CaptureRecordedInputs(string engineRoot)
         => new(
             m_readingPaths.Select(entry => new NativeInputSnapshot.Entry(
-                NativeBuildInput.FromPath(engineRoot, entry.Key).logicalPath,
+                m_nativeBuildInputResolver.FromPath(engineRoot, entry.Key).logicalPath,
                 entry.Key,
                 m_hashes[entry.Value]
             ))

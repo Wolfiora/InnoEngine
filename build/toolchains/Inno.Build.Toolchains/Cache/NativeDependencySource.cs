@@ -10,9 +10,12 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Toolchains;
 
-internal static class NativeDependencySource
+internal sealed class NativeDependencySource
 {
-    internal static async Task<Dictionary<string, string>> CaptureAsync(
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
+    internal async Task<Dictionary<string, string>> CaptureAsync(
         string root,
         IEnumerable<string> paths,
         CancellationToken cancellationToken
@@ -58,14 +61,14 @@ internal static class NativeDependencySource
                 {
                     throw new InvalidDataException("Native dependency input has no committed owner: " + path);
                 }
-                result.Add(path, NativeBuildFingerprint.Create([entry], []));
+                result.Add(path, m_nativeBuildFingerprint.Create([entry], []));
             }
         }
 
         await VerifyWorkingTreeAsync(root, "HEAD", roots, cancellationToken).ConfigureAwait(false);
         return result;
         Task<string> GitAsync(string[] arguments)
-            => ToolchainEnvironment.CaptureOutputAsync(
+            => m_toolchainEnvironment.CaptureOutputAsync(
                 "git",
                 ["--literal-pathspecs", ..arguments],
                 root,
@@ -73,7 +76,7 @@ internal static class NativeDependencySource
             );
     }
 
-    private static async Task VerifyWorkingTreeAsync(
+    private async Task VerifyWorkingTreeAsync(
         string root,
         string revision,
         string[] paths,
@@ -108,7 +111,7 @@ internal static class NativeDependencySource
                     // A consumer does not need a third-party checkout. An initialized checkout is mutable and must be checked.
                     if (File.Exists(Path.Combine(path, ".git")) || Directory.Exists(Path.Combine(path, ".git")))
                     {
-                        string head = await ToolchainEnvironment.CaptureOutputAsync(
+                        string head = await m_toolchainEnvironment.CaptureOutputAsync(
                             "git",
                             ["rev-parse", "HEAD"],
                             path,
@@ -179,7 +182,7 @@ internal static class NativeDependencySource
             }
         }
         Task<string> GitAsync(string[] arguments)
-            => ToolchainEnvironment.CaptureOutputAsync(
+            => m_toolchainEnvironment.CaptureOutputAsync(
                 "git",
                 ["--literal-pathspecs", ..arguments],
                 root,

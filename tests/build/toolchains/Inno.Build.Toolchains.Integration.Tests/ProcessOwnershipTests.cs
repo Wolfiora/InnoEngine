@@ -11,6 +11,8 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class ProcessOwnershipTests
 {
+    private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
+
     [Theory]
     [InlineData("{\"directory\":\"valid\",\"processId\":\"wrong\",\"startedUtcTicks\":1}")]
     [InlineData("{\"directory\":\"valid\",\"processId\":1,\"startedUtcTicks\":null}")]
@@ -153,7 +155,7 @@ public sealed class ProcessOwnershipTests
             {
                 publisher.Record(workspace, workspace + ".lock", [], "preferred", "fixture");
             }
-            BuildCacheCleanupPlan plan = BuildCacheCleanupPlan.Create(
+            BuildCacheCleanupPlan plan = m_buildCacheCleanupPlanPlanner.Create(
                 root,
                 [publisher.Describe("workspace")],
                 new BuildCachePolicy(0, 0, TimeSpan.FromSeconds(10)),

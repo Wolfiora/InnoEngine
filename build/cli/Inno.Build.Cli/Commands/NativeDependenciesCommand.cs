@@ -13,9 +13,15 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Cli;
 
-internal static class NativeDependenciesCommand
+internal sealed class NativeDependenciesCommand
 {
-    internal static async Task RunAsync(
+    private readonly NativeArtifactTransfer m_nativeArtifactTransfer = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+    private readonly NativePlatformInputs m_nativePlatformInputs = new();
+    private readonly ProductNativePreparation m_productNativePreparation = new();
+    private readonly StandardBuildCaches m_standardBuildCaches = new();
+
+    internal async Task RunAsync(
         BuildCommandContext request,
         BuildCommandLine options,
         CancellationToken cancellationToken
@@ -23,13 +29,13 @@ internal static class NativeDependenciesCommand
         string operation = options.Read("operation", "produce");
         if (operation == "import-cache")
         {
-            await NativeArtifactTransfer.ImportAsync(request.root, options.Require("input"), cancellationToken).ConfigureAwait(false);
+            await m_nativeArtifactTransfer.ImportAsync(request.root, options.Require("input"), cancellationToken).ConfigureAwait(false);
             return;
         }
 
         if (operation == "export-cache")
         {
-            await NativeArtifactTransfer.ExportAsync(
+            await m_nativeArtifactTransfer.ExportAsync(
                 request.root,
                 options.Require("output"),
                 cancellationToken: cancellationToken
@@ -39,7 +45,8 @@ internal static class NativeDependenciesCommand
 
         if (operation == "prepare-platform")
         {
-            await NativePlatformInputs.PrepareAsync(
+            await m_nativePlatformInputs.PrepareAsync(
+                this,
                 request,
                 options.Require("output"),
                 options.Read("input", string.Empty),
@@ -82,7 +89,7 @@ internal static class NativeDependenciesCommand
             string output = options.Require("output");
             try
             {
-                IReadOnlyList<NativeDependencyAsset> assets = await NativeDependencyManifest.SelectAsync(
+                IReadOnlyList<NativeDependencyAsset> assets = await m_nativeDependencyManifest.SelectAsync(
                     request.root,
                     options.Require("native-dependencies"),
                     request.target.value,
@@ -116,7 +123,7 @@ internal static class NativeDependenciesCommand
         _ = await ProduceAsync(request, product, request.configuration, options.Require("output"), cancellationToken).ConfigureAwait(false);
     }
 
-    internal static async Task VerifyBindingsAsync(
+    internal async Task VerifyBindingsAsync(
         BuildCommandContext request,
         NativeProductContribution product,
         string configuration,
@@ -163,7 +170,7 @@ internal static class NativeDependenciesCommand
         );
     }
 
-    internal static async Task<string> ProduceAsync(
+    internal async Task<string> ProduceAsync(
         BuildCommandContext request,
         NativeProductContribution product,
         string configuration,
@@ -184,12 +191,12 @@ internal static class NativeDependenciesCommand
                 .ConfigureAwait(false)
         );
         Report("toolchain");
-        StandardBuildCaches.CreateOwners(request.root, product.plan.steps.Select(static step => step.component).ToArray());
-        string identity = await ProductNativePreparation.FreezeAsync(context, product.plan, cancellationToken).ConfigureAwait(false);
+        m_standardBuildCaches.CreateOwners(request.root, product.plan.steps.Select(static step => step.component).ToArray());
+        string identity = await m_productNativePreparation.FreezeAsync(context, product.plan, cancellationToken).ConfigureAwait(false);
         Report("input-capture");
         using ProductNativeBuildResult products = await product.BuildAsync(context, cancellationToken).ConfigureAwait(false);
         Report("production");
-        if (identity != await ProductNativePreparation.FreezeAsync(
+        if (identity != await m_productNativePreparation.FreezeAsync(
             context.BeginInputVerification("dependency-export"),
             product.plan,
             cancellationToken
@@ -198,7 +205,7 @@ internal static class NativeDependenciesCommand
             throw new InvalidOperationException("Native producer inputs changed before export.");
         }
         Report("pre-export-verification");
-        string selection = await NativeDependencyManifest.ExportAsync(
+        string selection = await m_nativeDependencyManifest.ExportAsync(
             context,
             product.plan,
             products,
@@ -206,7 +213,7 @@ internal static class NativeDependenciesCommand
             cancellationToken
         ).ConfigureAwait(false);
         Report("export");
-        if (identity != await ProductNativePreparation.FreezeAsync(
+        if (identity != await m_productNativePreparation.FreezeAsync(
             context.BeginInputVerification("dependency-export-complete"),
             product.plan,
             cancellationToken

@@ -12,6 +12,9 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class BuildCacheWorkspaceLinkTests
 {
+    private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [UnixFileLinksFact]
     [SupportedOSPlatform("macos")]
     [SupportedOSPlatform("linux")]
@@ -34,7 +37,7 @@ public sealed class BuildCacheWorkspaceLinkTests
                 .Where(path => new FileInfo(path).LinkTarget is null)
                 .Sum(path => new FileInfo(path).Length);
             publisher.Record(workspace, producer, [], null, "macos-arm64");
-            BuildCacheCleanupPlan measured = BuildCacheCleanupPlan.Create(
+            BuildCacheCleanupPlan measured = m_buildCacheCleanupPlanPlanner.Create(
                 root,
                 [publisher.Describe("fixture")],
                 new BuildCachePolicy(0, 0),
@@ -42,7 +45,7 @@ public sealed class BuildCacheWorkspaceLinkTests
             );
             Assert.Equal(bytes, measured.totalBytes);
         }
-        BuildCacheCleanupPlan plan = BuildCacheCleanupPlan.Create(
+        BuildCacheCleanupPlan plan = m_buildCacheCleanupPlanPlanner.Create(
             root,
             [publisher.Describe("fixture")],
             new BuildCachePolicy(0, 0),
@@ -99,7 +102,7 @@ public sealed class BuildCacheWorkspaceLinkTests
         string link = Path.Combine(workspace, "alias");
         if (OperatingSystem.IsWindows())
         {
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchainEnvironment.RunAsync(
                 "cmd.exe",
                 ["/d", "/c", "mklink", "/J", link, target],
                 root,

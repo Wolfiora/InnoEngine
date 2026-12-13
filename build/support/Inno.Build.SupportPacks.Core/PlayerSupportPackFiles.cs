@@ -14,8 +14,11 @@ namespace Inno.Build.SupportPacks;
 /// <summary>
 /// Prepares explicit product source and reference inputs for isolated Support Pack publication.
 /// </summary>
-public static class PlayerSupportPackFiles
+public sealed class PlayerSupportPackFiles
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     /// <summary>
     /// Copies the selected project's evaluated source closure into isolated template input.
     /// </summary>
@@ -40,14 +43,14 @@ public static class PlayerSupportPackFiles
     /// <exception cref="InvalidDataException">
     /// Source paths collide, escape the root, or the closure is empty.
     /// </exception>
-    public static async Task CopyPlayerSourcesAsync(
+    public async Task CopyPlayerSourcesAsync(
         PlayerSupportPackBuildContext context,
         string project,
         string destination,
         IReadOnlyDictionary<string, string>? environment = null,
         CancellationToken cancellationToken = default
     ) {
-        string evaluated = await ToolchainEnvironment.CaptureOutputAsync(
+        string evaluated = await m_toolchainEnvironment.CaptureOutputAsync(
             context.sdk.hostPath,
             [
                 context.sdk.cliPath,
@@ -60,7 +63,7 @@ public static class PlayerSupportPackFiles
                 "-nologo"
             ],
             context.engineRoot,
-            DotNetSdkEnvironment.Create(context.sdk.hostPath, environment),
+            m_dotNetSdkEnvironment.Create(context.sdk.hostPath, environment),
             cancellationToken
         ).ConfigureAwait(false);
         using JsonDocument document = JsonDocument.Parse(evaluated);
@@ -120,7 +123,7 @@ public static class PlayerSupportPackFiles
     /// <exception cref="FileNotFoundException">
     /// A required built generator is absent.
     /// </exception>
-    public static async Task CopyCompositionInputsAsync(
+    public async Task CopyCompositionInputsAsync(
         PlayerSupportPackBuildContext context,
         string project,
         string playerDirectory,
@@ -128,7 +131,7 @@ public static class PlayerSupportPackFiles
         IReadOnlyDictionary<string, string>? environment = null,
         CancellationToken cancellationToken = default
     ) {
-        string evaluated = await ToolchainEnvironment.CaptureOutputAsync(
+        string evaluated = await m_toolchainEnvironment.CaptureOutputAsync(
             context.sdk.hostPath,
             [
                 context.sdk.cliPath,
@@ -143,7 +146,7 @@ public static class PlayerSupportPackFiles
                 .. buildProperties
             ],
             context.engineRoot,
-            DotNetSdkEnvironment.Create(context.sdk.hostPath, environment),
+            m_dotNetSdkEnvironment.Create(context.sdk.hostPath, environment),
             cancellationToken
         ).ConfigureAwait(false);
         using JsonDocument document = JsonDocument.Parse(evaluated);
@@ -187,7 +190,7 @@ public static class PlayerSupportPackFiles
     /// <exception cref="InvalidDataException">
     /// The build produced no runtime compilation references.
     /// </exception>
-    public static void CopyReferences(
+    public void CopyReferences(
         string buildOutput,
         string destination,
         string productAssemblyName

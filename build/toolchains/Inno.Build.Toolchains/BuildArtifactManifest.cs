@@ -12,7 +12,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Validates complete build outputs against their input identity and recorded file hashes.
 /// </summary>
-public static class BuildArtifactManifest
+public sealed class BuildArtifactManifest
 {
     private const string FILE_NAME = "generation-manifest.json";
 
@@ -37,7 +37,7 @@ public static class BuildArtifactManifest
     /// <exception cref="IOException">
     /// An output or manifest cannot be read or written.
     /// </exception>
-    public static void Write(
+    public void Write(
         string directory,
         string fingerprint,
         IReadOnlyList<string> outputDirectories,
@@ -89,7 +89,7 @@ public static class BuildArtifactManifest
     /// <exception cref="IOException">
     /// An existing output cannot be read.
     /// </exception>
-    public static bool IsComplete(
+    public bool IsComplete(
         string directory,
         string fingerprint,
         IReadOnlyList<string> outputDirectories,
@@ -131,7 +131,7 @@ public static class BuildArtifactManifest
                && files.All(pair => expected.TryGetValue(pair.Key, out string? value) && pair.Value == value);
     }
 
-    private static Dictionary<string, string> ReadFiles(
+    private Dictionary<string, string> ReadFiles(
         string directory,
         IReadOnlyList<string> outputDirectories,
         NativeBuildContext? context

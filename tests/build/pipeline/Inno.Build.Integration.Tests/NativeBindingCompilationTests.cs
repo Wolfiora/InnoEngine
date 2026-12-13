@@ -23,6 +23,9 @@ namespace Inno.Build.Integration.Tests;
 [Trait("ExternalDependency", "BGCS")]
 public sealed class NativeBindingCompilationTests
 {
+    private readonly NativeBindingGenerationDescriptor.Store m_nativeBindingGenerationDescriptorStore = new();
+    private readonly StandardBuildHosts m_standardBuildHosts = new();
+
     [Fact]
     public async Task TargetCompilationReplacesHostSourceAndRejectsAMissingSelection()
     {
@@ -47,7 +50,7 @@ public sealed class NativeBindingCompilationTests
                 })
             );
             string engine = TestRepository.GetRoot(typeof(NativeBindingCompilationTests).Assembly);
-            BuildHostDescriptor host = StandardBuildHosts.Capture();
+            BuildHostDescriptor host = m_standardBuildHosts.Capture();
             PlatformTargetDescriptor[] targets = [WindowsX64BuildModule.target, MacOSArm64BuildModule.target];
             string targetID = Assert.Single(
                 targets.Where(target => (target.platform == host.system && target.architecture == host.architecture))
@@ -139,7 +142,7 @@ public sealed class NativeBindingCompilationTests
             Assert.True(File.Exists(Path.Combine(root, "bin", "Release", "net10.0", "Fixture.dll")), output);
 
             string selection = Path.Combine(root, "SelectedBindings.props");
-            NativeBindingGenerationDescriptor.WriteSelection(
+            m_nativeBindingGenerationDescriptorStore.WriteSelection(
                 selection,
                 new Dictionary<string, NativeBindingGenerationDescriptor>
                 {
@@ -176,7 +179,7 @@ public sealed class NativeBindingCompilationTests
             Assert.True(File.Exists(Path.Combine(frozen, "obj", "Release", "net10.0", "bindings", "Bindings.cs")));
 
             string staticSelection = Path.Combine(root, "StaticBindings.props");
-            NativeBindingGenerationDescriptor.WriteSelection(
+            m_nativeBindingGenerationDescriptorStore.WriteSelection(
                 staticSelection,
                 new Dictionary<string, NativeBindingGenerationDescriptor>
                 {

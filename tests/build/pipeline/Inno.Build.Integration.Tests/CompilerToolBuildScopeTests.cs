@@ -14,6 +14,9 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class CompilerToolBuildScopeTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Theory]
     [InlineData("Debug")]
     [InlineData("Release")]
@@ -63,7 +66,7 @@ public sealed class CompilerToolBuildScopeTests
                   </ItemGroup>
                 </Project>
                 """);
-            string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
+            string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             for (int run = 0; run < 3; run++)
             {
@@ -72,7 +75,7 @@ public sealed class CompilerToolBuildScopeTests
                     File.AppendAllText(Path.Combine(root, "Tool", "Tool.cs"), "\npublic sealed class ChangedToolMarker { }\n");
                 }
                 string binlog = Path.Combine(root, run + ".binlog");
-                await ToolchainEnvironment.RunAsync(
+                await m_toolchainEnvironment.RunAsync(
                     dotnet,
                     [
                         "build",
@@ -87,7 +90,7 @@ public sealed class CompilerToolBuildScopeTests
                         "-bl:" + binlog
                     ],
                     root,
-                    DotNetSdkEnvironment.Create(dotnet),
+                    m_dotNetSdkEnvironment.Create(dotnet),
                     timeout.Token
                 );
                 int compilations = 0;

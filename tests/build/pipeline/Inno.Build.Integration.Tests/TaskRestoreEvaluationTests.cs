@@ -11,6 +11,8 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class TaskRestoreEvaluationTests
 {
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -122,7 +124,7 @@ public sealed class TaskRestoreEvaluationTests
                 )
             ).Save(parent);
 
-            var start = new ProcessStartInfo(ToolchainEnvironment.ResolveExecutable("dotnet"))
+            var start = new ProcessStartInfo(m_toolchainEnvironment.ResolveExecutable("dotnet"))
             {
                 UseShellExecute = false,
                 RedirectStandardOutput = true,

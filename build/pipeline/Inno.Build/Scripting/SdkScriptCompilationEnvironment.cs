@@ -20,6 +20,11 @@ namespace Inno.Build;
 public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironmentProvider
 {
     private const string FRAMEWORK_PROPERTIES = "-getProperty:TargetFramework,LangVersion,DefineConstants,NETCoreSdkVersion,NetCoreTargetingPackRoot";
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
+    private readonly InstalledScriptFramework.Resolver m_installedScriptFrameworkResolver = new();
+    private readonly ScriptPackageSnapshot.Reader m_scriptPackageSnapshotReader = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_dotnetHost;
     private readonly string m_projectRoot;
     private readonly SemaphoreSlim m_frameworkGate = new(1, 1);
@@ -67,7 +72,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
             .ToArray();
         string requests = Path.Combine(m_projectRoot, "Library", "Scripting", "SdkPackages");
         cancellationToken.ThrowIfCancellationRequested();
-        string? selection = ScriptPackageSnapshot.ReadSelectionKey(m_dotnetHost, requests, packages, runtimeIdentifier);
+        string? selection = m_scriptPackageSnapshotReader.ReadSelectionKey(m_dotnetHost, requests, packages, runtimeIdentifier);
         if (selection is null)
         {
             (ScriptPackageAssets assets, _) = await ResolvePackageAssetsAsync(
@@ -105,7 +110,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         string? selection,
         CancellationToken cancellationToken
     ) {
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveDirectoryAsync(
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveDirectoryAsync(
             m_dotnetHost,
             m_projectRoot,
             cancellationToken
@@ -187,7 +192,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
                 + string.Join(", ", unsupportedAssets)
             );
         }
-        ScriptPackageAssets assets = ScriptPackageSnapshot.ReadAssets(
+        ScriptPackageAssets assets = m_scriptPackageSnapshotReader.ReadAssets(
             ReadPaths("ResolvedCompileFileDefinitions"),
             ReadPaths("RuntimeCopyLocalItems"),
             cancellationToken
@@ -195,14 +200,14 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         ScriptPackageSnapshot? snapshot = null;
         if (selection is not null)
         {
-            snapshot = ScriptPackageSnapshot.Capture(
+            snapshot = m_scriptPackageSnapshotReader.Capture(
                 selection,
                 sdk,
                 Path.Combine(owner.directory, "obj", "project.assets.json"),
                 assets,
                 cancellationToken
             );
-            if (selection != ScriptPackageSnapshot.ReadSelectionKey(m_dotnetHost, requests, references, runtimeIdentifier))
+            if (selection != m_scriptPackageSnapshotReader.ReadSelectionKey(m_dotnetHost, requests, references, runtimeIdentifier))
             {
                 throw new InvalidOperationException(
                     "Script package settings changed during SDK resolution. Retry with the current settings."
@@ -224,7 +229,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         try
         {
             string requests = Path.Combine(m_projectRoot, "Library", "Scripting", "SdkInputs");
-            string? selection = InstalledScriptFramework.ReadSelectionKey(m_dotnetHost, requests);
+            string? selection = m_installedScriptFrameworkResolver.ReadSelectionKey(m_dotnetHost, requests);
             string configuration = ReadConfigurationIdentity(requests);
             ScriptCompilationInputs inputs = m_installedFramework is { } installed && installed.IsCurrent(selection)
                                              ? installed.inputs
@@ -244,7 +249,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
 
     private string ReadConfigurationIdentity(string requests)
     {
-        var paths = new SortedSet<string>(ScriptPackageSnapshot.EnumerateConfigurations(requests), StringComparer.Ordinal);
+        var paths = new SortedSet<string>(m_scriptPackageSnapshotReader.EnumerateConfigurations(requests), StringComparer.Ordinal);
         for (var directory = new DirectoryInfo(requests); directory is not null; directory = directory.Parent)
         {
             string path = Path.Combine(directory.FullName, "global.json");
@@ -269,7 +274,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         string? selection,
         CancellationToken cancellationToken
     ) {
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveDirectoryAsync(
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveDirectoryAsync(
             m_dotnetHost,
             m_projectRoot,
             cancellationToken
@@ -311,9 +316,9 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (selection is not null && selection == InstalledScriptFramework.ReadSelectionKey(m_dotnetHost, requests))
+        if (selection is not null && selection == m_installedScriptFrameworkResolver.ReadSelectionKey(m_dotnetHost, requests))
         {
-            m_installedFramework = InstalledScriptFramework.TryCreate(sdk, selection, installed);
+            m_installedFramework = m_installedScriptFrameworkResolver.TryCreate(sdk, selection, installed);
         }
         return installed;
     }
@@ -442,11 +447,11 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         using var errors = new StringWriter();
         try
         {
-            await ToolchainEnvironment.RunAsync(
+            await m_toolchainEnvironment.RunAsync(
                 sdk.hostPath,
                 arguments,
                 directory,
-                DotNetSdkEnvironment.Create(sdk.hostPath),
+                m_dotNetSdkEnvironment.Create(sdk.hostPath),
                 output,
                 errors,
                 cancellationToken
@@ -462,7 +467,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         }
     }
 
-    private static bool IsInstalledPackReference(
+    private bool IsInstalledPackReference(
         string packRoot,
         string path
     ) {

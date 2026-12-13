@@ -12,6 +12,9 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class BuildCacheRetirementTests : IDisposable
 {
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
+    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
+    private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoCacheRetirement", Guid.NewGuid().ToString("N"));
     private readonly List<OwnedCache> m_owners = [];
 
@@ -30,7 +33,11 @@ public sealed class BuildCacheRetirementTests : IDisposable
             BuildCacheArtifactRole.ProcessWorkingDirectory
         );
         BuildCacheArtifactDescriptor reusable = owner.Add("reusable", 3);
-        BuildCacheCleanupPlan plan = BuildCacheCleanupPlan.Create(m_root, [owner.descriptor], new BuildCachePolicy(long.MaxValue, 0));
+        BuildCacheCleanupPlan plan = m_buildCacheCleanupPlanPlanner.Create(
+            m_root,
+            [owner.descriptor],
+            new BuildCachePolicy(long.MaxValue, 0)
+        );
         Assert.Equal(process.directory, Assert.Single(plan.candidates).directory);
         Assert.Equal(process.directory, Assert.Single((await plan.ExecuteAsync()).retired));
         Assert.True(Directory.Exists(reusable.directory));
@@ -44,7 +51,7 @@ public sealed class BuildCacheRetirementTests : IDisposable
         BuildCacheArtifactDescriptor requiredByMac = owner.Add("windows-dependency", 3, targetID: "windows-x64");
         BuildCacheArtifactDescriptor mac = owner.Add("mac", 4, [requiredByMac.directory], "macos-arm64");
         BuildCacheArtifactDescriptor obsoleteWindows = owner.Add("windows-obsolete", 5, targetID: "windows-x64");
-        BuildCacheCleanupPlan plan = BuildCacheCleanupPlan.Create(
+        BuildCacheCleanupPlan plan = m_buildCacheCleanupPlanPlanner.Create(
             m_root,
             [owner.descriptor],
             new BuildCachePolicy(0, 0),
@@ -64,7 +71,7 @@ public sealed class BuildCacheRetirementTests : IDisposable
     {
         OwnedCache owner = AddOwner("retargeted");
         BuildCacheArtifactDescriptor original = owner.Add("candidate", 2, targetID: "windows-x64");
-        BuildCacheCleanupPlan plan = BuildCacheCleanupPlan.Create(
+        BuildCacheCleanupPlan plan = m_buildCacheCleanupPlanPlanner.Create(
             m_root,
             [owner.descriptor],
             new BuildCachePolicy(0, 0),
@@ -117,9 +124,9 @@ public sealed class BuildCacheRetirementTests : IDisposable
     {
         OwnedCache owner = AddOwner("native");
         BuildCacheArtifactDescriptor artifact = owner.Add("generation", 6);
-        BuildArtifactManifest.Write(artifact.directory, "fixture", ["Outputs"]);
+        m_buildArtifactManifest.Write(artifact.directory, "fixture", ["Outputs"]);
         BuildCacheCleanupPlan plan = CreatePlan();
-        using (BuildArtifactReadLease reading = await BuildArtifactReadLease.AcquireAsync(
+        using (BuildArtifactReadLease reading = await m_buildArtifactReadLeaseSource.AcquireAsync(
             artifact.directory,
             Path.GetDirectoryName(artifact.directory)!,
             "fixture",
@@ -201,10 +208,10 @@ public sealed class BuildCacheRetirementTests : IDisposable
         OwnedCache owner = AddOwner("native");
         BuildCacheArtifactDescriptor dependency = owner.Add("old-dependency", 6);
         BuildCacheArtifactDescriptor parent = owner.Add("new-parent", 8, [dependency.directory]);
-        BuildArtifactManifest.Write(parent.directory, "parent", ["Outputs"]);
-        BuildCacheCleanupPlan plan = BuildCacheCleanupPlan.Create(m_root, [owner.descriptor], new BuildCachePolicy(13, 0));
+        m_buildArtifactManifest.Write(parent.directory, "parent", ["Outputs"]);
+        BuildCacheCleanupPlan plan = m_buildCacheCleanupPlanPlanner.Create(m_root, [owner.descriptor], new BuildCachePolicy(13, 0));
         Assert.Equal(dependency.directory, Assert.Single(plan.candidates).directory);
-        using BuildArtifactReadLease reading = await BuildArtifactReadLease.AcquireAsync(
+        using BuildArtifactReadLease reading = await m_buildArtifactReadLeaseSource.AcquireAsync(
             parent.directory,
             Path.GetDirectoryName(parent.directory)!,
             "parent",
@@ -300,7 +307,7 @@ public sealed class BuildCacheRetirementTests : IDisposable
     {
         OwnedCache owner = AddOwner("native");
         BuildCacheArtifactDescriptor artifact = owner.Add("generation", 3);
-        Assert.Throws<TimeoutException>(() => BuildCacheCleanupPlan.Create(
+        Assert.Throws<TimeoutException>(() => m_buildCacheCleanupPlanPlanner.Create(
             m_root,
             [owner.descriptor],
             new BuildCachePolicy(0, 0, TimeSpan.FromTicks(1)),
@@ -367,7 +374,7 @@ public sealed class BuildCacheRetirementTests : IDisposable
         OwnedCache owner = AddOwner("native");
         BuildCacheArtifactDescriptor artifact = owner.Add("generation", 3);
         owner.roots.Add(artifact.directory);
-        BuildCacheCleanupPlan plan = BuildCacheCleanupPlan.Create(m_root, [owner.descriptor], new BuildCachePolicy(0, 0));
+        BuildCacheCleanupPlan plan = m_buildCacheCleanupPlanPlanner.Create(m_root, [owner.descriptor], new BuildCachePolicy(0, 0));
         Assert.Equal(3, plan.totalBytes);
         Assert.Equal(3, plan.protectedBytes);
         Assert.Empty(plan.candidates);
@@ -389,7 +396,7 @@ public sealed class BuildCacheRetirementTests : IDisposable
     }
 
     private BuildCacheCleanupPlan CreatePlan()
-        => BuildCacheCleanupPlan.Create(
+        => m_buildCacheCleanupPlanPlanner.Create(
             m_root,
             m_owners.Select(static owner => owner.descriptor).ToArray(),
             new BuildCachePolicy(0, 0),

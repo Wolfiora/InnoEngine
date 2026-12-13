@@ -21,6 +21,8 @@ namespace Inno.Build.Products.Tests;
 
 public sealed class BuildCompositionTests
 {
+    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
+
     [Theory]
     [InlineData("windows-x64")]
     [InlineData("macos-arm64")]
@@ -32,7 +34,7 @@ public sealed class BuildCompositionTests
             new BuildHostDescriptor("Windows", "x64"),
             new BuildTargetID("windows-x64")
         );
-        BuildDistribution distribution = StandardBuildDistribution.Create(context).build;
+        BuildDistribution distribution = m_standardBuildDistributionFactory.Create(context).build;
         ProductNativeBuildPlan editorPlan = distribution.ResolveNativeProduct(target, "editor").plan;
         ProductNativeBuildPlan playerPlan = distribution.ResolveNativeProduct(target, "player").plan;
         Assert.Equal(playerPlan.steps.Select(static step => step.id).Append("bgfx-tools"), editorPlan.steps.Select(static step => step.id));
@@ -55,9 +57,9 @@ public sealed class BuildCompositionTests
             new BuildHostDescriptor("Windows", "x64"),
             new BuildTargetID("windows-x64")
         );
-        BuildDistribution editor = StandardBuildDistribution.Create(context).build;
-        BuildDistribution cli = StandardBuildDistribution.Create(context).build;
-        BuildDistribution msbuild = StandardBuildDistribution.Create(context).build;
+        BuildDistribution editor = m_standardBuildDistributionFactory.Create(context).build;
+        BuildDistribution cli = m_standardBuildDistributionFactory.Create(context).build;
+        BuildDistribution msbuild = m_standardBuildDistributionFactory.Create(context).build;
         Assert.Equal(editor.availableTargets, cli.availableTargets);
         Assert.Equal(cli.availableTargets, msbuild.availableTargets);
         Assert.Equal(3, editor.availableTargets.Count);
@@ -156,7 +158,9 @@ public sealed class BuildCompositionTests
             platforms[0] = null!;
             Assert.Same(target, Assert.Single(distribution.CreateBindings(assets, engine.serialization, engine.types)).packager);
             distribution.ValidateDeployment(target, target.defaultManagedDeployment);
-            Assert.Throws<InvalidOperationException>(() => distribution.ValidateDeployment(target, ManagedDeploymentID.coreClr));
+            Assert.Throws<InvalidOperationException>(
+                () => distribution.ValidateDeployment(target, new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR))
+            );
             Assert.Throws<ArgumentException>(() => new BuildPlatformContribution(
                 Descriptor(target),
                 factory,

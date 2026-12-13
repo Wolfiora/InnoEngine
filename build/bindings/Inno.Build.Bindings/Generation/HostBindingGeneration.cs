@@ -4,9 +4,11 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Build.Bindings;
 
-internal static class HostBindingGeneration
+internal sealed class HostBindingGeneration
 {
-    internal static void Generate(
+    private readonly BindingGenerationDiagnostics m_bindingGenerationDiagnostics = new();
+
+    internal void Generate(
         NativeBuildContext context,
         BindingGenerationConfiguration definition,
         GenerationRequest loaded,
@@ -16,11 +18,11 @@ internal static class HostBindingGeneration
     ) {
         string managed = publication.GetHostCandidate(publication.managedDestination);
         string native = publication.GetHostCandidate(publication.nativeDestination!);
-        BindingGenerationDiagnostics.Generate(context, definition, loaded, publication.bgcsCandidate, native, managed, cancellationToken);
+        m_bindingGenerationDiagnostics.Generate(context, definition, loaded, publication.bgcsCandidate, native, managed, cancellationToken);
         if (definition.request.checkOnly)
         {
-            BindingGenerationDiagnostics.RequireEqual(managed, publication.managedDestination, true);
-            BindingGenerationDiagnostics.RequireEqual(native, publication.nativeDestination!, false);
+            m_bindingGenerationDiagnostics.RequireEqual(managed, publication.managedDestination, true);
+            m_bindingGenerationDiagnostics.RequireEqual(native, publication.nativeDestination!, false);
         }
     }
 }

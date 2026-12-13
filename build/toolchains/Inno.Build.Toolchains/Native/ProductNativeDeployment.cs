@@ -12,8 +12,10 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Materializes an explicitly built host-native closure into one application's deployment directory.
 /// </summary>
-public static class ProductNativeDeployment
+public sealed class ProductNativeDeployment
 {
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
+
     /// <summary>
     /// Validates the application's native tree and atomically replaces it when its exact contents differ.
     /// </summary>
@@ -43,7 +45,7 @@ public static class ProductNativeDeployment
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled before installation; the previous native tree is unchanged.
     /// </exception>
-    public static ValueTask InstallAsync(
+    public ValueTask InstallAsync(
         IReadOnlyList<NativeBuildProduct> products,
         ProductNativeBuildPlan plan,
         string applicationDirectory,
@@ -84,14 +86,14 @@ public static class ProductNativeDeployment
     /// The caller must retain exclusive ownership and discard the entire candidate on failure or cancellation.
     /// This operation neither selects a publication nor replaces an existing native tree.
     /// </remarks>
-    public static ValueTask StageAsync(
+    public ValueTask StageAsync(
         IReadOnlyList<NativeBuildProduct> products,
         ProductNativeBuildPlan plan,
         string applicationDirectory,
         CancellationToken cancellationToken = default
     ) => MaterializeAsync(products, plan, applicationDirectory, true, cancellationToken);
 
-    private static async ValueTask MaterializeAsync(
+    private async ValueTask MaterializeAsync(
         IReadOnlyList<NativeBuildProduct> products,
         ProductNativeBuildPlan plan,
         string applicationDirectory,
@@ -208,21 +210,21 @@ public static class ProductNativeDeployment
         }
     }
 
-    private static void ValidateProducts(
+    private void ValidateProducts(
         IReadOnlyList<NativeBuildProduct> products,
         CancellationToken cancellationToken
     ) {
         foreach (NativeBuildProduct product in products)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!BuildArtifactManifest.IsComplete(product.directory, product.fingerprint, ["Outputs", "Metadata"]))
+            if (!m_buildArtifactManifest.IsComplete(product.directory, product.fingerprint, ["Outputs", "Metadata"]))
             {
                 throw new InvalidDataException($"Native product '{product.component}' changed after publication.");
             }
         }
     }
 
-    private static bool HasSameFiles(
+    private bool HasSameFiles(
         string directory,
         IReadOnlyDictionary<string, string> files,
         IReadOnlyDictionary<string, byte[]> metadata,

@@ -17,6 +17,14 @@ namespace Inno.Build.Bindings.Integration.Tests;
 
 public sealed class NativeBindingGenerationTests : IDisposable
 {
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeBindingCompilation.Reader m_nativeBindingCompilationReader = new();
+    private readonly NativeBindingGenerationDescriptor.Store m_nativeBindingGenerationDescriptorStore = new();
+    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     private readonly string m_root = Path.Combine(
         new PhysicalPathResolver().Resolve(Path.GetTempPath()),
         "InnoNativeBindingTests",
@@ -40,7 +48,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
             "Fixture.csproj",
             bindingDefinition: "bindings.props"
         );
-        string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
+        string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
         var tools = new NativeToolchainSelection(
             "fixture-target",
             new BuildHostDescriptor("fixture-host", "fixture-arch"),
@@ -59,7 +67,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
                 component,
                 "fixture",
                 "fixture-target",
-                [NativeBuildInput.FromPath(current.engineRoot, Path.Combine(current.engineRoot, "Source"))],
+                [m_nativeBuildInputResolver.FromPath(current.engineRoot, Path.Combine(current.engineRoot, "Source"))],
                 ["fixture"]
             );
         var plan = new ProductNativeBuildPlan("fixture", [new ProductNativeBuildStep(
@@ -71,7 +79,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
                 current,
                 _,
                 cancellation
-            ) => NativeArtifactPublisher.PublishAsync(
+            ) => m_nativeArtifactPublisher.PublishAsync(
                 current,
                 Recipe(current),
                 (
@@ -101,7 +109,12 @@ public sealed class NativeBindingGenerationTests : IDisposable
             plan,
             CancellationToken.None
         );
-        string selection = await NativeDependencyManifest.ExportAsync(context, plan, produced, Path.Combine(m_root, "artifacts", "export"));
+        string selection = await m_nativeDependencyManifest.ExportAsync(
+            context,
+            plan,
+            produced,
+            Path.Combine(m_root, "artifacts", "export")
+        );
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(selection));
         JsonElement asset = manifest.RootElement.GetProperty("assets")[0];
         string downloads = Path.Combine(consumer, "artifacts", "fixture-target", "native");
@@ -113,7 +126,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
         string selected = Path.Combine(consumer, "artifacts", "selection.json");
         File.Copy(selection, selected);
         string managed = File.ReadAllText(produced[0].bindingGeneration!.bindingsPath);
-        using (ProductNativeBuildResult imported = await NativeDependencyManifest.AcquireAsync(
+        using (ProductNativeBuildResult imported = await m_nativeDependencyManifest.AcquireAsync(
             consumer,
             selected,
             "fixture-target",
@@ -125,10 +138,10 @@ public sealed class NativeBindingGenerationTests : IDisposable
             Assert.Equal(managed, File.ReadAllText(binding.bindingsPath));
             Assert.StartsWith(consumer + Path.DirectorySeparatorChar, binding.bindingsPath);
             Assert.Equal(binding, imported[0].bindingGeneration);
-            Assert.NotEmpty(NativeBindingCompilation.Load(binding.nativeDirectory).roots);
+            Assert.NotEmpty(m_nativeBindingCompilationReader.Load(binding.nativeDirectory).roots);
             Assert.Equal(1, productions);
         }
-        using ProductNativeBuildResult warm = await NativeDependencyManifest.AcquireAsync(
+        using ProductNativeBuildResult warm = await m_nativeDependencyManifest.AcquireAsync(
             consumer,
             selected,
             "fixture-target",
@@ -138,17 +151,17 @@ public sealed class NativeBindingGenerationTests : IDisposable
         Assert.Equal(managed, File.ReadAllText(warm[0].bindingGeneration!.bindingsPath));
         Assert.Equal(1, productions);
 
-        static Task<string> GitAsync(
+        Task<string> GitAsync(
             string root,
             params string[] arguments
-        ) => ToolchainEnvironment.CaptureOutputAsync("git", arguments, root, cancellationToken: CancellationToken.None);
+        ) => m_toolchainEnvironment.CaptureOutputAsync("git", arguments, root, cancellationToken: CancellationToken.None);
     }
 
     [Fact]
     public void ManagedSelectionPreservesExactNativeIdentitiesInStableProjectOrder()
     {
         string output = Path.Combine(m_root, "BindingSelection.props");
-        NativeBindingGenerationDescriptor.WriteSelection(
+        m_nativeBindingGenerationDescriptorStore.WriteSelection(
             output,
             new Dictionary<string, NativeBindingGenerationDescriptor>
             {
@@ -194,12 +207,12 @@ public sealed class NativeBindingGenerationTests : IDisposable
             ["Inno.Native.Text.csproj"] = SelectedGeneration("selected", runtimeImports)
         };
         var links = new Dictionary<string, NativeLibraryKind> { ["Inno.Native.Text.csproj"] = linkage };
-        NativeBindingGenerationDescriptor.WriteSelection(output, generations, links);
+        m_nativeBindingGenerationDescriptorStore.WriteSelection(output, generations, links);
         XElement group = XDocument.Load(output).Root!.Element("PropertyGroup")!;
         Assert.Equal(runtimeImports ? "true" : "false", group.Element("InnoNativeRuntimeImports")!.Value);
         Assert.Equal(linkage.ToString(), group.Element("InnoNativeLibraryKind")!.Value);
-        NativeBindingGenerationDescriptor.ValidateSelection(output, generations, links);
-        Assert.Throws<InvalidDataException>(() => NativeBindingGenerationDescriptor.ValidateSelection(
+        m_nativeBindingGenerationDescriptorStore.ValidateSelection(output, generations, links);
+        Assert.Throws<InvalidDataException>(() => m_nativeBindingGenerationDescriptorStore.ValidateSelection(
             output,
             new Dictionary<string, NativeBindingGenerationDescriptor>
             {
@@ -221,18 +234,18 @@ public sealed class NativeBindingGenerationTests : IDisposable
         {
             ["Inno.Native.Text.csproj"] = NativeLibraryKind.Shared
         };
-        NativeBindingGenerationDescriptor.WriteSelection(output, generations, linkage);
+        m_nativeBindingGenerationDescriptorStore.WriteSelection(output, generations, linkage);
         DateTime originalTime = DateTime.UtcNow.AddMinutes(-1);
         File.SetLastWriteTimeUtc(output, originalTime);
         DateTime actualTime = File.GetLastWriteTimeUtc(output);
-        NativeBindingGenerationDescriptor.WriteSelection(output, generations, linkage);
+        m_nativeBindingGenerationDescriptorStore.WriteSelection(output, generations, linkage);
         Assert.Equal(actualTime, File.GetLastWriteTimeUtc(output));
-        NativeBindingGenerationDescriptor.ValidateSelection(output, generations, linkage);
+        m_nativeBindingGenerationDescriptorStore.ValidateSelection(output, generations, linkage);
 
         linkage["Inno.Native.Text.csproj"] = NativeLibraryKind.Static;
-        NativeBindingGenerationDescriptor.WriteSelection(output, generations, linkage);
+        m_nativeBindingGenerationDescriptorStore.WriteSelection(output, generations, linkage);
         Assert.NotEqual(actualTime, File.GetLastWriteTimeUtc(output));
-        NativeBindingGenerationDescriptor.ValidateSelection(output, generations, linkage);
+        m_nativeBindingGenerationDescriptorStore.ValidateSelection(output, generations, linkage);
     }
 
     [Fact]
@@ -247,9 +260,9 @@ public sealed class NativeBindingGenerationTests : IDisposable
         {
             ["Inno.Native.Text.csproj"] = NativeLibraryKind.Shared
         };
-        NativeBindingGenerationDescriptor.WriteSelection(output, original, linkage);
-        NativeBindingGenerationDescriptor.ValidateSelection(output, original, linkage);
-        Assert.Throws<InvalidDataException>(() => NativeBindingGenerationDescriptor.ValidateSelection(
+        m_nativeBindingGenerationDescriptorStore.WriteSelection(output, original, linkage);
+        m_nativeBindingGenerationDescriptorStore.ValidateSelection(output, original, linkage);
+        Assert.Throws<InvalidDataException>(() => m_nativeBindingGenerationDescriptorStore.ValidateSelection(
             output,
             new Dictionary<string, NativeBindingGenerationDescriptor>
             {
@@ -257,17 +270,17 @@ public sealed class NativeBindingGenerationTests : IDisposable
             },
             linkage
         ));
-        Assert.Throws<InvalidDataException>(() => NativeBindingGenerationDescriptor.ValidateSelection(
+        Assert.Throws<InvalidDataException>(() => m_nativeBindingGenerationDescriptorStore.ValidateSelection(
             output,
             new Dictionary<string, NativeBindingGenerationDescriptor>(),
             new Dictionary<string, NativeLibraryKind>()
         ));
-        Assert.Throws<InvalidDataException>(() => NativeBindingGenerationDescriptor.ValidateSelection(
+        Assert.Throws<InvalidDataException>(() => m_nativeBindingGenerationDescriptorStore.ValidateSelection(
             output,
             original,
             new Dictionary<string, NativeLibraryKind> { ["Inno.Native.Text.csproj"] = NativeLibraryKind.Static }
         ));
-        Assert.Throws<ArgumentException>(() => NativeBindingGenerationDescriptor.WriteSelection(
+        Assert.Throws<ArgumentException>(() => m_nativeBindingGenerationDescriptorStore.WriteSelection(
             output,
             original,
             new Dictionary<string, NativeLibraryKind>()
@@ -286,7 +299,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
         Directory.CreateDirectory(Path.Combine(m_root, "Source"));
         File.WriteAllText(output, "previous complete selection");
 
-        Assert.Throws<ArgumentException>(() => NativeBindingGenerationDescriptor.WriteSelection(
+        Assert.Throws<ArgumentException>(() => m_nativeBindingGenerationDescriptorStore.WriteSelection(
             output,
             new Dictionary<string, NativeBindingGenerationDescriptor>
             {
@@ -306,7 +319,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
     public void UnsafeManagedProjectNameIsRejectedBeforeCreatingSelectionOutput()
     {
         string output = Path.Combine(m_root, "BindingSelection.props");
-        Assert.Throws<ArgumentException>(() => NativeBindingGenerationDescriptor.WriteSelection(
+        Assert.Throws<ArgumentException>(() => m_nativeBindingGenerationDescriptorStore.WriteSelection(
             output,
             new Dictionary<string, NativeBindingGenerationDescriptor>
             {
@@ -365,9 +378,9 @@ public sealed class NativeBindingGenerationTests : IDisposable
         Assert.Contains(Path.Combine(first.fingerprint, "Generated", "Bindings.cs"), first.bindingsPath);
         string descriptorPath = Path.Combine(m_root, "requests", "descriptor.json");
         first.Write(descriptorPath);
-        Assert.Equal(first.bindingsPath, NativeBindingGenerationDescriptor.Load(descriptorPath).bindingsPath);
+        Assert.Equal(first.bindingsPath, m_nativeBindingGenerationDescriptorStore.Load(descriptorPath).bindingsPath);
         Assert.True(
-            BuildArtifactManifest.IsComplete(
+            m_buildArtifactManifest.IsComplete(
                 Path.GetDirectoryName(Path.GetDirectoryName(first.bindingsPath))!,
                 first.fingerprint,
                 ["Native", "Generated"]
@@ -440,7 +453,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
         );
         WriteCppConfig(config);
         NativeBindingGenerationDescriptor first = await GenerateAsync();
-        NativeBindingCompilation compilation = NativeBindingCompilation.Load(first.nativeDirectory);
+        NativeBindingCompilation compilation = m_nativeBindingCompilationReader.Load(first.nativeDirectory);
         Assert.Contains(compilation.files, file => file.compile && file.rootId == "generated");
         Assert.Contains(
             compilation.files,
@@ -468,7 +481,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
         WriteCppConfig(config);
         NativeBindingGenerationDescriptor initial = await GenerateAsync(mode: NativeBindingOutputMode.HostSource);
         string source = File.ReadAllText(initial.bindingsPath);
-        NativeBindingCompilation compilation = NativeBindingCompilation.Load(initial.nativeDirectory);
+        NativeBindingCompilation compilation = m_nativeBindingCompilationReader.Load(initial.nativeDirectory);
         string nativeHeader = Path.Combine(
             initial.nativeDirectory,
             compilation.files.First(file => (

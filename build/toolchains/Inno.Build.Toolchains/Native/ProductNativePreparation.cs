@@ -11,8 +11,13 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Transfers completed native preparation across private task loads using neutral data and independent consumer leases.
 /// </summary>
-public static class ProductNativePreparation
+public sealed class ProductNativePreparation
 {
+    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
+    private readonly BuildCachePaths m_cachePaths = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
+
     /// <summary>
     /// Identifies the explicitly selected recipe, SDK, configuration and component request before preparation.
     /// </summary>
@@ -31,7 +36,7 @@ public static class ProductNativePreparation
     /// <exception cref="InvalidOperationException">
     /// The toolchain or recipe ownership is incomplete.
     /// </exception>
-    public static async Task<string> FreezeAsync(
+    public async Task<string> FreezeAsync(
         NativeBuildContext context,
         ProductNativeBuildPlan plan,
         CancellationToken cancellationToken = default
@@ -39,15 +44,15 @@ public static class ProductNativePreparation
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(plan);
         NativeToolchainSelection tools = context.RequireToolchain();
-        List<string> identities = [NativeBuildFingerprint.Create(
+        List<string> identities = [m_nativeBuildFingerprint.Create(
             context,
             tools.declarations,
-            tools.inputPaths.Select(path => NativeBuildInput.FromPath(context.engineRoot, path)),
+            tools.inputPaths.Select(path => m_nativeBuildInputResolver.FromPath(context.engineRoot, path)),
             cancellationToken
         )];
         foreach (NativeBuildRecipe recipe in plan.CreateRecipes(context))
         {
-            identities.Add(NativeBuildFingerprint.Create(context, recipe.declarations, recipe.inputs, cancellationToken));
+            identities.Add(m_nativeBuildFingerprint.Create(context, recipe.declarations, recipe.inputs, cancellationToken));
         }
         NativeComponentDescriptor[] components = plan.steps.Select(static step => step.component)
             .Where(static component => component.bindingDefinition is not null)
@@ -82,7 +87,7 @@ public static class ProductNativePreparation
             .Concat(tools.inputPaths)
             .Concat(plan.steps.Select(static step => step.id + "|" + step.configuration + "|" + JsonSerializer.Serialize(step.options)))
             .Concat(identities);
-        return NativeBuildFingerprint.Create(declarations, []);
+        return m_nativeBuildFingerprint.Create(declarations, []);
     }
 
     /// <summary>
@@ -104,7 +109,7 @@ public static class ProductNativePreparation
     /// BCL-only rows suitable for the MSBuild build-lifetime registry, or null for an aggregate or unowned binding publication.
     /// The rows contain no leases, delegates, plugin objects or private assembly types.
     /// </returns>
-    public static string[][]? Capture(
+    public string[][]? Capture(
         NativeBuildContext context,
         ProductNativeBuildPlan plan,
         ProductNativeBuildResult products,
@@ -178,7 +183,7 @@ public static class ProductNativePreparation
     /// <exception cref="OperationCanceledException">
     /// The consumer cancels before completing its reading protection.
     /// </exception>
-    public static async Task<ProductNativeBuildResult?> TryAcquireAsync(
+    public async Task<ProductNativeBuildResult?> TryAcquireAsync(
         NativeBuildContext context,
         ProductNativeBuildPlan plan,
         string[][] rows,
@@ -217,10 +222,10 @@ public static class ProductNativePreparation
                     return null;
                 }
                 binding.Validate();
-                BuildCacheCleanupPlan.RequireChild(context.engineRoot, binding.artifactOwnerDirectory);
+                m_cachePaths.RequireChild(context.engineRoot, binding.artifactOwnerDirectory);
                 if (!generations.TryGetValue(row[2], out NativeBindingGenerationDescriptor? shared))
                 {
-                    BuildArtifactReadLease? lease = await BuildArtifactReadLease.TryAcquireAsync(
+                    BuildArtifactReadLease? lease = await m_buildArtifactReadLeaseSource.TryAcquireAsync(
                         binding.artifactDirectory,
                         binding.artifactOwnerDirectory,
                         binding.fingerprint,
@@ -254,7 +259,7 @@ public static class ProductNativePreparation
                     return null;
                 }
                 string owner = Path.Combine(context.engineRoot, "artifacts", "native");
-                BuildArtifactReadLease? lease = await BuildArtifactReadLease.TryAcquireAsync(
+                BuildArtifactReadLease? lease = await m_buildArtifactReadLeaseSource.TryAcquireAsync(
                     row[4],
                     owner,
                     row[3],
@@ -289,7 +294,7 @@ public static class ProductNativePreparation
                 {
                     return null;
                 }
-                NativeBuildInput root = NativeBuildInput.FromPath(context.engineRoot, row[1]);
+                NativeBuildInput root = m_nativeBuildInputResolver.FromPath(context.engineRoot, row[1]);
                 NativeInputSnapshot membership = verification.CaptureInputs([root], cancellationToken);
                 if (!membership.entries
                     .Select(entry => (
@@ -310,7 +315,7 @@ public static class ProductNativePreparation
                     return null;
                 }
                 NativeInputSnapshot input = verification.CaptureInputs(
-                    [NativeBuildInput.FromPath(context.engineRoot, row[1])],
+                    [m_nativeBuildInputResolver.FromPath(context.engineRoot, row[1])],
                     cancellationToken
                 );
                 if (input.entries.Count != 1 || Convert.ToHexStringLower(input.entries[0].hash) != row[2])
@@ -339,7 +344,7 @@ public static class ProductNativePreparation
         {
             if (!transferred)
             {
-                ProductNativeBuildResult.Release(products, new NativeBindingGenerationResult(generations, leases));
+                using var incomplete = new ProductNativeBuildResult(products, new NativeBindingGenerationResult(generations, leases));
             }
         }
     }

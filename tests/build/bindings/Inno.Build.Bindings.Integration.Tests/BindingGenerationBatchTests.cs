@@ -13,6 +13,7 @@ namespace Inno.Build.Bindings.Integration.Tests;
 [Trait("ExternalDependency", "BGCS")]
 public sealed class BindingGenerationBatchTests : IDisposable
 {
+    private readonly BuildArtifactWriteLease.Source m_buildArtifactWriteLeaseSource = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoBindingBatch", Guid.NewGuid().ToString("N"));
 
     public BindingGenerationBatchTests()
@@ -116,7 +117,7 @@ public sealed class BindingGenerationBatchTests : IDisposable
         using var waiting = new CancellationTokenSource(TimeSpan.FromMilliseconds(150));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
         {
-            using BuildArtifactWriteLease mutation = await BuildArtifactWriteLease.AcquireAsync(
+            using BuildArtifactWriteLease mutation = await m_buildArtifactWriteLeaseSource.AcquireAsync(
                 descriptor.artifactDirectory,
                 descriptor.artifactOwnerDirectory,
                 waiting.Token
@@ -132,7 +133,7 @@ public sealed class BindingGenerationBatchTests : IDisposable
         first.Dispose();
         concurrent.Dispose();
         Assert.Throws<ObjectDisposedException>(() => first[component.nativeProject]);
-        using (BuildArtifactWriteLease mutation = await BuildArtifactWriteLease.AcquireAsync(
+        using (BuildArtifactWriteLease mutation = await m_buildArtifactWriteLeaseSource.AcquireAsync(
             descriptor.artifactDirectory,
             descriptor.artifactOwnerDirectory
         )) {

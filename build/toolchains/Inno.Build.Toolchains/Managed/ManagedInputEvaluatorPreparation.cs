@@ -9,9 +9,18 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Toolchains;
 
-internal static class ManagedInputEvaluatorPreparation
+internal sealed class ManagedInputEvaluatorPreparation
 {
-    internal static async ValueTask<Result> PrepareAsync(
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
+    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
+    private readonly BuildArtifactWriteLease.Source m_buildArtifactWriteLeaseSource = new();
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
+    internal async ValueTask<Result> PrepareAsync(
         NativeBuildContext context,
         DotNetSdkDescriptor sdk,
         CancellationToken cancellationToken
@@ -36,7 +45,8 @@ internal static class ManagedInputEvaluatorPreparation
             "Microsoft.Build.Utilities.Core.dll",
             "NuGet.Frameworks.dll"
         ];
-        NativeBuildInput[] inputs = assemblies.Select(name => NativeBuildInput.FromPath(context.engineRoot, Path.Combine(sdkRoot, name)))
+        NativeBuildInput[] inputs = assemblies
+            .Select(name => m_nativeBuildInputResolver.FromPath(context.engineRoot, Path.Combine(sdkRoot, name)))
             .Concat(
                 new[]
                 {
@@ -45,14 +55,14 @@ internal static class ManagedInputEvaluatorPreparation
                     Path.Combine(sdkRoot, "Roslyn", "bincore"),
                     Path.Combine(sdkRoot, "Microsoft.NETCoreSdk.BundledVersions.props")
                 }
-                    .Select(path => NativeBuildInput.FromPath(context.engineRoot, path))
+                    .Select(path => m_nativeBuildInputResolver.FromPath(context.engineRoot, path))
             )
             .ToArray();
         string[] declarations = ["managed-input-evaluator", "net10.0", "Release", sdk.sdkIdentity, code, compilerInputsCode];
-        string fingerprint = NativeBuildFingerprint.Create(context, declarations, inputs, cancellationToken);
+        string fingerprint = m_nativeBuildFingerprint.Create(context, declarations, inputs, cancellationToken);
         string directory = Path.Combine(context.engineRoot, "artifacts", "build-tools", "managed-inputs", "evaluators", fingerprint);
         var cache = new BuildCachePublisher(Path.GetDirectoryName(directory)!, BuildCacheArtifactRole.ImmutableArtifact);
-        BuildCacheOwnerCatalog.Register(
+        m_buildCacheOwnerCatalog.Register(
             context.engineRoot,
             Path.GetDirectoryName(directory)!,
             "managed-evaluators",
@@ -60,7 +70,7 @@ internal static class ManagedInputEvaluatorPreparation
             cancellationToken
         );
         using FileLease activity = await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
-        BuildArtifactReadLease? existing = await BuildArtifactReadLease.TryAcquireAsync(
+        BuildArtifactReadLease? existing = await m_buildArtifactReadLeaseSource.TryAcquireAsync(
             directory,
             Path.GetDirectoryName(directory)!,
             fingerprint,
@@ -88,7 +98,7 @@ internal static class ManagedInputEvaluatorPreparation
         ).ConfigureAwait(false)
         ) {
             Verify("managed-evaluator-lock");
-            if (!BuildArtifactManifest.IsComplete(directory, fingerprint, ["Outputs"], context))
+            if (!m_buildArtifactManifest.IsComplete(directory, fingerprint, ["Outputs"], context))
             {
                 using ProcessOwnedDirectory candidateOwner = await ProcessOwnedDirectory.CreateAsync(
                     Path.GetDirectoryName(directory)!,
@@ -132,7 +142,7 @@ internal static class ManagedInputEvaluatorPreparation
                         cancellationToken
                     ).ConfigureAwait(false);
                     context.RecordManagedProcess();
-                    await ToolchainEnvironment.RunAsync(
+                    await m_toolchainEnvironment.RunAsync(
                         sdk.hostPath,
                         [
                             sdk.cliPath,
@@ -149,7 +159,7 @@ internal static class ManagedInputEvaluatorPreparation
                             "-v:quiet"
                         ],
                         context.engineRoot,
-                        DotNetSdkEnvironment.Create(sdk.hostPath),
+                        m_dotNetSdkEnvironment.Create(sdk.hostPath),
                         cancellationToken
                     ).ConfigureAwait(false);
                     Verify("managed-evaluator-build");
@@ -160,8 +170,8 @@ internal static class ManagedInputEvaluatorPreparation
                     {
                         Directory.Delete(intermediate, recursive: true);
                     }
-                    BuildArtifactManifest.Write(candidate, fingerprint, ["Outputs"], context);
-                    using BuildArtifactWriteLease mutation = await BuildArtifactWriteLease.AcquireAsync(
+                    m_buildArtifactManifest.Write(candidate, fingerprint, ["Outputs"], context);
+                    using BuildArtifactWriteLease mutation = await m_buildArtifactWriteLeaseSource.AcquireAsync(
                         directory,
                         Path.GetDirectoryName(directory)!,
                         cancellationToken
@@ -181,7 +191,7 @@ internal static class ManagedInputEvaluatorPreparation
                 }
             }
         }
-        BuildArtifactReadLease reading = await BuildArtifactReadLease.AcquireAsync(
+        BuildArtifactReadLease reading = await m_buildArtifactReadLeaseSource.AcquireAsync(
             directory,
             Path.GetDirectoryName(directory)!,
             fingerprint,
@@ -202,7 +212,7 @@ internal static class ManagedInputEvaluatorPreparation
 
         void Verify(string phase)
         {
-            if (NativeBuildFingerprint.Create(
+            if (m_nativeBuildFingerprint.Create(
                 context.BeginInputVerification(phase),
                 declarations,
                 inputs,

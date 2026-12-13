@@ -13,6 +13,8 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class BuildCacheInventoryProgressTests : IDisposable
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoInventoryProgress", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -123,7 +125,7 @@ public sealed class BuildCacheInventoryProgressTests : IDisposable
         {
             Assert.True(observing.Wait(TimeSpan.FromSeconds(30)), "The checkpoint observer did not start.");
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Run(() =>
-                BuildMaintenanceApplication.CleanAsync(
+                m_buildMaintenanceApplication.CleanAsync(
                     m_root,
                     new BuildCachePolicy(long.MaxValue, 0, TimeSpan.FromMinutes(2)),
                     true,
@@ -179,7 +181,7 @@ public sealed class BuildCacheInventoryProgressTests : IDisposable
     ) {
         string root = Path.Combine(m_root, "cache");
         var publisher = new BuildCachePublisher(root, BuildCacheArtifactRole.ReusableWorkspace);
-        BuildCacheOwnerCatalog.Register(m_root, root, "fixture", publisher.role);
+        m_buildCacheOwnerCatalog.Register(m_root, root, "fixture", publisher.role);
         using FileLease activity = await publisher.AcquireUseAsync();
         string directory = Path.Combine(root, name);
         using FileLease writer = await FileLease.AcquireAsync(directory + ".lock", TimeSpan.FromSeconds(5));
@@ -192,7 +194,7 @@ public sealed class BuildCacheInventoryProgressTests : IDisposable
         bool retireAll = false
     ) =>
         // Full inventory and retirement assertions are foreground work, not a five-second automatic maintenance slice.
-        BuildMaintenanceApplication.CleanAsync(
+        m_buildMaintenanceApplication.CleanAsync(
             m_root,
             new BuildCachePolicy(long.MaxValue, 0, TimeSpan.FromMinutes(2)),
             retireAll,

@@ -33,14 +33,16 @@ public sealed class NuGetLoadedIdentityTests
         bool isolated,
         bool staleDefault
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         string root = Path.Combine(Path.GetTempPath(), "InnoLoadedPackageIdentity", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
             string repository = TestRepository.GetRoot(typeof(NuGetLoadedIdentityTests).Assembly);
-            string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
+            string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? toolchainEnvironment.ResolveExecutable("dotnet");
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-            string version = (await ToolchainEnvironment.CaptureOutputAsync(
+            string version = (await toolchainEnvironment.CaptureOutputAsync(
                 sdk,
                 [
                     "msbuild",
@@ -50,7 +52,7 @@ public sealed class NuGetLoadedIdentityTests
                     "-getProperty:InnoBgcsPackageVersion"
                 ],
                 repository,
-                DotNetSdkEnvironment.Create(sdk),
+                dotNetSdkEnvironment.Create(sdk),
                 cancellation.Token
             )).Trim();
             string project = Path.Combine(root, "Consumer.csproj");
@@ -82,11 +84,11 @@ public sealed class NuGetLoadedIdentityTests
                 File.WriteAllText(defaultAssets, STALE);
             }
             string[] owner = isolated ? ["-p:ArtifactsPath=" + Path.Combine(root, "owned-output")] : [];
-            string evaluated = await ToolchainEnvironment.CaptureOutputAsync(
+            string evaluated = await toolchainEnvironment.CaptureOutputAsync(
                 sdk,
                 ["msbuild", project, "-t:Restore", "-nologo", "-nr:false", "-v:quiet", "-getProperty:ProjectAssetsFile", .. owner],
                 root,
-                DotNetSdkEnvironment.Create(sdk),
+                dotNetSdkEnvironment.Create(sdk),
                 cancellation.Token
             );
             string assetsPath = evaluated.Trim();
@@ -145,11 +147,13 @@ public sealed class NuGetLoadedIdentityTests
         string root,
         CancellationToken cancellationToken
     ) {
-        string output = await ToolchainEnvironment.CaptureOutputAsync(
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
+        string output = await toolchainEnvironment.CaptureOutputAsync(
             sdk,
             [typeof(LoadedPackageProbe).Assembly.Location, expected, mismatch],
             root,
-            DotNetSdkEnvironment.Create(sdk),
+            dotNetSdkEnvironment.Create(sdk),
             cancellationToken
         );
         Assert.Equal(LoadedPackageProbe.VERIFIED, output.Trim());

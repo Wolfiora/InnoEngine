@@ -9,8 +9,11 @@ namespace Inno.Build.Distribution.Standard;
 /// <summary>
 /// Captures the actual machine running distribution tools without choosing an output target.
 /// </summary>
-public static class StandardBuildEnvironment
+public sealed class StandardBuildEnvironment
 {
+    private readonly StandardBuildHosts m_standardBuildHosts = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     /// <summary>
     /// Resolves the selected managed host and captures execution capabilities at the composition boundary.
     /// </summary>
@@ -36,13 +39,13 @@ public static class StandardBuildEnvironment
     /// <exception cref="FileNotFoundException">
     /// The selected managed SDK host cannot be located.
     /// </exception>
-    public static BuildCompositionContext Capture(
+    public BuildCompositionContext Capture(
         string applicationDirectory,
         BuildTargetID toolsTarget,
         string? dotnetHost = null,
         string? nativeDependencies = null
     ) {
-        BuildHostDescriptor buildHost = StandardBuildHosts.Capture();
+        BuildHostDescriptor buildHost = m_standardBuildHosts.Capture();
         string host = ResolveManagedHost(dotnetHost);
         return new BuildCompositionContext(host, applicationDirectory, buildHost, toolsTarget, nativeDependencies);
     }
@@ -63,14 +66,14 @@ public static class StandardBuildEnvironment
     /// <exception cref="PlatformNotSupportedException">
     /// No standard execution host is registered for this system and processor.
     /// </exception>
-    public static string ResolveManagedHost(string? dotnetHost = null)
+    public string ResolveManagedHost(string? dotnetHost = null)
     {
         string host = dotnetHost ?? Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
-                      ?? CurrentRuntimeHost("dotnet" + StandardBuildHosts.Capture().services.executableExtension);
-        return ToolchainEnvironment.ResolveExecutable(host);
+                      ?? CurrentRuntimeHost("dotnet" + m_standardBuildHosts.Capture().services.executableExtension);
+        return m_toolchainEnvironment.ResolveExecutable(host);
     }
 
-    private static string CurrentRuntimeHost(string executable)
+    private string CurrentRuntimeHost(string executable)
     {
         // An IDE can launch an apphost directly without setting DOTNET_HOST_PATH.
         // Resolve the muxer beside the runtime that actually loaded this process before consulting PATH.

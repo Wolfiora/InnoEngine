@@ -125,16 +125,19 @@ internal sealed class BindingGenerationPublication : IDisposable
         }
     }
 
-    internal static BindingGenerationPublication CreateTarget(
-        string workingRoot,
-        string destination,
-        CancellationToken cancellationToken
-    ) => new(workingRoot, destination, null, true, cancellationToken);
+    internal sealed class Factory
+    {
+        internal BindingGenerationPublication CreateTarget(
+            string workingRoot,
+            string destination,
+            CancellationToken cancellationToken
+        ) => new(workingRoot, destination, null, true, cancellationToken);
 
-    internal static BindingGenerationPublication CreateHost(
-        string workingRoot,
-        string managed,
-        string? native,
-        CancellationToken cancellationToken
-    ) => new(workingRoot, managed, native, false, cancellationToken);
+        internal BindingGenerationPublication CreateHost(
+            string workingRoot,
+            string managed,
+            string? native,
+            CancellationToken cancellationToken
+        ) => new(workingRoot, managed, native, false, cancellationToken);
+    }
 }

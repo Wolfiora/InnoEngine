@@ -16,6 +16,7 @@ namespace Inno.Build.NativeProducer.Integration.Tests;
 [SupportedOSPlatform("windows")]
 public sealed class NativeProductProducerTests
 {
+    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
     private readonly BuildHostDescriptor m_host;
     private readonly BuildDistribution m_distribution;
 
@@ -23,7 +24,7 @@ public sealed class NativeProductProducerTests
     {
         m_host = new WindowsBuildHostProvider().TryCapture()
                  ?? throw new PlatformNotSupportedException("Native producer acceptance requires its declared Windows host.");
-        m_distribution = StandardBuildDistribution.Create(
+        m_distribution = m_standardBuildDistributionFactory.Create(
             new BuildCompositionContext("explicit-sdk", Path.GetTempPath(), m_host, new BuildTargetID("windows-x64"))
         ).build;
     }

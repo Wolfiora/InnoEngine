@@ -14,6 +14,7 @@ namespace Inno.Build.TaskHosting;
 /// </summary>
 public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
 {
+    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
     private readonly object m_lifecycle = new();
     private readonly CancellationTokenSource m_cancellation = new();
     private bool m_completed;
@@ -160,7 +161,7 @@ public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
             {
                 throw new ArgumentException("The selected source is outside its declared binding artifact.");
             }
-            return BuildArtifactReadLease
+            return m_buildArtifactReadLeaseSource
                 .AcquireAsync(directory, ArtifactOwnerDirectory, Fingerprint, ["Native", "Generated"], cancellationToken: cancellationToken)
                 .AsTask()
                 .GetAwaiter()

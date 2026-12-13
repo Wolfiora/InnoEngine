@@ -13,9 +13,9 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Transfers aggregate native products and their exact binding generations through the dependency selection protocol.
 /// </summary>
-public static partial class NativeDependencyManifest
+public sealed partial class NativeDependencyManifest
 {
-    private static string PlanOptions(ProductNativeBuildPlan plan)
+    private string PlanOptions(ProductNativeBuildPlan plan)
         => JsonSerializer.Serialize(
             plan.steps.Select(
                 step => new
@@ -31,7 +31,7 @@ public static partial class NativeDependencyManifest
             )
         );
 
-    private static async Task<string> ExportAggregateAsync(
+    private async Task<string> ExportAggregateAsync(
         NativeBuildContext context,
         ProductNativeBuildPlan plan,
         ProductNativeBuildResult products,
@@ -41,7 +41,7 @@ public static partial class NativeDependencyManifest
         NativeBuildRecipe recipe = products.aggregateRecipe
                                    ?? throw new InvalidDataException("An aggregate export must retain its producer recipe.");
         NativeBuildProduct product = products.Single();
-        Dictionary<string, string> sources = await NativeDependencySource.CaptureAsync(
+        Dictionary<string, string> sources = await m_nativeDependencySource.CaptureAsync(
             context.engineRoot,
             recipe.inputs
                 .Where(
@@ -85,10 +85,10 @@ public static partial class NativeDependencyManifest
         Directory.CreateDirectory(output);
         string assetName = product.component + "-" + product.targetID + "-" + product.fingerprint + ".zip";
         string archive = Path.Combine(output, assetName);
-        await NativeArtifactTransfer.ExportAsync(context.engineRoot, archive, directories, cancellationToken).ConfigureAwait(false);
+        await m_nativeArtifactTransfer.ExportAsync(context.engineRoot, archive, directories, cancellationToken).ConfigureAwait(false);
         using FileStream payload = File.OpenRead(archive);
         string hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(payload, cancellationToken).ConfigureAwait(false));
-        string revision = (await ToolchainEnvironment.CaptureOutputAsync(
+        string revision = (await m_toolchainEnvironment.CaptureOutputAsync(
             "git",
             ["rev-parse", "HEAD"],
             context.engineRoot,
@@ -125,7 +125,7 @@ public static partial class NativeDependencyManifest
             => Path.GetRelativePath(Path.Combine(context.engineRoot, "artifacts"), directory).Replace('\\', '/');
     }
 
-    private static async Task<ProductNativeBuildResult> AcquireAggregateAsync(
+    private async Task<ProductNativeBuildResult> AcquireAggregateAsync(
         string root,
         string archive,
         AggregateAsset asset,
@@ -156,7 +156,7 @@ public static partial class NativeDependencyManifest
                     throw new InvalidDataException("Native aggregate archive differs from its pinned digest.");
                 }
             }
-            await NativeArtifactTransfer.ImportAsync(root, archive, cancellationToken).ConfigureAwait(false);
+            await m_nativeArtifactTransfer.ImportAsync(root, archive, cancellationToken).ConfigureAwait(false);
         }
 
         List<IDisposable> readers = [];
@@ -249,8 +249,8 @@ public static partial class NativeDependencyManifest
             string[] outputs,
             string[] dependencies
         ) {
-            BuildCacheOwnerCatalog.Register(root, owner, id, BuildCacheArtifactRole.ImmutableArtifact, cancellationToken);
-            BuildArtifactReadLease reading = await BuildArtifactReadLease.AcquireAsync(
+            m_buildCacheOwnerCatalog.Register(root, owner, id, BuildCacheArtifactRole.ImmutableArtifact, cancellationToken);
+            BuildArtifactReadLease reading = await m_buildArtifactReadLeaseSource.AcquireAsync(
                 location,
                 owner,
                 fingerprint,
@@ -272,12 +272,12 @@ public static partial class NativeDependencyManifest
         }
     }
 
-    private static async Task VerifySourcesAsync(
+    private async Task VerifySourcesAsync(
         string root,
         Dictionary<string, string> expected,
         CancellationToken cancellationToken
     ) {
-        Dictionary<string, string> current = await NativeDependencySource.CaptureAsync(
+        Dictionary<string, string> current = await m_nativeDependencySource.CaptureAsync(
             root,
             expected.Keys,
             cancellationToken

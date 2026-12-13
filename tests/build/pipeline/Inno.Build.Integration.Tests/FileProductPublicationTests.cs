@@ -16,6 +16,9 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class FileProductPublicationTests : IDisposable
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoFileProductPublicationTests", Guid.NewGuid().ToString("N"));
 
     [Theory]
@@ -57,13 +60,13 @@ public sealed class FileProductPublicationTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(nativeInput)!);
         File.Copy(sourceAssembly, nativeInput);
 
-        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
         IToolchainWorkspaceProvider workspaces = OperatingSystem.IsWindows()
                                                  ? new WindowsToolchainWorkspaceProvider()
                                                  : new PhysicalToolchainWorkspaceProvider();
         var compiler = new CoreClrDeploymentCompiler(host, [RuntimeInformation.RuntimeIdentifier], workspaces);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        DotNetSdkDescriptor selectedSdk = await DotNetSdkResolver.ResolveAsync(host, project, timeout.Token);
+        DotNetSdkDescriptor selectedSdk = await m_dotNetSdkResolver.ResolveAsync(host, project, timeout.Token);
         XDocument definition = XDocument.Load(project);
         definition.Root!.Add(
             new XElement(
@@ -78,11 +81,11 @@ public sealed class FileProductPublicationTests : IDisposable
             )
         );
         definition.Save(project);
-        string evaluated = await ToolchainEnvironment.CaptureOutputAsync(
+        string evaluated = await m_toolchainEnvironment.CaptureOutputAsync(
             selectedSdk.hostPath,
             [selectedSdk.cliPath, "msbuild", project, "-getItem:Content", "-nologo"],
             projectRoot,
-            DotNetSdkEnvironment.Create(selectedSdk.hostPath),
+            m_dotNetSdkEnvironment.Create(selectedSdk.hostPath),
             timeout.Token
         );
         using (JsonDocument items = JsonDocument.Parse(evaluated))
@@ -117,7 +120,7 @@ public sealed class FileProductPublicationTests : IDisposable
         Assert.Contains(nativeRelative, result.files);
         Assert.Equal(File.ReadAllBytes(nativeInput), File.ReadAllBytes(deployed));
         // PublishDir is also supplied by external SDK callers without a trailing separator.
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             selectedSdk.hostPath,
             [
                 selectedSdk.cliPath,
@@ -130,7 +133,7 @@ public sealed class FileProductPublicationTests : IDisposable
                 "-nodeReuse:false"
             ],
             projectRoot,
-            DotNetSdkEnvironment.Create(selectedSdk.hostPath),
+            m_dotNetSdkEnvironment.Create(selectedSdk.hostPath),
             timeout.Token
         );
         string[] executionPaths = File.ReadAllLines(Path.Combine(m_root, "Logs", "managed-working-directory.txt"));

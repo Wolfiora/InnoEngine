@@ -13,8 +13,10 @@ namespace Inno.Build.Products.Standard;
 /// <summary>
 /// Declares the standard product closures while keeping backend selection out of shared build mechanisms.
 /// </summary>
-public static class StandardNativeComponents
+public sealed class StandardNativeComponents
 {
+    private readonly StandardNativeDeployment m_standardNativeDeployment = new();
+
     /// <summary>
     /// Composes the standard Player's reusable native components with explicit deployment policies.
     /// </summary>
@@ -30,11 +32,11 @@ public static class StandardNativeComponents
     /// <returns>
     /// A fresh immutable Player plan without resolving tools or touching source files.
     /// </returns>
-    public static ProductNativeBuildPlan CreatePlayer(
+    public ProductNativeBuildPlan CreatePlayer(
         BgfxNativeBuildProfile profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
-    ) => new("player", CreatePlayerSteps(RequireProfile(profile), options, layout), StandardNativeDeployment.CreateMetadata);
+    ) => new("player", CreatePlayerSteps(RequireProfile(profile), options, layout), m_standardNativeDeployment.CreateMetadata);
 
     /// <summary>
     /// Selects only the offline graphics compiler component needed for shader publication.
@@ -51,11 +53,11 @@ public static class StandardNativeComponents
     /// <returns>
     /// An immutable tool product without runtime or Editor presentation dependencies.
     /// </returns>
-    public static ProductNativeBuildPlan CreateShaderTools(
+    public ProductNativeBuildPlan CreateShaderTools(
         BgfxNativeBuildProfile profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
-    ) => new("shader-tools", [CreateShaderToolsStep(RequireProfile(profile), options, layout)], StandardNativeDeployment.CreateMetadata);
+    ) => new("shader-tools", [CreateShaderToolsStep(RequireProfile(profile), options, layout)], m_standardNativeDeployment.CreateMetadata);
 
     /// <summary>
     /// Composes the shared runtime closure and the Editor's presentation and authoring tools.
@@ -72,14 +74,14 @@ public static class StandardNativeComponents
     /// <returns>
     /// A fresh immutable Editor plan.
     /// </returns>
-    public static ProductNativeBuildPlan CreateEditor(
+    public ProductNativeBuildPlan CreateEditor(
         BgfxNativeBuildProfile profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
     ) {
         List<ProductNativeBuildStep> steps = CreatePlayerSteps(RequireProfile(profile), options, layout);
         steps.Add(CreateShaderToolsStep(profile, options, layout));
-        return new("editor", steps, StandardNativeDeployment.CreateMetadata);
+        return new("editor", steps, m_standardNativeDeployment.CreateMetadata);
     }
 
     /// <summary>
@@ -94,7 +96,7 @@ public static class StandardNativeComponents
     /// <returns>
     /// A Player closure with static recipes and no unused standalone producers.
     /// </returns>
-    public static ProductNativeBuildPlan CreateStaticPlayer(
+    public ProductNativeBuildPlan CreateStaticPlayer(
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
     ) {
@@ -108,13 +110,13 @@ public static class StandardNativeComponents
         return new("player", steps);
     }
 
-    private static BgfxNativeBuildProfile RequireProfile(BgfxNativeBuildProfile profile)
+    private BgfxNativeBuildProfile RequireProfile(BgfxNativeBuildProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
         return profile;
     }
 
-    private static ProductNativeBuildStep CreateShaderToolsStep(
+    private ProductNativeBuildStep CreateShaderToolsStep(
         BgfxNativeBuildProfile profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
@@ -136,7 +138,7 @@ public static class StandardNativeComponents
         configuration: "release"
     );
 
-    private static List<ProductNativeBuildStep> CreatePlayerSteps(
+    private List<ProductNativeBuildStep> CreatePlayerSteps(
         BgfxNativeBuildProfile? profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout

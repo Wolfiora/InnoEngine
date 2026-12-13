@@ -38,61 +38,67 @@ internal sealed class ManagedInputEvaluation : IDisposable
     internal void Complete(CancellationToken cancellationToken)
         => m_cache?.Record(m_directory, m_directory + ".lock", [], null, m_targetID, cancellationToken);
 
-    internal static async ValueTask<ManagedInputEvaluation> OpenAsync(
-        NativeBuildContext context,
-        DotNetSdkDescriptor sdk,
-        string project,
-        IReadOnlyDictionary<string, string> properties,
-        CancellationToken cancellationToken
-    ) {
-        // An explicitly supplied SDK layout remains the caller's owned concurrency boundary.
-        if (properties.Keys.Any(static name => name.Equals("ArtifactsPath", StringComparison.OrdinalIgnoreCase)))
-        {
-            return new(properties, null, null, string.Empty, null);
-        }
-        string identity = NativeBuildFingerprint.Create(
-            new[]
+    internal sealed class Factory
+    {
+        private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+        private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+
+        internal async ValueTask<ManagedInputEvaluation> OpenAsync(
+            NativeBuildContext context,
+            DotNetSdkDescriptor sdk,
+            string project,
+            IReadOnlyDictionary<string, string> properties,
+            CancellationToken cancellationToken
+        ) {
+            // An explicitly supplied SDK layout remains the caller's owned concurrency boundary.
+            if (properties.Keys.Any(static name => name.Equals("ArtifactsPath", StringComparison.OrdinalIgnoreCase)))
             {
-                "managed-input-layout",
-                context.engineRoot,
-                project,
-                sdk.hostPath,
-                sdk.cliPath,
-                sdk.sdkIdentity
+                return new(properties, null, null, string.Empty, null);
             }
-                .Concat(
-                    properties.OrderBy(static pair => pair.Key, StringComparer.OrdinalIgnoreCase)
-                        .Select(static pair => pair.Key + "=" + pair.Value)
-                ),
-            []
-        );
-        string root = Path.Combine(context.engineRoot, "artifacts", "managed", "evaluations");
-        string directory = Path.Combine(root, identity);
-        var cache = new BuildCachePublisher(root, BuildCacheArtifactRole.ReusableWorkspace);
-        BuildCacheOwnerCatalog.Register(context.engineRoot, root, "managed-evaluations", cache.role, cancellationToken);
-        using FileLease activity = await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
-        CoordinatedFileLease ownership = await CoordinatedFileLease.AcquireAsync(
-            Path.Combine(root, "owner.lock"),
-            directory + ".lock",
-            Timeout.InfiniteTimeSpan,
-            cancellationToken: cancellationToken
-        ).ConfigureAwait(false);
-        try
-        {
-            string? target = properties.TryGetValue("InnoNativeTarget", out string? selected) ? selected : context.toolchain?.targetID;
-            cache.BeginWorkingDirectory(directory, directory + ".lock", target, cancellationToken);
-            Dictionary<string, string> isolated = properties.ToDictionary(
-                static pair => pair.Key,
-                static pair => pair.Value,
-                StringComparer.OrdinalIgnoreCase
+            string identity = m_nativeBuildFingerprint.Create(
+                new[]
+                {
+                    "managed-input-layout",
+                    context.engineRoot,
+                    project,
+                    sdk.hostPath,
+                    sdk.cliPath,
+                    sdk.sdkIdentity
+                }
+                    .Concat(
+                        properties.OrderBy(static pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+                            .Select(static pair => pair.Key + "=" + pair.Value)
+                    ),
+                []
             );
-            isolated.Add("ArtifactsPath", directory);
-            return new(new ReadOnlyDictionary<string, string>(isolated), ownership, cache, directory, target);
-        }
-        catch
-        {
-            ownership.Dispose();
-            throw;
+            string root = Path.Combine(context.engineRoot, "artifacts", "managed", "evaluations");
+            string directory = Path.Combine(root, identity);
+            var cache = new BuildCachePublisher(root, BuildCacheArtifactRole.ReusableWorkspace);
+            m_buildCacheOwnerCatalog.Register(context.engineRoot, root, "managed-evaluations", cache.role, cancellationToken);
+            using FileLease activity = await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
+            CoordinatedFileLease ownership = await CoordinatedFileLease.AcquireAsync(
+                Path.Combine(root, "owner.lock"),
+                directory + ".lock",
+                Timeout.InfiniteTimeSpan,
+                cancellationToken: cancellationToken
+            ).ConfigureAwait(false);
+            try
+            {
+                string? target = properties.TryGetValue("InnoNativeTarget", out string? selected) ? selected : context.toolchain?.targetID;
+                cache.BeginWorkingDirectory(directory, directory + ".lock", target, cancellationToken);
+                Dictionary<string, string> isolated = properties.ToDictionary(
+                    static pair => pair.Key,
+                    static pair => pair.Value,
+                    StringComparer.OrdinalIgnoreCase
+                );
+                isolated.Add("ArtifactsPath", directory);
+                return new(new ReadOnlyDictionary<string, string>(isolated), ownership, cache, directory, target);
+            }
+            catch
+            {
+                ownership.Dispose();
+                throw;
+            }
         }
     }
 }

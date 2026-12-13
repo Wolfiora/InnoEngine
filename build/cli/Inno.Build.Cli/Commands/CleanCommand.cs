@@ -9,9 +9,14 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Cli;
 
-internal static class CleanCommand
+internal sealed class CleanCommand
 {
-    internal static async Task RunAsync(
+    private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
+    private readonly ProductCleanExecutor m_productCleanExecutor = new();
+    private readonly ProductCleanPlan.Planner m_productCleanPlanPlanner = new();
+    private readonly StandardBuildCaches m_standardBuildCaches = new();
+
+    internal async Task RunAsync(
         BuildCommandContext context,
         BuildCommandLine options,
         CancellationToken cancellationToken
@@ -27,12 +32,12 @@ internal static class CleanCommand
             throw new ArgumentException($"Unsupported cleanup scope '{scope}'.");
         }
         string project = await context.PreflightEditorAsync(cancellationToken).ConfigureAwait(false);
-        using FileLease ownership = await ProductCleanExecutor.AcquireAsync(context, cancellationToken).ConfigureAwait(false);
-        ProductCleanPlan plan = await ProductCleanPlan.CreateAsync(context, project, cancellationToken).ConfigureAwait(false);
-        ProductCleanExecutor.Execute(plan, options.Has("dry-run"), cancellationToken);
+        using FileLease ownership = await m_productCleanExecutor.AcquireAsync(context, cancellationToken).ConfigureAwait(false);
+        ProductCleanPlan plan = await m_productCleanPlanPlanner.CreateAsync(context, project, cancellationToken).ConfigureAwait(false);
+        m_productCleanExecutor.Execute(plan, options.Has("dry-run"), cancellationToken);
     }
 
-    internal static async Task CleanCachesAsync(
+    internal async Task CleanCachesAsync(
         BuildCommandContext context,
         BuildCommandLine options,
         bool automatic,
@@ -59,7 +64,7 @@ internal static class CleanCommand
         );
         if (!options.Has("dry-run"))
         {
-            StandardBuildCaches.CreateOwners(
+            m_standardBuildCaches.CreateOwners(
                 context.root,
                 context.distribution.platforms.SelectMany(static platform => platform.nativeProducts.Values)
                     .SelectMany(static product => product.plan.steps)
@@ -67,7 +72,7 @@ internal static class CleanCommand
                     .ToArray()
             );
         }
-        await BuildMaintenanceApplication.CleanAsync(
+        await m_buildMaintenanceApplication.CleanAsync(
             context.root,
             policy,
             !automatic,

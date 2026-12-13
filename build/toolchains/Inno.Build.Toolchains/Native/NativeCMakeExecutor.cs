@@ -10,8 +10,11 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Executes component-owned CMake definitions using an already frozen target SDK selection.
 /// </summary>
-public static class NativeCMakeExecutor
+public sealed class NativeCMakeExecutor
 {
+    private readonly NativeBindingCMake m_nativeBindingCMake = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     /// <summary>
     /// Copies the recipe's declared checkout inputs before a cold CMake invocation.
     /// </summary>
@@ -36,7 +39,7 @@ public static class NativeCMakeExecutor
     /// <exception cref="ArgumentNullException">
     /// The context or component is null.
     /// </exception>
-    public static async Task<NativeCMakeSource> PrepareSourceAsync(
+    public async Task<NativeCMakeSource> PrepareSourceAsync(
         NativeBuildContext context,
         NativeComponentDescriptor component,
         CancellationToken cancellationToken = default
@@ -83,7 +86,7 @@ public static class NativeCMakeExecutor
     /// <exception cref="ArgumentException">
     /// Product definitions conflict with a semantic definition owned by the component recipe.
     /// </exception>
-    public static async Task<string> BuildAsync(
+    public async Task<string> BuildAsync(
         NativeBuildContext context,
         NativeComponentDescriptor component,
         string sourceDirectory,
@@ -138,7 +141,7 @@ public static class NativeCMakeExecutor
         {
             Directory.CreateDirectory(buildDirectory);
             string requirements = Path.Combine(buildDirectory, "BindingInputs.cmake");
-            NativeBindingCMake.Write(context, sources, requirements, component, target, cancellationToken);
+            m_nativeBindingCMake.Write(context, sources, requirements, component, target, cancellationToken);
             const string HOOK = "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=";
             string[] hooks = configure.Where(argument => argument.StartsWith(HOOK, StringComparison.Ordinal)).ToArray();
             configure.RemoveAll(argument => argument.StartsWith(HOOK, StringComparison.Ordinal));
@@ -151,7 +154,7 @@ public static class NativeCMakeExecutor
             // A different SDK source identity selects another workspace and cannot reuse stale bytecode.
             environment["PYTHONPYCACHEPREFIX"] = Path.Combine(buildDirectory, "PythonCache");
         }
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             context,
             selection.ResolveExecutable("cmake"),
             configure,
@@ -164,7 +167,7 @@ public static class NativeCMakeExecutor
         {
             build.AddRange(["--target", target]);
         }
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             context,
             selection.ResolveExecutable("cmake"),
             build,
@@ -193,7 +196,7 @@ public static class NativeCMakeExecutor
     /// <exception cref="FileNotFoundException">
     /// The component did not produce exactly one expected output.
     /// </exception>
-    public static string FindOutput(
+    public string FindOutput(
         NativeBuildContext context,
         string buildDirectory,
         string filePattern

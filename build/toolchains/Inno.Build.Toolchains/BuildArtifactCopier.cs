@@ -8,9 +8,10 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Copies filtered native outputs into the engine's rebuildable dependency store.
 /// </summary>
-public static class BuildArtifactCopier
+public sealed class BuildArtifactCopier
 {
     private const string DSYM_TOKEN = ".dSYM";
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
     /// <summary>
     /// Copies all artifacts accepted by one product policy into its output directory.
@@ -27,7 +28,7 @@ public static class BuildArtifactCopier
     /// <param name="options">
     /// The immutable filtering and naming policy.
     /// </param>
-    public static void CopyArtifacts(
+    public void CopyArtifacts(
         string buildRoot,
         string outputDir,
         string config,
@@ -54,7 +55,7 @@ public static class BuildArtifactCopier
                 }
 
                 string fileName = Path.GetFileName(path);
-                if (!ToolchainEnvironment.ContainsAny(fileName, options.libraryTokens.ToArray())
+                if (!m_toolchainEnvironment.ContainsAny(fileName, options.libraryTokens.ToArray())
                     || !MatchesConfiguration(Path.GetRelativePath(buildDir, path), config)
                 ) {
                     return false;
@@ -66,7 +67,7 @@ public static class BuildArtifactCopier
                 }
 
                 string normalized = path.Replace('\\', '/');
-                return ToolchainEnvironment.ContainsAny(normalized, options.requiredPathTokens.ToArray());
+                return m_toolchainEnvironment.ContainsAny(normalized, options.requiredPathTokens.ToArray());
             })
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -94,7 +95,7 @@ public static class BuildArtifactCopier
         }
     }
 
-    private static bool MatchesConfiguration(
+    private bool MatchesConfiguration(
         string path,
         string config
     ) {

@@ -13,6 +13,7 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class ProductNativeBuildPlan
 {
+    private readonly NativeBuildRecipe.Factory m_nativeBuildRecipeFactory = new();
     private readonly ProductNativeBuildStep[] m_steps;
 
     /// <summary>
@@ -110,7 +111,7 @@ public sealed class ProductNativeBuildPlan
             else
             {
                 NativeStaticBuildDefinition definition = step.component.staticBuild!;
-                recipe = NativeBuildRecipe.CreateForComponent(
+                recipe = m_nativeBuildRecipeFactory.CreateForComponent(
                     selected,
                     step.component,
                     step.id,

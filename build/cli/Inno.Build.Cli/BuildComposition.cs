@@ -14,25 +14,28 @@ using Inno.Scripting.Compiler;
 
 namespace Inno.Build.Cli;
 
-internal static class BuildComposition
+internal sealed class BuildComposition
 {
 #if DEBUG
     private const string HOST_CONFIGURATION = "debug";
 #else
     private const string HOST_CONFIGURATION = "release";
 #endif
+    private readonly BuildPipelineFactory m_buildPipelineFactory = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
 
-    internal static async Task<ProductNativeBuildResult> PrepareNativeAsync(
+    internal async Task<ProductNativeBuildResult> PrepareNativeAsync(
         BuildCompositionContext context,
         string engineRoot,
         string? nativeDependencies = null,
         CancellationToken cancellationToken = default
     ) {
-        BuildDistribution distribution = StandardBuildDistribution.Create(context).build;
+        BuildDistribution distribution = m_standardBuildDistributionFactory.Create(context).build;
         NativeProductContribution contribution = distribution.ResolveNativeProduct(context.toolsTarget.value, "shader-tools");
         if (nativeDependencies is not null)
         {
-            return await NativeDependencyManifest.AcquireAsync(
+            return await m_nativeDependencyManifest.AcquireAsync(
                 engineRoot,
                 nativeDependencies,
                 context.toolsTarget.value,
@@ -42,9 +45,9 @@ internal static class BuildComposition
             ).ConfigureAwait(false);
         }
         NativeBuildContext nativeContext = new NativeBuildContext(engineRoot, HOST_CONFIGURATION).WithBindingGenerator(
-            StandardBuildDistribution.Create(context).build.ResolveBindingGenerator(context.toolsTarget.value)
+            m_standardBuildDistributionFactory.Create(context).build.ResolveBindingGenerator(context.toolsTarget.value)
         );
-        INativeToolchainProvider provider = StandardBuildDistribution.Create(context).build
+        INativeToolchainProvider provider = m_standardBuildDistributionFactory.Create(context).build
             .ResolveNativeToolchain(context.toolsTarget.value);
         nativeContext = nativeContext.WithToolchain(
             await provider.ResolveAsync(
@@ -57,7 +60,7 @@ internal static class BuildComposition
         return await contribution.BuildAsync(nativeContext, cancellationToken).ConfigureAwait(false);
     }
 
-    internal static BuildPipeline CreatePipeline(
+    internal BuildPipeline CreatePipeline(
         BuildCompositionContext context,
         EngineHost engine,
         AssetPipeline assets,
@@ -66,9 +69,9 @@ internal static class BuildComposition
         ScriptCompiler compiler,
         string supportPackRoot,
         ToolRunner tools
-    ) => BuildPipelineFactory.Create(
+    ) => m_buildPipelineFactory.Create(
         context,
-        StandardBuildDistribution.Create(context, tools).build,
+        m_standardBuildDistributionFactory.Create(context, tools).build,
         engine,
         assets,
         plugins,

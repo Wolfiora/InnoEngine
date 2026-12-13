@@ -57,6 +57,8 @@ internal sealed class TaskHostPublicationProcess : IAsyncDisposable
 
     internal static async Task<TaskHostPublicationProcess> StartAsync(string root)
     {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         string identity = Guid.NewGuid().ToString("N");
         string worker = Path.Combine(root, "workers", identity);
         Directory.CreateDirectory(worker);
@@ -134,13 +136,13 @@ internal sealed class TaskHostPublicationProcess : IAsyncDisposable
         );
         string path = Path.Combine(worker, "Publication.proj");
         project.Save(path);
-        string dotnet = ToolchainEnvironment.ResolveExecutable(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet");
+        string dotnet = toolchainEnvironment.ResolveExecutable(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet");
         var budget = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        Task running = ToolchainEnvironment.RunAsync(
+        Task running = toolchainEnvironment.RunAsync(
             dotnet,
             ["msbuild", path, "-t:Publish", "-nologo", "-m:1", "-nr:false"],
             worker,
-            DotNetSdkEnvironment.Create(dotnet),
+            dotNetSdkEnvironment.Create(dotnet),
             budget.Token
         );
         var result = new TaskHostPublicationProcess(load, publisher, ready, release, running, budget);

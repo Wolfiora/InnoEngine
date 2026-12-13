@@ -17,9 +17,13 @@ using Inno.Rendering;
 
 namespace Inno.Build.Cli;
 
-internal static class ShaderCommand
+internal sealed class ShaderCommand
 {
-    internal static async Task RunAsync(
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+    private readonly StandardBuildCaches m_standardBuildCaches = new();
+    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
+
+    internal async Task RunAsync(
         BuildCommandContext request,
         BuildCommandLine options,
         CancellationToken cancellationToken
@@ -31,7 +35,7 @@ internal static class ShaderCommand
         BuildCompositionContext context = request.composition;
         BuildDistribution distribution = request.distribution;
 
-        BgfxShaderTargetProfile platform = StandardBuildDistribution.Create(context).ResolveShaderTarget(target);
+        BgfxShaderTargetProfile platform = m_standardBuildDistributionFactory.Create(context).ResolveShaderTarget(target);
         if (!GraphicsApi.TryParse(options.Require("renderer"), out GraphicsApi renderer))
         {
             throw new ArgumentException("The shader platform or rendering API is invalid.");
@@ -49,7 +53,7 @@ internal static class ShaderCommand
         NativeProductContribution contribution = distribution.ResolveNativeProduct(toolsTarget.value, "shader-tools");
         using ProductNativeBuildResult products = request.nativeDependencies.Length == 0
                                                   ? await contribution.BuildAsync(native, cancellationToken).ConfigureAwait(false)
-                                                  : await NativeDependencyManifest.AcquireAsync(
+                                                  : await m_nativeDependencyManifest.AcquireAsync(
                                                       root,
                                                       request.nativeDependencies,
                                                       toolsTarget.value,
@@ -68,7 +72,7 @@ internal static class ShaderCommand
         );
         string includes = Path.GetDirectoryName(product.files.Single(file => Path.GetFileName(file) == "bgfx_shader.sh"))!;
         ShaderBuildInputs inputs = ShaderBuildInputs.Capture(options.Require("assets"), cancellationToken);
-        using ProcessOwnedDirectory compilation = await StandardBuildCaches.CreateShaderWorkspaceAsync(
+        using ProcessOwnedDirectory compilation = await m_standardBuildCaches.CreateShaderWorkspaceAsync(
             root,
             cancellationToken
         ).ConfigureAwait(false);

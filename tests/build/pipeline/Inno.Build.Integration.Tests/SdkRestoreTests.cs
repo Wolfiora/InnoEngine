@@ -16,6 +16,9 @@ namespace Inno.Build.Integration.Tests;
 /// </summary>
 public sealed class SdkRestoreTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     /// <summary>
     /// Resolves the requested SDK target without publishing dependency manifests into source directories.
     /// </summary>
@@ -49,14 +52,14 @@ public sealed class SdkRestoreTests
     ) {
         string root = TestRepository.GetRoot(typeof(SdkRestoreTests).Assembly);
         string project = Path.Combine(root, "src", "foundation", "core", "Inno.Core.IO", "Inno.Core.IO.csproj");
-        string host = ToolchainEnvironment.ResolveExecutable("dotnet");
+        string host = m_toolchainEnvironment.ResolveExecutable("dotnet");
         string workspace = Path.Combine(Path.GetTempPath(), "InnoSdkRestore", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workspace);
         workspace = new PhysicalPathResolver().Resolve(workspace);
         try
         {
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-            string output = await ToolchainEnvironment.CaptureOutputAsync(
+            string output = await m_toolchainEnvironment.CaptureOutputAsync(
                 host,
                 [
                     "msbuild",
@@ -73,7 +76,7 @@ public sealed class SdkRestoreTests
                     "-v:quiet"
                 ],
                 root,
-                DotNetSdkEnvironment.Create(host),
+                m_dotNetSdkEnvironment.Create(host),
                 cancellation.Token
             );
             string assetsPath = output.Trim();

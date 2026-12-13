@@ -13,7 +13,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Persists explicit publisher registrations for maintenance without loading the production distribution.
 /// </summary>
-public static class BuildCacheOwnerCatalog
+public sealed class BuildCacheOwnerCatalog
 {
     /// <summary>
     /// Registers a publisher root; this never adopts unrecorded artifacts inside that root.
@@ -42,7 +42,7 @@ public static class BuildCacheOwnerCatalog
     /// <exception cref="OperationCanceledException">
     /// Cancellation precedes commit.
     /// </exception>
-    public static void Register(
+    public void Register(
         string engineRoot,
         string directory,
         string id,
@@ -96,12 +96,12 @@ public static class BuildCacheOwnerCatalog
     /// <exception cref="IOException">
     /// A registered path crosses a link or leaves the checkout.
     /// </exception>
-    public static IReadOnlyList<BuildCacheOwnerDescriptor> ReadOwners(
+    public IReadOnlyList<BuildCacheOwnerDescriptor> ReadOwners(
         string engineRoot,
         CancellationToken cancellationToken = default
     ) => ReadOwners(engineRoot, null, cancellationToken);
 
-    internal static IReadOnlyList<BuildCacheOwnerDescriptor> ReadOwners(
+    internal IReadOnlyList<BuildCacheOwnerDescriptor> ReadOwners(
         string engineRoot,
         BuildCacheInventoryProgress? progress,
         CancellationToken cancellationToken
@@ -137,10 +137,10 @@ public static class BuildCacheOwnerCatalog
         return result.AsReadOnly();
     }
 
-    private static string CatalogRoot(string root)
+    private string CatalogRoot(string root)
         => PathBoundary.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", "cache-owners"));
 
-    private static Registration Read(string path)
+    private Registration Read(string path)
     {
         using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(path));
         JsonElement root = document.RootElement;

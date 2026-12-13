@@ -8,9 +8,12 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Build.Cli;
 
-internal static class SupportBuildCommand
+internal sealed class SupportBuildCommand
 {
-    internal static async Task RunAsync(
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+    private readonly StandardBuildCaches m_standardBuildCaches = new();
+
+    internal async Task RunAsync(
         BuildCommandContext request,
         BuildCommandLine options,
         CancellationToken cancellationToken
@@ -23,7 +26,7 @@ internal static class SupportBuildCommand
         NativeProductContribution product = request.distribution.ResolveNativeProduct(request.target.value, productID);
         if (request.nativeDependencies.Length != 0)
         {
-            using ProductNativeBuildResult imported = await NativeDependencyManifest.AcquireAsync(
+            using ProductNativeBuildResult imported = await m_nativeDependencyManifest.AcquireAsync(
                 request.root,
                 request.nativeDependencies,
                 request.target.value,
@@ -40,7 +43,7 @@ internal static class SupportBuildCommand
             .ResolveAsync(context, request.composition.host, request.target.value, cancellationToken)
             .ConfigureAwait(false);
         context = context.WithToolchain(toolchain);
-        StandardBuildCaches.CreateOwners(context.engineRoot, product.plan.steps.Select(static step => step.component).ToArray());
+        m_standardBuildCaches.CreateOwners(context.engineRoot, product.plan.steps.Select(static step => step.component).ToArray());
         using ProductNativeBuildResult products = await product.BuildAsync(context, cancellationToken).ConfigureAwait(false);
         Console.WriteLine($"Prepared {productID} support for {request.target}: {products.Count} artifacts.");
         Console.WriteLine(

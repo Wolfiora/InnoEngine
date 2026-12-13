@@ -14,7 +14,7 @@ internal static class BuildTestProducts
            ?? throw new PlatformNotSupportedException("This native fixture requires a Windows build host.");
 
     internal static BuildDistribution Distribution()
-        => StandardBuildDistribution.Create(
+        => new StandardBuildDistribution.Factory().Create(
             new BuildCompositionContext(
                 "explicit-sdk",
                 Path.GetTempPath(),

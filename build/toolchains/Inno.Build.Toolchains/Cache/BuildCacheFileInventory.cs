@@ -6,9 +6,9 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Toolchains;
 
-internal static class BuildCacheFileInventory
+internal sealed class BuildCacheFileInventory
 {
-    internal static long Measure(
+    internal long Measure(
         string directory,
         BuildCacheArtifactRole role,
         CancellationToken cancellationToken
@@ -48,7 +48,7 @@ internal static class BuildCacheFileInventory
         return bytes;
     }
 
-    private static void ValidateFileLink(
+    private void ValidateFileLink(
         string directory,
         string entry,
         CancellationToken cancellationToken

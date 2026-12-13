@@ -61,14 +61,16 @@ public sealed class ApiReferenceBuildTests
 
     private static async Task RunAsync(IReadOnlyList<string> arguments)
     {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         string root = TestRepository.GetRoot(typeof(ApiReferenceBuildTests).Assembly);
-        string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
+        string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? toolchainEnvironment.ResolveExecutable("dotnet");
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        await ToolchainEnvironment.CaptureOutputAsync(
+        await toolchainEnvironment.CaptureOutputAsync(
             sdk,
             ["msbuild", "-nologo", "-nr:false", "-m:1", ..arguments],
             root,
-            DotNetSdkEnvironment.Create(sdk),
+            dotNetSdkEnvironment.Create(sdk),
             cancellation.Token
         );
     }

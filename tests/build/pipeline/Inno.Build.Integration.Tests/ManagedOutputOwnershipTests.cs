@@ -14,6 +14,8 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class ManagedOutputOwnershipTests
 {
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public async Task ProductOutputOwnersRemainStableAcrossCheckoutBindings()
     {
@@ -21,7 +23,7 @@ public sealed class ManagedOutputOwnershipTests
         string owner = Path.Combine(Path.GetTempPath(), "InnoManagedOutputTests");
         string fixture = PathBoundary.Resolve(owner, Guid.NewGuid().ToString("N"));
         string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
-                      ?? ToolchainEnvironment.ResolveExecutable("dotnet");
+                      ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
         List<Dictionary<string, string>> outputs = [];
         Directory.CreateDirectory(fixture);
         try
@@ -99,7 +101,7 @@ public sealed class ManagedOutputOwnershipTests
                 """);
             await File.WriteAllTextAsync(Path.Combine(fixture, "Shared.cs"), "public sealed class Shared { }");
             string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
-                          ?? ToolchainEnvironment.ResolveExecutable("dotnet");
+                          ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
             List<string> common = [$"-p:Configuration={configuration}"];
             if (artifacts)
             {
@@ -214,14 +216,16 @@ public sealed class ManagedOutputOwnershipTests
         IReadOnlyList<string> arguments,
         StringWriter? output = null
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         using var error = new StringWriter();
         using var captured = new StringWriter();
-        Exception? failure = await Record.ExceptionAsync(() => ToolchainEnvironment.RunAsync(
+        Exception? failure = await Record.ExceptionAsync(() => toolchainEnvironment.RunAsync(
             host,
             arguments,
             directory,
-            DotNetSdkEnvironment.Create(host),
+            dotNetSdkEnvironment.Create(host),
             output ?? captured,
             error,
             cancellation.Token

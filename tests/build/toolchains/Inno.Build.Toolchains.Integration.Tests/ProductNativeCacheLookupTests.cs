@@ -11,6 +11,8 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class ProductNativeCacheLookupTests : IDisposable
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoNativeBatch", Guid.NewGuid().ToString("N"));
     private readonly NativeComponentDescriptor m_owner = new("fixture", "native/fixture.csproj", "build/fixture.csproj");
     private int m_builds;
@@ -109,7 +111,7 @@ public sealed class ProductNativeCacheLookupTests : IDisposable
                     context,
                     dependencies,
                     cancellation
-                ) => NativeArtifactPublisher.PublishAsync(context, Recipe(context, id), async (
+                ) => m_nativeArtifactPublisher.PublishAsync(context, Recipe(context, id), async (
                     @scoped,
                     output,
                     token
@@ -129,5 +131,5 @@ public sealed class ProductNativeCacheLookupTests : IDisposable
     private NativeBuildRecipe Recipe(
         NativeBuildContext context,
         string id
-    ) => new(m_owner, id, "fixture-x64", [NativeBuildInput.FromPath(m_root, Path.Combine(m_root, "shared.input"))], [id]);
+    ) => new(m_owner, id, "fixture-x64", [m_nativeBuildInputResolver.FromPath(m_root, Path.Combine(m_root, "shared.input"))], [id]);
 }

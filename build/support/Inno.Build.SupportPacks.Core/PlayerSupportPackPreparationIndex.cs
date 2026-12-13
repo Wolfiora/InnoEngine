@@ -7,9 +7,9 @@ using Inno.Core.IO;
 
 namespace Inno.Build.SupportPacks;
 
-internal static class PlayerSupportPackPreparationIndex
+internal sealed class PlayerSupportPackPreparationIndex
 {
-    internal static string? Read(
+    internal string? Read(
         string root,
         string target,
         string preparation
@@ -23,7 +23,7 @@ internal static class PlayerSupportPackPreparationIndex
         return IsIdentity(fingerprint) ? fingerprint : null;
     }
 
-    internal static void Write(
+    internal void Write(
         string root,
         string target,
         string preparation,
@@ -44,7 +44,7 @@ internal static class PlayerSupportPackPreparationIndex
             .RecordIndex(path, [PathBoundary.Resolve(root, target + "/" + content)]);
     }
 
-    private static string GetPath(
+    private string GetPath(
         string root,
         string target,
         string preparation
@@ -56,7 +56,7 @@ internal static class PlayerSupportPackPreparationIndex
         return PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(root, target + "/.preparations/" + preparation));
     }
 
-    private static bool IsIdentity(string identity)
+    private bool IsIdentity(string identity)
         => identity.Length == 64
            && !Enumerable.Any(identity, static character => !char.IsAsciiHexDigitLower(character));
 }
