@@ -241,7 +241,10 @@ internal sealed partial class AvaloniaViewport : Border
         out bool inputBlocked
     ) {
         // Native children have their own stacking order. Suppress them under a docking or modal overlay.
-        Rect inset = imageRegion.Deflate(1);
+        // Layout and the compositor can round the same edge in opposite directions
+        // during a DPI change. Sample inside both edges, even for a tiny viewport.
+        double margin = Math.Min(2, Math.Min(imageRegion.Width, imageRegion.Height) / 2);
+        Rect inset = imageRegion.Deflate(margin);
         bool blocked = false;
         bool exposed = IsHit(inset.Center) && IsHit(inset.TopLeft) && IsHit(inset.TopRight)
                        && IsHit(inset.BottomLeft) && IsHit(inset.BottomRight);
