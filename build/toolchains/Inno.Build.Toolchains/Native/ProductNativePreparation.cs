@@ -13,10 +13,7 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class ProductNativePreparation
 {
-    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
-    private readonly BuildCachePaths m_cachePaths = new();
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
 
     /// <summary>
     /// Identifies the explicitly selected recipe, SDK, configuration and component request before preparation.
@@ -47,7 +44,7 @@ public sealed class ProductNativePreparation
         List<string> identities = [m_nativeBuildFingerprint.Create(
             context,
             tools.declarations,
-            tools.inputPaths.Select(path => m_nativeBuildInputResolver.FromPath(context.engineRoot, path)),
+            tools.inputPaths.Select(path => NativeBuildInput.FromPath(context.engineRoot, path)),
             cancellationToken
         )];
         foreach (NativeBuildRecipe recipe in plan.CreateRecipes(context))
@@ -88,74 +85,6 @@ public sealed class ProductNativePreparation
             .Concat(plan.steps.Select(static step => step.id + "|" + step.configuration + "|" + JsonSerializer.Serialize(step.options)))
             .Concat(identities);
         return m_nativeBuildFingerprint.Create(declarations, []);
-    }
-
-    /// <summary>
-    /// Captures successful immutable publications and the content inputs actually read during their preparation.
-    /// </summary>
-    /// <param name="context">
-    /// The completed operation, whose recorded input hashes are still owned by this preparation.
-    /// </param>
-    /// <param name="plan">
-    /// The matching declaration-order product plan.
-    /// </param>
-    /// <param name="products">
-    /// The live successful result, retained until the neutral capture finishes.
-    /// </param>
-    /// <param name="requestIdentity">
-    /// The identity returned by freezing this operation before preparation.
-    /// </param>
-    /// <returns>
-    /// BCL-only rows suitable for the MSBuild build-lifetime registry, or null for an aggregate or unowned binding publication.
-    /// The rows contain no leases, delegates, plugin objects or private assembly types.
-    /// </returns>
-    public string[][]? Capture(
-        NativeBuildContext context,
-        ProductNativeBuildPlan plan,
-        ProductNativeBuildResult products,
-        string requestIdentity
-    ) {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(plan);
-        ArgumentNullException.ThrowIfNull(products);
-        ArgumentException.ThrowIfNullOrWhiteSpace(requestIdentity);
-        if (products.aggregateDirectory is not null || products.Count != plan.steps.Count
-            || products.Any(static product => product.bindingGeneration is { artifactDirectory.Length: 0 })
-        ) {
-            return null;
-        }
-        List<string[]> rows = [new[] { "request", requestIdentity }];
-        foreach (NativeInputSnapshot.Entry input in context.inputState.CaptureRecordedInputs(context.engineRoot).entries)
-        {
-            rows.Add(["input", input.physicalPath, Convert.ToHexStringLower(input.hash)]);
-        }
-        foreach (string[] root in context.inputState.CaptureRootMembership())
-        {
-            rows.Add(["root", ..root]);
-        }
-        for (int index = 0; index < products.Count; index++)
-        {
-            NativeBuildProduct product = products[index];
-            if (product.component != plan.steps[index].id)
-            {
-                throw new ArgumentException("The prepared products do not match their declaration order.", nameof(products));
-            }
-            rows.Add(
-                [
-                    "product",
-                    product.component,
-                    product.targetID,
-                    product.fingerprint,
-                    product.directory,
-                    product.sharedLibraryExtension ?? string.Empty
-                ]
-            );
-            if (product.bindingGeneration is NativeBindingGenerationDescriptor binding)
-            {
-                rows.Add(["binding", product.component, plan.steps[index].component.nativeProject, JsonSerializer.Serialize(binding)]);
-            }
-        }
-        return rows.ToArray();
     }
 
     /// <summary>
@@ -222,10 +151,10 @@ public sealed class ProductNativePreparation
                     return null;
                 }
                 binding.Validate();
-                m_cachePaths.RequireChild(context.engineRoot, binding.artifactOwnerDirectory);
+                BuildCacheCleanupPlan.RequireChild(context.engineRoot, binding.artifactOwnerDirectory);
                 if (!generations.TryGetValue(row[2], out NativeBindingGenerationDescriptor? shared))
                 {
-                    BuildArtifactReadLease? lease = await m_buildArtifactReadLeaseSource.TryAcquireAsync(
+                    BuildArtifactReadLease? lease = await BuildArtifactReadLease.TryAcquireAsync(
                         binding.artifactDirectory,
                         binding.artifactOwnerDirectory,
                         binding.fingerprint,
@@ -259,7 +188,7 @@ public sealed class ProductNativePreparation
                     return null;
                 }
                 string owner = Path.Combine(context.engineRoot, "artifacts", "native");
-                BuildArtifactReadLease? lease = await m_buildArtifactReadLeaseSource.TryAcquireAsync(
+                BuildArtifactReadLease? lease = await BuildArtifactReadLease.TryAcquireAsync(
                     row[4],
                     owner,
                     row[3],
@@ -294,7 +223,7 @@ public sealed class ProductNativePreparation
                 {
                     return null;
                 }
-                NativeBuildInput root = m_nativeBuildInputResolver.FromPath(context.engineRoot, row[1]);
+                NativeBuildInput root = NativeBuildInput.FromPath(context.engineRoot, row[1]);
                 NativeInputSnapshot membership = verification.CaptureInputs([root], cancellationToken);
                 if (!membership.entries
                     .Select(entry => (
@@ -315,7 +244,7 @@ public sealed class ProductNativePreparation
                     return null;
                 }
                 NativeInputSnapshot input = verification.CaptureInputs(
-                    [m_nativeBuildInputResolver.FromPath(context.engineRoot, row[1])],
+                    [NativeBuildInput.FromPath(context.engineRoot, row[1])],
                     cancellationToken
                 );
                 if (input.entries.Count != 1 || Convert.ToHexStringLower(input.entries[0].hash) != row[2])
@@ -344,8 +273,76 @@ public sealed class ProductNativePreparation
         {
             if (!transferred)
             {
-                using var incomplete = new ProductNativeBuildResult(products, new NativeBindingGenerationResult(generations, leases));
+                ProductNativeBuildResult.Release(products, new NativeBindingGenerationResult(generations, leases));
             }
         }
+    }
+
+    /// <summary>
+    /// Captures successful immutable publications and the content inputs actually read during their preparation.
+    /// </summary>
+    /// <param name="context">
+    /// The completed operation, whose recorded input hashes are still owned by this preparation.
+    /// </param>
+    /// <param name="plan">
+    /// The matching declaration-order product plan.
+    /// </param>
+    /// <param name="products">
+    /// The live successful result, retained until the neutral capture finishes.
+    /// </param>
+    /// <param name="requestIdentity">
+    /// The identity returned by freezing this operation before preparation.
+    /// </param>
+    /// <returns>
+    /// BCL-only rows suitable for the MSBuild build-lifetime registry, or null for an aggregate or unowned binding publication.
+    /// The rows contain no leases, delegates, plugin objects or private assembly types.
+    /// </returns>
+    public static string[][]? Capture(
+        NativeBuildContext context,
+        ProductNativeBuildPlan plan,
+        ProductNativeBuildResult products,
+        string requestIdentity
+    ) {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(products);
+        ArgumentException.ThrowIfNullOrWhiteSpace(requestIdentity);
+        if (products.aggregateDirectory is not null || products.Count != plan.steps.Count
+            || products.Any(static product => product.bindingGeneration is { artifactDirectory.Length: 0 })
+        ) {
+            return null;
+        }
+        List<string[]> rows = [new[] { "request", requestIdentity }];
+        foreach (NativeInputSnapshot.Entry input in context.inputState.CaptureRecordedInputs(context.engineRoot).entries)
+        {
+            rows.Add(["input", input.physicalPath, Convert.ToHexStringLower(input.hash)]);
+        }
+        foreach (string[] root in context.inputState.CaptureRootMembership())
+        {
+            rows.Add(["root", ..root]);
+        }
+        for (int index = 0; index < products.Count; index++)
+        {
+            NativeBuildProduct product = products[index];
+            if (product.component != plan.steps[index].id)
+            {
+                throw new ArgumentException("The prepared products do not match their declaration order.", nameof(products));
+            }
+            rows.Add(
+                [
+                    "product",
+                    product.component,
+                    product.targetID,
+                    product.fingerprint,
+                    product.directory,
+                    product.sharedLibraryExtension ?? string.Empty
+                ]
+            );
+            if (product.bindingGeneration is NativeBindingGenerationDescriptor binding)
+            {
+                rows.Add(["binding", product.component, plan.steps[index].component.nativeProject, JsonSerializer.Serialize(binding)]);
+            }
+        }
+        return rows.ToArray();
     }
 }

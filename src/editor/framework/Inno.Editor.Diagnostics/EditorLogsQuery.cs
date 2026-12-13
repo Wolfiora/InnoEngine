@@ -11,11 +11,9 @@ namespace Inno.Editor.Diagnostics;
 )]
 internal sealed class EditorLogsQuery(IEditorConsole console) : EditorQuery<EditorLogFilter, IReadOnlyList<EditorLogSnapshot>>
 {
-    private readonly EditorLogReader m_editorLogReader = new();
-
     /// <inheritdoc/>
     protected override IReadOnlyList<EditorLogSnapshot> Capture(EditorQueryContext<EditorLogFilter> context)
-        => m_editorLogReader.Select(console.Capture(), context.argument)
+        => EditorLogSnapshot.Select(console.Capture(), context.argument)
             .Skip(context.offset)
             .Take(context.count)
             .ToArray();

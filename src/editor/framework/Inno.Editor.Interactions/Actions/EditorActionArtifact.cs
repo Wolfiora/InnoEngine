@@ -27,34 +27,6 @@ public sealed class EditorActionArtifact
         ReadOnlySpan<byte> bytes
     ) : this(mediaType, bytes.Length, bytes.Length <= MAX_BUFFER_BYTES ? bytes.ToArray() : null) {}
 
-    /// <summary>
-    /// Creates an encoded artifact with explicit buffer ownership.
-    /// </summary>
-    /// <param name="mediaType">
-    /// The media type of the encoded bytes.
-    /// </param>
-    /// <param name="bytes">
-    /// The source bytes.
-    /// </param>
-    /// <param name="takeOwnership">
-    /// Transfers exclusive ownership when true. Otherwise the artifact takes a copy.
-    /// </param>
-    public EditorActionArtifact(
-        string mediaType,
-        byte[] bytes,
-        bool takeOwnership
-    ) {
-        ArgumentNullException.ThrowIfNull(bytes);
-        ArgumentException.ThrowIfNullOrWhiteSpace(mediaType);
-        this.mediaType = mediaType;
-        this.byteCount = bytes.Length;
-        m_transferable = takeOwnership;
-        if (bytes.Length <= MAX_BUFFER_BYTES)
-        {
-            m_data = takeOwnership ? bytes : (byte[])bytes.Clone();
-        }
-    }
-
     private EditorActionArtifact(
         string mediaType,
         int byteCount,
@@ -109,5 +81,25 @@ public sealed class EditorActionArtifact
         {
             _ = Interlocked.Exchange(ref m_data, null);
         }
+    }
+
+    /// <summary>
+    /// Transfers one encoded array to a single-consumer artifact without copying it when it fits the in-memory limit.
+    /// </summary>
+    /// <param name="mediaType">
+    /// The media type of the encoded bytes.
+    /// </param>
+    /// <param name="bytes">
+    /// The array relinquished by the caller. The caller must not mutate it after this call.
+    /// </param>
+    /// <returns>
+    /// The artifact, or its metadata alone if the array exceeds the limit.
+    /// </returns>
+    public static EditorActionArtifact FromOwnedBytes(
+        string mediaType,
+        byte[] bytes
+    ) {
+        ArgumentNullException.ThrowIfNull(bytes);
+        return new EditorActionArtifact(mediaType, bytes.Length, bytes.Length <= MAX_BUFFER_BYTES ? bytes : null, transferable: true);
     }
 }

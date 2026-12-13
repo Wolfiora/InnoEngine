@@ -143,7 +143,7 @@ internal sealed class GameLayerSettingsComposer : ProjectSettingComposer<GameLay
         }
     }
 
-    private void ApplyRemovals(
+    private static void ApplyRemovals(
         GameLayerCatalog target,
         ProjectSettingContribution<GameLayerSettingContribution> contribution,
         string?[] slotOwners,
@@ -176,7 +176,7 @@ internal sealed class GameLayerSettingsComposer : ProjectSettingComposer<GameLay
         }
     }
 
-    private void ApplyUpserts(
+    private static void ApplyUpserts(
         GameLayerCatalog target,
         ProjectSettingContribution<GameLayerSettingContribution> contribution,
         string?[] slotOwners,
@@ -227,7 +227,7 @@ internal sealed class GameLayerSettingsComposer : ProjectSettingComposer<GameLay
         }
     }
 
-    private void ApplyInteractions(
+    private static void ApplyInteractions(
         GameLayerCatalog target,
         ProjectSettingContribution<GameLayerSettingContribution> contribution,
         string[,] interactionOwners
@@ -255,7 +255,7 @@ internal sealed class GameLayerSettingsComposer : ProjectSettingComposer<GameLay
         }
     }
 
-    private InvalidOperationException Conflict(
+    private static InvalidOperationException Conflict(
         ProjectSettingContributionContext context,
         string message
     ) => new($"GameLayer contribution '{context.contributorID}' {message}");

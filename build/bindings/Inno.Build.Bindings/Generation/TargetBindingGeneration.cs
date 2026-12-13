@@ -23,8 +23,8 @@ internal sealed class TargetBindingGeneration
         m_bindingGenerationDiagnostics.Generate(context, definition, loaded, publication.bgcsCandidate, native, managed, cancellationToken);
         if (definition.request.checkOnly)
         {
-            m_bindingGenerationDiagnostics.RequireEqual(managed, Path.Combine(publication.managedDestination, "Generated"), true);
-            m_bindingGenerationDiagnostics.RequireEqual(native, Path.Combine(publication.managedDestination, "Native"), false);
+            BindingGenerationDiagnostics.RequireEqual(managed, Path.Combine(publication.managedDestination, "Generated"), true);
+            BindingGenerationDiagnostics.RequireEqual(native, Path.Combine(publication.managedDestination, "Native"), false);
         }
         else
         {
@@ -32,7 +32,7 @@ internal sealed class TargetBindingGeneration
         }
     }
 
-    internal NativeBindingGenerationDescriptor Describe(
+    internal static NativeBindingGenerationDescriptor Describe(
         string ownerDirectory,
         string destination,
         string fingerprint,

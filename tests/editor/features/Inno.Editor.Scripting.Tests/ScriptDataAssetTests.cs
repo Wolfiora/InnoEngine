@@ -61,7 +61,7 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
         );
         Assert.True(scripting.state == EditorScriptCompilationState.Ready, scripting.progress.status);
         Assert.True(runtime.interactions.TryGetModule(out AssetEditingModule? assets));
-        var path = new AssetPath(new AssetSourceID(), "Source.txt");
+        AssetPath path = AssetPath.Project("Source.txt");
         Assert.True(m_fixture.assets.TryGetPersistentID(path, out Guid primaryID));
         AssetChildInfo child = Assert.Single(m_fixture.assets.GetChildren(primaryID));
         AssetReferenceChoice runtimeChoice = Assert.Single(
@@ -154,7 +154,7 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
         EditorActionResult creation = interactions.Execute(
             interactions.CreateRequest(
                 AssetActionIDs.CREATE_ASSET,
-                new AssetCreationRequest { directory = new AssetPath(new AssetSourceID(), string.Empty).ToString(), template = template.id }
+                new AssetCreationRequest { directory = AssetPath.Project(string.Empty).ToString(), template = template.id }
             )
         );
         Assert.True(creation.succeeded, creation.message);
@@ -170,15 +170,9 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
         DataAssetProperty reference = Assert.Single(documents.Inspect(assetID).properties, item => item.name == "description");
         AssetReferenceChoice choice = Assert.Single(documents.GetReferenceChoices(path, reference.contracts[0].contract));
         (AssetPath choicePath, string token) = (choice.path, choice.token);
-        Assert.Equal(new AssetPath(new AssetSourceID(), "Description.editor.txt"), choicePath);
+        Assert.Equal(AssetPath.Project("Description.editor.txt"), choicePath);
         Assert.Empty(assets.GetReferenceChoices(typeof(TextAsset), AssetDeploymentScope.Runtime));
-        Assert.Empty(
-            assets.GetReferenceChoices(
-                typeof(TextAsset),
-                AssetDeploymentScope.AuthoringOnly,
-                new AssetPath(new AssetSourceID(), "Owner.iasset")
-            )
-        );
+        Assert.Empty(assets.GetReferenceChoices(typeof(TextAsset), AssetDeploymentScope.AuthoringOnly, AssetPath.Project("Owner.iasset")));
         Assert.Equal(
             choice,
             Assert.Single(assets.GetReferenceChoices(typeof(TextAsset), AssetDeploymentScope.AuthoringOnly))
@@ -254,7 +248,7 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
                 Assert.Equal(1, fields);
             })
         );
-        Assert.True(m_fixture.assets.TryGetInfo(new AssetPath(new AssetSourceID(), "Fixture.tests.txt"), out AssetInfo? fixtureInfo));
+        Assert.True(m_fixture.assets.TryGetInfo(AssetPath.Project("Fixture.tests.txt"), out AssetInfo? fixtureInfo));
         Assert.NotNull(fixtureInfo);
         Assert.False(
             Edit("description", JsonSerializer.Serialize($"asset/{fixtureInfo.persistentID:D}/{fixtureInfo.stableAssetTypeID:D}")).succeeded

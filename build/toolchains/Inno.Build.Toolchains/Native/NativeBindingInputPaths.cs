@@ -14,7 +14,6 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 internal sealed class NativeBindingInputPaths
 {
-    private readonly NativeBindingCompilation.Reader m_nativeBindingCompilationReader = new();
     private readonly List<(string physical, string relative, bool file)> m_roots = [];
     private readonly HashSet<string> m_generationDeclarations = new(StringComparer.Ordinal);
     private readonly List<string> m_sourceRoots = [];
@@ -46,7 +45,7 @@ internal sealed class NativeBindingInputPaths
             }
             if (generation.nativeDirectory.Length > 0)
             {
-                NativeBindingCompilation compilation = m_nativeBindingCompilationReader.Load(generation.nativeDirectory);
+                NativeBindingCompilation compilation = NativeBindingCompilation.Load(generation.nativeDirectory);
                 foreach (NativeBindingSourceRoot source in compilation.roots.Where(static source => source.frozen && !source.generated))
                 {
                     m_sourceRoots.Add(compilation.ResolveRoot(context.engineRoot, generation.nativeDirectory, source.id));

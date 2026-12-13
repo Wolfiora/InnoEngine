@@ -37,15 +37,15 @@ internal sealed class CreateShaderAsset(
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionArgumentContext<AssetCreationRequest> context)
     {
-        var path = new AssetPath(context.argument.directory);
+        AssetPath path = AssetPath.Parse(context.argument.directory);
         return assets.sourceMounts.Any(mount => (
             mount.id == path.source
             && !mount.isReadOnly
             && Directory.Exists(mount.Resolve(path.localPath))
         ))
                && definitions.templates.templates.Any(template => template.id == context.argument.template)
-               ? new EditorActionAvailability()
-               : new EditorActionAvailability("The Shader template or writable destination is unavailable.");
+               ? EditorActionAvailability.available
+               : EditorActionAvailability.Unavailable("The Shader template or writable destination is unavailable.");
     }
 
     /// <summary>
@@ -60,7 +60,7 @@ internal sealed class CreateShaderAsset(
     protected override EditorActionResult Execute(EditorActionArgumentContext<AssetCreationRequest> context)
     {
         context.cancellationToken.ThrowIfCancellationRequested();
-        var parent = new AssetPath(context.argument.directory);
+        AssetPath parent = AssetPath.Parse(context.argument.directory);
         AssetSourceMount mount = assets.sourceMounts.Single(mount => mount.id == parent.source);
         string prefix = parent.localPath.TrimEnd('/');
         if (prefix.Length != 0)
@@ -81,6 +81,6 @@ internal sealed class CreateShaderAsset(
         );
         context.cancellationToken.ThrowIfCancellationRequested();
         AssetFileEntry created = browser.CreateSource(path, m_graphCodec.Encode(graph, serialization));
-        return new EditorActionResult(new EditorObjectReference(created));
+        return EditorActionResult.Success(EditorObjectReference.Capture(created));
     }
 }

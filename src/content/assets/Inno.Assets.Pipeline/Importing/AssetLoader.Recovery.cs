@@ -114,7 +114,7 @@ public sealed partial class AssetLoader
                 m_identitiesActive = active;
                 m_diagnostics.SetActive(active);
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }
@@ -134,7 +134,7 @@ public sealed partial class AssetLoader
                             m_identities.Register(asset, asset.identity.persistentID);
                         }
                     }
-                    catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+                    catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
                     {
                         throw;
                     }

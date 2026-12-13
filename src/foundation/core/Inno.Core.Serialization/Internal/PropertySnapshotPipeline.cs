@@ -74,53 +74,6 @@ internal readonly struct PropertySnapshotPipeline
         return new BinarySerializationNode(propertyFormat.Encode(state.members)) { properties = state };
     }
 
-    internal SerializationPropertySnapshot CaptureProperty(
-        ISerializable value,
-        string propertyName,
-        SerializationContext context,
-        ConverterRegistryLease converters
-    ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
-        IReadOnlyList<SerializationMemberMetadata> members = context
-            .GetRequired<ISerializationMetadataSource>()
-            .GetMetadata(value.GetType()).members;
-        for (int index = 0; index < members.Count; index++)
-        {
-            SerializationMemberMetadata member = members[index];
-            if ((member.visibility & PropertyVisibility.Serialize) != 0
-                && string.Equals(member.name, propertyName, StringComparison.Ordinal)
-            ) {
-                return CaptureMember(value, member, context, converters);
-            }
-        }
-        throw new ArgumentException(
-            $"Serializable property '{propertyName}' was not found on '{value.GetType().FullName}'.",
-            nameof(propertyName)
-        );
-    }
-
-    internal IReadOnlyList<SerializationPropertySnapshot> Capture(
-        ISerializable value,
-        SerializationContext context,
-        ConverterRegistryLease converters
-    ) {
-        IReadOnlyList<SerializationMemberMetadata> members = context
-            .GetRequired<ISerializationMetadataSource>()
-            .GetMetadata(value.GetType()).members;
-        var snapshots = new List<SerializationPropertySnapshot>(members.Count);
-        for (int i = 0; i < members.Count; i++)
-        {
-            SerializationMemberMetadata member = members[i];
-            if ((member.visibility & PropertyVisibility.Serialize) == 0)
-            {
-                continue;
-            }
-
-            snapshots.Add(CaptureMember(value, member, context, converters));
-        }
-        return snapshots;
-    }
-
     internal SerializationPropertyRestoreResult Restore(
         ISerializable target,
         IReadOnlyList<SerializationPropertySnapshot> snapshots,
@@ -200,7 +153,54 @@ internal readonly struct PropertySnapshotPipeline
         }
     }
 
-    private void ValidateSnapshots(IReadOnlyList<SerializationPropertySnapshot> snapshots)
+    internal static SerializationPropertySnapshot CaptureProperty(
+        ISerializable value,
+        string propertyName,
+        SerializationContext context,
+        ConverterRegistryLease converters
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
+        IReadOnlyList<SerializationMemberMetadata> members = context
+            .GetRequired<ISerializationMetadataSource>()
+            .GetMetadata(value.GetType()).members;
+        for (int index = 0; index < members.Count; index++)
+        {
+            SerializationMemberMetadata member = members[index];
+            if ((member.visibility & PropertyVisibility.Serialize) != 0
+                && string.Equals(member.name, propertyName, StringComparison.Ordinal)
+            ) {
+                return CaptureMember(value, member, context, converters);
+            }
+        }
+        throw new ArgumentException(
+            $"Serializable property '{propertyName}' was not found on '{value.GetType().FullName}'.",
+            nameof(propertyName)
+        );
+    }
+
+    internal static IReadOnlyList<SerializationPropertySnapshot> Capture(
+        ISerializable value,
+        SerializationContext context,
+        ConverterRegistryLease converters
+    ) {
+        IReadOnlyList<SerializationMemberMetadata> members = context
+            .GetRequired<ISerializationMetadataSource>()
+            .GetMetadata(value.GetType()).members;
+        var snapshots = new List<SerializationPropertySnapshot>(members.Count);
+        for (int i = 0; i < members.Count; i++)
+        {
+            SerializationMemberMetadata member = members[i];
+            if ((member.visibility & PropertyVisibility.Serialize) == 0)
+            {
+                continue;
+            }
+
+            snapshots.Add(CaptureMember(value, member, context, converters));
+        }
+        return snapshots;
+    }
+
+    private static void ValidateSnapshots(IReadOnlyList<SerializationPropertySnapshot> snapshots)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < snapshots.Count; i++)
@@ -217,7 +217,7 @@ internal readonly struct PropertySnapshotPipeline
         }
     }
 
-    private SerializationPropertySnapshot CaptureMember(
+    private static SerializationPropertySnapshot CaptureMember(
         ISerializable value,
         SerializationMemberMetadata member,
         SerializationContext context,
@@ -243,16 +243,16 @@ internal readonly struct PropertySnapshotPipeline
         }
     }
 
-    private bool IsRecoverable(Exception exception)
+    private static bool IsRecoverable(Exception exception)
         => exception is not OutOfMemoryException
            and not StackOverflowException
            and not AccessViolationException
            and not OperationCanceledException;
 
-    private Exception Unwrap(Exception exception)
+    private static Exception Unwrap(Exception exception)
         => exception is TargetInvocationException { InnerException: not null } invocation
            ? invocation.InnerException!
            : exception;
 
-    private string AppendPath(string name) => "$." + name;
+    private static string AppendPath(string name) => "$." + name;
 }

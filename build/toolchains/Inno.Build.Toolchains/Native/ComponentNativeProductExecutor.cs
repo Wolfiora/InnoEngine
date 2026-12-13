@@ -72,7 +72,7 @@ public sealed class ComponentNativeProductExecutor : INativeProductExecutor
         {
             try
             {
-                using var incomplete = new ProductNativeBuildResult(completed.Values, bindings);
+                ProductNativeBuildResult.Release(completed.Values.ToArray(), bindings);
             }
             catch (Exception releaseFailure)
             {

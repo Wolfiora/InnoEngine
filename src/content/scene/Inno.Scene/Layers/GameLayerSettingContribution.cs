@@ -76,7 +76,7 @@ internal sealed class GameLayerSettingContribution : ISerializable
         {
             _ = new GameLayer(upsertSlots[index]);
             _ = new ProjectLocalID(upsertLocalIds[index]);
-            _ = new GameLayerName(upsertNames[index]).value;
+            _ = GameLayerCatalog.NormalizeName(upsertNames[index]);
             if (!slots.Add(upsertSlots[index]))
             {
                 throw new InvalidOperationException($"GameLayer slot {upsertSlots[index]} is upserted more than once.");

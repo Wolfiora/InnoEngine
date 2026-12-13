@@ -19,8 +19,8 @@ namespace Inno.Build;
 public sealed class ContentPackWriter
 {
     private const int COPY_BUFFER_SIZE = 128 * 1024;
-    private readonly DateTimeOffset m_archiveTime = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
-    private readonly ContentReadLimits m_limits = new();
+    private static readonly DateTimeOffset ARCHIVE_TIME = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly ContentReadLimits LIMITS = new();
 
     /// <summary>
     /// Creates a content-addressed pack from an owned, immutable deployment tree.
@@ -55,10 +55,10 @@ public sealed class ContentPackWriter
         Directory.CreateDirectory(contentRoot);
         string temporary = Path.Combine(contentRoot, ".content.pack.staging-" + Guid.NewGuid().ToString("N"));
         string[] files = paths.EnumerateFiles(sourceRoot)
-            .Take(m_limits.entryCount + 1)
+            .Take(LIMITS.entryCount + 1)
             .OrderBy(static value => value, StringComparer.Ordinal)
             .ToArray();
-        if (files.Length > m_limits.entryCount)
+        if (files.Length > LIMITS.entryCount)
         {
             throw new InvalidDataException("The deployment tree contains too many content entries.");
         }
@@ -84,7 +84,7 @@ public sealed class ContentPackWriter
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     ZipArchiveEntry entry = archive.CreateEntry(keys[index].value!, CompressionLevel.Optimal);
-                    entry.LastWriteTime = m_archiveTime;
+                    entry.LastWriteTime = ARCHIVE_TIME;
                     await using Stream output = entry.Open();
                     await using var input = new FileStream(
                         files[index],
@@ -94,7 +94,7 @@ public sealed class ContentPackWriter
                         COPY_BUFFER_SIZE,
                         FileOptions.Asynchronous | FileOptions.SequentialScan
                     );
-                    if (input.Length > m_limits.entryBytes || input.Length > m_limits.totalBytes - totalLength)
+                    if (input.Length > LIMITS.entryBytes || input.Length > LIMITS.totalBytes - totalLength)
                     {
                         throw new InvalidDataException($"Content entry '{keys[index]}' exceeds the pack writing budget.");
                     }
@@ -105,7 +105,7 @@ public sealed class ContentPackWriter
                     {
                         length += read;
                         totalLength += read;
-                        if (length > m_limits.entryBytes || totalLength > m_limits.totalBytes || stream.Position > m_limits.packBytes)
+                        if (length > LIMITS.entryBytes || totalLength > LIMITS.totalBytes || stream.Position > LIMITS.packBytes)
                         {
                             throw new InvalidDataException($"Content entry '{keys[index]}' exceeds the pack writing budget.");
                         }
@@ -116,12 +116,12 @@ public sealed class ContentPackWriter
                 }
                 var inventory = new ContentPackIndex(entries);
                 byte[] indexBytes = contentPackIndexCodec.Encode(inventory, serialization);
-                if (indexBytes.Length > m_limits.indexBytes)
+                if (indexBytes.Length > LIMITS.indexBytes)
                 {
                     throw new InvalidDataException("The content inventory exceeds the pack writing budget.");
                 }
                 ZipArchiveEntry indexEntry = archive.CreateEntry(ContentPackIndex.INDEX_KEY, CompressionLevel.Optimal);
-                indexEntry.LastWriteTime = m_archiveTime;
+                indexEntry.LastWriteTime = ARCHIVE_TIME;
                 await using Stream indexOutput = indexEntry.Open();
                 await indexOutput.WriteAsync(indexBytes, cancellationToken).ConfigureAwait(false);
             }
@@ -135,7 +135,7 @@ public sealed class ContentPackWriter
                 COPY_BUFFER_SIZE,
                 FileOptions.Asynchronous | FileOptions.SequentialScan
             )) {
-                if (input.Length > m_limits.packBytes)
+                if (input.Length > LIMITS.packBytes)
                 {
                     throw new InvalidDataException("The encoded content pack exceeds its writing budget.");
                 }

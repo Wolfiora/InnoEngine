@@ -65,7 +65,7 @@ public sealed class TextServiceTests : IDisposable
         File.WriteAllBytes(Path.Combine(m_assets, "Interface.ttf"), source);
         using AssetLoader loader = CreateLoader();
 
-        FontAsset font = Assert.IsType<FontAsset>(loader.Load(new AssetPath(new AssetSourceID(), "Interface.ttf"), typeof(FontAsset)));
+        FontAsset font = Assert.IsType<FontAsset>(loader.Load(AssetPath.Project("Interface.ttf"), typeof(FontAsset)));
 
         Assert.Equal(1, font.metadata!.Value.faceCount);
         Assert.Equal(source.Length, font.metadata.Value.encodedByteLength);
@@ -111,7 +111,7 @@ public sealed class TextServiceTests : IDisposable
         using var backend = new FreeTypeHarfBuzzTextBackend();
         TextFontHandle font = backend.LoadFont(File.ReadAllBytes(FontPath()), 0);
 
-        TextLayout layout = backend.Shape(font, "Hello, UI!", new TextStyle(28f), new TextShapingOptions());
+        TextLayout layout = backend.Shape(font, "Hello, UI!", new TextStyle(28f), TextShapingOptions.automatic);
 
         Assert.NotEmpty(layout.glyphs);
         Assert.True(layout.width > 0f);

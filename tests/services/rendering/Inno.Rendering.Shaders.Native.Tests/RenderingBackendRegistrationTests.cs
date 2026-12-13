@@ -20,9 +20,7 @@ public sealed class RenderingBackendRegistrationTests
         Assert.Equal(id, Assert.Single(runtime.supportedBackends));
         Assert.Equal(id, Assert.Single(authoring.supportedBackends));
         Assert.False(provider.wasCreated);
-        Assert.Throws<NotSupportedException>(
-            () => runtime.CreateDevice(new RenderingBackendID(RenderingBackendID.BGFX), new RenderingBackendOptions())
-        );
+        Assert.Throws<NotSupportedException>(() => runtime.CreateDevice(RenderingBackendID.bgfx, new RenderingBackendOptions()));
         Assert.False(provider.wasCreated);
     }
 
@@ -35,7 +33,7 @@ public sealed class RenderingBackendRegistrationTests
         var runtime = new RenderingBackendCatalog([new RuntimeProvider(id)]);
         Assert.Throws<ArgumentException>(() => new RenderingAuthoringBackendCatalog(runtime, []));
         Assert.Throws<ArgumentException>(
-            () => new RenderingAuthoringBackendCatalog(runtime, [new AuthoringProvider(new RenderingBackendID(RenderingBackendID.BGFX))])
+            () => new RenderingAuthoringBackendCatalog(runtime, [new AuthoringProvider(RenderingBackendID.bgfx)])
         );
         Assert.Throws<ArgumentException>(() => new RenderingBackendID("invalid id"));
         Assert.False(default(RenderingBackendID).isValid);

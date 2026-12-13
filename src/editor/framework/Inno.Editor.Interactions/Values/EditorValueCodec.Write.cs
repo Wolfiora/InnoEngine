@@ -372,7 +372,7 @@ public sealed partial class EditorValueCodec
             entry.Flush();
         }
         catch (Exception error) when (
-            remaining >= 0 && error is not OutOfMemoryException && new RetirementFailure(error).FindPending() is null
+            remaining >= 0 && error is not OutOfMemoryException && RetirementPendingException.Find(error) is null
         )
         {
             inspection.isComplete = false;
@@ -389,7 +389,7 @@ public sealed partial class EditorValueCodec
             {
                 inspection.captions[child] = pair.Key?.ToString();
             }
-            catch (Exception error) when (error is not OutOfMemoryException && new RetirementFailure(error).FindPending() is null)
+            catch (Exception error) when (error is not OutOfMemoryException && RetirementPendingException.Find(error) is null)
             {
                 inspection.captions[child] = null;
             }
@@ -397,7 +397,7 @@ public sealed partial class EditorValueCodec
         writer.WriteRawValue(buffer.WrittenSpan);
     }
 
-    private string ContractName(Type? type)
+    private static string ContractName(Type? type)
         => type is null ? string.Empty : $"{type.Assembly.GetName().Name}/{type.FullName ?? type.Name}";
 
     private sealed class InspectionCapture

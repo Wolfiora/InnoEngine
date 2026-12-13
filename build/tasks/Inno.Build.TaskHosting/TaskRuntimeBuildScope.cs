@@ -10,10 +10,8 @@ using Inno.Core.IO;
 
 namespace Inno.Build.TaskHosting;
 
-internal sealed class TaskRuntimeBuildScope(
-    IBuildEngine4 engine,
-    TaskRuntimePreparation preparation
-) {
+internal sealed class TaskRuntimeBuildScope(IBuildEngine4 engine)
+{
     private const string PREFIX = "Inno.TaskRuntime.Build/";
 
     internal ITaskItem[]? Read(
@@ -22,7 +20,6 @@ internal sealed class TaskRuntimeBuildScope(
         bool verifyOutputs = true,
         CancellationToken cancellationToken = default
     ) {
-        var leases = new FileLeaseSource();
         if (engine.GetRegisteredTaskObject(PREFIX + identity, RegisteredTaskObjectLifetime.Build) is not string[][] rows)
         {
             return null;
@@ -38,20 +35,20 @@ internal sealed class TaskRuntimeBuildScope(
         }
         try
         {
-            using FileLease activity = leases.AcquireSharedAsync(Path.Combine(owner, "owner.lock"), TimeSpan.Zero, cancellationToken)
+            using FileLease activity = FileLease.AcquireSharedAsync(Path.Combine(owner, "owner.lock"), TimeSpan.Zero, cancellationToken)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult();
-            using FileLease reading = leases.AcquireSharedAsync(publication + ".lock", TimeSpan.Zero, cancellationToken)
+            using FileLease reading = FileLease.AcquireSharedAsync(publication + ".lock", TimeSpan.Zero, cancellationToken)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult();
             if (verifyOutputs
-                && !preparation.IsComplete(runtime, preparation.FreezeFiles(outputs), cancellationToken)
+                && !TaskRuntimePreparation.IsComplete(runtime, TaskRuntimePreparation.FreezeFiles(outputs), cancellationToken)
             ) {
                 return null;
             }
-            preparation.RegisterReader(load, assembly);
+            TaskRuntimePreparation.RegisterReader(load, assembly);
             return outputs;
         }
         catch (TimeoutException)
@@ -76,7 +73,7 @@ internal sealed class TaskRuntimeBuildScope(
         engine.RegisterTaskObject(PREFIX + identity, rows, RegisteredTaskObjectLifetime.Build, allowEarlyCollection: false);
     }
 
-    private ITaskItem[] Restore(string[][] rows)
+    private static ITaskItem[] Restore(string[][] rows)
     {
         var outputs = new List<ITaskItem>(rows.Length);
         foreach (string[] row in rows)

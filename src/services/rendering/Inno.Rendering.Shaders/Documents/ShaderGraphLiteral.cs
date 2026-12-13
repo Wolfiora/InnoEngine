@@ -10,29 +10,6 @@ namespace Inno.Rendering.Shaders;
 public sealed class ShaderGraphLiteral : ISerializable
 {
     /// <summary>
-    /// Creates the default serializable descriptor.
-    /// </summary>
-    public ShaderGraphLiteral() {}
-
-    /// <summary>
-    /// Creates an explicit zero value for a supported scalar, vector, matrix, structure or array.
-    /// </summary>
-    /// <param name="type">
-    /// Complete numeric or boolean value type; resources and effect tokens are not values.
-    /// </param>
-    /// <exception cref="NotSupportedException">
-    /// The type is opaque or exceeds the bounded literal size.
-    /// </exception>
-    public ShaderGraphLiteral(ShaderSourceType type)
-    {
-        ArgumentNullException.ThrowIfNull(type);
-        List<string> scalars = [];
-        Flatten(type, scalars, 0);
-        this.type = new ShaderGraphType(type);
-        this.scalarBits = new uint[scalars.Count];
-    }
-
-    /// <summary>
     /// Gets or sets the complete value type, including named aggregates and fixed arrays.
     /// </summary>
     [SerializableProperty]
@@ -126,9 +103,29 @@ public sealed class ShaderGraphLiteral : ISerializable
         }
     }
 
-    private bool IsScalar(string id) => id is "float" or "int" or "uint" or "bool";
+    /// <summary>
+    /// Creates an explicit zero value for a supported scalar, vector, matrix, structure or array.
+    /// </summary>
+    /// <param name="type">
+    /// Complete numeric or boolean value type; resources and effect tokens are not values.
+    /// </param>
+    /// <returns>
+    /// A detached zero literal with an exact type and component count.
+    /// </returns>
+    /// <exception cref="NotSupportedException">
+    /// The type is opaque or exceeds the bounded literal size.
+    /// </exception>
+    public static ShaderGraphLiteral Zero(ShaderSourceType type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        List<string> scalars = [];
+        Flatten(type, scalars, 0);
+        return new() { type = ShaderGraphType.Capture(type), scalarBits = new uint[scalars.Count] };
+    }
 
-    private void Flatten(
+    private static bool IsScalar(string id) => id is "float" or "int" or "uint" or "bool";
+
+    private static void Flatten(
         ShaderSourceType type,
         List<string> scalars,
         int depth
@@ -150,7 +147,7 @@ public sealed class ShaderGraphLiteral : ISerializable
         }
     }
 
-    private ShaderSourceType[] Members(ShaderSourceType type)
+    private static ShaderSourceType[] Members(ShaderSourceType type)
     {
         if (type.storage is not null)
         {
@@ -192,7 +189,7 @@ public sealed class ShaderGraphLiteral : ISerializable
                 continue;
             }
             var result = new ShaderSourceType[count];
-            Array.Fill(result, new ShaderSourceType(scalar));
+            Array.Fill(result, ShaderSourceType.Atomic(scalar));
             return result;
         }
         throw new NotSupportedException($"Input type '{type.id}' has no literal representation.");

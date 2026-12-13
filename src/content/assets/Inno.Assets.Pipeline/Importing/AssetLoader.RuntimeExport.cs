@@ -112,7 +112,7 @@ public sealed partial class AssetLoader
             .Where(record => (
                 !record.meta.isDirectory
                 && !record.meta.isTombstone
-                && !m_assetSample.IsRuntimeExcluded(new AssetPath(record.relativePath), isDirectory: false)
+                && !m_assetSample.IsRuntimeExcluded(AssetPath.Parse(record.relativePath), isDirectory: false)
                 && (record.meta.importStatus == (int)AssetImportStatus.Imported
                     || !string.IsNullOrEmpty(record.meta.artifactKey)
                     || (!string.IsNullOrEmpty(record.meta.importerId)
@@ -130,9 +130,9 @@ public sealed partial class AssetLoader
             );
         }
         AssetRecord[] exported = imported
-            .Where(record => m_assetScopeRules.CanReference(
+            .Where(record => AssetScopeRules.CanReference(
                 AssetDeploymentScope.Runtime,
-                m_assetScopeRules.GetEffectiveScope(new AssetPath(record.relativePath), (AssetDeploymentScope)record.meta.deploymentScope)
+                m_assetScopeRules.GetEffectiveScope(AssetPath.Parse(record.relativePath), (AssetDeploymentScope)record.meta.deploymentScope)
             ))
             .ToArray();
         var validated = new HashSet<Guid>();
@@ -211,8 +211,8 @@ public sealed partial class AssetLoader
             .Sum(static path => new FileInfo(path).Length);
 
         AssetSourceID[] sources = exported
-            .Select(static record => new AssetPath(record.relativePath).source)
-            .Append(new AssetSourceID())
+            .Select(static record => AssetPath.Parse(record.relativePath).source)
+            .Append(AssetSourceID.project)
             .Distinct()
             .OrderBy(static source => source.value, StringComparer.Ordinal)
             .ToArray();
@@ -338,7 +338,7 @@ public sealed partial class AssetLoader
         throw new InvalidDataException($"Read-only Asset Source candidate contains failed imports: {details}");
     }
 
-    private string IdentifyRuntimeContent(
+    private static string IdentifyRuntimeContent(
         AssetRecord[] exported,
         SerializationGeneration serialization,
         CancellationToken cancellationToken

@@ -310,7 +310,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         {
             m_resources.Dispose();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }
@@ -423,7 +423,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
             {
                 RetireEntry(entry);
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }
@@ -517,7 +517,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         }
     }
 
-    private RuntimeSubsystemBinding[] Order(IReadOnlyList<RuntimeSubsystemBinding> bindings)
+    private static RuntimeSubsystemBinding[] Order(IReadOnlyList<RuntimeSubsystemBinding> bindings)
     {
         var byID = new Dictionary<RuntimeSubsystemID, RuntimeSubsystemBinding>();
         foreach (RuntimeSubsystemBinding binding in bindings)
@@ -557,7 +557,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         return graph.TopologicalSort().Select(id => byID[id]).ToArray();
     }
 
-    private int CompareBindings(
+    private static int CompareBindings(
         RuntimeSubsystemBinding left,
         RuntimeSubsystemBinding right
     ) {
@@ -567,7 +567,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
                : StringComparer.Ordinal.Compare(left.descriptor.id.value, right.descriptor.id.value);
     }
 
-    private void RetireEntry(Entry entry)
+    private static void RetireEntry(Entry entry)
     {
         if (entry.isAttached)
         {
@@ -575,7 +575,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
             {
                 entry.subsystem.Detach();
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }
@@ -591,7 +591,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
             {
                 entry.subsystem.Dispose();
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }
@@ -605,7 +605,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         {
             entry.resources.Dispose();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }

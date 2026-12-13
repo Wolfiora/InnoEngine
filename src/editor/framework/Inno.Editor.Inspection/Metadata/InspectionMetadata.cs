@@ -23,10 +23,10 @@ public sealed class InspectionMetadata
     private const BindingFlags DECLARED_MEMBERS = BindingFlags.Instance | BindingFlags.Public
                                                   | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
-    private readonly InspectorConditionEvaluator m_inspectorConditionEvaluator = new();
+    private static readonly ConditionalWeakTable<Type, TypeMembers> MEMBERS = new();
+    private static readonly ConditionalWeakTable<MemberInfo, AttributesBox> ATTRIBUTES = new();
 
-    private readonly ConditionalWeakTable<Type, TypeMembers> m_members = new();
-    private readonly ConditionalWeakTable<MemberInfo, AttributesBox> m_attributes = new();
+    private readonly InspectorConditionEvaluator m_inspectorConditionEvaluator = new();
 
     /// <summary>
     /// Resolves a declared member, including inherited non-public members, for a presentation adapter.
@@ -47,7 +47,7 @@ public sealed class InspectionMetadata
     ) {
         ArgumentNullException.ThrowIfNull(ownerType);
         ArgumentException.ThrowIfNullOrWhiteSpace(memberName);
-        return m_members.GetValue(ownerType, static type => new TypeMembers(type)).members
+        return MEMBERS.GetValue(ownerType, static type => new TypeMembers(type)).members
             .GetValueOrDefault(memberName);
     }
 
@@ -64,7 +64,7 @@ public sealed class InspectionMetadata
     public IReadOnlyList<Attribute> GetAttributes(MemberInfo member)
     {
         ArgumentNullException.ThrowIfNull(member);
-        return m_attributes.GetValue(member, static value => new AttributesBox(value)).attributes;
+        return ATTRIBUTES.GetValue(member, static value => new AttributesBox(value)).attributes;
     }
 
     /// <summary>
@@ -213,7 +213,7 @@ public sealed class InspectionMetadata
 
         internal IReadOnlyList<Attribute> attributes { get; }
 
-        private Attribute[] BuildAttributes(MemberInfo member)
+        private static Attribute[] BuildAttributes(MemberInfo member)
             => member.GetCustomAttributes(inherit: true)
                 .OfType<Attribute>()
                 .Select(static (

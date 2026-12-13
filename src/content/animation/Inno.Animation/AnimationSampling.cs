@@ -63,11 +63,11 @@ public sealed class AnimationSampling
     /// <returns>
     /// The interpolated value.
     /// </returns>
-    public AnimationValue Interpolate(
+    public static AnimationValue Interpolate(
         AnimationValue left,
         AnimationValue right,
         float amount
-    ) => left.Lerp(right, amount);
+    ) => AnimationValue.Lerp(left, right, amount);
 
     /// <summary>
     /// Adds one weighted value to an accumulation of the same kind.
@@ -84,11 +84,11 @@ public sealed class AnimationSampling
     /// <returns>
     /// The updated sum.
     /// </returns>
-    public AnimationValue AddWeighted(
+    public static AnimationValue AddWeighted(
         AnimationValue sum,
         AnimationValue value,
         float weight
-    ) => sum.AddWeighted(value, weight);
+    ) => AnimationValue.AddWeighted(sum, value, weight);
 
     /// <summary>
     /// Normalizes a weighted sum, including quaternion normalization.
@@ -102,8 +102,8 @@ public sealed class AnimationSampling
     /// <returns>
     /// The final blended value.
     /// </returns>
-    public AnimationValue CompleteWeighted(
+    public static AnimationValue CompleteWeighted(
         AnimationValue sum,
         float inverseWeight
-    ) => sum.WeightedAverage(inverseWeight);
+    ) => AnimationValue.WeightedAverage(sum, inverseWeight);
 }

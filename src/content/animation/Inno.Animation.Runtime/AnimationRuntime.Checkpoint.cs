@@ -154,7 +154,7 @@ public sealed partial class AnimationRuntime
             ) {
                 throw new InvalidDataException($"Animation slot '{slot.playbackID}' has invalid playback state.");
             }
-            AnimationTarget target = slot.isSamplingOnly ? new AnimationTarget() : resolve(slot.targetID);
+            AnimationTarget target = slot.isSamplingOnly ? AnimationTarget.samplingOnly : resolve(slot.targetID);
             if (!target.isValid || target.persistentID != slot.targetID)
             {
                 throw new InvalidDataException($"Animation destination '{slot.targetID}' is unavailable.");
@@ -163,7 +163,7 @@ public sealed partial class AnimationRuntime
             ValidateOptions(slot.options);
             var clip = new AnimationClipAsset { duration = slot.duration, tracks = slot.tracks, events = slot.events };
             clip.Validate();
-            replacements[index] = new Playback(new AnimationClipSnapshot(clip), target, slot.options, 1, slot.playbackID)
+            replacements[index] = new Playback(AnimationClipSnapshot.Capture(clip), target, slot.options, 1, slot.playbackID)
             {
                 state = slot.state,
                 time = slot.time

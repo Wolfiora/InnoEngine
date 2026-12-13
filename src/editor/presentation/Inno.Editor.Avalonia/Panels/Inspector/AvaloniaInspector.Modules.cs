@@ -33,13 +33,13 @@ internal sealed partial class AvaloniaInspector
         if (m_interactions.FindModule(id) is not { } module)
         {
             m_inspectorHeader.Content = CreateInspectorTitleHeader(
-                m_icons.Create(EditorIcons.INSPECTOR),
+                EditorIcon.Create(EditorIcon.INSPECTOR),
                 id,
                 "Editor module is unavailable"
             );
             return true;
         }
-        m_inspectorHeader.Content = CreateInspectorTitleHeader(m_icons.Create(EditorIcons.INSPECTOR), module.GetType().Name, id);
+        m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcon.Create(EditorIcon.INSPECTOR), module.GetType().Name, id);
 
         var content = new StackPanel { Classes = { "inspector-fields" } };
         m_inspectorProperties.Children.Add(content);

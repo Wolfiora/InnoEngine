@@ -84,7 +84,7 @@ public sealed class ShaderGraphSourceStore
         return m_sources.Save(path, m_graphCodec.Encode(graph, m_serialization), expectedHash);
     }
 
-    private void Validate(AssetPath path)
+    private static void Validate(AssetPath path)
     {
         if (!path.isValid || !path.localPath.EndsWith(".ishader", StringComparison.OrdinalIgnoreCase))
         {

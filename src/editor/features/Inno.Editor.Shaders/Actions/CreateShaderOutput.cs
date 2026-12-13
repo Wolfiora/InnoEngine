@@ -43,12 +43,12 @@ internal sealed class CreateShaderOutput(
             || source.readOnly
             || !Enum.IsDefined(context.argument.stage)
         ) {
-            return new EditorActionAvailability("The Shader is not open, is read-only, or the stage is invalid.");
+            return EditorActionAvailability.Unavailable("The Shader is not open, is read-only, or the stage is invalid.");
         }
         GraphDocument graph = documents.Read(source).document;
         if (m_shaderGraphDocument.ReadTarget(graph, serialization, m_assetSerializationContext.Create(assets)).Length != 0)
         {
-            return new EditorActionAvailability("A Shader with a selected target cannot add stage outputs.");
+            return EditorActionAvailability.Unavailable("A Shader with a selected target cannot add stage outputs.");
         }
         bool exists = graph.nodes
             .Where(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
@@ -64,8 +64,8 @@ internal sealed class CreateShaderOutput(
                 )
             );
         return exists
-               ? new EditorActionAvailability("The Shader already contains an output for this stage.")
-               : new EditorActionAvailability();
+               ? EditorActionAvailability.Unavailable("The Shader already contains an output for this stage.")
+               : EditorActionAvailability.available;
     }
 
     /// <summary>
@@ -83,7 +83,7 @@ internal sealed class CreateShaderOutput(
         ShaderGraphSnapshot controller = documents.Read(source);
         if (source.documentID != context.argument.documentID || controller.token != context.argument.revision)
         {
-            return new EditorActionResult(
+            return EditorActionResult.Failure(
                 EditorActionStatus.Conflict,
                 "The Shader document changed after output creation was prepared."
             );
@@ -91,7 +91,7 @@ internal sealed class CreateShaderOutput(
         ArgumentException.ThrowIfNullOrWhiteSpace(context.argument.nodeID);
         if (!float.IsFinite(context.argument.x) || !float.IsFinite(context.argument.y))
         {
-            return new EditorActionResult(EditorActionStatus.InvalidArguments, "The output position must be finite.");
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "The output position must be finite.");
         }
         GraphDocument graph = controller.document.Clone();
         ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(
@@ -190,9 +190,9 @@ internal sealed class CreateShaderOutput(
         };
         EditorActionResult result = documents.ApplyEdit(edit, context.operationID, context.cancellationToken);
         return result.succeeded
-               ? new EditorActionResult(
+               ? EditorActionResult.SuccessWithValues(
                    new Dictionary<string, string> { ["nodeID"] = id.value, ["stageID"] = id.value },
-                   new EditorObjectReference(context.target)
+                   EditorObjectReference.Capture(context.target)
                )
                : result;
     }

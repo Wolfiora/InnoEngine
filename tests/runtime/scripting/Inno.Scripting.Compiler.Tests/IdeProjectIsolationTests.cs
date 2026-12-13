@@ -17,8 +17,6 @@ public sealed class IdeProjectIsolationTests
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
-    private readonly ProcessDirectoryStore m_directories = new();
-
     /// <summary>
     /// Replaces a stale analyzer without modifying the image held by an existing IDE reader.
     /// </summary>
@@ -87,7 +85,7 @@ public sealed class IdeProjectIsolationTests
     public async Task NestedSolutionRestoresOnlyItsOwnProjects()
     {
         string repository = TestRepository.GetRoot(typeof(IdeProjectIsolationTests).Assembly);
-        using ProcessOwnedDirectory owner = await m_directories.CreateAsync(
+        using ProcessOwnedDirectory owner = await ProcessOwnedDirectory.CreateAsync(
             Path.Combine(repository, "artifacts", "acceptance", "nested-solution-tests")
         );
         string project = Path.Combine(owner.directory, "Nested.csproj");
@@ -134,8 +132,7 @@ public sealed class IdeProjectIsolationTests
     private static ValueTask<DotNetSdkDescriptor> ResolveSdkAsync(string project)
     {
         var dotNetSdkResolver = new DotNetSdkResolver();
-        var toolchainEnvironment = new ToolchainEnvironment();
-        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? toolchainEnvironment.ResolveExecutable("dotnet");
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         return dotNetSdkResolver.ResolveAsync(host, project);
     }
 }

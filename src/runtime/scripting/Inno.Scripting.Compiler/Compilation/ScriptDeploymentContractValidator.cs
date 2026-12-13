@@ -11,7 +11,7 @@ namespace Inno.Scripting.Compiler;
 
 internal sealed class ScriptDeploymentContractValidator
 {
-    private readonly SymbolDisplayFormat m_signature = new(
+    private static readonly SymbolDisplayFormat SIGNATURE = new(
         globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Included,
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
         genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters
@@ -39,28 +39,6 @@ internal sealed class ScriptDeploymentContractValidator
                               | SymbolDisplayMiscellaneousOptions.UseSpecialTypes
     );
 
-    internal SyntaxTree[] EraseAnnotations(
-        CSharpCompilation compilation,
-        ScriptApiProfile api,
-        CancellationToken cancellationToken
-    ) {
-        Type[] types = api.exports
-            .SelectMany(export => export.assembly
-                .GetCustomAttributes(typeof(ScriptingApiExportAttribute), false)
-                .Cast<ScriptingApiExportAttribute>())
-            .Where(export => export.scope == ScriptingApiScope.Authoring)
-            .Select(export => export.type)
-            .Distinct()
-            .ToArray();
-        HashSet<string> names = types.Select(type => type.FullName!).ToHashSet(StringComparer.Ordinal);
-        HashSet<string> namespaces = types.Select(type => type.Namespace!).ToHashSet(StringComparer.Ordinal);
-        return compilation.SyntaxTrees.Select(tree =>
-        {
-            var rewriter = new ScriptAuthoringAnnotationRewriter(compilation.GetSemanticModel(tree), names, namespaces);
-            return tree.WithRootAndOptions(rewriter.Visit(tree.GetRoot(cancellationToken))!, tree.Options);
-        }).ToArray();
-    }
-
     internal IReadOnlyList<ScriptDiagnostic> Validate(
         ScriptApiProfile profile,
         ScriptApiReferenceSet api,
@@ -74,7 +52,7 @@ internal sealed class ScriptDeploymentContractValidator
             "Inno.ScriptContract.Projection",
             references: api.environment.frameworkReferences.Concat(expectedReferences)
         );
-        MetadataReference[] implementationReferences = api.environment.builder.GetImplementationPaths(profile, api.environment)
+        MetadataReference[] implementationReferences = ScriptApiReferenceBuilder.GetImplementationPaths(profile, api.environment)
             .Select(static path => MetadataReference.CreateFromFile(path))
             .ToArray();
         CSharpCompilation expected = CSharpCompilation.Create(
@@ -124,10 +102,10 @@ internal sealed class ScriptDeploymentContractValidator
                 {
                     throw new InvalidOperationException($"The formal Runtime script projection is missing '{name}:{typeName}'.");
                 }
-                if (targetType is null || sourceType.ToDisplayString(m_signature) != targetType.ToDisplayString(m_signature)
+                if (targetType is null || sourceType.ToDisplayString(SIGNATURE) != targetType.ToDisplayString(SIGNATURE)
                     || sourceType.TypeKind != targetType.TypeKind || sourceType.IsReadOnly != targetType.IsReadOnly
                     || sourceType.IsRefLikeType != targetType.IsRefLikeType
-                    || sourceType.BaseType?.ToDisplayString(m_signature) != targetType.BaseType?.ToDisplayString(m_signature)
+                    || sourceType.BaseType?.ToDisplayString(SIGNATURE) != targetType.BaseType?.ToDisplayString(SIGNATURE)
                     || sourceType.EnumUnderlyingType?.SpecialType != targetType.EnumUnderlyingType?.SpecialType
                 ) {
                     diagnostics.Add(Mismatch(name, $"Runtime script type '{typeName}' is missing or has a different declaration."));
@@ -136,14 +114,14 @@ internal sealed class ScriptDeploymentContractValidator
 
                 HashSet<string> targetMembers = targetType.GetMembers()
                     .Where(IsContractMember)
-                    .Select(member => member.ToDisplayString(m_signature))
+                    .Select(static member => member.ToDisplayString(SIGNATURE))
                     .ToHashSet(StringComparer.Ordinal);
                 HashSet<string> targetInterfaces = targetType.AllInterfaces
-                    .Select(type => type.ToDisplayString(m_signature))
+                    .Select(static type => type.ToDisplayString(SIGNATURE))
                     .ToHashSet(StringComparer.Ordinal);
                 foreach (INamedTypeSymbol contract in sourceType.AllInterfaces)
                 {
-                    if (!targetInterfaces.Contains(contract.ToDisplayString(m_signature)))
+                    if (!targetInterfaces.Contains(contract.ToDisplayString(SIGNATURE)))
                     {
                         diagnostics.Add(Mismatch(name, $"Runtime script type '{typeName}' no longer implements '{contract}'."));
                     }
@@ -159,7 +137,7 @@ internal sealed class ScriptDeploymentContractValidator
                     {
                         continue;
                     }
-                    string signature = member.ToDisplayString(m_signature);
+                    string signature = member.ToDisplayString(SIGNATURE);
                     if (!targetMembers.Contains(signature))
                     {
                         diagnostics.Add(Mismatch(name, $"Runtime script member '{signature}' is missing or has a different declaration."));
@@ -170,19 +148,19 @@ internal sealed class ScriptDeploymentContractValidator
         return diagnostics;
     }
 
-    private Dictionary<string, IAssemblySymbol> GetAssemblies(
+    private static Dictionary<string, IAssemblySymbol> GetAssemblies(
         CSharpCompilation compilation,
         IReadOnlyList<MetadataReference> references
     ) => references.Select(compilation.GetAssemblyOrModuleSymbol)
         .OfType<IAssemblySymbol>()
         .ToDictionary(static assembly => assembly.Identity.Name, StringComparer.OrdinalIgnoreCase);
 
-    private bool IsContractMember(ISymbol member)
+    private static bool IsContractMember(ISymbol member)
         => member is not INamedTypeSymbol
            && member.DeclaredAccessibility is Accessibility.Public
               or Accessibility.Protected or Accessibility.ProtectedOrInternal;
 
-    private ScriptDiagnostic Mismatch(
+    private static ScriptDiagnostic Mismatch(
         string owner,
         string detail
     ) => new(

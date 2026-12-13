@@ -19,15 +19,15 @@ internal sealed class RunTestsAction(
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionArgumentContext<EditorTestRun> context)
         => interactions.TryGetModule(out IEditorPlayMode? playMode) && playMode is { isPlaying: true }
-           ? new EditorActionAvailability("Exit Play Mode before running project tests.")
-           : new EditorActionAvailability();
+           ? EditorActionAvailability.Unavailable("Exit Play Mode before running project tests.")
+           : EditorActionAvailability.available;
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<EditorTestRun> context)
     {
         if (context.argument.expectedGeneration != System.Guid.Empty && context.argument.expectedGeneration != tests.generation)
         {
-            return new EditorActionResult(EditorActionStatus.Conflict, "The project test catalog changed. Refresh test/list.");
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The project test catalog changed. Refresh test/list.");
         }
         string filter = context.argument.filter ?? string.Empty;
         (int discovered, int matched, IReadOnlyList<EditorTestResult> results) = tests.Run(
@@ -45,7 +45,10 @@ internal sealed class RunTestsAction(
             string totals = $"Discovered {discovered.ToString(CultureInfo.InvariantCulture)}; "
                             + $"matched {matched.ToString(CultureInfo.InvariantCulture)}; "
                             + $"total {results.Count.ToString(CultureInfo.InvariantCulture)}; passed 0; failed 0.";
-            return new EditorActionResult(EditorActionStatus.Failed, $"{outcome} {repair} Inspect test/list. {totals}");
+            return EditorActionResult.Failure(
+                EditorActionStatus.Failed,
+                $"{outcome} {repair} Inspect test/list. {totals}"
+            );
         }
 
         int failed = results.Count(static result => !result.passed);
@@ -56,8 +59,8 @@ internal sealed class RunTestsAction(
             ["failed"] = failed.ToString(CultureInfo.InvariantCulture)
         };
         return failed == 0
-               ? new EditorActionResult(values)
-               : new EditorActionResult(
+               ? EditorActionResult.SuccessWithValues(values)
+               : EditorActionResult.Failure(
                    EditorActionStatus.Failed,
                    $"{failed} of {results.Count} tests failed: "
                    + string.Join(

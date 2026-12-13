@@ -13,7 +13,6 @@ namespace Inno.Build.BrowserWasm32;
 public sealed class EmscriptenNativeToolchainProvider : INativeToolchainProvider
 {
     private readonly NativeToolchainPreparation m_nativeToolchainPreparation = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly BrowserWasm32LinkerSettings m_linker = new();
     private readonly EmscriptenToolchainResolver m_resolver = new();
     private readonly string m_dotnetHost;
@@ -43,7 +42,7 @@ public sealed class EmscriptenNativeToolchainProvider : INativeToolchainProvider
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(host);
         cancellationToken.ThrowIfCancellationRequested();
-        if (targetID != BrowserWasm32BuildModule.TARGET_ID || host.system is not ("Windows" or "MacOS"))
+        if (targetID != BrowserWasm32BuildModule.target.id.value || host.system is not ("Windows" or "MacOS"))
         {
             throw new PlatformNotSupportedException($"Emscripten cannot build '{targetID}' on {host.system}/{host.architecture}.");
         }
@@ -61,7 +60,7 @@ public sealed class EmscriptenNativeToolchainProvider : INativeToolchainProvider
             project,
             cancellationToken
         ).ConfigureAwait(false);
-        Dictionary<string, string> environment = m_nativeToolchainPreparation.CreateEnvironment();
+        Dictionary<string, string> environment = NativeToolchainPreparation.CreateEnvironment();
         foreach ((string name, string value) in sdk)
         {
             environment[name] = value;
@@ -70,8 +69,8 @@ public sealed class EmscriptenNativeToolchainProvider : INativeToolchainProvider
         {
             ["clang"] = Path.Combine(sdk["DOTNET_EMSCRIPTEN_LLVM_ROOT"], "clang" + host.services.executableExtension),
             ["clang++"] = Path.Combine(sdk["DOTNET_EMSCRIPTEN_LLVM_ROOT"], "clang++" + host.services.executableExtension),
-            ["cmake"] = m_toolchainEnvironment.ResolveExecutable("cmake"),
-            ["ninja"] = m_toolchainEnvironment.ResolveExecutable("ninja"),
+            ["cmake"] = ToolchainEnvironment.ResolveExecutable("cmake"),
+            ["ninja"] = ToolchainEnvironment.ResolveExecutable("ninja"),
             ["dotnet"] = sdk["DOTNET_HOST_PATH"],
             ["python"] = sdk["EMSDK_PYTHON"],
             ["node"] = sdk["EMSDK_NODE"]

@@ -115,7 +115,7 @@ public sealed class GenerationCoordinatorTests
             new Publication(new Probe { isCompleted = true }, events),
             [change]
         ));
-        Assert.Same(failure, new RetirementFailure(reported).FindPending());
+        Assert.Same(failure, RetirementPendingException.Find(reported));
         if (phase == "rollback")
         {
             Assert.Contains(

@@ -9,12 +9,12 @@ internal sealed unsafe partial class BgfxCommandEncoder : RenderCommandEncoder
     private readonly BgfxDevice m_device;
     private readonly bgfx.Encoder* m_encoder;
     private readonly ushort m_viewID;
-    private readonly RenderStencilState m_disabledStencil = new();
+
     private BgfxPipelineResource? m_pipeline;
     private BgfxBufferResource? m_vertexBuffer;
     private BgfxBufferResource? m_indexBuffer;
     private RenderRasterState? m_rasterState;
-    private RenderStencilState m_stencilState;
+    private RenderStencilState m_stencilState = RenderStencilState.disabled;
     private bool m_instanceDataBound;
     private int m_firstVertex;
     private int m_firstIndex;
@@ -36,7 +36,6 @@ internal sealed unsafe partial class BgfxCommandEncoder : RenderCommandEncoder
         bgfx.Encoder* encoder,
         ushort viewID
     ) {
-        m_stencilState = m_disabledStencil;
         m_device = device;
         m_encoder = encoder;
         m_viewID = viewID;

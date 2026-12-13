@@ -10,6 +10,10 @@ namespace Inno.Core.Jobs;
 /// </summary>
 internal sealed class JobDomain
 {
+    private static readonly Action<object?> NOOP = static _ => {};
+    private static readonly Action<object?> ACTION_INVOKER = static state => ((Action)state!).Invoke();
+    private static readonly Action<object?> PARALLEL_RANGE_INVOKER = static state => ((Batch)state!).Execute();
+
     private readonly Guid m_id = Guid.NewGuid();
     private readonly int m_ownerThreadID = Environment.CurrentManagedThreadId;
     private readonly object m_gate = new();
@@ -116,7 +120,7 @@ internal sealed class JobDomain
             {
                 Complete(handle);
             }
-            catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
             {
                 throw;
             }
@@ -136,7 +140,7 @@ internal sealed class JobDomain
     internal JobHandle Schedule(Action job)
     {
         ArgumentNullException.ThrowIfNull(job);
-        return Schedule(static state => ((Action)state!).Invoke(), job, []);
+        return Schedule(ACTION_INVOKER, job, []);
     }
 
     internal JobHandle Schedule(
@@ -172,7 +176,7 @@ internal sealed class JobDomain
         }
     }
 
-    internal JobHandle CombineDependencies(ReadOnlySpan<JobHandle> dependencies) => Schedule(static _ => {}, null, dependencies);
+    internal JobHandle CombineDependencies(ReadOnlySpan<JobHandle> dependencies) => Schedule(NOOP, null, dependencies);
 
     internal JobHandle ParallelFor(
         int length,
@@ -200,12 +204,12 @@ internal sealed class JobDomain
             {
                 int end = start + Math.Min(batchSize, length - start);
                 var range = new Batch(body, start, end);
-                Allocate(static state => ((Batch)state!).Execute(), range, scope);
+                Allocate(PARALLEL_RANGE_INVOKER, range, scope);
                 start = end;
             }
 
             handle = new JobHandle(m_id, m_count, m_version);
-            JobRecord barrier = Allocate(static _ => {}, null, scope);
+            JobRecord barrier = Allocate(NOOP, null, scope);
             barrier.remainingDependencies = batches;
             if (inline)
             {
@@ -350,7 +354,7 @@ internal sealed class JobDomain
                 EndFrame();
             }
         }
-        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
         {
             throw;
         }
@@ -363,7 +367,7 @@ internal sealed class JobDomain
         {
             m_mainThreadQueue.Close();
         }
-        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
         {
             throw;
         }

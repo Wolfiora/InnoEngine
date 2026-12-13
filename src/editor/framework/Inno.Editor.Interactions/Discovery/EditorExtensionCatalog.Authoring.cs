@@ -184,7 +184,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             {
                 catalog.SaveState();
             }
-            StateRegistration[] state = catalog.CreateStateRegistrations(modules[snapshot.hostModules.Length..], []);
+            StateRegistration[] state = CreateStateRegistrations(modules[snapshot.hostModules.Length..], []);
             snapshot.generation = Guid.NewGuid();
             snapshot.actions = actions;
             snapshot.queries = queries;
@@ -332,7 +332,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             EditorHistoryDirection direction
         ) {
             string error = Transition(change, direction, false);
-            return error.Length == 0 ? new EditorHistoryAvailability() : new EditorHistoryAvailability(error);
+            return error.Length == 0 ? EditorHistoryAvailability.Available() : EditorHistoryAvailability.Unavailable(error);
         }
 
         /// <inheritdoc/>
@@ -342,7 +342,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             EditorHistoryDirection direction
         ) {
             string error = Transition(change, direction, true);
-            return error.Length == 0 ? new EditorHistoryResult() : new EditorHistoryResult(error);
+            return error.Length == 0 ? EditorHistoryResult.Success() : EditorHistoryResult.Failure(error);
         }
 
         private string Transition(

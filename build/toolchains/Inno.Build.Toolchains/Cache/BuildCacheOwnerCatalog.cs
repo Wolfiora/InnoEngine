@@ -50,7 +50,6 @@ public sealed class BuildCacheOwnerCatalog
         CancellationToken cancellationToken = default
     ) {
         var paths = new PathBoundary();
-        var leases = new FileLeaseSource();
         var atomicFile = new AtomicFile();
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (!Enum.IsDefined(role))
@@ -67,7 +66,7 @@ public sealed class BuildCacheOwnerCatalog
         string catalog = CatalogRoot(root);
         string key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(relative)));
         string file = Path.Combine(catalog, key + ".json");
-        using FileLease writing = leases.AcquireAsync(
+        using FileLease writing = FileLease.AcquireAsync(
             Path.Combine(catalog, "owner.lock"),
             TimeSpan.FromSeconds(30),
             cancellationToken
@@ -109,7 +108,6 @@ public sealed class BuildCacheOwnerCatalog
         BuildCacheInventoryProgress? progress,
         CancellationToken cancellationToken
     ) {
-        var leases = new FileLeaseSource();
         var paths = new PathBoundary();
         string root = Path.GetFullPath(engineRoot);
         string catalog = CatalogRoot(root);
@@ -117,7 +115,7 @@ public sealed class BuildCacheOwnerCatalog
         {
             return [];
         }
-        using FileLease reading = leases.AcquireSharedAsync(
+        using FileLease reading = FileLease.AcquireSharedAsync(
             Path.Combine(catalog, "owner.lock"),
             TimeSpan.FromSeconds(30),
             cancellationToken
@@ -142,13 +140,13 @@ public sealed class BuildCacheOwnerCatalog
         return result.AsReadOnly();
     }
 
-    private string CatalogRoot(string root)
+    private static string CatalogRoot(string root)
 {
         var paths = new PathBoundary();
         return paths.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", "cache-owners"));
     }
 
-    private Registration Read(string path)
+    private static Registration Read(string path)
     {
         using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(path));
         JsonElement root = document.RootElement;

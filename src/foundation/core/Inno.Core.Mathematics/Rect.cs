@@ -180,13 +180,10 @@ public struct Rect : IEquatable<Rect>
     /// <see langword="true"/> when the requested condition is satisfied; otherwise, <see langword="false"/>.
     /// </returns>
     public bool Equals(Rect other)
-{
-        var scalars = new MathHelper();
-        return scalars.AlmostEquals(x, other.x)
-               && scalars.AlmostEquals(y, other.y)
-               && scalars.AlmostEquals(width, other.width)
-               && scalars.AlmostEquals(height, other.height);
-    }
+        => MathHelper.AlmostEquals(x, other.x)
+           && MathHelper.AlmostEquals(y, other.y)
+           && MathHelper.AlmostEquals(width, other.width)
+           && MathHelper.AlmostEquals(height, other.height);
 
     /// <summary>
     /// Computes a hash code consistent with the implemented equality contract.
@@ -205,8 +202,29 @@ public struct Rect : IEquatable<Rect>
     public override string ToString() => $"({x}, {y}, {width}, {height})";
 
     /// <summary>
+    /// Creates a rectangle from minimum and maximum boundaries; point containment excludes the maximum boundary.
+    /// </summary>
+    /// <param name="min">
+    /// The min consumed by from min max; ownership remains with the caller unless explicitly stated otherwise.
+    /// </param>
+    /// <param name="max">
+    /// The max consumed by from min max; ownership remains with the caller unless explicitly stated otherwise.
+    /// </param>
+    /// <returns>
+    /// The validated rect that represents the completed operation.
+    /// </returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Rect FromMinMax(
+        Vector2 min,
+        Vector2 max
+    ) => new Rect(min.x, min.y, max.x - min.x, max.y - min.y);
+
+    /// <summary>
     /// Returns the smallest axis-aligned rectangle containing both supplied rectangles.
     /// </summary>
+    /// <param name="a">
+    /// The first operand or interpolation endpoint.
+    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -214,18 +232,23 @@ public struct Rect : IEquatable<Rect>
     /// The validated rect that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Rect Union(Rect b)
-    {
-        float minX = MathF.Min(left, b.left);
-        float minY = MathF.Min(top, b.top);
-        float maxX = MathF.Max(right, b.right);
-        float maxY = MathF.Max(bottom, b.bottom);
+    public static Rect Union(
+        Rect a,
+        Rect b
+    ) {
+        float minX = MathF.Min(a.left, b.left);
+        float minY = MathF.Min(a.top, b.top);
+        float maxX = MathF.Max(a.right, b.right);
+        float maxY = MathF.Max(a.bottom, b.bottom);
         return new Rect(minX, minY, maxX - minX, maxY - minY);
     }
 
     /// <summary>
     /// Attempts to intersect without changing state when the operation cannot complete.
     /// </summary>
+    /// <param name="a">
+    /// The first operand or interpolation endpoint.
+    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -236,14 +259,15 @@ public struct Rect : IEquatable<Rect>
     /// <see langword="true"/> when the requested condition is satisfied; otherwise, <see langword="false"/>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryIntersect(
+    public static bool TryIntersect(
+        Rect a,
         Rect b,
         out Rect intersection
     ) {
-        float minX = MathF.Max(left, b.left);
-        float minY = MathF.Max(top, b.top);
-        float maxX = MathF.Min(right, b.right);
-        float maxY = MathF.Min(bottom, b.bottom);
+        float minX = MathF.Max(a.left, b.left);
+        float minY = MathF.Max(a.top, b.top);
+        float maxX = MathF.Min(a.right, b.right);
+        float maxY = MathF.Min(a.bottom, b.bottom);
 
         if (maxX <= minX || maxY <= minY)
         {

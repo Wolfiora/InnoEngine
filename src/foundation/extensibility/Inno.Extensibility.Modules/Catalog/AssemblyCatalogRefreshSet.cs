@@ -43,7 +43,7 @@ internal sealed class AssemblyCatalogRefreshSet(IReadOnlyList<IAssemblyCatalogTr
                 transactions[m_activatedCount].Activate();
             }
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
         {
             m_failure = failure;
             throw;
@@ -61,7 +61,7 @@ internal sealed class AssemblyCatalogRefreshSet(IReadOnlyList<IAssemblyCatalogTr
                     activationFailure,
                     rollbackFailure
                 );
-                if (new RetirementFailure(combined).FindPending() is not null)
+                if (RetirementPendingException.Find(combined) is not null)
                 {
                     m_failure = combined;
                 }
@@ -125,7 +125,7 @@ internal sealed class AssemblyCatalogRefreshSet(IReadOnlyList<IAssemblyCatalogTr
         {
             cleanup();
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
         {
             m_failure = failures.Count == 0 ? failure : new AggregateException(
                 "Catalog cleanup remains pending after earlier failures.",

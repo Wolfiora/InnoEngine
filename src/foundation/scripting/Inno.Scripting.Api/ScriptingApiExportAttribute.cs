@@ -28,13 +28,7 @@ public sealed class ScriptingApiExportAttribute : Attribute
     public ScriptingApiExportAttribute(
         Type type,
         ScriptingApiScope scope
-    ) {
-        ArgumentNullException.ThrowIfNull(type);
-
-        this.type = type;
-        this.name = type.Name.Split('`', 2)[0];
-        this.scope = scope;
-    }
+    ) : this(type, GetDefaultName(type), scope) {}
 
     /// <summary>
     /// Creates an explicit script API export with a script-facing type name.
@@ -83,4 +77,14 @@ public sealed class ScriptingApiExportAttribute : Attribute
     /// Gets the script profile that receives the type.
     /// </summary>
     public ScriptingApiScope scope { get; }
+
+    private static string GetDefaultName(Type? type)
+    {
+        if (type is null)
+        {
+            return string.Empty;
+        }
+        int aritySeparator = type.Name.IndexOf('`');
+        return aritySeparator < 0 ? type.Name : type.Name[..aritySeparator];
+    }
 }

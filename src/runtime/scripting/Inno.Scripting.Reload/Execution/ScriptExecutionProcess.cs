@@ -11,7 +11,7 @@ namespace Inno.Scripting.Reload;
 
 internal sealed class ScriptExecutionProcess
 {
-    private const int GRACEFUL_EXIT_MILLISECONDS = 300;
+    private static readonly TimeSpan GRACEFUL_EXIT_TIMEOUT = TimeSpan.FromMilliseconds(300);
 
     private readonly object m_exitSync = new();
     private readonly OwnedProcess m_process;
@@ -19,7 +19,7 @@ internal sealed class ScriptExecutionProcess
     private readonly byte[] m_secret;
     private bool m_released;
 
-    internal ScriptExecutionProcess(ProcessStartInfo launch)
+    private ScriptExecutionProcess(ProcessStartInfo launch)
     {
         string pipeName = Guid.NewGuid().ToString("N");
         var pipe = new NamedPipeServerStream(
@@ -69,7 +69,7 @@ internal sealed class ScriptExecutionProcess
         CancellationToken cancellationToken
     ) {
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(ScriptExecutionWorker.STARTUP_MILLISECONDS);
+        timeout.CancelAfter(ScriptExecutionWorker.STARTUP_TIMEOUT);
         try
         {
             await m_pipe.WaitForConnectionAsync(timeout.Token).ConfigureAwait(false);
@@ -96,7 +96,7 @@ internal sealed class ScriptExecutionProcess
         CryptographicOperations.ZeroMemory(m_secret);
         try
         {
-            await m_process.exit.WaitAsync(TimeSpan.FromMilliseconds(GRACEFUL_EXIT_MILLISECONDS)).ConfigureAwait(false);
+            await m_process.exit.WaitAsync(GRACEFUL_EXIT_TIMEOUT).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -108,4 +108,6 @@ internal sealed class ScriptExecutionProcess
             m_released = true;
         }
     }
+
+    internal static ScriptExecutionProcess Start(ProcessStartInfo launch) => new(launch);
 }

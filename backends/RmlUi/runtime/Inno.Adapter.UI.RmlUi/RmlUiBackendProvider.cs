@@ -11,7 +11,7 @@ public sealed class RmlUiBackendProvider : UIBackendProvider
     /// Creates a composition-owned registration for the bundled implementation.
     /// </summary>
     public RmlUiBackendProvider()
-        : base(new UIBackendID(UIBackendID.RML_UI)) {}
+        : base(UIBackendID.rmlUI) {}
 
     /// <inheritdoc/>
     public override IUIBackend CreateBackend() => new RmlUiBackend();

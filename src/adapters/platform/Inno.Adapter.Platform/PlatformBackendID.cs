@@ -8,11 +8,6 @@ namespace Inno.Adapter.Platform;
 public readonly record struct PlatformBackendID
 {
     /// <summary>
-    /// Identifies the bundled SDL3 implementation.
-    /// </summary>
-    public const string SDL3 = "inno.platform.sdl3";
-
-    /// <summary>
     /// Creates an ordinal, case-sensitive implementation identifier.
     /// </summary>
     /// <param name="value">
@@ -33,6 +28,11 @@ public readonly record struct PlatformBackendID
         }
         this.value = value;
     }
+
+    /// <summary>
+    /// Gets the identifier of the bundled sdl3 implementation.
+    /// </summary>
+    public static PlatformBackendID sdl3 { get; } = new("inno.platform.sdl3");
 
     /// <summary>
     /// Gets the stable identifier; a default value is unassigned.

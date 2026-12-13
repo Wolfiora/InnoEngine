@@ -23,7 +23,19 @@ internal sealed class ShaderDefinitionSnapshot
 
     internal ShaderDefinition CreateDefinition() => Copy(m_definition);
 
-    private ShaderDefinition Copy(ShaderDefinition definition)
+    internal static ShaderPassDefinition Copy(ShaderPassDefinition definition)
+    {
+        definition.metadata = definition.metadata?.ToArray() ?? [];
+        return definition;
+    }
+
+    internal static ShaderTechniqueDefinition Copy(ShaderTechniqueDefinition definition)
+    {
+        definition.passes = definition.passes?.ToArray() ?? [];
+        return definition;
+    }
+
+    private static ShaderDefinition Copy(ShaderDefinition definition)
         => new()
     {
         name = definition.name,
@@ -33,7 +45,7 @@ internal sealed class ShaderDefinitionSnapshot
             id = keyword.id,
             options = keyword.options?.ToArray() ?? []
         }).ToArray(),
-        passes = definition.passes.Select(static pass => pass.Copy()).ToArray(),
-        techniques = definition.techniques.Select(static technique => technique.Copy()).ToArray()
+        passes = definition.passes.Select(Copy).ToArray(),
+        techniques = definition.techniques.Select(Copy).ToArray()
     };
 }

@@ -14,8 +14,6 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaShaderGraphPanel
 {
-    private readonly ShaderGraphNodes m_shaderGraphNodes = new();
-
     private void OnCanvasContextRequested(
         object? sender,
         ContextRequestedEventArgs args
@@ -26,7 +24,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         bool nodes = Canvas.selectedNodes.Count != 0;
         bool selection = nodes || Canvas.selectedEdge is not null;
         bool editable = Canvas.canEdit;
-        bool shader = available && !m_shaderGraphNodes.IsNodeGraph(m_snapshot!.document);
+        bool shader = available && !ShaderGraphNodes.IsNodeGraph(m_snapshot!.document);
         string? checkUnavailable = shader ? m_getCheckUnavailableReason(activeAssetID) : null;
         GraphNodeID? subgraph = Canvas.selectedNodes.Count == 1 && IsSubgraph(Canvas.selectedNodes.Single())
                                 ? Canvas.selectedNodes.Single()
@@ -55,7 +53,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
             && m_interactions.TryGetModule(out ShaderDocuments? documents) && documents is not null
             && documents.TryGetSourceFunctionFile(selected, out AssetFileEntry sourceFile)
         ) {
-            var reference = new EditorObjectReference(sourceFile);
+            EditorObjectReference reference = EditorObjectReference.Capture(sourceFile);
             menu.Items.Add(Item("Open Source Code", () => m_enqueue(() => m_openSource(reference))));
         }
         AddCrossStageLinks(menu);
@@ -89,7 +87,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
             EditorActionRequest request = m_interactions.CreateRequest(
                 ShaderActionIDs.COLLAPSE_SUBGRAPH,
                 CaptureSelection(snapshot),
-                [new EditorObjectReference(entry)]
+                [EditorObjectReference.Capture(entry)]
             );
             EditorActionAvailability availability = m_interactions.Query(request);
             MenuItem extract = Item("Extract Subgraph…", () => m_enqueue(() => Execute(request)), availability.canExecute);
@@ -137,7 +135,12 @@ internal sealed partial class AvaloniaShaderGraphPanel
         return Item(title, () => m_enqueue(() => Execute(request)), m_interactions.Query(request).canExecute);
     }
 
-    private MenuItem Item(
+    private static MenuItem Group(
+        string title,
+        params Control[] items
+    ) => new() { Header = title, ItemsSource = items };
+
+    private static MenuItem Item(
         string title,
         Action invoke,
         bool enabled = true
@@ -149,9 +152,4 @@ internal sealed partial class AvaloniaShaderGraphPanel
         ) => invoke();
         return item;
     }
-
-    private MenuItem Group(
-        string title,
-        params Control[] items
-    ) => new() { Header = title, ItemsSource = items };
 }

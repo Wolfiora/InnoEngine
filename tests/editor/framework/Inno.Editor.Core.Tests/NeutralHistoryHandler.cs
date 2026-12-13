@@ -17,7 +17,7 @@ public sealed class NeutralHistoryHandler : EditorHistoryHandler
         var bytes = new byte[sizeof(int) * 2];
         BitConverter.GetBytes(before).CopyTo(bytes, 0);
         BitConverter.GetBytes(after).CopyTo(bytes, sizeof(int));
-        return new EditorHistoryChange(KIND, new EditorHistoryPayload(bytes));
+        return new EditorHistoryChange(KIND, EditorHistoryPayload.FromBytes(bytes));
     }
 
     protected override void Validate(EditorHistoryChange change)
@@ -33,8 +33,8 @@ public sealed class NeutralHistoryHandler : EditorHistoryHandler
         EditorHistoryChange change,
         EditorHistoryDirection direction
     ) => !rejectUndo && change.payload.length >= sizeof(int) * 2
-         ? new EditorHistoryAvailability()
-         : new EditorHistoryAvailability("The neutral value payload is truncated.");
+         ? EditorHistoryAvailability.Available()
+         : EditorHistoryAvailability.Unavailable("The neutral value payload is truncated.");
 
     protected override EditorHistoryResult Apply(
         EditorHistoryContext context,
@@ -43,6 +43,6 @@ public sealed class NeutralHistoryHandler : EditorHistoryHandler
     ) {
         byte[] bytes = change.payload.ReadBytes();
         value = BitConverter.ToInt32(bytes, direction == EditorHistoryDirection.Undo ? 0 : sizeof(int));
-        return new EditorHistoryResult();
+        return EditorHistoryResult.Success();
     }
 }

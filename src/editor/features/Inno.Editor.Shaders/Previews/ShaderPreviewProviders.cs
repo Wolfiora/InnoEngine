@@ -66,7 +66,7 @@ public sealed class ShaderPreviewProviders : EditorModule
         definition.techniques = [new ShaderTechniqueDefinition(
             new ShaderTechniqueID("editor-preview"),
             new ShaderContractID(ShaderGraphRasterPreview.CONTRACT),
-            [new ShaderTechniquePass(new ShaderPassRoleID(ShaderGraphRasterPreview.ROLE), pass.name)]
+            [new ShaderTechniquePass(ShaderGraphRasterPreview.ROLE, pass.name)]
         )];
         GraphDocument candidate = graph.Clone();
         candidate.SetMetadata(

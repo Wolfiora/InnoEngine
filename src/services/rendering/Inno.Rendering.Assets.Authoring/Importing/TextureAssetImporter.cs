@@ -61,7 +61,7 @@ internal sealed partial class TextureAssetImporter : AssetImporter<TextureAsset>
         await output.WriteArtifactAsync("source", context.sourceBytes, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
-    internal (int width, int height) ReadPngSize(ReadOnlySpan<byte> bytes)
+    internal static (int width, int height) ReadPngSize(ReadOnlySpan<byte> bytes)
     {
         ReadOnlySpan<byte> signature = [137, 80, 78, 71, 13, 10, 26, 10];
         if (bytes.Length < 24 || !bytes[..8].SequenceEqual(signature))
@@ -74,7 +74,7 @@ internal sealed partial class TextureAssetImporter : AssetImporter<TextureAsset>
         return RequirePositiveSize(width, height, "texture.png");
     }
 
-    internal (int width, int height) ReadJpegSize(ReadOnlySpan<byte> bytes)
+    internal static (int width, int height) ReadJpegSize(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8)
         {
@@ -124,7 +124,7 @@ internal sealed partial class TextureAssetImporter : AssetImporter<TextureAsset>
         throw new RenderingAssetFormatException("texture.jpg", "JPEG dimensions could not be located.");
     }
 
-    internal (int width, int height) ReadTgaSize(ReadOnlySpan<byte> bytes)
+    internal static (int width, int height) ReadTgaSize(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 18)
         {
@@ -136,7 +136,7 @@ internal sealed partial class TextureAssetImporter : AssetImporter<TextureAsset>
         return RequirePositiveSize(width, height, "texture.tga");
     }
 
-    internal (int width, int height) ReadHdrSize(string text)
+    internal static (int width, int height) ReadHdrSize(string text)
     {
         Match match = HdrResolutionPattern().Match(text);
         if (!match.Success
@@ -149,9 +149,9 @@ internal sealed partial class TextureAssetImporter : AssetImporter<TextureAsset>
         return RequirePositiveSize(width, height, "texture.hdr");
     }
 
-    private bool IsStartOfFrame(byte marker) => marker is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC);
+    private static bool IsStartOfFrame(byte marker) => marker is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC);
 
-    private (int width, int height) RequirePositiveSize(
+    private static (int width, int height) RequirePositiveSize(
         int width,
         int height,
         string path
@@ -160,5 +160,5 @@ internal sealed partial class TextureAssetImporter : AssetImporter<TextureAsset>
          : throw new RenderingAssetFormatException(path, "Texture dimensions must be positive.");
 
     [GeneratedRegex(@"(?m)^[+-]Y\s+(\d+)\s+[+-]X\s+(\d+)\s*$")]
-    private partial Regex HdrResolutionPattern();
+    private static partial Regex HdrResolutionPattern();
 }

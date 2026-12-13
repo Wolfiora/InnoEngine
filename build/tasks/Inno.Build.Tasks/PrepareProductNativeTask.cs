@@ -21,15 +21,12 @@ namespace Inno.Build.Tasks;
 /// </summary>
 public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
 {
-    private readonly NativeBindingGenerationDescriptor.Store m_nativeBindingGenerationDescriptorStore = new();
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
     private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
     private readonly ProductNativeDeployment m_productNativeDeployment = new();
     private readonly ProductNativePreparation m_productNativePreparation = new();
     private readonly StandardBuildCaches m_standardBuildCaches = new();
-    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
-    private readonly FileLeaseSource m_leases = new();
     private readonly object m_gate = new();
     private CancellationTokenSource? m_cancellation;
     private bool m_canceled;
@@ -100,7 +97,7 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
         {
             long started = Stopwatch.GetTimestamp();
             BuildCompositionContext execution = m_standardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(TargetId));
-            BuildDistribution distribution = m_standardBuildDistributionFactory.Create(execution).build;
+            BuildDistribution distribution = StandardBuildDistribution.Create(execution).build;
             NativeProductContribution contribution = distribution.ResolveNativeProduct(TargetId, ProductId);
             ProductNativeBuildPlan plan = contribution.plan;
             if (NativeDependencyManifestPath.Length != 0)
@@ -166,7 +163,7 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
                                                       ?? contribution.BuildAsync(context, cancellation.Token).GetAwaiter().GetResult();
             cancellation.Token.ThrowIfCancellationRequested();
             Deploy(products, plan, cancellation.Token);
-            string[][]? completed = reused ? null : m_productNativePreparation.Capture(context, plan, products, requestIdentity);
+            string[][]? completed = reused ? null : ProductNativePreparation.Capture(context, plan, products, requestIdentity);
             // Release the actual consumer before registering success; failed disposal must not cache a successful preparation.
             products.Dispose();
             cancellation.Token.ThrowIfCancellationRequested();
@@ -237,21 +234,21 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
             );
         if (BindingSelectionInputPath.Length != 0)
         {
-            m_nativeBindingGenerationDescriptorStore.ValidateSelection(BindingSelectionInputPath, generations, linkage);
+            NativeBindingGenerationDescriptor.ValidateSelection(BindingSelectionInputPath, generations, linkage);
         }
         m_productNativeDeployment.InstallAsync(products, plan, OutputDirectory, cancellationToken).GetAwaiter().GetResult();
         if (BindingSelectionOutputPath.Length != 0)
         {
-            m_nativeBindingGenerationDescriptorStore.WriteSelection(BindingSelectionOutputPath, generations, linkage);
+            NativeBindingGenerationDescriptor.WriteSelection(BindingSelectionOutputPath, generations, linkage);
         }
     }
 
-    private FileLease AcquirePreparation(
+    private static FileLease AcquirePreparation(
         IBuildEngine4 engine,
         string path,
         CancellationToken cancellationToken
     ) {
-        Task<FileLease> pending = m_leases.AcquireAsync(path, Timeout.InfiniteTimeSpan, cancellationToken).AsTask();
+        Task<FileLease> pending = FileLease.AcquireAsync(path, Timeout.InfiniteTimeSpan, cancellationToken).AsTask();
         if (pending.IsCompleted)
         {
             return pending.GetAwaiter().GetResult();

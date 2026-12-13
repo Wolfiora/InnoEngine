@@ -34,7 +34,6 @@ public sealed class BgfxToolchainTests : IDisposable
 
     private readonly ShaderGraphTemplates m_shaderGraphTemplates = new();
     private readonly ShaderGraphDocument m_shaderGraphDocument = new();
-    private readonly SerializationContext m_emptyContext = new();
 
     private readonly string m_root = Path.Combine(
         Path.GetTempPath(),
@@ -64,28 +63,28 @@ public sealed class BgfxToolchainTests : IDisposable
         using var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
         using var serialization = new SerializationRegistry(types, new ReflectionSerializationMetadataSource());
         using var nodes = new ShaderNodeCompilerRegistry(types);
-        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(serialization, m_emptyContext);
+        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(serialization, SerializationContext.empty);
         ShaderGraphProgramResult program = new ShaderGraphProgramCompiler(nodes).Lower(
             graph,
             "bgfx",
             new Dictionary<GraphNodeID, ShaderSourceModuleAnalysis>(),
             serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
-        var compiler = new ShaderCompiler(new BgfxShadercToolchain(browser ? m_profiles.browser : m_profiles.windows));
+        var compiler = new ShaderCompiler(new BgfxShadercToolchain(browser ? ShaderProfileFixture.browser : m_profiles.windows));
 
         ShaderCompilationResult result = await compiler.CompileAsync(
-            m_shaderGraphDocument.ReadDefinition(graph, serialization, m_emptyContext),
+            m_shaderGraphDocument.ReadDefinition(graph, serialization, SerializationContext.empty),
             program,
             compiler.CreateTarget(
-                m_profiles.CreateCapabilities(
-                    browser ? new GraphicsApi(GraphicsApi.OPEN_GLES_ID) : new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
+                ShaderProfileFixture.CreateCapabilities(
+                    browser ? GraphicsApi.openGLES : GraphicsApi.direct3D11,
                     GraphicsCapability.None
                 )
             ),
-            new RenderShaderVariant(),
+            RenderShaderVariant.empty,
             serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
 
         Assert.True(
@@ -109,15 +108,15 @@ public sealed class BgfxToolchainTests : IDisposable
         {
             return;
         }
-        GraphicsApi backend = browser ? new GraphicsApi(GraphicsApi.OPEN_GLES_ID) : new GraphicsApi(GraphicsApi.OPEN_GL_ID);
+        GraphicsApi backend = browser ? GraphicsApi.openGLES : GraphicsApi.openGL;
         var builder = new ShaderIrBuilder();
-        var colorType = new ShaderSourceType("float4");
+        ShaderSourceType colorType = ShaderSourceType.Atomic("float4");
         ShaderIrValue color = builder.Input("used-tint", colorType);
         _ = builder.Input("unused-tint", colorType);
-        var textureType = new ShaderSourceType("sampled-texture2d");
+        ShaderSourceType textureType = ShaderSourceType.Atomic("sampled-texture2d");
         ShaderIrValue texture = builder.Input("sampled", textureType);
         ShaderIrValue coordinate = builder.Construct(
-            new ShaderSourceType("float2"),
+            ShaderSourceType.Atomic("float2"),
             [builder.Constant(0.5f), builder.Constant(0.5f)]
         );
         ShaderIrValue output = builder.Binary(ShaderIrOperation.Multiply, color, builder.Sample(texture, coordinate));
@@ -131,8 +130,8 @@ public sealed class BgfxToolchainTests : IDisposable
             ],
             [new ShaderIrStageOutput("color", ShaderIrOutputKind.Color)]
         );
-        BgfxShaderTargetProfile platform = backend == new GraphicsApi(GraphicsApi.OPEN_GLES_ID)
-                                           ? m_profiles.browser
+        BgfxShaderTargetProfile platform = backend == GraphicsApi.openGLES
+                                           ? ShaderProfileFixture.browser
                                            : OperatingSystem.IsWindows()
                                              ? m_profiles.windows
                                              : m_profiles.mac;
@@ -140,7 +139,7 @@ public sealed class BgfxToolchainTests : IDisposable
 
         ShaderStageToolResult result = await compiler.CompileAsync(
             stage,
-            compiler.CreateTarget(m_profiles.CreateCapabilities(backend, GraphicsCapability.None))
+            compiler.CreateTarget(ShaderProfileFixture.CreateCapabilities(backend, GraphicsCapability.None))
         );
 
         Assert.True(
@@ -190,13 +189,13 @@ public sealed class BgfxToolchainTests : IDisposable
         {
             return;
         }
-        GraphicsApi backend = browser ? new GraphicsApi(GraphicsApi.OPEN_GLES_ID) : new GraphicsApi(GraphicsApi.OPEN_GL_ID);
+        GraphicsApi backend = browser ? GraphicsApi.openGLES : GraphicsApi.openGL;
         BgfxShaderTargetProfile platform = browser
-                                           ? m_profiles.browser
+                                           ? ShaderProfileFixture.browser
                                            : OperatingSystem.IsWindows() ? m_profiles.windows : m_profiles.mac;
         var builder = new ShaderIrBuilder();
         ShaderIrValue color = builder.Construct(
-            new ShaderSourceType("float4"),
+            ShaderSourceType.Atomic("float4"),
             [builder.Constant(0.25f), builder.Constant(0.5f), builder.Constant(0.75f), builder.Constant(1f)]
         );
         var stage = new ShaderIrStage(
@@ -212,7 +211,7 @@ public sealed class BgfxToolchainTests : IDisposable
 
         ShaderStageToolResult result = await compiler.CompileAsync(
             stage,
-            compiler.CreateTarget(m_profiles.CreateCapabilities(backend, GraphicsCapability.None))
+            compiler.CreateTarget(ShaderProfileFixture.CreateCapabilities(backend, GraphicsCapability.None))
         );
 
         Assert.True(

@@ -15,8 +15,8 @@ public sealed class BgfxShaderTargetTests
     [Fact]
     public void MetalProfileIsOwnedByMacBgfxToolchain()
     {
-        GraphicsCapabilities capabilities = m_profiles.CreateCapabilities(
-            new GraphicsApi(GraphicsApi.METAL_ID),
+        GraphicsCapabilities capabilities = ShaderProfileFixture.CreateCapabilities(
+            GraphicsApi.metal,
             GraphicsCapability.Compute
         );
         var toolchain = new BgfxShadercToolchain(m_profiles.mac);
@@ -32,30 +32,30 @@ public sealed class BgfxShaderTargetTests
     public void Direct3DAndMetalTargetsSelectProfilesWithoutForkingShaderSource()
     {
         ShaderCompileTarget metal = new BgfxShadercToolchain(m_profiles.mac)
-            .CreateTarget(m_profiles.CreateCapabilities(new GraphicsApi(GraphicsApi.METAL_ID), GraphicsCapability.Compute));
+            .CreateTarget(ShaderProfileFixture.CreateCapabilities(GraphicsApi.metal, GraphicsCapability.Compute));
         ShaderCompileTarget direct3D = new BgfxShadercToolchain(m_profiles.windows)
-            .CreateTarget(m_profiles.CreateCapabilities(new GraphicsApi(GraphicsApi.DIRECT3D11_ID), GraphicsCapability.Compute));
+            .CreateTarget(ShaderProfileFixture.CreateCapabilities(GraphicsApi.direct3D11, GraphicsCapability.Compute));
 
-        Assert.Equal(new GraphicsApi(GraphicsApi.METAL_ID), metal.capabilities.backend);
-        Assert.Equal(new GraphicsApi(GraphicsApi.DIRECT3D11_ID), direct3D.capabilities.backend);
+        Assert.Equal(GraphicsApi.metal, metal.capabilities.backend);
+        Assert.Equal(GraphicsApi.direct3D11, direct3D.capabilities.backend);
         Assert.NotEqual(metal.profileKey, direct3D.profileKey);
     }
 
     [Fact]
     public void BrowserProfileRequiresWebGlWithoutCompute()
     {
-        var toolchain = new BgfxShadercToolchain(m_profiles.browser);
+        var toolchain = new BgfxShadercToolchain(ShaderProfileFixture.browser);
 
         ShaderCompileTarget target = toolchain.CreateTarget(
-            m_profiles.CreateCapabilities(new GraphicsApi(GraphicsApi.OPEN_GLES_ID), GraphicsCapability.None)
+            ShaderProfileFixture.CreateCapabilities(GraphicsApi.openGLES, GraphicsCapability.None)
         );
 
         Assert.Contains("bgfx-shaderc:fixture-browser:", target.profileKey, StringComparison.Ordinal);
         Assert.Throws<NotSupportedException>(() => toolchain.CreateTarget(
-            m_profiles.CreateCapabilities(new GraphicsApi(GraphicsApi.OPEN_GLES_ID), GraphicsCapability.Compute)
+            ShaderProfileFixture.CreateCapabilities(GraphicsApi.openGLES, GraphicsCapability.Compute)
         ));
         Assert.Throws<NotSupportedException>(() => toolchain.CreateTarget(
-            m_profiles.CreateCapabilities(new GraphicsApi(GraphicsApi.OPEN_GL_ID), GraphicsCapability.None)
+            ShaderProfileFixture.CreateCapabilities(GraphicsApi.openGL, GraphicsCapability.None)
         ));
     }
 }

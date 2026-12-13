@@ -28,7 +28,49 @@ internal sealed record SceneDocumentHistoryData(
         return stream.ToArray();
     }
 
-    private void WriteSnapshot(
+    internal static SceneDocumentHistoryData Decode(ReadOnlySpan<byte> bytes)
+    {
+        using var reader = new SceneHistoryReader(bytes.ToArray(), "document");
+        bool existsBefore = reader.ReadBoolean();
+        bool existsAfter = reader.ReadBoolean();
+        Guid? activeBefore = reader.ReadOptionalGuid();
+        Guid? activeAfter = reader.ReadOptionalGuid();
+        Guid? selectedBefore = reader.ReadOptionalGuid();
+        Guid? selectedAfter = reader.ReadOptionalGuid();
+        EditorSceneWorkspace.SceneDocumentSnapshot snapshot = ReadSnapshot(reader);
+        reader.EnsureComplete();
+        return new SceneDocumentHistoryData(
+            existsBefore,
+            existsAfter,
+            snapshot,
+            activeBefore,
+            activeAfter,
+            selectedBefore,
+            selectedAfter
+        );
+    }
+
+    private static EditorSceneWorkspace.SceneDocumentSnapshot ReadSnapshot(SceneHistoryReader reader)
+    {
+        var sceneID = new Guid(reader.ReadBytes(16));
+        byte[] payload = reader.ReadPayload("scene");
+        string sourcePath = reader.ReadString();
+        var sourceAssetID = new Guid(reader.ReadBytes(16));
+        byte[] savedHash = reader.ReadPayload("saved hash");
+        bool isDirty = reader.ReadBoolean();
+        int sceneIndex = reader.ReadInt32();
+        return new EditorSceneWorkspace.SceneDocumentSnapshot(
+            sceneID,
+            payload,
+            sourcePath,
+            sourceAssetID,
+            savedHash,
+            isDirty,
+            sceneIndex
+        );
+    }
+
+    private static void WriteSnapshot(
         BinaryWriter writer,
         EditorSceneWorkspace.SceneDocumentSnapshot snapshot
     ) {
@@ -43,7 +85,7 @@ internal sealed record SceneDocumentHistoryData(
         writer.Write(snapshot.sceneIndex);
     }
 
-    private void WriteGuid(
+    private static void WriteGuid(
         BinaryWriter writer,
         Guid? value
     ) {

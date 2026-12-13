@@ -12,7 +12,9 @@ internal sealed class NativeInputSnapshot
         this.entries = Array.AsReadOnly(entries.OrderBy(static entry => entry.logicalPath, StringComparer.Ordinal).ToArray());
     }
 
-    internal NativeInputSnapshot(
+    internal IReadOnlyList<Entry> entries { get; }
+
+    internal static NativeInputSnapshot Capture(
         IEnumerable<NativeBuildInput> inputs,
         NativeInputReadCache cache,
         CancellationToken cancellationToken
@@ -37,15 +39,13 @@ internal sealed class NativeInputSnapshot
         }
         KeyValuePair<string, string>[] ordered = paths.OrderBy(static pair => pair.Key, StringComparer.Ordinal).ToArray();
         byte[][] hashes = cache.Hash(ordered.Select(static pair => pair.Value).ToArray(), cancellationToken);
-        this.entries = Array.AsReadOnly(
+        return new NativeInputSnapshot(
             ordered.Select((
                 pair,
                 index
-            ) => new Entry(pair.Key, pair.Value, hashes[index])).ToArray()
+            ) => new Entry(pair.Key, pair.Value, hashes[index]))
         );
     }
-
-    internal IReadOnlyList<Entry> entries { get; }
 
     internal sealed record Entry(
         string logicalPath,

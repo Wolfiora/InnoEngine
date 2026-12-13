@@ -20,8 +20,6 @@ internal sealed class Program
 {
     private readonly EditorCliApplication m_editorCliApplication = new();
 
-    private readonly FileLeaseSource m_leases = new();
-
     private int Run(string[] arguments)
     {
         using var cancellation = new CancellationTokenSource();
@@ -78,14 +76,14 @@ internal sealed class Program
 #if INNO_HOST_WINDOWS_X64
                 return new WindowsX64EditorComposition().Run(
                     arguments,
-                    execution.launch,
+                    EditorExecutionEntry.launch,
                     projects.LaunchAsync,
                     cancellation.Token
                 );
 #elif INNO_HOST_MACOS_ARM64
                 return new MacOSArm64EditorComposition().Run(
                     arguments,
-                    execution.launch,
+                    EditorExecutionEntry.launch,
                     projects.LaunchAsync,
                     cancellation.Token
                 );
@@ -109,14 +107,14 @@ internal sealed class Program
         }
     }
 
-    private FileLease AcquireProductLease(CancellationToken cancellationToken)
+    private static FileLease AcquireProductLease(CancellationToken cancellationToken)
     {
         string declaration = Path.ChangeExtension(typeof(Program).Assembly.Location, ".product");
         string ownership = File.ReadAllText(declaration).TrimEnd('\r', '\n');
         TimeSpan timeout = TimeSpan.FromSeconds(10);
         if (ownership == "installed")
         {
-            return m_leases.AcquireSharedAsync(declaration, timeout, cancellationToken).GetAwaiter().GetResult();
+            return FileLease.AcquireSharedAsync(declaration, timeout, cancellationToken).GetAwaiter().GetResult();
         }
         if (!Path.IsPathFullyQualified(ownership) || Path.GetFileName(ownership) != "product.lock")
         {
@@ -125,9 +123,9 @@ internal sealed class Program
         // Product clean must wait until every development process has released its deployment.
         if (!File.Exists(ownership))
         {
-            m_leases.AcquireAsync(ownership, timeout, cancellationToken).GetAwaiter().GetResult().Dispose();
+            FileLease.AcquireAsync(ownership, timeout, cancellationToken).GetAwaiter().GetResult().Dispose();
         }
-        return m_leases.AcquireSharedAsync(ownership, timeout, cancellationToken).GetAwaiter().GetResult();
+        return FileLease.AcquireSharedAsync(ownership, timeout, cancellationToken).GetAwaiter().GetResult();
     }
 
     private static int Main(string[] arguments) => new Program().Run(arguments);

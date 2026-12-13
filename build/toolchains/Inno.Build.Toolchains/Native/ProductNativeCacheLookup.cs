@@ -10,7 +10,6 @@ namespace Inno.Build.Toolchains;
 
 internal sealed class ProductNativeCacheLookup
 {
-    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
     private readonly NativeWorkspaceIdentity m_nativeWorkspaceIdentity = new();
@@ -20,7 +19,6 @@ internal sealed class ProductNativeCacheLookup
         IReadOnlyList<ProductNativeBuildStep> steps,
         CancellationToken cancellationToken
     ) {
-        var leases = new FileLeaseSource();
         if (steps.Any(static step => (
             step.createRecipe is null
             || step.dependencies.Count != 0 && step.bindDependencies is null
@@ -87,7 +85,7 @@ internal sealed class ProductNativeCacheLookup
                     recipe = recipe.WithBindingGeneration(context.engineRoot, binding);
                 }
                 NativeInputSnapshot snapshot = context.inputState.CaptureInitial(recipe.inputs, cancellationToken);
-                string fingerprint = m_nativeBuildFingerprint.Create(recipe.declarations, snapshot);
+                string fingerprint = NativeBuildFingerprint.Create(recipe.declarations, snapshot);
                 string identity = m_nativeWorkspaceIdentity.Create(selected, recipe, snapshot);
                 string workspace = selected.WithIdentity(step.component, recipe.targetID, identity).GetNativeBuildRoot(step.component);
                 string directory = Path.Combine(context.engineRoot, "artifacts", "native", step.id, recipe.targetID, fingerprint);
@@ -113,7 +111,7 @@ internal sealed class ProductNativeCacheLookup
                 .Order(pathComparer)
             ) {
                 ownership.Add(
-                    await leases.AcquireAsync(workspace + ".lock", Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false)
+                    await FileLease.AcquireAsync(workspace + ".lock", Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false)
                 );
             }
             foreach (Candidate candidate in candidates)
@@ -174,13 +172,13 @@ internal sealed class ProductNativeCacheLookup
         }
     }
 
-    private StringComparer pathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    private static StringComparer pathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-    private async ValueTask<NativeBuildProduct?> AcquireProductAsync(
+    private static async ValueTask<NativeBuildProduct?> AcquireProductAsync(
         Candidate candidate,
         CancellationToken cancellationToken
     ) {
-        BuildArtifactReadLease? reading = await m_buildArtifactReadLeaseSource.TryAcquireAsync(
+        BuildArtifactReadLease? reading = await BuildArtifactReadLease.TryAcquireAsync(
             candidate.directory,
             Path.Combine(candidate.context.engineRoot, "artifacts", "native"),
             candidate.fingerprint,

@@ -16,18 +16,18 @@ public sealed class MacOSArm64BgfxShaderProfiles
     {
         var capabilities = new BgfxTargetCapabilities();
         this.target = new BgfxShaderTargetProfile(
-            MacOSArm64BuildModule.TARGET_ID,
+            MacOSArm64BuildModule.target.id.value,
             [
-                new BgfxShaderCompilerProfile(capabilities.Create(new GraphicsApi(GraphicsApi.METAL_ID)), "osx", "metal", "metal", "metal"),
+                new BgfxShaderCompilerProfile(capabilities.Create(GraphicsApi.metal), "osx", "metal", "metal", "metal"),
                 new BgfxShaderCompilerProfile(
-                    capabilities.Create(new GraphicsApi(GraphicsApi.VULKAN_ID)),
+                    capabilities.Create(GraphicsApi.vulkan),
                     "osx",
                     "spirv",
                     "spirv",
                     "spirv",
                     ["BGFX_SHADER_LANGUAGE_SPIRV=1"]
                 ),
-                new BgfxShaderCompilerProfile(capabilities.Create(new GraphicsApi(GraphicsApi.OPEN_GL_ID)), "osx", "430", "430", "430")
+                new BgfxShaderCompilerProfile(capabilities.Create(GraphicsApi.openGL), "osx", "430", "430", "430")
             ]
         );
     }

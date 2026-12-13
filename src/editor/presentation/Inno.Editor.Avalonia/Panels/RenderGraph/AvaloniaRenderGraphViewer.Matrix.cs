@@ -20,9 +20,9 @@ internal sealed partial class AvaloniaRenderGraphViewer
     private const int PASS_ORDER_TOP = 112;
     private const int ROW_HEIGHT = 28;
 
-    private const double PASS_LABEL_ANGLE_RADIANS = PASS_LABEL_ANGLE * Math.PI / 180;
-    private readonly double m_passLabelHorizontalScale = Math.Cos(PASS_LABEL_ANGLE_RADIANS);
-    private readonly double m_passLabelRightInset = 1 + Math.Abs(Math.Sin(PASS_LABEL_ANGLE_RADIANS)) * PASS_LABEL_HEIGHT / 2;
+    private static readonly double PASS_LABEL_ANGLE_RADIANS = PASS_LABEL_ANGLE * Math.PI / 180;
+    private static readonly double PASS_LABEL_HORIZONTAL_SCALE = Math.Cos(PASS_LABEL_ANGLE_RADIANS);
+    private static readonly double PASS_LABEL_RIGHT_INSET = 1 + Math.Abs(Math.Sin(PASS_LABEL_ANGLE_RADIANS)) * PASS_LABEL_HEIGHT / 2;
 
     private readonly List<(Button button, GraphSelection target)> m_cells = [];
     private readonly List<Button> m_passLabels = [];
@@ -41,7 +41,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
         int passWidth = passes.Length <= 5 ? 76 : 49;
         double trailingSpace = passes.Length == 0
                                ? 0
-                               : Math.Ceiling(PASS_LABEL_WIDTH * m_passLabelHorizontalScale + m_passLabelRightInset - passWidth / 2.0);
+                               : Math.Ceiling(PASS_LABEL_WIDTH * PASS_LABEL_HORIZONTAL_SCALE + PASS_LABEL_RIGHT_INSET - passWidth / 2.0);
         var matrix = new Grid
         {
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -135,7 +135,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
         double right = Headers.Bounds.Width + MatrixScroll.Offset.X;
         foreach (Button label in m_passLabels)
         {
-            double available = (right - Canvas.GetLeft(label) - m_passLabelRightInset) / m_passLabelHorizontalScale;
+            double available = (right - Canvas.GetLeft(label) - PASS_LABEL_RIGHT_INSET) / PASS_LABEL_HORIZONTAL_SCALE;
             label.Width = Math.Clamp(Math.Floor(available), 0, PASS_LABEL_WIDTH);
         }
     }
@@ -148,7 +148,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
         string kind = resource.texture is not null ? "Texture" : "Buffer";
         string scope = resource.imported ? "Imported" : "Transient";
         var label = new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 };
-        TextBlock glyph = m_icons.Create(m_icons.Resolve(resource.texture is not null ? IconIDs.IMAGE : IconIDs.DATA));
+        TextBlock glyph = EditorIcon.Create(EditorIcon.Resolve(resource.texture is not null ? IconIDs.IMAGE : IconIDs.DATA));
         glyph.VerticalAlignment = VerticalAlignment.Center;
         var content = new DockPanel { LastChildFill = true };
         glyph.Margin = new Thickness(0, 0, 7, 0);
@@ -242,7 +242,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
         }
     }
 
-    private void DrawAccessSpans(
+    private static void DrawAccessSpans(
         Grid matrix,
         RenderGraphPassSnapshot[] passes,
         RenderGraphResourceUseSnapshot[][][] uses,
@@ -282,7 +282,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
         }
     }
 
-    private void AddMatrixRules(
+    private static void AddMatrixRules(
         Grid matrix,
         int columns,
         int rows
@@ -315,7 +315,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
         }
     }
 
-    private void Place(
+    private static void Place(
         Grid grid,
         Control child,
         int row,
@@ -326,12 +326,12 @@ internal sealed partial class AvaloniaRenderGraphViewer
         grid.Children.Add(child);
     }
 
-    private string AccessLabel(
+    private static string AccessLabel(
         bool reads,
         bool writes
     ) => reads && writes ? "Read and write" : writes ? "Write" : "Read";
 
-    private Dictionary<string, string> ShortNames(IEnumerable<string> names)
+    private static Dictionary<string, string> ShortNames(IEnumerable<string> names)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (IGrouping<string, string> group in names.Distinct(StringComparer.Ordinal).GroupBy(LeafName, StringComparer.Ordinal))
@@ -346,7 +346,7 @@ internal sealed partial class AvaloniaRenderGraphViewer
         return result;
     }
 
-    private string LeafName(string name)
+    private static string LeafName(string name)
     {
         int separator = name.LastIndexOf('/');
         return separator < name.Length - 1 ? name[(separator + 1)..] : name;

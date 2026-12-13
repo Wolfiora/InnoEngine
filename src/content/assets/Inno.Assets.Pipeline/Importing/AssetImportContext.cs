@@ -79,7 +79,7 @@ public sealed class AssetImportContext
         ArgumentNullException.ThrowIfNull(dependencyResolver);
         ArgumentNullException.ThrowIfNull(sourceReader);
         ArgumentNullException.ThrowIfNull(artifacts);
-        this.assetPath = new AssetPath(relativePath);
+        this.assetPath = AssetPath.Parse(relativePath);
         this.absolutePath = absolutePath;
         this.sourceBytes = sourceBytes;
         this.sourceHash = sourceHash;
@@ -336,7 +336,7 @@ public sealed class AssetImportContext
     internal IReadOnlyList<AssetDependency> runtimeDependencies => m_runtimeDependencies;
     internal IReadOnlyList<AssetImportDependency> importDependencies => m_importDependencies;
 
-    private string DecodeUtf8(ReadOnlySpan<byte> bytes)
+    private static string DecodeUtf8(ReadOnlySpan<byte> bytes)
     {
         string text = Encoding.UTF8.GetString(bytes);
         return text.Length > 0 && text[0] == '\uFEFF' ? text[1..] : text;

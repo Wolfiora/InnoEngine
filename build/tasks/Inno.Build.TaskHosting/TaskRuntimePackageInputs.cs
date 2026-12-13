@@ -11,7 +11,7 @@ namespace Inno.Build.TaskHosting;
 
 internal sealed class TaskRuntimePackageInputs
 {
-    private readonly string[] m_assetGroups =
+    private static readonly string[] ASSET_GROUPS =
     [
         "compile", "runtime", "native", "resource", "runtimeTargets",
         "build", "buildMultiTargeting", "buildTransitive", "contentFiles"
@@ -70,7 +70,7 @@ internal sealed class TaskRuntimePackageInputs
                 );
             }
             var selected = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string group in m_assetGroups)
+            foreach (string group in ASSET_GROUPS)
             {
                 if (dependency.Value.TryGetProperty(group, out JsonElement entries))
                 {

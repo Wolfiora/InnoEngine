@@ -34,7 +34,6 @@ public sealed class EditorRenderingHostService :
 {
     private const int CAPTURE_COPY_FRAMES = 3;
 
-    private readonly RenderDataChannelID m_captureChannel = new(EditorViewportCapturePipeline.ID);
     private readonly RenderRuntime m_runtime;
     private readonly EditorRenderTargetArtifactProvider m_targetArtifacts;
     private readonly IPresentationContext? m_presentation;
@@ -313,7 +312,7 @@ public sealed class EditorRenderingHostService :
                 m_runtime.resources.ValidateShaderArtifact(state.artifact!);
                 snapshot = new(EditorShaderCompilationState.Succeeded, []);
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }
@@ -619,7 +618,7 @@ public sealed class EditorRenderingHostService :
             state.generation = checked(++m_nextOutputGeneration);
         }
 
-        var target = new RenderTarget(state.target);
+        RenderTarget target = RenderTarget.FromTexture(state.target);
         var viewport = new RenderViewport(0, 0, composition.pixelWidth, composition.pixelHeight);
         RenderRequest[] layers = composition.layers.Select(layer =>
             new RenderRequest(
@@ -737,7 +736,7 @@ public sealed class EditorRenderingHostService :
             ReleaseAll();
             ReleaseAllPreviews();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             DrainPendingReadbacksForShutdown(pendingRetirement);
             throw;
@@ -837,7 +836,7 @@ public sealed class EditorRenderingHostService :
                     m_submittedCaptures.RemoveAt(index);
                 }
             }
-            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
             {
                 m_submittedCaptures.RemoveAt(index);
                 if (capture.cancellationToken.IsCancellationRequested)
@@ -911,7 +910,7 @@ public sealed class EditorRenderingHostService :
         try
         {
             var data = new RenderFrameData();
-            data.Set(m_captureChannel, capture);
+            data.Set(EditorViewportCapturePipeline.CHANNEL, capture);
             m_runtime.Submit(
                 new RenderRequest(
                     $"Editor:{composition.viewportID}:capture",
@@ -924,7 +923,7 @@ public sealed class EditorRenderingHostService :
             );
             m_submittedCaptures.Add(capture);
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
         {
             capture.TrySetException(failure);
         }
@@ -949,7 +948,7 @@ public sealed class EditorRenderingHostService :
                     $"Editor/{capture.viewportID}/Capture"
                 );
             }
-            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
             {
                 state.capture = null;
                 capture.TrySetException(failure);
@@ -1037,7 +1036,7 @@ public sealed class EditorRenderingHostService :
     private IPresentationContext Presentation()
         => m_presentation ?? throw new InvalidOperationException("This host does not present Editor UI.");
 
-    private RenderTextureDescriptor CreateDescriptor(EditorViewportComposition composition)
+    private static RenderTextureDescriptor CreateDescriptor(EditorViewportComposition composition)
         => new(
             composition.pixelWidth,
             composition.pixelHeight,

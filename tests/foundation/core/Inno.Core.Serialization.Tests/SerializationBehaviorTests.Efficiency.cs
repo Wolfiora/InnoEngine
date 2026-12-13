@@ -45,7 +45,7 @@ public sealed partial class SerializationBehaviorTests
         using var foreign = new SerializationRegistry(m_types, metadata);
         var service = new SampleContext();
         SerializationContext? prepared = null;
-        _ = foreign.Encode(writer => prepared = writer.context, m_emptyContext.With<ISampleContext>(service));
+        _ = foreign.Encode(writer => prepared = writer.context, SerializationContext.empty.With<ISampleContext>(service));
         ISerializationMetadataSource? currentMetadata = null;
         _ = m_serialization.Encode(writer => currentMetadata = writer.context.GetRequired<ISerializationMetadataSource>());
 
@@ -134,9 +134,8 @@ public sealed partial class SerializationBehaviorTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (SerializationContext, WeakReference) ReplaceContextService(bool nested)
     {
-        var emptyContext = new SerializationContext();
         var replaced = new object();
-        SerializationContext context = emptyContext.With(replaced);
+        SerializationContext context = SerializationContext.empty.With(replaced);
         if (nested)
         {
             context = context.With("marker").With<IReadOnlyList<int>>(new[] { 1, 2 });

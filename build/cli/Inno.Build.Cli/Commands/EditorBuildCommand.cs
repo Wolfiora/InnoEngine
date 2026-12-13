@@ -9,7 +9,6 @@ internal sealed class EditorBuildCommand
 {
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly ProductCleanExecutor m_productCleanExecutor = new();
-    private readonly ProductCleanPlan.Planner m_productCleanPlanPlanner = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
     internal async Task RunAsync(
@@ -18,10 +17,10 @@ internal sealed class EditorBuildCommand
         CancellationToken cancellationToken
     ) {
         string project = await context.PreflightEditorAsync(cancellationToken).ConfigureAwait(false);
-        using FileLease ownership = await m_productCleanExecutor.AcquireAsync(context, cancellationToken).ConfigureAwait(false);
+        using FileLease ownership = await ProductCleanExecutor.AcquireAsync(context, cancellationToken).ConfigureAwait(false);
         if (options.Has("clean"))
         {
-            ProductCleanPlan plan = await m_productCleanPlanPlanner.CreateAsync(context, project, cancellationToken).ConfigureAwait(false);
+            ProductCleanPlan plan = await ProductCleanPlan.CreateAsync(context, project, cancellationToken).ConfigureAwait(false);
             m_productCleanExecutor.Execute(plan, false, cancellationToken);
         }
         await m_toolchainEnvironment.RunAsync(

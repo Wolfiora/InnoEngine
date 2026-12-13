@@ -14,7 +14,6 @@ namespace Inno.Core.Collections.Tests;
 public sealed class GraphValidatorTests : IDisposable
 {
     private readonly GraphValidator m_graphValidator = new();
-    private readonly GraphDocumentCodec m_graphCodec = new();
 
     private readonly string m_testRoot = Path.Combine(
         Path.GetTempPath(),
@@ -144,8 +143,8 @@ public sealed class GraphValidatorTests : IDisposable
         string outputType
     ) {
         var node = new GraphNodeRecord(new GraphNodeID(id), $"node.{id}");
-        node.SetValue("inputType", m_graphCodec.EncodeValue(inputType, m_serialization));
-        node.SetValue("outputType", m_graphCodec.EncodeValue(outputType, m_serialization));
+        node.SetValue("inputType", GraphDocumentCodec.EncodeValue(inputType, m_serialization));
+        node.SetValue("outputType", GraphDocumentCodec.EncodeValue(outputType, m_serialization));
         return node;
     }
 
@@ -181,15 +180,13 @@ public sealed class GraphValidatorTests : IDisposable
         SerializationRegistry serialization
     ) : GraphNodeDefinition(id, id, "Tests")
     {
-        private readonly GraphDocumentCodec m_graphCodec = new();
-
         public override IReadOnlyList<GraphPortDefinition> GetPorts(GraphNodeRecord node)
         {
             string inputType = node.TryGetValue("inputType", out GraphSerializedValue? input)
-                               ? m_graphCodec.DecodeValue<string>(input!, serialization)
+                               ? GraphDocumentCodec.DecodeValue<string>(input!, serialization)
                                : "float";
             string outputType = node.TryGetValue("outputType", out GraphSerializedValue? output)
-                                ? m_graphCodec.DecodeValue<string>(output!, serialization)
+                                ? GraphDocumentCodec.DecodeValue<string>(output!, serialization)
                                 : "float";
 
             return

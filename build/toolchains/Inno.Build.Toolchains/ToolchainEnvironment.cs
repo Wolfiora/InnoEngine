@@ -287,50 +287,6 @@ public sealed class ToolchainEnvironment
     }
 
     /// <summary>
-    /// Resolves one explicitly selected executable before it becomes a build input.
-    /// </summary>
-    /// <param name="name">
-    /// An executable path or a command name available on the current process PATH.
-    /// </param>
-    /// <returns>
-    /// The absolute executable path used for process execution and artifact identity.
-    /// </returns>
-    /// <exception cref="ArgumentException">
-    /// The name is empty.
-    /// </exception>
-    /// <exception cref="FileNotFoundException">
-    /// The executable is unavailable at the supplied path or on PATH.
-    /// </exception>
-    public string ResolveExecutable(string name)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (File.Exists(name))
-        {
-            return Path.GetFullPath(name);
-        }
-        if (Path.IsPathRooted(name) || name.Contains(Path.DirectorySeparatorChar)
-            || name.Contains(Path.AltDirectorySeparatorChar)
-        ) {
-            throw new FileNotFoundException($"Cannot locate toolchain executable '{name}'.", name);
-        }
-
-        string fileName = OperatingSystem.IsWindows() && !Path.HasExtension(name) ? name + ".exe" : name;
-        foreach (string directory in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator))
-        {
-            if (string.IsNullOrWhiteSpace(directory))
-            {
-                continue;
-            }
-            string candidate = Path.Combine(directory.Trim('"'), fileName);
-            if (File.Exists(candidate))
-            {
-                return Path.GetFullPath(candidate);
-            }
-        }
-        throw new FileNotFoundException($"Cannot locate toolchain executable '{name}'.", name);
-    }
-
-    /// <summary>
     /// Captures platform tool discovery through the same cancellable process lifecycle as builds.
     /// </summary>
     /// <param name="start">
@@ -403,6 +359,50 @@ public sealed class ToolchainEnvironment
     }
 
     /// <summary>
+    /// Resolves one explicitly selected executable before it becomes a build input.
+    /// </summary>
+    /// <param name="name">
+    /// An executable path or a command name available on the current process PATH.
+    /// </param>
+    /// <returns>
+    /// The absolute executable path used for process execution and artifact identity.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The name is empty.
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// The executable is unavailable at the supplied path or on PATH.
+    /// </exception>
+    public static string ResolveExecutable(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (File.Exists(name))
+        {
+            return Path.GetFullPath(name);
+        }
+        if (Path.IsPathRooted(name) || name.Contains(Path.DirectorySeparatorChar)
+            || name.Contains(Path.AltDirectorySeparatorChar)
+        ) {
+            throw new FileNotFoundException($"Cannot locate toolchain executable '{name}'.", name);
+        }
+
+        string fileName = OperatingSystem.IsWindows() && !Path.HasExtension(name) ? name + ".exe" : name;
+        foreach (string directory in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator))
+        {
+            if (string.IsNullOrWhiteSpace(directory))
+            {
+                continue;
+            }
+            string candidate = Path.Combine(directory.Trim('"'), fileName);
+            if (File.Exists(candidate))
+            {
+                return Path.GetFullPath(candidate);
+            }
+        }
+        throw new FileNotFoundException($"Cannot locate toolchain executable '{name}'.", name);
+    }
+
+    /// <summary>
     /// Validates the configuration shared by all native component builds.
     /// </summary>
     /// <param name="configuration">
@@ -411,7 +411,7 @@ public sealed class ToolchainEnvironment
     /// <exception cref="ArgumentException">
     /// The configuration is unsupported.
     /// </exception>
-    public void ValidateConfiguration(string configuration)
+    public static void ValidateConfiguration(string configuration)
     {
         if (configuration is not (ToolchainLayout.DEBUG_CONFIGURATION or ToolchainLayout.RELEASE_CONFIGURATION))
         {
@@ -428,7 +428,7 @@ public sealed class ToolchainEnvironment
     /// <exception cref="InvalidOperationException">
     /// Thrown when no repository marker exists above the toolchain assembly directory.
     /// </exception>
-    public string FindRepoRoot()
+    public static string FindRepoRoot()
     {
         string location = typeof(ToolchainEnvironment).Assembly.Location;
         string outputRoot = string.IsNullOrEmpty(location) ? AppContext.BaseDirectory : Path.GetDirectoryName(location)!;
@@ -458,7 +458,7 @@ public sealed class ToolchainEnvironment
     /// <returns>
     /// <see langword="true"/> when at least one token occurs in the value; otherwise <see langword="false"/>.
     /// </returns>
-    public bool ContainsAny(
+    public static bool ContainsAny(
         string value,
         params string[] needles
     ) {
@@ -485,7 +485,7 @@ public sealed class ToolchainEnvironment
     /// <returns>
     /// The deterministic output file name.
     /// </returns>
-    public string NormalizeOutputName(
+    public static string NormalizeOutputName(
         string fileName,
         string config
     ) {
@@ -504,7 +504,7 @@ public sealed class ToolchainEnvironment
     /// <returns>
     /// The normalized artifact stem without a configuration suffix.
     /// </returns>
-    public string TrimConfigSuffix(string baseName)
+    public static string TrimConfigSuffix(string baseName)
     {
         if (baseName.EndsWith("Release", StringComparison.OrdinalIgnoreCase))
         {
@@ -527,7 +527,7 @@ public sealed class ToolchainEnvironment
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="path"/> is empty or does not resolve to an absolute path.
     /// </exception>
-    public void DeleteDirectory(string path)
+    public static void DeleteDirectory(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (!Path.IsPathFullyQualified(path))
@@ -541,10 +541,10 @@ public sealed class ToolchainEnvironment
         }
     }
 
-    private IReadOnlyDictionary<string, string?> CaptureEnvironmentOverrides(IReadOnlyDictionary<string, string> environment)
+    private static IReadOnlyDictionary<string, string?> CaptureEnvironmentOverrides(IReadOnlyDictionary<string, string> environment)
         => environment.ToDictionary(static entry => entry.Key, static entry => (string?)entry.Value, StringComparer.OrdinalIgnoreCase);
 
-    private async Task RunCoreAsync(
+    private static async Task RunCoreAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         string workingDirectory,
@@ -560,7 +560,7 @@ public sealed class ToolchainEnvironment
         await RunProcessAsync(start, environment, standardOutput, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task RunProcessAsync(
+    private static async Task RunProcessAsync(
         ProcessStartInfo start,
         IReadOnlyDictionary<string, string?>? environment,
         TextWriter standardOutput,
@@ -602,7 +602,7 @@ public sealed class ToolchainEnvironment
         }
     }
 
-    private async Task ForwardAsync(
+    private static async Task ForwardAsync(
         StreamReader source,
         TextWriter destination
     ) {

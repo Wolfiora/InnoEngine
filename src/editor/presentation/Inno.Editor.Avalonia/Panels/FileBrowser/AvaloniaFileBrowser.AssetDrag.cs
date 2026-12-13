@@ -14,7 +14,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaFileBrowser
 {
-    private readonly DataFormat<string> m_assetDragFormat = DataFormat.CreateStringApplicationFormat("inno-asset-reference");
+    private static readonly DataFormat<string> ASSET_DRAG_FORMAT = DataFormat.CreateStringApplicationFormat("inno-asset-reference");
     private (PointerPressedEventArgs args, Point origin, EntryRow entry, EditorObjectReference[] moveTargets)? m_assetDragPress;
     private EntryRow? m_draggedAsset;
     private EditorObjectReference[] m_draggedMoveTargets = [];
@@ -24,7 +24,7 @@ internal sealed partial class AvaloniaFileBrowser
 
     internal Guid? ResolveDraggedAsset(DragEventArgs args)
     {
-        if (m_draggedAsset is not { } entry || args.DataTransfer.TryGetValue(m_assetDragFormat) != DragIdentity(entry)
+        if (m_draggedAsset is not { } entry || args.DataTransfer.TryGetValue(ASSET_DRAG_FORMAT) != DragIdentity(entry)
             || !m_interactions.TryResolveIdentity(entry.reference.runtimeIdentity, out var target)
             || target is not AssetFileEntry { isDirectory: false } file || file.identity.persistentID != entry.reference.persistentID
             || !TryGetChildPipeline(out AssetPipeline pipeline)
@@ -63,7 +63,7 @@ internal sealed partial class AvaloniaFileBrowser
     ) {
         m_assetDragPress = null;
         if (args.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed || args.KeyModifiers != KeyModifiers.None
-            || args.Source is not Visual source || m_rename.IsEditingSource(source)
+            || args.Source is not Visual source || InlineEditableCaption.IsEditingSource(source)
         ) {
             return;
         }
@@ -96,7 +96,7 @@ internal sealed partial class AvaloniaFileBrowser
         }
         m_assetDragPress = null;
         var data = new DataTransfer();
-        data.Add(DataTransferItem.Create(m_assetDragFormat, DragIdentity(press.entry)));
+        data.Add(DataTransferItem.Create(ASSET_DRAG_FORMAT, DragIdentity(press.entry)));
         m_draggedAsset = press.entry;
         m_draggedMoveTargets = press.moveTargets;
         DragDropEffects effects = press.entry.isDirectory ? DragDropEffects.None : DragDropEffects.Copy;
@@ -216,7 +216,7 @@ internal sealed partial class AvaloniaFileBrowser
     private (EditorActionRequest? request, Control? target) QueryAssetDrop(DragEventArgs args)
     {
         if (m_draggedAsset is not { } source || m_draggedMoveTargets.Length == 0
-            || args.DataTransfer.TryGetValue(m_assetDragFormat) != DragIdentity(source)
+            || args.DataTransfer.TryGetValue(ASSET_DRAG_FORMAT) != DragIdentity(source)
             || args.Source is not Visual hit
         ) {
             return default;
@@ -253,6 +253,6 @@ internal sealed partial class AvaloniaFileBrowser
         }
     }
 
-    private string DragIdentity(EntryRow entry)
+    private static string DragIdentity(EntryRow entry)
         => entry.child is { } child ? child.persistentID.ToString("D") : entry.reference.runtimeIdentity.ToString();
 }

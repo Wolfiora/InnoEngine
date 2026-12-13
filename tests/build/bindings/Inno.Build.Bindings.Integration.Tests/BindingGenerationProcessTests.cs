@@ -103,7 +103,7 @@ public sealed class BindingGenerationProcessTests
     ) {
         var dotNetSdkEnvironment = new DotNetSdkEnvironment();
         var toolchainEnvironment = new ToolchainEnvironment();
-        string dotnet = toolchainEnvironment.ResolveExecutable(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet");
+        string dotnet = ToolchainEnvironment.ResolveExecutable(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet");
         string output = Path.Combine(root, name + ".identity");
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         await toolchainEnvironment.RunAsync(

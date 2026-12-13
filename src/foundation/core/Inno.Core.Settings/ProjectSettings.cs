@@ -535,7 +535,7 @@ public sealed class ProjectSettings : IDisposable
                 .ToArray()
         );
 
-    internal void ValidateContributorOrder(IReadOnlyList<ProjectSettingsContributor> contributors)
+    internal static void ValidateContributorOrder(IReadOnlyList<ProjectSettingsContributor> contributors)
     {
         DependencyGraph<string> graph = CreateContributorGraph(contributors);
         IReadOnlyList<string> ordered;
@@ -613,7 +613,7 @@ public sealed class ProjectSettings : IDisposable
         ProjectSettingsRegistry.Definition definition
     ) {
         ISerializable value = definition.Create();
-        if (id == new ProjectSettingID(ProjectIdentitySettings.SETTING_PROTOCOL_ID) && value is ProjectIdentitySettings identity)
+        if (id == ProjectIdentitySettings.settingID && value is ProjectIdentitySettings identity)
         {
             identity.projectId = m_defaultProjectID.value;
         }
@@ -715,12 +715,12 @@ public sealed class ProjectSettings : IDisposable
         }
     }
 
-    private ProjectSettingRecord? FindRecord(
+    private static ProjectSettingRecord? FindRecord(
         ProjectSettingsContributor contributor,
         ProjectSettingID id
     ) => FindRecord(contributor.settings, id);
 
-    private ProjectSettingRecord? FindRecord(
+    private static ProjectSettingRecord? FindRecord(
         IEnumerable<ProjectSettingRecord> records,
         ProjectSettingID id
     ) {
@@ -740,7 +740,7 @@ public sealed class ProjectSettings : IDisposable
         return result;
     }
 
-    private IReadOnlySet<string> ExpandContributorClosure(
+    private static IReadOnlySet<string> ExpandContributorClosure(
         IReadOnlySet<string> directDependencies,
         IReadOnlyList<ProjectSettingsContributor> contributors
     ) {
@@ -762,7 +762,7 @@ public sealed class ProjectSettings : IDisposable
         return result;
     }
 
-    private DependencyGraph<string> CreateContributorGraph(IReadOnlyList<ProjectSettingsContributor> contributors)
+    private static DependencyGraph<string> CreateContributorGraph(IReadOnlyList<ProjectSettingsContributor> contributors)
     {
         var graph = new DependencyGraph<string>(StringComparer.Ordinal);
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -790,14 +790,14 @@ public sealed class ProjectSettings : IDisposable
         return graph;
     }
 
-    private bool RecordsEqual(
+    private static bool RecordsEqual(
         ProjectSettingRecord left,
         ProjectSettingRecord right
     ) => left.id == right.id
          && left.stableTypeId == right.stableTypeId
          && (left.propertyData ?? []).AsSpan().SequenceEqual(right.propertyData ?? []);
 
-    private void ValidateRecord(
+    private static void ValidateRecord(
         ProjectSettingID id,
         ProjectSettingsRegistry.Definition definition,
         ProjectSettingRecord record
@@ -812,7 +812,7 @@ public sealed class ProjectSettings : IDisposable
         }
     }
 
-    private void ValidateDocument(ProjectSettingsDocument document)
+    private static void ValidateDocument(ProjectSettingsDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (document.overrides is null)

@@ -51,7 +51,7 @@ public readonly struct GraphValidator
         return new GraphValidationResult(diagnostics);
     }
 
-    private void ResolvePorts(
+    private static void ResolvePorts(
         GraphDocument document,
         IGraphNodeDefinitionResolver resolver,
         Dictionary<GraphNodeID, IReadOnlyDictionary<GraphPortID, GraphPortDefinition>> portsByNode,
@@ -106,7 +106,7 @@ public readonly struct GraphValidator
         }
     }
 
-    private void ValidateEdges(
+    private static void ValidateEdges(
         GraphDocument document,
         IReadOnlyDictionary<GraphNodeID, IReadOnlyDictionary<GraphPortID, GraphPortDefinition>> portsByNode,
         IGraphTypeConversion? conversion,
@@ -180,7 +180,7 @@ public readonly struct GraphValidator
         }
     }
 
-    private void CountConnection(
+    private static void CountConnection(
         GraphEndpoint endpoint,
         GraphPortDefinition port,
         Dictionary<GraphEndpoint, int> connectionCounts,
@@ -204,7 +204,7 @@ public readonly struct GraphValidator
         }
     }
 
-    private void ValidateRequiredInputs(
+    private static void ValidateRequiredInputs(
         GraphDocument document,
         IReadOnlyDictionary<GraphNodeID, IReadOnlyDictionary<GraphPortID, GraphPortDefinition>> portsByNode,
         List<GraphDiagnostic> diagnostics
@@ -236,7 +236,7 @@ public readonly struct GraphValidator
         }
     }
 
-    private void ValidateCycles(
+    private static void ValidateCycles(
         GraphDocument document,
         List<GraphDiagnostic> diagnostics
     ) {
@@ -267,7 +267,7 @@ public readonly struct GraphValidator
         }
     }
 
-    private bool TryGetPort(
+    private static bool TryGetPort(
         IReadOnlyDictionary<GraphNodeID, IReadOnlyDictionary<GraphPortID, GraphPortDefinition>> portsByNode,
         GraphEndpoint endpoint,
         out GraphPortDefinition port

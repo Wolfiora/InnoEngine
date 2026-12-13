@@ -35,7 +35,7 @@ internal sealed class ReflectionStructMetadata
         return true;
     }
 
-    internal SerializationMemberMetadata[] BuildMembers(Type structType)
+    internal static SerializationMemberMetadata[] BuildMembers(Type structType)
     {
         List<SerializationMemberMetadata> members = [];
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -75,11 +75,11 @@ internal sealed class ReflectionStructMetadata
         return [.. members];
     }
 
-    private int GetSerializableOrder(MemberInfo member)
+    private static int GetSerializableOrder(MemberInfo member)
         => member.GetCustomAttribute<SerializablePropertyAttribute>(inherit: true)?.order
            ?? int.MaxValue;
 
-    private SerializationMemberMetadata? TryCreateField(
+    private static SerializationMemberMetadata? TryCreateField(
         Type structType,
         FieldInfo field
     ) {
@@ -113,7 +113,7 @@ internal sealed class ReflectionStructMetadata
         );
     }
 
-    private SerializationMemberMetadata? TryCreateProperty(
+    private static SerializationMemberMetadata? TryCreateProperty(
         Type structType,
         PropertyInfo property
     ) {

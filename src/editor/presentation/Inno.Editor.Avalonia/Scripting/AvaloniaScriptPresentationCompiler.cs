@@ -2,10 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Markup.Xaml;
 using Inno.Build.Toolchains;
 using Inno.Core.IO;
 using Inno.Scripting.Compiler;
@@ -17,13 +22,12 @@ namespace Inno.Editor.Avalonia;
 /// </summary>
 public sealed class AvaloniaScriptPresentationCompiler : IScriptPresentationCompiler
 {
-    private readonly string m_tasksPath = Path.Combine(
+    private static readonly string TASKS_PATH = Path.Combine(
         Path.GetDirectoryName(typeof(AvaloniaScriptPresentationCompiler).Assembly.Location)!,
         "ScriptPresentation",
         "Avalonia.Build.Tasks.dll"
     );
 
-    private readonly AvaloniaScriptReferences m_references = new();
     private readonly PathBoundary m_paths = new();
     private readonly string m_dotnetHost;
     private readonly ToolchainEnvironment m_toolchain = new();
@@ -40,9 +44,20 @@ public sealed class AvaloniaScriptPresentationCompiler : IScriptPresentationComp
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dotnetHost);
         m_dotnetHost = dotnetHost;
-        this.referencePaths = m_references.hostAssemblies.Select(static assembly => assembly.Location).ToArray();
+        this.referencePaths = hostAssemblies.Select(static assembly => assembly.Location).ToArray();
         m_fingerprint = new Lazy<string>(GetFingerprint);
     }
+
+    /// <summary>
+    /// Gets the exact host-owned Avalonia assemblies shared with presentation scripts.
+    /// </summary>
+    public static IReadOnlyList<Assembly> hostAssemblies { get; } =
+    [
+        typeof(StyledElement).Assembly,
+        typeof(UserControl).Assembly,
+        typeof(Binding).Assembly,
+        typeof(AvaloniaXamlLoader).Assembly
+    ];
 
     /// <inheritdoc/>
     public string fingerprint => m_fingerprint.Value;
@@ -105,7 +120,7 @@ public sealed class AvaloniaScriptPresentationCompiler : IScriptPresentationComp
         string directory = Path.GetDirectoryName(assemblyPath)!;
         IEnumerable<XElement> items = referencePaths
             .Where(File.Exists)
-            .Select(path => new XElement("ReferencePath", new XAttribute("Include", EscapeMsBuild(path))))
+            .Select(static path => new XElement("ReferencePath", new XAttribute("Include", EscapeMsBuild(path))))
             .Append(
                 new XElement(
                     "AssemblyPath",
@@ -140,7 +155,7 @@ public sealed class AvaloniaScriptPresentationCompiler : IScriptPresentationComp
                 new XElement(
                     "UsingTask",
                     new XAttribute("TaskName", task.Name.LocalName),
-                    new XAttribute("AssemblyFile", EscapeMsBuild(m_tasksPath))
+                    new XAttribute("AssemblyFile", EscapeMsBuild(TASKS_PATH))
                 ),
                 new XElement("ItemGroup", items),
                 new XElement("Target", new XAttribute("Name", "CompileMarkup"), task)
@@ -168,16 +183,16 @@ public sealed class AvaloniaScriptPresentationCompiler : IScriptPresentationComp
 
     private string GetFingerprint()
     {
-        using FileStream tasks = File.OpenRead(m_tasksPath);
+        using FileStream tasks = File.OpenRead(TASKS_PATH);
         return string.Join(
             ':',
-            m_references.hostAssemblies.Select(static assembly => assembly.ManifestModule.ModuleVersionId.ToString("N"))
+            hostAssemblies.Select(static assembly => assembly.ManifestModule.ModuleVersionId.ToString("N"))
                 .Append(typeof(AvaloniaScriptPresentationCompiler).Module.ModuleVersionId.ToString("N"))
                 .Append(Convert.ToHexString(SHA256.HashData(tasks)))
         );
     }
 
-    private string EscapeMsBuild(string value)
+    private static string EscapeMsBuild(string value)
         => string.Concat(
             value.Select(static character => (
                 "%$@'();?*".Contains(character) ? $"%{(int)character:X2}" : character.ToString()

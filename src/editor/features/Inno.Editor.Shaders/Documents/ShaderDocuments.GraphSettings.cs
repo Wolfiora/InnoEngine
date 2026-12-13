@@ -67,7 +67,7 @@ public sealed partial class ShaderDocuments
             return;
         }
         ShaderDefinition definition = property.definition;
-        var next = new MaterialValue(color);
+        MaterialValue next = MaterialValue.FromColor(color);
         if (definition.properties[property.index].defaultValue.vector.Equals(next.vector))
         {
             return;
@@ -117,7 +117,7 @@ public sealed partial class ShaderDocuments
         string targetID
     ) {
         ArgumentNullException.ThrowIfNull(graph);
-        if (m_shaderGraphNodes.IsNodeGraph(graph))
+        if (ShaderGraphNodes.IsNodeGraph(graph))
         {
             throw new InvalidOperationException("A graph-authored node cannot select a Shader Target.");
         }

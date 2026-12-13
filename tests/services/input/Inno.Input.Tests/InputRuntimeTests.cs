@@ -219,10 +219,8 @@ public sealed partial class InputRuntimeTests
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
             createSubsystems = owner =>
             [
-                new RuntimeSubsystemBinding<InputRuntime>(
-                    owner => new InputRuntime(source.CreateBackend(), owner.identities, owner.events)
-                ),
-                new RuntimeSubsystemBinding<InputProbe>(_ => new InputProbe(observations))
+                RuntimeSubsystemBinding.For(owner => new InputRuntime(source.CreateBackend(), owner.identities, owner.events)),
+                RuntimeSubsystemBinding.For(_ => new InputProbe(observations))
             ]
         };
 

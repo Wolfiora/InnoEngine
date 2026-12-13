@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Inno.Core.Serialization;
 
 namespace Inno.Adapter.Serialization.DotNet;
@@ -13,9 +14,11 @@ internal sealed class ReflectionObjectMetadata
                                                   | BindingFlags.NonPublic
                                                   | BindingFlags.DeclaredOnly;
 
+    private static readonly ConditionalWeakTable<Type, RestoreHooksBox> RESTORE_HOOKS = new();
+
     internal Action<object, SerializationContext>? CreateRestoreHandler(Type type)
     {
-        MethodInfo[] hooks = BuildRestoreHooks(type);
+        MethodInfo[] hooks = GetRestoreHooks(type);
         if (hooks.Length == 0)
         {
             return null;
@@ -32,7 +35,7 @@ internal sealed class ReflectionObjectMetadata
         };
     }
 
-    internal SerializationMemberMetadata[] BuildSerializableMembers(Type runtimeType)
+    internal static SerializationMemberMetadata[] BuildSerializableMembers(Type runtimeType)
     {
         var hierarchy = new List<Type>(8);
         for (Type? current = runtimeType; current is not null && current != typeof(object); current = current.BaseType)
@@ -82,11 +85,11 @@ internal sealed class ReflectionObjectMetadata
         return [.. members];
     }
 
-    private int GetSerializableOrder(MemberInfo member)
+    private static int GetSerializableOrder(MemberInfo member)
         => member.GetCustomAttribute<SerializablePropertyAttribute>(inherit: true)?.order
            ?? int.MaxValue;
 
-    private SerializationMemberMetadata CreateFieldMember(
+    private static SerializationMemberMetadata CreateFieldMember(
         Type runtimeType,
         FieldInfo field,
         PropertyVisibility visibility
@@ -109,7 +112,7 @@ internal sealed class ReflectionObjectMetadata
         );
     }
 
-    private SerializationMemberMetadata CreatePropertyMember(
+    private static SerializationMemberMetadata CreatePropertyMember(
         Type runtimeType,
         PropertyInfo property,
         PropertyVisibility visibility
@@ -145,7 +148,10 @@ internal sealed class ReflectionObjectMetadata
         );
     }
 
-    private MethodInfo[] BuildRestoreHooks(Type runtimeType)
+    private static MethodInfo[] GetRestoreHooks(Type runtimeType)
+        => RESTORE_HOOKS.GetValue(runtimeType, static value => new RestoreHooksBox(BuildRestoreHooks(value))).hooks;
+
+    private static MethodInfo[] BuildRestoreHooks(Type runtimeType)
     {
         var hierarchy = new List<Type>(8);
         for (Type? current = runtimeType; current is not null && current != typeof(object); current = current.BaseType)
@@ -190,9 +196,11 @@ internal sealed class ReflectionObjectMetadata
         return [.. hooks];
     }
 
-    private bool RequiresRead(PropertyVisibility visibility)
+    private static bool RequiresRead(PropertyVisibility visibility)
         => (visibility & (PropertyVisibility.Serialize | PropertyVisibility.RuntimeGet)) != 0;
 
-    private bool RequiresWrite(PropertyVisibility visibility)
+    private static bool RequiresWrite(PropertyVisibility visibility)
         => (visibility & (PropertyVisibility.Deserialize | PropertyVisibility.RuntimeSet)) != 0;
+
+    private sealed record RestoreHooksBox(MethodInfo[] hooks);
 }

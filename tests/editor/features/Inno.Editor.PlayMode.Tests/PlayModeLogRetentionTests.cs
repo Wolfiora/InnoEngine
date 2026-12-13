@@ -66,10 +66,10 @@ public sealed class PlayModeLogRetentionTests : IDisposable
     public void ClearOnPlayRemovesOldLogsButRetainsCurrentDiagnostics()
     {
         Assert.True(m_console.clearOnPlay);
-        Dispatch(LogLevel.Info, default(LogSessionID), "before-play");
+        Dispatch(LogLevel.Info, LogSessionID.none, "before-play");
         m_diagnosticHub.Set(
             new DiagnosticSource("test.compiler", "Test Compiler"),
-            [new Diagnostic(DiagnosticSeverity.Error, "TEST001", "compiler-diagnostic")]
+            [Diagnostic.Error("TEST001", "compiler-diagnostic")]
         );
         m_logRouter.Flush();
 
@@ -84,11 +84,11 @@ public sealed class PlayModeLogRetentionTests : IDisposable
     [Fact]
     public void ManualClearRemovesHistoryButKeepsCurrentIssuesUntilResolved()
     {
-        Dispatch(LogLevel.Error, default(LogSessionID), "old failure");
+        Dispatch(LogLevel.Error, LogSessionID.none, "old failure");
         using DiagnosticReporter reporter = m_diagnosticHub.CreateReporter(
             new DiagnosticSource("tests.current", "Current issue")
         );
-        reporter.Publish(new Diagnostic(DiagnosticSeverity.Error, "CURRENT", "still failing"));
+        reporter.Publish(Diagnostic.Error("CURRENT", "still failing"));
         m_logRouter.Flush();
 
         m_console.Clear();
@@ -136,7 +136,7 @@ public sealed class PlayModeLogRetentionTests : IDisposable
     public void DisabledClearOnPlayRetainsExistingLogs()
     {
         m_console.clearOnPlay = false;
-        Dispatch(LogLevel.Info, default(LogSessionID), "before-play");
+        Dispatch(LogLevel.Info, LogSessionID.none, "before-play");
         m_logRouter.Flush();
 
         _ = m_playMode.Begin();
@@ -147,10 +147,10 @@ public sealed class PlayModeLogRetentionTests : IDisposable
     [Fact]
     public void CollapseGroupsEquivalentNonConsecutiveOccurrencesGlobally()
     {
-        Dispatch(LogLevel.Info, default(LogSessionID), "repeated", file: "A.cs", line: 10);
-        Dispatch(LogLevel.Warn, default(LogSessionID), "middle", file: "B.cs", line: 20);
-        Dispatch(LogLevel.Info, default(LogSessionID), "repeated", file: "A.cs", line: 10);
-        Dispatch(LogLevel.Info, default(LogSessionID), "repeated", file: "C.cs", line: 30);
+        Dispatch(LogLevel.Info, LogSessionID.none, "repeated", file: "A.cs", line: 10);
+        Dispatch(LogLevel.Warn, LogSessionID.none, "middle", file: "B.cs", line: 20);
+        Dispatch(LogLevel.Info, LogSessionID.none, "repeated", file: "A.cs", line: 10);
+        Dispatch(LogLevel.Info, LogSessionID.none, "repeated", file: "C.cs", line: 30);
         m_logRouter.Flush();
 
         EditorConsoleSnapshot snapshot = m_console.Capture();
@@ -166,8 +166,8 @@ public sealed class PlayModeLogRetentionTests : IDisposable
     [Fact]
     public void CollapseDoesNotMergeEquivalentEntriesAcrossRuntimeSessions()
     {
-        var first = new LogSessionID();
-        var second = new LogSessionID();
+        LogSessionID first = LogSessionID.Create();
+        LogSessionID second = LogSessionID.Create();
         Dispatch(LogLevel.Info, first, "session-entry", file: "A.cs", line: 10);
         Dispatch(LogLevel.Info, second, "session-entry", file: "A.cs", line: 10);
         m_logRouter.Flush();
@@ -180,8 +180,8 @@ public sealed class PlayModeLogRetentionTests : IDisposable
     [Fact]
     public void ConsoleTimelineAppendsTheNewestEntryAtTheBottom()
     {
-        Dispatch(LogLevel.Info, default(LogSessionID), "first");
-        Dispatch(LogLevel.Error, default(LogSessionID), "latest");
+        Dispatch(LogLevel.Info, LogSessionID.none, "first");
+        Dispatch(LogLevel.Error, LogSessionID.none, "latest");
         m_logRouter.Flush();
 
         EditorConsoleSnapshot snapshot = m_console.Capture();
@@ -249,7 +249,7 @@ public sealed class PlayModeLogRetentionTests : IDisposable
 
         internal LogSessionID Begin()
         {
-            activeSessionID = new LogSessionID();
+            activeSessionID = LogSessionID.Create();
             SetState(EditorPlayModeState.Compiling);
             return activeSessionID;
         }
@@ -257,7 +257,7 @@ public sealed class PlayModeLogRetentionTests : IDisposable
         internal void End()
         {
             SetState(EditorPlayModeState.Editing);
-            activeSessionID = default(LogSessionID);
+            activeSessionID = LogSessionID.none;
         }
 
         internal void SetState(EditorPlayModeState value)

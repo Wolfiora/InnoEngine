@@ -120,8 +120,8 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
         lock (m_lifecycleLock)
         {
             AssetSourceMount[] mounts = options.sourceMounts?.ToArray()
-                                        ?? [new AssetSourceMount(new AssetSourceID(), options.assetRoot, isReadOnly: false)];
-            AssetSourceMount projectMount = mounts.SingleOrDefault(static mount => mount.id == new AssetSourceID())
+                                        ?? [new AssetSourceMount(AssetSourceID.project, options.assetRoot, isReadOnly: false)];
+            AssetSourceMount projectMount = mounts.SingleOrDefault(static mount => mount.id == AssetSourceID.project)
                                             ?? throw new ArgumentException("A project asset source mount is required.", nameof(options));
             if (projectMount.isReadOnly && options.mode != AssetPipelineMode.RuntimeArtifacts)
             {

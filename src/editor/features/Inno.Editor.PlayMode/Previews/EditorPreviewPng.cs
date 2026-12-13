@@ -12,21 +12,7 @@ namespace Inno.Editor.PlayMode;
 internal sealed class EditorPreviewPng
 {
     private const int CHUNK_OVERHEAD_BYTES = 12;
-
-    private readonly uint[] m_crcTable = new uint[256];
-
-    internal EditorPreviewPng()
-    {
-        for (uint index = 0; index < m_crcTable.Length; index++)
-        {
-            uint checksum = index;
-            for (int bit = 0; bit < 8; bit++)
-            {
-                checksum = (checksum & 1) != 0 ? 0xEDB8_8320u ^ (checksum >> 1) : checksum >> 1;
-            }
-            m_crcTable[index] = checksum;
-        }
-    }
+    private static readonly uint[] CRC_TABLE = CreateCrcTable();
 
     internal byte[] Encode(RenderTextureReadbackResult readback)
     {
@@ -70,7 +56,7 @@ internal sealed class EditorPreviewPng
         return bytes;
     }
 
-    private void WriteChunk(
+    private static void WriteChunk(
         Stream stream,
         ReadOnlySpan<byte> type,
         ReadOnlySpan<byte> data
@@ -85,14 +71,29 @@ internal sealed class EditorPreviewPng
         stream.Write(word);
     }
 
-    private uint Update(
+    private static uint Update(
         uint crc,
         ReadOnlySpan<byte> data
     ) {
         foreach (byte value in data)
         {
-            crc = m_crcTable[(crc ^ value) & 0xFF] ^ (crc >> 8);
+            crc = CRC_TABLE[(crc ^ value) & 0xFF] ^ (crc >> 8);
         }
         return crc;
+    }
+
+    private static uint[] CreateCrcTable()
+    {
+        var table = new uint[256];
+        for (uint n = 0; n < table.Length; n++)
+        {
+            uint c = n;
+            for (int k = 0; k < 8; k++)
+            {
+                c = (c & 1) != 0 ? 0xEDB8_8320u ^ (c >> 1) : c >> 1;
+            }
+            table[n] = c;
+        }
+        return table;
     }
 }

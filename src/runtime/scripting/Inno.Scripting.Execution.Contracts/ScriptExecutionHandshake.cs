@@ -22,7 +22,7 @@ public sealed class ScriptExecutionHandshake
     private const byte HOST_PROOF = 1;
     private const byte WORKER_PROOF = 2;
 
-    private readonly Guid m_contractID = typeof(ScriptExecutionHandshake).Module.ModuleVersionId;
+    private static readonly Guid CONTRACT_ID = typeof(ScriptExecutionHandshake).Module.ModuleVersionId;
 
     /// <summary>
     /// Authenticates the launched worker and binds the connection to the specified execution generation.
@@ -56,7 +56,7 @@ public sealed class ScriptExecutionHandshake
         }
         var frame = new byte[FRAME_LENGTH];
         _ = identity.productBuildID.TryWriteBytes(frame.AsSpan(PRODUCT_OFFSET, 16));
-        _ = m_contractID.TryWriteBytes(frame.AsSpan(CONTRACT_OFFSET, 16));
+        _ = CONTRACT_ID.TryWriteBytes(frame.AsSpan(CONTRACT_OFFSET, 16));
         _ = identity.sessionID.TryWriteBytes(frame.AsSpan(SESSION_OFFSET, 16));
         BinaryPrimitives.WriteInt64LittleEndian(frame.AsSpan(GENERATION_OFFSET), identity.generation);
         Sign(frame, HOST_PROOF, secret.Span);
@@ -103,7 +103,7 @@ public sealed class ScriptExecutionHandshake
             BinaryPrimitives.ReadInt64LittleEndian(frame.AsSpan(GENERATION_OFFSET))
         );
         if (identity.productBuildID == Guid.Empty || identity.productBuildID != productBuildID
-            || new Guid(frame.AsSpan(CONTRACT_OFFSET, 16)) != m_contractID
+            || new Guid(frame.AsSpan(CONTRACT_OFFSET, 16)) != CONTRACT_ID
             || identity.sessionID == Guid.Empty || identity.generation <= 0
         ) {
             throw new InvalidDataException("The script execution handshake does not match the installed product and contract.");
@@ -113,7 +113,7 @@ public sealed class ScriptExecutionHandshake
         return identity;
     }
 
-    private async ValueTask<byte[]> ReadProofAsync(
+    private static async ValueTask<byte[]> ReadProofAsync(
         ScriptExecutionChannel channel,
         byte role,
         ReadOnlyMemory<byte> secret,
@@ -133,7 +133,7 @@ public sealed class ScriptExecutionHandshake
         return frame;
     }
 
-    private void Sign(
+    private static void Sign(
         Span<byte> frame,
         byte role,
         ReadOnlySpan<byte> secret
@@ -142,7 +142,7 @@ public sealed class ScriptExecutionHandshake
         _ = HMACSHA256.HashData(secret, frame[..BODY_LENGTH], frame[BODY_LENGTH..]);
     }
 
-    private void ValidateSecret(ReadOnlyMemory<byte> secret)
+    private static void ValidateSecret(ReadOnlyMemory<byte> secret)
     {
         if (secret.Length != HMACSHA256.HashSizeInBytes)
         {

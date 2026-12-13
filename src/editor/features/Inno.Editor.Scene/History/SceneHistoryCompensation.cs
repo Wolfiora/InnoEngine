@@ -44,7 +44,9 @@ internal sealed class SceneHistoryCompensation(EditorSceneWorkspace workspace)
             statePreserved = false;
             messages.Add($"{description} left {survivors.Length} untracked GameObject(s) in the scene.");
         }
-        return new SceneHistoryCompensationResult(statePreserved, string.Join(" ", messages));
+        return statePreserved
+               ? SceneHistoryCompensationResult.Preserved(string.Join(" ", messages))
+               : SceneHistoryCompensationResult.Lost(string.Join(" ", messages));
     }
 
     internal SceneHistoryCompensationResult Remove(
@@ -70,8 +72,7 @@ internal sealed class SceneHistoryCompensation(EditorSceneWorkspace workspace)
         bool remainsRegistered = ReferenceEquals(workspace.Find<EngineObject>(persistentID), target);
         if (target.isDestroyed && !remainsRegistered)
         {
-            return new SceneHistoryCompensationResult(
-                statePreserved: true,
+            return SceneHistoryCompensationResult.Preserved(
                 failure is null
                 ? string.Empty
                 : $"{description} was removed, but its destruction callback failed: {failure.Message}"
@@ -80,14 +81,12 @@ internal sealed class SceneHistoryCompensation(EditorSceneWorkspace workspace)
 
         if (failure is not null)
         {
-            return new SceneHistoryCompensationResult(
-                statePreserved: false,
+            return SceneHistoryCompensationResult.Lost(
                 $"{description} did not reach the destroyed and unregistered postcondition "
                 + $"after removal threw: {failure.Message}"
             );
         }
-        return new SceneHistoryCompensationResult(
-            statePreserved: false,
+        return SceneHistoryCompensationResult.Lost(
             reportedRemoved
             ? $"{description} reported successful removal but did not reach the destroyed and unregistered postcondition."
             : $"{description} could not be fully destroyed and unregistered."
@@ -98,4 +97,8 @@ internal sealed class SceneHistoryCompensation(EditorSceneWorkspace workspace)
 internal readonly record struct SceneHistoryCompensationResult(
     bool statePreserved,
     string message
-);
+) {
+    internal static SceneHistoryCompensationResult Preserved(string message) => new(true, message);
+
+    internal static SceneHistoryCompensationResult Lost(string message) => new(false, message);
+}

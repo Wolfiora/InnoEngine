@@ -47,13 +47,13 @@ public sealed partial class PlayerWithoutFileSystemTests
         public IAudioBackendFactory audio => this;
         public ITextBackendFactory text => this;
         public IUIBackendFactory ui => this;
-        IReadOnlyList<PlatformBackendID> IPlatformBackendFactory.supportedBackends => [new PlatformBackendID(PlatformBackendID.SDL3)];
-        IReadOnlyList<InputBackendID> IInputBackendFactory.supportedBackends => [new InputBackendID(InputBackendID.EVENTS)];
-        IReadOnlyList<RenderingBackendID> IRenderingBackendFactory.supportedBackends => [new RenderingBackendID(RenderingBackendID.BGFX)];
-        IReadOnlyList<StorageBackendID> IStorageBackendFactory.supportedBackends => [new StorageBackendID(StorageBackendID.FILE_SYSTEM)];
-        IReadOnlyList<AudioBackendID> IAudioBackendFactory.supportedBackends => [new AudioBackendID(AudioBackendID.MINI_AUDIO)];
-        IReadOnlyList<TextBackendID> ITextBackendFactory.supportedBackends => [new TextBackendID(TextBackendID.FREE_TYPE_HARF_BUZZ)];
-        IReadOnlyList<UIBackendID> IUIBackendFactory.supportedBackends => [new UIBackendID(UIBackendID.RML_UI)];
+        IReadOnlyList<PlatformBackendID> IPlatformBackendFactory.supportedBackends => [PlatformBackendID.sdl3];
+        IReadOnlyList<InputBackendID> IInputBackendFactory.supportedBackends => [InputBackendID.events];
+        IReadOnlyList<RenderingBackendID> IRenderingBackendFactory.supportedBackends => [RenderingBackendID.bgfx];
+        IReadOnlyList<StorageBackendID> IStorageBackendFactory.supportedBackends => [StorageBackendID.fileSystem];
+        IReadOnlyList<AudioBackendID> IAudioBackendFactory.supportedBackends => [AudioBackendID.miniAudio];
+        IReadOnlyList<TextBackendID> ITextBackendFactory.supportedBackends => [TextBackendID.freeTypeHarfBuzz];
+        IReadOnlyList<UIBackendID> IUIBackendFactory.supportedBackends => [UIBackendID.rmlUI];
 
         public IPlatformApplication CreateApplication(PlatformBackendID backend) => application;
 
@@ -169,7 +169,7 @@ public sealed partial class PlayerWithoutFileSystemTests
         internal int completedFrames;
 
         public GraphicsCapabilities capabilities { get; } = new(
-            new GraphicsApi(GraphicsApi.NOOP_ID),
+            GraphicsApi.noop,
             GraphicsCapability.None,
             new GraphicsLimits(64, 4, 4096, 0),
             [RenderTextureFormat.RGBA8],
@@ -354,7 +354,7 @@ public sealed partial class PlayerWithoutFileSystemTests
             UIInputSnapshot input
         ) => lastInput = input;
 
-        public UIRenderFrame Render(UIContextHandle context) => new UIRenderFrame();
+        public UIRenderFrame Render(UIContextHandle context) => UIRenderFrame.empty;
 
         public IReadOnlyList<UIEvent> DrainEvents(UIContextHandle context) => [];
 

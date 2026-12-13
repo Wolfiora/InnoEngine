@@ -182,7 +182,7 @@ public sealed partial class AssetLoader
             {
                 throw new InvalidOperationException($"Child '{id:D}' at '{path}' changed its stable type ({child.producerID}).");
             }
-            AssetDeploymentScope scope = m_assetScopeRules.CanReference(parentScope, child.deploymentScope)
+            AssetDeploymentScope scope = AssetScopeRules.CanReference(parentScope, child.deploymentScope)
                                          ? parentScope
                                          : child.deploymentScope;
             m_identities.InitializePersistentIdentity(child.asset, id);
@@ -332,16 +332,16 @@ public sealed partial class AssetLoader
             child.meta.relativePath = newPath;
             if (child.asset is not null)
             {
-                m_runtimeOwner.UpdateAssetPath(child.asset, new AssetPath(newPath));
+                m_runtimeOwner.UpdateAssetPath(child.asset, AssetPath.Parse(newPath));
             }
         }
     }
 
-    private AssetChildInfo CreateChildInfo(AssetRecord record)
+    private static AssetChildInfo CreateChildInfo(AssetRecord record)
         => new(
             record.persistentID,
             record.meta.parentPersistentId,
-            new AssetPath(record.relativePath),
+            AssetPath.Parse(record.relativePath),
             record.stableTypeID,
             new AssetChildPresentation(
                 record.meta.childDisplayName,

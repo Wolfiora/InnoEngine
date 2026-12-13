@@ -10,57 +10,18 @@ public sealed class ReferenceCatalog
 {
     private readonly IReadOnlyDictionary<ReferenceKindID, IReferenceResolver> m_resolvers;
 
-    /// <summary>
-    /// Creates an empty catalog before the first resolver generation is published.
-    /// </summary>
-    public ReferenceCatalog()
-    {
-        m_resolvers = new Dictionary<ReferenceKindID, IReferenceResolver>();
+    private ReferenceCatalog(
+        long generation,
+        IReadOnlyDictionary<ReferenceKindID, IReferenceResolver> resolvers
+    ) {
+        this.generation = generation;
+        m_resolvers = resolvers;
     }
 
     /// <summary>
-    /// Builds a complete resolver generation and rejects duplicate protocol identifiers.
+    /// Gets an empty initial reference catalog.
     /// </summary>
-    /// <param name="generation">
-    /// The positive generation assigned by the catalog owner.
-    /// </param>
-    /// <param name="resolvers">
-    /// Every resolver that belongs to the candidate generation.
-    /// </param>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when <paramref name="generation"/> is not positive.
-    /// </exception>
-    /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name="resolvers"/> or one of its elements is null.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// Thrown when a resolver kind is invalid or duplicated.
-    /// </exception>
-    public ReferenceCatalog(
-        long generation,
-        IEnumerable<IReferenceResolver> resolvers
-    ) {
-        if (generation <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(generation), "A published reference catalog requires a positive generation.");
-        }
-        ArgumentNullException.ThrowIfNull(resolvers);
-        var byKind = new Dictionary<ReferenceKindID, IReferenceResolver>();
-        foreach (IReferenceResolver? resolver in resolvers)
-        {
-            ArgumentNullException.ThrowIfNull(resolver);
-            if (!resolver.kindID.isValid)
-            {
-                throw new InvalidOperationException("A reference resolver declared an invalid kind identifier.");
-            }
-            if (!byKind.TryAdd(resolver.kindID, resolver))
-            {
-                throw new InvalidOperationException($"Reference kind '{resolver.kindID}' has more than one resolver.");
-            }
-        }
-        this.generation = generation;
-        m_resolvers = byKind;
-    }
+    public static ReferenceCatalog empty { get; } = new(0, new Dictionary<ReferenceKindID, IReferenceResolver>());
 
     /// <summary>
     /// Gets the owner-assigned generation represented by this snapshot.
@@ -104,5 +65,51 @@ public sealed class ReferenceCatalog
             throw new InvalidOperationException($"Reference resolver '{descriptor.kindID}' replaced the supplied descriptor.");
         }
         return result;
+    }
+
+    /// <summary>
+    /// Builds a complete resolver generation and rejects duplicate protocol identifiers.
+    /// </summary>
+    /// <param name="generation">
+    /// The positive generation assigned by the catalog owner.
+    /// </param>
+    /// <param name="resolvers">
+    /// Every resolver that belongs to the candidate generation.
+    /// </param>
+    /// <returns>
+    /// An immutable reference catalog ready for publication.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="generation"/> is not positive.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="resolvers"/> or one of its elements is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when a resolver kind is invalid or duplicated.
+    /// </exception>
+    public static ReferenceCatalog Create(
+        long generation,
+        IEnumerable<IReferenceResolver> resolvers
+    ) {
+        if (generation <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(generation), "A published reference catalog requires a positive generation.");
+        }
+        ArgumentNullException.ThrowIfNull(resolvers);
+        var byKind = new Dictionary<ReferenceKindID, IReferenceResolver>();
+        foreach (IReferenceResolver? resolver in resolvers)
+        {
+            ArgumentNullException.ThrowIfNull(resolver);
+            if (!resolver.kindID.isValid)
+            {
+                throw new InvalidOperationException("A reference resolver declared an invalid kind identifier.");
+            }
+            if (!byKind.TryAdd(resolver.kindID, resolver))
+            {
+                throw new InvalidOperationException($"Reference kind '{resolver.kindID}' has more than one resolver.");
+            }
+        }
+        return new ReferenceCatalog(generation, byKind);
     }
 }

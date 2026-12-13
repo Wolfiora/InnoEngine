@@ -37,7 +37,7 @@ public sealed partial class ShaderGraphProgramTests
         var compiler = new ShaderCompiler(new BgfxShadercToolchain(profiles.target));
         RenderTextureFormat[] formats = Enum.GetValues<RenderTextureFormat>();
         var caps = new GraphicsCapabilities(
-            new GraphicsApi(GraphicsApi.METAL_ID),
+            GraphicsApi.metal,
             GraphicsCapability.Compute | GraphicsCapability.StorageBuffer,
             new GraphicsLimits(256, 8, 8192, 16),
             formats,
@@ -57,21 +57,21 @@ public sealed partial class ShaderGraphProgramTests
     [Fact]
     public void RerouteRetainsAggregateAndStoragePortContracts()
     {
-        var aggregate = new ShaderSourceType(
+        ShaderSourceType aggregate = ShaderSourceType.Structure(
             "Payload",
-            [new ShaderSourceField("points", new ShaderSourceType(new ShaderSourceType("float2"), 3))]
+            [new ShaderSourceField("points", ShaderSourceType.ArrayOf(ShaderSourceType.Atomic("float2"), 3))]
         );
         foreach (ShaderSourceType type in new[]
         {
             aggregate,
-            new ShaderSourceType(new ShaderStorageType(aggregate, RenderStorageAccess.ReadWrite))
+            ShaderSourceType.Storage(ShaderStorageType.Buffer(aggregate, RenderStorageAccess.ReadWrite))
         }) {
             var node = new GraphNodeRecord(new GraphNodeID("route"), "inno.shader.reroute");
             node.SetValue(
                 "valueType",
-                m_shaderGraphDocument.Encode(new ShaderGraphType(type), m_serialization, m_emptyContext)
+                m_shaderGraphDocument.Encode(ShaderGraphType.Capture(type), m_serialization, SerializationContext.empty)
             );
-            IReadOnlyList<ShaderNodePort> ports = m_nodes.DescribePorts(node, m_serialization, m_emptyContext);
+            IReadOnlyList<ShaderNodePort> ports = m_nodes.DescribePorts(node, m_serialization, SerializationContext.empty);
             Assert.Equal(2, ports.Count);
             Assert.All(ports, port => Assert.True(type.IsEquivalentTo(port.type)));
         }
@@ -82,7 +82,7 @@ public sealed partial class ShaderGraphProgramTests
         GraphDocument graph = m_shaderGraphDocument.Create(
             new ShaderDefinition("Compute", [], [], [new ShaderPassDefinition("Main", ShaderProgramKind.Compute)]),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         GraphNodeRecord stage = Node("compute", ShaderGraphDocument.OUTPUT_DEFINITION_ID);
         Set(stage, "settings", new ShaderGraphStageSettings { stage = ShaderStage.Compute });
@@ -119,8 +119,8 @@ public sealed partial class ShaderGraphProgramTests
         Connect(value, "value", atomic, "value");
         Connect(store, "then", load, "after");
         Connect(load, "then", atomic, "after");
-        graph = m_shaderGraphPrograms.Bind(graph, "Main", [stage.id], m_serialization, m_emptyContext);
-        return m_shaderGraphBindings.ChangeInput(graph, resource.id, settings, m_serialization, m_emptyContext);
+        graph = m_shaderGraphPrograms.Bind(graph, "Main", [stage.id], m_serialization, SerializationContext.empty);
+        return m_shaderGraphBindings.ChangeInput(graph, resource.id, settings, m_serialization, SerializationContext.empty);
 
         GraphNodeRecord Node(
             string id,
@@ -135,7 +135,7 @@ public sealed partial class ShaderGraphProgramTests
             GraphNodeRecord node,
             string key,
             T data
-        ) => node.SetValue(key, m_shaderGraphDocument.Encode(data, m_serialization, m_emptyContext));
+        ) => node.SetValue(key, m_shaderGraphDocument.Encode(data, m_serialization, SerializationContext.empty));
         void Connect(
             GraphNodeRecord output,
             string outputPort,

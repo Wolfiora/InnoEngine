@@ -391,7 +391,7 @@ public sealed partial class ShaderCompiler
         );
     }
 
-    private bool Matches(
+    private static bool Matches(
         ShaderPropertyDefinition property,
         ShaderIrStageInput input
     ) {
@@ -427,7 +427,7 @@ public sealed partial class ShaderCompiler
         };
     }
 
-    private void Merge(
+    private static void Merge(
         Dictionary<string, ShaderInterfaceBinding> target,
         ShaderInterfaceBinding binding
     ) {

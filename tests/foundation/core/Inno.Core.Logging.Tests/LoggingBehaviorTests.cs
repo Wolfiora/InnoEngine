@@ -170,7 +170,7 @@ public sealed class LoggingBehaviorTests : IDisposable
     public void CallSiteIsCapturedForPlainAndFormattedMessagesWithoutMethodReflection()
     {
         using var sink = new ProbeSink();
-        var session = new LogSessionID();
+        LogSessionID session = LogSessionID.Create();
         using IDisposable scope = m_logContext.Enter(session);
         m_router.RegisterSink(sink);
 

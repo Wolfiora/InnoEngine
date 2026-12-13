@@ -44,7 +44,7 @@ public sealed class SceneDirtyCaptureTests
         Check(false);
         Assert.True(host.runtime.interactions.history.Redo().succeeded);
         Check(true);
-        value.transform.localPosition = default(Vector3);
+        value.transform.localPosition = Vector3.ZERO;
         Check(false);
 
         void Check(bool expected)

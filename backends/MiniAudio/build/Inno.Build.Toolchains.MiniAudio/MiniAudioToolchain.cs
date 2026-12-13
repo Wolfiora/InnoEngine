@@ -12,13 +12,16 @@ namespace Inno.Build.Toolchains.MiniAudio;
 /// </summary>
 public sealed class MiniAudioToolchain
 {
-    private readonly string[] m_arguments = ["-DBUILD_SHARED_LIBS=ON", "-DMINIAUDIO_BUILD_EXAMPLES=OFF",
+    private static readonly string[] ARGUMENTS = ["-DBUILD_SHARED_LIBS=ON", "-DMINIAUDIO_BUILD_EXAMPLES=OFF",
         "-DMINIAUDIO_BUILD_TESTS=OFF", "-DMINIAUDIO_BUILD_TOOLS=OFF", "-DMINIAUDIO_NO_EXTRA_NODES=ON", "-DMINIAUDIO_INSTALL=OFF"];
+
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
 
     /// <summary>
     /// Gets the component's sole source, binding and intermediate owner.
     /// </summary>
-    public NativeComponentDescriptor componentDescriptor { get; } = new(
+    public static NativeComponentDescriptor componentDescriptor { get; } = new(
         "miniaudio",
         "backends/MiniAudio/native/Inno.Native.MiniAudio/Inno.Native.MiniAudio.csproj",
         "backends/MiniAudio/build/Inno.Build.Toolchains.MiniAudio/Inno.Build.Toolchains.MiniAudio.csproj",
@@ -52,14 +55,11 @@ public sealed class MiniAudioToolchain
         NativeBuildContext context,
         CancellationToken cancellationToken = default
     ) {
-        var nativeArtifactPublisher = new NativeArtifactPublisher();
-        var nativeCMakeExecutor = new NativeCMakeExecutor();
-        var toolchainEnvironment = new ToolchainEnvironment();
         ArgumentNullException.ThrowIfNull(context);
         NativeToolchainSelection selection = context.RequireToolchain();
         string source = componentDescriptor.GetToolchainRoot(context.engineRoot);
         NativeBuildRecipe recipe = CreateRecipe(context);
-        return await nativeArtifactPublisher.PublishAsync(
+        return await m_nativeArtifactPublisher.PublishAsync(
             context,
             recipe,
             async (
@@ -68,16 +68,16 @@ public sealed class MiniAudioToolchain
                 token
             ) =>
             {
-                string build = await nativeCMakeExecutor.BuildAsync(
+                string build = await m_nativeCMakeExecutor.BuildAsync(
                     scoped,
                     componentDescriptor,
                     source,
                     "miniaudio",
-                    m_arguments,
+                    ARGUMENTS,
                     token
                 ).ConfigureAwait(false);
-                string library = nativeCMakeExecutor.FindOutput(scoped, build, "*miniaudio" + selection.sharedLibraryExtension);
-                string name = toolchainEnvironment.NormalizeOutputName(Path.GetFileName(library), scoped.configuration);
+                string library = NativeCMakeExecutor.FindOutput(scoped, build, "*miniaudio" + selection.sharedLibraryExtension);
+                string name = ToolchainEnvironment.NormalizeOutputName(Path.GetFileName(library), scoped.configuration);
                 File.Copy(library, Path.Combine(output, name));
             },
             describeOutputs: static (
@@ -117,9 +117,8 @@ public sealed class MiniAudioToolchain
     /// <exception cref="FileNotFoundException">
     /// The component's declared build project is absent from the checkout.
     /// </exception>
-    public NativeBuildRecipe CreateRecipe(NativeBuildContext context)
+    public static NativeBuildRecipe CreateRecipe(NativeBuildContext context)
     {
-        var nativeBuildRecipeFactory = new NativeBuildRecipe.Factory();
         ArgumentNullException.ThrowIfNull(context);
         NativeToolchainSelection selection = context.RequireToolchain();
         if (context.RequireComponentOptions(componentDescriptor).libraryKind != NativeLibraryKind.Shared)
@@ -129,13 +128,13 @@ public sealed class MiniAudioToolchain
             );
         }
         string implementation = componentDescriptor.GetToolchainRoot(context.engineRoot);
-        return nativeBuildRecipeFactory.CreateForComponent(
+        return NativeBuildRecipe.CreateForComponent(
             context,
             componentDescriptor,
             "miniaudio",
             selection.targetID,
             [Path.Combine(context.engineRoot, "extern", "miniaudio"), Path.Combine(implementation, "CMakeLists.txt")],
-            m_arguments,
+            ARGUMENTS,
             [Path.Combine(implementation, "MiniAudioToolchain.cs")]
         );
     }

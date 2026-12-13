@@ -14,7 +14,7 @@ public sealed class AssetExecutionContextTests
     public void AssetsWithoutAnExecutionScopeFailsExplicitly()
     {
         InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
-            Assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "missing.txt")));
+            Assets.Load<TextAsset>(AssetPath.Project("missing.txt")));
 
         Assert.Contains("execution scope is available", exception.Message, StringComparison.Ordinal);
     }
@@ -29,12 +29,12 @@ public sealed class AssetExecutionContextTests
 
         using (m_assetExecutionContext.EnterScope(outer))
         {
-            Assert.Same(outerAsset, Assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt")));
+            Assert.Same(outerAsset, Assets.Load<TextAsset>(AssetPath.Project("value.txt")));
             using (m_assetExecutionContext.EnterScope(inner))
             {
-                Assert.Same(innerAsset, Assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt")));
+                Assert.Same(innerAsset, Assets.Load<TextAsset>(AssetPath.Project("value.txt")));
             }
-            Assert.Same(outerAsset, Assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt")));
+            Assert.Same(outerAsset, Assets.Load<TextAsset>(AssetPath.Project("value.txt")));
         }
     }
 
@@ -70,7 +70,7 @@ public sealed class AssetExecutionContextTests
         using IDisposable scope = m_assetExecutionContext.EnterScope(replacement);
         ExecutionContext.Run(captured, static _ =>
         {
-            Assert.Throws<InvalidOperationException>(() => Assets.Load<TextAsset>(new AssetPath("value.txt")));
+            Assert.Throws<InvalidOperationException>(() => Assets.Load<TextAsset>(AssetPath.Parse("value.txt")));
         }, null);
         Assert.Same(replacement, AssetExecutionContext.current);
     }
@@ -93,7 +93,7 @@ public sealed class AssetExecutionContextTests
         var assetExecutionContext = new AssetExecutionContext();
         using IDisposable scope = assetExecutionContext.EnterScope(lookup);
         await Task.Yield();
-        return Assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt"));
+        return Assets.Load<TextAsset>(AssetPath.Project("value.txt"));
     }
 
     private sealed class FixedAssetLookup(AssetObject asset) : IAssetLookup

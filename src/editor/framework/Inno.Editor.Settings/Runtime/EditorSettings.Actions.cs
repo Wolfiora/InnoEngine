@@ -16,7 +16,7 @@ public sealed partial class EditorSettings
     {
         if (edit.values is null || edit.resets is null || edit.values.Values.Any(static value => value is null))
         {
-            return new EditorActionAvailability("Settings require detached values and reset paths.");
+            return EditorActionAvailability.Unavailable("Settings require detached values and reset paths.");
         }
         try
         {
@@ -24,11 +24,11 @@ public sealed partial class EditorSettings
             {
                 _ = ResolveField(path);
             }
-            return new EditorActionAvailability();
+            return EditorActionAvailability.available;
         }
         catch (ArgumentException failure)
         {
-            return new EditorActionAvailability(failure.Message);
+            return EditorActionAvailability.Unavailable(failure.Message);
         }
     }
 
@@ -36,9 +36,9 @@ public sealed partial class EditorSettings
     {
         if (edit.revision != revision || edit.catalogRevision != catalogRevision)
         {
-            return new EditorActionResult(EditorActionStatus.Conflict, "Editor settings changed after these values were staged.");
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, "Editor settings changed after these values were staged.");
         }
         bool changed = ApplyValues(edit.values, new HashSet<string>(edit.resets, StringComparer.Ordinal));
-        return new EditorActionResult(new Dictionary<string, string> { ["changed"] = changed ? "true" : "false" });
+        return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { ["changed"] = changed ? "true" : "false" });
     }
 }

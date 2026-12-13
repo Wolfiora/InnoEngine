@@ -236,12 +236,12 @@ public sealed partial class AssetLoader
             out (long generation, AssetSourceFileStamp source, AssetSourceFileStamp metadata, string kind, string id) previous
         )
             || previous.generation != m_types.current.version
-            || !TryCaptureStamp(GetSourcePath(relativePath), out AssetSourceFileStamp sourceStamp)
+            || !AssetSourceFileStamp.TryCapture(GetSourcePath(relativePath), out AssetSourceFileStamp sourceStamp)
             || sourceStamp != previous.source
         ) {
             return false;
         }
-        TryCaptureStamp(GetMetaPath(relativePath), out AssetSourceFileStamp metadataStamp);
+        AssetSourceFileStamp.TryCapture(GetMetaPath(relativePath), out AssetSourceFileStamp metadataStamp);
         if (metadataStamp != previous.metadata)
         {
             return false;
@@ -384,7 +384,7 @@ public sealed partial class AssetLoader
         byte[] state = CaptureAssetState(product.asset);
         m_runtimeOwner.Initialize(
             product.asset,
-            new AssetPath(relativePath),
+            AssetPath.Parse(relativePath),
             sourceHash,
             product.runtimePayload,
             false,
@@ -445,7 +445,7 @@ public sealed partial class AssetLoader
                 AssetObject replaced = canonical;
                 m_runtimeOwner.Initialize(
                     replaced,
-                    new AssetPath(build.meta.relativePath),
+                    AssetPath.Parse(build.meta.relativePath),
                     build.meta.sourceHash,
                     replaced.runtimePayload,
                     true,
@@ -471,7 +471,7 @@ public sealed partial class AssetLoader
             {
                 WriteAtomic(sourcePath, sourceBytes);
             }
-            if (!TryCaptureStamp(sourcePath, out AssetSourceFileStamp sourceStamp))
+            if (!AssetSourceFileStamp.TryCapture(sourcePath, out AssetSourceFileStamp sourceStamp))
             {
                 throw new IOException($"Source '{build.meta.relativePath}' changed while its import was committing.");
             }
@@ -603,7 +603,7 @@ public sealed partial class AssetLoader
         }
         m_runtimeOwner.Initialize(
             asset,
-            new AssetPath(meta.relativePath),
+            AssetPath.Parse(meta.relativePath),
             meta.sourceHash,
             payload,
             meta.isTombstone,

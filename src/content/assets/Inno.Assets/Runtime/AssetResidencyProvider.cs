@@ -23,7 +23,7 @@ public abstract class AssetResidencyProvider
     /// <returns>
     /// A lease that retains its value until release completes; a Pending callback is retried by the owning lifecycle.
     /// </returns>
-    protected AssetLease<TAsset> CreateAssetLease<TAsset>(
+    protected static AssetLease<TAsset> CreateAssetLease<TAsset>(
         TAsset asset,
         Action release
     ) where TAsset : AssetObject
@@ -44,7 +44,7 @@ public abstract class AssetResidencyProvider
     /// <returns>
     /// A lease that retains its value until release completes; a Pending callback is retried by the owning lifecycle.
     /// </returns>
-    protected ArtifactLease CreateArtifactLease(
+    protected static ArtifactLease CreateArtifactLease(
         AssetArtifactInfo artifact,
         Func<Stream> openRead,
         Action release

@@ -12,7 +12,6 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaRenderGraphViewer : UserControl
 {
-    private readonly EditorIcons m_icons = new();
     private readonly IEditorModules m_modules;
     private RenderGraphSnapshot? m_snapshot;
     private GraphSelection? m_selection;
@@ -238,7 +237,7 @@ internal sealed partial class AvaloniaRenderGraphViewer : UserControl
         _ => true
     };
 
-    private (RenderGraphPassSnapshot[] passes, int[] resources) SearchMatrix(
+    private static (RenderGraphPassSnapshot[] passes, int[] resources) SearchMatrix(
         RenderGraphSnapshot snapshot,
         RenderGraphPassSnapshot[] passes,
         int[] resources,

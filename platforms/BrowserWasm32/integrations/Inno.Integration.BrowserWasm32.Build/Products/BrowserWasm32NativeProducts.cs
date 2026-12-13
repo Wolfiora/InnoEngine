@@ -4,13 +4,13 @@ using Inno.Integration.BrowserWasm32.Bgfx;
 
 namespace Inno.Integration.BrowserWasm32.Build;
 
-internal sealed class BrowserWasm32NativeProducts(BrowserWasm32BgfxIntegration bgfx)
+internal sealed class BrowserWasm32NativeProducts
 {
     private const string INPUT = "platforms/BrowserWasm32/integrations/Inno.Integration.BrowserWasm32.Build/Products/BrowserWasm32NativeProducts.cs";
 
     internal NativeComponentBuildOptions Options(string component)
     {
-        NativeComponentBuildOptions graphics = bgfx.nativeOptions;
+        NativeComponentBuildOptions graphics = BrowserWasm32BgfxIntegration.nativeOptions;
         return new(
             NativeLibraryKind.Static,
             component == "bgfx" ? graphics.cmakeArguments : [],

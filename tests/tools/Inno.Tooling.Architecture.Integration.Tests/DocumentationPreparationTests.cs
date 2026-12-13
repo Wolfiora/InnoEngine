@@ -10,7 +10,6 @@ namespace Inno.Tooling.Architecture.Integration.Tests;
 
 public sealed class DocumentationPreparationTests : IDisposable
 {
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_root = Directory.CreateTempSubdirectory("InnoDocumentationPreparation-").FullName;
 
     [Theory]
@@ -18,7 +17,7 @@ public sealed class DocumentationPreparationTests : IDisposable
     [InlineData("SourceDebug")]
     public async Task ProjectAndTransitiveReferenceShareTheConfigurationAndInvocation(string configuration)
     {
-        string sdk = m_toolchainEnvironment.ResolveExecutable(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet");
+        string sdk = ToolchainEnvironment.ResolveExecutable(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet");
         string solution = Path.Combine(m_root, "preparation.slnx");
         File.WriteAllText(Path.Combine(m_root, "Directory.Build.targets"), """
             <Project>

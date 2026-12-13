@@ -94,7 +94,7 @@ internal sealed class PlayProbe(
             actions.CreateRequest(
                 SceneActionIDs.ADD_COMPONENT,
                 new TypeRef(new Guid(ScriptFixture.PROBE_ID)),
-                [new EditorObjectReference(owner)]
+                [EditorObjectReference.Capture(owner)]
             )
         );
         long entered = Stopwatch.GetTimestamp();

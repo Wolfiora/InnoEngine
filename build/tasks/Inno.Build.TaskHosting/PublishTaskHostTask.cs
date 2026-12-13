@@ -21,7 +21,6 @@ public sealed partial class PublishTaskHostTask : Task, ICancelableTask
 {
     private readonly TaskRuntimePreparation m_taskRuntimePreparation = new();
     private readonly PathBoundary m_paths = new();
-    private readonly FileLeaseSource m_leases = new();
     private readonly object m_cancellationGate = new();
     private readonly CancellationTokenSource m_cancellation = new();
     private bool m_finished;
@@ -69,33 +68,32 @@ public sealed partial class PublishTaskHostTask : Task, ICancelableTask
         {
             CancellationToken cancellation = m_cancellation.Token;
             cancellation.ThrowIfCancellationRequested();
-            string cache = m_taskRuntimePreparation.RequireAbsolute(CacheDirectory);
-            string load = m_taskRuntimePreparation.RequireAbsolute(LoadDirectory);
+            string cache = RequireAbsolute(CacheDirectory);
+            string load = RequireAbsolute(LoadDirectory);
             string owner = Path.GetDirectoryName(cache)!;
             string loads = Path.Combine(owner, "loads");
             m_paths.RequireUnlinkedPath(owner, cache);
             m_paths.RequireUnlinkedPath(loads, load);
             if (PublisherDirectory.Length > 0)
             {
-                string publisher = m_taskRuntimePreparation.RequireAbsolute(PublisherDirectory);
+                string publisher = RequireAbsolute(PublisherDirectory);
                 m_paths.RequireUnlinkedPath(Path.Combine(owner, "publishers"), publisher);
-                m_taskRuntimePreparation.RegisterProcessOwner(publisher);
+                RegisterProcessOwner(publisher);
             }
-            TaskRuntimePreparation.RuntimeFile[] files = m_taskRuntimePreparation.FreezeFiles(InputFiles);
-            string fingerprint = m_taskRuntimePreparation.Fingerprint(files);
+            TaskRuntimePreparation.RuntimeFile[] files = FreezeFiles();
+            string fingerprint = TaskRuntimePreparation.Fingerprint(files);
             string destination = Path.Combine(cache, fingerprint);
             var publisherCache = new BuildCachePublisher(cache, BuildCacheArtifactRole.ImmutableArtifact);
             using FileLease activity = publisherCache.AcquireUseAsync(cancellation).AsTask().GetAwaiter().GetResult();
             TaskRuntimeBuildScope? scope = BuildEngine is IBuildEngine4 engine
-                                           ? new TaskRuntimeBuildScope(engine, m_taskRuntimePreparation)
+                                           ? new TaskRuntimeBuildScope(engine)
                                            : null;
             bool prepared = scope?.Read(
                 "publication:" + cache + "/" + fingerprint,
                 load,
                 verifyOutputs: false,
                 cancellationToken: cancellation
-            )
-                                is ITaskItem[] publication
+            ) is ITaskItem[] publication
                             && publication.Length == files.Length
                             && publication.Zip(files).All(static pair => (
                                 pair.First.ItemSpec == pair.Second.source
@@ -104,27 +102,27 @@ public sealed partial class PublishTaskHostTask : Task, ICancelableTask
                             ));
             if (!prepared)
             {
-                using FileLease ownership = m_leases.AcquireAsync(
+                using FileLease ownership = FileLease.AcquireAsync(
                     destination + ".lock",
                     Timeout.InfiniteTimeSpan,
                     cancellation
                 ).AsTask().GetAwaiter().GetResult();
-                m_taskRuntimePreparation.ValidateSources(files, cancellation);
-                if (!m_taskRuntimePreparation.IsComplete(Path.Combine(destination, "Runtime"), files, cancellation))
+                TaskRuntimePreparation.ValidateSources(files, cancellation);
+                if (!TaskRuntimePreparation.IsComplete(Path.Combine(destination, "Runtime"), files, cancellation))
                 {
                     m_taskRuntimePreparation.PublishCandidate(destination, files, cancellation);
                 }
-                m_taskRuntimePreparation.ValidateSources(files, cancellation);
+                TaskRuntimePreparation.ValidateSources(files, cancellation);
             }
             PublishedAssembly = Path.Combine(destination, "Runtime", "Inno.Build.Tasks.dll");
-            using (FileLease ownership = m_leases.AcquireAsync(destination + ".lock", Timeout.InfiniteTimeSpan, cancellation)
+            using (FileLease ownership = FileLease.AcquireAsync(destination + ".lock", Timeout.InfiniteTimeSpan, cancellation)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult()
             ) {
                 publisherCache.Record(destination, destination + ".lock", [], null, null, cancellation);
             }
-            m_taskRuntimePreparation.RegisterReader(load, PublishedAssembly);
+            RegisterReader(load, PublishedAssembly);
             Log.LogMessage(MessageImportance.Normal, "INNO-TASK-HOST verified {0}", fingerprint);
             return true;
         }
@@ -156,4 +154,15 @@ public sealed partial class PublishTaskHostTask : Task, ICancelableTask
             }
         }
     }
+
+    private TaskRuntimePreparation.RuntimeFile[] FreezeFiles() => TaskRuntimePreparation.FreezeFiles(InputFiles);
+
+    private static string RequireAbsolute(string path) => TaskRuntimePreparation.RequireAbsolute(path);
+
+    private static void RegisterReader(
+        string load,
+        string assembly
+    ) => TaskRuntimePreparation.RegisterReader(load, assembly);
+
+    private static void RegisterProcessOwner(string directory) => TaskRuntimePreparation.RegisterProcessOwner(directory);
 }

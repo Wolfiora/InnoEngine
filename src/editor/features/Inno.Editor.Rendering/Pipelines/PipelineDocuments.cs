@@ -134,7 +134,7 @@ public sealed partial class PipelineDocuments : EditorModule
     /// </param>
     protected override void OnStop(EditorContext context) => drafts.Dispose();
 
-    internal bool Recoverable(Exception error)
+    internal static bool Recoverable(Exception error)
         => error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or FormatException
-           && new RetirementFailure(error).FindPending() is null;
+           && RetirementPendingException.Find(error) is null;
 }

@@ -13,16 +13,16 @@ internal sealed class SaveSceneToDirectoryAction(IEditorSceneWorkspace workspace
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<GameScene, string> context)
         => workspace.canPersist && context.targets.Count == 1 && context.target.isLoaded
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("Select exactly one loaded scene that can be persisted.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Select exactly one loaded scene that can be persisted.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameScene, string> context)
     {
         string path = workspace.SaveToDirectory(context.target, context.argument);
-        return new EditorActionResult(
+        return EditorActionResult.SuccessWithValues(
             new Dictionary<string, string> { [SceneActionIDs.PATH_VALUE] = path },
-            new EditorObjectReference(context.target)
+            EditorObjectReference.Capture(context.target)
         );
     }
 }

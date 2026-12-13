@@ -13,8 +13,8 @@ internal sealed class SetBehaviorEnabledAction(SceneEdits edits) : EditorAction<
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<GameBehavior, bool> context)
         => context.targets.Count == 1 && edits.CanEdit(context.target)
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("Select exactly one behavior in an editable scene.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Select exactly one behavior in an editable scene.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameBehavior, bool> context)
@@ -25,6 +25,6 @@ internal sealed class SetBehaviorEnabledAction(SceneEdits edits) : EditorAction<
             () => context.target.enabled = context.argument,
             context.argument ? "Enable GameBehavior" : "Disable GameBehavior"
         );
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

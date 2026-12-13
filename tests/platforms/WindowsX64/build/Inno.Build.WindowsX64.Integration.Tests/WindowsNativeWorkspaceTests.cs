@@ -15,9 +15,7 @@ namespace Inno.Build.WindowsX64.Integration.Tests;
 public sealed class WindowsNativeWorkspaceTests : IDisposable
 {
     private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
     private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoWorkspaceTests", Guid.NewGuid().ToString("N"));
     private readonly string m_bindingRoot = Path.Combine(Path.GetTempPath(), "InnoWorkspaceBindings", Guid.NewGuid().ToString("N"));
     private readonly NativeComponentDescriptor m_owner = new("fixture", "native/fixture.csproj", "build/fixture.csproj");
@@ -38,7 +36,7 @@ public sealed class WindowsNativeWorkspaceTests : IDisposable
             return;
         }
         NativeToolchainSelection tools = await new WindowsX64NativeToolchainProvider(
-            m_toolchainEnvironment.ResolveExecutable("dotnet")
+            ToolchainEnvironment.ResolveExecutable("dotnet")
         ).ResolveAsync(
             new NativeBuildContext(m_root, "release"),
             (new WindowsBuildHostProvider().TryCapture()
@@ -73,7 +71,7 @@ public sealed class WindowsNativeWorkspaceTests : IDisposable
             }
             workspace = physical;
             string build = await m_nativeCMakeExecutor.BuildAsync(scoped, m_owner, source, "fixture", [], cancellationToken);
-            File.Copy(m_nativeCMakeExecutor.FindOutput(scoped, build, "fixture.dll"), Path.Combine(output, "fixture.dll"));
+            File.Copy(NativeCMakeExecutor.FindOutput(scoped, build, "fixture.dll"), Path.Combine(output, "fixture.dll"));
             string objectPath = Directory.EnumerateFiles(physical, "*.obj", SearchOption.AllDirectories)
                 .Single(path => Path.GetFileName(path) is "stable.obj" or "stable.c.obj");
             if (compilations++ == 0)
@@ -95,7 +93,7 @@ public sealed class WindowsNativeWorkspaceTests : IDisposable
                 m_owner,
                 "fixture",
                 "windows-x64",
-                new[] { source }.Concat(tools.inputPaths).Select(path => m_nativeBuildInputResolver.FromPath(m_root, path)),
+                new[] { source }.Concat(tools.inputPaths).Select(path => NativeBuildInput.FromPath(m_root, path)),
                 tools.declarations.Concat(new[] { "shared", "fixture" })
             );
         using NativeBuildProduct first = await m_nativeArtifactPublisher.PublishAsync(Context(), Recipe(), ProduceAsync);

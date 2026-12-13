@@ -7,19 +7,6 @@ namespace Inno.Scene;
 
 internal sealed class SerializedPropertyValueCodec
 {
-    internal IReadOnlyList<SerializationMemberMetadata> GetMembers(
-        Type componentType,
-        SerializationContext context
-    ) {
-        ArgumentNullException.ThrowIfNull(componentType);
-        ArgumentNullException.ThrowIfNull(context);
-        const PropertyVisibility PERSISTENT = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
-        return context.GetRequired<SerializationRegistry>()
-            .GetMetadata(componentType).members
-            .Where(static member => (member.visibility & PERSISTENT) == PERSISTENT)
-            .ToArray();
-    }
-
     internal byte[] Encode(
         SerializationMemberMetadata member,
         GameComponent component,
@@ -55,5 +42,18 @@ internal sealed class SerializedPropertyValueCodec
             object? value = serialization.Decode(bytes, reader => reader.Read("value", member.type), context);
             member.SetValue(component, value);
         }
+    }
+
+    internal static IReadOnlyList<SerializationMemberMetadata> GetMembers(
+        Type componentType,
+        SerializationContext context
+    ) {
+        ArgumentNullException.ThrowIfNull(componentType);
+        ArgumentNullException.ThrowIfNull(context);
+        const PropertyVisibility PERSISTENT = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
+        return context.GetRequired<SerializationRegistry>()
+            .GetMetadata(componentType).members
+            .Where(static member => (member.visibility & PERSISTENT) == PERSISTENT)
+            .ToArray();
     }
 }

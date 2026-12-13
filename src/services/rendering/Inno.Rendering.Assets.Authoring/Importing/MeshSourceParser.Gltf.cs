@@ -14,6 +14,7 @@ internal sealed partial class MeshSourceParser
     private const uint GLB_MAGIC = 0x4654_6C67;
     private const uint JSON_CHUNK = 0x4E4F_534A;
     private const uint BIN_CHUNK = 0x004E_4942;
+
     private readonly GltfJson m_gltfJson = new();
 
     internal GeometryData ParseGltf(
@@ -44,50 +45,6 @@ internal sealed partial class MeshSourceParser
         return ReadMeshes(sourcePath, root, accessors);
     }
 
-    private (byte[] json, byte[]? binary) ReadGlb(
-        string path,
-        ReadOnlySpan<byte> source
-    ) {
-        if (source.Length < 20 || BinaryPrimitives.ReadUInt32LittleEndian(source) != GLB_MAGIC)
-        {
-            throw new RenderingAssetFormatException(path, "Invalid GLB header.");
-        }
-
-        uint gltfVersion = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(4, 4));
-        uint declaredLength = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(8, 4));
-        if (gltfVersion != 2 || declaredLength != source.Length)
-        {
-            throw new RenderingAssetFormatException(path, "Only complete glTF 2 GLB containers are supported.");
-        }
-
-        byte[]? json = null;
-        byte[]? binary = null;
-        int offset = 12;
-        while (offset + 8 <= source.Length)
-        {
-            int chunkLength = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(offset, 4)));
-            uint chunkType = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(offset + 4, 4));
-            offset += 8;
-            if (chunkLength < 0 || offset + chunkLength > source.Length)
-            {
-                throw new RenderingAssetFormatException(path, "GLB chunk exceeds the container bounds.");
-            }
-
-            if (chunkType == JSON_CHUNK && json is null)
-            {
-                json = source.Slice(offset, chunkLength).ToArray();
-            }
-            else if (chunkType == BIN_CHUNK && binary is null)
-            {
-                binary = source.Slice(offset, chunkLength).ToArray();
-            }
-
-            offset += chunkLength;
-        }
-
-        return (json ?? throw new RenderingAssetFormatException(path, "GLB JSON chunk is missing."), binary);
-    }
-
     private byte[][] ReadBuffers(
         string sourcePath,
         JsonElement root,
@@ -100,21 +57,21 @@ internal sealed partial class MeshSourceParser
             throw new RenderingAssetFormatException(sourcePath, "glTF buffers are missing.");
         }
 
-        m_gltfJson.RequireKind(bufferArray, JsonValueKind.Array, "$gltf.buffers");
+        GltfJson.RequireKind(bufferArray, JsonValueKind.Array, "$gltf.buffers");
         string directory = GetProjectDirectory(sourcePath);
         List<byte[]> buffers = [];
         int index = 0;
         foreach (JsonElement buffer in bufferArray.EnumerateArray())
         {
             m_gltfJson.RequireObject(buffer, $"$gltf.buffers[{index}]");
-            int byteLength = m_gltfJson.RequireInt32(
+            int byteLength = GltfJson.RequireInt32(
                 buffer.GetProperty("byteLength"),
                 $"$gltf.buffers[{index}].byteLength"
             );
             byte[] bytes;
             if (buffer.TryGetProperty("uri", out JsonElement uriElement))
             {
-                string uri = m_gltfJson.RequireString(uriElement, $"$gltf.buffers[{index}].uri");
+                string uri = GltfJson.RequireString(uriElement, $"$gltf.buffers[{index}].uri");
                 if (uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                 {
                     int separator = uri.IndexOf(',');
@@ -165,7 +122,51 @@ internal sealed partial class MeshSourceParser
         return [.. buffers];
     }
 
-    private BufferView[] ReadBufferViews(
+    private static (byte[] json, byte[]? binary) ReadGlb(
+        string path,
+        ReadOnlySpan<byte> source
+    ) {
+        if (source.Length < 20 || BinaryPrimitives.ReadUInt32LittleEndian(source) != GLB_MAGIC)
+        {
+            throw new RenderingAssetFormatException(path, "Invalid GLB header.");
+        }
+
+        uint gltfVersion = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(4, 4));
+        uint declaredLength = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(8, 4));
+        if (gltfVersion != 2 || declaredLength != source.Length)
+        {
+            throw new RenderingAssetFormatException(path, "Only complete glTF 2 GLB containers are supported.");
+        }
+
+        byte[]? json = null;
+        byte[]? binary = null;
+        int offset = 12;
+        while (offset + 8 <= source.Length)
+        {
+            int chunkLength = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(offset, 4)));
+            uint chunkType = BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(offset + 4, 4));
+            offset += 8;
+            if (chunkLength < 0 || offset + chunkLength > source.Length)
+            {
+                throw new RenderingAssetFormatException(path, "GLB chunk exceeds the container bounds.");
+            }
+
+            if (chunkType == JSON_CHUNK && json is null)
+            {
+                json = source.Slice(offset, chunkLength).ToArray();
+            }
+            else if (chunkType == BIN_CHUNK && binary is null)
+            {
+                binary = source.Slice(offset, chunkLength).ToArray();
+            }
+
+            offset += chunkLength;
+        }
+
+        return (json ?? throw new RenderingAssetFormatException(path, "GLB JSON chunk is missing."), binary);
+    }
+
+    private static BufferView[] ReadBufferViews(
         JsonElement root,
         IReadOnlyList<byte[]> buffers
     ) {
@@ -174,21 +175,21 @@ internal sealed partial class MeshSourceParser
             return [];
         }
 
-        m_gltfJson.RequireKind(viewArray, JsonValueKind.Array, "$gltf.bufferViews");
+        GltfJson.RequireKind(viewArray, JsonValueKind.Array, "$gltf.bufferViews");
         List<BufferView> result = [];
         int index = 0;
         foreach (JsonElement view in viewArray.EnumerateArray())
         {
-            int bufferIndex = m_gltfJson.RequireInt32(view.GetProperty("buffer"), $"$gltf.bufferViews[{index}].buffer");
+            int bufferIndex = GltfJson.RequireInt32(view.GetProperty("buffer"), $"$gltf.bufferViews[{index}].buffer");
             int offset = view.TryGetProperty("byteOffset", out JsonElement offsetElement)
-                         ? m_gltfJson.RequireInt32(offsetElement, $"$gltf.bufferViews[{index}].byteOffset")
+                         ? GltfJson.RequireInt32(offsetElement, $"$gltf.bufferViews[{index}].byteOffset")
                          : 0;
-            int length = m_gltfJson.RequireInt32(
+            int length = GltfJson.RequireInt32(
                 view.GetProperty("byteLength"),
                 $"$gltf.bufferViews[{index}].byteLength"
             );
             int stride = view.TryGetProperty("byteStride", out JsonElement strideElement)
-                         ? m_gltfJson.RequireInt32(strideElement, $"$gltf.bufferViews[{index}].byteStride")
+                         ? GltfJson.RequireInt32(strideElement, $"$gltf.bufferViews[{index}].byteStride")
                          : 0;
             if (bufferIndex < 0 || bufferIndex >= buffers.Count
                 || offset < 0 || length < 0 || offset + length > buffers[bufferIndex].Length
@@ -207,7 +208,7 @@ internal sealed partial class MeshSourceParser
         return [.. result];
     }
 
-    private Accessor[] ReadAccessors(
+    private static Accessor[] ReadAccessors(
         JsonElement root,
         IReadOnlyList<BufferView> views
     ) {
@@ -216,7 +217,7 @@ internal sealed partial class MeshSourceParser
             return [];
         }
 
-        m_gltfJson.RequireKind(accessorArray, JsonValueKind.Array, "$gltf.accessors");
+        GltfJson.RequireKind(accessorArray, JsonValueKind.Array, "$gltf.accessors");
         List<Accessor> result = [];
         int index = 0;
         foreach (JsonElement accessor in accessorArray.EnumerateArray())
@@ -229,21 +230,21 @@ internal sealed partial class MeshSourceParser
                 );
             }
 
-            int viewIndex = m_gltfJson.RequireInt32(
+            int viewIndex = GltfJson.RequireInt32(
                 accessor.GetProperty("bufferView"),
                 $"$gltf.accessors[{index}].bufferView"
             );
             int offset = accessor.TryGetProperty("byteOffset", out JsonElement offsetElement)
-                         ? m_gltfJson.RequireInt32(offsetElement, $"$gltf.accessors[{index}].byteOffset")
+                         ? GltfJson.RequireInt32(offsetElement, $"$gltf.accessors[{index}].byteOffset")
                          : 0;
-            int componentType = m_gltfJson.RequireInt32(
+            int componentType = GltfJson.RequireInt32(
                 accessor.GetProperty("componentType"),
                 $"$gltf.accessors[{index}].componentType"
             );
-            int count = m_gltfJson.RequireInt32(accessor.GetProperty("count"), $"$gltf.accessors[{index}].count");
-            string type = m_gltfJson.RequireString(accessor.GetProperty("type"), $"$gltf.accessors[{index}].type");
+            int count = GltfJson.RequireInt32(accessor.GetProperty("count"), $"$gltf.accessors[{index}].count");
+            string type = GltfJson.RequireString(accessor.GetProperty("type"), $"$gltf.accessors[{index}].type");
             bool normalized = accessor.TryGetProperty("normalized", out JsonElement normalizedElement)
-                              && m_gltfJson.RequireBoolean(normalizedElement, $"$gltf.accessors[{index}].normalized");
+                              && GltfJson.RequireBoolean(normalizedElement, $"$gltf.accessors[{index}].normalized");
             if (viewIndex < 0 || viewIndex >= views.Count || offset < 0 || count <= 0)
             {
                 throw new RenderingAssetFormatException($"$gltf.accessors[{index}]", "Accessor bounds are invalid.");
@@ -256,7 +257,7 @@ internal sealed partial class MeshSourceParser
         return [.. result];
     }
 
-    private GeometryData ReadMeshes(
+    private static GeometryData ReadMeshes(
         string sourcePath,
         JsonElement root,
         IReadOnlyList<Accessor> accessors
@@ -266,18 +267,18 @@ internal sealed partial class MeshSourceParser
             throw new RenderingAssetFormatException(sourcePath, "glTF contains no meshes.");
         }
 
-        m_gltfJson.RequireKind(meshes, JsonValueKind.Array, "$gltf.meshes");
+        GltfJson.RequireKind(meshes, JsonValueKind.Array, "$gltf.meshes");
         List<MutableVertex> vertices = [];
         List<uint> indices = [];
         List<GeometrySection> sections = [];
         foreach (JsonElement mesh in meshes.EnumerateArray())
         {
             JsonElement primitives = mesh.GetProperty("primitives");
-            m_gltfJson.RequireKind(primitives, JsonValueKind.Array, "$gltf.meshes[].primitives");
+            GltfJson.RequireKind(primitives, JsonValueKind.Array, "$gltf.meshes[].primitives");
             foreach (JsonElement primitive in primitives.EnumerateArray())
             {
                 int mode = primitive.TryGetProperty("mode", out JsonElement modeElement)
-                           ? m_gltfJson.RequireInt32(modeElement, "$gltf.meshes[].primitives[].mode")
+                           ? GltfJson.RequireInt32(modeElement, "$gltf.meshes[].primitives[].mode")
                            : 4;
                 if (mode != 4)
                 {
@@ -288,7 +289,7 @@ internal sealed partial class MeshSourceParser
                 }
 
                 JsonElement attributes = primitive.GetProperty("attributes");
-                int positionAccessor = m_gltfJson.RequireInt32(
+                int positionAccessor = GltfJson.RequireInt32(
                     attributes.GetProperty("POSITION"),
                     "$gltf.meshes[].primitives[].attributes.POSITION"
                 );
@@ -326,7 +327,7 @@ internal sealed partial class MeshSourceParser
                 uint[] localIndices = primitive.TryGetProperty("indices", out JsonElement indexElement)
                                       ? ReadIndexAccessor(
                                           accessors,
-                                          m_gltfJson.RequireInt32(indexElement, "$gltf.meshes[].primitives[].indices")
+                                          GltfJson.RequireInt32(indexElement, "$gltf.meshes[].primitives[].indices")
                                       )
                                       : Enumerable.Range(0, positions.Length).Select(static value => checked((uint)value)).ToArray();
                 if (localIndices.Length % 3 != 0)
@@ -358,25 +359,25 @@ internal sealed partial class MeshSourceParser
         }
 
         GenerateMissingNormalsAndTangents(vertices, indices);
-        GeometryVertex[] normalizedVertices = vertices.Select(value => new GeometryVertex(
+        GeometryVertex[] normalizedVertices = vertices.Select(static value => new GeometryVertex(
             value.position,
-            value.normal.NormalizeSafe(),
+            Vector3.NormalizeSafe(value.normal),
             ToTangent(value.tangent, value.tangentW),
             value.textureCoordinate
         )).ToArray();
         return new GeometryData(normalizedVertices, [.. indices], [.. sections]);
     }
 
-    private float[][]? TryReadAttribute(
+    private static float[][]? TryReadAttribute(
         JsonElement attributes,
         string name,
         IReadOnlyList<Accessor> accessors,
         int components
     ) => attributes.TryGetProperty(name, out JsonElement accessor)
-         ? ReadFloatAccessor(accessors, m_gltfJson.RequireInt32(accessor, $"$gltf.attributes.{name}"), components, name)
+         ? ReadFloatAccessor(accessors, GltfJson.RequireInt32(accessor, $"$gltf.attributes.{name}"), components, name)
          : null;
 
-    private float[][] ReadFloatAccessor(
+    private static float[][] ReadFloatAccessor(
         IReadOnlyList<Accessor> accessors,
         int index,
         int expectedComponents,
@@ -414,7 +415,7 @@ internal sealed partial class MeshSourceParser
         return values;
     }
 
-    private uint[] ReadIndexAccessor(
+    private static uint[] ReadIndexAccessor(
         IReadOnlyList<Accessor> accessors,
         int index
     ) {
@@ -447,7 +448,7 @@ internal sealed partial class MeshSourceParser
         return result;
     }
 
-    private float ReadComponent(
+    private static float ReadComponent(
         byte[] buffer,
         int offset,
         int componentType,
@@ -469,7 +470,7 @@ internal sealed partial class MeshSourceParser
         _ => throw new RenderingAssetFormatException("$gltf.accessor", $"Unsupported component type '{componentType}'.")
     };
 
-    private void ValidateAccessorBounds(
+    private static void ValidateAccessorBounds(
         Accessor accessor,
         int elementSize,
         int stride,
@@ -485,7 +486,7 @@ internal sealed partial class MeshSourceParser
         }
     }
 
-    private Accessor GetAccessor(
+    private static Accessor GetAccessor(
         IReadOnlyList<Accessor> accessors,
         int index,
         string semantic
@@ -493,7 +494,7 @@ internal sealed partial class MeshSourceParser
          ? accessors[index]
          : throw new RenderingAssetFormatException($"$gltf.{semantic}", $"Accessor index '{index}' is out of range.");
 
-    private int ComponentCount(string type)
+    private static int ComponentCount(string type)
         => type switch
     {
         "SCALAR" => 1,
@@ -503,7 +504,7 @@ internal sealed partial class MeshSourceParser
         _ => throw new RenderingAssetFormatException("$gltf.accessor.type", $"Unsupported accessor type '{type}'.")
     };
 
-    private int ComponentSize(int type)
+    private static int ComponentSize(int type)
         => type switch
     {
         5120 or 5121 => 1,
@@ -512,7 +513,7 @@ internal sealed partial class MeshSourceParser
         _ => throw new RenderingAssetFormatException("$gltf.accessor.componentType", $"Unsupported component type '{type}'.")
     };
 
-    private void ValidateAttributeCount(
+    private static void ValidateAttributeCount(
         int expected,
         float[][]? values,
         string semantic
@@ -526,7 +527,7 @@ internal sealed partial class MeshSourceParser
         }
     }
 
-    private void ValidateLocalIndex(
+    private static void ValidateLocalIndex(
         uint index,
         int vertexCount
     ) {
@@ -536,7 +537,7 @@ internal sealed partial class MeshSourceParser
         }
     }
 
-    private string NormalizeProjectPath(
+    private static string NormalizeProjectPath(
         string value,
         string path
     ) {
@@ -550,13 +551,13 @@ internal sealed partial class MeshSourceParser
         return normalized;
     }
 
-    private string GetProjectDirectory(string sourcePath)
+    private static string GetProjectDirectory(string sourcePath)
     {
         int separator = sourcePath.LastIndexOf('/');
         return separator < 0 ? string.Empty : sourcePath[..separator];
     }
 
-    private string CombineProjectPath(
+    private static string CombineProjectPath(
         string directory,
         string relative
     ) => string.IsNullOrEmpty(directory) ? relative : $"{directory}/{relative}";

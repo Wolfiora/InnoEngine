@@ -8,40 +8,48 @@ namespace Inno.Player.Runtime;
 /// </summary>
 public sealed class PlayerCommandLineOptions
 {
+    private PlayerCommandLineOptions() {}
+
+    /// <summary>
+    /// Gets an optional positive bounded run length.
+    /// </summary>
+    public int? smokeFrameLimit { get; private init; }
+
+    /// <summary>
+    /// Gets an explicit renderer preference, or null to use the selected backend's policy.
+    /// </summary>
+    public GraphicsApi? graphicsApi { get; private init; }
+
+    /// <summary>
+    /// Gets whether the primary window should initially be shown.
+    /// </summary>
+    public bool windowVisible { get; private init; }
+
     /// <summary>
     /// Parses the shared Player command line before creating any native resource.
     /// </summary>
     /// <param name="arguments">
     /// Pairs of supported option names and values.
     /// </param>
+    /// <returns>
+    /// A complete immutable command configuration.
+    /// </returns>
     /// <exception cref="ArgumentException">
     /// An option is missing, repeated or invalid.
     /// </exception>
-    public PlayerCommandLineOptions(string[] arguments)
+    public static PlayerCommandLineOptions Parse(string[] arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ParseValues(arguments, out int? smoke, out GraphicsApi? graphics, out bool visible);
-        this.smokeFrameLimit = smoke;
-        this.graphicsApi = graphics;
-        this.windowVisible = visible;
+        return new PlayerCommandLineOptions
+        {
+            smokeFrameLimit = smoke,
+            graphicsApi = graphics,
+            windowVisible = visible
+        };
     }
 
-    /// <summary>
-    /// Gets an optional positive bounded run length.
-    /// </summary>
-    public int? smokeFrameLimit { get; }
-
-    /// <summary>
-    /// Gets an explicit renderer preference, or null to use the selected backend's policy.
-    /// </summary>
-    public GraphicsApi? graphicsApi { get; }
-
-    /// <summary>
-    /// Gets whether the primary window should initially be shown.
-    /// </summary>
-    public bool windowVisible { get; }
-
-    private void ParseValues(
+    private static void ParseValues(
         string[] arguments,
         out int? smokeFrameLimit,
         out GraphicsApi? graphicsApi,
@@ -90,12 +98,10 @@ public sealed class PlayerCommandLineOptions
         }
     }
 
-    private bool TryParseGraphicsApi(
+    private static bool TryParseGraphicsApi(
         string value,
         out GraphicsApi api
     ) {
-        var graphicsApiParser = new GraphicsApiParser();
-
         if (string.Equals(value, "noop", StringComparison.OrdinalIgnoreCase))
         {
             api = default;
@@ -103,17 +109,17 @@ public sealed class PlayerCommandLineOptions
         }
         api = value.ToLowerInvariant() switch
         {
-            "d3d11" => new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
-            "d3d12" => new GraphicsApi(GraphicsApi.DIRECT3D12_ID),
-            "metal" => new GraphicsApi(GraphicsApi.METAL_ID),
-            "vulkan" => new GraphicsApi(GraphicsApi.VULKAN_ID),
-            "opengl" => new GraphicsApi(GraphicsApi.OPEN_GL_ID),
-            _ => graphicsApiParser.TryParse(value, out GraphicsApi parsed) ? parsed : default
+            "d3d11" => GraphicsApi.direct3D11,
+            "d3d12" => GraphicsApi.direct3D12,
+            "metal" => GraphicsApi.metal,
+            "vulkan" => GraphicsApi.vulkan,
+            "opengl" => GraphicsApi.openGL,
+            _ => GraphicsApi.TryParse(value, out GraphicsApi parsed) ? parsed : default
         };
-        return api.isValid && api != new GraphicsApi(GraphicsApi.NOOP_ID);
+        return api.isValid && api != GraphicsApi.noop;
     }
 
-    private ArgumentException Usage()
+    private static ArgumentException Usage()
         => new(
             "Usage: Player [--graphics-api <renderer-id>] [--window-visible <true|false>] [--smoke-frames <positive-count>]."
         );

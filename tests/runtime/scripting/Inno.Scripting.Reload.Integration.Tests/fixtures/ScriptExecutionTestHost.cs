@@ -14,7 +14,7 @@ using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload.Integration.Tests;
 
-internal static class ScriptExecutionTestHost
+internal sealed class ScriptExecutionTestHost(string[] arguments)
 {
     internal static Guid buildID => typeof(ScriptExecutionTestHost).Module.ModuleVersionId;
 
@@ -39,7 +39,9 @@ internal static class ScriptExecutionTestHost
         return launch;
     }
 
-    internal static int Main(string[] arguments)
+    internal static int Main(string[] arguments) => new ScriptExecutionTestHost(arguments).Run();
+
+    private int Run()
     {
         if (arguments is ["--script-authoring", string directory])
         {

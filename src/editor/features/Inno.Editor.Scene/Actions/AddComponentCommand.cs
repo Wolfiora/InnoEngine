@@ -30,14 +30,14 @@ internal sealed class AddComponentCommand(
         => Targets(context).Count > 0
            && Targets(context).All(value => value.isRuntimeValid && edits.CanEdit(value))
            && IsAvailable(context.argument)
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("Every target must be an editable object and the component type must be available.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Every target must be an editable object and the component type must be available.");
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext<GameObject, TypeRef> context)
         => Targets(context).Count > 0 && IsAvailable(context.argument)
-           ? new EditorActionPresentation(true)
-           : new EditorActionPresentation(false);
+           ? EditorActionPresentation.visible
+           : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -57,15 +57,15 @@ internal sealed class AddComponentCommand(
             GameComponent component = queries.FindDeclaration(context.argument, SceneObjectKind.Component) is { } declaration
                                       ? edits.AddSerializedComponent(target, declaration)
                                       : edits.AddComponent(target, context.argument.Resolve(types));
-            created.Add(new EditorObjectReference(component));
+            created.Add(EditorObjectReference.Capture(component));
         }
         transaction.Commit();
-        return new EditorActionResult(created.ToArray());
+        return EditorActionResult.Success(created.ToArray());
     }
 
     private bool IsAvailable(TypeRef type)
         => type.IsValid(types) || queries.FindDeclaration(type, SceneObjectKind.Component) is not null;
 
-    private IReadOnlyList<GameObject> Targets(EditorActionContext<GameObject, TypeRef> context)
+    private static IReadOnlyList<GameObject> Targets(EditorActionContext<GameObject, TypeRef> context)
         => context.targets.All(static target => target is GameObject) ? context.targets.Cast<GameObject>().ToArray() : [];
 }

@@ -197,12 +197,12 @@ internal sealed class EditorAutomationRequestLedger(
         {
             EditorAutomationResponse quota = response with
             {
-                artifact = m_editorAutomationProtocol.Omit(artifact, EditorAutomationArtifactOmissionReason.QuotaExhausted)
+                artifact = EditorAutomationProtocol.Omit(artifact, EditorAutomationArtifactOmissionReason.QuotaExhausted)
             };
             // A replay can lose its transfer slot or its bytes, so the longest pipe omission must also fit.
             byte[] omissionBytes = m_editorAutomationProtocol.WriteResponse(quota);
             if (bytes.Length > maximumResponseBytes
-                || !m_editorAutomationProtocol.FitsInlineResponse(bytes.Length, payload.byteCount)
+                || !EditorAutomationProtocol.FitsInlineResponse(bytes.Length, payload.byteCount)
             ) {
                 response = quota;
                 bytes = omissionBytes;
@@ -213,7 +213,7 @@ internal sealed class EditorAutomationRequestLedger(
                 bytes = omissionBytes;
                 if (omitted.reason != EditorAutomationArtifactOmissionReason.QuotaExhausted)
                 {
-                    response = response with { artifact = m_editorAutomationProtocol.Omit(artifact, omitted.reason) };
+                    response = response with { artifact = EditorAutomationProtocol.Omit(artifact, omitted.reason) };
                     bytes = m_editorAutomationProtocol.WriteResponse(response);
                 }
             }
@@ -249,7 +249,7 @@ internal sealed class EditorAutomationRequestLedger(
         {
             return Failure(replyID, "Running", "The request has not produced an outcome yet.") with
             {
-                data = m_editorAutomationProtocol.Capture(
+                data = EditorAutomationProtocol.Capture(
                     new Dictionary<string, string>(StringComparer.Ordinal) { ["requestState"] = entry.state.ToString() }
                 )
             };

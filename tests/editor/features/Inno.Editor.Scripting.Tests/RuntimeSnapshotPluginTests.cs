@@ -82,7 +82,7 @@ public sealed class RuntimeSnapshotPluginTests : ScriptingPipelineFixture
         {
             protected override void Start()
             {
-                TextAsset definition = Assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "definition.txt"));
+                TextAsset definition = Assets.Load<TextAsset>(AssetPath.Project("definition.txt"));
                 if (scene.name == "capture")
                 {
                     var progress = new Progress

@@ -64,7 +64,7 @@ public sealed class RenderShaderArtifact
         this.shaderName = shaderName;
         this.targetKey = targetKey;
         this.variant = variant;
-        this.shaderInterface = shaderInterface.Copy();
+        this.shaderInterface = RenderShaderPassArtifact.CloneInterface(shaderInterface);
         m_passes = Array.AsReadOnly(passSnapshot);
         if (definitionData.IsEmpty)
         {

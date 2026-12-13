@@ -97,7 +97,7 @@ public sealed class NativeCompilerInputs
             .Concat(defines.Select(static value => "compilerDefine=" + value))
             .Concat(arguments.Select(static value => "compilerArgument=" + value));
 
-    private string? Validate(string? path)
+    private static string? Validate(string? path)
     {
         if (path is not null && (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)))
         {

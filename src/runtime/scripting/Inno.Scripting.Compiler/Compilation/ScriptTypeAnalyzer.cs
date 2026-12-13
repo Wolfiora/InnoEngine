@@ -62,7 +62,7 @@ internal sealed class ScriptTypeAnalyzer
         List<ScriptTypeManifestEntry> manifestEntries = [];
         List<ScriptTypeMapping> mappings = [];
         Dictionary<Guid, int> implicitTypesBySource = discovered.Values
-            .Where(type => GetExplicitStableTypeID(type.symbol) is null)
+            .Where(static type => GetExplicitStableTypeID(type.symbol) is null)
             .SelectMany(static type => type.declarations.Select(declaration => (declaration.source.persistentID, type)))
             .GroupBy(static value => value.persistentID)
             .ToDictionary(
@@ -73,7 +73,7 @@ internal sealed class ScriptTypeAnalyzer
             );
 
         foreach (MutableScriptType type in discovered.Values
-            .OrderBy(value => GetMetadataTypeName(value.symbol), StringComparer.Ordinal)
+            .OrderBy(static value => GetMetadataTypeName(value.symbol), StringComparer.Ordinal)
         ) {
             string typeName = GetMetadataTypeName(type.symbol);
             string? explicitIDValue = GetExplicitStableTypeID(type.symbol);
@@ -198,7 +198,7 @@ internal sealed class ScriptTypeAnalyzer
         );
     }
 
-    internal string CreateMappingSource(IReadOnlyList<ScriptTypeMapping> mappings)
+    internal static string CreateMappingSource(IReadOnlyList<ScriptTypeMapping> mappings)
     {
         var source = new StringBuilder("#nullable enable\n");
         foreach (ScriptTypeMapping mapping in mappings.OrderBy(static value => value.typeName, StringComparer.Ordinal))
@@ -213,7 +213,7 @@ internal sealed class ScriptTypeAnalyzer
         return source.ToString();
     }
 
-    private bool TryGetAttachableKind(
+    private static bool TryGetAttachableKind(
         INamedTypeSymbol symbol,
         IReadOnlyDictionary<string, string> attachableTypes,
         out string kind
@@ -230,7 +230,7 @@ internal sealed class ScriptTypeAnalyzer
         return false;
     }
 
-    private string? GetExplicitStableTypeID(INamedTypeSymbol symbol)
+    private static string? GetExplicitStableTypeID(INamedTypeSymbol symbol)
     {
         AttributeData? attribute = symbol.GetAttributes().FirstOrDefault(value => string.Equals(
             value.AttributeClass?.ToDisplayString(),
@@ -242,7 +242,7 @@ internal sealed class ScriptTypeAnalyzer
                : null;
     }
 
-    private string GetMetadataTypeName(INamedTypeSymbol symbol)
+    private static string GetMetadataTypeName(INamedTypeSymbol symbol)
     {
         var typeNames = new Stack<string>();
         for (INamedTypeSymbol? current = symbol; current is not null; current = current.ContainingType)
@@ -255,7 +255,7 @@ internal sealed class ScriptTypeAnalyzer
                : symbol.ContainingNamespace.ToDisplayString() + "." + nestedName;
     }
 
-    private string GetCanonicalFileName(string sourcePath)
+    private static string GetCanonicalFileName(string sourcePath)
     {
         string name = Path.GetFileNameWithoutExtension(sourcePath);
         return name.EndsWith(".editor", StringComparison.OrdinalIgnoreCase)
@@ -263,7 +263,7 @@ internal sealed class ScriptTypeAnalyzer
                : name;
     }
 
-    private ScriptDeclaration SelectManifestDeclaration(MutableScriptType type)
+    private static ScriptDeclaration SelectManifestDeclaration(MutableScriptType type)
         => type.declarations
             .OrderByDescending(declaration => string.Equals(
                 GetCanonicalFileName(declaration.source.sourcePath),
@@ -273,7 +273,7 @@ internal sealed class ScriptTypeAnalyzer
             .ThenBy(static declaration => declaration.source.relativePath, StringComparer.Ordinal)
             .First();
 
-    private ScriptTypeManifestEntry CreateManifestEntry(
+    private static ScriptTypeManifestEntry CreateManifestEntry(
         MutableScriptType type,
         ScriptDeclaration declaration,
         Guid stableTypeID,
@@ -294,7 +294,7 @@ internal sealed class ScriptTypeAnalyzer
         );
     }
 
-    private ScriptDiagnostic CreateDiagnostic(
+    private static ScriptDiagnostic CreateDiagnostic(
         string id,
         EngineSeverity severity,
         string message,

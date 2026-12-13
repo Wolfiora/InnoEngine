@@ -39,7 +39,7 @@ internal sealed class TaskRuntimeRequestKey
         // Execution ownership reaches nested tool builds, but is not a compiler input itself.
         // Evaluated source, imports and compiler properties below still capture any derived behavior.
         declarations.AddRange(
-            globals.Where(entry => IsInputProperty(entry.Key))
+            globals.Where(static entry => IsInputProperty(entry.Key))
                 .OrderBy(static entry => entry.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(static entry => entry.Key + "=" + entry.Value)
         );
@@ -85,7 +85,7 @@ internal sealed class TaskRuntimeRequestKey
             }
             needsRestore |= !m_taskRuntimePackageInputs.Collect(instance, inputs, cancellationToken);
             declarations.AddRange(
-                instance.GlobalProperties.Where(entry => IsInputProperty(entry.Key))
+                instance.GlobalProperties.Where(static entry => IsInputProperty(entry.Key))
                     .OrderBy(static entry => entry.Key, StringComparer.OrdinalIgnoreCase)
                     .Select(entry => instance.FullPath + "|" + entry.Key + "=" + entry.Value)
             );
@@ -186,6 +186,6 @@ internal sealed class TaskRuntimeRequestKey
         );
     }
 
-    private bool IsInputProperty(string name)
+    private static bool IsInputProperty(string name)
         => !string.Equals(name, "InnoTaskBootstrapOwner", StringComparison.OrdinalIgnoreCase);
 }

@@ -16,10 +16,10 @@ namespace Inno.Editor.ScriptExecution;
 
 internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, IDisposable
 {
+    private static readonly RenderPhaseID COPY_PHASE = new("inno.editor.execution-copy");
+
     private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly SceneContentSource m_sceneContentSource = new();
-    private readonly RenderPhaseID m_copyPhase = new("inno.editor.execution-copy");
-
     private readonly RenderTexture? m_color;
     private readonly Action<int, int>? m_prepare;
     private readonly Func<bool>? m_complete;
@@ -94,7 +94,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 compositionProgramProvider: programs,
                 modelOutputTarget: m_color
             );
-            m_pipeline = host.CreateHostPipeline([new RuntimeSubsystemBinding<RenderRuntime>(_ => m_runtime)]);
+            m_pipeline = host.CreateHostPipeline([RuntimeSubsystemBinding.For(_ => m_runtime)]);
         }
         catch
         {
@@ -196,7 +196,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                                           : graph.ImportTexture("Remote Game layer", m_shared, SharedDescriptor(m_color.descriptor));
         graph.AddCopyPass(
             "Copy game output",
-            m_copyPhase,
+            COPY_PHASE,
             (source, destination, owner: this, frameIndex),
             static (
                 copy,
@@ -327,7 +327,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         }
     }
 
-    private RenderTextureDescriptor ColorDescriptor((int width, int height) size)
+    private static RenderTextureDescriptor ColorDescriptor((int width, int height) size)
         => new(
             size.width,
             size.height,
@@ -335,10 +335,10 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             RenderTextureUsage.ColorAttachment | RenderTextureUsage.CopySource
         );
 
-    private RenderTextureDescriptor SharedDescriptor(RenderTextureDescriptor source)
+    private static RenderTextureDescriptor SharedDescriptor(RenderTextureDescriptor source)
         => new(source.width, source.height, source.format, RenderTextureUsage.CopyDestination);
 
-    private RenderTextureDescriptor ReadbackDescriptor((int width, int height) size)
+    private static RenderTextureDescriptor ReadbackDescriptor((int width, int height) size)
         => new(
             size.width,
             size.height,

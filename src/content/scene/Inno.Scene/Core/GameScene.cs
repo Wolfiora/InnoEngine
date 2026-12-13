@@ -237,7 +237,7 @@ public sealed class GameScene : EngineObject, ISerializable
     public GameObject? FindObjectWithTag(string tag)
     {
         EnsureNotDestroyed();
-        return m_store.FindObjectWithTag(new ObjectTag(tag).value);
+        return m_store.FindObjectWithTag(GameObject.NormalizeTag(tag));
     }
 
     /// <summary>
@@ -255,7 +255,7 @@ public sealed class GameScene : EngineObject, ISerializable
     public IReadOnlyList<GameObject> FindObjectsWithTag(string tag)
     {
         EnsureNotDestroyed();
-        return m_store.FindObjectsWithTag(new ObjectTag(tag).value);
+        return m_store.FindObjectsWithTag(GameObject.NormalizeTag(tag));
     }
 
     /// <summary>
@@ -1171,7 +1171,7 @@ public sealed class GameScene : EngineObject, ISerializable
         }
     }
 
-    private IEnumerable<GameObject> EnumerateSubtree(Transform root)
+    private static IEnumerable<GameObject> EnumerateSubtree(Transform root)
     {
         yield return root.gameObject;
         IReadOnlyList<Transform> children = root.children;

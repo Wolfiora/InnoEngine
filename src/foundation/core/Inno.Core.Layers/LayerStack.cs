@@ -317,7 +317,7 @@ public sealed class LayerStack : IDisposable
             {
                 Remove(index);
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 m_retirementFailures ??= [];
                 m_retirementFailures.Add(attachFailure);
@@ -342,7 +342,7 @@ public sealed class LayerStack : IDisposable
                 entry.layer.Detach();
             }
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             m_stopping = true;
             throw;
@@ -377,7 +377,7 @@ public sealed class LayerStack : IDisposable
             {
                 Remove(m_layers.Count - 1);
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }
@@ -420,7 +420,7 @@ public sealed class LayerStack : IDisposable
         }
     }
 
-    private void ThrowFailures(
+    private static void ThrowFailures(
         List<Exception>? failures,
         string message
     ) {

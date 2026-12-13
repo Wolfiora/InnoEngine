@@ -11,7 +11,7 @@ internal sealed class MacOSArm64BgfxBuildProfile : BgfxNativeBuildProfile
     private readonly MacOSArm64BgfxToolContribution m_tools = new();
 
     /// <inheritdoc/>
-    public override string targetID => MacOSArm64BuildModule.TARGET_ID;
+    public override string targetID => MacOSArm64BuildModule.target.id.value;
 
     /// <inheritdoc/>
     public override IReadOnlyList<string> generatorArguments => ["--gcc=osx-arm64", "gmake"];

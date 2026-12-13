@@ -57,7 +57,7 @@ internal sealed class ScriptIdePluginReferenceBuilder
         return results;
     }
 
-    private string CreateFingerprint(
+    private static string CreateFingerprint(
         ScriptAssemblyInput assembly,
         ScriptApiReferenceSet api,
         IReadOnlyList<string> defines,
@@ -84,7 +84,7 @@ internal sealed class ScriptIdePluginReferenceBuilder
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
     }
 
-    private void Emit(
+    private static void Emit(
         ScriptAssemblyInput assembly,
         ScriptApiReferenceSet api,
         IReadOnlyList<string> defines,

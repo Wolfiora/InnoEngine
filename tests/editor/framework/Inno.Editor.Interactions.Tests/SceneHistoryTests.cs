@@ -30,7 +30,6 @@ public sealed partial class SceneHistoryTests : IDisposable
     private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly SceneElementSerialization m_sceneElementSerialization = new();
     private readonly SceneSubtreeSerialization m_sceneSubtreeSerialization = new();
-    private readonly RotationFactory m_rotations = new();
     private readonly string m_projectRoot = Path.Combine(Path.GetTempPath(), "InnoSceneHistoryTests", Guid.NewGuid().ToString("N"));
     private readonly EngineHost m_host;
     private readonly RuntimeSession m_session;
@@ -68,7 +67,7 @@ public sealed partial class SceneHistoryTests : IDisposable
             new IdentityAllocator(),
             m_host.diagnostics,
             m_host.logs,
-            new AssetPipelineOptions(
+            AssetPipelineOptions.Create(
                 Path.Combine(m_projectRoot, "Assets"),
                 Path.Combine(m_projectRoot, "Library")
             )with { enableFileSystemWatcher = false }
@@ -160,7 +159,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         GameObject gameObject = CreateScene().CreateObject("Manipulated");
         Transform transform = gameObject.transform;
         var position = new Vector3(3f, -2f, 4f);
-        Quaternion rotation = m_rotations.CreateFromYawPitchRoll(0.2f, 0.3f, 0.4f);
+        Quaternion rotation = Quaternion.CreateFromYawPitchRoll(0.2f, 0.3f, 0.4f);
         var scale = new Vector3(2f, 3f, 4f);
         using (EditorHistoryTransaction transaction = m_runtime.interactions.history.BeginTransaction("Move GameObject"))
         {
@@ -188,9 +187,9 @@ public sealed partial class SceneHistoryTests : IDisposable
 
         Assert.Equal("Move GameObject", m_runtime.interactions.history.undoName);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.Equal(default(Vector3), transform.localPosition);
-        Assert.Equal(new Quaternion(0, 0, 0, 1), transform.localRotation);
-        Assert.Equal(new Vector3(1, 1, 1), transform.localScale);
+        Assert.Equal(Vector3.ZERO, transform.localPosition);
+        Assert.Equal(Quaternion.identity, transform.localRotation);
+        Assert.Equal(Vector3.ONE, transform.localScale);
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
         Assert.Equal(position, transform.localPosition);
         Assert.Equal(rotation, transform.localRotation);
@@ -265,7 +264,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         string sourcePath = Path.Combine(m_projectRoot, "Assets", "Text", "shared.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(sourcePath)!);
         File.WriteAllText(sourcePath, "shared");
-        var assetPath = new AssetPath(new AssetSourceID(), "Text/shared.txt");
+        AssetPath assetPath = AssetPath.Project("Text/shared.txt");
         Assert.True(m_assets.Import(assetPath));
         TextAsset asset = m_assets.Load<TextAsset>(assetPath);
         GameObject owner = CreateScene().CreateObject("Audio Source Owner");
@@ -286,7 +285,7 @@ public sealed partial class SceneHistoryTests : IDisposable
     [Fact]
     public void UndoMissingPluginComponentRecoversItsAssetAndKeepsTheRedoBranch()
     {
-        var path = new AssetPath(new AssetSourceID(), "shared.txt");
+        AssetPath path = AssetPath.Project("shared.txt");
         string sourcePath = Path.Combine(m_projectRoot, "Assets", "shared.txt");
         File.WriteAllText(sourcePath, "shared recovery content");
         m_assets.Import(path);
@@ -685,7 +684,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         Assert.Equal(gameplay, gameObject.layer);
         Assert.Same(gameObject, scene.FindObjectWithLayer(gameplay));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.Equal(default(GameLayer), gameObject.layer);
+        Assert.Equal(GameLayer.defaultLayer, gameObject.layer);
         Assert.Null(scene.FindObjectWithLayer(gameplay));
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
         Assert.Equal(gameplay, gameObject.layer);

@@ -26,6 +26,13 @@ public sealed class IdentityAllocator : IDisposable
     }
 
     /// <summary>
+    /// Gets a value indicating whether a live allocator is bound to the current execution scope.
+    /// </summary>
+    public static bool hasCurrent
+        => ExecutionBindingManager.instance.TryGet<BindingKey, IdentityAllocator>(out IdentityAllocator? allocator)
+           && !allocator.m_registry.retired;
+
+    /// <summary>
     /// Gets whether this live allocator owns the calling execution scope.
     /// </summary>
     public bool isCurrent

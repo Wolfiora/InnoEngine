@@ -257,7 +257,7 @@ internal sealed class AssetArtifactStore
         }
     }
 
-    internal Func<Stream> CreateReadFactory(
+    internal static Func<Stream> CreateReadFactory(
         AssetArtifactInfo artifact,
         string path
     ) => () =>
@@ -324,7 +324,7 @@ internal sealed class AssetArtifactStore
                                              : serialization.Deserialize<AssetArtifactManifest>(bytes);
             if (!string.Equals(manifest.key, key.value, StringComparison.Ordinal)
                 || manifest.outputs.Length == 0
-                || manifest.outputs.Any(output => (
+                || manifest.outputs.Any(static output => (
                     string.IsNullOrWhiteSpace(output.name)
                     || string.IsNullOrWhiteSpace(output.fileName)
                     || output.fileName is "." or ".."
@@ -394,7 +394,7 @@ internal sealed class AssetArtifactStore
         return Path.Combine(m_root, value[..2].ToLowerInvariant(), value[2..4].ToLowerInvariant(), value);
     }
 
-    private AssetArtifactKey ComputeKey(
+    private static AssetArtifactKey ComputeKey(
         string inputFingerprint,
         IReadOnlyDictionary<string, ReadOnlyMemory<byte>> outputs,
         IReadOnlySet<string>? authoringOutputs
@@ -410,7 +410,7 @@ internal sealed class AssetArtifactStore
         return new AssetArtifactKey(Convert.ToHexString(hash.GetHashAndReset()));
     }
 
-    private IncrementalHash BeginKey(string inputFingerprint)
+    private static IncrementalHash BeginKey(string inputFingerprint)
     {
         IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Append(hash, "Inno.AssetArtifact");
@@ -418,7 +418,7 @@ internal sealed class AssetArtifactStore
         return hash;
     }
 
-    private byte[] ReadOutputBytes(
+    private static byte[] ReadOutputBytes(
         AssetArtifactInfo artifact,
         string path
     ) {
@@ -430,7 +430,7 @@ internal sealed class AssetArtifactStore
         return bytes;
     }
 
-    private void Append(
+    private static void Append(
         IncrementalHash hash,
         string value
     ) {
@@ -439,7 +439,7 @@ internal sealed class AssetArtifactStore
         hash.AppendData(bytes);
     }
 
-    private AssetArtifactOutputData WriteOutput(
+    private static AssetArtifactOutputData WriteOutput(
         string outputRoot,
         string outputName,
         ReadOnlyMemory<byte> bytes,
@@ -459,7 +459,7 @@ internal sealed class AssetArtifactStore
         };
     }
 
-    private bool IsContentHash(string value)
+    private static bool IsContentHash(string value)
     {
         if (string.IsNullOrEmpty(value) || value.Length != SHA256_HEX_LENGTH)
         {

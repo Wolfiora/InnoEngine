@@ -119,8 +119,8 @@ public sealed partial class RenderRuntime
                 lock (m_contributorLock)
                 {
                     m_contributors.Clear();
-                    m_contributorSnapshot = m_emptyContributors;
-                    m_frameContributors = m_emptyContributors;
+                    m_contributorSnapshot = RenderContributorSnapshot.EMPTY;
+                    m_frameContributors = RenderContributorSnapshot.EMPTY;
                 }
                 m_scratch.Clear();
             });
@@ -153,7 +153,7 @@ public sealed partial class RenderRuntime
         {
             m_extensions.Retire(m_retirement);
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }
@@ -175,7 +175,7 @@ public sealed partial class RenderRuntime
         {
             m_resourceService.Dispose();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             m_resourceServiceNeedsFrameProgress = true;
             try
@@ -209,7 +209,7 @@ public sealed partial class RenderRuntime
             m_frameOpen = true;
             m_resourceServiceNeedsFrameProgress = false;
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
         {
             throw new RetirementPendingException(
                 "Rendering resources remain pending while the owner advances a retirement frame.",
@@ -232,7 +232,7 @@ public sealed partial class RenderRuntime
         {
             m_extensions.Retire(resources);
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }

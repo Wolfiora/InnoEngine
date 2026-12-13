@@ -6,8 +6,6 @@ namespace Inno.Build.Toolchains.Bgfx;
 
 internal sealed class BgfxBuildRequest
 {
-    private readonly NativeBuildRecipe.Factory m_nativeBuildRecipeFactory = new();
-
     internal BgfxBuildRequest(
         NativeBuildContext operation,
         BgfxNativeBuildProfile profile,
@@ -68,7 +66,7 @@ internal sealed class BgfxBuildRequest
             "BgfxNativeBuildProfile.cs",
             "BgfxToolsBuild.cs"
         ];
-        this.recipe = m_nativeBuildRecipeFactory.CreateForComponent(
+        this.recipe = NativeBuildRecipe.CreateForComponent(
             context,
             component,
             includeTools ? "bgfx-tools" : "bgfx",
@@ -96,7 +94,7 @@ internal sealed class BgfxBuildRequest
     internal string externalDirectory { get; }
     internal string artifactToken { get; }
 
-    private void ValidateSubmodules(
+    private static void ValidateSubmodules(
         string bgfxDir,
         string bxDir,
         string bimgDir

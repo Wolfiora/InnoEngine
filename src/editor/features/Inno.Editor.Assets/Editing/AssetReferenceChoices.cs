@@ -7,8 +7,6 @@ namespace Inno.Editor.Assets;
 
 internal sealed class AssetReferenceChoices
 {
-    private readonly AssetReferenceFormatter m_assetReferenceFormatter = new();
-
     internal IReadOnlyList<AssetReferenceChoice> Read(
         AssetPipeline pipeline,
         AssetDeploymentScope scope,
@@ -26,7 +24,7 @@ internal sealed class AssetReferenceChoices
             if (info.stableAssetTypeID != Guid.Empty
                 && pipeline.TryGetAssetType(path, out Type? assetType) && assetType is not null && matches(assetType)
             ) {
-                choices.Add(new AssetReferenceChoice(path, info.persistentID, path.ToString(), m_assetReferenceFormatter.Format(info)));
+                choices.Add(new AssetReferenceChoice(path, info.persistentID, path.ToString(), DataAssetReferences.Format(info)));
             }
             foreach (AssetChildInfo child in scoped.GetChildren(info.persistentID))
             {
@@ -37,7 +35,7 @@ internal sealed class AssetReferenceChoices
                             path,
                             child.persistentID,
                             $"{path} › {child.presentation.displayName}",
-                            m_assetReferenceFormatter.Format(child.persistentID, child.stableTypeID)
+                            DataAssetReferences.Format(child.persistentID, child.stableTypeID)
                         )
                     );
                 }

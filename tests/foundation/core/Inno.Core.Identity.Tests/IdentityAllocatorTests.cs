@@ -16,7 +16,9 @@ public sealed class IdentityAllocatorTests
         Assert.True(m_allocator.Register(entity));
         Identity identity = entity.identity;
         Assert.NotNull(identity.runtimeIdentity);
+        Assert.True(IdentityAllocator.hasCurrent);
         m_allocator.Dispose();
+        Assert.False(IdentityAllocator.hasCurrent);
         Assert.Null(identity.runtimeIdentity);
         Assert.Null(identity.Resolve<Entity>());
         Assert.Null(m_allocator.Get<Entity>(identity.persistentID));

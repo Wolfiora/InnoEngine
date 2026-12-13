@@ -41,8 +41,6 @@ internal sealed class CSharpScriptWorkspace(
         m_workspace = null;
     }
 
-    internal CSharpSyntaxAnalyzer syntax { get; } = new();
-
     internal long GetRevision(long assetRevision)
     {
         (long, long) inputs = (assetRevision, File.GetLastWriteTimeUtc(Path.Combine(directory, "InnoProject.sln")).Ticks);
@@ -77,7 +75,7 @@ internal sealed class CSharpScriptWorkspace(
                     return (await query(token).ConfigureAwait(false), null);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException
-                                                  && new RetirementFailure(exception).FindPending() is null
+                                                  && RetirementPendingException.Find(exception) is null
                 )
                 {
                     return (default!, ExceptionDispatchInfo.Capture(exception));
@@ -112,17 +110,6 @@ internal sealed class CSharpScriptWorkspace(
                 this
             );
         }
-    }
-
-    private AdhocWorkspace CreateWorkspace()
-    {
-        Assembly[] assemblies =
-        [
-            Assembly.Load("Microsoft.CodeAnalysis.Features"),
-            Assembly.Load("Microsoft.CodeAnalysis.CSharp.Features"),
-            Assembly.Load("Microsoft.CodeAnalysis.CSharp.Workspaces")
-        ];
-        return new AdhocWorkspace(MefHostServices.Create(MefHostServices.DefaultAssemblies.Concat(assemblies).Distinct()));
     }
 
     private Solution Read(
@@ -163,7 +150,7 @@ internal sealed class CSharpScriptWorkspace(
                 filePath: path,
                 compilationOptions: options,
                 parseOptions: parse,
-                metadataReferences: Items(xml, "Reference").Select(ReadReference)
+                metadataReferences: Items(xml, "Reference").Select(reference => ReadReference(reference, directory))
             );
             solution = solution.AddProject(project);
             foreach (XElement item in Items(xml, "Compile"))
@@ -194,18 +181,31 @@ internal sealed class CSharpScriptWorkspace(
         return solution;
     }
 
-    private IEnumerable<XElement> Items(
+    private static AdhocWorkspace CreateWorkspace()
+    {
+        Assembly[] assemblies =
+        [
+            Assembly.Load("Microsoft.CodeAnalysis.Features"),
+            Assembly.Load("Microsoft.CodeAnalysis.CSharp.Features"),
+            Assembly.Load("Microsoft.CodeAnalysis.CSharp.Workspaces")
+        ];
+        return new AdhocWorkspace(MefHostServices.Create(MefHostServices.DefaultAssemblies.Concat(assemblies).Distinct()));
+    }
+
+    private static IEnumerable<XElement> Items(
         XElement project,
         string name
     ) => project.Elements("ItemGroup").Elements(name);
 
-    private string? Property(
+    private static string? Property(
         XElement project,
         string name
     ) => project.Elements("PropertyGroup").Elements(name).LastOrDefault()?.Value;
 
-    private MetadataReference ReadReference(XElement reference)
-    {
+    private static MetadataReference ReadReference(
+        XElement reference,
+        string directory
+    ) {
         string path = Path.GetFullPath(reference.Element("HintPath")!.Value, directory);
         string? documentation = reference.Element("DocumentationFile")?.Value;
         return MetadataReference.CreateFromFile(

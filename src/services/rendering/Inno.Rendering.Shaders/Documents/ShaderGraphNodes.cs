@@ -40,21 +40,6 @@ public sealed class ShaderGraphNodes
     private readonly ShaderGraphDocument m_shaderGraphDocument = new();
 
     /// <summary>
-    /// Determines whether a Shader graph declares a reusable node interface.
-    /// </summary>
-    /// <param name="graph">
-    /// Graph to inspect.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when graph-level node settings are present.
-    /// </returns>
-    public bool IsNodeGraph(GraphDocument graph)
-    {
-        ArgumentNullException.ThrowIfNull(graph);
-        return graph.metadata.ContainsKey(SETTINGS_KEY);
-    }
-
-    /// <summary>
     /// Writes graph-level reusable-node metadata without coupling it to an input or output record.
     /// </summary>
     /// <param name="graph">
@@ -245,6 +230,21 @@ public sealed class ShaderGraphNodes
         GraphDocument expanded = graph.Clone();
         Expand(expanded, resolve, serialization, context, []);
         return expanded;
+    }
+
+    /// <summary>
+    /// Determines whether a Shader graph declares a reusable node interface.
+    /// </summary>
+    /// <param name="graph">
+    /// Graph to inspect.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when graph-level node settings are present.
+    /// </returns>
+    public static bool IsNodeGraph(GraphDocument graph)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+        return graph.metadata.ContainsKey(SETTINGS_KEY);
     }
 
     private void Expand(
@@ -489,7 +489,7 @@ public sealed class ShaderGraphNodes
         SerializationRegistry serialization,
         SerializationContext context
     ) {
-        _ = new ShaderGraphLiteral(port.type.CreateType());
+        _ = ShaderGraphLiteral.Zero(port.type.CreateType());
         var id = new GraphNodeID(call.id.value + "/default/" + port.id);
         var node = new GraphNodeRecord(id, "inno.shader.reroute") { position = call.position };
         node.SetValue("valueType", m_shaderGraphDocument.Encode(port.type, serialization, context));
@@ -501,7 +501,7 @@ public sealed class ShaderGraphNodes
         return new(id, new GraphPortID("value"));
     }
 
-    private void Validate(
+    private static void Validate(
         ShaderGraphNodeInterface value,
         int inputRecords,
         int outputRecords
@@ -544,7 +544,7 @@ public sealed class ShaderGraphNodes
         ValidatePorts(value.outputs, "output");
     }
 
-    private void ValidatePorts(
+    private static void ValidatePorts(
         IEnumerable<ShaderGraphNodePortDefinition> ports,
         string direction
     ) {

@@ -121,19 +121,21 @@ public sealed class ProductNativeBuildResult : IReadOnlyList<NativeBuildProduct>
         {
             return;
         }
-        Release();
+        Release(m_products, m_bindings);
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    private void Release()
-    {
+    internal static void Release(
+        IReadOnlyList<NativeBuildProduct> products,
+        NativeBindingGenerationResult bindings
+    ) {
         List<Exception> failures = [];
-        for (int index = m_products.Length - 1; index >= 0; index--)
+        for (int index = products.Count - 1; index >= 0; index--)
         {
             try
             {
-                m_products[index].Dispose();
+                products[index].Dispose();
             }
             catch (Exception failure)
             {
@@ -142,7 +144,7 @@ public sealed class ProductNativeBuildResult : IReadOnlyList<NativeBuildProduct>
         }
         try
         {
-            m_bindings.Dispose();
+            bindings.Dispose();
         }
         catch (Exception failure)
         {

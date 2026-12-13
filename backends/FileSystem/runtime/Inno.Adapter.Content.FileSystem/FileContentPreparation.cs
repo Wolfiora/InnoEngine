@@ -62,13 +62,12 @@ public sealed class FileContentPreparation
         CancellationToken cancellationToken = default
     ) {
         var paths = new PathBoundary();
-        var leasesService = new FileLeaseSource();
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
         string cache = Path.Combine(m_options.applicationCacheRoot, "Content", source.descriptor.contentHash);
         paths.RequireUnlinkedPath(m_options.applicationCacheRoot, cache);
         paths.RequireUnlinkedPath(cache, Path.Combine(cache, "install.lock"));
-        using FileLease writer = await leasesService.AcquireAsync(
+        using FileLease writer = await FileLease.AcquireAsync(
             Path.Combine(cache, "install.lock"),
             m_options.lockTimeout,
             cancellationToken
@@ -90,7 +89,7 @@ public sealed class FileContentPreparation
         {
             current = await m_publication.PublishAsync(cache, source, cancellationToken).ConfigureAwait(false);
         }
-        FileLease reader = await leasesService.AcquireSharedAsync(
+        FileLease reader = await FileLease.AcquireSharedAsync(
             Path.Combine(cache, "leases", current + ".lock"),
             m_options.lockTimeout,
             cancellationToken
@@ -113,7 +112,7 @@ public sealed class FileContentPreparation
         }
     }
 
-    private string? ReadCurrent(string cache)
+    private static string? ReadCurrent(string cache)
     {
         string pointer = Path.Combine(cache, "current");
         try

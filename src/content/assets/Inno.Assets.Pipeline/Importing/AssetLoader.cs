@@ -129,7 +129,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
         identities,
         diagnostics,
         logs,
-        [new AssetSourceMount(new AssetSourceID(), assetRoot, isReadOnly: false)],
+        [new AssetSourceMount(AssetSourceID.project, assetRoot, isReadOnly: false)],
         libraryRoot,
         sourcePolicy
     ) {}
@@ -224,7 +224,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
         {
             throw new ArgumentException("Asset source mount IDs must be unique.", nameof(mounts));
         }
-        if (!byID.TryGetValue(new AssetSourceID(), out AssetSourceMount? project)
+        if (!byID.TryGetValue(AssetSourceID.project, out AssetSourceMount? project)
             || project.isReadOnly && !runtimeArtifactsOnly
         ) {
             throw new ArgumentException(
@@ -260,7 +260,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
             Directory.CreateDirectory(mount.rootPath);
         }
         Directory.CreateDirectory(this.libraryRoot);
-        m_sourcePolicy = sourcePolicy ?? new AssetSourcePolicy();
+        m_sourcePolicy = sourcePolicy ?? AssetSourcePolicy.defaultPolicy;
         m_artifacts = new AssetArtifactStore(this.libraryRoot, serialization);
         m_catalog = new AssetCatalogStore(catalogLibraryRoot, serialization);
     }
@@ -394,7 +394,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
         }
     }
 
-    private AssetDependency FindDescriptor(
+    private static AssetDependency FindDescriptor(
         AssetMeta meta,
         Guid persistentID
     ) {

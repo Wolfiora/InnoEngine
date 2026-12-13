@@ -20,7 +20,7 @@ internal sealed class ScriptApiStubSourceBuilder(
                                                   | BindingFlags.Static
                                                   | BindingFlags.DeclaredOnly;
 
-    private readonly HashSet<string> m_keywords = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> KEYWORDS = new(StringComparer.Ordinal)
     {
         "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char", "checked",
         "class", "const", "continue", "decimal", "default", "delegate", "do", "double", "else",
@@ -33,7 +33,7 @@ internal sealed class ScriptApiStubSourceBuilder(
         "void", "volatile", "while"
     };
 
-    private readonly IReadOnlyDictionary<Type, string> m_typeAliases = new Dictionary<Type, string>
+    private static readonly IReadOnlyDictionary<Type, string> TYPE_ALIASES = new Dictionary<Type, string>
     {
         [typeof(void)] = "void",
         [typeof(bool)] = "bool",
@@ -146,25 +146,6 @@ internal sealed class ScriptApiStubSourceBuilder(
         builder.AppendLine("}");
     }
 
-    private void AppendAttributeUsage(
-        StringBuilder builder,
-        Type type
-    ) {
-        if (!typeof(Attribute).IsAssignableFrom(type))
-        {
-            return;
-        }
-        AttributeUsageAttribute usage = type.GetCustomAttribute<AttributeUsageAttribute>(inherit: true)
-                                        ?? new AttributeUsageAttribute(AttributeTargets.All);
-        builder.Append("[global::System.AttributeUsage((global::System.AttributeTargets)")
-            .Append(((int)usage.ValidOn).ToString(CultureInfo.InvariantCulture))
-            .Append(", AllowMultiple = ")
-            .Append(usage.AllowMultiple ? "true" : "false")
-            .Append(", Inherited = ")
-            .Append(usage.Inherited ? "true" : "false")
-            .AppendLine(")]");
-    }
-
     private void AppendEnum(
         StringBuilder builder,
         Type type
@@ -266,18 +247,6 @@ internal sealed class ScriptApiStubSourceBuilder(
         }
         builder.Append(" : ")
             .Append(string.Join(", ", baseTypes.Distinct().Select(FormatType)));
-    }
-
-    private bool CanExposeInterface(
-        Type type,
-        Type interfaceType
-    ) {
-        if (type.IsInterface)
-        {
-            return true;
-        }
-        InterfaceMapping mapping = type.GetInterfaceMap(interfaceType);
-        return mapping.TargetMethods.All(IsVisible);
     }
 
     private void AppendGenericConstraints(
@@ -452,33 +421,6 @@ internal sealed class ScriptApiStubSourceBuilder(
         }
     }
 
-    private void AppendAccessor(
-        StringBuilder builder,
-        string keyword,
-        MethodInfo? method,
-        string propertyAccessibility
-    ) {
-        if (method is null)
-        {
-            return;
-        }
-        builder.Append("        ");
-        string accessibility = GetAccessibility(method);
-        if (!string.Equals(accessibility, propertyAccessibility, StringComparison.Ordinal))
-        {
-            builder.Append(accessibility).Append(' ');
-        }
-        builder.Append(keyword);
-        if (method.IsAbstract)
-        {
-            builder.AppendLine(";");
-        }
-        else
-        {
-            builder.AppendLine(" => throw new global::System.NotImplementedException();");
-        }
-    }
-
     private void AppendEvents(
         StringBuilder builder,
         Type type
@@ -606,52 +548,6 @@ internal sealed class ScriptApiStubSourceBuilder(
         builder.AppendLine(") => throw new global::System.NotImplementedException();");
     }
 
-    private void AppendMethodModifiers(
-        StringBuilder builder,
-        MethodInfo method,
-        bool declaringTypeIsInterface
-    ) {
-        if (method.IsStatic)
-        {
-            builder.Append("static ");
-            return;
-        }
-        if (declaringTypeIsInterface)
-        {
-            return;
-        }
-        if (method.IsAbstract)
-        {
-            builder.Append("abstract ");
-        }
-        else if (method.GetBaseDefinition() != method)
-        {
-            if (method.IsFinal)
-            {
-                builder.Append("sealed ");
-            }
-            builder.Append("override ");
-        }
-        else if (method.IsVirtual && !method.IsFinal)
-        {
-            builder.Append("virtual ");
-        }
-    }
-
-    private void AppendMethodBody(
-        StringBuilder builder,
-        MethodInfo method
-    ) {
-        if (method.IsAbstract)
-        {
-            builder.AppendLine(";");
-        }
-        else
-        {
-            builder.AppendLine(" => throw new global::System.NotImplementedException();");
-        }
-    }
-
     private void AppendParameters(
         StringBuilder builder,
         IReadOnlyList<ParameterInfo> parameters
@@ -695,55 +591,6 @@ internal sealed class ScriptApiStubSourceBuilder(
         }
     }
 
-    private bool IsVisible(MethodBase? method)
-        => method is not null
-           && (method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly);
-
-    private bool IsVisible(FieldInfo field) => field.IsPublic || field.IsFamily || field.IsFamilyOrAssembly;
-
-    private string GetAccessibility(MethodBase method)
-    {
-        if (method.IsPublic)
-        {
-            return "public";
-        }
-        if (method.IsFamilyOrAssembly)
-        {
-            return "protected internal";
-        }
-        return "protected";
-    }
-
-    private string GetAccessibility(FieldInfo field)
-    {
-        if (field.IsPublic)
-        {
-            return "public";
-        }
-        if (field.IsFamilyOrAssembly)
-        {
-            return "protected internal";
-        }
-        return "protected";
-    }
-
-    private MethodInfo? MoreVisible(
-        MethodInfo? first,
-        MethodInfo? second
-    ) {
-        if (!IsVisible(first))
-        {
-            return IsVisible(second) ? second : null;
-        }
-        if (!IsVisible(second))
-        {
-            return first;
-        }
-        return VisibilityRank(first!) >= VisibilityRank(second!) ? first : second;
-    }
-
-    private int VisibilityRank(MethodBase method) => method.IsPublic ? 3 : method.IsFamilyOrAssembly ? 2 : method.IsFamily ? 1 : 0;
-
     private string FormatType(Type type) => FormatType(type, null);
 
     private string FormatType(
@@ -773,7 +620,7 @@ internal sealed class ScriptApiStubSourceBuilder(
         {
             return type.Name + annotation;
         }
-        if (m_typeAliases.TryGetValue(type, out string? alias))
+        if (TYPE_ALIASES.TryGetValue(type, out string? alias))
         {
             return alias + annotation;
         }
@@ -906,7 +753,7 @@ internal sealed class ScriptApiStubSourceBuilder(
         {
             return type.GetGenericParameterConstraints().All(IsApiType);
         }
-        if (m_typeAliases.ContainsKey(type) || type == typeof(void))
+        if (TYPE_ALIASES.ContainsKey(type) || type == typeof(void))
         {
             return true;
         }
@@ -967,7 +814,7 @@ internal sealed class ScriptApiStubSourceBuilder(
             }
             yield break;
         }
-        if (m_typeAliases.ContainsKey(type) || type == typeof(void))
+        if (TYPE_ALIASES.ContainsKey(type) || type == typeof(void))
         {
             yield break;
         }
@@ -1030,9 +877,162 @@ internal sealed class ScriptApiStubSourceBuilder(
         };
     }
 
-    private string FormatNumericConstant(object value) => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "0";
+    private static void AppendAttributeUsage(
+        StringBuilder builder,
+        Type type
+    ) {
+        if (!typeof(Attribute).IsAssignableFrom(type))
+        {
+            return;
+        }
+        AttributeUsageAttribute usage = type.GetCustomAttribute<AttributeUsageAttribute>(inherit: true)
+                                        ?? new AttributeUsageAttribute(AttributeTargets.All);
+        builder.Append("[global::System.AttributeUsage((global::System.AttributeTargets)")
+            .Append(((int)usage.ValidOn).ToString(CultureInfo.InvariantCulture))
+            .Append(", AllowMultiple = ")
+            .Append(usage.AllowMultiple ? "true" : "false")
+            .Append(", Inherited = ")
+            .Append(usage.Inherited ? "true" : "false")
+            .AppendLine(")]");
+    }
 
-    private bool TryGetOperator(
+    private static bool CanExposeInterface(
+        Type type,
+        Type interfaceType
+    ) {
+        if (type.IsInterface)
+        {
+            return true;
+        }
+        InterfaceMapping mapping = type.GetInterfaceMap(interfaceType);
+        return mapping.TargetMethods.All(IsVisible);
+    }
+
+    private static void AppendAccessor(
+        StringBuilder builder,
+        string keyword,
+        MethodInfo? method,
+        string propertyAccessibility
+    ) {
+        if (method is null)
+        {
+            return;
+        }
+        builder.Append("        ");
+        string accessibility = GetAccessibility(method);
+        if (!string.Equals(accessibility, propertyAccessibility, StringComparison.Ordinal))
+        {
+            builder.Append(accessibility).Append(' ');
+        }
+        builder.Append(keyword);
+        if (method.IsAbstract)
+        {
+            builder.AppendLine(";");
+        }
+        else
+        {
+            builder.AppendLine(" => throw new global::System.NotImplementedException();");
+        }
+    }
+
+    private static void AppendMethodModifiers(
+        StringBuilder builder,
+        MethodInfo method,
+        bool declaringTypeIsInterface
+    ) {
+        if (method.IsStatic)
+        {
+            builder.Append("static ");
+            return;
+        }
+        if (declaringTypeIsInterface)
+        {
+            return;
+        }
+        if (method.IsAbstract)
+        {
+            builder.Append("abstract ");
+        }
+        else if (method.GetBaseDefinition() != method)
+        {
+            if (method.IsFinal)
+            {
+                builder.Append("sealed ");
+            }
+            builder.Append("override ");
+        }
+        else if (method.IsVirtual && !method.IsFinal)
+        {
+            builder.Append("virtual ");
+        }
+    }
+
+    private static void AppendMethodBody(
+        StringBuilder builder,
+        MethodInfo method
+    ) {
+        if (method.IsAbstract)
+        {
+            builder.AppendLine(";");
+        }
+        else
+        {
+            builder.AppendLine(" => throw new global::System.NotImplementedException();");
+        }
+    }
+
+    private static bool IsVisible(MethodBase? method)
+        => method is not null
+           && (method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly);
+
+    private static bool IsVisible(FieldInfo field) => field.IsPublic || field.IsFamily || field.IsFamilyOrAssembly;
+
+    private static string GetAccessibility(MethodBase method)
+    {
+        if (method.IsPublic)
+        {
+            return "public";
+        }
+        if (method.IsFamilyOrAssembly)
+        {
+            return "protected internal";
+        }
+        return "protected";
+    }
+
+    private static string GetAccessibility(FieldInfo field)
+    {
+        if (field.IsPublic)
+        {
+            return "public";
+        }
+        if (field.IsFamilyOrAssembly)
+        {
+            return "protected internal";
+        }
+        return "protected";
+    }
+
+    private static MethodInfo? MoreVisible(
+        MethodInfo? first,
+        MethodInfo? second
+    ) {
+        if (!IsVisible(first))
+        {
+            return IsVisible(second) ? second : null;
+        }
+        if (!IsVisible(second))
+        {
+            return first;
+        }
+        return VisibilityRank(first!) >= VisibilityRank(second!) ? first : second;
+    }
+
+    private static int VisibilityRank(MethodBase method) => method.IsPublic ? 3 : method.IsFamilyOrAssembly ? 2 : method.IsFamily ? 1 : 0;
+
+    private static string FormatNumericConstant(object value) => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "0";
+
+    private static bool TryGetOperator(
         string name,
         out string? symbol
     ) {
@@ -1066,15 +1066,15 @@ internal sealed class ScriptApiStubSourceBuilder(
         return symbol is not null;
     }
 
-    private string EscapeIdentifier(string value) => m_keywords.Contains(value) ? "@" + value : value;
+    private static string EscapeIdentifier(string value) => KEYWORDS.Contains(value) ? "@" + value : value;
 
-    private string RemoveArity(string value)
+    private static string RemoveArity(string value)
     {
         int separator = value.IndexOf('`');
         return separator < 0 ? value : value[..separator];
     }
 
-    private string RemoveGenericArities(string value)
+    private static string RemoveGenericArities(string value)
     {
         var builder = new StringBuilder(value.Length);
         for (int i = 0; i < value.Length; i++)
@@ -1092,7 +1092,7 @@ internal sealed class ScriptApiStubSourceBuilder(
         return builder.ToString();
     }
 
-    private bool IsStaticClass(Type type) => type.IsAbstract && type.IsSealed;
+    private static bool IsStaticClass(Type type) => type.IsAbstract && type.IsSealed;
 
     private sealed class NullableAnnotations
     {

@@ -498,11 +498,11 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     {
         if (m_catalog is null || !m_catalog.TryGetPanelState(panelID, out _, out bool closing))
         {
-            return new EditorActionAvailability("This host does not provide the requested panel.");
+            return EditorActionAvailability.Unavailable("This host does not provide the requested panel.");
         }
         return closing
-               ? new EditorActionAvailability("The panel's previous visible interval is still retiring.")
-               : new EditorActionAvailability();
+               ? EditorActionAvailability.Unavailable("The panel's previous visible interval is still retiring.")
+               : EditorActionAvailability.available;
     }
 
     internal EditorActionPresentation GetPanelActionPresentation(
@@ -510,7 +510,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         bool toggle
     ) => m_catalog is not null && m_catalog.TryGetPanelState(panelID, out bool open, out _)
          ? new EditorActionPresentation(isChecked: toggle && open)
-         : new EditorActionPresentation(false);
+         : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Toggles one panel in the currently active extension generation.
@@ -663,7 +663,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         object? target
     ) {
         m_focusedArea = area;
-        m_focus = target is null ? null : new EditorTargetReference(target);
+        m_focus = target is null ? null : EditorTargetReference.Capture(target);
     }
 
     internal EditorActionAvailability Query(
@@ -760,7 +760,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     ) {
         if (target is null || !drops.TryGetSource(identity, out IdentityObject? source) || source is null)
         {
-            return new EditorDropStatus(false, EditorDropVisual.None);
+            return EditorDropStatus.rejected;
         }
         return drops.Query(
             identity,
@@ -776,7 +776,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     ) {
         if (target is null || !drops.TryGetSource(identity, out IdentityObject? source) || source is null)
         {
-            return new EditorDropResult(false);
+            return EditorDropResult.rejected;
         }
         return drops.Drop(
             identity,

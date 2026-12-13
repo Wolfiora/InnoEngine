@@ -14,10 +14,10 @@ public sealed class ShaderSourceNodeDefinitionTests
         var definition = new ShaderSourceNodeDefinition(
             new ShaderSourceFunction(
                 "Shade",
-                new ShaderSourceType("float4"),
+                ShaderSourceType.Atomic("float4"),
                 [
-                    new ShaderSourceParameter("uv", new ShaderSourceType("float2"), ShaderSourceParameterDirection.Input),
-                    new ShaderSourceParameter("color", new ShaderSourceType("float4"), ShaderSourceParameterDirection.InputOutput)
+                    new ShaderSourceParameter("uv", ShaderSourceType.Atomic("float2"), ShaderSourceParameterDirection.Input),
+                    new ShaderSourceParameter("color", ShaderSourceType.Atomic("float4"), ShaderSourceParameterDirection.InputOutput)
                 ],
                 new ShaderSourcePosition("source", 1, 1)
             )
@@ -33,9 +33,9 @@ public sealed class ShaderSourceNodeDefinitionTests
     [Fact]
     public void AggregatesExposeMembersWithoutDiscardingTheirWholeValuePorts()
     {
-        var aggregate = new ShaderSourceType(
+        ShaderSourceType aggregate = ShaderSourceType.Structure(
             "Surface",
-            [new ShaderSourceField("normal", new ShaderSourceType("float3"))]
+            [new ShaderSourceField("normal", ShaderSourceType.Atomic("float3"))]
         );
         var definition = new ShaderSourceNodeDefinition(
             new ShaderSourceFunction(
@@ -59,12 +59,12 @@ public sealed class ShaderSourceNodeDefinitionTests
             => new ShaderSourceNodeDefinition(new ShaderSourceFunction("Shade", type, [], new ShaderSourcePosition("source", 1, 1)))
                 .GetPorts(NODE)[0].valueTypeID;
         Assert.NotEqual(
-            FirstPortType(new ShaderSourceType(new ShaderSourceType("float"), 2)),
-            FirstPortType(new ShaderSourceType(new ShaderSourceType("float"), 3))
+            FirstPortType(ShaderSourceType.ArrayOf(ShaderSourceType.Atomic("float"), 2)),
+            FirstPortType(ShaderSourceType.ArrayOf(ShaderSourceType.Atomic("float"), 3))
         );
         Assert.NotEqual(
-            FirstPortType(new ShaderSourceType("Surface", [new ShaderSourceField("a", new ShaderSourceType("float3"))])),
-            FirstPortType(new ShaderSourceType("Surface", [new ShaderSourceField("a", new ShaderSourceType("float4"))]))
+            FirstPortType(ShaderSourceType.Structure("Surface", [new ShaderSourceField("a", ShaderSourceType.Atomic("float3"))])),
+            FirstPortType(ShaderSourceType.Structure("Surface", [new ShaderSourceField("a", ShaderSourceType.Atomic("float4"))]))
         );
     }
 }

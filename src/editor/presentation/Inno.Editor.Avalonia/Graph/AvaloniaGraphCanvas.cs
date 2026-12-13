@@ -327,6 +327,28 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
 
     internal GraphEdgeID? FindEdge(GraphPosition position) => HitEdge(new Point(position.x, position.y));
 
+    internal static IBrush NodeAccent(
+        string key,
+        uint? color = null
+    ) => new ImmutableSolidColorBrush(NodeColor(key, color), 0.31);
+
+    internal static Color NodeColor(
+        string key,
+        uint? color
+    ) {
+        if (color is { } packed)
+        {
+            return Color.FromUInt32(packed);
+        }
+        // The default hue stays stable when the workspace or process is reopened.
+        uint hash = 2_166_136_261;
+        foreach (char character in key)
+        {
+            hash = unchecked((hash ^ character) * 16_777_619);
+        }
+        return new HslColor(1, hash % 360, 0.64, 0.50).ToRgb();
+    }
+
     private void DrawCanvas(DrawingContext context)
     {
         context.FillRectangle(Brush("EditorCanvasBrush"), new Rect(Bounds.Size));
@@ -808,11 +830,11 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         context.DrawText(text, centerVertically ? new Point(position.X, position.Y - text.Height / 2) : position);
     }
 
-    private double NodeHeaderHeight(Node node) => node.compact ? 26 : HEADER_HEIGHT;
+    private static double NodeHeaderHeight(Node node) => node.compact ? 26 : HEADER_HEIGHT;
 
-    private double NodePortHeight(Node node) => node.compact ? COMPACT_PORT_HEIGHT : PORT_HEIGHT;
+    private static double NodePortHeight(Node node) => node.compact ? COMPACT_PORT_HEIGHT : PORT_HEIGHT;
 
-    private void DrawEdge(
+    private static void DrawEdge(
         DrawingContext context,
         Point output,
         Point input,
@@ -820,7 +842,7 @@ internal sealed partial class AvaloniaGraphCanvas : Panel
         double thickness = 2
     ) => context.DrawGeometry(null, new Pen(stroke, thickness), EdgeGeometry(output, input));
 
-    private StreamGeometry EdgeGeometry(
+    private static StreamGeometry EdgeGeometry(
         Point output,
         Point input
     ) {

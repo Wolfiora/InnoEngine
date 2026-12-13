@@ -49,12 +49,12 @@ public sealed class MacOSArm64NativeToolchainProvider : INativeToolchainProvider
         }
         var tools = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["dotnet"] = m_toolchainEnvironment.ResolveExecutable(m_dotnetHost)
+            ["dotnet"] = ToolchainEnvironment.ResolveExecutable(m_dotnetHost)
         };
-        Dictionary<string, string> environment = m_nativeToolchainPreparation.CreateEnvironment();
+        Dictionary<string, string> environment = NativeToolchainPreparation.CreateEnvironment();
         List<string> inputs = [];
         List<string> cmakeArguments = [];
-        string xcrun = m_toolchainEnvironment.ResolveExecutable("xcrun");
+        string xcrun = ToolchainEnvironment.ResolveExecutable("xcrun");
         tools["clang"] = (await m_toolchainEnvironment.CaptureOutputAsync(
             xcrun,
             ["--find", "clang"],
@@ -91,14 +91,13 @@ public sealed class MacOSArm64NativeToolchainProvider : INativeToolchainProvider
         );
     }
 
-    private void ConfigureTools(
+    private static void ConfigureTools(
         Dictionary<string, string> tools,
         Dictionary<string, string> environment,
         List<string> cmakeArguments
     ) {
-        var toolchainEnvironment = new ToolchainEnvironment();
-        tools["make"] = toolchainEnvironment.ResolveExecutable("make");
-        tools["cmake"] = toolchainEnvironment.ResolveExecutable("cmake");
+        tools["make"] = ToolchainEnvironment.ResolveExecutable("make");
+        tools["cmake"] = ToolchainEnvironment.ResolveExecutable("cmake");
         environment["CC"] = tools["clang"];
         environment["CXX"] = tools["clang++"];
         cmakeArguments.AddRange([

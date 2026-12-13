@@ -8,47 +8,7 @@ namespace Inno.Audio;
 public readonly record struct AudioProcessorID
 {
     /// <summary>
-    /// Protocol value for the standard low-pass filter processor.
-    /// </summary>
-    public const string LOW_PASS_ID = "inno.audio.processor.low-pass";
-
-    /// <summary>
-    /// Protocol value for the standard high-pass filter processor.
-    /// </summary>
-    public const string HIGH_PASS_ID = "inno.audio.processor.high-pass";
-
-    /// <summary>
-    /// Protocol value for the standard band-pass filter processor.
-    /// </summary>
-    public const string BAND_PASS_ID = "inno.audio.processor.band-pass";
-
-    /// <summary>
-    /// Protocol value for the standard notch filter processor.
-    /// </summary>
-    public const string NOTCH_ID = "inno.audio.processor.notch";
-
-    /// <summary>
-    /// Protocol value for the standard peak equalizer processor.
-    /// </summary>
-    public const string PEAK_ID = "inno.audio.processor.peak";
-
-    /// <summary>
-    /// Protocol value for the standard low-shelf equalizer processor.
-    /// </summary>
-    public const string LOW_SHELF_ID = "inno.audio.processor.low-shelf";
-
-    /// <summary>
-    /// Protocol value for the standard high-shelf equalizer processor.
-    /// </summary>
-    public const string HIGH_SHELF_ID = "inno.audio.processor.high-shelf";
-
-    /// <summary>
-    /// Protocol value for the standard delay processor.
-    /// </summary>
-    public const string DELAY_ID = "inno.audio.processor.delay";
-
-    /// <summary>
-    /// Creates an open processor.
+    /// Creates an open processor identifier.
     /// </summary>
     /// <param name="value">
     /// Globally stable processor protocol value.
@@ -58,6 +18,46 @@ public readonly record struct AudioProcessorID
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         this.value = value;
     }
+
+    /// <summary>
+    /// Gets the standard low-pass filter processor identifier.
+    /// </summary>
+    public static AudioProcessorID lowPass { get; } = new("inno.audio.processor.low-pass");
+
+    /// <summary>
+    /// Gets the standard high-pass filter processor identifier.
+    /// </summary>
+    public static AudioProcessorID highPass { get; } = new("inno.audio.processor.high-pass");
+
+    /// <summary>
+    /// Gets the standard band-pass filter processor identifier.
+    /// </summary>
+    public static AudioProcessorID bandPass { get; } = new("inno.audio.processor.band-pass");
+
+    /// <summary>
+    /// Gets the standard notch filter processor identifier.
+    /// </summary>
+    public static AudioProcessorID notch { get; } = new("inno.audio.processor.notch");
+
+    /// <summary>
+    /// Gets the standard peak equalizer processor identifier.
+    /// </summary>
+    public static AudioProcessorID peak { get; } = new("inno.audio.processor.peak");
+
+    /// <summary>
+    /// Gets the standard low-shelf equalizer processor identifier.
+    /// </summary>
+    public static AudioProcessorID lowShelf { get; } = new("inno.audio.processor.low-shelf");
+
+    /// <summary>
+    /// Gets the standard high-shelf equalizer processor identifier.
+    /// </summary>
+    public static AudioProcessorID highShelf { get; } = new("inno.audio.processor.high-shelf");
+
+    /// <summary>
+    /// Gets the standard delay processor identifier.
+    /// </summary>
+    public static AudioProcessorID delay { get; } = new("inno.audio.processor.delay");
 
     /// <summary>
     /// Gets the globally stable protocol value.

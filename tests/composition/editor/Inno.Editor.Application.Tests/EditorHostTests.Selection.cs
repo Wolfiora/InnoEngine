@@ -19,9 +19,9 @@ public sealed partial class EditorHostTests
         IEditorInteractionHost actions = host.interactions;
         EditorObjectReference[] targets =
         [
-            new EditorObjectReference(first),
-            new EditorObjectReference(second),
-            new EditorObjectReference(third)
+            EditorObjectReference.Capture(first),
+            EditorObjectReference.Capture(second),
+            EditorObjectReference.Capture(third)
         ];
         Assert.True(actions.Execute(new EditorActionRequest("editor/select", [targets[0]])).succeeded);
         var range = new EditorSelectionRange { anchorIndex = 0, endpointIndex = 2, selectionVersion = actions.GetSelection().version };
@@ -51,7 +51,7 @@ public sealed partial class EditorHostTests
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         GameObject target = host.scenes.LoadNewSceneAdditive().CreateObject();
-        var reference = new EditorObjectReference(target);
+        EditorObjectReference reference = EditorObjectReference.Capture(target);
         using EditorActionClient client = host.interactions.CreateClient();
         Guid edit = client.BeginEdit("Pending edit").operationID;
         EditorActionResult rejected = host.interactions.Execute(new EditorActionRequest("editor/select", [reference]));

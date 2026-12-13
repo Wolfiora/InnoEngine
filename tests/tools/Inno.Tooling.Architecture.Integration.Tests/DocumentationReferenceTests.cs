@@ -19,7 +19,6 @@ namespace Inno.Tooling.Architecture.Integration.Tests;
 [Collection("Architecture diagnostics")]
 public sealed class DocumentationReferenceTests : IDisposable
 {
-    private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
     private readonly ManagedProjectGraphCapture m_managedProjectGraphCapture = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoDocumentationReference", Guid.NewGuid().ToString("N"));
@@ -576,7 +575,7 @@ public sealed class DocumentationReferenceTests : IDisposable
             PrepareDocumentation(JsonSerializer.SerializeToUtf8Bytes(changed), SELECTED, UNRELATED);
             DocumentationResult second = await DocumentationStore.IndexAsync(m_root, documentation, cache);
             Assert.NotEqual(first.snapshot, second.snapshot);
-            BuildCacheCleanupPlan retirement = m_buildCacheCleanupPlanPlanner.Create(
+            BuildCacheCleanupPlan retirement = BuildCacheCleanupPlan.Create(
                 m_root,
                 m_buildCacheOwnerCatalog.ReadOwners(m_root),
                 new BuildCachePolicy(0, 0),
@@ -587,7 +586,7 @@ public sealed class DocumentationReferenceTests : IDisposable
             Assert.DoesNotContain(payload, result.retired);
             Assert.Equal(facts, await reader.ReadReferenceAsync("reference/api/probe.json"));
         }
-        BuildCacheCleanupResult released = await m_buildCacheCleanupPlanPlanner.Create(
+        BuildCacheCleanupResult released = await BuildCacheCleanupPlan.Create(
             m_root,
             m_buildCacheOwnerCatalog.ReadOwners(m_root),
             new BuildCachePolicy(0, 0),

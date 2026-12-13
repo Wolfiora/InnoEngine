@@ -23,7 +23,6 @@ namespace Inno.Build.Integration.Tests;
 [Trait("ExternalDependency", "BGCS")]
 public sealed class NativeBindingCompilationTests
 {
-    private readonly NativeBindingGenerationDescriptor.Store m_nativeBindingGenerationDescriptorStore = new();
     private readonly StandardBuildHosts m_standardBuildHosts = new();
 
     [Fact]
@@ -51,9 +50,7 @@ public sealed class NativeBindingCompilationTests
             );
             string engine = TestRepository.GetRoot(typeof(NativeBindingCompilationTests).Assembly);
             BuildHostDescriptor host = m_standardBuildHosts.Capture();
-            var windowsModule = new WindowsX64BuildModule();
-            var macModule = new MacOSArm64BuildModule();
-            PlatformTargetDescriptor[] targets = [windowsModule.target, macModule.target];
+            PlatformTargetDescriptor[] targets = [WindowsX64BuildModule.target, MacOSArm64BuildModule.target];
             string targetID = Assert.Single(
                 targets.Where(target => (target.platform == host.system && target.architecture == host.architecture))
             ).id.value;
@@ -144,7 +141,7 @@ public sealed class NativeBindingCompilationTests
             Assert.True(File.Exists(Path.Combine(root, "bin", "Release", "net10.0", "Fixture.dll")), output);
 
             string selection = Path.Combine(root, "SelectedBindings.props");
-            m_nativeBindingGenerationDescriptorStore.WriteSelection(
+            NativeBindingGenerationDescriptor.WriteSelection(
                 selection,
                 new Dictionary<string, NativeBindingGenerationDescriptor>
                 {
@@ -181,7 +178,7 @@ public sealed class NativeBindingCompilationTests
             Assert.True(File.Exists(Path.Combine(frozen, "obj", "Release", "net10.0", "bindings", "Bindings.cs")));
 
             string staticSelection = Path.Combine(root, "StaticBindings.props");
-            m_nativeBindingGenerationDescriptorStore.WriteSelection(
+            NativeBindingGenerationDescriptor.WriteSelection(
                 staticSelection,
                 new Dictionary<string, NativeBindingGenerationDescriptor>
                 {

@@ -174,7 +174,7 @@ public sealed class ToolchainProcessTests : IDisposable
 
     private async Task<(string executable, string assembly)> BuildTreeAsync()
     {
-        string executable = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string executable = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         File.WriteAllText(Path.Combine(m_root, "Tree.csproj"), """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>

@@ -48,7 +48,7 @@ public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInp
     /// <summary>
     /// Gets the immutable input state captured at the beginning of the current frame.
     /// </summary>
-    public InputSnapshot snapshot { get; private set; } = new(0);
+    public InputSnapshot snapshot { get; private set; } = InputSnapshot.empty;
 
     /// <inheritdoc/>
     protected override void OnActivate() => m_backend.AttachDevices(this);

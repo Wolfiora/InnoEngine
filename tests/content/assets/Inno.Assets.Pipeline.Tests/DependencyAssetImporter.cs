@@ -17,7 +17,7 @@ internal sealed class DependencyAssetImporter : AssetImporter<DependencyAsset>
         string dependency = context.ReadUtf8Text().Trim();
         if (!string.IsNullOrWhiteSpace(dependency))
         {
-            output.DependsOnAsset(new AssetPath(dependency));
+            output.DependsOnAsset(AssetPath.Parse(dependency));
         }
         output.SetAsset(new DependencyAsset());
         return output.WriteArtifactAsync("runtime", context.sourceBytes, cancellationToken: cancellationToken);

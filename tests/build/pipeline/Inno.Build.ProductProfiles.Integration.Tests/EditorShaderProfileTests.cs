@@ -17,8 +17,6 @@ public sealed class EditorShaderProfileTests
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
-    private readonly ProcessDirectoryStore m_directories = new();
-
     [Fact]
     public async Task SdkAddedReferencesRetainTheProductTargetAndShaderProfile()
     {
@@ -34,8 +32,8 @@ public sealed class EditorShaderProfileTests
             "Inno.Adapter.Platform.Sdl3",
             "Inno.Adapter.Platform.Sdl3.csproj"
         );
-        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
-        using ProcessOwnedDirectory outputs = await m_directories.CreateAsync(
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
+        using ProcessOwnedDirectory outputs = await ProcessOwnedDirectory.CreateAsync(
             Path.Combine(Path.GetTempPath(), "InnoShaderReferenceTests")
         );
         string configuration = typeof(EditorShaderProfileTests)
@@ -122,7 +120,7 @@ public sealed class EditorShaderProfileTests
             "Inno.Adapter.Rendering.Bgfx",
             "Inno.Adapter.Rendering.Bgfx.csproj"
         );
-        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         string output = await m_toolchainEnvironment.CaptureOutputAsync(
             host,
             [
@@ -168,7 +166,7 @@ public sealed class EditorShaderProfileTests
             "Inno.Adapter.Rendering.Bgfx",
             "Inno.Adapter.Rendering.Bgfx.csproj"
         );
-        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         string output = await m_toolchainEnvironment.CaptureOutputAsync(
             host,
             [
@@ -221,7 +219,7 @@ public sealed class EditorShaderProfileTests
             "Inno.Adapter.Rendering.Bgfx",
             "Inno.Adapter.Rendering.Bgfx.csproj"
         );
-        string host = m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string host = ToolchainEnvironment.ResolveExecutable("dotnet");
         string selectedOwner = Path.Combine(root, "artifacts", "fixture-tool-source-owner");
         string selected = await m_toolchainEnvironment.CaptureOutputAsync(
             host,

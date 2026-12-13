@@ -8,7 +8,6 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class CodeSyntaxColors(Func<string, IBrush?> brush) : DocumentColorizingTransformer
 {
-    private readonly EditorTextStyles m_editorTextStyles = new();
     internal EditorTextAnalysis? analysis { get; set; }
     internal (int first, int second)? matchingBraces { get; set; }
 
@@ -31,7 +30,7 @@ internal sealed class CodeSyntaxColors(Func<string, IBrush?> brush) : DocumentCo
                 ColorRange(line, span.range, element =>
                 {
                     element.TextRunProperties.SetForegroundBrush(foreground);
-                    if (key == m_editorTextStyles.documentationStyle.key)
+                    if (key == EditorTextStyle.DOCUMENTATION.key)
                     {
                         Typeface typeface = element.TextRunProperties.Typeface;
                         element.TextRunProperties.SetTypeface(new Typeface(typeface.FontFamily, FontStyle.Italic, typeface.Weight));

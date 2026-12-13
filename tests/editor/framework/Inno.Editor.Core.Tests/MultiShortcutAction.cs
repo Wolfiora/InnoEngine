@@ -16,6 +16,6 @@ public sealed class MultiShortcutAction : EditorAction
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         executeCount++;
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

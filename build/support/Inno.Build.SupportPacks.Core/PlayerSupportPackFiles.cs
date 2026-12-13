@@ -188,7 +188,7 @@ public sealed class PlayerSupportPackFiles
     /// <exception cref="InvalidDataException">
     /// The build produced no runtime compilation references.
     /// </exception>
-    public void CopyReferences(
+    public static void CopyReferences(
         string buildOutput,
         string destination,
         string productAssemblyName

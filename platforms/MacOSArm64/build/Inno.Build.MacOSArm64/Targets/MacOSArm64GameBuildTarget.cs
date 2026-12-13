@@ -32,10 +32,10 @@ public sealed class MacOSArm64GameBuildTarget : IGameBuildTarget
     /// <summary>
     /// Gets the macOS ARM64 target identity.
     /// </summary>
-    public BuildTargetID id { get; } = new(MacOSArm64BuildModule.TARGET_ID);
+    public BuildTargetID id => MacOSArm64BuildModule.target.id;
 
     /// <inheritdoc/>
-    public ManagedDeploymentID defaultManagedDeployment => new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR);
+    public ManagedDeploymentID defaultManagedDeployment => ManagedDeploymentID.coreClr;
 
     /// <inheritdoc/>
     public string runtimeIdentifier => "osx-arm64";
@@ -123,7 +123,7 @@ public sealed class MacOSArm64GameBuildTarget : IGameBuildTarget
         return application;
     }
 
-    private async ValueTask CopyDirectoryAsync(
+    private static async ValueTask CopyDirectoryAsync(
         string source,
         string destination,
         bool excludeCompilerReferences,
@@ -160,7 +160,7 @@ public sealed class MacOSArm64GameBuildTarget : IGameBuildTarget
         }
     }
 
-    private bool IsCompilerReferencePath(string relativePath)
+    private static bool IsCompilerReferencePath(string relativePath)
         => relativePath.Equals("References", StringComparison.OrdinalIgnoreCase)
            || relativePath.StartsWith("References" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 }

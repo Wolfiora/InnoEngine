@@ -35,6 +35,7 @@ public sealed partial class AnimationDocuments : EditorModule
     public const string PANEL_ID = "animation.editor";
 
     internal const string HISTORY = "inno.animation/draft";
+    private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly InspectionMetadata m_inspectionMetadata = new();
 
     private readonly Dictionary<string, AnimationTrackEditor> m_trackEditors = new(StringComparer.Ordinal);
@@ -131,6 +132,47 @@ public sealed partial class AnimationDocuments : EditorModule
     /// </returns>
     public Guid GetRevision(Guid assetID) => drafts.GetDraft(assetID).revision;
 
+    /// <summary>
+    /// Resolves a selected controller playing the open animation in the current simulation.
+    /// </summary>
+    /// <param name="context">
+    /// The editor workspace supplying the active scenes and selection.
+    /// </param>
+    /// <param name="assetID">
+    /// The persistent identity of the open animation.
+    /// </param>
+    /// <returns>
+    /// The live controller only for the duration of the current editor update, or null if none is selected.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public static IAnimationControllerPlayer? FindSelectedPlayer(
+        EditorContext context,
+        Guid assetID
+    ) {
+        if (!context.modules.TryGet(out IEditorSceneWorkspace? workspace) || workspace.canPersist
+            || !context.modules.TryGet(out SceneEdits? edits)
+        ) {
+            return null;
+        }
+
+        List<object> targets = [];
+        context.queries.GetSelection().CopyTargets(context, targets);
+        object? selected = targets.LastOrDefault();
+        if (selected is GameComponent { isDestroyed: false } component
+            && selected is IAnimationControllerPlayer player && UsesAsset(player)
+            && workspace.scenes.Contains(component.gameObject.scene)
+        ) {
+            return player;
+        }
+        return selected is GameObject { isDestroyed: false } owner && workspace.scenes.Contains(owner.scene)
+               ? owner.GetComponents().OfType<IAnimationControllerPlayer>().FirstOrDefault(UsesAsset)
+               : null;
+
+        bool UsesAsset(IAnimationControllerPlayer candidate)
+            => candidate is GameComponent component && edits.AccessPlayComponent(component.identity.persistentID) == component
+               && candidate.controller is { isMissing: false } asset && asset.identity.persistentID == assetID;
+    }
+
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context) => drafts.Start();
 
@@ -168,13 +210,13 @@ public sealed partial class AnimationDocuments : EditorModule
         }
         catch (Exception error) when (IsRecoverable(error))
         {
-            return new EditorActionResult(EditorActionStatus.InvalidArguments, error.Message);
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, error.Message);
         }
     }
 
-    internal bool IsRecoverable(Exception error)
+    internal static bool IsRecoverable(Exception error)
         => error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or FormatException
-           && new RetirementFailure(error).FindPending() is null;
+           && RetirementPendingException.Find(error) is null;
 
     private sealed class Registration(
         AnimationDocuments owner,

@@ -16,9 +16,9 @@ internal sealed class RevertEditorDocumentsAction(IEditorDocumentService documen
     {
         if (context.argument.Length != 0 && context.argument.All(documents.CanRevert))
         {
-            return new EditorActionAvailability();
+            return EditorActionAvailability.available;
         }
-        return new EditorActionAvailability("Every document must have a provider supporting reversible restoration.");
+        return EditorActionAvailability.Unavailable("Every document must have a provider supporting reversible restoration.");
     }
 
     /// <inheritdoc/>
@@ -29,7 +29,7 @@ internal sealed class RevertEditorDocumentsAction(IEditorDocumentService documen
         {
             if (!seen.Add(id))
             {
-                return new EditorActionResult(EditorActionStatus.InvalidArguments, "Each document must occur only once.");
+                return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Each document must occur only once.");
             }
         }
         using EditorHistoryTransaction transaction = context.history.BeginTransaction("Restore Documents");
@@ -38,10 +38,10 @@ internal sealed class RevertEditorDocumentsAction(IEditorDocumentService documen
             context.cancellationToken.ThrowIfCancellationRequested();
             if (!documents.Revert(id))
             {
-                return new EditorActionResult(EditorActionStatus.Failed, "The document provider could not restore the source.");
+                return EditorActionResult.Failure(EditorActionStatus.Failed, "The document provider could not restore the source.");
             }
         }
         transaction.Commit();
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

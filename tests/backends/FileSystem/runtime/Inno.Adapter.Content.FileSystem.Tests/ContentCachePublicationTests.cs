@@ -10,8 +10,6 @@ namespace Inno.Adapter.Content.FileSystem.Tests;
 
 public sealed class ContentCachePublicationTests
 {
-    private readonly FileLeaseSource m_leases = new();
-
     [Fact]
     public async Task SourceFailurePreservesThePreviousPointerAndRemovesIncompleteStaging()
     {
@@ -34,7 +32,7 @@ public sealed class ContentCachePublicationTests
     public async Task AWriterLeaseEnforcesBoundedWaitingAndCancellationWithoutChangingContent()
     {
         using var fixture = new ContentCacheFixture();
-        using FileLease writer = await m_leases.AcquireAsync(
+        using FileLease writer = await FileLease.AcquireAsync(
             Path.Combine(fixture.cache, "install.lock"),
             TimeSpan.Zero
         );

@@ -14,10 +14,8 @@ internal sealed class ManagedBuildInputReader
 {
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
-    private readonly ManagedInputEvaluation.Factory m_managedInputEvaluationFactory = new();
     private readonly ManagedInputEvaluatorPreparation m_managedInputEvaluatorPreparation = new();
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
     internal async ValueTask<ManagedBuildInputCapture> CaptureAsync(
@@ -27,7 +25,7 @@ internal sealed class ManagedBuildInputReader
         IReadOnlyDictionary<string, string> properties,
         CancellationToken cancellationToken
     ) {
-        using ManagedInputEvaluation evaluation = await m_managedInputEvaluationFactory.OpenAsync(
+        using ManagedInputEvaluation evaluation = await ManagedInputEvaluation.OpenAsync(
             context,
             sdk,
             project,
@@ -61,7 +59,7 @@ internal sealed class ManagedBuildInputReader
             false,
             cancellationToken
         ).ConfigureAwait(false);
-        List<NativeBuildInput> inputs = captured.Elements("Input").Select(element => m_nativeBuildInputResolver.FromPath(
+        List<NativeBuildInput> inputs = captured.Elements("Input").Select(element => NativeBuildInput.FromPath(
             context.engineRoot,
             (string?)element.Attribute("Path") ?? throw new InvalidDataException("A managed input has no physical location.")
         )).ToList();
@@ -76,7 +74,7 @@ internal sealed class ManagedBuildInputReader
                 sdk.cliPath,
                 Path.Combine(Path.GetDirectoryName(sdk.cliPath)!, "Roslyn", "bincore")
             }
-                .Select(path => m_nativeBuildInputResolver.FromPath(context.engineRoot, path))
+                .Select(path => NativeBuildInput.FromPath(context.engineRoot, path))
         );
         string[] declarations = captured.Elements("Declaration")
             .Select(static element => element.Value)
@@ -103,7 +101,6 @@ internal sealed class ManagedBuildInputReader
         bool restoreContributions,
         CancellationToken cancellationToken
     ) {
-        var directories = new ProcessDirectoryStore();
         string requests = Path.Combine(context.engineRoot, "artifacts", "build-tools", "managed-inputs", "requests");
         m_buildCacheOwnerCatalog.Register(
             context.engineRoot,
@@ -112,7 +109,7 @@ internal sealed class ManagedBuildInputReader
             BuildCacheArtifactRole.ProcessWorkingDirectory,
             cancellationToken
         );
-        using ProcessOwnedDirectory requestOwner = await directories.CreateAsync(
+        using ProcessOwnedDirectory requestOwner = await ProcessOwnedDirectory.CreateAsync(
             requests,
             cancellationToken
         ).ConfigureAwait(false);
@@ -181,7 +178,7 @@ internal sealed class ManagedBuildInputReader
         }
     }
 
-    private void CollectPackageInputs(
+    private static void CollectPackageInputs(
         NativeBuildContext context,
         XElement selected,
         ICollection<NativeBuildInput> inputs,
@@ -193,7 +190,7 @@ internal sealed class ManagedBuildInputReader
         {
             throw new FileNotFoundException("Managed input planning requires the selected project's restored dependency graph.", assets);
         }
-        inputs.Add(m_nativeBuildInputResolver.FromPath(context.engineRoot, assets));
+        inputs.Add(NativeBuildInput.FromPath(context.engineRoot, assets));
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(assets));
         JsonElement root = document.RootElement;
         JsonElement targets = root.GetProperty("targets");
@@ -251,7 +248,7 @@ internal sealed class ManagedBuildInputReader
                 {
                     throw new FileNotFoundException($"The restored package input '{dependency.Name}/{file}' is absent.", path);
                 }
-                inputs.Add(m_nativeBuildInputResolver.FromPath(context.engineRoot, path));
+                inputs.Add(NativeBuildInput.FromPath(context.engineRoot, path));
             }
         }
     }

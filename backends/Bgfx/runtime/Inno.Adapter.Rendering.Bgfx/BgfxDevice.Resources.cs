@@ -74,7 +74,7 @@ public sealed unsafe partial class BgfxDevice
             throw new ArgumentException("Persistent buffer is not active on this device.", nameof(buffer));
         }
 
-        EnqueueDestroy(new DeferredResource(resource));
+        EnqueueDestroy(DeferredResource.ForBuffer(resource));
     }
 
     /// <summary>
@@ -189,7 +189,7 @@ public sealed unsafe partial class BgfxDevice
         EnqueuePipelineDestroy(resource);
         if (resource.vertexLayoutHandle.Valid)
         {
-            EnqueueDestroy(new DeferredResource(resource.vertexLayoutHandle));
+            EnqueueDestroy(DeferredResource.ForVertexLayout(resource.vertexLayoutHandle));
         }
     }
 
@@ -371,7 +371,7 @@ public sealed unsafe partial class BgfxDevice
             }
             bgfx.IndirectBufferHandle indirect = nativeContext.create_indirect_buffer(checked((uint)buffer.elementCount));
             EnsureValid(indirect.Valid, name);
-            return new BgfxBufferResource(buffer, indirect);
+            return BgfxBufferResource.FromIndirect(buffer, indirect);
         }
         bool indexBuffer = (buffer.usage & RenderBufferUsage.Index) != 0;
         bool dynamic = (buffer.usage & (RenderBufferUsage.Dynamic | RenderBufferUsage.Storage)) != 0;
@@ -402,7 +402,7 @@ public sealed unsafe partial class BgfxDevice
                 {
                     UpdateDynamicIndexBuffer(handle, 0, Copy(initialData));
                 }
-                return new BgfxBufferResource(buffer, descriptor.indexFormat, handle);
+                return BgfxBufferResource.FromDynamicIndex(buffer, descriptor.indexFormat, handle);
             }
 
             bgfx.Memory* memory = Copy(initialData);
@@ -418,7 +418,7 @@ public sealed unsafe partial class BgfxDevice
             {
                 SetIndexBufferName(staticHandle, (sbyte*)indexBufferNamePointer, indexBufferNameLength);
             }
-            return new BgfxBufferResource(buffer, descriptor.indexFormat, staticHandle);
+            return BgfxBufferResource.FromIndex(buffer, descriptor.indexFormat, staticHandle);
         }
 
         bool vertexBuffer = (buffer.usage & RenderBufferUsage.Vertex) != 0;
@@ -443,7 +443,7 @@ public sealed unsafe partial class BgfxDevice
             {
                 UpdateDynamicVertexBuffer(handle, 0, Copy(initialData));
             }
-            return new BgfxBufferResource(buffer, descriptor.vertexLayout, handle);
+            return BgfxBufferResource.FromDynamicVertex(buffer, descriptor.vertexLayout, handle);
         }
 
         bgfx.Memory* vertexMemory = Copy(initialData);
@@ -459,7 +459,7 @@ public sealed unsafe partial class BgfxDevice
         {
             SetVertexBufferName(vertexHandle, (sbyte*)vertexBufferNamePointer, vertexBufferNameLength);
         }
-        return new BgfxBufferResource(buffer, descriptor.vertexLayout, vertexHandle);
+        return BgfxBufferResource.FromVertex(buffer, descriptor.vertexLayout, vertexHandle);
     }
 
     private BgfxBufferResource CreateTransientBuffer(RenderBufferDescriptor descriptor)
@@ -473,7 +473,7 @@ public sealed unsafe partial class BgfxDevice
             }
             bgfx.IndirectBufferHandle indirect = nativeContext.create_indirect_buffer(checked((uint)descriptor.elementCount));
             EnsureValid(indirect.Valid, "transient indirect buffer");
-            return new BgfxBufferResource(descriptor, indirect);
+            return BgfxBufferResource.FromIndirect(descriptor, indirect);
         }
         if ((descriptor.usage & RenderBufferUsage.Index) != 0)
         {
@@ -493,7 +493,7 @@ public sealed unsafe partial class BgfxDevice
                 BufferFlags(descriptor, format)
             );
             EnsureValid(index.Valid, "transient index buffer");
-            return new BgfxBufferResource(descriptor, format, index);
+            return BgfxBufferResource.FromDynamicIndex(descriptor, format, index);
         }
 
         if ((descriptor.usage & (RenderBufferUsage.Vertex | RenderBufferUsage.Storage)) == 0)
@@ -508,7 +508,7 @@ public sealed unsafe partial class BgfxDevice
             BufferFlags(descriptor, RenderIndexFormat.UInt32)
         );
         EnsureValid(vertex.Valid, "transient vertex or storage buffer");
-        return new BgfxBufferResource(descriptor, null, vertex);
+        return BgfxBufferResource.FromDynamicVertex(descriptor, null, vertex);
     }
 
     private BgfxBufferResource AcquireTransientBuffer(
@@ -686,7 +686,7 @@ public sealed unsafe partial class BgfxDevice
     private bgfx.VertexLayout CreateNativeLayout(RenderVertexLayout layout)
     {
         bgfx.VertexLayout native = default;
-        nativeContext.Raw.vertex_layout_begin(&native, capabilityMapper.ToNativeRenderer(capabilities.backend));
+        nativeContext.Raw.vertex_layout_begin(&native, BgfxCapabilityMapper.ToNativeRenderer(capabilities.backend));
         int currentOffset = 0;
         foreach (RenderVertexAttribute attribute in layout.attributes)
         {
@@ -719,7 +719,7 @@ public sealed unsafe partial class BgfxDevice
     private bgfx.VertexLayout CreateSkippedLayout(int stride)
     {
         bgfx.VertexLayout native = default;
-        nativeContext.Raw.vertex_layout_begin(&native, capabilityMapper.ToNativeRenderer(capabilities.backend));
+        nativeContext.Raw.vertex_layout_begin(&native, BgfxCapabilityMapper.ToNativeRenderer(capabilities.backend));
         int remaining = stride;
         while (remaining != 0)
         {
@@ -811,7 +811,109 @@ public sealed unsafe partial class BgfxDevice
         }
     }
 
-    private IReadOnlyDictionary<string, BgfxShaderBindingResource> ValidateReflectedBindings(
+    private Dictionary<string, ReflectedUniform> ReflectShaders(params bgfx.ShaderHandle[] shaders)
+    {
+        var result = new Dictionary<string, ReflectedUniform>(StringComparer.Ordinal);
+        foreach (bgfx.ShaderHandle shader in shaders)
+        {
+            ushort count = GetShaderUniforms(shader, null, 0);
+            if (count == 0)
+            {
+                continue;
+            }
+
+            var uniforms = new bgfx.UniformHandle[count];
+            fixed (bgfx.UniformHandle* handles = uniforms)
+            {
+                ushort written = GetShaderUniforms(shader, handles, count);
+                for (int index = 0; index < written; index++)
+                {
+                    bgfx.UniformInfo info = default;
+                    GetUniformInfo(uniforms[index], &info);
+                    string name = UniformName(info);
+                    var reflected = new ReflectedUniform(uniforms[index], info.type, info.num);
+                    if (result.TryGetValue(name, out ReflectedUniform current)
+                        && (current.type != reflected.type || current.count != reflected.count)
+                    ) {
+                        throw new InvalidOperationException(
+                            $"Shader stages disagree about reflected binding '{name}'."
+                        );
+                    }
+
+                    result[name] = reflected;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private void AddVertexLayoutPadding(
+        bgfx.VertexLayout* layout,
+        int byteCount
+    ) {
+        if (byteCount < 0)
+        {
+            throw new InvalidOperationException("A resolved vertex layout cannot contain overlapping attributes.");
+        }
+        while (byteCount != 0)
+        {
+            byte chunk = checked((byte)Math.Min(byteCount, byte.MaxValue));
+            nativeContext.Raw.vertex_layout_skip(layout, chunk);
+            byteCount -= chunk;
+        }
+    }
+
+    private bgfx.Memory* Copy(ReadOnlySpan<byte> data)
+    {
+        fixed (byte* pointer = data)
+        {
+            return nativeContext.Raw.copy(pointer, checked((uint)data.Length));
+        }
+    }
+
+    private void DestroyShaderIfValid(bgfx.ShaderHandle shader)
+    {
+        if (shader.Valid)
+        {
+            nativeContext.destroy_shader(shader);
+        }
+    }
+
+    private void DestroyBufferImmediately(BgfxBufferResource buffer)
+    {
+        switch (buffer.kind)
+        {
+            case BgfxBufferKind.Vertex:
+                nativeContext.destroy_vertex_buffer(new bgfx.VertexBufferHandle { idx = buffer.nativeIndex });
+                break;
+            case BgfxBufferKind.Index:
+                nativeContext.destroy_index_buffer(new bgfx.IndexBufferHandle { idx = buffer.nativeIndex });
+                break;
+            case BgfxBufferKind.DynamicVertex:
+                nativeContext.destroy_dynamic_vertex_buffer(new bgfx.DynamicVertexBufferHandle { idx = buffer.nativeIndex });
+                break;
+            case BgfxBufferKind.DynamicIndex:
+                nativeContext.destroy_dynamic_index_buffer(new bgfx.DynamicIndexBufferHandle { idx = buffer.nativeIndex });
+                break;
+            case BgfxBufferKind.Indirect:
+                nativeContext.destroy_indirect_buffer(new bgfx.IndirectBufferHandle { idx = buffer.nativeIndex });
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(buffer));
+        }
+    }
+
+    private void DestroyPipelineImmediately(BgfxPipelineResource pipeline)
+    {
+        nativeContext.destroy_program(pipeline.program);
+        if (pipeline.vertexLayoutHandle.Valid)
+        {
+            nativeContext.destroy_vertex_layout(pipeline.vertexLayoutHandle);
+        }
+    }
+
+    private static IReadOnlyDictionary<string, BgfxShaderBindingResource> ValidateReflectedBindings(
         IReadOnlyList<RenderShaderBindingDescriptor> declaredBindings,
         IReadOnlyDictionary<string, ReflectedUniform> reflected
     ) {
@@ -859,44 +961,7 @@ public sealed unsafe partial class BgfxDevice
         return result;
     }
 
-    private Dictionary<string, ReflectedUniform> ReflectShaders(params bgfx.ShaderHandle[] shaders)
-    {
-        var result = new Dictionary<string, ReflectedUniform>(StringComparer.Ordinal);
-        foreach (bgfx.ShaderHandle shader in shaders)
-        {
-            ushort count = GetShaderUniforms(shader, null, 0);
-            if (count == 0)
-            {
-                continue;
-            }
-
-            var uniforms = new bgfx.UniformHandle[count];
-            fixed (bgfx.UniformHandle* handles = uniforms)
-            {
-                ushort written = GetShaderUniforms(shader, handles, count);
-                for (int index = 0; index < written; index++)
-                {
-                    bgfx.UniformInfo info = default;
-                    GetUniformInfo(uniforms[index], &info);
-                    string name = UniformName(info);
-                    var reflected = new ReflectedUniform(uniforms[index], info.type, info.num);
-                    if (result.TryGetValue(name, out ReflectedUniform current)
-                        && (current.type != reflected.type || current.count != reflected.count)
-                    ) {
-                        throw new InvalidOperationException(
-                            $"Shader stages disagree about reflected binding '{name}'."
-                        );
-                    }
-
-                    result[name] = reflected;
-                }
-            }
-        }
-
-        return result;
-    }
-
-    private string UniformName(bgfx.UniformInfo info)
+    private static string UniformName(bgfx.UniformInfo info)
     {
         ReadOnlySpan<sbyte> nativeName = info.name;
         ReadOnlySpan<byte> name = MemoryMarshal.AsBytes(nativeName);
@@ -904,23 +969,7 @@ public sealed unsafe partial class BgfxDevice
         return Encoding.UTF8.GetString(terminator >= 0 ? name[..terminator] : name);
     }
 
-    private void AddVertexLayoutPadding(
-        bgfx.VertexLayout* layout,
-        int byteCount
-    ) {
-        if (byteCount < 0)
-        {
-            throw new InvalidOperationException("A resolved vertex layout cannot contain overlapping attributes.");
-        }
-        while (byteCount != 0)
-        {
-            byte chunk = checked((byte)Math.Min(byteCount, byte.MaxValue));
-            nativeContext.Raw.vertex_layout_skip(layout, chunk);
-            byteCount -= chunk;
-        }
-    }
-
-    private (byte count, bgfx.AttribType type, bool normalized, bool asInteger) AttributeFormat(RenderVertexFormat format)
+    private static (byte count, bgfx.AttribType type, bool normalized, bool asInteger) AttributeFormat(RenderVertexFormat format)
         => format switch
     {
         RenderVertexFormat.Float1 => (1, bgfx.AttribType.Float, false, false),
@@ -941,7 +990,7 @@ public sealed unsafe partial class BgfxDevice
         _ => throw new ArgumentOutOfRangeException(nameof(format))
     };
 
-    private bgfx.Attrib ToNativeAttribute(RenderVertexSemantic semantic)
+    private static bgfx.Attrib ToNativeAttribute(RenderVertexSemantic semantic)
         => semantic switch
     {
         RenderVertexSemantic.Position => bgfx.Attrib.Position,
@@ -965,7 +1014,7 @@ public sealed unsafe partial class BgfxDevice
         _ => throw new ArgumentOutOfRangeException(nameof(semantic))
     };
 
-    private bgfx.UniformType ToNativeUniformType(RenderUniformType type)
+    private static bgfx.UniformType ToNativeUniformType(RenderUniformType type)
         => type switch
     {
         RenderUniformType.Vector4 => bgfx.UniformType.Vec4,
@@ -974,7 +1023,7 @@ public sealed unsafe partial class BgfxDevice
         _ => throw new ArgumentOutOfRangeException(nameof(type))
     };
 
-    private ushort BufferFlags(
+    private static ushort BufferFlags(
         RenderBufferDescriptor descriptor,
         RenderIndexFormat indexFormat
     ) {
@@ -997,15 +1046,7 @@ public sealed unsafe partial class BgfxDevice
         return (ushort)flags;
     }
 
-    private bgfx.Memory* Copy(ReadOnlySpan<byte> data)
-    {
-        fixed (byte* pointer = data)
-        {
-            return nativeContext.Raw.copy(pointer, checked((uint)data.Length));
-        }
-    }
-
-    private void EnsureValid(
+    private static void EnsureValid(
         bool valid,
         string name
     ) {
@@ -1015,54 +1056,13 @@ public sealed unsafe partial class BgfxDevice
         }
     }
 
-    private void DestroyShaderIfValid(bgfx.ShaderHandle shader)
-    {
-        if (shader.Valid)
-        {
-            nativeContext.destroy_shader(shader);
-        }
-    }
+    private static bgfx.ShaderHandle InvalidShader() => new() { idx = ushort.MaxValue };
 
-    private void DestroyBufferImmediately(BgfxBufferResource buffer)
-    {
-        switch (buffer.kind)
-        {
-            case BgfxBufferKind.Vertex:
-                nativeContext.destroy_vertex_buffer(new bgfx.VertexBufferHandle { idx = buffer.nativeIndex });
-                break;
-            case BgfxBufferKind.Index:
-                nativeContext.destroy_index_buffer(new bgfx.IndexBufferHandle { idx = buffer.nativeIndex });
-                break;
-            case BgfxBufferKind.DynamicVertex:
-                nativeContext.destroy_dynamic_vertex_buffer(new bgfx.DynamicVertexBufferHandle { idx = buffer.nativeIndex });
-                break;
-            case BgfxBufferKind.DynamicIndex:
-                nativeContext.destroy_dynamic_index_buffer(new bgfx.DynamicIndexBufferHandle { idx = buffer.nativeIndex });
-                break;
-            case BgfxBufferKind.Indirect:
-                nativeContext.destroy_indirect_buffer(new bgfx.IndirectBufferHandle { idx = buffer.nativeIndex });
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(buffer));
-        }
-    }
+    private static bgfx.ProgramHandle InvalidProgram() => new() { idx = ushort.MaxValue };
 
-    private void DestroyPipelineImmediately(BgfxPipelineResource pipeline)
-    {
-        nativeContext.destroy_program(pipeline.program);
-        if (pipeline.vertexLayoutHandle.Valid)
-        {
-            nativeContext.destroy_vertex_layout(pipeline.vertexLayoutHandle);
-        }
-    }
+    private static bgfx.UniformHandle InvalidUniform() => new() { idx = ushort.MaxValue };
 
-    private bgfx.ShaderHandle InvalidShader() => new() { idx = ushort.MaxValue };
-
-    private bgfx.ProgramHandle InvalidProgram() => new() { idx = ushort.MaxValue };
-
-    private bgfx.UniformHandle InvalidUniform() => new() { idx = ushort.MaxValue };
-
-    private bgfx.VertexLayoutHandle InvalidVertexLayout() => new() { idx = ushort.MaxValue };
+    private static bgfx.VertexLayoutHandle InvalidVertexLayout() => new() { idx = ushort.MaxValue };
 
     private readonly record struct ReflectedUniform(
         bgfx.UniformHandle handle,

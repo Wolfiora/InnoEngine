@@ -143,13 +143,13 @@ internal sealed partial class AnimationWorkspace
 
     private string TrackLabel(string binding) => FindTrackEditor(binding) is { } editor ? TrackPath(editor) : binding;
 
-    private string TrackPath(AnimationTrackEditor editor)
+    private static string TrackPath(AnimationTrackEditor editor)
     {
         IReadOnlyList<string> path = editor.menuPath;
         return path.Count > 0 ? string.Join("/", path) : editor.label;
     }
 
-    private void ShowTrackPicker(
+    private static void ShowTrackPicker(
         Control anchor,
         IReadOnlyList<TrackChoice> choices
     ) {
@@ -160,7 +160,7 @@ internal sealed partial class AnimationWorkspace
             MaxHeight = 320,
             Padding = new Thickness(0),
             Background = Brushes.Transparent,
-            ItemTemplate = new FuncDataTemplate<TrackChoice>((
+            ItemTemplate = new FuncDataTemplate<TrackChoice>(static (
                 choice,
                 _
             ) => TrackChoiceView(choice))
@@ -239,7 +239,7 @@ internal sealed partial class AnimationWorkspace
         }
     }
 
-    private Control TrackChoiceView(TrackChoice? choice)
+    private static Control TrackChoiceView(TrackChoice? choice)
     {
         var label = new TextBlock { Text = choice?.path, TextTrimming = TextTrimming.CharacterEllipsis };
         ToolTip.SetTip(label, choice?.path);

@@ -9,20 +9,6 @@ namespace Inno.Build.SupportPacks;
 
 internal sealed class PlayerSupportPackPreparationIndex
 {
-    internal string? Read(
-        string root,
-        string target,
-        string preparation
-    ) {
-        string path = GetPath(root, target, preparation);
-        if (!File.Exists(path))
-        {
-            return null;
-        }
-        string fingerprint = File.ReadAllText(path);
-        return IsIdentity(fingerprint) ? fingerprint : null;
-    }
-
     internal void Write(
         string root,
         string target,
@@ -46,7 +32,21 @@ internal sealed class PlayerSupportPackPreparationIndex
             .RecordIndex(path, [paths.Resolve(root, target + "/" + content)]);
     }
 
-    private string GetPath(
+    internal static string? Read(
+        string root,
+        string target,
+        string preparation
+    ) {
+        string path = GetPath(root, target, preparation);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+        string fingerprint = File.ReadAllText(path);
+        return IsIdentity(fingerprint) ? fingerprint : null;
+    }
+
+    private static string GetPath(
         string root,
         string target,
         string preparation
@@ -59,7 +59,7 @@ internal sealed class PlayerSupportPackPreparationIndex
         return paths.RequireUnlinkedPath(root, paths.Resolve(root, target + "/.preparations/" + preparation));
     }
 
-    private bool IsIdentity(string identity)
+    private static bool IsIdentity(string identity)
         => identity.Length == 64
            && !Enumerable.Any(identity, static character => !char.IsAsciiHexDigitLower(character));
 }

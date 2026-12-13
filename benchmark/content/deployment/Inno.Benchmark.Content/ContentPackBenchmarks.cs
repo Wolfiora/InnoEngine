@@ -98,7 +98,7 @@ public class ContentPackBenchmarks
         int payloadBytes
     ) {
         var contentPackIndexCodec = new ContentPackIndexCodec();
-        var random = new Random(17);
+        var random = new System.Random(17);
         var entries = new List<ContentEntry>(count);
         var keys = new ContentKey[count];
         var output = new MemoryStream();

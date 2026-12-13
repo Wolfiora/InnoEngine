@@ -27,20 +27,20 @@ internal sealed class InjectRuntimeInputAction(
         }
         if (!inputs.Contains(viewportID!))
         {
-            return new EditorActionResult(
+            return EditorActionResult.Failure(
                 EditorActionStatus.Unavailable,
                 "The target world has no input endpoint in this host."
             );
         }
         if (context.clientID == Guid.Empty)
         {
-            return new EditorActionResult(EditorActionStatus.Conflict, "Virtual input requires an action client.");
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, "Virtual input requires an action client.");
         }
         if (context.argument.kind == EditorRuntimeInputKind.FocusRelease)
         {
             return inputs.ReleaseVirtualFocus(viewportID!, context.clientID)
-                   ? new EditorActionResult()
-                   : new EditorActionResult(
+                   ? EditorActionResult.Success()
+                   : EditorActionResult.Failure(
                        EditorActionStatus.Conflict,
                        "The calling action client does not own virtual focus for this target."
                    );
@@ -48,7 +48,7 @@ internal sealed class InjectRuntimeInputAction(
         if (context.argument.kind == EditorRuntimeInputKind.Scroll
             && (!float.IsFinite(context.argument.x) || !float.IsFinite(context.argument.y))
         ) {
-            return new EditorActionResult(EditorActionStatus.InvalidArguments, "Scroll offsets must be finite.");
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Scroll offsets must be finite.");
         }
         EditorViewportInputs.InputValidation validation = context.argument.kind == EditorRuntimeInputKind.PointerMove
                                                           ? inputs.ValidateVirtualPointer(
@@ -60,20 +60,20 @@ internal sealed class InjectRuntimeInputAction(
                                                           : inputs.ValidateVirtualInput(viewportID!, context.argument.outputGeneration);
         if (validation != EditorViewportInputs.InputValidation.Valid)
         {
-            return CreateValidationFailure(validation, viewportID!);
+            return ValidationFailure(validation, inputs.GetOutputGeneration(viewportID!));
         }
         if (context.argument.kind == EditorRuntimeInputKind.FocusAcquire)
         {
             return inputs.TryAcquireVirtualFocus(viewportID!, context.clientID, context.argument.outputGeneration)
-                   ? new EditorActionResult()
-                   : new EditorActionResult(
+                   ? EditorActionResult.Success()
+                   : EditorActionResult.Failure(
                        EditorActionStatus.Conflict,
                        "Another action client owns virtual focus for this target."
                    );
         }
         if (!inputs.OwnsVirtualFocus(viewportID!, context.clientID))
         {
-            return new EditorActionResult(
+            return EditorActionResult.Failure(
                 EditorActionStatus.Conflict,
                 "Acquire virtual focus before injecting runtime input."
             );
@@ -81,19 +81,36 @@ internal sealed class InjectRuntimeInputAction(
         Event evnt;
         try
         {
-            evnt = context.argument.CreateEvent();
+            evnt = CreateEvent(context.argument);
         }
         catch (ArgumentException exception)
         {
-            return new EditorActionResult(EditorActionStatus.InvalidArguments, exception.Message);
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, exception.Message);
         }
         return inputs.Deliver(viewportID!, context.clientID, context.argument.outputGeneration, evnt)
-               ? new EditorActionResult()
-               : new EditorActionResult(
+               ? EditorActionResult.Success()
+               : EditorActionResult.Failure(
                    EditorActionStatus.Conflict,
                    "The event conflicts with physical input or an unowned virtual device."
                );
     }
+
+    internal static Event CreateEvent(EditorRuntimeInput input)
+        => input.kind switch
+    {
+        EditorRuntimeInputKind.KeyDown => new KeyPressedEvent(0, input.key),
+        EditorRuntimeInputKind.KeyUp => new KeyReleasedEvent(0, input.key),
+        EditorRuntimeInputKind.PointerMove => new MouseMovedEvent(0, input.x, input.y),
+        EditorRuntimeInputKind.PointerDown => new MouseButtonPressedEvent(0, input.button),
+        EditorRuntimeInputKind.PointerUp => new MouseButtonReleasedEvent(0, input.button),
+        EditorRuntimeInputKind.Scroll => new MouseScrolledEvent(0, input.x, input.y),
+        EditorRuntimeInputKind.Text => new TextInputEvent(0, input.text),
+        EditorRuntimeInputKind.GamepadConnect => new GamepadEvent(input.gamepad, GamepadEventKind.Connected),
+        EditorRuntimeInputKind.GamepadValue
+            => new GamepadEvent(input.gamepad, GamepadEventKind.ValueChanged, input.control, input.value),
+        EditorRuntimeInputKind.GamepadDisconnect => new GamepadEvent(input.gamepad, GamepadEventKind.Disconnected),
+        _ => throw new ArgumentException($"Unknown runtime input kind '{input.kind}'.", nameof(input))
+    };
 
     private EditorActionResult? FindViewport(
         EditorActionContext<GameScene, EditorRuntimeInput> context,
@@ -107,26 +124,25 @@ internal sealed class InjectRuntimeInputAction(
         return previews.FindViewport(context.target, context.clientID, out viewportID);
     }
 
-    private EditorActionResult CreateValidationFailure(
+    private static EditorActionResult ValidationFailure(
         EditorViewportInputs.InputValidation validation,
-        string viewportID
+        ulong currentGeneration
     ) => validation switch
     {
         EditorViewportInputs.InputValidation.OutputUnavailable
-            => new EditorActionResult(
+            => EditorActionResult.Failure(
                 EditorActionStatus.Unavailable,
                 "The target output is not ready or no longer exists."
             ),
         EditorViewportInputs.InputValidation.StaleOutput
-            => new EditorActionResult(
+            => EditorActionResult.Failure(
                 EditorActionStatus.Conflict,
-                "The target output generation is stale; query the target again and use generation "
-                + $"{inputs.GetOutputGeneration(viewportID)}."
+                $"The target output generation is stale; query the target again and use generation {currentGeneration}."
             ),
         EditorViewportInputs.InputValidation.NonFinitePointer
-            => new EditorActionResult(EditorActionStatus.InvalidArguments, "Pointer coordinates must be finite."),
+            => EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Pointer coordinates must be finite."),
         EditorViewportInputs.InputValidation.PointerOutOfBounds
-            => new EditorActionResult(
+            => EditorActionResult.Failure(
                 EditorActionStatus.InvalidArguments,
                 "Pointer coordinates must lie within the current output pixel bounds."
             ),

@@ -41,7 +41,7 @@ internal sealed class ControlledSampleAssetImporter : AssetImporter<TextAsset>
         AssetImportWriter<TextAsset> output,
         CancellationToken cancellationToken
     ) {
-        if (context.assetPath.source == new AssetSourceID())
+        if (context.assetPath.source == AssetSourceID.project)
         {
             Control control = ExecutionBindingManager.instance.Resolve<ControlledSampleAssetImporter, Control>();
             control.workerThread = Environment.CurrentManagedThreadId;

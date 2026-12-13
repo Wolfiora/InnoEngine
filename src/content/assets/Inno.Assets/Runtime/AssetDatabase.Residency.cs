@@ -290,7 +290,7 @@ public sealed partial class AssetDatabase
         }
     }
 
-    private Task<Dictionary<Guid, byte[]>> StartPayloadPreparationAsync(SharedPayload[] reads)
+    private static Task<Dictionary<Guid, byte[]>> StartPayloadPreparationAsync(SharedPayload[] reads)
     {
         if (ExecutionContext.IsFlowSuppressed())
         {
@@ -302,7 +302,7 @@ public sealed partial class AssetDatabase
         }
     }
 
-    private async Task<Dictionary<Guid, byte[]>> AssemblePayloadsAsync(SharedPayload[] reads)
+    private static async Task<Dictionary<Guid, byte[]>> AssemblePayloadsAsync(SharedPayload[] reads)
     {
         // WhenAll observes every shared IO task before a failed closure relinquishes its reservations.
         await Task.WhenAll(reads.Select(static read => read.preparation)).ConfigureAwait(false);
@@ -361,7 +361,7 @@ public sealed partial class AssetDatabase
         internal Task<byte[]> preparation { get; }
         internal int owners { get; set; }
 
-        private async Task<byte[]> ReadPayloadAsync(
+        private static async Task<byte[]> ReadPayloadAsync(
             PayloadRead read,
             ContentReadLease lease,
             SemaphoreSlim slots,
@@ -378,7 +378,7 @@ public sealed partial class AssetDatabase
             }
         }
 
-        private async Task<byte[]> ReadPayloadContentAsync(
+        private static async Task<byte[]> ReadPayloadContentAsync(
             PayloadRead read,
             ContentReadLease lease,
             CancellationToken cancellationToken
@@ -395,7 +395,7 @@ public sealed partial class AssetDatabase
             return bytes;
         }
 
-        private async Task<byte[]> PrepareAsync(
+        private static async Task<byte[]> PrepareAsync(
             PayloadRead read,
             ContentReadLease lease,
             SemaphoreSlim slots,

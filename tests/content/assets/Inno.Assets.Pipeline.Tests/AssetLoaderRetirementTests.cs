@@ -25,7 +25,7 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("value.hookasset", "first");
         var options = new AssetPipelineOptions { assetRoot = workspace.assetRoot, libraryRoot = workspace.libraryRoot };
-        var path = new AssetPath("value.hookasset");
+        AssetPath path = AssetPath.Parse("value.hookasset");
         var first = new AssetPipeline(m_modules, m_types, m_serialization, m_identities, m_diagnostics, m_logs, options);
         WeakReference observer = Subscribe(first);
         IAssetLookup lookup = first.ForScope(AssetDeploymentScope.AuthoringOnly);
@@ -61,10 +61,10 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
             m_logs,
             new AssetPipelineOptions { assetRoot = workspace.assetRoot, libraryRoot = workspace.libraryRoot }
         );
-        HookAsset previous = pipeline.Load<HookAsset>(new AssetPath(new AssetSourceID(), "value.hookasset"));
+        HookAsset previous = pipeline.Load<HookAsset>(AssetPath.Project("value.hookasset"));
         workspace.WriteText("value.hookasset", "candidate");
         using AssetSourceMountTransaction transaction = pipeline.PrepareSourceMounts(pipeline.sourceMounts);
-        HookAsset candidate = transaction.Load<HookAsset>(new AssetPath(new AssetSourceID(), "value.hookasset"));
+        HookAsset candidate = transaction.Load<HookAsset>(AssetPath.Project("value.hookasset"));
         HookAsset retiring = commit ? previous : candidate;
         HookAsset retained = commit ? candidate : previous;
         retiring.pendingUnloads = 2;
@@ -95,14 +95,14 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("value.hookasset", "payload");
         AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        HookAsset asset = Assert.IsType<HookAsset>(loader.Load(new AssetPath(new AssetSourceID(), "value.hookasset"), typeof(HookAsset)));
+        HookAsset asset = Assert.IsType<HookAsset>(loader.Load(AssetPath.Project("value.hookasset"), typeof(HookAsset)));
         RuntimeIdentity identity = asset.identity.runtimeIdentity!.Value;
         asset.pendingUnloads = 1;
 
         Assert.Throws<RetirementPendingException>(loader.Dispose);
         Assert.Same(asset, m_identities.Get<AssetObject>(identity));
         Assert.Equal("payload", Encoding.UTF8.GetString(asset.runtimePayload.Span));
-        Assert.Throws<ObjectDisposedException>(() => loader.Load(new AssetPath(new AssetSourceID(), "value.hookasset"), typeof(HookAsset)));
+        Assert.Throws<ObjectDisposedException>(() => loader.Load(AssetPath.Project("value.hookasset"), typeof(HookAsset)));
         loader.Dispose();
         loader.Dispose();
         Assert.Null(m_identities.Get<AssetObject>(identity));
@@ -124,7 +124,7 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
             m_logs,
             new AssetPipelineOptions { assetRoot = workspace.assetRoot, libraryRoot = workspace.libraryRoot }
         );
-        HookAsset asset = pipeline.Load<HookAsset>(new AssetPath(new AssetSourceID(), "value.hookasset"));
+        HookAsset asset = pipeline.Load<HookAsset>(AssetPath.Project("value.hookasset"));
         asset.pendingUnloads = 1;
         pipeline.Dispose();
         pipeline.Dispose();
@@ -140,8 +140,8 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
         workspace.WriteText("a.hookasset", "pending");
         workspace.WriteText("b.hookasset", "failure");
         AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        HookAsset pending = Assert.IsType<HookAsset>(loader.Load(new AssetPath(new AssetSourceID(), "a.hookasset"), typeof(HookAsset)));
-        HookAsset failing = Assert.IsType<HookAsset>(loader.Load(new AssetPath(new AssetSourceID(), "b.hookasset"), typeof(HookAsset)));
+        HookAsset pending = Assert.IsType<HookAsset>(loader.Load(AssetPath.Project("a.hookasset"), typeof(HookAsset)));
+        HookAsset failing = Assert.IsType<HookAsset>(loader.Load(AssetPath.Project("b.hookasset"), typeof(HookAsset)));
         pending.pendingUnloads = 1;
         failing.failUnloading = true;
 
@@ -161,7 +161,7 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("value.hookasset", "payload");
         AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        HookAsset asset = Assert.IsType<HookAsset>(loader.Load(new AssetPath(new AssetSourceID(), "value.hookasset"), typeof(HookAsset)));
+        HookAsset asset = Assert.IsType<HookAsset>(loader.Load(AssetPath.Project("value.hookasset"), typeof(HookAsset)));
         File.Delete(workspace.SourcePath("value.hookasset"));
         loader.Rescan();
         Assert.True(asset.isMissing);
@@ -176,13 +176,13 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("value.slowasset", "payload");
         AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        Task<AssetObject?> loading = loader.LoadAsync(new AssetPath(new AssetSourceID(), "value.slowasset"), typeof(SlowAsset)).AsTask();
+        Task<AssetObject?> loading = loader.LoadAsync(AssetPath.Project("value.slowasset"), typeof(SlowAsset)).AsTask();
         try
         {
             Assert.True(SlowAssetImporter.IMPORT_STARTED.Wait(TimeSpan.FromSeconds(3)));
             Assert.Throws<RetirementPendingException>(loader.Dispose);
             Assert.Throws<ObjectDisposedException>(
-                () => loader.LoadAsync(new AssetPath(new AssetSourceID(), "value.slowasset"), typeof(SlowAsset))
+                () => loader.LoadAsync(AssetPath.Project("value.slowasset"), typeof(SlowAsset))
             );
         }
         finally
@@ -217,10 +217,10 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
             m_logs,
             new AssetPipelineOptions { assetRoot = workspace.assetRoot, libraryRoot = workspace.libraryRoot }
         );
-        HookAsset previous = pipeline.Load<HookAsset>(new AssetPath(new AssetSourceID(), "value.hookasset"));
+        HookAsset previous = pipeline.Load<HookAsset>(AssetPath.Project("value.hookasset"));
         workspace.WriteText("value.hookasset", "candidate");
         AssetSourceMountTransaction transaction = pipeline.PrepareSourceMounts(pipeline.sourceMounts);
-        HookAsset candidate = transaction.Load<HookAsset>(new AssetPath(new AssetSourceID(), "value.hookasset"));
+        HookAsset candidate = transaction.Load<HookAsset>(AssetPath.Project("value.hookasset"));
         HookAsset retiring = commit ? previous : candidate;
         HookAsset retained = commit ? candidate : previous;
         retiring.retirementExpired = true;
@@ -255,14 +255,14 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("value.hookasset", "runtime payload");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        Assert.NotNull(loader.Load(new AssetPath(new AssetSourceID(), "value.hookasset"), typeof(HookAsset)));
+        Assert.NotNull(loader.Load(AssetPath.Project("value.hookasset"), typeof(HookAsset)));
         string contentRoot = Path.Combine(workspace.libraryRoot, "Runtime");
         loader.ExportRuntimeArtifacts(contentRoot);
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
         var identities = new IdentityAllocator();
         using ContentTestStore contentStore = ContentTestStore.FromDirectory(contentRoot);
         var database = new AssetDatabase(contentStore, serialization, m_types.current, identities);
-        HookAsset asset = database.Load<HookAsset>(new AssetPath(new AssetSourceID(), "value.hookasset"));
+        HookAsset asset = database.Load<HookAsset>(AssetPath.Project("value.hookasset"));
         RuntimeIdentity identity = asset.identity.runtimeIdentity!.Value;
         asset.pendingUnloads = 1;
 
@@ -284,7 +284,7 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
         workspace.WriteText("Hooks/value.hookasset", "value");
         AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         HookAsset asset = Assert.IsType<HookAsset>(
-            loader.Load(new AssetPath(new AssetSourceID(), "Hooks/value.hookasset"), typeof(HookAsset))
+            loader.Load(AssetPath.Project("Hooks/value.hookasset"), typeof(HookAsset))
         );
 
         loader.Dispose();

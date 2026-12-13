@@ -52,7 +52,7 @@ public sealed class SdkRestoreTests
     ) {
         string root = TestRepository.GetRoot(typeof(SdkRestoreTests).Assembly);
         string project = Path.Combine(root, "src", "foundation", "core", "Inno.Core.IO", "Inno.Core.IO.csproj");
-        string host = m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string host = ToolchainEnvironment.ResolveExecutable("dotnet");
         string workspace = Path.Combine(Path.GetTempPath(), "InnoSdkRestore", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workspace);
         workspace = new PhysicalPathResolver().Resolve(workspace);

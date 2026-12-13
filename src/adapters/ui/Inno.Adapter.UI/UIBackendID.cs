@@ -8,11 +8,6 @@ namespace Inno.Adapter.UI;
 public readonly record struct UIBackendID
 {
     /// <summary>
-    /// Identifies the bundled RmlUi implementation.
-    /// </summary>
-    public const string RML_UI = "inno.ui.rmlui";
-
-    /// <summary>
     /// Creates an ordinal, case-sensitive backend identifier.
     /// </summary>
     /// <param name="value">
@@ -30,6 +25,11 @@ public readonly record struct UIBackendID
         }
         this.value = value;
     }
+
+    /// <summary>
+    /// Gets the identifier of the bundled RmlUi implementation, not a closed backend list.
+    /// </summary>
+    public static UIBackendID rmlUI { get; } = new("inno.ui.rmlui");
 
     /// <summary>
     /// Gets the stable identifier; the default value is unassigned.

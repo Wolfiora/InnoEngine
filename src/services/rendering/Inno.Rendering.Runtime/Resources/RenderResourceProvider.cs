@@ -29,7 +29,7 @@ public abstract class RenderResourceProvider
     /// <returns>
     /// A binding token accepted by the material-pass construction helpers.
     /// </returns>
-    protected MaterialBinding CreateUniformBinding(
+    protected static MaterialBinding CreateUniformBinding(
         RenderBindingID id,
         ReadOnlySpan<byte> data
     ) => new(new RenderMaterialBinding(RenderMaterialBindingKind.Uniform, id, data.ToArray(), default, default));
@@ -49,7 +49,7 @@ public abstract class RenderResourceProvider
     /// <returns>
     /// A binding token accepted by the material-pass construction helpers.
     /// </returns>
-    protected MaterialBinding CreateTextureBinding(
+    protected static MaterialBinding CreateTextureBinding(
         RenderBindingID id,
         PersistentTextureHandle texture,
         RenderSamplerState sampler
@@ -74,7 +74,7 @@ public abstract class RenderResourceProvider
     /// A resolved material pass ready for automatic material binding. Calls to
     /// <see cref="RenderMaterialPass.UsesBinding"/> require the overload carrying the compiled interface.
     /// </returns>
-    protected RenderMaterialPass CreateMaterialPass(
+    protected static RenderMaterialPass CreateMaterialPass(
         ShaderPassDefinition definition,
         GraphicsPipelineHandle graphicsPipeline,
         ComputePipelineHandle computePipeline,
@@ -105,7 +105,7 @@ public abstract class RenderResourceProvider
     /// <returns>
     /// A resolved material pass ready for command binding.
     /// </returns>
-    protected RenderMaterialPass CreateMaterialPass(
+    protected static RenderMaterialPass CreateMaterialPass(
         ShaderPassDefinition definition,
         GraphicsPipelineHandle graphicsPipeline,
         ComputePipelineHandle computePipeline,
@@ -145,7 +145,7 @@ public abstract class RenderResourceProvider
     /// <returns>
     /// Resolved geometry owned by the current device generation.
     /// </returns>
-    protected RenderGeometry CreateGeometry(
+    protected static RenderGeometry CreateGeometry(
         PersistentBufferHandle vertexBuffer,
         PersistentBufferHandle indexBuffer,
         RenderVertexLayout vertexLayout,

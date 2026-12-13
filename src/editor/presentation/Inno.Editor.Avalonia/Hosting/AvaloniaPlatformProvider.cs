@@ -10,11 +10,6 @@ namespace Inno.Editor.Avalonia;
 /// </summary>
 public sealed class AvaloniaPlatformProvider : PlatformBackendProvider
 {
-    /// <summary>
-    /// The desktop platform identifier used by Editor composition.
-    /// </summary>
-    public const string BACKEND_ID = "inno.platform.avalonia";
-
     private readonly Func<Window, (PlatformNativeHandles handles, IDisposable? owner)> m_createSurface;
     private readonly bool m_extendClientArea;
     private readonly bool m_useWindowIcon;
@@ -35,13 +30,18 @@ public sealed class AvaloniaPlatformProvider : PlatformBackendProvider
         Func<Window, (PlatformNativeHandles handles, IDisposable? owner)> createSurface,
         bool extendClientArea = true,
         bool useWindowIcon = false
-    ) : base(new PlatformBackendID(BACKEND_ID))
+    ) : base(backendID)
     {
         ArgumentNullException.ThrowIfNull(createSurface);
         m_createSurface = createSurface;
         m_extendClientArea = extendClientArea;
         m_useWindowIcon = useWindowIcon;
     }
+
+    /// <summary>
+    /// Gets the desktop platform identifier used by Editor composition.
+    /// </summary>
+    public static PlatformBackendID backendID { get; } = new("inno.platform.avalonia");
 
     /// <inheritdoc/>
     public override IPlatformApplication CreateApplication()

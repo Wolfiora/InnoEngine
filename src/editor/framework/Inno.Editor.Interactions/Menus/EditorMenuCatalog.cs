@@ -119,7 +119,7 @@ internal sealed class EditorMenuCatalog(
         {
             IReadOnlyList<EditorMenuItem> children = Resolve(node.children, context);
             Placement? actionPlacement = null;
-            var presentation = new EditorActionPresentation(false);
+            EditorActionPresentation presentation = EditorActionPresentation.hidden;
             EditorActionContext? actionContext = null;
             int order = children.Count > 0 ? children[0].order : node.order;
             bool separatorBefore = false;
@@ -146,11 +146,11 @@ internal sealed class EditorMenuCatalog(
                 {
                     continue;
                 }
-                presentation = new EditorActionPresentation(true);
+                presentation = EditorActionPresentation.visible;
             }
             EditorActionAvailability availability = actionPlacement?.actionID is string placed
                                                     ? actions.Query(placed, actionContext!)
-                                                    : new EditorActionAvailability();
+                                                    : EditorActionAvailability.available;
             string label = string.IsNullOrWhiteSpace(presentation.displayName) ? node.label : presentation.displayName!;
             result.Add(
                 new EditorMenuItem(
@@ -180,7 +180,7 @@ internal sealed class EditorMenuCatalog(
         return result.AsReadOnly();
     }
 
-    private Placement CreatePlacement(
+    private static Placement CreatePlacement(
         string path,
         string? actionID,
         int order,
@@ -195,7 +195,7 @@ internal sealed class EditorMenuCatalog(
         return new Placement(string.Join('/', segments), segments, actionID, order, separatorBefore, argument);
     }
 
-    private void AddPlacement(
+    private static void AddPlacement(
         MutableNode root,
         Placement placement
     ) {
@@ -219,7 +219,7 @@ internal sealed class EditorMenuCatalog(
         current.placements.Add(placement);
     }
 
-    private TemplateNode[] Merge(
+    private static TemplateNode[] Merge(
         TemplateNode[] nodes,
         Placement placement,
         int depth
@@ -267,10 +267,10 @@ internal sealed class EditorMenuCatalog(
         return result;
     }
 
-    private TemplateNode[] FreezeTemplate(IEnumerable<MutableNode> nodes)
+    private static TemplateNode[] FreezeTemplate(IEnumerable<MutableNode> nodes)
         => nodes.OrderBy(static value => value.order)
             .ThenBy(static value => value.label, StringComparer.Ordinal)
-            .Select(node => new TemplateNode(
+            .Select(static node => new TemplateNode(
                 node.label,
                 node.order,
                 node.separatorBefore,

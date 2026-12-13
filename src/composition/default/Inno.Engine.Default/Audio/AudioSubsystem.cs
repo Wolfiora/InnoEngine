@@ -10,9 +10,9 @@ namespace Inno.Engine.Default;
 internal sealed class AudioSubsystem
 {
     internal RuntimeSubsystemBinding Create(EngineSessionComposition context)
-        => context.audioOverride ?? new RuntimeSubsystemBinding<AudioRuntime>(owner => CreateRuntime(context, owner));
+        => context.audioOverride ?? RuntimeSubsystemBinding.For(owner => CreateRuntime(context, owner));
 
-    private AudioRuntime CreateRuntime(
+    private static AudioRuntime CreateRuntime(
         EngineSessionComposition composition,
         RuntimeSubsystemContext owner
     ) {
@@ -63,7 +63,7 @@ internal sealed class AudioSubsystem
             {
                 throw new InvalidOperationException("The configured default mixer could not be activated.");
             }
-            if (!runtime.SetBusVolume(new AudioBusID(AudioBusID.MASTER_ID), settings.masterVolume))
+            if (!runtime.SetBusVolume(AudioBusID.master, settings.masterVolume))
             {
                 throw new InvalidOperationException("The configured master volume could not be applied.");
             }

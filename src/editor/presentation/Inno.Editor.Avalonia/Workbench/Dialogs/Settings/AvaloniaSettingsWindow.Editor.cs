@@ -20,27 +20,27 @@ internal sealed partial class AvaloniaSettingsWindow
         Control? control = definition switch
         {
             JobBudgetSetting budget => CreateJobBudgetField(field, budget, value),
-            VerticalSyncSetting => Check(m_verticalSyncSetting.Get(value), enabled =>
+            VerticalSyncSetting => Check(VerticalSyncSetting.Get(value), enabled =>
             {
-                m_verticalSyncSetting.Set(value, enabled);
+                VerticalSyncSetting.Set(value, enabled);
                 m_session.UpdateDirty(field);
             }),
-            ClearConsoleOnPlaySetting => Check(m_clearConsoleOnPlaySetting.Get(value), enabled =>
+            ClearConsoleOnPlaySetting => Check(ClearConsoleOnPlaySetting.Get(value), enabled =>
             {
-                m_clearConsoleOnPlaySetting.Set(value, enabled);
+                ClearConsoleOnPlaySetting.Set(value, enabled);
                 m_session.UpdateDirty(field);
             }),
             MaximumFrameRateSetting => CreateIntegerField(
                 field,
-                m_maximumFrameRateSetting.Get(value),
+                MaximumFrameRateSetting.Get(value),
                 MaximumFrameRateSetting.LIMIT,
-                rate => m_maximumFrameRateSetting.Set(value, rate)
+                rate => MaximumFrameRateSetting.Set(value, rate)
             ),
             CodeAnalysisDelaySetting => CreateIntegerField(
                 field,
-                m_codeAnalysisDelaySetting.Get(value),
+                CodeAnalysisDelaySetting.Get(value),
                 CodeAnalysisDelaySetting.LIMIT,
-                milliseconds => m_codeAnalysisDelaySetting.Set(value, milliseconds)
+                milliseconds => CodeAnalysisDelaySetting.Set(value, milliseconds)
             ),
             _ => null
         };
@@ -60,7 +60,7 @@ internal sealed partial class AvaloniaSettingsWindow
         JobResourceManager jobs = JobResourceManager.instance;
         int capacity = jobs.maximumComputeCapacity;
         var effective = new TextBlock { Classes = { "secondary" }, TextWrapping = TextWrapping.Wrap };
-        NumericUpDown custom = m_formFields.PositiveInt(Math.Min(limit, capacity), count =>
+        NumericUpDown custom = AvaloniaFormFields.PositiveInt(Math.Min(limit, capacity), count =>
         {
             limit = count;
             UpdateDraft();
@@ -68,7 +68,7 @@ internal sealed partial class AvaloniaSettingsWindow
         custom.Maximum = capacity;
         custom.IsVisible = mode == JobBudgetMode.Custom;
         AutomationProperties.SetName(custom, "Custom compute limit");
-        ComboBox policy = m_formFields.Select(
+        ComboBox policy = AvaloniaFormFields.Select(
             Enum.GetValues<JobBudgetMode>(),
             mode,
             static choice => choice == JobBudgetMode.EnergySaving ? "Energy saving" : choice.ToString(),

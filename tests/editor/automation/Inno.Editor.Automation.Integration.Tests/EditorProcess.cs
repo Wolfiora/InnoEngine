@@ -58,7 +58,7 @@ internal sealed class EditorProcess : IAsyncDisposable
             {
                 throw new InvalidOperationException($"Editor exit {m_process.ExitCode}.\n{await m_errors}\n{await m_output}");
             }
-            if (m_editorAutomationSessions.Discover(m_editorAutomationSessions.defaultDirectory)
+            if (m_editorAutomationSessions.Discover(EditorAutomationSessions.defaultDirectory)
                 .Any(candidate => candidate.sessionID == sessionID)
             ) {
                 throw new InvalidOperationException("The Editor did not retire its discovery record.");
@@ -87,7 +87,7 @@ internal sealed class EditorProcess : IAsyncDisposable
             var sessions = new EditorAutomationSessions();
             while (!process.HasExited && elapsed.Elapsed < TimeSpan.FromMinutes(2))
             {
-                EditorAutomationSession? session = sessions.Discover(sessions.defaultDirectory)
+                EditorAutomationSession? session = sessions.Discover(EditorAutomationSessions.defaultDirectory)
                     .SingleOrDefault(candidate => candidate.processID == process.Id && candidate.projectDirectory == project);
                 if (session is not null)
                 {

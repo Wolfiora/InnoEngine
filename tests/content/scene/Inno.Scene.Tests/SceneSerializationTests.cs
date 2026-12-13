@@ -14,7 +14,6 @@ namespace Inno.Scene.Tests;
 [Collection(SceneTestsCollection.NAME)]
 public sealed partial class SceneSerializationTests : IDisposable
 {
-    private readonly SerializationContext m_emptyContext = new();
     private readonly TypeCatalog m_types;
     private readonly SerializationRegistry m_serialization;
     private readonly SerializationContext m_serializationContext;
@@ -132,7 +131,7 @@ public sealed partial class SceneSerializationTests : IDisposable
         byte[] bytes = m_serialization.Serialize(sourceRoot, m_serializationContext);
 
         var targetScene = new GameScene("Target");
-        SerializationContext context = m_emptyContext.With(targetScene);
+        SerializationContext context = SerializationContext.empty.With(targetScene);
         GameObject first = m_serialization.Deserialize<GameObject>(bytes, context);
         GameObject second = m_serialization.Deserialize<GameObject>(bytes, context);
         SceneManager.LoadScene(sourceScene);
@@ -197,7 +196,7 @@ public sealed partial class SceneSerializationTests : IDisposable
         var scene = new GameScene("GameLayer Values");
         LayerValueComponent component = scene.CreateObject("Object").AddComponent<LayerValueComponent>();
         component.layer = new GameLayer(9);
-        component.mask = new GameLayerMask([new GameLayer(2), new GameLayer(9)]);
+        component.mask = GameLayerMask.FromLayers([new GameLayer(2), new GameLayer(9)]);
 
         byte[] bytes = m_serialization.Serialize(scene, m_serializationContext);
         SceneManager.LoadScene(scene);

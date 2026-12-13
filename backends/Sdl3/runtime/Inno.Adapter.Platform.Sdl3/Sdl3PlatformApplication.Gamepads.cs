@@ -67,7 +67,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
         m_gamepads.Clear();
     }
 
-    private GamepadControl? TranslateAxis(SDLGamepadAxis axis)
+    private static GamepadControl? TranslateAxis(SDLGamepadAxis axis)
         => axis switch
     {
         SDLGamepadAxis.SDL_GAMEPAD_AXIS_LEFTX => GamepadControl.LeftX,
@@ -79,7 +79,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
         _ => null
     };
 
-    private GamepadControl? TranslateButton(SDLGamepadButton button)
+    private static GamepadControl? TranslateButton(SDLGamepadButton button)
         => button switch
     {
         SDLGamepadButton.SDL_GAMEPAD_BUTTON_SOUTH => GamepadControl.South,

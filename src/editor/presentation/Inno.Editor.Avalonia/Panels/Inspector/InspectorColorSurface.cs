@@ -6,11 +6,33 @@ using Avalonia.Media;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed class InspectorColorSurface(
-    InspectorColorSurfaceKind kind,
-    InspectorColorPalette palette
-) : Control
+internal sealed class InspectorColorSurface(InspectorColorSurfaceKind kind) : Control
 {
+    private static readonly IPen BORDER = new Pen(new SolidColorBrush(Color.FromRgb(91, 94, 101)));
+    private static readonly IPen HANDLE_EDGE = new Pen(Brushes.Black, 3);
+    private static readonly IPen HANDLE = new Pen(Brushes.White);
+    private static readonly RelativePoint TOP = new(0, 0, RelativeUnit.Relative);
+    private static readonly RelativePoint RIGHT = new(1, 0, RelativeUnit.Relative);
+    private static readonly RelativePoint BOTTOM = new(0, 1, RelativeUnit.Relative);
+    private static readonly IBrush CHECK_LIGHT = new SolidColorBrush(Color.FromRgb(140, 140, 140));
+    private static readonly IBrush CHECK_DARK = new SolidColorBrush(Color.FromRgb(95, 95, 95));
+
+    private static readonly LinearGradientBrush HUE = new()
+    {
+        StartPoint = TOP,
+        EndPoint = RIGHT,
+        GradientStops =
+        [
+            new GradientStop(Colors.Red, 0),
+            new GradientStop(Colors.Yellow, 1d / 6),
+            new GradientStop(Colors.Lime, 2d / 6),
+            new GradientStop(Colors.Cyan, 3d / 6),
+            new GradientStop(Colors.Blue, 4d / 6),
+            new GradientStop(Colors.Magenta, 5d / 6),
+            new GradientStop(Colors.Red, 1)
+        ]
+    };
+
     private HsvColor m_color;
 
     /// <inheritdoc/>
@@ -26,18 +48,18 @@ internal sealed class InspectorColorSurface(
             {
                 case InspectorColorSurfaceKind.Spectrum:
                     Color tint = HsvColor.ToRgb(m_color.H, 1, 1, 1);
-                    context.FillRectangle(Gradient(Colors.White, tint, palette.right), rect);
-                    context.FillRectangle(Gradient(Color.FromArgb(0, 0, 0, 0), Colors.Black, palette.bottom), rect);
+                    context.FillRectangle(Gradient(Colors.White, tint, RIGHT), rect);
+                    context.FillRectangle(Gradient(Color.FromArgb(0, 0, 0, 0), Colors.Black, BOTTOM), rect);
                     handle = new Point(rect.Width * m_color.S, rect.Height * (1 - m_color.V));
                     break;
                 case InspectorColorSurfaceKind.Hue:
-                    context.FillRectangle(palette.hue, rect);
+                    context.FillRectangle(HUE, rect);
                     handle = new Point(rect.Width * m_color.H / 360, rect.Height / 2);
                     break;
                 case InspectorColorSurfaceKind.Alpha:
                     DrawChecks(context, rect);
                     context.FillRectangle(
-                        Gradient(Color.FromArgb(0, rgb.R, rgb.G, rgb.B), Color.FromRgb(rgb.R, rgb.G, rgb.B), palette.right),
+                        Gradient(Color.FromArgb(0, rgb.R, rgb.G, rgb.B), Color.FromRgb(rgb.R, rgb.G, rgb.B), RIGHT),
                         rect
                     );
                     handle = new Point(rect.Width * m_color.A, rect.Height / 2);
@@ -51,12 +73,12 @@ internal sealed class InspectorColorSurface(
                     break;
             }
         }
-        context.DrawRectangle(null, palette.border, rect.Deflate(0.5), radius, radius);
+        context.DrawRectangle(null, BORDER, rect.Deflate(0.5), radius, radius);
         if (sampled is not null && rect.Width >= 12 && rect.Height >= 12)
         {
             handle = new Point(Math.Clamp(handle.X, 5, rect.Width - 5), Math.Clamp(handle.Y, 5, rect.Height - 5));
-            context.DrawEllipse(null, palette.handleEdge, handle, 4, 4);
-            context.DrawEllipse(null, palette.handle, handle, 4, 4);
+            context.DrawEllipse(null, HANDLE_EDGE, handle, 4, 4);
+            context.DrawEllipse(null, HANDLE, handle, 4, 4);
         }
     }
 
@@ -105,23 +127,23 @@ internal sealed class InspectorColorSurface(
         args.Handled = true;
     }
 
-    private LinearGradientBrush Gradient(
+    private static LinearGradientBrush Gradient(
         Color left,
         Color right,
         RelativePoint end
-    ) => new() { StartPoint = palette.top, EndPoint = end, GradientStops = [new GradientStop(left, 0), new GradientStop(right, 1)] };
+    ) => new() { StartPoint = TOP, EndPoint = end, GradientStops = [new GradientStop(left, 0), new GradientStop(right, 1)] };
 
-    private void DrawChecks(
+    private static void DrawChecks(
         DrawingContext context,
         Rect rect
     ) {
         const int CELL = 5;
-        context.FillRectangle(palette.checkDark, rect);
+        context.FillRectangle(CHECK_DARK, rect);
         for (int y = 0; y < rect.Height; y += CELL)
         {
             for (int x = y / CELL % 2 * CELL; x < rect.Width; x += 2 * CELL)
             {
-                context.FillRectangle(palette.checkLight, new Rect(x, y, CELL, CELL));
+                context.FillRectangle(CHECK_LIGHT, new Rect(x, y, CELL, CELL));
             }
         }
     }

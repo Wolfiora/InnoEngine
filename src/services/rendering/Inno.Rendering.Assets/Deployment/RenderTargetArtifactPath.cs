@@ -77,8 +77,8 @@ public sealed class RenderTargetArtifactPath
         );
     }
 
-    private string HashVariant(string value)
+    private static string HashVariant(string value)
         => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    private string HashSlot(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    private static string HashSlot(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }

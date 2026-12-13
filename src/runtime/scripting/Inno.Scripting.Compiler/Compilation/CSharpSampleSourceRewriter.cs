@@ -47,7 +47,7 @@ public sealed class CSharpSampleSourceRewriter : IAssetSampleSourceRewriter
             ).GetRoot(context.cancellationToken);
             AttributeSyntax[] attributes = root.DescendantNodes()
                 .OfType<AttributeSyntax>()
-                .Where(attribute => IsStableTypeID(attribute.Name.ToString()))
+                .Where(static attribute => IsStableTypeID(attribute.Name.ToString()))
                 .ToArray();
             if (attributes.Length == 0)
             {
@@ -85,5 +85,5 @@ public sealed class CSharpSampleSourceRewriter : IAssetSampleSourceRewriter
         }
     }
 
-    private bool IsStableTypeID(string name) => name.Split('.').Last() is "StableTypeID" or "StableTypeIDAttribute";
+    private static bool IsStableTypeID(string name) => name.Split('.').Last() is "StableTypeID" or "StableTypeIDAttribute";
 }

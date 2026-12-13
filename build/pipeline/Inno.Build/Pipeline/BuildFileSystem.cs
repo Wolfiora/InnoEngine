@@ -60,7 +60,7 @@ internal sealed class BuildFileSystem
         }
     }
 
-    internal async ValueTask CopyFileAsync(
+    internal static async ValueTask CopyFileAsync(
         string source,
         string destination,
         CancellationToken cancellationToken
@@ -89,7 +89,7 @@ internal sealed class BuildFileSystem
         }
     }
 
-    internal void InstallDirectoryAtomically(
+    internal static void InstallDirectoryAtomically(
         string source,
         string destination
     ) {

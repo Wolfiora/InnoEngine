@@ -28,7 +28,7 @@ public sealed class StandardNativeDeployment
     public IPlayerSupportPackValidator CreateValidator(
         BuildTargetID target,
         string extension
-    ) => new DeploymentValidator(this, target, extension);
+    ) => new DeploymentValidator(target, extension);
 
     /// <summary>
     /// Encodes the exact runtime payload selected by the platform layout.
@@ -42,7 +42,7 @@ public sealed class StandardNativeDeployment
     /// <returns>
     /// Native loading metadata for the complete closure.
     /// </returns>
-    public IReadOnlyDictionary<string, byte[]> CreateMetadata(
+    public static IReadOnlyDictionary<string, byte[]> CreateMetadata(
         IReadOnlyList<NativeBuildProduct> products,
         IReadOnlyDictionary<string, string> payloads
     ) {
@@ -68,7 +68,7 @@ public sealed class StandardNativeDeployment
         return new Dictionary<string, byte[]> { [NativeDeploymentIndex.FILE_NAME] = index.Encode() };
     }
 
-    private void Add(
+    private static void Add(
         IDictionary<string, string> mapping,
         string alias,
         string path
@@ -80,7 +80,7 @@ public sealed class StandardNativeDeployment
         mapping[alias] = path;
     }
 
-    private void AddLibraryAliases(
+    private static void AddLibraryAliases(
         IDictionary<string, string> libraries,
         string stem,
         string path
@@ -93,7 +93,6 @@ public sealed class StandardNativeDeployment
     }
 
     private sealed class DeploymentValidator(
-        StandardNativeDeployment deployment,
         BuildTargetID target,
         string extension
     ) : IPlayerSupportPackValidator
@@ -104,7 +103,7 @@ public sealed class StandardNativeDeployment
         public void Validate(string directory)
         {
             string root = m_paths.Resolve(directory, "native");
-            var index = new NativeDeploymentIndex(
+            NativeDeploymentIndex index = NativeDeploymentIndex.Decode(
                 File.ReadAllBytes(Path.Combine(root, NativeDeploymentIndex.FILE_NAME))
             );
             if (index.targetID != target.value)
@@ -124,7 +123,7 @@ public sealed class StandardNativeDeployment
             var expectedLibraries = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (string path in actual.Where(path => path.EndsWith(extension, StringComparison.Ordinal)))
             {
-                deployment.AddLibraryAliases(expectedLibraries, Path.GetFileName(path)[..^extension.Length], path);
+                AddLibraryAliases(expectedLibraries, Path.GetFileName(path)[..^extension.Length], path);
             }
             if (index.libraries.Count != expectedLibraries.Count
                 || expectedLibraries.Any(pair => !index.libraries.TryGetValue(pair.Key, out string? path) || path != pair.Value)

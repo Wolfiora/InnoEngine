@@ -16,8 +16,6 @@ namespace Inno.Tooling.Documentation.Integration.Tests;
 [Collection(nameof(DocumentationApiFixture))]
 public sealed class ApiPackageImportTests : DocumentationApiFixture
 {
-    private readonly FileLeaseSource m_leases = new();
-
     [Fact]
     public async Task PackageImportPreservesManualProseAndSkipsRevisionOnlyChanges()
     {
@@ -90,7 +88,7 @@ public sealed class ApiPackageImportTests : DocumentationApiFixture
         Bind();
         byte[] binding = File.ReadAllBytes(Path.Combine(m_root, "reference/engine.lock.json"));
         byte[] facts = File.ReadAllBytes(Path.Combine(m_root, "reference/api/probe.json"));
-        using (FileLease writer = await m_leases.AcquireAsync(
+        using (FileLease writer = await FileLease.AcquireAsync(
             Path.Combine(m_root, "artifacts/api-sync/writer.lock"),
             Timeout.InfiniteTimeSpan
         )) {

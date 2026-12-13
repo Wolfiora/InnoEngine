@@ -134,7 +134,7 @@ internal sealed unsafe class MiniAudioDecoderBuffer : IDisposable
         }
     }
 
-    private void Check(MaResult result)
+    private static void Check(MaResult result)
     {
         if (result != MaResult.MA_SUCCESS)
         {

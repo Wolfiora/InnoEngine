@@ -61,7 +61,7 @@ public sealed class EditorPlayModeController :
     private ScriptExecutionSession? m_execution;
     private IDisposable? m_liveCompilation;
     private EditorExecutionInputBridge? m_input;
-    private InputSnapshot m_snapshot = new(0);
+    private InputSnapshot m_snapshot = InputSnapshot.empty;
     private EditorPlayModeState m_state;
     private float m_playTime;
     private long m_frameCount;
@@ -235,7 +235,7 @@ public sealed class EditorPlayModeController :
         m_randomSeed = randomSeed;
         m_retirement = null;
         m_lastFailure = null;
-        m_activeSessionID = default(LogSessionID);
+        m_activeSessionID = LogSessionID.none;
         m_compilationTicket = m_scripting.RequestCompilation();
         SetState(EditorPlayModeState.Compiling);
         return true;
@@ -412,7 +412,7 @@ public sealed class EditorPlayModeController :
                 CompleteEditingTransition();
             }
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }
@@ -454,7 +454,7 @@ public sealed class EditorPlayModeController :
         catch (Exception exception)
         {
             m_engineHost.generations.Fault(exception);
-            if (new RetirementFailure(exception).FindPending() is not null)
+            if (RetirementPendingException.Find(exception) is not null)
             {
                 throw;
             }
@@ -653,16 +653,14 @@ public sealed class EditorPlayModeController :
                     referenceResolvers = m_runtimeOptions.referenceResolvers,
                     createSubsystems = _ =>
                     [
-                        new RuntimeSubsystemBinding<InputRuntime>(
-                            owner => new InputRuntime(execution.createInput(), owner.identities, owner.events)
-                        )
+                        RuntimeSubsystemBinding.For(owner => new InputRuntime(execution.createInput(), owner.identities, owner.events))
                     ]
                 });
                 m_presentationSuspension = m_presentation.scenes.SuspendLifecycle();
                 m_sceneLease = m_scenes.BeginPlayMode(m_presentation, m_execution.InspectObject);
                 m_input = new EditorExecutionInputBridge(m_presentation.subsystems.GetRequiredSubsystem<InputRuntime>());
                 m_liveCompilation = ((IEditorLiveCompilation)m_scripting).BindExecution(m_execution);
-                m_activeSessionID = new LogSessionID();
+                m_activeSessionID = LogSessionID.Create();
                 m_startClock = true;
             }
             else
@@ -689,7 +687,7 @@ public sealed class EditorPlayModeController :
             m_lastFailure = $"Play Mode could not start: {exception.Message}";
             m_entryFailed = true;
             SetState(EditorPlayModeState.Stopping);
-            if (new RetirementFailure(exception).FindPending() is RetirementTimeoutException)
+            if (RetirementPendingException.Find(exception) is RetirementTimeoutException)
             {
                 m_startupRetirementFailure = exception;
                 throw;
@@ -712,13 +710,13 @@ public sealed class EditorPlayModeController :
                 CompleteEditingTransition();
             }
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is RetirementTimeoutException)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is RetirementTimeoutException)
         {
             m_engineHost.generations.Fault(failure);
             m_lastFailure = failure.Message;
             throw;
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null) { }
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null) { }
         catch (Exception exception)
         {
             m_engineHost.generations.Fault(exception);
@@ -765,7 +763,7 @@ public sealed class EditorPlayModeController :
             execution!.releaseOutput();
             DisposeResource(ref m_input, ref m_retirementFailures);
             m_outputSize = null;
-            m_snapshot = new InputSnapshot(0);
+            m_snapshot = InputSnapshot.empty;
         }
         DisposeResource(ref m_sceneLease, ref m_retirementFailures);
         DisposeResource(ref m_presentation, ref m_retirementFailures);
@@ -791,7 +789,7 @@ public sealed class EditorPlayModeController :
     private void CompleteEditingTransition()
     {
         m_compilationTicket = null;
-        m_activeSessionID = default(LogSessionID);
+        m_activeSessionID = LogSessionID.none;
         m_playTime = 0f;
         SetState(EditorPlayModeState.Editing);
     }
@@ -811,7 +809,7 @@ public sealed class EditorPlayModeController :
         }
     }
 
-    private string CreateCompilationFailure(IScriptCompilationTicket ticket)
+    private static string CreateCompilationFailure(IScriptCompilationTicket ticket)
     {
         ScriptCompilationResult? compilation = ticket.result;
         if (compilation is null)
@@ -829,7 +827,7 @@ public sealed class EditorPlayModeController :
         return "Play Mode is unavailable because the active script compilation failed.";
     }
 
-    private void DisposeResource<T>(
+    private static void DisposeResource<T>(
         ref T? resource,
         ref List<Exception>? failures
     ) where T : class, IDisposable
@@ -843,7 +841,7 @@ public sealed class EditorPlayModeController :
         {
             owned.Dispose();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }

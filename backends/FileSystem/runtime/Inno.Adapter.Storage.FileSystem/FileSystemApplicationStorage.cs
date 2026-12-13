@@ -329,7 +329,7 @@ public sealed class FileSystemApplicationStorage : IApplicationStorage, IDisposa
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(m_disposed, this);
 
-    private void RejectLink(FileSystemInfo entry)
+    private static void RejectLink(FileSystemInfo entry)
     {
         if (entry.LinkTarget is not null || (entry.Attributes & FileAttributes.ReparsePoint) != 0)
         {

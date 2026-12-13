@@ -9,7 +9,7 @@ namespace Inno.Editor.Automation.Tests;
 internal sealed class AutomationCancelableAction : EditorAction
 {
     protected override EditorActionResult Execute(EditorActionContext context)
-        => new EditorActionResult(WaitForCancellationAsync(context.cancellationToken));
+        => EditorActionResult.Pending(WaitForCancellationAsync(context.cancellationToken));
 
     private static async Task<EditorActionResult> WaitForCancellationAsync(CancellationToken cancellationToken)
     {
@@ -20,7 +20,7 @@ internal sealed class AutomationCancelableAction : EditorAction
         }
         catch (OperationCanceledException)
         {
-            return new EditorActionResult(EditorActionStatus.Canceled, "The deferred test action was canceled.");
+            return EditorActionResult.Failure(EditorActionStatus.Canceled, "The deferred test action was canceled.");
         }
     }
 }

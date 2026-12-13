@@ -30,7 +30,7 @@ public sealed class ReflectionSerializationMetadataSource : ISerializationMetada
     private SerializationTypeMetadata BuildMetadata(Type type)
     {
         SerializationCollectionMetadata? collection = null;
-        if (m_collections.TryGetMapTypes(type, out Type keyType, out Type valueType))
+        if (ReflectionCollectionMetadata.TryGetMapTypes(type, out Type keyType, out Type valueType))
         {
             collection = new SerializationCollectionMetadata(
                 valueType,
@@ -44,7 +44,7 @@ public sealed class ReflectionSerializationMetadataSource : ISerializationMetada
                 )
             );
         }
-        else if (m_collections.TryGetSequenceElementType(type, out Type elementType))
+        else if (ReflectionCollectionMetadata.TryGetSequenceElementType(type, out Type elementType))
         {
             collection = new SerializationCollectionMetadata(
                 elementType,
@@ -58,12 +58,12 @@ public sealed class ReflectionSerializationMetadataSource : ISerializationMetada
         Action<object, SerializationContext>? restored = null;
         if (typeof(ISerializable).IsAssignableFrom(type))
         {
-            members = m_objects.BuildSerializableMembers(type);
+            members = ReflectionObjectMetadata.BuildSerializableMembers(type);
             restored = m_objects.CreateRestoreHandler(type);
         }
         else if (type.IsValueType && !type.IsPrimitive && !type.IsEnum && type != typeof(Guid) && type != typeof(decimal))
         {
-            members = m_structs.BuildMembers(type);
+            members = ReflectionStructMetadata.BuildMembers(type);
         }
 
         Func<object>? factory = !type.IsAbstract && !type.IsInterface && !type.ContainsGenericParameters
@@ -120,7 +120,7 @@ public sealed class ReflectionSerializationMetadataSource : ISerializationMetada
         );
     }
 
-    private object CreateInstance(Type type)
+    private static object CreateInstance(Type type)
     {
         try
         {
@@ -134,7 +134,7 @@ public sealed class ReflectionSerializationMetadataSource : ISerializationMetada
         }
     }
 
-    private ulong? ReadCaptureRevision(
+    private static ulong? ReadCaptureRevision(
         object value,
         Func<object, object?> reader
     ) {

@@ -40,7 +40,7 @@ public sealed class StaticGraphRestoreTests
         string expectedTarget
     ) {
         string root = TestRepository.GetRoot(typeof(StaticGraphRestoreTests).Assembly);
-        string host = m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string host = ToolchainEnvironment.ResolveExecutable("dotnet");
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         string output = await m_toolchainEnvironment.CaptureOutputAsync(
             host,
@@ -84,7 +84,7 @@ public sealed class StaticGraphRestoreTests
         try
         {
             string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
-                          ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+                          ?? ToolchainEnvironment.ResolveExecutable("dotnet");
             string entry = Path.Combine(root, "entry", "InnoEngine.Editor", "InnoEngine.Editor.csproj");
             string artifacts = Path.Combine(fixture, "managed");
             string[] common = ["-p:Configuration=Debug", "-p:ArtifactsPath=" + artifacts, "-nodeReuse:false"];
@@ -148,7 +148,7 @@ public sealed class StaticGraphRestoreTests
     {
         string root = TestRepository.GetRoot(typeof(StaticGraphRestoreTests).Assembly);
         string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
-                      ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+                      ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         IReadOnlyDictionary<string, string?> environment = m_dotNetSdkEnvironment.Create(host);
         string owner = Path.Combine(Path.GetTempPath(), "InnoStaticGraphRestoreTests");
         string fixture = m_paths.Resolve(owner, Guid.NewGuid().ToString("N"));

@@ -112,15 +112,15 @@ public sealed class ImportSettingsTests
         using var fixture = new Fixture();
         File.WriteAllText(Path.Combine(fixture.assetRoot, "lookup.txt"), "first");
         using AssetLoader loader = fixture.CreateLoader();
-        TextAsset dependency = Assert.IsType<TextAsset>(loader.Load(new AssetPath(new AssetSourceID(), "lookup.txt"), typeof(TextAsset)));
+        TextAsset dependency = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("lookup.txt"), typeof(TextAsset)));
         ConfiguredAsset asset = Assert.IsType<ConfiguredAsset>(loader.Load(Fixture.path, typeof(ConfiguredAsset)));
         AssetImportSettingsSnapshot snapshot = loader.GetImportSettings(Fixture.path);
         Assert.True(loader.SaveImportSettings(Fixture.path, new ConfiguredSettings { lookup = dependency }, snapshot.fingerprint));
-        Assert.Contains(new AssetPath(new AssetSourceID(), "lookup.txt"), loader.GetImportDependencies(asset));
+        Assert.Contains(AssetPath.Project("lookup.txt"), loader.GetImportDependencies(asset));
         Assert.Empty(loader.GetDependencies(asset));
         Assert.Equal("1:source:first", asset.value);
         File.WriteAllText(Path.Combine(fixture.assetRoot, "lookup.txt"), "second");
-        Assert.True(loader.Import(new AssetPath(new AssetSourceID(), "lookup.txt")));
+        Assert.True(loader.Import(AssetPath.Project("lookup.txt")));
         ConfiguredAsset reloaded = Assert.IsType<ConfiguredAsset>(loader.Load(Fixture.path, typeof(ConfiguredAsset)));
         Assert.Equal("1:source:second", reloaded.value);
     }
@@ -189,7 +189,7 @@ public sealed class ImportSettingsTests
             Directory.Delete(m_root, true);
         }
 
-        internal static AssetPath path => new AssetPath(new AssetSourceID(), "value.configured");
+        internal static AssetPath path => AssetPath.Project("value.configured");
 
         internal string assetRoot => Path.Combine(m_root, "Assets");
         internal string sourcePath => Path.Combine(assetRoot, "value.configured");
@@ -205,7 +205,7 @@ public sealed class ImportSettingsTests
                 m_diagnostics,
                 m_logs,
                 [
-                    new AssetSourceMount(new AssetSourceID(), Path.Combine(m_root, "EmptyProject"), false),
+                    new AssetSourceMount(AssetSourceID.project, Path.Combine(m_root, "EmptyProject"), false),
                     new AssetSourceMount(id, assetRoot, true)
                 ],
                 Path.Combine(m_root, "ReadOnlyLibrary")

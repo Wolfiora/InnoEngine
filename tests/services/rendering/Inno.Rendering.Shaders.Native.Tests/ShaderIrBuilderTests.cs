@@ -13,7 +13,7 @@ public sealed class ShaderIrBuilderTests
     public void NumericGraphLowersToTypedOrderedValuesInsteadOfSourceFragments()
     {
         var builder = new ShaderIrBuilder();
-        ShaderIrValue input = builder.Input("brightness", new ShaderSourceType("float"));
+        ShaderIrValue input = builder.Input("brightness", ShaderSourceType.Atomic("float"));
         ShaderIrValue scaled = builder.Binary(ShaderIrOperation.Multiply, input, builder.Constant(2f));
         ShaderIrValue clamped = builder.Binary(ShaderIrOperation.Minimum, scaled, builder.Constant(1f));
         ShaderIrBlock block = builder.Build(new Dictionary<string, ShaderIrValue> { ["color"] = clamped });
@@ -26,8 +26,8 @@ public sealed class ShaderIrBuilderTests
         ], block.instructions.Select(static value => value.operation));
         Assert.Equal("float", block.outputs["color"].type.id);
         Assert.Equal(0x4000_0000UL, block.instructions[1].constantBits);
-        Assert.Same(input, builder.Input("brightness", new ShaderSourceType("float")));
-        Assert.Throws<ArgumentException>(() => builder.Input("brightness", new ShaderSourceType("int")));
+        Assert.Same(input, builder.Input("brightness", ShaderSourceType.Atomic("float")));
+        Assert.Throws<ArgumentException>(() => builder.Input("brightness", ShaderSourceType.Atomic("int")));
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public sealed class ShaderIrBuilderTests
         Assert.Throws<ArgumentException>(() => first.Binary(ShaderIrOperation.Add, a, first.Constant(1)));
         Assert.Throws<ArgumentException>(() => first.Binary(ShaderIrOperation.SourceCall, a, a));
         Assert.Throws<ArgumentException>(() => first.Build(new Dictionary<string, ShaderIrValue> { ["wrong"] = b }));
-        Assert.Throws<ArgumentException>(() => first.Input("empty", new ShaderSourceType("void")));
+        Assert.Throws<ArgumentException>(() => first.Input("empty", ShaderSourceType.Atomic("void")));
     }
 
     [Fact]
@@ -64,13 +64,13 @@ public sealed class ShaderIrBuilderTests
         var builder = new ShaderIrBuilder();
         ShaderIrValue x = builder.Constant(1f);
         ShaderIrValue y = builder.Constant(2f);
-        ShaderIrValue vector = builder.Construct(new ShaderSourceType("float2"), x, y);
-        var structure = new ShaderSourceType(
+        ShaderIrValue vector = builder.Construct(ShaderSourceType.Atomic("float2"), x, y);
+        ShaderSourceType structure = ShaderSourceType.Structure(
             "Surface",
             [new ShaderSourceField("uv", vector.type), new ShaderSourceField("intensity", x.type)]
         );
         ShaderIrValue surface = builder.Construct(structure, vector, x);
-        ShaderIrValue array = builder.Construct(new ShaderSourceType(structure, 2), surface, surface);
+        ShaderIrValue array = builder.Construct(ShaderSourceType.ArrayOf(structure, 2), surface, surface);
         Assert.True(structure.IsEquivalentTo(builder.Extract(array, 1).type));
         Assert.Equal("float2", builder.Extract(surface, 0).type.id);
         Assert.Equal("float", builder.Extract(vector, 1).type.id);
@@ -85,7 +85,7 @@ public sealed class ShaderIrBuilderTests
     {
         var builder = new ShaderIrBuilder();
         ShaderIrValue matrix = builder.Construct(
-            new ShaderSourceType("float2x3"),
+            ShaderSourceType.Atomic("float2x3"),
             Enumerable.Range(1, 6).Select(value => builder.Constant((float)value)).ToArray()
         );
         Assert.Equal("float3", builder.Extract(matrix, 1).type.id);
@@ -103,7 +103,7 @@ public sealed class ShaderIrBuilderTests
         Assert.Equal("float", builder.Select(comparison, a, b).type.id);
         Assert.Throws<ArgumentException>(() => builder.Select(a, a, b));
         Assert.Throws<ArgumentException>(() => builder.Select(comparison, a, builder.Constant(1)));
-        ShaderIrValue vector = builder.Construct(new ShaderSourceType("float2"), a, b);
+        ShaderIrValue vector = builder.Construct(ShaderSourceType.Atomic("float2"), a, b);
         Assert.Throws<ArgumentException>(() => builder.Binary(ShaderIrOperation.Equal, vector, vector));
         Assert.Throws<ArgumentException>(() => builder.Binary(ShaderIrOperation.Add, comparison, comparison));
     }
@@ -117,7 +117,7 @@ public sealed class ShaderIrBuilderTests
         Assert.True(module.succeeded);
         var builder = new ShaderIrBuilder();
         ShaderIrValue gain = builder.Binary(ShaderIrOperation.Multiply, builder.Constant(0.5f), builder.Constant(2f));
-        ShaderIrValue uv = builder.Construct(new ShaderSourceType("float2"), builder.Constant(0f), builder.Constant(1f));
+        ShaderIrValue uv = builder.Construct(ShaderSourceType.Atomic("float2"), builder.Constant(0f), builder.Constant(1f));
         // Dictionary insertion order must not become native function argument order.
         IReadOnlyDictionary<string, ShaderIrValue> outputs = builder.Call(module, "test", new Dictionary<string, ShaderIrValue>
         {

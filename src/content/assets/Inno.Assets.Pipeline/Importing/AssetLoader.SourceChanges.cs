@@ -297,7 +297,7 @@ public sealed partial class AssetLoader
         return stampChanged;
     }
 
-    private bool IsMounted(string canonicalPath) => m_mounts.ContainsKey(new AssetPath(canonicalPath).source);
+    private bool IsMounted(string canonicalPath) => m_mounts.ContainsKey(AssetPath.Parse(canonicalPath).source);
 
     private void ApplySourceChangesLocked(IReadOnlyList<AssetChangedEvent> changes)
     {
@@ -411,7 +411,7 @@ public sealed partial class AssetLoader
                 AssetObject replaced = record.asset;
                 m_runtimeOwner.Initialize(
                     replaced,
-                    new AssetPath(newNormalized),
+                    AssetPath.Parse(newNormalized),
                     record.meta.sourceHash,
                     ReadOnlyMemory<byte>.Empty,
                     true,
@@ -429,7 +429,7 @@ public sealed partial class AssetLoader
             record.meta.diagnostics = [];
             if (record.asset is not null)
             {
-                m_runtimeOwner.UpdateAssetPath(record.asset, new AssetPath(newNormalized));
+                m_runtimeOwner.UpdateAssetPath(record.asset, AssetPath.Parse(newNormalized));
             }
         }
         m_recordsByPath[newNormalized] = record;
@@ -444,8 +444,8 @@ public sealed partial class AssetLoader
 
         bool catalogChanged = false;
         bool stale = importer is not null && IsStale(record, out catalogChanged);
-        bool scopeChanged = m_assetScopeRules.ReadPathScope(new AssetPath(oldNormalized))
-                            != m_assetScopeRules.ReadPathScope(new AssetPath(newNormalized));
+        bool scopeChanged = m_assetScopeRules.ReadPathScope(AssetPath.Parse(oldNormalized))
+                            != m_assetScopeRules.ReadPathScope(AssetPath.Parse(newNormalized));
         if (importer is not null
             && (!string.Equals(importer.importerID, record.meta.importerId, StringComparison.Ordinal)
                 || stale || scopeChanged)
@@ -590,7 +590,7 @@ public sealed partial class AssetLoader
             record.meta.diagnostics = [];
             if (record.asset is not null)
             {
-                m_runtimeOwner.UpdateAssetPath(record.asset, new AssetPath(destination));
+                m_runtimeOwner.UpdateAssetPath(record.asset, AssetPath.Parse(destination));
             }
             m_recordsByPath[destination] = record;
             UpdateGraphsLocked(record);
@@ -601,7 +601,7 @@ public sealed partial class AssetLoader
     private bool IsSourceIgnored(
         string relativePath,
         bool isDirectory
-    ) => IsSourceIgnored(new AssetPath(relativePath), isDirectory);
+    ) => IsSourceIgnored(AssetPath.Parse(relativePath), isDirectory);
 
     private bool IsSourceIgnored(
         AssetPath assetPath,
@@ -625,7 +625,7 @@ public sealed partial class AssetLoader
         {
             return false;
         }
-        var path = new AssetPath(relativePath);
-        return m_assetSample.IsRoot(path) || m_assetSample.Contains(path, isDirectory: false);
+        AssetPath path = AssetPath.Parse(relativePath);
+        return AssetSample.IsRoot(path) || m_assetSample.Contains(path, isDirectory: false);
     }
 }

@@ -15,12 +15,11 @@ public sealed class NativeDllLoaderTests
 #else
     private const string LIBRARY_NAME = "SDL3-release";
 #endif
-    private readonly NativeDllLoader m_loader = new();
 
     [Fact]
     public void ExplicitDeploymentSupportsIndependentLibraryOwners()
     {
-        string libraryPath = m_loader.FindNativeLibrary(LIBRARY_NAME);
+        string libraryPath = new NativeDllLoader().FindNativeLibrary(LIBRARY_NAME);
         nint first = NativeLibrary.Load(libraryPath);
         try
         {
@@ -85,24 +84,24 @@ public sealed class NativeDllLoaderTests
     [InlineData("SDL?")]
     public void InvalidNamesFailBeforeDeploymentLookup(string libraryName)
     {
-        ArgumentException failure = Assert.Throws<ArgumentException>(() => m_loader.FindNativeLibrary(libraryName));
+        ArgumentException failure = Assert.Throws<ArgumentException>(() => new NativeDllLoader().FindNativeLibrary(libraryName));
         Assert.Equal(nameof(libraryName), failure.ParamName);
     }
 
     [Fact]
     public void NullNamesFailBeforeDeploymentLookup()
     {
-        ArgumentNullException failure = Assert.Throws<ArgumentNullException>(() => m_loader.FindNativeLibrary(null!));
+        ArgumentNullException failure = Assert.Throws<ArgumentNullException>(() => new NativeDllLoader().FindNativeLibrary(null!));
         Assert.Equal("libraryName", failure.ParamName);
     }
 
     [SupportedOSPlatform("windows")]
-    private void LoadSdlFromDeepOutputDirectory(
+    private static void LoadSdlFromDeepOutputDirectory(
         int pathLength,
         bool extendedRoot
     ) {
         string root = Path.Combine(Path.GetTempPath(), "InnoSdlDeployment", Guid.NewGuid().ToString("N"));
-        string source = m_loader.FindNativeLibrary(LIBRARY_NAME);
+        string source = new NativeDllLoader().FindNativeLibrary(LIBRARY_NAME);
         string fileName = Path.GetFileName(source);
         string directory = Path.Combine(root, new string('a', pathLength - root.Length - fileName.Length - 2));
         Directory.CreateDirectory(directory);
@@ -117,8 +116,7 @@ public sealed class NativeDllLoaderTests
                 new Dictionary<string, string>()
             );
             string selectedRoot = extendedRoot ? @"\\?\" + directory : directory;
-            var decoded = new NativeDeploymentIndex(deployment.Encode());
-            string library = decoded.ResolveLibrary(selectedRoot, LIBRARY_NAME);
+            string library = NativeDeploymentIndex.Decode(deployment.Encode()).ResolveLibrary(selectedRoot, LIBRARY_NAME);
             nint module = NativeLibrary.Load(library, typeof(SDL).Assembly, null);
             try
             {

@@ -35,11 +35,11 @@ public sealed class EditorAutomationProtocol
     internal const int ARTIFACT_CHUNK_BYTES = 256 * 1024;
     internal const int MAX_INLINE_RESPONSE_BYTES = ((MAX_ARTIFACT_BYTES + 2) / 3 * 4) + ARTIFACT_CHUNK_BYTES;
 
-    private readonly SearchValues<char> m_base64Alphabet = SearchValues.Create(
+    private static readonly SearchValues<char> BASE64_ALPHABET = SearchValues.Create(
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
     );
 
-    private readonly EditorAutomationJsonContext m_json = new(new JsonSerializerOptions
+    private static readonly EditorAutomationJsonContext JSON = new(new JsonSerializerOptions
     {
         MaxDepth = 64,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -47,18 +47,10 @@ public sealed class EditorAutomationProtocol
         RespectNullableAnnotations = true
     });
 
-    private readonly JsonSerializerOptions m_queryResults;
-
-    /// <summary>
-    /// Creates an isolated serializer and query metadata cache for this protocol endpoint.
-    /// </summary>
-    public EditorAutomationProtocol()
+    private static readonly JsonSerializerOptions QUERY_RESULTS = new(JSON.Options)
     {
-        m_queryResults = new(m_json.Options)
-        {
-            TypeInfoResolver = JsonTypeInfoResolver.Combine(m_json, new DefaultJsonTypeInfoResolver())
-        };
-    }
+        TypeInfoResolver = JsonTypeInfoResolver.Combine(JSON, new DefaultJsonTypeInfoResolver())
+    };
 
     /// <summary>
     /// Decodes an owned request without resolving targets or executing actions.
@@ -75,7 +67,7 @@ public sealed class EditorAutomationProtocol
     public EditorAutomationRequest ReadRequest(ReadOnlySpan<byte> utf8)
     {
         ValidateLength(utf8.Length);
-        return JsonSerializer.Deserialize(utf8, m_json.EditorAutomationRequest)
+        return JsonSerializer.Deserialize(utf8, JSON.EditorAutomationRequest)
                ?? throw new JsonException("An automation request cannot be null.");
     }
 
@@ -91,7 +83,7 @@ public sealed class EditorAutomationProtocol
     public byte[] WriteRequest(EditorAutomationRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        byte[] result = JsonSerializer.SerializeToUtf8Bytes(request, m_json.EditorAutomationRequest);
+        byte[] result = JsonSerializer.SerializeToUtf8Bytes(request, JSON.EditorAutomationRequest);
         ValidateLength(result.Length);
         return result;
     }
@@ -108,7 +100,7 @@ public sealed class EditorAutomationProtocol
     public EditorAutomationResponse ReadResponse(ReadOnlySpan<byte> utf8)
     {
         ValidateLength(utf8.Length, MAX_INLINE_RESPONSE_BYTES);
-        EditorAutomationResponse response = JsonSerializer.Deserialize(utf8, m_json.EditorAutomationResponse)
+        EditorAutomationResponse response = JsonSerializer.Deserialize(utf8, JSON.EditorAutomationResponse)
                                             ?? throw new JsonException("An automation response cannot be null.");
         if (utf8.Length > MAX_MESSAGE_BYTES
             && (response.artifact is not { base64: string encoded } artifact || !IsInlineArtifact(artifact, encoded))
@@ -140,12 +132,6 @@ public sealed class EditorAutomationProtocol
         return SerializeResponse(response);
     }
 
-    internal bool FitsInlineResponse(
-        int receiptLength,
-        int byteCount
-    ) => byteCount is >= 0 and <= MAX_ARTIFACT_BYTES
-         && receiptLength - "null"u8.Length + 2 + Base64.GetMaxEncodedToUtf8Length(byteCount) <= MAX_INLINE_RESPONSE_BYTES;
-
     internal EditorAutomationResponse ToInlineResponse(EditorAutomationReply reply)
     {
         if (reply.payload is not EditorActionArtifact payload || reply.receipt.artifact is not { } artifact)
@@ -169,7 +155,13 @@ public sealed class EditorAutomationProtocol
         }
     }
 
-    internal EditorAutomationArtifact Omit(
+    internal static bool FitsInlineResponse(
+        int receiptLength,
+        int byteCount
+    ) => byteCount is >= 0 and <= MAX_ARTIFACT_BYTES
+         && receiptLength - "null"u8.Length + 2 + Base64.GetMaxEncodedToUtf8Length(byteCount) <= MAX_INLINE_RESPONSE_BYTES;
+
+    internal static EditorAutomationArtifact Omit(
         EditorAutomationArtifact artifact,
         EditorAutomationArtifactOmissionReason reason
     ) => artifact with
@@ -178,31 +170,31 @@ public sealed class EditorAutomationProtocol
         disposition = new EditorAutomationArtifactDisposition.Omitted(reason)
     };
 
-    internal JsonElement CaptureQueryResult(
+    internal static JsonElement CaptureQueryResult(
         object? value,
         Type type,
         Guid sessionID
     ) {
-        var options = new JsonSerializerOptions(m_queryResults);
+        var options = new JsonSerializerOptions(QUERY_RESULTS);
         options.Converters.Add(new EditorAutomationObjectReferenceJsonConverter(sessionID));
         return JsonSerializer.SerializeToElement(value, options.GetTypeInfo(type));
     }
 
-    internal JsonElement Capture<T>(T value)
-        => JsonSerializer.SerializeToElement(value, (JsonTypeInfo<T>)m_json.GetTypeInfo(typeof(T))!);
+    internal static JsonElement Capture<T>(T value)
+        => JsonSerializer.SerializeToElement(value, (JsonTypeInfo<T>)JSON.GetTypeInfo(typeof(T))!);
 
-    internal JsonElement Capture<T>(
+    internal static JsonElement Capture<T>(
         T value,
         Guid sessionID
     ) {
-        var options = new JsonSerializerOptions(m_queryResults);
+        var options = new JsonSerializerOptions(QUERY_RESULTS);
         options.Converters.Add(new EditorAutomationObjectReferenceJsonConverter(sessionID));
         return JsonSerializer.SerializeToElement(value, typeof(T), options);
     }
 
-    internal JsonNode DescribeRequestProperty(string name)
+    internal static JsonNode DescribeRequestProperty(string name)
     {
-        Type type = m_json.EditorAutomationRequest.Properties.Single(property => property.Name == name).PropertyType;
+        Type type = JSON.EditorAutomationRequest.Properties.Single(property => property.Name == name).PropertyType;
         if (type == typeof(JsonElement?))
         {
             return new JsonObject();
@@ -211,25 +203,25 @@ public sealed class EditorAutomationProtocol
         {
             return new JsonObject { ["type"] = "string", ["format"] = "uuid" };
         }
-        return m_json.Options.GetJsonSchemaAsNode(type, new JsonSchemaExporterOptions { TreatNullObliviousAsNonNullable = true });
+        return JSON.Options.GetJsonSchemaAsNode(type, new JsonSchemaExporterOptions { TreatNullObliviousAsNonNullable = true });
     }
 
-    private byte[] SerializeResponse(EditorAutomationResponse response)
+    private static byte[] SerializeResponse(EditorAutomationResponse response)
     {
-        byte[] result = JsonSerializer.SerializeToUtf8Bytes(response, m_json.EditorAutomationResponse);
+        byte[] result = JsonSerializer.SerializeToUtf8Bytes(response, JSON.EditorAutomationResponse);
         ValidateLength(result.Length);
         return result;
     }
 
-    private bool IsInlineArtifact(
+    private static bool IsInlineArtifact(
         EditorAutomationArtifact artifact,
         string encoded
     ) => artifact.disposition is EditorAutomationArtifactDisposition.InlineAvailable
          && artifact.byteCount is >= 0 and <= MAX_ARTIFACT_BYTES
          && encoded.Length == Base64.GetMaxEncodedToUtf8Length(artifact.byteCount)
-         && !encoded.AsSpan().ContainsAnyExcept(m_base64Alphabet);
+         && !encoded.AsSpan().ContainsAnyExcept(BASE64_ALPHABET);
 
-    private byte[] CreateInlineFrame(
+    private static byte[] CreateInlineFrame(
         ReadOnlySpan<byte> receipt,
         int encodedLength,
         out int contentOffset
@@ -272,7 +264,7 @@ public sealed class EditorAutomationProtocol
         throw new JsonException("The artifact receipt has no empty inline slot.");
     }
 
-    private void ValidateLength(
+    private static void ValidateLength(
         int length,
         int maximum = MAX_MESSAGE_BYTES
     ) {

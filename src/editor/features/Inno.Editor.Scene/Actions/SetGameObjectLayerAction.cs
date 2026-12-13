@@ -17,8 +17,8 @@ internal sealed class SetGameObjectLayerAction(SceneEdits edits) : EditorAction<
         => context.targets.Count > 0
            && context.targets.All(target => target is GameObject gameObject && edits.CanEdit(gameObject))
            && (uint)context.argument < GameLayer.MAX_COUNT
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("Every target must be an editable object and the layer must be in range.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Every target must be an editable object and the layer must be in range.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameObject, int> context)
@@ -30,6 +30,6 @@ internal sealed class SetGameObjectLayerAction(SceneEdits edits) : EditorAction<
             edits.SetGameObjectLayer(target, new GameLayer(context.argument));
         }
         transaction.Commit();
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

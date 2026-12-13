@@ -26,8 +26,8 @@ internal sealed class ResetComponentCommand(SceneEdits edits) : EditorAction<Gam
            && context.targets.All(target => (
                target is GameComponent component && component is not MissingGameComponent && edits.CanEdit(component)
            ))
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("Every target must be an available component in an editable scene.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Every target must be an available component in an editable scene.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -47,6 +47,6 @@ internal sealed class ResetComponentCommand(SceneEdits edits) : EditorAction<Gam
             edits.ResetComponent(component);
         }
         transaction.Commit();
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

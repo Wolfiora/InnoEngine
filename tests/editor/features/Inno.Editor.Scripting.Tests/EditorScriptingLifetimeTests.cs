@@ -25,7 +25,7 @@ public sealed class EditorScriptingLifetimeTests : ScriptingPipelineFixture
             Guid.NewGuid(),
             Guid.NewGuid(),
             "inno.csharp",
-            new AssetPath(new AssetSourceID(), "Draft.cs").ToString(),
+            AssetPath.Project("Draft.cs").ToString(),
             SOURCE,
             false,
             true,

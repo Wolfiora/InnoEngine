@@ -6,5 +6,5 @@ namespace Inno.Editor.Core.Tests;
 public sealed class OverloadedNumberAction : EditorArgumentAction<int>
 {
     protected override EditorActionResult Execute(EditorActionArgumentContext<int> context)
-        => new EditorActionResult(EditorActionStatus.Unavailable, "number implementation");
+        => EditorActionResult.Failure(EditorActionStatus.Unavailable, "number implementation");
 }

@@ -24,7 +24,7 @@ public sealed class ScriptExecutionWorker
     internal const string PIPE_VARIABLE = "INNO_SCRIPT_EXECUTION_PIPE";
     internal const string SECRET_VARIABLE = "INNO_SCRIPT_EXECUTION_SECRET";
     internal const PipeOptions PIPE_OPTIONS = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
-    internal const int STARTUP_MILLISECONDS = 10_000;
+    internal static readonly TimeSpan STARTUP_TIMEOUT = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Serves the private role on the calling thread after authenticating its launching Editor.
@@ -82,13 +82,11 @@ public sealed class ScriptExecutionWorker
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(createModuleSource);
-        var receiver = new ScriptExecutionGeneration.Receiver();
-        ScriptExecutionGeneration generation = receiver.ReceiveAsync(channel, cancellationToken)
+        ScriptExecutionGeneration generation = ScriptExecutionGeneration.ReceiveAsync(channel, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
-        string directory = new ScriptExecutionArtifacts.Verifier()
-            .VerifyAsync(projectDirectory, generation, cancellationToken)
+        string directory = ScriptExecutionArtifacts.VerifyAsync(projectDirectory, generation, cancellationToken)
             .GetAwaiter()
             .GetResult();
         IModuleSource[] sources = generation.modules.Select(module => createModuleSource(module, directory)).ToArray();
@@ -98,11 +96,11 @@ public sealed class ScriptExecutionWorker
             load.Activate();
             load.Complete();
         }
-        receiver.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+        ScriptExecutionGeneration.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
         return generation.contentPack is string file ? (Path.Combine(directory, file), generation.artifacts[file]) : null;
     }
 
-    private async Task<(NamedPipeClientStream pipe, ScriptExecutionIdentity identity, ScriptExecutionChannel channel)> ConnectAsync(
+    private static async Task<(NamedPipeClientStream pipe, ScriptExecutionIdentity identity, ScriptExecutionChannel channel)> ConnectAsync(
         Guid productBuildID,
         CancellationToken cancellationToken
     ) {
@@ -123,7 +121,7 @@ public sealed class ScriptExecutionWorker
         try
         {
             using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            startup.CancelAfter(STARTUP_MILLISECONDS);
+            startup.CancelAfter(STARTUP_TIMEOUT);
             await pipe.ConnectAsync(startup.Token).ConfigureAwait(false);
             ScriptExecutionIdentity identity = await new ScriptExecutionHandshake().AcceptAsync(
                 channel,

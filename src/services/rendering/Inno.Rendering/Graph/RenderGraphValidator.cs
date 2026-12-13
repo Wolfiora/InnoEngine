@@ -88,7 +88,7 @@ internal sealed partial class RenderGraphValidator
             );
     }
 
-    private void ValidateResources(
+    private static void ValidateResources(
         GraphicsCapabilities capabilities,
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,
@@ -245,7 +245,7 @@ internal sealed partial class RenderGraphValidator
         }
     }
 
-    private void ValidatePasses(
+    private static void ValidatePasses(
         GraphicsCapabilities capabilities,
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,
@@ -427,12 +427,12 @@ internal sealed partial class RenderGraphValidator
         }
     }
 
-    private int MipExtent(
+    private static int MipExtent(
         int extent,
         int mipLevel
     ) => mipLevel >= 31 ? 1 : Math.Max(1, extent >> mipLevel);
 
-    private void ValidatePassResourceConflicts(
+    private static void ValidatePassResourceConflicts(
         RenderPassRecord pass,
         List<RenderGraphDiagnostic> diagnostics
     ) {
@@ -461,7 +461,7 @@ internal sealed partial class RenderGraphValidator
         }
     }
 
-    private void ValidatePassResourceUsage(
+    private static void ValidatePassResourceUsage(
         GraphicsCapabilities capabilities,
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,
@@ -546,7 +546,7 @@ internal sealed partial class RenderGraphValidator
         }
     }
 
-    private void ValidateBufferUse(
+    private static void ValidateBufferUse(
         GraphicsCapabilities capabilities,
         IReadOnlyList<RenderBufferRecord> buffers,
         RenderPassRecord pass,
@@ -567,10 +567,10 @@ internal sealed partial class RenderGraphValidator
         }
     }
 
-    private bool IsDepthFormat(RenderTextureFormat format)
+    private static bool IsDepthFormat(RenderTextureFormat format)
         => format is RenderTextureFormat.Depth24Stencil8 or RenderTextureFormat.Depth32Float;
 
-    private bool ContainsErrors(IReadOnlyList<RenderGraphDiagnostic> diagnostics)
+    private static bool ContainsErrors(IReadOnlyList<RenderGraphDiagnostic> diagnostics)
     {
         foreach (RenderGraphDiagnostic diagnostic in diagnostics)
         {
@@ -583,7 +583,7 @@ internal sealed partial class RenderGraphValidator
         return false;
     }
 
-    private void AddAttachmentUsageError(
+    private static void AddAttachmentUsageError(
         RenderPassRecord pass,
         RenderTextureRecord texture,
         string role,
@@ -598,7 +598,7 @@ internal sealed partial class RenderGraphValidator
         )
     );
 
-    private void AddResourceUsageError(
+    private static void AddResourceUsageError(
         RenderPassRecord pass,
         string resourceName,
         string requiredUsage,
@@ -613,7 +613,7 @@ internal sealed partial class RenderGraphValidator
         )
     );
 
-    private void AddCapabilityError(
+    private static void AddCapabilityError(
         RenderPassRecord pass,
         string resourceName,
         string operation,

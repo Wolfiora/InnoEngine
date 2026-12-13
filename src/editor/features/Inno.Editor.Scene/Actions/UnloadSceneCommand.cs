@@ -22,8 +22,8 @@ internal sealed class UnloadSceneCommand(SceneEdits edits) : EditorAction<GameSc
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext<GameScene> context)
         => context.target is { isLoaded: true, isDestroyed: false }
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("The scene is not loaded.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The scene is not loaded.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -38,8 +38,8 @@ internal sealed class UnloadSceneCommand(SceneEdits edits) : EditorAction<GameSc
     {
         if (!edits.CloseScene(context.target))
         {
-            return new EditorActionResult(EditorActionStatus.Unavailable, "The scene could not be closed.");
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The scene could not be closed.");
         }
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

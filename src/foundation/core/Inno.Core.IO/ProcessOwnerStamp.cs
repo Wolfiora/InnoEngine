@@ -10,21 +10,6 @@ namespace Inno.Core.IO;
 public readonly record struct ProcessOwnerStamp
 {
     /// <summary>
-    /// Captures the current process lifetime and releases its temporary inspection handle.
-    /// </summary>
-    /// <exception cref="Win32Exception">
-    /// The operating system cannot provide the current process start timestamp.
-    /// </exception>
-    /// <exception cref="PlatformNotSupportedException">
-    /// The execution environment does not expose operating-system process lifetimes.
-    /// </exception>
-    public ProcessOwnerStamp()
-    {
-        using Process process = Process.GetCurrentProcess();
-        this = new ProcessOwnerStamp(process.Id, process.StartTime.ToUniversalTime().Ticks);
-    }
-
-    /// <summary>
     /// Freezes the identifier and UTC start timestamp observed from the same process.
     /// </summary>
     /// <param name="processId">
@@ -95,5 +80,23 @@ public readonly record struct ProcessOwnerStamp
         {
             return ProcessOwnerState.Unknown;
         }
+    }
+
+    /// <summary>
+    /// Captures the current process lifetime and releases its temporary inspection handle.
+    /// </summary>
+    /// <returns>
+    /// The current process identifier and UTC start timestamp.
+    /// </returns>
+    /// <exception cref="Win32Exception">
+    /// The operating system cannot provide the current process start timestamp.
+    /// </exception>
+    /// <exception cref="PlatformNotSupportedException">
+    /// The execution environment does not expose operating-system process lifetimes.
+    /// </exception>
+    public static ProcessOwnerStamp CaptureCurrent()
+    {
+        using Process process = Process.GetCurrentProcess();
+        return new(process.Id, process.StartTime.ToUniversalTime().Ticks);
     }
 }

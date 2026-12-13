@@ -22,13 +22,13 @@ public sealed class BgfxShaderProfileTests
 
         Assert.Same(profile, configuration.Resolve(api));
         Assert.Contains("fixture-console", target.profileKey, StringComparison.Ordinal);
-        Assert.Throws<NotSupportedException>(() => configuration.Resolve(new GraphicsApi(GraphicsApi.METAL_ID)));
+        Assert.Throws<NotSupportedException>(() => configuration.Resolve(GraphicsApi.metal));
     }
 
     [Fact]
     public void DialectDefinesAndCapabilitiesAllParticipateInIdentity()
     {
-        GraphicsCapabilities capabilities = m_capabilities.Create(new GraphicsApi(GraphicsApi.VULKAN_ID));
+        GraphicsCapabilities capabilities = m_capabilities.Create(GraphicsApi.vulkan);
         string[] defines = ["TEST=1"];
         var original = new BgfxShaderCompilerProfile(capabilities, "fixture-sdk", "spirv", "spirv", "spirv", defines);
         defines[0] = "TEST=2";
@@ -54,7 +54,7 @@ public sealed class BgfxShaderProfileTests
             ).key
         );
         var reduced = new GraphicsCapabilities(
-            new GraphicsApi(GraphicsApi.VULKAN_ID),
+            GraphicsApi.vulkan,
             capabilities.features,
             new GraphicsLimits(16, 4, 1024, 8),
             [],
@@ -74,7 +74,7 @@ public sealed class BgfxShaderProfileTests
     public void InvalidAndDuplicateProfilesFailBeforeCreatingACompiler()
     {
         var profile = new BgfxShaderCompilerProfile(
-            m_capabilities.Create(new GraphicsApi(GraphicsApi.METAL_ID)),
+            m_capabilities.Create(GraphicsApi.metal),
             "osx",
             "metal",
             "metal",

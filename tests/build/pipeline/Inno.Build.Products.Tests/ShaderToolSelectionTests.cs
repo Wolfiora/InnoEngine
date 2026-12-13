@@ -40,11 +40,11 @@ public sealed class ShaderToolSelectionTests
                 true
             );
             var windows = new WindowsX64BgfxIntegration();
-            NativeToolchainSelection first = windows.nativeProfile.SelectTools(
+            NativeToolchainSelection first = WindowsX64BgfxIntegration.nativeProfile.SelectTools(
                 new NativeBuildContext(root, "release").WithToolchain(sdk),
                 true
             );
-            NativeToolchainSelection runtime = windows.nativeProfile.SelectTools(
+            NativeToolchainSelection runtime = WindowsX64BgfxIntegration.nativeProfile.SelectTools(
                 new NativeBuildContext(root, "release").WithToolchain(sdk),
                 false
             );
@@ -60,7 +60,7 @@ public sealed class ShaderToolSelectionTests
                 new NativeLinkPlan(".dll"),
                 true
             );
-            NativeToolchainSelection second = windows.nativeProfile.SelectTools(
+            NativeToolchainSelection second = WindowsX64BgfxIntegration.nativeProfile.SelectTools(
                 new NativeBuildContext(root, "release").WithToolchain(otherSdk),
                 true
             );
@@ -76,7 +76,7 @@ public sealed class ShaderToolSelectionTests
             Assert.Equal(sdk.cmakeArguments, runtime.cmakeArguments);
             Assert.False(runtime.TryResolveExecutable("dotnet", out _));
             string archive = Path.Combine(root, "bridge.lib");
-            (string reference, IReadOnlyList<string> arguments) linking = windows.nativeProfile.CreateBindingLinkSettings(
+            (string reference, IReadOnlyList<string> arguments) linking = WindowsX64BgfxIntegration.nativeProfile.CreateBindingLinkSettings(
                 archive
             );
             Assert.Equal(Path.Combine(root, "bridge"), linking.reference);

@@ -12,7 +12,7 @@ internal sealed class WindowsX64BgfxBuildProfile : BgfxNativeBuildProfile
     private readonly WindowsX64BgfxToolContribution m_tools = new();
 
     /// <inheritdoc/>
-    public override string targetID => WindowsX64BuildModule.TARGET_ID;
+    public override string targetID => WindowsX64BuildModule.target.id.value;
 
     /// <inheritdoc/>
     public override IReadOnlyList<string> generatorArguments => ["vs2022"];

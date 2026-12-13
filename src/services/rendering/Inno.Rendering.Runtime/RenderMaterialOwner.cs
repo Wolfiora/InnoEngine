@@ -128,10 +128,10 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
         try
         {
             variant = suppliedArtifact is null
-                      ? new RenderShaderVariant(material)
-                      : new RenderShaderVariant(material, m_targetArtifacts!.ReadShaderDefinition(suppliedArtifact));
+                      ? RenderShaderVariant.FromMaterial(material)
+                      : RenderShaderVariant.FromMaterial(material, m_targetArtifacts!.ReadShaderDefinition(suppliedArtifact));
         }
-        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
         {
             throw;
         }
@@ -244,7 +244,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
                         throw new AggregateException(failure, cleanup);
                     }
                 }
-                if (new RetirementFailure(failure).FindPending() is not null)
+                if (RetirementPendingException.Find(failure) is not null)
                 {
                     throw;
                 }
@@ -352,7 +352,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
             }
             m_diagnostics.Resolve("RENDER_SHADER_TARGET_INVALID", source);
         }
-        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
         {
             throw;
         }
@@ -401,7 +401,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
             RenderShaderVariant variant;
             try
             {
-                variant = new RenderShaderVariant(material, publication.definition);
+                variant = RenderShaderVariant.FromMaterial(material, publication.definition);
             }
             catch (InvalidOperationException)
             {
@@ -455,7 +455,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
                 program = CreateProgram(publication.artifact, key);
                 publication.programs.Add(key, program);
             }
-            catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
             {
                 throw;
             }
@@ -601,7 +601,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
             {
                 DestroyPublication(m_failedCandidates[0]);
             }
-            catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
             {
                 throw;
             }
@@ -725,7 +725,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
         publication.retirement.Dispose();
     }
 
-    private bool TryEncodeUniform(
+    private static bool TryEncodeUniform(
         ShaderPropertyType type,
         MaterialValue value,
         out byte[] bytes
@@ -751,7 +751,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
         return true;
     }
 
-    private IReadOnlyList<RenderShaderBindingDescriptor> BuildBindingDescriptors(ShaderInterface shaderInterface)
+    private static IReadOnlyList<RenderShaderBindingDescriptor> BuildBindingDescriptors(ShaderInterface shaderInterface)
     {
         var result = new List<RenderShaderBindingDescriptor>(shaderInterface.bindings.Count);
         var textureSlots = new HashSet<int>();

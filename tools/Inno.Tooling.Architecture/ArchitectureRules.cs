@@ -373,11 +373,10 @@ internal static partial class ArchitectureRules
         ICollection<string> failures
     ) {
         if (source.Contains("InternalsVisibleTo", StringComparison.Ordinal)
-            && SyntaxFactory.ParseCompilationUnit(source).DescendantTokens().Any(static token =>
+            && SyntaxFactory.ParseCompilationUnit(source).DescendantTokens().Any(static token => (
                 token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText is "InternalsVisibleTo" or "InternalsVisibleToAttribute"
-            )
-        )
-        {
+            ))
+        ) {
             failures.Add($"{relative}: tests cannot introduce friend-assembly access.");
         }
         if (NonPublicReflectionPattern().IsMatch(source))

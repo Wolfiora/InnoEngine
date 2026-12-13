@@ -13,6 +13,26 @@ namespace Inno.Core.Mathematics;
 public struct Vector2 : IEquatable<Vector2>
 {
     /// <summary>
+    /// A value whose components are all zero.
+    /// </summary>
+    public static readonly Vector2 ZERO = new(0f, 0f);
+
+    /// <summary>
+    /// A value whose components are all one.
+    /// </summary>
+    public static readonly Vector2 ONE = new(1f, 1f);
+
+    /// <summary>
+    /// A unit value aligned with the x axis.
+    /// </summary>
+    public static readonly Vector2 UNIT_X = new(1f, 0f);
+
+    /// <summary>
+    /// A unit value aligned with the y axis.
+    /// </summary>
+    public static readonly Vector2 UNIT_Y = new(0f, 1f);
+
+    /// <summary>
     /// The horizontal or first component.
     /// </summary>
     [DataMember]
@@ -49,7 +69,7 @@ public struct Vector2 : IEquatable<Vector2>
         get
         {
             float len = Length();
-            return len > 0f ? this / len : default(Vector2);
+            return len > 0f ? this / len : ZERO;
         }
     }
 
@@ -69,11 +89,7 @@ public struct Vector2 : IEquatable<Vector2>
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float LengthSquared()
-    {
-        var simd = new SimdMath();
-        return simd.Dot2(x, y, x, y);
-    }
+    public float LengthSquared() => SimdMath.Dot2(x, y, x, y);
 
     /// <summary>
     /// Determines whether this value and the supplied value represent the same logical state.
@@ -95,11 +111,7 @@ public struct Vector2 : IEquatable<Vector2>
     /// <returns>
     /// <see langword="true"/> when the requested condition is satisfied; otherwise, <see langword="false"/>.
     /// </returns>
-    public bool Equals(Vector2 other)
-    {
-        var scalars = new MathHelper();
-        return scalars.AlmostEquals(x, other.x) && scalars.AlmostEquals(y, other.y);
-    }
+    public bool Equals(Vector2 other) => MathHelper.AlmostEquals(x, other.x) && MathHelper.AlmostEquals(y, other.y);
 
     /// <summary>
     /// Computes a hash code consistent with the implemented equality contract.
@@ -120,6 +132,9 @@ public struct Vector2 : IEquatable<Vector2>
     /// <summary>
     /// Returns a unit-length value while handling degenerate input according to the method contract.
     /// </summary>
+    /// <param name="value">
+    /// The concrete value read or transformed by this operation.
+    /// </param>
     /// <param name="epsilon">
     /// The positive tolerance below which input is treated as degenerate.
     /// </param>
@@ -127,15 +142,20 @@ public struct Vector2 : IEquatable<Vector2>
     /// The validated vector2 that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Vector2 NormalizeSafe(float epsilon = MathHelper.TOLERANCE)
-    {
-        float len = Length();
-        return len > epsilon ? this / len : default(Vector2);
+    public static Vector2 NormalizeSafe(
+        Vector2 value,
+        float epsilon = MathHelper.TOLERANCE
+    ) {
+        float len = value.Length();
+        return len > epsilon ? value / len : ZERO;
     }
 
     /// <summary>
     /// Calculates the scalar dot product of two values.
     /// </summary>
+    /// <param name="a">
+    /// The first operand or interpolation endpoint.
+    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -143,15 +163,17 @@ public struct Vector2 : IEquatable<Vector2>
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float Dot(Vector2 b)
-    {
-        var simd = new SimdMath();
-        return simd.Dot2(x, y, b.x, b.y);
-    }
+    public static float Dot(
+        Vector2 a,
+        Vector2 b
+    ) => SimdMath.Dot2(a.x, a.y, b.x, b.y);
 
     /// <summary>
     /// Calculates the unsigned angle in radians between two values.
     /// </summary>
+    /// <param name="from">
+    /// The starting value used by the operation.
+    /// </param>
     /// <param name="to">
     /// The destination value used by the operation.
     /// </param>
@@ -159,15 +181,17 @@ public struct Vector2 : IEquatable<Vector2>
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float Angle(Vector2 to)
-    {
-        float denom = Length() * to.Length();
+    public static float Angle(
+        Vector2 from,
+        Vector2 to
+    ) {
+        float denom = from.Length() * to.Length();
         if (denom <= MathHelper.TOLERANCE)
         {
             return 0f;
         }
 
-        float cos = Dot(to) / denom;
+        float cos = Dot(from, to) / denom;
         cos = Math.Clamp(cos, -1f, 1f);
         return MathF.Acos(cos);
     }
@@ -175,6 +199,9 @@ public struct Vector2 : IEquatable<Vector2>
     /// <summary>
     /// Calculates the signed angle in radians from one value to another.
     /// </summary>
+    /// <param name="from">
+    /// The starting value used by the operation.
+    /// </param>
     /// <param name="to">
     /// The destination value used by the operation.
     /// </param>
@@ -182,16 +209,21 @@ public struct Vector2 : IEquatable<Vector2>
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float SignedAngle(Vector2 to)
-    {
-        float unsigned = Angle(to);
-        float sign = MathF.Sign(x * to.y - y * to.x);
+    public static float SignedAngle(
+        Vector2 from,
+        Vector2 to
+    ) {
+        float unsigned = Angle(from, to);
+        float sign = MathF.Sign(from.x * to.y - from.y * to.x);
         return unsigned * sign;
     }
 
     /// <summary>
     /// Projects the supplied value onto the requested dimensional space.
     /// </summary>
+    /// <param name="vector">
+    /// The concrete value read or transformed by this operation.
+    /// </param>
     /// <param name="onto">
     /// The onto consumed by project; ownership remains with the caller unless explicitly stated otherwise.
     /// </param>
@@ -199,20 +231,25 @@ public struct Vector2 : IEquatable<Vector2>
     /// The validated vector2 that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Vector2 Project(Vector2 onto)
-    {
-        float denom = onto.Dot(onto);
+    public static Vector2 Project(
+        Vector2 vector,
+        Vector2 onto
+    ) {
+        float denom = Dot(onto, onto);
         if (denom <= MathHelper.TOLERANCE)
         {
-            return default(Vector2);
+            return ZERO;
         }
 
-        return onto * (Dot(onto) / denom);
+        return onto * (Dot(vector, onto) / denom);
     }
 
     /// <summary>
     /// Interpolates linearly between two values without clamping the interpolation factor.
     /// </summary>
+    /// <param name="a">
+    /// The first operand or interpolation endpoint.
+    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -223,14 +260,18 @@ public struct Vector2 : IEquatable<Vector2>
     /// The validated vector2 that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Vector2 Lerp(
+    public static Vector2 Lerp(
+        Vector2 a,
         Vector2 b,
         float t
-    ) => new Vector2(x + (b.x - x) * t, y + (b.y - y) * t);
+    ) => new Vector2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
 
     /// <summary>
     /// Selects the minimum value independently for each component.
     /// </summary>
+    /// <param name="a">
+    /// The first operand or interpolation endpoint.
+    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -238,11 +279,17 @@ public struct Vector2 : IEquatable<Vector2>
     /// The validated vector2 that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Vector2 Min(Vector2 b) => new Vector2(MathF.Min(x, b.x), MathF.Min(y, b.y));
+    public static Vector2 Min(
+        Vector2 a,
+        Vector2 b
+    ) => new Vector2(MathF.Min(a.x, b.x), MathF.Min(a.y, b.y));
 
     /// <summary>
     /// Selects the maximum value independently for each component.
     /// </summary>
+    /// <param name="a">
+    /// The first operand or interpolation endpoint.
+    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -250,11 +297,17 @@ public struct Vector2 : IEquatable<Vector2>
     /// The validated vector2 that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Vector2 Max(Vector2 b) => new Vector2(MathF.Max(x, b.x), MathF.Max(y, b.y));
+    public static Vector2 Max(
+        Vector2 a,
+        Vector2 b
+    ) => new Vector2(MathF.Max(a.x, b.x), MathF.Max(a.y, b.y));
 
     /// <summary>
     /// Reflects an incident value across the supplied normal.
     /// </summary>
+    /// <param name="v">
+    /// The concrete value read or transformed by this operation.
+    /// </param>
     /// <param name="n">
     /// The surface normal used by the operation.
     /// </param>
@@ -262,11 +315,17 @@ public struct Vector2 : IEquatable<Vector2>
     /// The validated vector2 that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Vector2 Reflect(Vector2 n) => this - 2f * Dot(n) * n;
+    public static Vector2 Reflect(
+        Vector2 v,
+        Vector2 n
+    ) => v - 2f * Dot(v, n) * n;
 
     /// <summary>
     /// Transforms the supplied value by the requested transformation.
     /// </summary>
+    /// <param name="v">
+    /// The concrete value read or transformed by this operation.
+    /// </param>
     /// <param name="m">
     /// The transformation matrix applied to the supplied value.
     /// </param>
@@ -274,16 +333,21 @@ public struct Vector2 : IEquatable<Vector2>
     /// The validated vector2 that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Vector2 Transform(Matrix m)
-    {
-        float x = m.m11 * this.x + m.m12 * this.y + m.m14;
-        float y = m.m21 * this.x + m.m22 * this.y + m.m24;
+    public static Vector2 Transform(
+        Vector2 v,
+        Matrix m
+    ) {
+        float x = m.m11 * v.x + m.m12 * v.y + m.m14;
+        float y = m.m21 * v.x + m.m22 * v.y + m.m24;
         return new Vector2(x, y);
     }
 
     /// <summary>
     /// Transforms the supplied value by the requested transformation.
     /// </summary>
+    /// <param name="value">
+    /// The concrete value read or transformed by this operation.
+    /// </param>
     /// <param name="rotation">
     /// The rotation applied to the supplied value.
     /// </param>
@@ -291,17 +355,19 @@ public struct Vector2 : IEquatable<Vector2>
     /// The validated vector2 that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Vector2 Transform(Quaternion rotation)
-    {
+    public static Vector2 Transform(
+        Vector2 value,
+        Quaternion rotation
+    ) {
         float x = rotation.x;
         float y = rotation.y;
         float z = rotation.z;
         float w = rotation.w;
         return new Vector2(
-            this.x * (1f - 2f * (y * y + z * z))
-            + this.y * (2f * (x * y - z * w)),
-            this.x * (2f * (x * y + z * w))
-            + this.y * (1f - 2f * (x * x + z * z))
+            value.x * (1f - 2f * (y * y + z * z))
+            + value.y * (2f * (x * y - z * w)),
+            value.x * (2f * (x * y + z * w))
+            + value.y * (1f - 2f * (x * x + z * z))
         );
     }
 
@@ -425,10 +491,7 @@ public struct Vector2 : IEquatable<Vector2>
     public static bool operator ==(
         Vector2 a,
         Vector2 b
-    ) {
-        var scalars = new MathHelper();
-        return scalars.AlmostEquals(a.x, b.x) && scalars.AlmostEquals(a.y, b.y);
-    }
+    ) => MathHelper.AlmostEquals(a.x, b.x) && MathHelper.AlmostEquals(a.y, b.y);
 
     /// <summary>
     /// Determines whether the supplied values differ under the type's equality tolerance.

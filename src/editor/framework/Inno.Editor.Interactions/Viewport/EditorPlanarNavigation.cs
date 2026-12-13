@@ -83,7 +83,7 @@ public sealed class EditorPlanarNavigation
     /// <exception cref="ArgumentOutOfRangeException">
     /// Input is non-finite or sensitivity is not positive.
     /// </exception>
-    public float WheelFactor(
+    public static float WheelFactor(
         float wheel,
         float sensitivity = 0.16f
     ) {
@@ -119,7 +119,7 @@ public sealed class EditorPlanarNavigation
     /// <exception cref="ArgumentOutOfRangeException">
     /// An input is non-finite or a scale is not positive.
     /// </exception>
-    public Vector2 ZoomOrigin(
+    public static Vector2 ZoomOrigin(
         Vector2 origin,
         Vector2 pivot,
         float previousScale,

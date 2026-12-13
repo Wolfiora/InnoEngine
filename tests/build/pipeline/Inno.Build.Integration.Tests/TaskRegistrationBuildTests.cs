@@ -168,7 +168,7 @@ public sealed class TaskRegistrationBuildTests
                     public void Shutdown() { }
                 }
                 """);
-            string dotnet = m_toolchainEnvironment.ResolveExecutable("dotnet");
+            string dotnet = ToolchainEnvironment.ResolveExecutable("dotnet");
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
             IReadOnlyDictionary<string, string?> environment = m_dotNetSdkEnvironment.Create(dotnet);
             await m_toolchainEnvironment.RunAsync(

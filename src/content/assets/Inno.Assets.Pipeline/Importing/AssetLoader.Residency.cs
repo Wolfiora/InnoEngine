@@ -129,7 +129,7 @@ public sealed partial class AssetLoader
         ) {
             throw new InvalidOperationException($"Asset '{persistentID:D}' has no output '{outputName}'.");
         }
-        return m_artifactRetention.Retain(artifact, m_artifacts.CreateReadFactory(artifact, path));
+        return m_artifactRetention.Retain(artifact, AssetArtifactStore.CreateReadFactory(artifact, path));
     });
 
     /// <summary>
@@ -183,7 +183,7 @@ public sealed partial class AssetLoader
         return result.ToArray();
     }
 
-    private void AddArtifactKey(
+    private static void AddArtifactKey(
         HashSet<string> reachable,
         string value
     ) {

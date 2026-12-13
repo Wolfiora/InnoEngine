@@ -12,21 +12,6 @@ namespace Inno.Scripting.Compiler;
 /// </summary>
 public sealed class ScriptCompilationResult
 {
-    /// <summary>
-    /// Creates a failed result for an exception intercepted at an orchestration boundary.
-    /// </summary>
-    /// <param name="diagnostic">
-    /// The diagnostic describing why no candidate generation was produced.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// The failure diagnostic is missing.
-    /// </exception>
-    public ScriptCompilationResult(ScriptDiagnostic diagnostic)
-        : this(success: false, [diagnostic], outputDirectory: null, moduleDeployments: null)
-    {
-        ArgumentNullException.ThrowIfNull(diagnostic);
-    }
-
     internal ScriptCompilationResult(
         bool success,
         IReadOnlyList<ScriptDiagnostic> diagnostics,
@@ -120,6 +105,26 @@ public sealed class ScriptCompilationResult
             throw new InvalidOperationException("Cannot acquire artifacts for an unpublished compilation.");
         }
         return new ScriptArtifactCache(Path.GetDirectoryName(outputDirectory)!).AcquireReader(outputDirectory);
+    }
+
+    /// <summary>
+    /// Creates a failed result for an exception intercepted at an orchestration boundary.
+    /// </summary>
+    /// <param name="diagnostic">
+    /// The diagnostic describing why no candidate generation was produced.
+    /// </param>
+    /// <returns>
+    /// A failed immutable result with no output directory or module deployments.
+    /// </returns>
+    public static ScriptCompilationResult Failure(ScriptDiagnostic diagnostic)
+    {
+        ArgumentNullException.ThrowIfNull(diagnostic);
+        return new ScriptCompilationResult(
+            success: false,
+            [diagnostic],
+            outputDirectory: null,
+            moduleDeployments: null
+        );
     }
 
     internal IReadOnlyList<string> compiledAssemblies { get; }

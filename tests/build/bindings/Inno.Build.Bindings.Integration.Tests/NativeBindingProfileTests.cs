@@ -19,7 +19,6 @@ namespace Inno.Build.Bindings.Integration.Tests;
 [Trait("ExternalDependency", "BGCS")]
 public sealed class NativeBindingProfileTests : IDisposable
 {
-    private readonly NativeBindingCompilation.Reader m_nativeBindingCompilationReader = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoBindingProfile", Guid.NewGuid().ToString("N"));
 
     /// <summary>
@@ -87,7 +86,7 @@ public sealed class NativeBindingProfileTests : IDisposable
         var cold = new NativeBuildContext(m_root, "release");
         using NativeBindingGenerationResult first = await generator.GenerateAsync(cold, request, CancellationToken.None);
         NativeBindingGenerationDescriptor generation = first[component.nativeProject];
-        NativeBindingCompilation compilation = m_nativeBindingCompilationReader.Load(generation.nativeDirectory);
+        NativeBindingCompilation compilation = NativeBindingCompilation.Load(generation.nativeDirectory);
         Assert.Contains(compilation.files, static file => file.compile && file.rootId == "generated");
         Assert.True(generation.usesRuntimeImports);
         Assert.NotEmpty(compilation.requiredExports);

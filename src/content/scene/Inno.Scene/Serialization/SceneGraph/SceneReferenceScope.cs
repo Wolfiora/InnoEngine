@@ -132,5 +132,10 @@ internal abstract class SceneReferenceScope
         return engineObject;
     }
 
-    internal sealed class BindingKey;
+    internal static bool TryGetCurrent(out SceneReferenceScope? references)
+        => ExecutionBindingManager.instance.TryGet<BindingKey, SceneReferenceScope>(out references);
+
+    internal static IDisposable Suspend() => ExecutionBindingManager.instance.Suspend<BindingKey, SceneReferenceScope>();
+
+    private sealed class BindingKey;
 }

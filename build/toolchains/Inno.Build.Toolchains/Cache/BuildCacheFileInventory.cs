@@ -49,7 +49,7 @@ internal sealed class BuildCacheFileInventory
         return bytes;
     }
 
-    private void ValidateFileLink(
+    private static void ValidateFileLink(
         string directory,
         string entry,
         CancellationToken cancellationToken

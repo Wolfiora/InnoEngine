@@ -15,10 +15,8 @@ namespace Inno.Build.WindowsX64.Integration.Tests;
 
 public sealed class WindowsColdPublicationTests : IDisposable
 {
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
     private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
     private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoNativePublication", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -31,7 +29,7 @@ public sealed class WindowsColdPublicationTests : IDisposable
         }
         NativeBuildContext unresolved = CreateContext();
         NativeToolchainSelection tools = await new WindowsX64NativeToolchainProvider(
-            Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet")
+            Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet")
         ).ResolveAsync(
             unresolved,
             (new WindowsBuildHostProvider().TryCapture() ?? throw new PlatformNotSupportedException("A Windows build host is required.")),
@@ -88,8 +86,8 @@ public sealed class WindowsColdPublicationTests : IDisposable
                     "build/toolchains/Inno.Build.Toolchains/Inno.Build.Toolchains.csproj",
                     "build/toolchains/Inno.Build.Toolchains/Inno.Build.Toolchains.csproj"
                 );
-                NativeCMakeSource copied = await m_nativeCMakeExecutor.PrepareSourceAsync(scoped, owner, cancellation);
-                Assert.Same(copied, await m_nativeCMakeExecutor.PrepareSourceAsync(scoped.WithToolchain(tools), owner, cancellation));
+                NativeCMakeSource copied = await NativeCMakeExecutor.PrepareSourceAsync(scoped, owner, cancellation);
+                Assert.Same(copied, await NativeCMakeExecutor.PrepareSourceAsync(scoped.WithToolchain(tools), owner, cancellation));
                 Assert.NotEqual(source, copied.ResolvePath(source));
                 Assert.Throws<InvalidOperationException>(() => copied.ResolvePath(Path.Combine(source, "undeclared.h")));
                 Assert.Equal("-DCMAKE_INSTALL_PREFIX=" + output, copied.ResolveDefinition("-DCMAKE_INSTALL_PREFIX=" + output));
@@ -106,7 +104,7 @@ public sealed class WindowsColdPublicationTests : IDisposable
                         ["-DINNO_FIXTURE_INPUT=" + header],
                         cancellation
                     );
-                    File.Copy(m_nativeCMakeExecutor.FindOutput(scoped, directory, "fixture.dll"), Path.Combine(output, "fixture.dll"));
+                    File.Copy(NativeCMakeExecutor.FindOutput(scoped, directory, "fixture.dll"), Path.Combine(output, "fixture.dll"));
                 }
                 finally
                 {
@@ -151,7 +149,7 @@ public sealed class WindowsColdPublicationTests : IDisposable
         return new(m_root, "release");
     }
 
-    private NativeBuildRecipe CreateRecipe(
+    private static NativeBuildRecipe CreateRecipe(
         NativeBuildContext context,
         NativeComponentDescriptor owner,
         string component,
@@ -163,7 +161,7 @@ public sealed class WindowsColdPublicationTests : IDisposable
         component,
         targetID,
         inputPaths.Concat(context.toolchain?.inputPaths ?? [])
-            .Select(path => m_nativeBuildInputResolver.FromPath(context.engineRoot, path)),
+            .Select(path => NativeBuildInput.FromPath(context.engineRoot, path)),
         declarations.Concat(context.toolchain?.declarations ?? [])
     );
 

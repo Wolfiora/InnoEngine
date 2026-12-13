@@ -35,7 +35,7 @@ internal sealed class BindingHostExecution
         CancellationToken cancellationToken
     ) {
         await using BindingHost host = m_bindingHostFactory.CreateBuilder(profile, cancellationToken).Build();
-        await using HostServices services = m_bindingHostFactory.CreateHostServices(engineRoot);
+        await using HostServices services = BindingHostFactory.CreateHostServices(engineRoot);
         GenerationResult result = await host.GenerateAsync(request, cancellationToken).ConfigureAwait(false);
         foreach (BindingDiagnostic diagnostic in result.diagnostics)
         {

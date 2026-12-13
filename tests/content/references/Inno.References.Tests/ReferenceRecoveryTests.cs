@@ -19,7 +19,7 @@ public sealed class ReferenceRecoveryTests
         var first = new Participant("first", events);
         var second = new Participant("second", events, phase);
         var third = new Participant("third", events);
-        var recovery = new ReferenceRecoveryTransaction(new ReferenceCatalog(), [], [first, second, third]);
+        var recovery = new ReferenceRecoveryTransaction(ReferenceCatalog.empty, [], [first, second, third]);
         var gate = new GenerationCoordinator();
         Assert.Throws<InvalidOperationException>(() => gate.Execute("recovery", new Publication(events), [recovery]));
         Assert.Equal(GenerationState.Ready, gate.state);
@@ -52,7 +52,7 @@ public sealed class ReferenceRecoveryTests
         var pending = new Participant("pending", events, phase, pending: true, wrapped: wrapped);
         var gate = new GenerationCoordinator();
         var recovery = new ReferenceRecoveryTransaction(
-            new ReferenceCatalog(),
+            ReferenceCatalog.empty,
             [],
             phase == "complete" ? [pending, first] : [first, pending]
         );
@@ -94,7 +94,7 @@ public sealed class ReferenceRecoveryTests
     {
         List<string> events = [];
         var recovery = new ReferenceRecoveryTransaction(
-            new ReferenceCatalog(),
+            ReferenceCatalog.empty,
             [],
             [new Participant("first", events, "complete"), new Participant("second", events)]
         );
@@ -117,7 +117,7 @@ public sealed class ReferenceRecoveryTests
         var pending = new Participant("pending", events, phase, pending: true);
         var dependency = new Participant("dependency", events);
         var recovery = new ReferenceRecoveryTransaction(
-            new ReferenceCatalog(),
+            ReferenceCatalog.empty,
             [],
             phase == "complete" ? [ordinary, pending, dependency] : [dependency, pending, ordinary]
         );
@@ -139,7 +139,7 @@ public sealed class ReferenceRecoveryTests
         }
         AggregateException failure = Assert.Throws<AggregateException>(finish);
         Assert.Contains(failure.InnerExceptions, item => item.Message == "Rejected reference owner.");
-        Assert.NotNull(new RetirementFailure(failure).FindPending());
+        Assert.NotNull(RetirementPendingException.Find(failure));
         Assert.DoesNotContain($"{phase}:dependency", events);
         Assert.Same(failure, Assert.Throws<AggregateException>(recovery.Complete));
     }
@@ -148,7 +148,7 @@ public sealed class ReferenceRecoveryTests
     public void RecoveryRejectsAnotherThreadBeforeInvokingDomainCode()
     {
         List<string> events = [];
-        var recovery = new ReferenceRecoveryTransaction(new ReferenceCatalog(), [], [new Participant("owner", events)]);
+        var recovery = new ReferenceRecoveryTransaction(ReferenceCatalog.empty, [], [new Participant("owner", events)]);
         Exception? failure = null;
         var thread = new Thread(() =>
         {

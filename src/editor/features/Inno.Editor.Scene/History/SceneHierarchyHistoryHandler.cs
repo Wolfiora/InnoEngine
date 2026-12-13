@@ -30,7 +30,7 @@ internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
     /// <param name="change">
     /// The borrowed history payload.
     /// </param>
-    protected override void Validate(EditorHistoryChange change) => _ = Decode(change.payload.ReadBytes());
+    protected override void Validate(EditorHistoryChange change) => _ = SceneHierarchyHistoryData.Decode(change.payload.ReadBytes());
 
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -54,7 +54,7 @@ internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
     ) {
         try
         {
-            SceneHierarchyHistoryData data = Decode(change.payload.ReadBytes());
+            SceneHierarchyHistoryData data = SceneHierarchyHistoryData.Decode(change.payload.ReadBytes());
             SceneObjectPlacement[] placements = direction == EditorHistoryDirection.Undo
                                                 ? data.before
                                                 : data.after;
@@ -67,11 +67,13 @@ internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
                 SceneObjectPlacement placement = placements[i];
                 if (ResolveScene(placement.sceneID) is null)
                 {
-                    return new EditorHistoryAvailability($"Scene '{placement.sceneID}' is no longer loaded.");
+                    return EditorHistoryAvailability.Unavailable($"Scene '{placement.sceneID}' is no longer loaded.");
                 }
                 if (m_workspace.Find<GameObject>(placement.objectID) is not { isRuntimeValid: true })
                 {
-                    return new EditorHistoryAvailability($"GameObject '{placement.objectID}' is no longer available.");
+                    return EditorHistoryAvailability.Unavailable(
+                        $"GameObject '{placement.objectID}' is no longer available."
+                    );
                 }
                 GameObject? parent = null;
                 if (placement.parentID is Guid parentID)
@@ -79,7 +81,9 @@ internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
                     parent = m_workspace.Find<GameObject>(parentID);
                     if (parent is not { isRuntimeValid: true })
                     {
-                        return new EditorHistoryAvailability($"Parent GameObject '{parentID}' is no longer available.");
+                        return EditorHistoryAvailability.Unavailable(
+                            $"Parent GameObject '{parentID}' is no longer available."
+                        );
                     }
                 }
                 if (parent is not null
@@ -87,16 +91,16 @@ internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
                     && (!destinationScenes.TryGetValue(parent.identity.persistentID, out Guid parentDestination)
                         || parentDestination != placement.sceneID)
                 ) {
-                    return new EditorHistoryAvailability(
+                    return EditorHistoryAvailability.Unavailable(
                         $"Parent GameObject '{parent.identity.persistentID}' does not belong to destination scene '{placement.sceneID}'."
                     );
                 }
             }
-            return new EditorHistoryAvailability();
+            return EditorHistoryAvailability.Available();
         }
         catch (Exception exception)
         {
-            return new EditorHistoryAvailability($"Scene hierarchy history payload is invalid: {exception.Message}");
+            return EditorHistoryAvailability.Unavailable($"Scene hierarchy history payload is invalid: {exception.Message}");
         }
     }
 
@@ -122,7 +126,7 @@ internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
     ) {
         try
         {
-            SceneHierarchyHistoryData data = Decode(change.payload.ReadBytes());
+            SceneHierarchyHistoryData data = SceneHierarchyHistoryData.Decode(change.payload.ReadBytes());
             SceneObjectPlacement[] destination = direction == EditorHistoryDirection.Undo
                                                  ? data.before
                                                  : data.after;
@@ -144,7 +148,7 @@ internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
                         + $"Placement rollback failed: {rollbackException.Message}"
                     );
                 }
-                return new EditorHistoryResult(exception.Message);
+                return EditorHistoryResult.Failure(exception.Message);
             }
             GameObject? selected = m_workspace.Find<GameObject>(data.selectedID);
             try
@@ -155,11 +159,11 @@ internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
             {
                 m_log.Write(LogLevel.Error, "Scene hierarchy selection notification failed: {0}", [exception]);
             }
-            return new EditorHistoryResult();
+            return EditorHistoryResult.Success();
         }
         catch (Exception exception)
         {
-            return new EditorHistoryResult(exception.Message);
+            return EditorHistoryResult.Failure(exception.Message);
         }
     }
 
@@ -231,7 +235,7 @@ internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
            ? scene
            : null;
 
-    private bool IsDescendantOf(
+    private static bool IsDescendantOf(
         Transform transform,
         Transform possibleAncestor
     ) {
@@ -245,7 +249,7 @@ internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
         return false;
     }
 
-    private int GetHierarchyDepth(Transform transform)
+    private static int GetHierarchyDepth(Transform transform)
     {
         int depth = 0;
         for (Transform? current = transform.parent; current is not null; current = current.parent)
@@ -253,29 +257,5 @@ internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
             depth++;
         }
         return depth;
-    }
-
-    private SceneHierarchyHistoryData Decode(byte[] bytes)
-    {
-        using var reader = new SceneHistoryReader(bytes, "hierarchy");
-        var selectedID = new Guid(reader.ReadBytes(16));
-        SceneObjectPlacement[] before = ReadPlacements(reader);
-        SceneObjectPlacement[] after = ReadPlacements(reader);
-        reader.EnsureComplete();
-        return new SceneHierarchyHistoryData(before, after, selectedID);
-    }
-
-    private SceneObjectPlacement[] ReadPlacements(SceneHistoryReader reader)
-    {
-        int count = reader.ReadCount(2 * 16 + sizeof(bool) + sizeof(int));
-        var placements = new SceneObjectPlacement[count];
-        for (int i = 0; i < placements.Length; i++)
-        {
-            var sceneID = new Guid(reader.ReadBytes(16));
-            var objectID = new Guid(reader.ReadBytes(16));
-            Guid? parentID = reader.ReadOptionalGuid();
-            placements[i] = new SceneObjectPlacement(sceneID, objectID, parentID, reader.ReadInt32());
-        }
-        return placements;
     }
 }

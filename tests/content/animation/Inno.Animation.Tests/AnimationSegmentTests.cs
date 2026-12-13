@@ -22,7 +22,7 @@ public sealed class AnimationSegmentTests
         var track = new AnimationTrack(
             "scalar",
             [
-                new AnimationKeyframe(0f, Scalar(0f)) { outgoingCurve = hasCurve ? new AnimationBezierCurve() : null },
+                new AnimationKeyframe(0f, Scalar(0f)) { outgoingCurve = hasCurve ? AnimationBezierCurve.linear : null },
                 new AnimationKeyframe(1f, Scalar(10f)),
                 new AnimationKeyframe(2f, Scalar(20f))
             ]
@@ -68,11 +68,11 @@ public sealed class AnimationSegmentTests
     {
         var left = new AnimationValue(AnimationValueKind.Quaternion, 0f, 0f, 1f, 0f);
         var opposite = new AnimationValue(AnimationValueKind.Quaternion, 0f, 0f, -1f, 0f);
-        Assert.Equal(left, m_animationSampling.Interpolate(left, opposite, 0.5f));
+        Assert.Equal(left, AnimationSampling.Interpolate(left, opposite, 0.5f));
 
         var half = new AnimationValue(AnimationValueKind.Quaternion, 0f, 0f, 0.5f, 0f);
-        AnimationValue blended = m_animationSampling.AddWeighted(half, opposite, 0.5f);
-        Assert.Equal(left, m_animationSampling.CompleteWeighted(blended, 1f));
+        AnimationValue blended = AnimationSampling.AddWeighted(half, opposite, 0.5f);
+        Assert.Equal(left, AnimationSampling.CompleteWeighted(blended, 1f));
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public sealed class AnimationSegmentTests
         {
             frame = 2,
             outgoingTransitionID = transitionID,
-            outgoingCurve = transitionID is not null ? new AnimationBezierCurve() : null
+            outgoingCurve = transitionID is not null ? AnimationBezierCurve.linear : null
         };
         byte[] data = serialization.Encode(writer =>
         {

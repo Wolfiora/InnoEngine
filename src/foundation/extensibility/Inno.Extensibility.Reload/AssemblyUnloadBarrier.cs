@@ -192,7 +192,7 @@ public sealed class AssemblyUnloadBarrier
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void ForceFullCollection()
+    private static void ForceFullCollection()
     {
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();

@@ -3,9 +3,11 @@ using System.Threading.Tasks;
 
 namespace Inno.Scripting.Compiler.Tests;
 
-internal static class CompilerTestHost
+internal sealed class CompilerTestHost(string[] arguments)
 {
-    public static async Task<int> Main(string[] arguments)
+    public static Task<int> Main(string[] arguments) => new CompilerTestHost(arguments).RunAsync();
+
+    private async Task<int> RunAsync()
     {
         if (arguments is ["--script-compiler", string directory])
         {

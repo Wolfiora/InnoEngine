@@ -45,7 +45,7 @@ internal sealed class ScriptApiCatalog
         }
     }
 
-    private ScriptApiProfile Build(
+    private static ScriptApiProfile Build(
         IReadOnlyCollection<Assembly> loaded,
         bool includeEditor
     ) {
@@ -138,12 +138,12 @@ internal sealed class ScriptApiCatalog
         );
     }
 
-    private bool Includes(
+    private static bool Includes(
         ScriptingApiScope scope,
         bool includeEditor
     ) => scope is ScriptingApiScope.Runtime or ScriptingApiScope.Authoring || includeEditor && scope == ScriptingApiScope.Editor;
 
-    private void ValidateExports(
+    private static void ValidateExports(
         IReadOnlyList<DeclaredTypeExport> exports,
         IReadOnlyList<NamespaceMapping> mappings
     ) {
@@ -190,7 +190,7 @@ internal sealed class ScriptApiCatalog
         }
     }
 
-    private ScriptApiTypeMapping[] CreateTypeMappings(
+    private static ScriptApiTypeMapping[] CreateTypeMappings(
         IReadOnlyList<ScriptApiAssembly> exports,
         IReadOnlyList<NamespaceMapping> namespaceMappings
     ) => exports
@@ -216,7 +216,7 @@ internal sealed class ScriptApiCatalog
         .ThenBy(static mapping => mapping.apiName, StringComparer.Ordinal)
         .ToArray();
 
-    private void ValidateTypeMappings(IReadOnlyList<ScriptApiTypeMapping> mappings)
+    private static void ValidateTypeMappings(IReadOnlyList<ScriptApiTypeMapping> mappings)
     {
         foreach (IGrouping<(string apiNamespace, string apiName, int arity), ScriptApiTypeMapping> group in mappings
             .GroupBy(static mapping => (mapping.apiNamespace, mapping.apiName, mapping.arity))
@@ -233,13 +233,13 @@ internal sealed class ScriptApiCatalog
         }
     }
 
-    private string GetTypeName(Type type)
+    private static string GetTypeName(Type type)
     {
         int aritySeparator = type.Name.IndexOf('`');
         return aritySeparator < 0 ? type.Name : type.Name[..aritySeparator];
     }
 
-    private void ValidateNamespaceMappings(IReadOnlyList<NamespaceMapping> mappings)
+    private static void ValidateNamespaceMappings(IReadOnlyList<NamespaceMapping> mappings)
     {
         foreach (IGrouping<string, NamespaceMapping> group in mappings
             .GroupBy(static mapping => mapping.implementationNamespace, StringComparer.Ordinal)
@@ -264,7 +264,7 @@ internal sealed class ScriptApiCatalog
         }
     }
 
-    private void AddWithDependencies(
+    private static void AddWithDependencies(
         Assembly assembly,
         IReadOnlyDictionary<string, Assembly> byName,
         ISet<Assembly> selected
@@ -282,7 +282,7 @@ internal sealed class ScriptApiCatalog
         }
     }
 
-    private void LoadReferencedInnoAssemblies()
+    private static void LoadReferencedInnoAssemblies()
     {
         Assembly[] loaded = AppDomain.CurrentDomain.GetAssemblies()
             .Where(static assembly => (

@@ -358,7 +358,7 @@ public sealed class DiagnosticHub : IDisposable
         }
     }
 
-    private void ValidateSource(DiagnosticSource source)
+    private static void ValidateSource(DiagnosticSource source)
     {
         if (string.IsNullOrWhiteSpace(source.id))
         {

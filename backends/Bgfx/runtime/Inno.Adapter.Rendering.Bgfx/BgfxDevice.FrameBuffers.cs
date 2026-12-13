@@ -218,12 +218,12 @@ public sealed unsafe partial class BgfxDevice
             {
                 continue;
             }
-            EnqueueDestroy(new DeferredResource(cached.handle));
+            EnqueueDestroy(DeferredResource.ForFrameBuffer(cached.handle));
             m_graphFrameBufferCache.RemoveAt(index);
         }
     }
 
-    private bgfx.ClearFlags ColorDiscardFlag(int slot)
+    private static bgfx.ClearFlags ColorDiscardFlag(int slot)
         => slot switch
     {
         0 => bgfx.ClearFlags.DiscardColor0,

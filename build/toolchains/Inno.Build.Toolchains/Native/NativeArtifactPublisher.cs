@@ -15,10 +15,7 @@ namespace Inno.Build.Toolchains;
 public sealed class NativeArtifactPublisher
 {
     private readonly BuildArtifactManifest m_buildArtifactManifest = new();
-    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
-    private readonly BuildArtifactWriteLease.Source m_buildArtifactWriteLeaseSource = new();
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
-    private readonly NativeArtifact.Manifest m_nativeArtifactManifest = new();
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
     private readonly NativeWorkspaceIdentity m_nativeWorkspaceIdentity = new();
 
@@ -63,9 +60,7 @@ public sealed class NativeArtifactPublisher
         Func<NativeBuildContext, string, IReadOnlyList<NativeArtifact>>? describeOutputs = null,
         CancellationToken cancellationToken = default
     ) {
-        var leases = new FileLeaseSource();
         var atomicFile = new AtomicFile();
-        var directories = new ProcessDirectoryStore();
         var paths = new PathBoundary();
         var atomicDirectory = new AtomicDirectory();
         ArgumentNullException.ThrowIfNull(context);
@@ -83,7 +78,7 @@ public sealed class NativeArtifactPublisher
         string component = recipe.component;
         string targetID = recipe.targetID;
         NativeInputSnapshot snapshot = context.inputState.CaptureInitial(recipe.inputs, cancellationToken);
-        string fingerprint = m_nativeBuildFingerprint.Create(recipe.declarations, snapshot);
+        string fingerprint = NativeBuildFingerprint.Create(recipe.declarations, snapshot);
         string workspaceIdentity = m_nativeWorkspaceIdentity.Create(context, recipe, snapshot);
         NativeBuildContext scoped = context.WithIdentity(owner, targetID, workspaceIdentity);
         string intermediate = scoped.GetNativeBuildRoot(owner);
@@ -112,7 +107,7 @@ public sealed class NativeArtifactPublisher
             cancellationToken
         );
         using FileLease workspaceUse = await workspaces.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
-        using FileLease ownership = await leases.AcquireAsync(
+        using FileLease ownership = await FileLease.AcquireAsync(
             intermediate + ".lock",
             Timeout.InfiniteTimeSpan,
             cancellationToken
@@ -147,7 +142,7 @@ public sealed class NativeArtifactPublisher
                 })
             })
         );
-        BuildArtifactReadLease? cached = await m_buildArtifactReadLeaseSource.TryAcquireAsync(
+        BuildArtifactReadLease? cached = await BuildArtifactReadLease.TryAcquireAsync(
             destination,
             Path.Combine(context.engineRoot, "artifacts", "native"),
             fingerprint,
@@ -195,7 +190,7 @@ public sealed class NativeArtifactPublisher
             }
         }
 
-        using ProcessOwnedDirectory candidateOwner = await directories.CreateAsync(
+        using ProcessOwnedDirectory candidateOwner = await ProcessOwnedDirectory.CreateAsync(
             Path.Combine(context.engineRoot, "artifacts", "native"),
             cancellationToken
         ).ConfigureAwait(false);
@@ -241,7 +236,7 @@ public sealed class NativeArtifactPublisher
                 targetID,
                 cancellationToken
             );
-            m_nativeArtifactManifest.Write(
+            NativeArtifact.Write(
                 staging,
                 describeOutputs?.Invoke(scoped, output)
                 ?? paths.EnumerateFiles(output)
@@ -250,7 +245,7 @@ public sealed class NativeArtifactPublisher
             );
             m_buildArtifactManifest.Write(staging, fingerprint, ["Outputs", "Metadata"], context);
             cancellationToken.ThrowIfCancellationRequested();
-            using (BuildArtifactWriteLease publication = await m_buildArtifactWriteLeaseSource.AcquireAsync(
+            using (BuildArtifactWriteLease publication = await BuildArtifactWriteLease.AcquireAsync(
                 destination,
                 Path.Combine(context.engineRoot, "artifacts", "native"),
                 cancellationToken
@@ -265,7 +260,7 @@ public sealed class NativeArtifactPublisher
                     Console.Error.WriteLine(cleanupFailure.Message);
                 }
             }
-            BuildArtifactReadLease reading = await m_buildArtifactReadLeaseSource.TryAcquireAsync(
+            BuildArtifactReadLease reading = await BuildArtifactReadLease.TryAcquireAsync(
                 destination,
                 Path.Combine(context.engineRoot, "artifacts", "native"),
                 fingerprint,

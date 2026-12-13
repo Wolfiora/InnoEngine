@@ -46,11 +46,13 @@ internal sealed partial class MeshSourceParser
                 case "vn":
                     RequirePartCount(parts, 4, sourcePath, lineIndex);
                     normals.Add(
-                        new Vector3(
-                            ParseFloat(parts[1], sourcePath, lineIndex),
-                            ParseFloat(parts[2], sourcePath, lineIndex),
-                            ParseFloat(parts[3], sourcePath, lineIndex)
-                        ).NormalizeSafe()
+                        Vector3.NormalizeSafe(
+                            new Vector3(
+                                ParseFloat(parts[1], sourcePath, lineIndex),
+                                ParseFloat(parts[2], sourcePath, lineIndex),
+                                ParseFloat(parts[3], sourcePath, lineIndex)
+                            )
+                        )
                     );
                     break;
                 case "vt":
@@ -102,16 +104,16 @@ internal sealed partial class MeshSourceParser
         }
 
         GenerateMissingNormalsAndTangents(vertices, indices);
-        GeometryVertex[] resultVertices = vertices.Select(value => new GeometryVertex(
+        GeometryVertex[] resultVertices = vertices.Select(static value => new GeometryVertex(
             value.position,
-            value.normal.NormalizeSafe(),
+            Vector3.NormalizeSafe(value.normal),
             ToTangent(value.tangent, value.tangentW),
             value.textureCoordinate
         )).ToArray();
         return new GeometryData(resultVertices, [.. indices], [.. sections]);
     }
 
-    internal void GenerateMissingNormalsAndTangents(
+    internal static void GenerateMissingNormalsAndTangents(
         List<MutableVertex> vertices,
         IReadOnlyList<uint> indices
     ) {
@@ -125,7 +127,7 @@ internal sealed partial class MeshSourceParser
             MutableVertex v2 = vertices[i2];
             Vector3 edge1 = v1.position - v0.position;
             Vector3 edge2 = v2.position - v0.position;
-            Vector3 faceNormal = edge1.Cross(edge2);
+            Vector3 faceNormal = Vector3.Cross(edge1, edge2);
             if (!v0.hasNormal)
             {
                 v0.normal += faceNormal;
@@ -162,20 +164,20 @@ internal sealed partial class MeshSourceParser
         }
     }
 
-    internal Vector4 ToTangent(
+    internal static Vector4 ToTangent(
         Vector3 value,
         float handedness
     ) {
-        Vector3 normalized = value.NormalizeSafe();
+        Vector3 normalized = Vector3.NormalizeSafe(value);
         if (normalized.LengthSquared() <= 1e-8f)
         {
-            normalized = new Vector3(1, 0, 0);
+            normalized = Vector3.RIGHT;
         }
 
         return new Vector4(normalized.x, normalized.y, normalized.z, handedness < 0f ? -1f : 1f);
     }
 
-    private uint ResolveObjVertex(
+    private static uint ResolveObjVertex(
         string token,
         string sourcePath,
         int lineIndex,
@@ -211,7 +213,7 @@ internal sealed partial class MeshSourceParser
         return created;
     }
 
-    private int ResolveIndex(
+    private static int ResolveIndex(
         string value,
         int count,
         string sourcePath,
@@ -233,7 +235,7 @@ internal sealed partial class MeshSourceParser
         return resolved;
     }
 
-    private float ParseFloat(
+    private static float ParseFloat(
         string value,
         string sourcePath,
         int lineIndex
@@ -242,7 +244,7 @@ internal sealed partial class MeshSourceParser
          ? result
          : throw Error(sourcePath, lineIndex, $"Invalid finite float '{value}'.");
 
-    private void RequirePartCount(
+    private static void RequirePartCount(
         IReadOnlyList<string> values,
         int count,
         string sourcePath,
@@ -254,7 +256,7 @@ internal sealed partial class MeshSourceParser
         }
     }
 
-    private void CloseSubMesh(
+    private static void CloseSubMesh(
         int currentIndexCount,
         ref int subMeshStart,
         List<GeometrySection> sections
@@ -266,7 +268,7 @@ internal sealed partial class MeshSourceParser
         }
     }
 
-    private RenderingAssetFormatException Error(
+    private static RenderingAssetFormatException Error(
         string path,
         int lineIndex,
         string message

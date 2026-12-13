@@ -73,7 +73,7 @@ public sealed class NativeProjectPanelHost : IDisposable
             identities,
             m_engine.diagnostics,
             m_engine.logs,
-            new AssetPipelineOptions(source, library) with { enableFileSystemWatcher = false }
+            AssetPipelineOptions.Create(source, library) with { enableFileSystemWatcher = false }
         );
         m_settings = new ProjectSettingsStore(
             new FileByteDocumentStore(Path.Combine(m_root, "Settings.Project.inno")),

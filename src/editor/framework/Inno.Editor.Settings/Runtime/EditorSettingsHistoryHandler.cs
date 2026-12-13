@@ -47,12 +47,12 @@ internal sealed class EditorSettingsHistoryHandler(EditorSettings settings) : Ed
             (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_editorSettingsHistory.Read(change);
             settings.ValidateDocument(before.Span);
             settings.ValidateDocument(after.Span);
-            return new EditorHistoryAvailability();
+            return EditorHistoryAvailability.Available();
         }
         catch (Exception exception) when (
             exception is InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            return new EditorHistoryAvailability(exception.Message);
+            return EditorHistoryAvailability.Unavailable(exception.Message);
         }
     }
 
@@ -82,7 +82,7 @@ internal sealed class EditorSettingsHistoryHandler(EditorSettings settings) : Ed
             (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_editorSettingsHistory.Read(change);
             settings.RestoreFromHistory(direction == EditorHistoryDirection.Undo ? before.Span : after.Span);
             settings.NotifyChanged();
-            return new EditorHistoryResult();
+            return EditorHistoryResult.Success();
         }
         catch (Exception exception) when (
             exception is InvalidDataException or IOException or UnauthorizedAccessException)
@@ -97,7 +97,7 @@ internal sealed class EditorSettingsHistoryHandler(EditorSettings settings) : Ed
                     $"Settings transition failed: {exception.Message} Rollback failed: {rollbackException.Message}"
                 );
             }
-            return new EditorHistoryResult(exception.Message);
+            return EditorHistoryResult.Failure(exception.Message);
         }
     }
 }

@@ -12,7 +12,6 @@ namespace Inno.Build.Distribution.Standard;
 public sealed class StandardBuildEnvironment
 {
     private readonly StandardBuildHosts m_standardBuildHosts = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
     /// <summary>
     /// Resolves the selected managed host and captures execution capabilities at the composition boundary.
@@ -66,14 +65,14 @@ public sealed class StandardBuildEnvironment
     /// <exception cref="PlatformNotSupportedException">
     /// No standard execution host is registered for this system and processor.
     /// </exception>
-    public string ResolveManagedHost(string? dotnetHost = null)
+    public static string ResolveManagedHost(string? dotnetHost = null)
     {
         string host = dotnetHost ?? Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
-                      ?? CurrentRuntimeHost("dotnet" + m_standardBuildHosts.Capture().services.executableExtension);
-        return m_toolchainEnvironment.ResolveExecutable(host);
+                      ?? CurrentRuntimeHost("dotnet" + new StandardBuildHosts().Capture().services.executableExtension);
+        return ToolchainEnvironment.ResolveExecutable(host);
     }
 
-    private string CurrentRuntimeHost(string executable)
+    private static string CurrentRuntimeHost(string executable)
     {
         // An IDE can launch an apphost directly without setting DOTNET_HOST_PATH.
         // Resolve the muxer beside the runtime that actually loaded this process before consulting PATH.

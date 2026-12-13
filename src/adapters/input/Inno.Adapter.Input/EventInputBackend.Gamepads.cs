@@ -41,7 +41,7 @@ public sealed partial class EventInputBackend
                 {
                     foreach (GamepadControl control in Enum.GetValues<GamepadControl>())
                     {
-                        connected.SetValue(m_gamepad.GetControlID(control), 0);
+                        connected.SetValue(Gamepad.GetControlID(control), 0);
                     }
                 }
                 continue;
@@ -57,7 +57,7 @@ public sealed partial class EventInputBackend
                 case GamepadEventKind.ValueChanged:
                     if (m_gamepads.TryGetValue(change.connection, out InputDeviceConnection? device))
                     {
-                        device.SetValue(m_gamepad.GetControlID(change.control), change.value);
+                        device.SetValue(Gamepad.GetControlID(change.control), change.value);
                     }
                     break;
                 case GamepadEventKind.Disconnected:

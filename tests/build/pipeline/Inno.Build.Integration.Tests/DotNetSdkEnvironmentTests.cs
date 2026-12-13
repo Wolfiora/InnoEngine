@@ -17,7 +17,7 @@ public sealed class DotNetSdkEnvironmentTests
     [Fact]
     public async Task SelectedSdkIgnoresAnInvokingBuildsSdkIdentityAndPreservesItsNativeEnvironment()
     {
-        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         string? parent = Environment.GetEnvironmentVariable("MSBuildSDKsPath");
         var inherited = new Dictionary<string, string>
         {
@@ -48,7 +48,7 @@ public sealed class DotNetSdkEnvironmentTests
                 CancellationToken.None
             );
             Assert.Equal("net10.0", output.Trim());
-            string resolvedHost = m_toolchainEnvironment.ResolveExecutable(host);
+            string resolvedHost = ToolchainEnvironment.ResolveExecutable(host);
             string relativeHost = Path.GetRelativePath(Environment.CurrentDirectory, resolvedHost);
             DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(relativeHost, project);
             Assert.Equal(resolvedHost, sdk.hostPath);

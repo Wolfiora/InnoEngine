@@ -20,15 +20,15 @@ public sealed class BgfxCompositionProgramProviderTests
         }
         GraphicsApi[] apis = OperatingSystem.IsMacOS()
                              ? [
-                                 new GraphicsApi(GraphicsApi.METAL_ID),
-                                 new GraphicsApi(GraphicsApi.VULKAN_ID),
-                                 new GraphicsApi(GraphicsApi.OPEN_GL_ID)
+                                 GraphicsApi.metal,
+                                 GraphicsApi.vulkan,
+                                 GraphicsApi.openGL
                              ]
                              : [
-                                 new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
-                                 new GraphicsApi(GraphicsApi.DIRECT3D12_ID),
-                                 new GraphicsApi(GraphicsApi.VULKAN_ID),
-                                 new GraphicsApi(GraphicsApi.OPEN_GL_ID)
+                                 GraphicsApi.direct3D11,
+                                 GraphicsApi.direct3D12,
+                                 GraphicsApi.vulkan,
+                                 GraphicsApi.openGL
                              ];
         var layout = new RenderVertexLayout(
             [
@@ -61,7 +61,7 @@ public sealed class BgfxCompositionProgramProviderTests
             Assert.False(descriptor.vertexShader.IsEmpty);
             Assert.False(descriptor.fragmentShader.IsEmpty);
             Assert.Equal(
-                outputTransfer ? new RenderBlendState(RenderBlendMode.Opaque) : new RenderBlendState(RenderBlendMode.Premultiplied),
+                outputTransfer ? RenderBlendState.opaque : RenderBlendState.premultiplied,
                 descriptor.rasterState.blend
             );
         }

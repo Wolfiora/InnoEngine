@@ -172,7 +172,7 @@ public sealed class UIRuntimeTests
             UIInputSnapshot input
         ) => lastInput = input;
 
-        public UIRenderFrame Render(UIContextHandle context) => new UIRenderFrame();
+        public UIRenderFrame Render(UIContextHandle context) => UIRenderFrame.empty;
 
         public IReadOnlyList<UIEvent> DrainEvents(UIContextHandle context) => [];
 

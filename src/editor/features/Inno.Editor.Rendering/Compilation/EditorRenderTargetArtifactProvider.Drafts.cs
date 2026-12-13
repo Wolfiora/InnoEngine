@@ -105,7 +105,7 @@ public sealed partial class EditorRenderTargetArtifactProvider
                         ), entry.cancellation.Token);
                     }
                 }
-                catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
+                catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
                 {
                     Retire(entry.pending, entry.cancellation);
                     entry.pending = null;
@@ -117,7 +117,7 @@ public sealed partial class EditorRenderTargetArtifactProvider
             }
             if (entry.pending is { IsCompleted: true } pending)
             {
-                if (pending.Exception is Exception failure && new RetirementFailure(failure).FindPending() is not null)
+                if (pending.Exception is Exception failure && RetirementPendingException.Find(failure) is not null)
                 {
                     throw failure;
                 }

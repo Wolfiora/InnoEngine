@@ -21,14 +21,13 @@ namespace Inno.Build.Bindings;
 
 internal sealed class NativeBindingGenerationIdentity
 {
-    private readonly BindingHostFactory m_bindingHostFactory = new();
-    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
-
-    private readonly JsonSerializerOptions m_options = new()
+    private static readonly JsonSerializerOptions OPTIONS = new()
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
+
+    private readonly BindingHostFactory m_bindingHostFactory = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
 
     internal string Compute(
         GenerationRequest request,
@@ -36,7 +35,7 @@ internal sealed class NativeBindingGenerationIdentity
         NativeBuildContext context,
         CancellationToken cancellationToken
     ) {
-        using HostServices services = m_bindingHostFactory.CreateHostServices(context.engineRoot);
+        using HostServices services = BindingHostFactory.CreateHostServices(context.engineRoot);
         BindingHostBuilder builder = m_bindingHostFactory.CreateBuilder(definition.profile, cancellationToken);
         foreach (string plugin in request.configuration.extensions.plugins)
         {
@@ -89,13 +88,13 @@ internal sealed class NativeBindingGenerationIdentity
                 definition.request.outputMode.ToString()
             ];
             IEnumerable<NativeBuildInput> profileInputs = definition.profile.inputPaths.Select(
-                path => m_nativeBuildInputResolver.FromPath(context.engineRoot, Path.GetFullPath(path, context.engineRoot))
+                path => NativeBuildInput.FromPath(context.engineRoot, Path.GetFullPath(path, context.engineRoot))
             );
             List<NativeBuildInput> inputs = request.configurationSnapshot.files
                 .Concat(request.pluginSnapshots.SelectMany(static snapshot => snapshot.files))
                 .Concat(analysis.snapshot.files)
                 .Concat(analysis.argumentInputs?.files ?? [])
-                .Select(input => m_nativeBuildInputResolver.FromPath(context.engineRoot, input.path))
+                .Select(input => NativeBuildInput.FromPath(context.engineRoot, input.path))
                 .ToList();
             inputs.AddRange(profileInputs);
             Assembly implementation = typeof(NativeBindingGenerator).Assembly;
@@ -138,16 +137,16 @@ internal sealed class NativeBindingGenerationIdentity
         }
     }
 
-    private string SerializeIdentity<T>(T value)
+    private static string SerializeIdentity<T>(T value)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using var writer = new Utf8JsonWriter(buffer);
-        WriteIdentity(writer, JsonSerializer.SerializeToElement(value, m_options));
+        WriteIdentity(writer, JsonSerializer.SerializeToElement(value, OPTIONS));
         writer.Flush();
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    private void WriteIdentity(
+    private static void WriteIdentity(
         Utf8JsonWriter writer,
         JsonElement value
     ) {

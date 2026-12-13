@@ -72,18 +72,6 @@ public sealed class ScriptExecutionChannel
         await m_output.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    internal ScriptExecutionFrame frames { get; } = new();
-
-    internal int maximumMaskSize
-        => ScriptExecutionSceneSet.SCENE_BYTES_LIMIT / (ScriptExecutionSceneJournal.BLOCK_SIZE * 8);
-
-    internal int RequirePayloadLength(
-        int length,
-        int remaining
-    ) => length > 0 && length <= remaining
-         ? length
-         : throw new InvalidDataException("The script execution scene set exceeds its payload budget.");
-
     internal async ValueTask<byte[]?> ReadAsync(
         int maximumLength,
         CancellationToken cancellationToken
@@ -129,7 +117,7 @@ public sealed class ScriptExecutionChannel
         return length;
     }
 
-    private void ValidateLength(
+    private static void ValidateLength(
         int length,
         int maximumLength
     ) {

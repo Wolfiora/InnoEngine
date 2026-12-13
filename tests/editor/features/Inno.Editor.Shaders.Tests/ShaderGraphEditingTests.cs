@@ -32,11 +32,8 @@ namespace Inno.Editor.Shaders.Tests;
 
 public sealed class ShaderGraphEditingTests : ShaderEditorFixture
 {
-    private readonly ShaderParameterMetadata m_shaderParameterMetadata = new();
     private readonly EditorTextDocuments m_editorTextDocuments = new();
     private readonly EditorTextLanguages m_editorTextLanguages = new();
-    private readonly EditorTextStyles m_editorTextStyles = new();
-
     private readonly ShaderGraphDocument m_shaderGraphDocument = new();
     private readonly ShaderGraphPrograms m_shaderGraphPrograms = new();
     private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
@@ -44,7 +41,6 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
     private readonly ShaderSourceBundle m_shaderSourceBundle = new();
     private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly GraphDocumentCodec m_graphCodec = new();
-    private readonly SerializationContext m_emptyContext = new();
 
     [Fact]
     public void ReturningToSavedGraphClearsDocumentDirtyStateAndRecovery()
@@ -261,8 +257,8 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
             m_serialization
         );
         var id = new ShaderPropertyID("stable.tint");
-        Assert.True(m_shaderParameterMetadata.Read(graph, id, m_serialization, context).visible);
-        m_shaderParameterMetadata.Write(
+        Assert.True(ShaderParameterPresentation.Read(graph, id, m_serialization, context).visible);
+        ShaderParameterPresentation.Write(
             graph,
             id,
             new ShaderParameterPresentation()
@@ -278,7 +274,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
             context
         );
         GraphDocument restored = m_graphCodec.Decode(m_graphCodec.Encode(graph, m_serialization), m_serialization);
-        ShaderParameterPresentation presentation = m_shaderParameterMetadata.Read(restored, id, m_serialization, context);
+        ShaderParameterPresentation presentation = ShaderParameterPresentation.Read(restored, id, m_serialization, context);
         Assert.Equal("Surface", presentation.group);
         Assert.Equal("Linear tint", presentation.description);
         Assert.False(presentation.visible);
@@ -286,7 +282,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         Assert.Equal(-2, presentation.minimum);
         Assert.Equal(8, presentation.maximum);
         presentation.group = "Detached";
-        Assert.Equal("Surface", m_shaderParameterMetadata.Read(restored, id, m_serialization, context).group);
+        Assert.Equal("Surface", ShaderParameterPresentation.Read(restored, id, m_serialization, context).group);
         Assert.Equal(
             beforeDefinition,
             m_serialization.Serialize(m_shaderGraphDocument.ReadDefinition(restored, m_serialization, context), context)
@@ -317,7 +313,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
 
         ) {
             Assert.Throws<ArgumentException>(
-                () => m_shaderParameterMetadata.Write(
+                () => ShaderParameterPresentation.Write(
                     graph,
                     new ShaderPropertyID("range"),
                     new ShaderParameterPresentation() { hasRange = true, minimum = range.Item1, maximum = range.Item2 },
@@ -700,13 +696,13 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         EditorTextAnalysis valid = Assert.IsType<EditorTextAnalysis>(m_editorTextLanguages.Analyze(interactions, snapshot));
         Assert.Empty(valid.diagnostics);
         Assert.Contains(valid.symbols, static symbol => symbol.name == "Evaluate");
-        Assert.Contains(valid.spans, span => span.style == m_editorTextStyles.delimiterStyle && snapshot.text[span.range.offset] == '{');
+        Assert.Contains(valid.spans, span => span.style == EditorTextStyle.DELIMITER && snapshot.text[span.range.offset] == '{');
 
         const string BROKEN = "float Evaluate(float !) { return 0.0; }";
         EditorTextSnapshot plain = snapshot with { text = BROKEN };
         EditorTextSnapshot preamble = snapshot with { text = "\uFEFF" + BROKEN };
         EditorTextAnalysis plainResult = Assert.IsType<EditorTextAnalysis>(m_editorTextLanguages.Analyze(interactions, plain));
-        Assert.Contains(plainResult.spans, span => span.style == m_editorTextStyles.numberStyle && span.range.length == 3);
+        Assert.Contains(plainResult.spans, static span => span.style == EditorTextStyle.NUMBER && span.range.length == 3);
         EditorTextAnalysis preambleResult = Assert.IsType<EditorTextAnalysis>(m_editorTextLanguages.Analyze(interactions, preamble));
         EditorTextDiagnostic diagnostic = Assert.Single(plainResult.diagnostics);
         Assert.True(diagnostic.range.offset >= 0);
@@ -717,7 +713,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
     public void CodeEditorRefreshesIncludedSourceWithoutChangingTheRootRevision()
     {
         AssetPath root = CreateFunction("Evaluate");
-        var include = new AssetPath(new AssetSourceID(), "Include.ishadersource");
+        AssetPath include = AssetPath.Project("Include.ishadersource");
         var snapshot = new EditorTextSnapshot(
             Guid.NewGuid(),
             Guid.NewGuid(),
@@ -789,7 +785,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         {
             position = new(400, 300)
         };
-        evaluate.SetValue("type", m_shaderGraphDocument.Encode("float3", m_serialization, m_emptyContext));
+        evaluate.SetValue("type", m_shaderGraphDocument.Encode("float3", m_serialization, SerializationContext.empty));
         var output = new GraphNodeRecord(new GraphNodeID("output"), "tests-output")
         {
             position = new(0, 300)

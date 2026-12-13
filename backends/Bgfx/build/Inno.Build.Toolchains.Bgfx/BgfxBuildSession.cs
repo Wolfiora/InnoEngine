@@ -10,8 +10,6 @@ internal sealed class BgfxBuildSession(
     NativeComponentDescriptor descriptor,
     bool includeTools
 ) {
-    internal NativeComponentDescriptor component => descriptor;
-
     internal BgfxBuildRequest CreateRequest(
         NativeBuildContext context,
         BgfxNativeBuildProfile profile
@@ -24,7 +22,6 @@ internal sealed class BgfxBuildSession(
     ) {
         var buildArtifactCopier = new BuildArtifactCopier();
         var nativeArtifactPublisher = new NativeArtifactPublisher();
-        var nativeCMakeExecutor = new NativeCMakeExecutor();
         var toolchainEnvironment = new ToolchainEnvironment();
         BgfxBuildRequest request = CreateRequest(context, profile);
         return await nativeArtifactPublisher.PublishAsync(
@@ -36,7 +33,7 @@ internal sealed class BgfxBuildSession(
                 token
             ) =>
             {
-                NativeCMakeSource snapshot = await nativeCMakeExecutor.PrepareSourceAsync(
+                NativeCMakeSource snapshot = await NativeCMakeExecutor.PrepareSourceAsync(
                     scoped,
                     request.component,
                     token
@@ -73,7 +70,7 @@ internal sealed class BgfxBuildSession(
                             ["bgfx-shared-lib"],
                             [scoped.RequireToolchain().sharedLibraryExtension],
                             [request.artifactToken],
-                            toolchainEnvironment.NormalizeOutputName
+                            ToolchainEnvironment.NormalizeOutputName
                         )
                     );
                 }
@@ -92,7 +89,7 @@ internal sealed class BgfxBuildSession(
         ).ConfigureAwait(false);
     }
 
-    private void CopyTools(
+    private static void CopyTools(
         string source,
         string output,
         string artifactToken,

@@ -12,8 +12,6 @@ namespace Inno.Build.TaskHosting;
 /// </summary>
 public sealed class RegisterTaskPublisherTask : BuildTask
 {
-    private readonly TaskRuntimePreparation m_taskRuntimePreparation = new();
-
     private readonly PathBoundary m_paths = new();
 
     /// <summary>
@@ -45,9 +43,9 @@ public sealed class RegisterTaskPublisherTask : BuildTask
     {
         try
         {
-            string root = m_taskRuntimePreparation.RequireAbsolute(PublisherRoot);
-            string directory = m_taskRuntimePreparation.RequireAbsolute(PublisherDirectory);
-            string bootstrap = m_taskRuntimePreparation.RequireAbsolute(BootstrapDirectory);
+            string root = TaskRuntimePreparation.RequireAbsolute(PublisherRoot);
+            string directory = TaskRuntimePreparation.RequireAbsolute(PublisherDirectory);
+            string bootstrap = TaskRuntimePreparation.RequireAbsolute(BootstrapDirectory);
             m_paths.RequireUnlinkedPath(root, directory);
             m_paths.RequireUnlinkedPath(root, bootstrap);
             string assembly = Path.GetFullPath(typeof(RegisterTaskPublisherTask).Assembly.Location);
@@ -61,8 +59,8 @@ public sealed class RegisterTaskPublisherTask : BuildTask
             )) {
                 throw new InvalidOperationException("Publisher ownership must identify this task's actual private assembly.");
             }
-            m_taskRuntimePreparation.RegisterProcessOwner(directory);
-            m_taskRuntimePreparation.RegisterProcessOwner(bootstrap);
+            TaskRuntimePreparation.RegisterProcessOwner(directory);
+            TaskRuntimePreparation.RegisterProcessOwner(bootstrap);
             return true;
         }
         catch (Exception failure)

@@ -16,6 +16,6 @@ internal sealed class AvaloniaOpenProjectWindowAction(AvaloniaProjectPicker proj
     {
         context.cancellationToken.ThrowIfCancellationRequested();
         projects.Pick(validateClose: null);
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

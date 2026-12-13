@@ -22,7 +22,6 @@ public sealed class ShaderPublicationTests : IDisposable
     private readonly ShaderGraphDocument m_shaderGraphDocument = new();
     private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
 
-    private readonly SerializationContext m_emptyContext = new();
     private readonly ModuleHost m_modules;
     private readonly TypeCatalog m_types;
     private readonly SerializationRegistry m_serialization;
@@ -49,7 +48,7 @@ public sealed class ShaderPublicationTests : IDisposable
     {
         ShaderDefinition source = CreateDefinition();
         var shader = new ShaderAsset();
-        shader.SetDefinition(source, m_serialization, m_emptyContext);
+        shader.SetDefinition(source, m_serialization, SerializationContext.empty);
         byte[] committed = m_serialization.Encode(writer => writer.WriteProperties(shader));
 
         Mutate(source);
@@ -72,12 +71,12 @@ public sealed class ShaderPublicationTests : IDisposable
     public void FailedShaderCommitPreservesThePreviousDefinitionAndSerializedState()
     {
         var shader = new ShaderAsset();
-        shader.SetDefinition(CreateDefinition(), m_serialization, m_emptyContext);
+        shader.SetDefinition(CreateDefinition(), m_serialization, SerializationContext.empty);
         byte[] committed = m_serialization.Encode(writer => writer.WriteProperties(shader));
         ShaderDefinition invalid = CreateDefinition();
         invalid.properties = null!;
 
-        Assert.Throws<ArgumentException>(() => shader.SetDefinition(invalid, m_serialization, m_emptyContext));
+        Assert.Throws<ArgumentException>(() => shader.SetDefinition(invalid, m_serialization, SerializationContext.empty));
 
         AssertOriginal(shader.definition!);
         Assert.Equal(committed, m_serialization.Encode(writer => writer.WriteProperties(shader)));
@@ -87,16 +86,16 @@ public sealed class ShaderPublicationTests : IDisposable
     public void ShaderGraphRetainsCanonicalInputWhenTheAuthoringDefinitionIsEdited()
     {
         ShaderDefinition definition = CreateDefinition();
-        GraphDocument graph = m_shaderGraphDocument.Create(definition, m_serialization, m_emptyContext);
+        GraphDocument graph = m_shaderGraphDocument.Create(definition, m_serialization, SerializationContext.empty);
         byte[] committed = m_shaderGraphArtifact.Encode(graph, new Dictionary<GraphNodeID, byte[]>(), m_serialization);
 
         Mutate(definition);
-        Mutate(m_shaderGraphDocument.ReadDefinition(graph, m_serialization, m_emptyContext));
-        AssertOriginal(m_shaderGraphDocument.ReadDefinition(graph, m_serialization, m_emptyContext));
+        Mutate(m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty));
+        AssertOriginal(m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty));
         Assert.Equal(committed, m_shaderGraphArtifact.Encode(graph, new Dictionary<GraphNodeID, byte[]>(), m_serialization));
         GraphDocument restored = m_shaderGraphArtifact.ReadDocument(committed, m_serialization);
-        Mutate(m_shaderGraphDocument.ReadDefinition(restored, m_serialization, m_emptyContext));
-        AssertOriginal(m_shaderGraphDocument.ReadDefinition(restored, m_serialization, m_emptyContext));
+        Mutate(m_shaderGraphDocument.ReadDefinition(restored, m_serialization, SerializationContext.empty));
+        AssertOriginal(m_shaderGraphDocument.ReadDefinition(restored, m_serialization, SerializationContext.empty));
     }
 
     [Fact]
@@ -104,8 +103,7 @@ public sealed class ShaderPublicationTests : IDisposable
     {
         ShaderDefinition definition = CreateDefinition();
         var resolution = new MaterialPassResolution(definition.techniques[0], definition.passes[0]);
-        var provider = new MaterialProvider();
-        RenderMaterialPass materialPass = provider.Capture(definition.passes[0]);
+        RenderMaterialPass materialPass = MaterialProvider.Capture(definition.passes[0]);
 
         Mutate(definition);
         resolution.technique.passes[0] = new ShaderTechniquePass(new ShaderPassRoleID("other"), "other");
@@ -126,7 +124,7 @@ public sealed class ShaderPublicationTests : IDisposable
                 "Value",
                 ShaderPropertyType.Float,
                 ShaderStage.Fragment,
-                new MaterialValue(1)
+                MaterialValue.FromFloat(1)
             )],
             [new ShaderKeywordDefinition("quality", ["high"])],
             [new ShaderPassDefinition(
@@ -162,7 +160,7 @@ public sealed class ShaderPublicationTests : IDisposable
 
     private sealed class MaterialProvider : RenderResourceProvider
     {
-        internal RenderMaterialPass Capture(ShaderPassDefinition definition)
+        internal static RenderMaterialPass Capture(ShaderPassDefinition definition)
             => CreateMaterialPass(definition, default, default, []);
     }
 }

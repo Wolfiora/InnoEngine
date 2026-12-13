@@ -7,7 +7,7 @@ internal sealed class AssetPipelineDiagnosticPublisher
 {
     private const string SOURCE_DATABASE_GROUP = "Asset Source Database";
 
-    private readonly DiagnosticSource m_sourceDatabase = new(
+    private static readonly DiagnosticSource SOURCE_DATABASE = new(
         "inno.assets.pipeline/source-database",
         SOURCE_DATABASE_GROUP
     );
@@ -27,10 +27,9 @@ internal sealed class AssetPipelineDiagnosticPublisher
         ArgumentNullException.ThrowIfNull(refreshException);
         ArgumentNullException.ThrowIfNull(recoveryException);
         m_diagnostics.Set(
-            m_sourceDatabase,
+            SOURCE_DATABASE,
             [
-            new Diagnostic(
-                DiagnosticSeverity.Error,
+            Diagnostic.Error(
                 "ASSET-SOURCE",
                 $"Incremental refresh failed: {refreshException.Message} "
                 + $"Recovery rescan failed: {recoveryException.Message}"
@@ -39,5 +38,5 @@ internal sealed class AssetPipelineDiagnosticPublisher
         );
     }
 
-    internal void ResolveSourceDatabase() => m_diagnostics.Clear(m_sourceDatabase);
+    internal void ResolveSourceDatabase() => m_diagnostics.Clear(SOURCE_DATABASE);
 }

@@ -35,8 +35,6 @@ internal sealed partial class AvaloniaInspector
             return;
         }
         ILookup<Guid, SceneObjectSnapshot>[] components = selection.Select(item => m_panelQuery.Capture<SceneObjectSnapshot>(
-            m_interactions,
-            m_reportStatus,
             "scene/components",
             [item.reference]
         ).ToLookup(component => component.typeID)).ToArray();
@@ -113,25 +111,6 @@ internal sealed partial class AvaloniaInspector
         }
     }
 
-    private Control CreateInspectorPropertyRow(
-        ScenePropertySnapshot property,
-        string title,
-        Control field
-    ) => field is AvaloniaInspectorControls.IInspectorPropertyHeader ? field : m_inspectorControls.CreatePropertyRow(
-        title,
-        field,
-        property.inspection.tooltip,
-        field is ScrubbableNumberInput number ? number.ConfigureLabel : null
-    );
-
-    private Control CreateInspectorPropertyRow(
-        string title,
-        Control field,
-        string tooltip = ""
-    ) => field is AvaloniaInspectorControls.FieldRow or AvaloniaInspectorControls.IInspectorPropertyHeader
-         ? field
-         : m_inspectorControls.CreatePropertyRow(title, field, tooltip);
-
     private string InspectorPropertyTitle(
         ScenePropertySnapshot property,
         Type? ownerType,
@@ -157,4 +136,23 @@ internal sealed partial class AvaloniaInspector
     ) => ownerType is not null && m_inspectionMetadata.Resolve(ownerType, name) is { } member
          ? m_inspectionMetadata.GetAttributes(member).OfType<InspectorNameAttribute>().LastOrDefault()?.name
          : null;
+
+    private static Control CreateInspectorPropertyRow(
+        ScenePropertySnapshot property,
+        string title,
+        Control field
+    ) => field is AvaloniaInspectorControls.IInspectorPropertyHeader ? field : AvaloniaInspectorControls.CreatePropertyRow(
+        title,
+        field,
+        property.inspection.tooltip,
+        field is ScrubbableNumberInput number ? number.ConfigureLabel : null
+    );
+
+    private static Control CreateInspectorPropertyRow(
+        string title,
+        Control field,
+        string tooltip = ""
+    ) => field is AvaloniaInspectorControls.FieldRow or AvaloniaInspectorControls.IInspectorPropertyHeader
+         ? field
+         : AvaloniaInspectorControls.CreatePropertyRow(title, field, tooltip);
 }

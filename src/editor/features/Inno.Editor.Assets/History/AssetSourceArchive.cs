@@ -172,7 +172,7 @@ internal sealed class AssetSourceArchive
         }
     }
 
-    private void WriteEntry(
+    private static void WriteEntry(
         ZipArchive archive,
         string source,
         string entryName,
@@ -191,7 +191,7 @@ internal sealed class AssetSourceArchive
         }
     }
 
-    private string ResolveDestination(
+    private static string ResolveDestination(
         string stagingSource,
         string stagingMeta,
         bool isDirectory,
@@ -214,7 +214,7 @@ internal sealed class AssetSourceArchive
         throw new InvalidDataException($"Unknown asset history archive entry '{entryName}'.");
     }
 
-    private string GetSourcePath(
+    private static string GetSourcePath(
         AssetPipeline assets,
         string relativePath
     ) {
@@ -227,7 +227,7 @@ internal sealed class AssetSourceArchive
         return result;
     }
 
-    private void MoveSource(
+    private static void MoveSource(
         string source,
         string target,
         bool isDirectory

@@ -10,53 +10,6 @@ namespace Inno.Core.Serialization;
 public readonly struct GraphDocumentCodec
 {
     /// <summary>
-    /// Encodes a graph property using the common serialization pipeline.
-    /// </summary>
-    /// <typeparam name="T">
-    /// Declared serializable property type.
-    /// </typeparam>
-    /// <param name="value">
-    /// Property to encode.
-    /// </param>
-    /// <param name="serialization">
-    /// Serialization registry that owns the converter generation.
-    /// </param>
-    /// <returns>
-    /// A detached graph value containing native serialization bytes.
-    /// </returns>
-    public GraphSerializedValue EncodeValue<T>(
-        T value,
-        SerializationRegistry serialization
-    ) {
-        ArgumentNullException.ThrowIfNull(serialization);
-        return new GraphSerializedValue(serialization.Encode(writer => writer.Write("value", value)));
-    }
-
-    /// <summary>
-    /// Decodes a graph property using the common serialization pipeline.
-    /// </summary>
-    /// <typeparam name="T">
-    /// Declared serializable property type.
-    /// </typeparam>
-    /// <param name="value">
-    /// Property to decode.
-    /// </param>
-    /// <param name="serialization">
-    /// Serialization registry that owns the converter generation.
-    /// </param>
-    /// <returns>
-    /// The restored property value.
-    /// </returns>
-    public T DecodeValue<T>(
-        GraphSerializedValue value,
-        SerializationRegistry serialization
-    ) {
-        ArgumentNullException.ThrowIfNull(value);
-        ArgumentNullException.ThrowIfNull(serialization);
-        return serialization.Decode(value.data.Span, reader => reader.Read<T>("value"));
-    }
-
-    /// <summary>
     /// Encodes a graph document into deterministic native bytes.
     /// </summary>
     /// <param name="document">
@@ -190,5 +143,52 @@ public readonly struct GraphDocumentCodec
             }
             return document;
         });
+    }
+
+    /// <summary>
+    /// Encodes a graph property using the common serialization pipeline.
+    /// </summary>
+    /// <typeparam name="T">
+    /// Declared serializable property type.
+    /// </typeparam>
+    /// <param name="value">
+    /// Property to encode.
+    /// </param>
+    /// <param name="serialization">
+    /// Serialization registry that owns the converter generation.
+    /// </param>
+    /// <returns>
+    /// A detached graph value containing native serialization bytes.
+    /// </returns>
+    public static GraphSerializedValue EncodeValue<T>(
+        T value,
+        SerializationRegistry serialization
+    ) {
+        ArgumentNullException.ThrowIfNull(serialization);
+        return new GraphSerializedValue(serialization.Encode(writer => writer.Write("value", value)));
+    }
+
+    /// <summary>
+    /// Decodes a graph property using the common serialization pipeline.
+    /// </summary>
+    /// <typeparam name="T">
+    /// Declared serializable property type.
+    /// </typeparam>
+    /// <param name="value">
+    /// Property to decode.
+    /// </param>
+    /// <param name="serialization">
+    /// Serialization registry that owns the converter generation.
+    /// </param>
+    /// <returns>
+    /// The restored property value.
+    /// </returns>
+    public static T DecodeValue<T>(
+        GraphSerializedValue value,
+        SerializationRegistry serialization
+    ) {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(serialization);
+        return serialization.Decode(value.data.Span, reader => reader.Read<T>("value"));
     }
 }

@@ -14,7 +14,6 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
 {
     private const string SOURCE_ROOT_ID_KEY = "sourceRootId";
 
-    private readonly SceneReferenceBindings m_referenceBindings = new();
     private readonly SceneGraphSerialization m_sceneGraphSerialization = new();
     private readonly PrefabOverrideProcessor m_prefabOverrideProcessor = new();
 
@@ -33,7 +32,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
     ) {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(value);
-        if (m_referenceBindings.TryGetCurrent(out SceneReferenceScope? activeReferences))
+        if (SceneReferenceScope.TryGetCurrent(out SceneReferenceScope? activeReferences))
         {
             WriteReference(writer, activeReferences!, value);
             return;
@@ -104,7 +103,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
     public override GameObject Read(SerializationReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
-        if (m_referenceBindings.TryGetCurrent(out SceneReferenceScope? activeReferences))
+        if (SceneReferenceScope.TryGetCurrent(out SceneReferenceScope? activeReferences))
         {
             return (GameObject)ReadReference(reader, activeReferences!);
         }
@@ -125,12 +124,12 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
         try
         {
             var references = new SceneGraphReferenceMap(scene);
-            RestoredSceneGraph restored = m_sceneGraphSerialization.RestoreObjects(
+            RestoredSceneGraph restored = SceneGraphSerialization.RestoreObjects(
                 scene,
                 reader.ReadObjectArray(SceneGraphSerialization.OBJECTS_KEY),
                 preservePersistentIDs: false,
                 references,
-                m_sceneGraphSerialization.ReadMissingReferenceAliases(reader),
+                SceneGraphSerialization.ReadMissingReferenceAliases(reader),
                 reader.context
             );
             Guid sourceRootID = reader.Read<Guid>(SOURCE_ROOT_ID_KEY);
@@ -228,7 +227,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
         }
     }
 
-    private void WriteReference(
+    private static void WriteReference(
         SerializationWriter writer,
         SceneReferenceScope references,
         GameObject gameObject
@@ -238,7 +237,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
         writer.Write("sourceId", token.sourceID);
     }
 
-    private EngineObject ReadReference(
+    private static EngineObject ReadReference(
         SerializationReader reader,
         SceneReferenceScope references
     ) {
@@ -253,16 +252,16 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
         return references.Resolve(token, reader.valueType, reader.path);
     }
 
-    private void ValidatePrefab(SerializationReader reader)
+    private static void ValidatePrefab(SerializationReader reader)
     {
-        m_sceneGraphSerialization.ValidateMissingReferenceAliases(reader);
+        SceneGraphSerialization.ValidateMissingReferenceAliases(reader);
         Guid rootID = reader.Read<Guid>(SOURCE_ROOT_ID_KEY);
         if (rootID == Guid.Empty)
         {
             throw new InvalidDataException($"Prefab source root identity at '{reader.path}' cannot be empty.");
         }
         IReadOnlyList<SerializationReader> objectReaders = reader.ReadObjectArray(SceneGraphSerialization.OBJECTS_KEY);
-        m_sceneGraphSerialization.ValidateObjects(objectReaders);
+        SceneGraphSerialization.ValidateObjects(objectReaders);
         if (!objectReaders.Any(objectReader => (
             objectReader.Read<Guid>(SceneGraphSerialization.OBJECT_ID_KEY) == rootID
         ))
@@ -271,7 +270,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
         }
     }
 
-    private void CollectSubtree(
+    private static void CollectSubtree(
         GameObject gameObject,
         ICollection<GameObject> result
     ) {

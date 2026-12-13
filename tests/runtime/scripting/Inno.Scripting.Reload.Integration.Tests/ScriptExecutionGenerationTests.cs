@@ -35,14 +35,12 @@ namespace Inno.Scripting.Reload.Integration.Tests;
 
 public sealed class ScriptExecutionGenerationTests
 {
-    private readonly ProcessDirectoryStore m_directories = new();
-
     [Fact]
     public void FrameInputEncodingRejectsDeviceConnectionsAndOverBudgetData()
     {
         var oversizedText = new InputSnapshot(0, textInput: [new string('a', ScriptExecutionFrame.INPUT_BYTES_LIMIT)]);
         var oversizedChanges = new InputSnapshot(0, changes: new InputChange[1025]);
-        InputSnapshot deviceChange = new InputSnapshot(0).WithDevices([], [default]);
+        InputSnapshot deviceChange = InputSnapshot.empty.WithDevices([], [default]);
         Assert.Throws<InvalidDataException>(() => new EditorExecutionInput().Encode(oversizedText));
         Assert.Throws<InvalidDataException>(() => new EditorExecutionInput().Encode(oversizedChanges));
         Assert.Throws<NotSupportedException>(() => new EditorExecutionInput().Encode(deviceChange));
@@ -66,7 +64,7 @@ public sealed class ScriptExecutionGenerationTests
                 build,
                 () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
             );
-            ProcessOwnedDirectory directory = await m_directories.CreateAsync(root);
+            ProcessOwnedDirectory directory = await ProcessOwnedDirectory.CreateAsync(root);
             ScriptExecutionGeneration generation = await StageFilesAsync(directory, EmitProbe(), corrupt: false);
             Assert.True(await supervisor.StageAsync(identity, directory, PrepareAsync));
             Assert.True(supervisor.TryPublish(identity, expectedActive: null));
@@ -219,7 +217,7 @@ public sealed class ScriptExecutionGenerationTests
                 bool corruptPack = false,
                 ScriptExecutionCheckpoint? checkpoint = null
             ) {
-                ProcessOwnedDirectory directory = await m_directories.CreateAsync(root);
+                ProcessOwnedDirectory directory = await ProcessOwnedDirectory.CreateAsync(root);
                 ScriptExecutionGeneration generation = await StageFilesAsync(directory, image, corrupt: false);
                 string fingerprint = Convert.ToHexString(SHA256.HashData(content));
                 string packName = $"content-{fingerprint}.pack";
@@ -277,13 +275,13 @@ public sealed class ScriptExecutionGenerationTests
                 build,
                 () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
             );
-            ProcessOwnedDirectory valid = await m_directories.CreateAsync(root);
+            ProcessOwnedDirectory valid = await ProcessOwnedDirectory.CreateAsync(root);
             ScriptExecutionGeneration accepted = await StageFilesAsync(valid, image, corrupt: false);
             Assert.True(await supervisor.StageAsync(first, valid, PrepareEmptyWorldAsync));
             Assert.True(supervisor.TryPublish(first, expectedActive: null));
             Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
 
-            ProcessOwnedDirectory damaged = await m_directories.CreateAsync(root);
+            ProcessOwnedDirectory damaged = await ProcessOwnedDirectory.CreateAsync(root);
             ScriptExecutionGeneration rejected = await StageFilesAsync(damaged, image, corrupt: true);
             await Assert.ThrowsAsync<InvalidDataException>(() => supervisor.StageAsync(second, damaged, rejected.PrepareAsync).AsTask());
             Assert.False(supervisor.TryPublish(second, first));
@@ -291,7 +289,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(Directory.Exists(valid.directory));
             Assert.False(Directory.Exists(damaged.directory));
 
-            ProcessOwnedDirectory expanded = await m_directories.CreateAsync(root);
+            ProcessOwnedDirectory expanded = await ProcessOwnedDirectory.CreateAsync(root);
             ScriptExecutionGeneration undeclared = await StageFilesAsync(expanded, image, corrupt: false);
             await File.WriteAllBytesAsync(Path.Combine(expanded.directory, "Inno.Execution.Probe.deps.json"), []);
             await Assert.ThrowsAsync<InvalidDataException>(
@@ -330,7 +328,7 @@ public sealed class ScriptExecutionGenerationTests
                 () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
             );
             string root = Path.Combine(project, "Library", "Artifacts", "ScriptExecution");
-            ProcessOwnedDirectory missingFiles = await m_directories.CreateAsync(root);
+            ProcessOwnedDirectory missingFiles = await ProcessOwnedDirectory.CreateAsync(root);
             ScriptExecutionGeneration missingGeneration = await StageFilesAsync(missingFiles, EmitProbe(), corrupt: false);
             Assert.True(await supervisor.StageAsync(missing, missingFiles, PrepareMissingAsync));
             Assert.True(supervisor.TryPublish(missing, expectedActive: null));
@@ -340,7 +338,7 @@ public sealed class ScriptExecutionGenerationTests
             ScriptExecutionCheckpoint checkpoint = Assert.IsType<ScriptExecutionCheckpoint>(
                 await supervisor.CaptureCheckpointAsync(missing)
             );
-            ProcessOwnedDirectory recoveredFiles = await m_directories.CreateAsync(root);
+            ProcessOwnedDirectory recoveredFiles = await ProcessOwnedDirectory.CreateAsync(root);
             ScriptExecutionGeneration recoveredGeneration = await StageFilesAsync(
                 recoveredFiles,
                 EmitMissingProbe(trace, initialValue: 990),
@@ -393,7 +391,7 @@ public sealed class ScriptExecutionGenerationTests
                 () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
             );
             using EngineHost source = ScriptExecutionTestHost.CreateHost();
-            using var authoring = new EditorProject(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
+            using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
             using var world = new ScriptExecutionSession(authoring, supervisor);
             ScriptCompilationResult first = Compile("1");
             Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
@@ -650,7 +648,7 @@ public sealed class ScriptExecutionGenerationTests
                 ScriptExecutionCheckpoint? checkpoint
             ) {
                 using EngineHost source = ScriptExecutionTestHost.CreateHost();
-                using var authoring = new EditorProject(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
+                using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
                 string script = Path.Combine(project, "Assets", "CheckpointBehavior.cs");
                 string path = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(trace, quote: true);
                 File.WriteAllText(script, $$"""
@@ -669,7 +667,7 @@ public sealed class ScriptExecutionGenerationTests
                         public int count { get; set; }
 
                         protected override void Awake()
-                            => m_playback = Animation.Play(new AnimationClipAsset { duration = 1 }, new AnimationTarget());
+                            => m_playback = Animation.Play(new AnimationClipAsset { duration = 1 }, AnimationTarget.samplingOnly);
 
                         protected override void Update()
                         {
@@ -776,7 +774,7 @@ public sealed class ScriptExecutionGenerationTests
         string assetPath = Path.Combine(assetRoot, "probe.txt");
         File.WriteAllText(assetPath, "worker text");
         using EngineHost source = ScriptExecutionTestHost.CreateHost();
-        using var authoring = new EditorProject(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
+        using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
         using RuntimeSession session = source.CreateSession(new RuntimeSessionOptions());
         using IDisposable suspension = session.scenes.SuspendLifecycle();
         using IDisposable scope = session.EnterExecutionScope();
@@ -785,7 +783,7 @@ public sealed class ScriptExecutionGenerationTests
         ActivationProbe probe = first.CreateObject("Probe").AddComponent<ActivationProbe>();
         probe.trace = trace;
         probe.payload = new string('x', 1024 * 1024 + 1);
-        probe.asset = authoring.assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "probe.txt"));
+        probe.asset = authoring.assets.Load<TextAsset>(AssetPath.Project("probe.txt"));
         SerializationContext context = assetSerializationContext.Create(authoring.assets);
         var sceneSet = new ScriptExecutionSceneSet(
             second.identity.persistentID,
@@ -955,11 +953,11 @@ public sealed class ScriptExecutionGenerationTests
                 IAudioDevice output = device;
                 var source = new Pulse();
                 AudioClipHandle clip = output.CreateClip(
-                    new AudioClipDescriptor(new AudioCodecID(AudioCodecID.WAV_ID), AudioClipLoadMode.Decode, 1, 48_000, 1, source.length),
+                    new AudioClipDescriptor(AudioCodecID.wav, AudioClipLoadMode.Decode, 1, 48_000, 1, source.length),
                     source
                 );
-                AudioBusHandle master = output.CreateBus(new AudioBusID(AudioBusID.MASTER_ID));
-                if (!output.Play(clip, master, new AudioPlayOptions()).isValid || output.statistics.activeVoices != 1)
+                AudioBusHandle master = output.CreateBus(AudioBusID.master);
+                if (!output.Play(clip, master, AudioPlayOptions.defaultValue).isValid || output.statistics.activeVoices != 1)
                 {
                     throw new InvalidOperationException("The frame did not issue one voice.");
                 }

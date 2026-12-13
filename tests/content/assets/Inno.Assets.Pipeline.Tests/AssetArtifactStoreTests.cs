@@ -31,14 +31,14 @@ public sealed class AssetArtifactStoreTests : AssetLoaderFixture
         workspace.WriteText("Text/second.txt", "same");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         loader.Rescan();
-        Assert.True(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "Text/first.txt"), out AssetInfo? first));
-        Assert.True(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "Text/second.txt"), out AssetInfo? second));
+        Assert.True(loader.TryGetInfo(AssetPath.Project("Text/first.txt"), out AssetInfo? first));
+        Assert.True(loader.TryGetInfo(AssetPath.Project("Text/second.txt"), out AssetInfo? second));
         Assert.Equal(first!.artifactKey, second!.artifactKey);
         Assert.True(loader.TryGetArtifact(first.persistentID, "runtime", out AssetArtifactInfo? oldArtifact));
         Assert.NotNull(oldArtifact);
 
         workspace.WriteText("Text/first.txt", "changed");
-        Assert.True(loader.Import(new AssetPath(new AssetSourceID(), "Text/first.txt")));
+        Assert.True(loader.Import(AssetPath.Project("Text/first.txt")));
         Assert.True(loader.TryGetArtifact(first.persistentID, "runtime", out AssetArtifactInfo? currentArtifact));
         Assert.NotNull(currentArtifact);
         Assert.NotEqual(oldArtifact.key, currentArtifact.key);
@@ -63,7 +63,7 @@ public sealed class AssetArtifactStoreTests : AssetLoaderFixture
         workspace.WriteText("Text/value.txt", value);
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         loader.Rescan();
-        Assert.True(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "Text/value.txt"), out AssetInfo? info));
+        Assert.True(loader.TryGetInfo(AssetPath.Project("Text/value.txt"), out AssetInfo? info));
         Assert.True(loader.TryGetArtifact(info!.persistentID, "runtime", out AssetArtifactInfo? artifact));
         string path = workspace.FindArtifactFile(artifact!);
         byte[] original = File.ReadAllBytes(path);
@@ -85,7 +85,7 @@ public sealed class AssetArtifactStoreTests : AssetLoaderFixture
         using ContentTestStore content = ContentTestStore.FromDirectory(valid);
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
         using var database = new AssetDatabase(content, serialization, m_types.current, new IdentityAllocator());
-        Assert.Equal(value, database.Load<TextAsset>(new AssetPath(new AssetSourceID(), "Text/value.txt")).content);
+        Assert.Equal(value, database.Load<TextAsset>(AssetPath.Project("Text/value.txt")).content);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class AssetArtifactStoreTests : AssetLoaderFixture
         workspace.WriteText("Text/input.txt", "value");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         loader.Rescan();
-        Assert.True(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "Text/input.txt"), out AssetInfo? input));
+        Assert.True(loader.TryGetInfo(AssetPath.Project("Text/input.txt"), out AssetInfo? input));
         Assert.NotNull(input);
         var definition = new TestBuildDefinitionAsset { label = "bundle" };
 

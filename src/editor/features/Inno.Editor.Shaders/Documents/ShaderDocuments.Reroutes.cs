@@ -17,7 +17,7 @@ public sealed partial class ShaderDocuments
         if (string.IsNullOrWhiteSpace(creation.nodeID)
             || !float.IsFinite(creation.x) || !float.IsFinite(creation.y)
         ) {
-            return new EditorActionAvailability("A reroute requires an explicit identity and finite position.");
+            return EditorActionAvailability.Unavailable("A reroute requires an explicit identity and finite position.");
         }
         var selection = new ShaderGraphSelection
         {
@@ -32,8 +32,8 @@ public sealed partial class ShaderDocuments
         }
         GraphDocument graph = Read(Open(entry)).document;
         return creation.edgeID.Length != 0 && graph.FindNode(new GraphNodeID(creation.nodeID)) is null
-               ? new EditorActionAvailability()
-               : new EditorActionAvailability("The selected edge or new node identity is unavailable.");
+               ? EditorActionAvailability.available
+               : EditorActionAvailability.Unavailable("The selected edge or new node identity is unavailable.");
     }
 
     internal EditorActionResult CreateReroute(EditorActionContext<AssetFileEntry, ShaderRerouteCreation> action)
@@ -44,7 +44,7 @@ public sealed partial class ShaderDocuments
         action.cancellationToken.ThrowIfCancellationRequested();
         if (creation.documentID != source.documentID || creation.revision != snapshot.token)
         {
-            return new EditorActionResult(EditorActionStatus.Conflict, "The Shader graph changed after the reroute was prepared.");
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The Shader graph changed after the reroute was prepared.");
         }
         GraphDocument graph = snapshot.document;
         GraphEdgeRecord edge = graph.edges.Single(value => value.id == new GraphEdgeID(creation.edgeID));
@@ -55,7 +55,7 @@ public sealed partial class ShaderDocuments
         };
         node.SetValue(
             "valueType",
-            m_shaderGraphDocument.Encode(new ShaderGraphType(port.type), m_serialization, context)
+            m_shaderGraphDocument.Encode(ShaderGraphType.Capture(port.type), m_serialization, context)
         );
         string stage = m_shaderGraphDocument.Read(
             graph.FindNode(edge.output.nodeID)!,
@@ -88,9 +88,9 @@ public sealed partial class ShaderDocuments
         };
         EditorActionResult result = ApplyEdit(edit, action.operationID, action.cancellationToken);
         return result.succeeded
-               ? new EditorActionResult(
+               ? EditorActionResult.SuccessWithValues(
                    new Dictionary<string, string> { ["nodeID"] = node.id.value },
-                   new EditorObjectReference(action.target)
+                   EditorObjectReference.Capture(action.target)
                )
                : result;
     }

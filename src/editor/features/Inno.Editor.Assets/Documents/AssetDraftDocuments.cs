@@ -231,7 +231,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         ArgumentNullException.ThrowIfNull(edit);
         if (edit.entries is null || edit.entries.Length == 0)
         {
-            return new EditorActionResult(EditorActionStatus.InvalidArguments, "An edit requires at least one draft assignment.");
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "An edit requires at least one draft assignment.");
         }
         var prepared = new Dictionary<Guid, byte[]>();
         foreach (AssetDraftAssignment assignment in edit.entries)
@@ -239,25 +239,25 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             if (!m_drafts.TryGetValue(assignment.assetID, out Draft? draft) || draft.documentID != assignment.documentID)
             {
-                return new EditorActionResult(
+                return EditorActionResult.Failure(
                     EditorActionStatus.TargetUnavailable,
                     "The source draft is no longer open in this owner."
                 );
             }
             if (draft.readOnly)
             {
-                return new EditorActionResult(
+                return EditorActionResult.Failure(
                     EditorActionStatus.Unavailable,
                     "Copy this installed asset to the project before editing."
                 );
             }
             if (draft.revision != assignment.revision)
             {
-                return new EditorActionResult(EditorActionStatus.Conflict, "The source draft changed after this candidate was read.");
+                return EditorActionResult.Failure(EditorActionStatus.Conflict, "The source draft changed after this candidate was read.");
             }
             if (assignment.data is null || prepared.ContainsKey(assignment.assetID))
             {
-                return new EditorActionResult(
+                return EditorActionResult.Failure(
                     EditorActionStatus.InvalidArguments,
                     "Draft assignments require data and distinct sources."
                 );
@@ -272,7 +272,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
             RecordReplace(m_drafts[id], data, mergeKey);
         }
         transaction.Commit();
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 
     /// <summary>
@@ -314,7 +314,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         };
         merged = new EditorHistoryChange(
             m_historyKind,
-            new EditorHistoryPayload(m_serialization.Serialize(combined)),
+            EditorHistoryPayload.FromBytes(m_serialization.Serialize(combined)),
             older.mergeKey
         );
         return true;
@@ -463,7 +463,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         };
         var change = new EditorHistoryChange(
             m_historyKind,
-            new EditorHistoryPayload(m_serialization.Serialize(payload)),
+            EditorHistoryPayload.FromBytes(m_serialization.Serialize(payload)),
             mergeKey
         );
         draft.bytes = next;
@@ -583,7 +583,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         {
             return;
         }
-        var path = new AssetPath(document.assetPath);
+        AssetPath path = AssetPath.Parse(document.assetPath);
         if (m_assets.TryGetInfo(document.assetID, out AssetInfo? info) && info is not null)
         {
             path = info.assetPath;
@@ -665,9 +665,9 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         }
     }
 
-    private bool Recoverable(Exception error)
+    private static bool Recoverable(Exception error)
         => error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or FormatException
-           && new RetirementFailure(error).FindPending() is null;
+           && RetirementPendingException.Find(error) is null;
 
     private sealed class Provider(AssetDraftDocuments<TAsset> owner) : EditorDocumentProvider
     {

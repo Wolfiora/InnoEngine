@@ -41,7 +41,7 @@ public sealed class WindowsX64PlayerSupportPackSource : IPlayerSupportPackSource
         m_preparation = new FilePlayerSupportPackPreparation(
             target,
             "win-x64",
-            WindowsX64BuildModule.TARGET_ID,
+            WindowsX64BuildModule.target.id.value,
             ".dll",
             supportPackValidator,
             "platforms/WindowsX64/player/Inno.Player.WindowsX64/Inno.Player.WindowsX64.csproj",
@@ -59,7 +59,7 @@ public sealed class WindowsX64PlayerSupportPackSource : IPlayerSupportPackSource
     }
 
     /// <inheritdoc/>
-    public BuildTargetID target { get; } = new(WindowsX64BuildModule.TARGET_ID);
+    public BuildTargetID target => WindowsX64BuildModule.target.id;
 
     /// <inheritdoc/>
     public ValueTask<PlayerSupportPackPlan> CreatePlanAsync(

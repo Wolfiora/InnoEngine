@@ -380,7 +380,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
         {
             release();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }
@@ -390,7 +390,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
         }
     }
 
-    private void TryRelease(
+    private static void TryRelease(
         Action release,
         List<Exception> failures
     ) {
@@ -404,7 +404,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
         }
     }
 
-    private void ThrowFailures(List<Exception> failures)
+    private static void ThrowFailures(List<Exception> failures)
     {
         if (failures.Count > 0)
         {

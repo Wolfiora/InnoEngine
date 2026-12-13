@@ -38,14 +38,14 @@ internal sealed partial class EditorWorkbench
             var button = new Button
             {
                 Classes = { "toolbar", "icon" },
-                Content = m_icons.Create(
+                Content = EditorIcon.Create(
                     item.icon switch
                     {
-                        EditorToolbarIcon.Play => EditorIcons.PLAY,
-                        EditorToolbarIcon.Pause => EditorIcons.PAUSE,
-                        EditorToolbarIcon.Stop => EditorIcons.STOP,
-                        EditorToolbarIcon.Step => EditorIcons.STEP_FORWARD,
-                        _ => EditorIcons.INNO
+                        EditorToolbarIcon.Play => EditorIcon.PLAY,
+                        EditorToolbarIcon.Pause => EditorIcon.PAUSE,
+                        EditorToolbarIcon.Stop => EditorIcon.STOP,
+                        EditorToolbarIcon.Step => EditorIcon.STEP_FORWARD,
+                        _ => EditorIcon.INNO
                     }
                 ),
                 IsEnabled = item.availability.canExecute

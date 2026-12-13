@@ -63,14 +63,14 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
                 [new GeometrySection(0, 3)]
             )
         );
-        owner.Initialize(geometry, new AssetPath(new AssetSourceID(), "triangle.obj"), "first", bytes, false, 1);
+        owner.Initialize(geometry, AssetPath.Project("triangle.obj"), "first", bytes, false, 1);
         RenderGeometry? first = null;
         ResourceProbePipeline.action = resources => resources.TryResolveGeometry(geometry, out first);
         RunResourceFrame(runtime);
         Assert.NotNull(first);
         Assert.Equal(2, device.createdBuffers.Count);
         device.failBufferCreationAt = 4;
-        owner.Initialize(geometry, new AssetPath(new AssetSourceID(), "triangle.obj"), "second", bytes, false, 2);
+        owner.Initialize(geometry, AssetPath.Project("triangle.obj"), "second", bytes, false, 2);
         RenderGeometry? failed = null;
         ResourceProbePipeline.action = resources => resources.TryResolveGeometry(geometry, out failed);
         RunResourceFrame(runtime);

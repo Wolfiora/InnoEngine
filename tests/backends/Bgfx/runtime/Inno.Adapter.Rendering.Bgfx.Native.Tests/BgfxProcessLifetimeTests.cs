@@ -19,7 +19,7 @@ public sealed class BgfxProcessLifetimeTests
             Assembly adapter = isolated.LoadFromAssemblyPath(typeof(BgfxDevice).Assembly.Location);
             Type deviceType = adapter.GetType(typeof(BgfxDevice).FullName!, throwOnError: true)!;
             object options = adapter.CreateInstance(typeof(BgfxDeviceOptions).FullName!)!;
-            var backend = new GraphicsApi(GraphicsApi.NOOP_ID);
+            GraphicsApi backend = GraphicsApi.noop;
             options.GetType().GetProperty(nameof(BgfxDeviceOptions.preferredBackend))!.SetValue(options, backend);
 
             TargetInvocationException failure = Assert.Throws<TargetInvocationException>(
@@ -43,7 +43,7 @@ public sealed class BgfxProcessLifetimeTests
             return;
         }
 
-        var options = new BgfxDeviceOptions { preferredBackend = new GraphicsApi(GraphicsApi.NOOP_ID) };
+        var options = new BgfxDeviceOptions { preferredBackend = GraphicsApi.noop };
         using var first = new BgfxDevice(options);
         uint generation = first.generation;
         Assert.Throws<InvalidOperationException>(() => new BgfxDevice(options));
@@ -74,7 +74,7 @@ public sealed class BgfxProcessLifetimeTests
 
         using (var device = new BgfxDevice(new BgfxDeviceOptions
         {
-            preferredBackend = new GraphicsApi(GraphicsApi.NOOP_ID),
+            preferredBackend = GraphicsApi.noop,
             forceSingleThreaded = true
         })) {
             device.BeginFrame();
@@ -84,7 +84,7 @@ public sealed class BgfxProcessLifetimeTests
         {
             Assert.Throws<InvalidOperationException>(() => new BgfxDevice(new BgfxDeviceOptions
             {
-                preferredBackend = new GraphicsApi(GraphicsApi.NOOP_ID),
+                preferredBackend = GraphicsApi.noop,
                 forceSingleThreaded = inline
             }));
         }
@@ -107,7 +107,7 @@ public sealed class BgfxProcessLifetimeTests
                 forceSingleThreaded = true
             }));
         }
-        using var device = new BgfxDevice(new BgfxDeviceOptions { preferredBackend = new GraphicsApi(GraphicsApi.NOOP_ID) });
+        using var device = new BgfxDevice(new BgfxDeviceOptions { preferredBackend = GraphicsApi.noop });
         device.BeginFrame();
         device.EndFrame();
     }
@@ -123,10 +123,10 @@ public sealed class BgfxProcessLifetimeTests
         }
         using var device = new BgfxDevice(new BgfxDeviceOptions
         {
-            preferredBackend = new GraphicsApi(GraphicsApi.METAL_ID),
+            preferredBackend = GraphicsApi.metal,
             forceSingleThreaded = true
         });
-        Assert.Equal(new GraphicsApi(GraphicsApi.METAL_ID), device.capabilities.backend);
+        Assert.Equal(GraphicsApi.metal, device.capabilities.backend);
         Assert.Null(device.primaryPresentationSize);
 
         var readbackDescriptor = new RenderTextureDescriptor(

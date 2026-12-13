@@ -49,9 +49,9 @@ public sealed class WindowsX64NativeToolchainProvider : INativeToolchainProvider
         }
         var tools = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["dotnet"] = m_toolchainEnvironment.ResolveExecutable(m_dotnetHost)
+            ["dotnet"] = ToolchainEnvironment.ResolveExecutable(m_dotnetHost)
         };
-        Dictionary<string, string> environment = m_nativeToolchainPreparation.CreateEnvironment();
+        Dictionary<string, string> environment = NativeToolchainPreparation.CreateEnvironment();
         List<string> inputs = [];
         List<string> cmakeArguments = [];
         string locator = Path.Combine(
@@ -141,7 +141,7 @@ public sealed class WindowsX64NativeToolchainProvider : INativeToolchainProvider
         );
     }
 
-    private string RequireVariable(
+    private static string RequireVariable(
         IReadOnlyDictionary<string, string> selected,
         string name
     ) => selected.TryGetValue(name, out string? value) && !string.IsNullOrWhiteSpace(value)

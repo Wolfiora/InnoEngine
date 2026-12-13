@@ -15,22 +15,6 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed partial class NativeDependencyManifest
 {
-    private string PlanOptions(ProductNativeBuildPlan plan)
-        => JsonSerializer.Serialize(
-            plan.steps.Select(
-                step => new
-                {
-                    step.id,
-                    step.component.nativeProject,
-                    step.component.toolchainProject,
-                    step.component.bindingDefinition,
-                    step.configuration,
-                    step.options,
-                    step.dependencies
-                }
-            )
-        );
-
     private async Task<string> ExportAggregateAsync(
         NativeBuildContext context,
         ProductNativeBuildPlan plan,
@@ -252,7 +236,7 @@ public sealed partial class NativeDependencyManifest
             string[] dependencies
         ) {
             m_buildCacheOwnerCatalog.Register(root, owner, id, BuildCacheArtifactRole.ImmutableArtifact, cancellationToken);
-            BuildArtifactReadLease reading = await m_buildArtifactReadLeaseSource.AcquireAsync(
+            BuildArtifactReadLease reading = await BuildArtifactReadLease.AcquireAsync(
                 location,
                 owner,
                 fingerprint,
@@ -290,6 +274,22 @@ public sealed partial class NativeDependencyManifest
             throw new InvalidDataException("Native dependency sources changed. Produce the matching backend package for this target.");
         }
     }
+
+    private static string PlanOptions(ProductNativeBuildPlan plan)
+        => JsonSerializer.Serialize(
+            plan.steps.Select(
+                step => new
+                {
+                    step.id,
+                    step.component.nativeProject,
+                    step.component.toolchainProject,
+                    step.component.bindingDefinition,
+                    step.configuration,
+                    step.options,
+                    step.dependencies
+                }
+            )
+        );
 
     private sealed record AggregateAsset(
         string product,

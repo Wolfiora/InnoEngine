@@ -245,10 +245,10 @@ public sealed partial class SceneEdits
             {
                 continue;
             }
-            var history = new ScenePropertyHistoryData(target.identity.persistentID, delta.propertyName, [delta]);
+            ScenePropertyHistoryData history = ScenePropertyHistoryData.Create(target.identity.persistentID, delta.propertyName, [delta]);
             var change = new EditorHistoryChange(
                 SceneHistoryKinds.PROPERTY,
-                new EditorHistoryPayload(history.Encode()),
+                EditorHistoryPayload.FromBytes(history.Encode()),
                 mergeKey
             );
             m_workspace.InspectDetached(target, delta.after);
@@ -361,5 +361,5 @@ public sealed partial class SceneEdits
         }
     }
 
-    private string PropertyContract(Type type) => $"{type.Assembly.GetName().Name}/{type.FullName}";
+    private static string PropertyContract(Type type) => $"{type.Assembly.GetName().Name}/{type.FullName}";
 }

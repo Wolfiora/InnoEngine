@@ -13,7 +13,10 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class NativeBuildContext
 {
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private static readonly ReadOnlyDictionary<string, NativeBindingGenerationDescriptor> NO_BINDINGS = new(
+        new Dictionary<string, NativeBindingGenerationDescriptor>()
+    );
+
     private readonly NativeBuildInputState m_inputState;
     private readonly string? m_buildOwner;
     private readonly string? m_targetID;
@@ -24,7 +27,7 @@ public sealed class NativeBuildContext
     private NativeComponentDescriptor? m_component;
     private NativeComponentBuildOptions? m_componentOptions;
 
-    private IReadOnlyDictionary<string, NativeBindingGenerationDescriptor> m_bindings;
+    private IReadOnlyDictionary<string, NativeBindingGenerationDescriptor> m_bindings = NO_BINDINGS;
 
     /// <summary>
     /// Creates a build context without consulting the tool assembly's checkout.
@@ -47,12 +50,7 @@ public sealed class NativeBuildContext
     public NativeBuildContext(
         string engineRoot,
         string configuration
-    ) {
-        this.engineRoot = ResolveRoot(engineRoot, configuration);
-        this.configuration = configuration;
-        m_bindings = ReadOnlyDictionary<string, NativeBindingGenerationDescriptor>.Empty;
-        m_inputState = new NativeBuildInputState();
-    }
+    ) : this(ResolveRoot(engineRoot, configuration), configuration, new NativeBuildInputState()) {}
 
     private NativeBuildContext(
         NativeBuildContext origin,
@@ -95,14 +93,13 @@ public sealed class NativeBuildContext
         string configuration,
         NativeBuildInputState inputState
     ) {
-        m_toolchainEnvironment.ValidateConfiguration(configuration);
+        ToolchainEnvironment.ValidateConfiguration(configuration);
         this.engineRoot = engineRoot;
         if (!File.Exists(Path.Combine(this.engineRoot, ToolchainLayout.REPOSITORY_MARKER_FILE)))
         {
             throw new DirectoryNotFoundException($"Engine checkout is unavailable at '{this.engineRoot}'.");
         }
         this.configuration = configuration;
-        m_bindings = ReadOnlyDictionary<string, NativeBindingGenerationDescriptor>.Empty;
         m_inputState = inputState;
     }
 
@@ -445,12 +442,12 @@ public sealed class NativeBuildContext
         return scoped;
     }
 
-    private string ResolveRoot(
+    private static string ResolveRoot(
         string engineRoot,
         string configuration
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(engineRoot);
-        m_toolchainEnvironment.ValidateConfiguration(configuration);
+        ToolchainEnvironment.ValidateConfiguration(configuration);
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(engineRoot));
         if (!File.Exists(Path.Combine(root, ToolchainLayout.REPOSITORY_MARKER_FILE)))
         {

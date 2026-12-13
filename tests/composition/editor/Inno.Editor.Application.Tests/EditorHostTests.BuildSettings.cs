@@ -16,7 +16,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void BuildDefaultsUseFeatureActionsWithoutAnExportPipelineOrWindow()
     {
-        var defaults = new BuildSettings("Test", string.Empty, new BuildTargetID("tests-build-settings"));
+        BuildSettings defaults = BuildSettings.CreateDefault("Test", string.Empty, new BuildTargetID("tests-build-settings"));
         EngineHost? engine = null;
         using InteractionFixture host = OpenInteractions(
             CreateOptions(value => engine = value),

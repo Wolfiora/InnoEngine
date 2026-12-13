@@ -136,7 +136,7 @@ public sealed partial class AutomationTests
         await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        using EditorAutomationClient observer = await m_editorAutomationSessions.ConnectAsync(session, budget.Token);
+        using EditorAutomationClient observer = await EditorAutomationClient.ConnectAsync(session, budget.Token);
         using var input = new McpInput();
         using var output = new McpOutput();
         Task<int> adapter = m_editorCliApplication.RunAsync(

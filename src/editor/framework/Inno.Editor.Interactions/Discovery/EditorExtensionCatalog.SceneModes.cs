@@ -7,7 +7,7 @@ namespace Inno.Editor.Interactions;
 
 internal sealed partial class EditorExtensionCatalog
 {
-    private (TAttribute metadata, TExtension extension)[] CreateSceneRegistrations<TAttribute, TExtension>(
+    private static (TAttribute metadata, TExtension extension)[] CreateSceneRegistrations<TAttribute, TExtension>(
         TypeCacheSnapshot types,
         EditorExtensionActivator activator,
         Func<TAttribute, string> getID,

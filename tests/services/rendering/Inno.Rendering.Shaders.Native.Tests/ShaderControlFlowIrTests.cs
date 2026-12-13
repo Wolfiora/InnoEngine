@@ -150,11 +150,11 @@ public sealed class ShaderControlFlowIrTests
     public async Task NestedBranchLoopAndStorageEffectsCompileThroughTheSameMetalChain()
     {
         var builder = new ShaderIrBuilder();
-        var bufferType = new ShaderSourceType(
-            new ShaderStorageType(new ShaderSourceType("uint"), RenderStorageAccess.ReadWrite)
+        ShaderSourceType bufferType = ShaderSourceType.Storage(
+            ShaderStorageType.Buffer(ShaderSourceType.Atomic("uint"), RenderStorageAccess.ReadWrite)
         );
         ShaderIrValue buffer = builder.Input("output", bufferType);
-        ShaderIrValue gid = builder.Input("gid", new ShaderSourceType("uint3"));
+        ShaderIrValue gid = builder.Input("gid", ShaderSourceType.Atomic("uint3"));
         ShaderIrValue count = builder.Binary(ShaderIrOperation.Add, builder.Extract(gid, 0), builder.Constant(3u));
         IReadOnlyDictionary<string, ShaderIrValue> result = builder.Loop(
             count,
@@ -202,9 +202,9 @@ public sealed class ShaderControlFlowIrTests
     public async Task AggregateCarriedStateAndZeroIterationLoopsCompileWithoutFlatteningTheirTypes()
     {
         var builder = new ShaderIrBuilder();
-        var pair = new ShaderSourceType(
+        ShaderSourceType pair = ShaderSourceType.Structure(
             "Pair",
-            [new ShaderSourceField("a", new ShaderSourceType("float")), new ShaderSourceField("b", new ShaderSourceType("float"))]
+            [new ShaderSourceField("a", ShaderSourceType.Atomic("float")), new ShaderSourceField("b", ShaderSourceType.Atomic("float"))]
         );
         ShaderIrValue initial = builder.Construct(pair, builder.Constant(1f), builder.Constant(2f));
         IReadOnlyDictionary<string, ShaderIrValue> result = builder.Loop(
@@ -220,7 +220,7 @@ public sealed class ShaderControlFlowIrTests
         );
         ShaderIrValue a = builder.Extract(result["pair"], 0);
         ShaderIrValue b = builder.Extract(result["pair"], 1);
-        ShaderIrValue color = builder.Construct(new ShaderSourceType("float4"), a, b, a, builder.Constant(1f));
+        ShaderIrValue color = builder.Construct(ShaderSourceType.Atomic("float4"), a, b, a, builder.Constant(1f));
         await CompileAsync(
             new ShaderIrStage(
                 ShaderStage.Fragment,
@@ -235,7 +235,7 @@ public sealed class ShaderControlFlowIrTests
     {
         var toolchain = new BgfxShadercToolchain(m_shaderProfiles.target);
         var capabilities = new GraphicsCapabilities(
-            new GraphicsApi(GraphicsApi.METAL_ID),
+            GraphicsApi.metal,
             GraphicsCapability.Compute | GraphicsCapability.StorageBuffer,
             new GraphicsLimits(256, 8, 8192, 16),
             Enum.GetValues<RenderTextureFormat>(),

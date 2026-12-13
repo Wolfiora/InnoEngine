@@ -25,9 +25,7 @@ internal sealed partial class NativeBindingsVerification
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
     private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
-    private readonly NativeVerificationOptions.Parser m_nativeVerificationOptionsParser = new();
     private readonly ProductNativeDeployment m_productNativeDeployment = new();
-    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
@@ -35,24 +33,23 @@ internal sealed partial class NativeBindingsVerification
         string[] args,
         CancellationToken cancellationToken
     ) {
-        var directories = new ProcessDirectoryStore();
         if (args.Any(static argument => argument is "help" or "--help" or "-h"))
         {
-            Console.WriteLine(m_nativeVerificationOptionsParser.usage);
+            Console.WriteLine(NativeVerificationOptions.usage);
             return 0;
         }
 
         string? successfulRoot = null;
         try
         {
-            NativeVerificationOptions options = m_nativeVerificationOptionsParser.Parse(args);
+            NativeVerificationOptions options = NativeVerificationOptions.Parse(args);
             string repositoryRoot = options.engineRoot;
             BuildCompositionContext execution = m_standardBuildEnvironment.Capture(
                 AppContext.BaseDirectory,
                 new BuildTargetID(options.target),
                 options.dotnet
             );
-            BuildDistribution distribution = m_standardBuildDistributionFactory.Create(execution).build;
+            BuildDistribution distribution = StandardBuildDistribution.Create(execution).build;
             BuildPlatformContribution platform = distribution.platforms.SingleOrDefault(
                 platform => platform.descriptor.id.value == options.target
             )
@@ -82,7 +79,7 @@ internal sealed partial class NativeBindingsVerification
                 BuildCacheArtifactRole.ProcessWorkingDirectory,
                 cancellationToken
             );
-            using ProcessOwnedDirectory operation = await directories.CreateAsync(
+            using ProcessOwnedDirectory operation = await ProcessOwnedDirectory.CreateAsync(
                 operationRoot,
                 cancellationToken
             ).ConfigureAwait(false);
@@ -218,119 +215,6 @@ internal sealed partial class NativeBindingsVerification
                 }
             }
         }
-    }
-
-    private void ValidateInputs(IReadOnlyList<string> bindingProjects)
-    {
-        foreach (string project in bindingProjects)
-        {
-            string definition = Path.Combine(Path.GetDirectoryName(project)!, "Bindings", "bindings.props");
-            if (!File.Exists(definition))
-            {
-                throw new FileNotFoundException("The sole component binding definition was not found.", definition);
-            }
-        }
-    }
-
-    private IReadOnlyList<string> DiscoverBindingProjects(
-        string repositoryRoot,
-        ProductNativeBuildPlan plan
-    ) {
-        string[] projects = plan.steps
-            .Select(step => Path.GetFullPath(step.component.nativeProject, repositoryRoot))
-            .Distinct(StringComparer.Ordinal)
-            .Where(File.Exists)
-            .Where(project => XDocument.Load(project)
-                .Descendants("BindGenGeneratedBindings")
-                .Any(static property => property.Value.Trim() == "true"))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-        if (projects.Length == 0)
-        {
-            throw new InvalidOperationException("No Native projects declare BindGenGeneratedBindings=true.");
-        }
-        return projects;
-    }
-
-    private void AuditNativeImports(string repositoryRoot)
-    {
-        const int MAX_REPORTED_VIOLATIONS = 50;
-        string nativeRoot = Path.Combine(repositoryRoot, "backends");
-        List<string> violations = [];
-        foreach (string path in Directory.EnumerateFiles(nativeRoot, "*.cs", SearchOption.AllDirectories))
-        {
-            string relativePath = Path.GetRelativePath(repositoryRoot, path).Replace('\\', '/');
-            if (relativePath.Contains("/Generated/", StringComparison.OrdinalIgnoreCase)
-                || relativePath.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
-                || relativePath.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
-            ) {
-                continue;
-            }
-
-            int lineNumber = 0;
-            foreach (string line in File.ReadLines(path))
-            {
-                lineNumber++;
-                if (NativeImportPattern().IsMatch(line))
-                {
-                    violations.Add($"{relativePath}:{lineNumber}:{line.Trim()}");
-                }
-            }
-        }
-
-        if (violations.Count != 0)
-        {
-            string[] reported = violations.Take(MAX_REPORTED_VIOLATIONS).ToArray();
-            string remainder = violations.Count > reported.Length
-                               ? $"{Environment.NewLine}... and {violations.Count - reported.Length} more violation(s)."
-                               : string.Empty;
-            throw new InvalidOperationException(
-                "Hand-authored native imports remain outside generated binding roots:"
-                + Environment.NewLine
-                + string.Join(Environment.NewLine, reported)
-                + remainder
-            );
-        }
-
-        Console.WriteLine("[inno-bindings] No hand-authored native imports exist outside generated binding roots.");
-    }
-
-    private async Task<(ProductNativeBuildPlan plan, ProductNativeBuildResult products)> BuildNativeDependenciesAsync(
-        NativeBuildContext context,
-        NativeProductContribution contribution,
-        CancellationToken cancellationToken
-    ) {
-        Console.WriteLine("[inno-bindings] Build the preflighted Editor Native closure with the frozen SDK.");
-        return (contribution.plan, await contribution.BuildAsync(context, cancellationToken).ConfigureAwait(false));
-    }
-
-    private IReadOnlyList<string> DiscoverTestProjects(string repositoryRoot)
-    {
-        string nativeTestsRoot = Path.Combine(repositoryRoot, "backends");
-        List<string> projects = Directory.EnumerateFiles(nativeTestsRoot, "*.csproj", SearchOption.AllDirectories)
-            .Where(static path => (
-                Path.GetFileNameWithoutExtension(path).StartsWith("Inno.Native.", StringComparison.Ordinal)
-                && path.Contains(Path.DirectorySeparatorChar + "tests" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-                && !path.Split(Path.DirectorySeparatorChar).Any(static part => part is "bin" or "obj")
-            ))
-            .Order(StringComparer.Ordinal)
-            .ToList();
-        projects.Add(
-            Path.Combine(repositoryRoot, "tests", "services", "text", "Inno.Text.Native.Tests", "Inno.Text.Native.Tests.csproj")
-        );
-        projects.Add(Path.Combine(repositoryRoot, "tests", "services", "ui", "Inno.UI.Tests", "Inno.UI.Tests.csproj"));
-        if (projects.Count == 0)
-        {
-            throw new InvalidOperationException("No native binding test projects were discovered.");
-        }
-        if (projects.Any(static project => !File.Exists(project)))
-        {
-            throw new FileNotFoundException(
-                "A required native binding test project is missing.",
-                projects.First(static project => !File.Exists(project))
-            );
-        }
-        return projects;
     }
 
     private async Task<string> RunTestsAsync(
@@ -503,6 +387,119 @@ internal sealed partial class NativeBindingsVerification
         return jsonPath;
     }
 
+    private static void ValidateInputs(IReadOnlyList<string> bindingProjects)
+    {
+        foreach (string project in bindingProjects)
+        {
+            string definition = Path.Combine(Path.GetDirectoryName(project)!, "Bindings", "bindings.props");
+            if (!File.Exists(definition))
+            {
+                throw new FileNotFoundException("The sole component binding definition was not found.", definition);
+            }
+        }
+    }
+
+    private static IReadOnlyList<string> DiscoverBindingProjects(
+        string repositoryRoot,
+        ProductNativeBuildPlan plan
+    ) {
+        string[] projects = plan.steps
+            .Select(step => Path.GetFullPath(step.component.nativeProject, repositoryRoot))
+            .Distinct(StringComparer.Ordinal)
+            .Where(File.Exists)
+            .Where(project => XDocument.Load(project)
+                .Descendants("BindGenGeneratedBindings")
+                .Any(static property => property.Value.Trim() == "true"))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        if (projects.Length == 0)
+        {
+            throw new InvalidOperationException("No Native projects declare BindGenGeneratedBindings=true.");
+        }
+        return projects;
+    }
+
+    private static void AuditNativeImports(string repositoryRoot)
+    {
+        const int MAX_REPORTED_VIOLATIONS = 50;
+        string nativeRoot = Path.Combine(repositoryRoot, "backends");
+        List<string> violations = [];
+        foreach (string path in Directory.EnumerateFiles(nativeRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            string relativePath = Path.GetRelativePath(repositoryRoot, path).Replace('\\', '/');
+            if (relativePath.Contains("/Generated/", StringComparison.OrdinalIgnoreCase)
+                || relativePath.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                || relativePath.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+            ) {
+                continue;
+            }
+
+            int lineNumber = 0;
+            foreach (string line in File.ReadLines(path))
+            {
+                lineNumber++;
+                if (NativeImportPattern().IsMatch(line))
+                {
+                    violations.Add($"{relativePath}:{lineNumber}:{line.Trim()}");
+                }
+            }
+        }
+
+        if (violations.Count != 0)
+        {
+            string[] reported = violations.Take(MAX_REPORTED_VIOLATIONS).ToArray();
+            string remainder = violations.Count > reported.Length
+                               ? $"{Environment.NewLine}... and {violations.Count - reported.Length} more violation(s)."
+                               : string.Empty;
+            throw new InvalidOperationException(
+                "Hand-authored native imports remain outside generated binding roots:"
+                + Environment.NewLine
+                + string.Join(Environment.NewLine, reported)
+                + remainder
+            );
+        }
+
+        Console.WriteLine("[inno-bindings] No hand-authored native imports exist outside generated binding roots.");
+    }
+
+    private static async Task<(ProductNativeBuildPlan plan, ProductNativeBuildResult products)> BuildNativeDependenciesAsync(
+        NativeBuildContext context,
+        NativeProductContribution contribution,
+        CancellationToken cancellationToken
+    ) {
+        Console.WriteLine("[inno-bindings] Build the preflighted Editor Native closure with the frozen SDK.");
+        return (contribution.plan, await contribution.BuildAsync(context, cancellationToken).ConfigureAwait(false));
+    }
+
+    private static IReadOnlyList<string> DiscoverTestProjects(string repositoryRoot)
+    {
+        string nativeTestsRoot = Path.Combine(repositoryRoot, "backends");
+        List<string> projects = Directory.EnumerateFiles(nativeTestsRoot, "*.csproj", SearchOption.AllDirectories)
+            .Where(static path => (
+                Path.GetFileNameWithoutExtension(path).StartsWith("Inno.Native.", StringComparison.Ordinal)
+                && path.Contains(Path.DirectorySeparatorChar + "tests" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                && !path.Split(Path.DirectorySeparatorChar).Any(static part => part is "bin" or "obj")
+            ))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        projects.Add(
+            Path.Combine(repositoryRoot, "tests", "services", "text", "Inno.Text.Native.Tests", "Inno.Text.Native.Tests.csproj")
+        );
+        projects.Add(Path.Combine(repositoryRoot, "tests", "services", "ui", "Inno.UI.Tests", "Inno.UI.Tests.csproj"));
+        if (projects.Count == 0)
+        {
+            throw new InvalidOperationException("No native binding test projects were discovered.");
+        }
+        if (projects.Any(static project => !File.Exists(project)))
+        {
+            throw new FileNotFoundException(
+                "A required native binding test project is missing.",
+                projects.First(static project => !File.Exists(project))
+            );
+        }
+        return projects;
+    }
+
     [GeneratedRegex(@"\[(DllImport|LibraryImport)\b|partial\s+.*\bextern\b|static\s+extern\b")]
-    private partial Regex NativeImportPattern();
+    private static partial Regex NativeImportPattern();
 }

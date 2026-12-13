@@ -34,6 +34,11 @@ public readonly record struct TextShapingOptions
     }
 
     /// <summary>
+    /// Gets automatic shaping hints.
+    /// </summary>
+    public static TextShapingOptions automatic { get; } = new();
+
+    /// <summary>
     /// Gets the requested logical direction.
     /// </summary>
     public TextDirection direction { get; }

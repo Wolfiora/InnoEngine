@@ -11,15 +11,10 @@ namespace Inno.Build.MacOSArm64;
 public sealed class MacOSArm64BuildModule
 {
     /// <summary>
-    /// Identifies this platform in target, shader and native binding declarations.
-    /// </summary>
-    public const string TARGET_ID = "macos-arm64";
-
-    /// <summary>
     /// Gets the explicit implemented product target, independent of the tool execution host.
     /// </summary>
-    public PlatformTargetDescriptor target { get; } = new(
-        new BuildTargetID(TARGET_ID),
+    public static PlatformTargetDescriptor target { get; } = new(
+        new BuildTargetID("macos-arm64"),
         "MacOS",
         "arm64",
         "darwin-arm64",
@@ -70,7 +65,7 @@ public sealed class MacOSArm64BuildModule
             "platforms/MacOSArm64/editor/Inno.Editor.MacOSArm64/Inno.Editor.MacOSArm64.csproj",
             [nativePlan, editorNativePlan, shaderToolsPlan],
             bindingGenerator,
-            [new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR), new ManagedDeploymentID(ManagedDeploymentID.NATIVE_AOT)]
+            [ManagedDeploymentID.coreClr, ManagedDeploymentID.nativeAot]
         );
     }
 }

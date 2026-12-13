@@ -46,7 +46,7 @@ public sealed class WindowsX64ApplicationLocations
     /// <exception cref="ArgumentException">
     /// The application directory is empty or relative.
     /// </exception>
-    public string GetPlayerContentDirectory(string applicationDirectory)
+    public static string GetPlayerContentDirectory(string applicationDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(applicationDirectory);
         if (!Path.IsPathFullyQualified(applicationDirectory))

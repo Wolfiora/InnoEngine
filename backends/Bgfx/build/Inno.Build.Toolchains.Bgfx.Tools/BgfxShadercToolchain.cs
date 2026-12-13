@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Rendering;
@@ -18,8 +17,6 @@ public sealed partial class BgfxShadercToolchain : IShaderCompilerToolchain
 {
     private readonly BgfxShaderTargetProfile m_targetPlatform;
     private readonly ToolRunner m_tools;
-    private readonly UTF8Encoding m_glslEncoding = new(false, true);
-    private readonly BgfxSourceLexer m_lexer = new();
 
     /// <summary>
     /// Creates a compiler for one explicit offline target platform.
@@ -167,7 +164,7 @@ public sealed partial class BgfxShadercToolchain : IShaderCompilerToolchain
 
     private string ResolveBgfxShaderInclude() => m_tools.ResolveShaderInclude("bgfx_shader.sh");
 
-    private string ToShadercStage(ShaderStage stage)
+    private static string ToShadercStage(ShaderStage stage)
         => stage switch
     {
         ShaderStage.Vertex => "vertex",

@@ -45,12 +45,11 @@ public sealed class PropertyAnimationTests
         Guid testTypeID = host.types.GetTypeRef(typeof(AnimatedSettings)).stableID;
         var flag = new AnimationPropertyBinding(testTypeID, nameof(AnimatedSettings.flag));
         var mode = new AnimationPropertyBinding(testTypeID, nameof(AnimatedSettings.mode));
-        var catalog = new AnimationPropertyCatalog();
-        string transition = Assert.Single(catalog.GetTransitionModes(host.types, typeof(float))).Key;
-        string customTransition = Assert.Single(catalog.GetTransitionModes(host.types, typeof(int))).Key;
-        Assert.Empty(catalog.GetTransitionModes(host.types, typeof(bool)));
+        string transition = Assert.Single(AnimationPropertyBinding.GetTransitionModes(host.types, typeof(float))).Key;
+        string customTransition = Assert.Single(AnimationPropertyBinding.GetTransitionModes(host.types, typeof(int))).Key;
+        Assert.Empty(AnimationPropertyBinding.GetTransitionModes(host.types, typeof(bool)));
         var internalEuler = new AnimationPropertyBinding(transformID, nameof(Transform.localEulerAnglesXYZDegrees));
-        Assert.Null(catalog.Resolve(internalEuler, host.types, host.serialization));
+        Assert.Null(internalEuler.Resolve(host.types, host.serialization));
 
         var motion = new AnimationMotion
         {
@@ -61,7 +60,7 @@ public sealed class PropertyAnimationTests
             [
                 Track(position, 0f, 2f, transition),
                 Track(rotation, 0f, 360f, transition),
-                Track(scale, new Vector3(1, 1, 1), new Vector3(3f, 3f, 3f), null),
+                Track(scale, Vector3.ONE, new Vector3(3f, 3f, 3f), null),
                 Track(flag, false, true, null),
                 Track(mode, 0, 8, customTransition)
             ]
@@ -83,7 +82,7 @@ public sealed class PropertyAnimationTests
         session.Tick(0.1f);
         Assert.Equal(new Vector3(1f, 4f, 5f), owner.transform.localPosition);
         Assert.Equal(new Vector3(15f, 180f, 30f), owner.transform.localEulerAnglesXYZDegrees);
-        Assert.Equal(new Vector3(1, 1, 1), owner.transform.localScale);
+        Assert.Equal(Vector3.ONE, owner.transform.localScale);
         Assert.False(settings.flag);
         Assert.Equal(2, settings.mode);
         session.Tick(0.1f);
@@ -108,7 +107,7 @@ public sealed class PropertyAnimationTests
                     frame = 0,
                     value = binding.Capture(host.serialization, null, typeof(T), left),
                     outgoingTransitionID = transitionID,
-                    outgoingCurve = transitionID is null ? null : new AnimationBezierCurve()
+                    outgoingCurve = transitionID is null ? null : AnimationBezierCurve.linear
                 },
                 new AnimationExtensionKey { frame = 2, value = binding.Capture(host.serialization, null, typeof(T), right) }
             ]

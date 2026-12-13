@@ -49,5 +49,5 @@ public readonly record struct EditorViewportFocusBounds
     /// </summary>
     public float radius { get; }
 
-    private bool IsFinite(Vector3 value) => float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
+    private static bool IsFinite(Vector3 value) => float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
 }

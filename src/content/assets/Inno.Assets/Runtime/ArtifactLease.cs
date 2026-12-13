@@ -79,7 +79,7 @@ public sealed class ArtifactLease : IDisposable
     /// The provider reports a wrapped failure, or release completes with ordinary errors retained from earlier pending attempts.
     /// </exception>
     /// <remarks>
-    /// Pending may be wrapped in another exception; classify the complete failure with RetirementFailure.FindPending.
+    /// Pending may be wrapped in another exception; classify the complete failure with RetirementPendingException.Find.
     /// Ordinary sibling failures remain observable after a later release attempt succeeds.
     /// New reads stop when release begins; already opened streams retain their independent provider pins.
     /// </remarks>

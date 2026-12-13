@@ -6,7 +6,21 @@ namespace Inno.Core.Serialization;
 
 internal readonly struct SerializationNodeReuse
 {
-    internal ObjectSerializationNode WithCaptureKey(
+    internal SerializationNode Scalar(
+        object value,
+        SerializationNode? previous
+    ) => previous is ScalarSerializationNode scalar && SameScalar(value, scalar.value)
+         ? scalar
+         : new ScalarSerializationNode(value);
+
+    internal SerializationNode Binary(
+        byte[] value,
+        SerializationNode? previous
+    ) => previous is BinarySerializationNode binary && value.AsSpan().SequenceEqual(binary.value)
+         ? binary
+         : new BinarySerializationNode((byte[])value.Clone());
+
+    internal static ObjectSerializationNode WithCaptureKey(
         ObjectSerializationNode result,
         ObjectSerializationNode? previous,
         SerializationCaptureKey? key
@@ -22,7 +36,7 @@ internal readonly struct SerializationNodeReuse
         return result;
     }
 
-    internal bool SameScalar<T>(
+    internal static bool SameScalar<T>(
         T value,
         object previous
     ) {
@@ -41,7 +55,7 @@ internal readonly struct SerializationNodeReuse
         return EqualityComparer<T>.Default.Equals(value, (T)previous);
     }
 
-    internal bool SameScalar(
+    internal static bool SameScalar(
         object value,
         object previous
     ) {
@@ -68,7 +82,7 @@ internal readonly struct SerializationNodeReuse
         return value.Equals(previous);
     }
 
-    internal ObjectSerializationNode CopyObject(ObjectSerializationNode previous)
+    internal static ObjectSerializationNode CopyObject(ObjectSerializationNode previous)
     {
         var result = new ObjectSerializationNode();
         result.values.EnsureCapacity(previous.values.Count);
@@ -78,18 +92,4 @@ internal readonly struct SerializationNodeReuse
         }
         return result;
     }
-
-    internal SerializationNode Scalar(
-        object value,
-        SerializationNode? previous
-    ) => previous is ScalarSerializationNode scalar && SameScalar(value, scalar.value)
-         ? scalar
-         : new ScalarSerializationNode(value);
-
-    internal SerializationNode Binary(
-        byte[] value,
-        SerializationNode? previous
-    ) => previous is BinarySerializationNode binary && value.AsSpan().SequenceEqual(binary.value)
-         ? binary
-         : new BinarySerializationNode((byte[])value.Clone());
 }

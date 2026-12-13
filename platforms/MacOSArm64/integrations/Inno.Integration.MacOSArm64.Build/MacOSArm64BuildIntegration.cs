@@ -41,25 +41,25 @@ public sealed class MacOSArm64BuildIntegration
         ArgumentNullException.ThrowIfNull(context);
         var generator = new NativeBindingGenerator(m_bindings.Create());
         ProductNativeBuildPlan player = standardNativeComponents.CreatePlayer(
-            bgfx.nativeProfile,
+            MacOSArm64BgfxIntegration.nativeProfile,
             m_products.Options,
             m_layout.Map
         );
         var validator = new PlayerSupportPackClosureValidator(
-            standardSupportPackRequirements.CreateDynamic(player, m_module.target.id, ".dylib"),
+            standardSupportPackRequirements.CreateDynamic(player, MacOSArm64BuildModule.target.id, ".dylib"),
             new MacOSArm64SupportPackValidator(),
-            standardNativeDeployment.CreateValidator(m_module.target.id, ".dylib")
+            standardNativeDeployment.CreateValidator(MacOSArm64BuildModule.target.id, ".dylib")
         );
         var executor = new ComponentNativeProductExecutor();
         return m_module.CreateContribution(
             context,
             new NativeProductContribution(player, executor),
             new NativeProductContribution(
-                standardNativeComponents.CreateEditor(bgfx.nativeProfile, m_products.Options, m_layout.Map),
+                standardNativeComponents.CreateEditor(MacOSArm64BgfxIntegration.nativeProfile, m_products.Options, m_layout.Map),
                 executor
             ),
             new NativeProductContribution(
-                standardNativeComponents.CreateShaderTools(bgfx.nativeProfile, m_products.Options, m_layout.Map),
+                standardNativeComponents.CreateShaderTools(MacOSArm64BgfxIntegration.nativeProfile, m_products.Options, m_layout.Map),
                 executor
             ),
             validator,

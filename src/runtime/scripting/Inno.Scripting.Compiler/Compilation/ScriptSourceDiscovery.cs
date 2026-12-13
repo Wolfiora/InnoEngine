@@ -19,7 +19,6 @@ internal sealed class ScriptSourceDiscovery
     private const string TEST_ASSEMBLY_NAME = "Inno.TestScripts";
 
     private readonly AssetSample m_assetSample = new();
-    private readonly ScriptManagedReferenceReader m_referenceReader = new();
     private readonly ScriptSourceScope m_scope = new();
     private readonly ScriptInputCache<AssetArtifactKey, SourceText> m_sources = new(16_384, 16L * 1_024 * 1_024);
 
@@ -144,7 +143,7 @@ internal sealed class ScriptSourceDiscovery
             builders,
             CreateDefaultDefinition(
                 GAME_ASSEMBLY_NAME,
-                new AssetSourceID(),
+                AssetSourceID.project,
                 ScriptAssemblyScope.Runtime,
                 AssemblyDomain.InnoScripting,
                 string.Empty,
@@ -155,7 +154,7 @@ internal sealed class ScriptSourceDiscovery
             builders,
             CreateDefaultDefinition(
                 EDITOR_ASSEMBLY_NAME,
-                new AssetSourceID(),
+                AssetSourceID.project,
                 ScriptAssemblyScope.Editor,
                 AssemblyDomain.InnoScripting,
                 string.Empty,
@@ -166,7 +165,7 @@ internal sealed class ScriptSourceDiscovery
             builders,
             CreateDefaultDefinition(
                 TEST_ASSEMBLY_NAME,
-                new AssetSourceID(),
+                AssetSourceID.project,
                 ScriptAssemblyScope.Tests,
                 AssemblyDomain.InnoScripting,
                 string.Empty,
@@ -197,7 +196,7 @@ internal sealed class ScriptSourceDiscovery
             ScriptAssemblyScope fileScope = m_scope.ReadPath(entry.assetPath);
             if (entry.isSampleContent)
             {
-                if (entry.assetPath.source == new AssetSourceID())
+                if (entry.assetPath.source == AssetSourceID.project)
                 {
                     continue;
                 }
@@ -233,7 +232,7 @@ internal sealed class ScriptSourceDiscovery
             {
                 builder = builders[definition.name];
             }
-            else if (entry.assetPath.source == new AssetSourceID())
+            else if (entry.assetPath.source == AssetSourceID.project)
             {
                 builder = builders[scope switch
                 {
@@ -279,7 +278,7 @@ internal sealed class ScriptSourceDiscovery
             assemblies,
             includeEditor
         );
-        sources.ValidateManagedReferenceOwners();
+        ScriptSourceSet.ValidateManagedReferenceOwners(sources.assemblies);
         return sources;
     }
 
@@ -299,7 +298,7 @@ internal sealed class ScriptSourceDiscovery
         {
             throw new InvalidDataException($"Script assembly definition '{entry.assetPath}' has no metadata.");
         }
-        bool isPlugin = entry.assetPath.source != new AssetSourceID();
+        bool isPlugin = entry.assetPath.source != AssetSourceID.project;
         string directory = Path.GetDirectoryName(entry.assetPath.localPath)?.Replace('\\', '/') ?? string.Empty;
         ScriptManagedReference[] managedReferences = [];
         if ((includeEditor || asset.scope == ScriptAssemblyScope.Runtime) && asset.managedReferences.Length > 0)
@@ -314,7 +313,7 @@ internal sealed class ScriptSourceDiscovery
                 ) {
                     throw new InvalidDataException($"Runtime assembly '{asset.assemblyName}' references sample content '{localPath}'.");
                 }
-                return m_referenceReader.Capture(mount, localPath);
+                return ScriptManagedReference.Capture(mount, localPath);
             }).ToArray();
         }
         return new ScriptAssemblyDefinition(
@@ -365,26 +364,6 @@ internal sealed class ScriptSourceDiscovery
         string text = reader.ReadToEnd();
         sources.Store(lease.info.key, new SourceText(text, lease.info.contentHash), sizeof(char) * (long)text.Length);
         return new ScriptSourceInput(entry.assetPath, path, text, info.persistentID, lease.info.contentHash);
-    }
-
-    private string ComputeDefinitionHash(ScriptAssemblyDefinitionAsset asset)
-    {
-        string normalized = string.Join(
-            '\n',
-            new[]
-            {
-                asset.assemblyName,
-                asset.scope.ToString(),
-                asset.nullable.ToString(),
-                asset.allowUnsafe.ToString(),
-                asset.editorPresentation.ToString()
-            }
-                .Concat(asset.references.OrderBy(static value => value, StringComparer.Ordinal))
-                .Concat(asset.defines.OrderBy(static value => value, StringComparer.Ordinal))
-                .Concat(asset.managedReferences.OrderBy(static value => value, StringComparer.Ordinal))
-                .Concat(asset.packageReferences.OrderBy(static value => value, StringComparer.Ordinal))
-        );
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
     }
 
     private void ValidateManifestDefinitions(
@@ -438,7 +417,27 @@ internal sealed class ScriptSourceDiscovery
         }
     }
 
-    private void ConfigureDefaultReferences(
+    private static string ComputeDefinitionHash(ScriptAssemblyDefinitionAsset asset)
+    {
+        string normalized = string.Join(
+            '\n',
+            new[]
+            {
+                asset.assemblyName,
+                asset.scope.ToString(),
+                asset.nullable.ToString(),
+                asset.allowUnsafe.ToString(),
+                asset.editorPresentation.ToString()
+            }
+                .Concat(asset.references.OrderBy(static value => value, StringComparer.Ordinal))
+                .Concat(asset.defines.OrderBy(static value => value, StringComparer.Ordinal))
+                .Concat(asset.managedReferences.OrderBy(static value => value, StringComparer.Ordinal))
+                .Concat(asset.packageReferences.OrderBy(static value => value, StringComparer.Ordinal))
+        );
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
+    }
+
+    private static void ConfigureDefaultReferences(
         IReadOnlyDictionary<string, AssemblyBuilder> builders,
         IReadOnlyList<ScriptAssemblyDefinition> explicitDefinitions,
         IReadOnlyList<PluginCandidate> plugins,
@@ -515,7 +514,7 @@ internal sealed class ScriptSourceDiscovery
         tests.references.Add(EDITOR_ASSEMBLY_NAME);
     }
 
-    private ScriptAssemblyDefinition? FindNearestDefinition(
+    private static ScriptAssemblyDefinition? FindNearestDefinition(
         AssetPath path,
         IReadOnlyList<ScriptAssemblyDefinition> definitions
     ) {
@@ -526,7 +525,7 @@ internal sealed class ScriptSourceDiscovery
             .FirstOrDefault();
     }
 
-    private ScriptAssemblyInput[] ValidateAndOrderAssemblies(
+    private static ScriptAssemblyInput[] ValidateAndOrderAssemblies(
         IReadOnlyDictionary<string, AssemblyBuilder> builders,
         PluginEnvironment plugins
     ) {
@@ -609,7 +608,7 @@ internal sealed class ScriptSourceDiscovery
         }).ToArray();
     }
 
-    private void ValidateDomainDependency(
+    private static void ValidateDomainDependency(
         ScriptAssemblyDefinition assembly,
         ScriptAssemblyDefinition dependency,
         PluginEnvironment plugins
@@ -639,7 +638,7 @@ internal sealed class ScriptSourceDiscovery
         }
     }
 
-    private ScriptAssemblyDefinition CreateDefaultDefinition(
+    private static ScriptAssemblyDefinition CreateDefaultDefinition(
         string name,
         AssetSourceID source,
         ScriptAssemblyScope scope,
@@ -662,7 +661,7 @@ internal sealed class ScriptSourceDiscovery
         configurationHash
     );
 
-    private void AddBuilder(
+    private static void AddBuilder(
         IDictionary<string, AssemblyBuilder> builders,
         ScriptAssemblyDefinition definition
     ) {
@@ -672,7 +671,7 @@ internal sealed class ScriptSourceDiscovery
         }
     }
 
-    private string CreatePluginAssemblyName(string pluginID)
+    private static string CreatePluginAssemblyName(string pluginID)
     {
         var builder = new StringBuilder("Inno.Plugin.");
         foreach (string segment in pluginID.Split(['.', '-', '_'], StringSplitOptions.RemoveEmptyEntries))
@@ -692,7 +691,7 @@ internal sealed class ScriptSourceDiscovery
         return builder.ToString();
     }
 
-    private bool IsWithin(
+    private static bool IsWithin(
         string directory,
         string ancestor
     ) => string.IsNullOrEmpty(ancestor)

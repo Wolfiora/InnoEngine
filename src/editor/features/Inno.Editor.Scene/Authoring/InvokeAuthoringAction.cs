@@ -12,10 +12,10 @@ internal sealed class InvokeAuthoringAction(SceneQueries scenes) : EditorAction<
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<EngineObject, AuthoringInvocation> context)
         => context.targets.Count == 1 && scenes.CanInvoke(context.argument)
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("The command requires one target and an idle, current authoring generation.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The command requires one target and an idle, current authoring generation.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<EngineObject, AuthoringInvocation> context)
-        => scenes.Invoke(new EditorObjectReference(context.target), context.argument, context.cancellationToken);
+        => scenes.Invoke(EditorObjectReference.Capture(context.target), context.argument, context.cancellationToken);
 }

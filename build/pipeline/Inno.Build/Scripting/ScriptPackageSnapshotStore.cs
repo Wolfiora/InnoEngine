@@ -20,9 +20,7 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
     private const int ENTRY_LIMIT = 16;
     private const int CACHE_BYTE_LIMIT = 512 * 1024 * 1024;
     private const string EXTENSION = ".snapshot";
-    private readonly ScriptPackageSnapshot.Reader m_scriptPackageSnapshotReader = new();
     private readonly PathBoundary m_paths = new();
-    private readonly FileLeaseSource m_leases = new();
     private readonly AtomicFile m_atomicFile = new();
 
     private readonly ConcurrentDictionary<(string selection, bool refresh), TaskCompletionSource<ScriptPackageAssets>> m_requests = new();
@@ -64,8 +62,8 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
                     {
                         string gate = PublicationPath();
                         using FileLease reader = File.Exists(gate)
-                            ? await m_leases.AcquireSharedAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false)
-                            : await m_leases.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+                            ? await FileLease.AcquireSharedAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false)
+                            : await FileLease.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
                         previous = Read(selection, refresh, out assets, cancellationToken);
                     }
                     if (assets is null)
@@ -117,7 +115,7 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
             );
             if (stream.Length is > 0 and <= ScriptPackageSnapshot.MAXIMUM_BYTES)
             {
-                snapshot = m_scriptPackageSnapshotReader.Deserialize(selection, stream);
+                snapshot = ScriptPackageSnapshot.Deserialize(selection, stream);
                 if (!refresh)
                 {
                     assets = snapshot?.ReadAssets(stream, cancellationToken);
@@ -141,7 +139,7 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
         Directory.CreateDirectory(directory);
         string path = m_paths.RequireUnlinkedPath(directory, SnapshotPath(snapshot.selection));
         string gate = PublicationPath();
-        using FileLease ownership = await m_leases.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+        using FileLease ownership = await FileLease.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
         ScriptPackageSnapshot? previous = Read(snapshot.selection, refresh: true, out _, cancellationToken);
         if (previous is not null)
         {
@@ -176,21 +174,18 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
     private string PublicationPath()
         => m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "publication.lock"));
 
-    private bool IsOwnedEntry(FileInfo file)
+    private static bool IsOwnedEntry(FileInfo file)
         => file.Name.Length == 64 + EXTENSION.Length
            && IsSnapshotName(file.Name)
            && (file.Attributes & FileAttributes.ReparsePoint) == 0;
 
-    private bool IsStagedEntry(FileInfo file)
-{
-        var atomicFile = new AtomicFile();
-        return file.Name.Length > 64 + EXTENSION.Length
-               && IsSnapshotName(file.Name)
-               && atomicFile.IsCandidatePath(file.Name)
-               && (file.Attributes & FileAttributes.ReparsePoint) == 0;
-    }
+    private static bool IsStagedEntry(FileInfo file)
+        => file.Name.Length > 64 + EXTENSION.Length
+           && IsSnapshotName(file.Name)
+           && AtomicFile.IsCandidatePath(file.Name)
+           && (file.Attributes & FileAttributes.ReparsePoint) == 0;
 
-    private bool IsSnapshotName(string name)
+    private static bool IsSnapshotName(string name)
         => name.AsSpan(64, EXTENSION.Length).SequenceEqual(EXTENSION)
            && name.AsSpan(0, 64).IndexOfAnyExcept("0123456789abcdef") < 0;
 }

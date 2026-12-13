@@ -26,8 +26,6 @@ public sealed class ExecutionRenderingTests
 
     private static readonly Guid BUILD = typeof(ExecutionRenderingTests).Module.ModuleVersionId;
 
-    private readonly ProcessDirectoryStore m_directories = new();
-
     [Fact]
     public async Task DesktopWorkerReturnsAnImageToItsSupervisor()
     {
@@ -40,7 +38,7 @@ public sealed class ExecutionRenderingTests
         {
             await using var supervisor = new ScriptExecutionSupervisor(BUILD, () => CreateLaunch(project));
             var identity = new ScriptExecutionIdentity(BUILD, Guid.NewGuid(), 1);
-            ProcessOwnedDirectory artifacts = await m_directories.CreateAsync(
+            ProcessOwnedDirectory artifacts = await ProcessOwnedDirectory.CreateAsync(
                 Path.Combine(project, "Library", "Artifacts", "ScriptExecution")
             );
             Assert.True(await supervisor.StageAsync(identity, artifacts, PrepareAsync));
@@ -125,8 +123,8 @@ public sealed class ExecutionRenderingTests
                 new BgfxDevice(new BgfxDeviceOptions
                 {
                     preferredBackend = OperatingSystem.IsMacOS()
-                                       ? new GraphicsApi(GraphicsApi.METAL_ID)
-                                       : new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
+                                       ? GraphicsApi.metal
+                                       : GraphicsApi.direct3D11,
                     forceSingleThreaded = true
                 }),
                 new BgfxCompositionProgramProvider()

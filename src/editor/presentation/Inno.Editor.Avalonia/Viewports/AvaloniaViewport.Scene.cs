@@ -237,10 +237,10 @@ internal sealed partial class AvaloniaViewport
                 PointerType.Touch => EditorScenePointerDevice.Touch,
                 _ => EditorScenePointerDevice.Mouse
             },
-            m_presentation.window.input.GetButton(properties.PointerUpdateKind),
+            AvaloniaWindowInput.GetButton(properties.PointerUpdateKind),
             ReadButtons(properties),
             wheel,
-            modifiers: m_presentation.window.input.GetModifiers(args.KeyModifiers)
+            modifiers: AvaloniaWindowInput.GetModifiers(args.KeyModifiers)
         );
         EditorSceneInputResult result = m_scene.HandleInput(input);
         if (result.focus)
@@ -271,7 +271,7 @@ internal sealed partial class AvaloniaViewport
         {
             return;
         }
-        KeyCode key = m_presentation.window.input.GetPhysicalKey(args.PhysicalKey);
+        KeyCode key = AvaloniaWindowInput.GetPhysicalKey(args.PhysicalKey);
         bool repeat = false;
         if (phase == EditorSceneInputPhase.KeyDown)
         {
@@ -285,7 +285,7 @@ internal sealed partial class AvaloniaViewport
             new EditorSceneInput(
                 phase,
                 key: key,
-                modifiers: m_presentation.window.input.GetModifiers(args.KeyModifiers),
+                modifiers: AvaloniaWindowInput.GetModifiers(args.KeyModifiers),
                 repeat: repeat
             )
         );
@@ -411,7 +411,7 @@ internal sealed partial class AvaloniaViewport
         }
     }
 
-    private EditorScenePointerButtons ReadButtons(PointerPointProperties properties)
+    private static EditorScenePointerButtons ReadButtons(PointerPointProperties properties)
     {
         EditorScenePointerButtons buttons = EditorScenePointerButtons.None;
         if (properties.IsLeftButtonPressed) buttons |= EditorScenePointerButtons.Left;
@@ -455,6 +455,6 @@ internal sealed partial class AvaloniaViewport
             InvalidateVisual();
         }
 
-        private byte ToByte(float channel) => (byte)(Math.Clamp(channel, 0f, 1f) * byte.MaxValue);
+        private static byte ToByte(float channel) => (byte)(Math.Clamp(channel, 0f, 1f) * byte.MaxValue);
     }
 }

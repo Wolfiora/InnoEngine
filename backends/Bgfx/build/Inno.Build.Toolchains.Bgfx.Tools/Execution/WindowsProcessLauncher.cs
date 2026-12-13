@@ -266,7 +266,7 @@ internal sealed class WindowsProcessLauncher
         }
     }
 
-    private StreamReader CreateReader(
+    private static StreamReader CreateReader(
         FileStream stream,
         Encoding? encoding
     ) => new(
@@ -276,7 +276,7 @@ internal sealed class WindowsProcessLauncher
         bufferSize: PIPE_BUFFER_SIZE
     );
 
-    private void SetReadHandleNonInheritable(SafeFileHandle readHandle)
+    private static void SetReadHandleNonInheritable(SafeFileHandle readHandle)
     {
         if (!SetHandleInformation(readHandle, HANDLE_FLAG_INHERIT, 0))
         {
@@ -284,7 +284,7 @@ internal sealed class WindowsProcessLauncher
         }
     }
 
-    private SafeFileHandle DuplicateStandardInput()
+    private static SafeFileHandle DuplicateStandardInput()
     {
         nint input = GetStdHandle(STANDARD_INPUT_HANDLE);
         if (input == nint.Zero || input == new nint(-1))
@@ -325,7 +325,7 @@ internal sealed class WindowsProcessLauncher
         return duplicate;
     }
 
-    private void CreateHandleList(
+    private static void CreateHandleList(
         SafeFileHandle standardInput,
         SafeFileHandle standardOutput,
         SafeFileHandle standardError,
@@ -380,7 +380,7 @@ internal sealed class WindowsProcessLauncher
         }
     }
 
-    private string BuildCommandLine(ProcessStartInfo startInfo)
+    private static string BuildCommandLine(ProcessStartInfo startInfo)
     {
         var commandLine = new StringBuilder(QuoteArgument(startInfo.FileName));
         foreach (string argument in startInfo.ArgumentList)
@@ -391,7 +391,7 @@ internal sealed class WindowsProcessLauncher
         return commandLine.ToString();
     }
 
-    private string ToApplicationName(string path)
+    private static string ToApplicationName(string path)
     {
         if (path.StartsWith("\\\\?\\", StringComparison.Ordinal)
             || path.StartsWith("\\\\.\\", StringComparison.Ordinal)
@@ -409,7 +409,7 @@ internal sealed class WindowsProcessLauncher
         return "\\\\?\\" + path;
     }
 
-    private string QuoteArgument(string argument)
+    private static string QuoteArgument(string argument)
     {
         if (argument.Length > 0 && argument.IndexOfAny([' ', '\t', '\n', '\r', '\v', '"']) < 0)
         {
@@ -442,7 +442,7 @@ internal sealed class WindowsProcessLauncher
         return quoted.ToString();
     }
 
-    private Exception? CleanupStartFailure(
+    private static Exception? CleanupStartFailure(
         Process? process,
         nint processHandle,
         bool processCreated,
@@ -498,7 +498,7 @@ internal sealed class WindowsProcessLauncher
         return failures.Count == 1 ? failures[0] : new AggregateException(failures);
     }
 
-    private void DisposeResource(
+    private static void DisposeResource(
         IDisposable? resource,
         List<Exception> failures
     ) {
@@ -513,7 +513,7 @@ internal sealed class WindowsProcessLauncher
         }
     }
 
-    private void CloseNativeHandle(ref nint handle)
+    private static void CloseNativeHandle(ref nint handle)
     {
         if (handle == nint.Zero) return;
         if (!CloseHandle(handle))
@@ -523,7 +523,7 @@ internal sealed class WindowsProcessLauncher
         handle = nint.Zero;
     }
 
-    private void CloseHandleIfOpen(ref nint handle)
+    private static void CloseHandleIfOpen(ref nint handle)
     {
         if (handle == nint.Zero) return;
         CloseHandle(handle);

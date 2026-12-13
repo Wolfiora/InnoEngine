@@ -26,11 +26,10 @@ internal sealed class BrowserWasm32PlayerComposition
     {
         try
         {
-            var command = new PlayerCommandLineOptions(arguments);
+            PlayerCommandLineOptions command = PlayerCommandLineOptions.Parse(arguments);
             BrowserWasm32Bridge.SetStatus("Loading game content…");
             using var client = new HttpClient { BaseAddress = new Uri(BrowserWasm32Bridge.GetBaseUrl()) };
-            var storageProvider = new BrowserWasm32StorageBackendProvider();
-            var storage = new StorageBackendCatalog([storageProvider]);
+            var storage = new StorageBackendCatalog([new BrowserWasm32StorageBackendProvider()]);
 
             BrowserWasm32Bridge.SetStatus("Starting game…");
             BrowserWasm32Bridge.SetStatus(string.Empty);
@@ -49,10 +48,10 @@ internal sealed class BrowserWasm32PlayerComposition
                         new BgfxRenderingBackendProvider(new BrowserWasm32BgfxSurfaceIntegration())
                     ])
                 }),
-                adapterSelection = new StandardAdapterSelection().Create(storageProvider.id),
+                adapterSelection = new StandardAdapterSelection().Create(StorageBackendID.browser),
                 contentSource = new HttpPlayerContentSource(client),
                 createStorage = manifest => storage.CreateStorage(
-                    storageProvider.id,
+                    StorageBackendID.browser,
                     new StorageScope(manifest.applicationId)
                 ),
                 moduleActivator = Generated.PlayerMetadataComposition.CreateActivator(),
@@ -73,7 +72,7 @@ internal sealed class BrowserWasm32PlayerComposition
         }
     }
 
-    private async ValueTask NextFrameAsync(CancellationToken cancellationToken)
+    private static async ValueTask NextFrameAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Task opportunity = BrowserWasm32Bridge.WaitForFrame();

@@ -83,7 +83,7 @@ internal sealed class EditorAutomationFrames
         }
     }
 
-    private async Task<int?> ReadLengthAsync(
+    private static async Task<int?> ReadLengthAsync(
         Stream stream,
         CancellationToken cancellationToken
     ) {

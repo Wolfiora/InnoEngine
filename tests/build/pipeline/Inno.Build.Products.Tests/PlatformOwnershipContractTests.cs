@@ -23,8 +23,6 @@ namespace Inno.Build.Products.Tests;
 
 public sealed class PlatformOwnershipContractTests
 {
-    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
-
     [Fact]
     public void HostedTargetsCoverTheDistributionAndDeclareOneProducerHost()
     {
@@ -118,7 +116,7 @@ public sealed class PlatformOwnershipContractTests
     [Fact]
     public void StaticComponentsHaveOneAggregateOwnerAndNoUnusedStandaloneProducer()
     {
-        ProductNativeBuildPlan plan = BuildTestProducts.StaticPlayer();
+        ProductNativeBuildPlan plan = new BuildTestProducts().StaticPlayer();
 
         Assert.All(plan.steps, static step =>
         {
@@ -148,7 +146,7 @@ public sealed class PlatformOwnershipContractTests
             new BuildHostDescriptor("Windows", "x64"),
             new BuildTargetID("windows-x64")
         );
-        StandardBuildDistribution distribution = m_standardBuildDistributionFactory.Create(context);
+        StandardBuildDistribution distribution = StandardBuildDistribution.Create(context);
 
         var browser = new BrowserWasm32BgfxShaderProfiles();
         var target = new BuildTargetID("browser-wasm");
@@ -175,8 +173,8 @@ public sealed class PlatformOwnershipContractTests
             new BuildHostDescriptor("MacOS", "arm64"),
             new BuildTargetID("macos-arm64")
         );
-        BuildDistribution first = m_standardBuildDistributionFactory.Create(windows).build;
-        BuildDistribution second = m_standardBuildDistributionFactory.Create(apple).build;
+        BuildDistribution first = StandardBuildDistribution.Create(windows).build;
+        BuildDistribution second = StandardBuildDistribution.Create(apple).build;
 
         Assert.Equal(first.availableTargets, second.availableTargets);
         Assert.Contains(new BuildTargetID("browser-wasm"), first.availableTargets);
@@ -196,10 +194,8 @@ public sealed class PlatformOwnershipContractTests
         Assert.DoesNotContain(new BuildTargetID("linux-x64"), first.availableTargets);
         Assert.Throws<NotSupportedException>(() => first.ResolveNativeToolchain("linux-x64"));
         Assert.Throws<NotSupportedException>(() => first.ResolveNativeToolchain("fixture-unregistered"));
-        var windowsModule = new WindowsX64BuildModule();
-        var macModule = new MacOSArm64BuildModule();
-        Assert.Equal("x64", windowsModule.target.architecture);
-        Assert.Equal("arm64", macModule.target.architecture);
+        Assert.Equal("x64", WindowsX64BuildModule.target.architecture);
+        Assert.Equal("arm64", MacOSArm64BuildModule.target.architecture);
     }
 
     [Theory]

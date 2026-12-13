@@ -26,8 +26,8 @@ internal sealed class ReloadPluginsAction(EditorScripting scripting) : EditorAct
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => scripting.canReload
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("Plugins cannot reload while compilation, Play Mode, or a previous generation is active.");
+        ? EditorActionAvailability.available
+        : EditorActionAvailability.Unavailable("Plugins cannot reload while compilation, Play Mode, or a previous generation is active.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -41,6 +41,6 @@ internal sealed class ReloadPluginsAction(EditorScripting scripting) : EditorAct
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         scripting.ReloadPlugins();
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

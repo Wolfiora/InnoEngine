@@ -257,7 +257,7 @@ public sealed class EventDispatcher : IDisposable
         }
     }
 
-    private void SortHubs(List<EventHub> hubs)
+    private static void SortHubs(List<EventHub> hubs)
         => hubs.Sort(static (
             a,
             b

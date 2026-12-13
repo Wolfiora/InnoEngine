@@ -190,7 +190,7 @@ public sealed class CSharp14ScriptingTests
         Assert.True(result.success, string.Join(Environment.NewLine, result.diagnostics));
         fixture.compiler.GenerateProjectFiles();
         string projectPath = Path.Combine(fixture.projectRoot, "Inno.GameScripts.csproj");
-        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(host, projectPath);
         _ = await BuildIdeAsync(sdk, projectPath, fixture.projectRoot);
     }
@@ -313,7 +313,7 @@ public sealed class CSharp14ScriptingTests
         XDocument project = XDocument.Load(projectPath);
         Assert.Equal("net10.0", Assert.Single(project.Descendants("TargetFramework")).Value);
         Assert.Equal("14.0", Assert.Single(project.Descendants("LangVersion")).Value);
-        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(host, projectPath);
         string output = await BuildIdeAsync(sdk, projectPath, fixture.projectRoot);
         Assert.DoesNotContain("CS8032", output, StringComparison.Ordinal);

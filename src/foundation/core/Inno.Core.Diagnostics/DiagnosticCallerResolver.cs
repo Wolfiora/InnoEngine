@@ -45,7 +45,7 @@ internal sealed class DiagnosticCallerResolver
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private Type ResolveCallerType()
+    private static Type ResolveCallerType()
     {
         var trace = new StackTrace(skipFrames: 1, fNeedFileInfo: false);
         StackFrame[] frames = trace.GetFrames();
@@ -63,7 +63,7 @@ internal sealed class DiagnosticCallerResolver
         throw new InvalidOperationException("The diagnostic caller type could not be resolved.");
     }
 
-    private Type NormalizeCompilerGeneratedType(Type type)
+    private static Type NormalizeCompilerGeneratedType(Type type)
     {
         Type current = type;
         while (current.DeclaringType is not null

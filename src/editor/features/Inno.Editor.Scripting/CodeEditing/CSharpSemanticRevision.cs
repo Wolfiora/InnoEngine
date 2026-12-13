@@ -39,28 +39,28 @@ internal sealed class CSharpSemanticRevision(
 
     private async ValueTask<EditorTextAnalysis> AnalyzeDraftAsync(CancellationToken cancellationToken)
     {
-        EditorTextAnalysis syntax = workspace.syntax.Analyze(snapshot, cancellationToken);
+        EditorTextAnalysis syntax = CSharpTextLanguage.AnalyzeSyntax(snapshot, cancellationToken);
         IEnumerable<ClassifiedSpan> classified = await Classifier.GetClassifiedSpansAsync(
             document,
             new TextSpan(0, snapshot.text.Length),
             cancellationToken
         ).ConfigureAwait(false);
         List<EditorTextSpan> spans = syntax.spans
-            .Where(span => span.style != workspace.syntax.styles.methodStyle && span.style != workspace.syntax.styles.fieldStyle)
+            .Where(static span => span.style != EditorTextStyle.METHOD && span.style != EditorTextStyle.FIELD)
             .ToList();
         foreach (ClassifiedSpan span in classified)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (GetStyle(span.ClassificationType) is { } style)
+            if (Style(span.ClassificationType) is { } style)
             {
-                spans.Add(new EditorTextSpan(workspace.syntax.GetRange(span.TextSpan), style));
+                spans.Add(new EditorTextSpan(CSharpTextLanguage.ToRange(span.TextSpan), style));
             }
         }
         SemanticModel model = (await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false))!;
         EditorTextDiagnostic[] diagnostics = model.GetDiagnostics(cancellationToken: cancellationToken)
             .Where(static diagnostic => diagnostic.Location.IsInSource && diagnostic.Severity >= DiagnosticSeverity.Warning)
-            .Select(diagnostic => new EditorTextDiagnostic(
-                workspace.syntax.GetRange(diagnostic.Location.SourceSpan),
+            .Select(static diagnostic => new EditorTextDiagnostic(
+                CSharpTextLanguage.ToRange(diagnostic.Location.SourceSpan),
                 diagnostic.GetMessage(),
                 diagnostic.Severity == DiagnosticSeverity.Error
             ))
@@ -109,9 +109,9 @@ internal sealed class CSharpSemanticRevision(
                 .ConfigureAwait(false);
             ISymbol? symbol = symbols[item.FilterText].FirstOrDefault();
             EditorTextEdit[] edits = (change.TextChanges.IsDefaultOrEmpty ? [change.TextChange] : change.TextChanges)
-                .Select(edit => new EditorTextEdit(workspace.syntax.GetRange(edit.Span), edit.NewText ?? string.Empty))
+                .Select(static edit => new EditorTextEdit(CSharpTextLanguage.ToRange(edit.Span), edit.NewText ?? string.Empty))
                 .ToArray();
-            EditorTextRange range = workspace.syntax.GetRange(list.Span);
+            EditorTextRange range = CSharpTextLanguage.ToRange(list.Span);
             var completion = new EditorTextCompletion(
                 item.DisplayText,
                 WithDocumentation(description?.Text ?? string.Empty, symbol, cancellationToken),
@@ -152,7 +152,7 @@ internal sealed class CSharpSemanticRevision(
         return WithDocumentation(description, symbol, cancellationToken);
     }
 
-    private string WithDocumentation(
+    private static string WithDocumentation(
         string description,
         ISymbol? symbol,
         CancellationToken cancellationToken
@@ -194,7 +194,7 @@ internal sealed class CSharpSemanticRevision(
         }
     }
 
-    private string DocumentationText(XNode node)
+    private static string DocumentationText(XNode node)
         => node switch
     {
         XText text => text.Value,
@@ -205,17 +205,17 @@ internal sealed class CSharpSemanticRevision(
         _ => string.Empty
     };
 
-    private EditorTextStyle? GetStyle(string classification)
+    private static EditorTextStyle? Style(string classification)
         => classification switch
     {
         ClassificationTypeNames.ClassName or ClassificationTypeNames.RecordClassName or ClassificationTypeNames.StructName
         or ClassificationTypeNames.RecordStructName or ClassificationTypeNames.EnumName or ClassificationTypeNames.InterfaceName
-        or ClassificationTypeNames.DelegateName or ClassificationTypeNames.TypeParameterName => workspace.syntax.styles.typeStyle,
-        ClassificationTypeNames.MethodName or ClassificationTypeNames.ExtensionMethodName => workspace.syntax.styles.methodStyle,
+        or ClassificationTypeNames.DelegateName or ClassificationTypeNames.TypeParameterName => EditorTextStyle.TYPE,
+        ClassificationTypeNames.MethodName or ClassificationTypeNames.ExtensionMethodName => EditorTextStyle.METHOD,
         ClassificationTypeNames.FieldName or ClassificationTypeNames.ConstantName or ClassificationTypeNames.PropertyName
-        or ClassificationTypeNames.EventName or ClassificationTypeNames.EnumMemberName => workspace.syntax.styles.fieldStyle,
-        ClassificationTypeNames.ParameterName => workspace.syntax.styles.parameterStyle,
-        ClassificationTypeNames.LocalName => workspace.syntax.styles.localStyle,
+        or ClassificationTypeNames.EventName or ClassificationTypeNames.EnumMemberName => EditorTextStyle.FIELD,
+        ClassificationTypeNames.ParameterName => EditorTextStyle.PARAMETER,
+        ClassificationTypeNames.LocalName => EditorTextStyle.LOCAL,
         _ => null
     };
 }

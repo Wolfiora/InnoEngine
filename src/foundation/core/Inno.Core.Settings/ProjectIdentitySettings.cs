@@ -15,9 +15,12 @@ public sealed class ProjectIdentitySettings : ISerializable
     /// </summary>
     public const string SETTING_PROTOCOL_ID = "inno.project.identity";
 
-    private readonly ProjectName m_projectNames = new();
-
     private string m_projectID = "inno.project";
+
+    /// <summary>
+    /// Gets the stable project setting protocol identity.
+    /// </summary>
+    public static ProjectSettingID settingID => new(SETTING_PROTOCOL_ID);
 
     /// <summary>
     /// Gets or sets the editable project namespace.
@@ -43,5 +46,5 @@ public sealed class ProjectIdentitySettings : ISerializable
     /// <returns>
     /// The complete project-scoped identity.
     /// </returns>
-    public ProjectScopedID Qualify(string name) => id.Qualify(m_projectNames.Local(name));
+    public ProjectScopedID Qualify(string name) => id.Qualify(ProjectLocalID.FromName(name));
 }

@@ -106,7 +106,7 @@ public abstract class RenderRuntimeFixture : IDisposable
         string name,
         RenderPipelineAsset pipeline,
         int priority = 0
-    ) => new(name, new RenderTarget(), new RenderViewport(0, 0, 64, 64), pipeline, priority: priority);
+    ) => new(name, RenderTarget.backbuffer, new RenderViewport(0, 0, 64, 64), pipeline, priority: priority);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     protected static (
@@ -560,7 +560,7 @@ public abstract class RenderRuntimeFixture : IDisposable
         internal static int retirementAttempts { get; private set; }
         internal static ContentReadScope? lastContent { get; private set; }
         internal static RenderViewport? lastPresentationViewport { get; private set; }
-        internal static RenderOutputInput lastInput { get; private set; } = new();
+        internal static RenderOutputInput lastInput { get; private set; } = RenderOutputInput.empty;
 
         protected override void Dispose(bool disposing)
         {
@@ -581,7 +581,7 @@ public abstract class RenderRuntimeFixture : IDisposable
             retirementAttempts = 0;
             lastContent = null;
             lastPresentationViewport = default;
-            lastInput = new RenderOutputInput();
+            lastInput = RenderOutputInput.empty;
         }
     }
 
@@ -633,7 +633,7 @@ public abstract class RenderRuntimeFixture : IDisposable
     protected sealed class TestDeviceProxy : RenderDevice, IRenderDevice
     {
         private static readonly GraphicsCapabilities CAPABILITIES = new(
-            new GraphicsApi(GraphicsApi.NOOP_ID),
+            GraphicsApi.noop,
             GraphicsCapability.None,
             new GraphicsLimits(64, 4, 4096, 8),
             Enum.GetValues<RenderTextureFormat>(),
@@ -869,7 +869,7 @@ public abstract class RenderRuntimeFixture : IDisposable
         internal RecordingRenderDevice(bool supportsReadback = false)
         {
             this.capabilities = new GraphicsCapabilities(
-                new GraphicsApi(GraphicsApi.NOOP_ID),
+                GraphicsApi.noop,
                 supportsReadback ? GraphicsCapability.TextureReadback : GraphicsCapability.None,
                 new GraphicsLimits(64, 4, 4096, 8),
                 Enum.GetValues<RenderTextureFormat>(),

@@ -46,7 +46,7 @@ internal sealed class DataAssetImporter : AssetImporter<AssetObject>
                 .Single(item => item.id == detached.typeID);
             typeScope = schema.editor ? AssetDeploymentScope.AuthoringOnly : AssetDeploymentScope.Runtime;
         }
-        if (!m_assetScopeRules.CanReference(scope, typeScope))
+        if (!AssetScopeRules.CanReference(scope, typeScope))
         {
             throw new InvalidOperationException(
                 $"Asset '{context.assetPath}' has {scope} scope but its type '{asset.GetType().FullName}' requires {typeScope}."

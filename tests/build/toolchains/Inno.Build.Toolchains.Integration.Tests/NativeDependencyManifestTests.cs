@@ -13,9 +13,7 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 public sealed class NativeDependencyManifestTests : IDisposable
 {
     private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
     private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
     private readonly string m_root = Path.Combine(
         new PhysicalPathResolver().Resolve(Path.GetTempPath()),
@@ -308,7 +306,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
         await GitAsync(producer, "add", ".");
         await GitAsync(producer, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "Native source");
         await GitAsync(m_root, "clone", "--no-hardlinks", producer, consumer);
-        string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         var tools = new NativeToolchainSelection(
             "fixture-target",
             new BuildHostDescriptor("fixture-host", "fixture-arch"),
@@ -366,7 +364,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
             m_component,
             "fixture",
             "fixture-target",
-            [m_nativeBuildInputResolver.FromPath(context.engineRoot, Path.Combine(context.engineRoot, "component", "Source"))],
+            [NativeBuildInput.FromPath(context.engineRoot, Path.Combine(context.engineRoot, "component", "Source"))],
             ["fixture"]
         );
 
@@ -393,8 +391,8 @@ public sealed class NativeDependencyManifestTests : IDisposable
         cancellationToken: cancellationToken
     );
 
-    private Task<string> GitAsync(
+    private static Task<string> GitAsync(
         string root,
         params string[] arguments
-    ) => m_toolchainEnvironment.CaptureOutputAsync("git", arguments, root, cancellationToken: CancellationToken.None);
+    ) => new ToolchainEnvironment().CaptureOutputAsync("git", arguments, root, cancellationToken: CancellationToken.None);
 }

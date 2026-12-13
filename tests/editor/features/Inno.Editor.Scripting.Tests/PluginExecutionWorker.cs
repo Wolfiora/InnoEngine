@@ -102,17 +102,17 @@ internal sealed class PluginExecutionWorker(
         {
             kind = scenario == "input" ? RuntimeSessionKind.Play : RuntimeSessionKind.Edit,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createSubsystems = _ => [new RuntimeSubsystemBinding<InputRuntime>(
+            createSubsystems = _ => [RuntimeSubsystemBinding.For(
                 owner => new InputRuntime(input.CreateBackend(), owner.identities, owner.events)
             )]
         });
         List<IModuleSource> sources = [];
         m_worker.LoadCompilation(channel, project, host.modules, Bind, cancellationToken);
-        var receiver = new ScriptExecutionSceneSet.Receiver();
-        ScriptExecutionSceneSet? initial = receiver.ReceiveAsync(channel, new ScriptExecutionSceneJournal(), cancellationToken)
-            .AsTask()
-            .GetAwaiter()
-            .GetResult();
+        ScriptExecutionSceneSet? initial = ScriptExecutionSceneSet.ReceiveAsync(
+            channel,
+            new ScriptExecutionSceneJournal(),
+            cancellationToken
+        ).AsTask().GetAwaiter().GetResult();
         Assert.NotNull(initial);
         Assert.Empty(initial.scenes);
 
@@ -137,7 +137,7 @@ internal sealed class PluginExecutionWorker(
             Assert.NotEqual(consumer.instance, m_consumer!.instance);
             Assert.Equal(original.controls["left"], m_controller.controls["left"]);
         }
-        receiver.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+        ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
 
         while (m_frames.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is { } request)
         {
@@ -207,7 +207,7 @@ internal sealed class PluginExecutionWorker(
             identities,
             host.diagnostics,
             host.logs,
-            new AssetPipelineOptions(Path.Combine(project, "Assets"), Path.Combine(project, "SnapshotLibrary"))
+            AssetPipelineOptions.Create(Path.Combine(project, "Assets"), Path.Combine(project, "SnapshotLibrary")) with
             {
                 enableFileSystemWatcher = false
             }
@@ -231,7 +231,7 @@ internal sealed class PluginExecutionWorker(
                         referenceResolvers = [assets],
                         createSubsystems = _ =>
                         [
-                            new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(new FileSystemApplicationStorage(storage)))
+                            RuntimeSubsystemBinding.For(_ => new StorageRuntime(new FileSystemApplicationStorage(storage)))
                         ]
                     })
                 );

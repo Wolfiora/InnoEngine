@@ -22,7 +22,7 @@ public sealed partial class EditorCliApplication
                                             + "execute them, save explicitly and verify by querying again. "
                                             + "Never edit engine asset files directly.";
 
-    private readonly JsonSerializerOptions m_mcpOutput = new()
+    private static readonly JsonSerializerOptions MCP_OUTPUT = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
@@ -165,68 +165,6 @@ public sealed partial class EditorCliApplication
         }
     }
 
-    private bool IsMcpRequestID(JsonNode? id)
-        => id is JsonValue value && (value.TryGetValue<string>(out _) || value.TryGetValue<long>(out _));
-
-    private JsonArray McpToolList()
-    {
-        var tools = new JsonArray();
-        foreach (EditorAutomationOperationDescriptor operation in m_editorAutomationOperations.all)
-        {
-            string[] requiredProperties = operation.required is { } required ? [required] : [];
-            tools.Add(new JsonObject
-            {
-                ["name"] = operation.name,
-                ["description"] = operation.description,
-                ["inputSchema"] = McpObjectSchema(
-                    [.. operation.properties, nameof(Request.requestID)],
-                    requiredProperties
-                )
-            });
-        }
-        return tools;
-    }
-
-    private JsonObject McpObjectSchema(
-        string[] properties,
-        string[] required
-    ) {
-        var schema = new JsonObject();
-        foreach (string property in properties)
-        {
-            schema[property] = property == nameof(Request.steps)
-                               ? McpBatchStepsSchema()
-                               : m_editorAutomationProtocol.DescribeRequestProperty(property);
-        }
-        var result = new JsonObject
-        {
-            ["type"] = "object",
-            ["properties"] = schema,
-            ["additionalProperties"] = false
-        };
-        if (required.Length > 0)
-        {
-            var names = new JsonArray();
-            foreach (string name in required)
-            {
-                names.Add(name);
-            }
-            result["required"] = names;
-        }
-        return result;
-    }
-
-    private JsonObject McpBatchStepsSchema()
-    {
-        EditorAutomationOperationDescriptor execute = m_editorAutomationOperations.execute;
-        JsonObject step = McpObjectSchema(
-            [.. execute.batchProperties!, nameof(Request.operation), nameof(Request.name)],
-            [nameof(Request.operation), nameof(Request.name), execute.required!]
-        );
-        step["properties"]![nameof(Request.operation)]!["const"] = execute.name;
-        return new JsonObject { ["type"] = "array", ["items"] = step };
-    }
-
     private async Task<JsonObject> CallMcpToolAsync(
         JsonObject parameters,
         JsonNode id,
@@ -318,7 +256,7 @@ public sealed partial class EditorCliApplication
             if (content.ContainsKey("data") && artifact.base64 is string bytes)
             {
                 JsonObject envelope = McpResult(id.DeepClone(), result);
-                int overhead = Encoding.UTF8.GetByteCount(envelope.ToJsonString(m_mcpOutput));
+                int overhead = Encoding.UTF8.GetByteCount(envelope.ToJsonString(MCP_OUTPUT));
                 envelope.Remove("result");
                 if (bytes.Length <= EditorAutomationProtocol.MAX_INLINE_RESPONSE_BYTES - overhead)
                 {
@@ -331,7 +269,7 @@ public sealed partial class EditorCliApplication
                         m_editorAutomationProtocol.WriteResponse(
                             textResponse with
                             {
-                                artifact = m_editorAutomationProtocol.Omit(artifact, REASON)
+                                artifact = EditorAutomationProtocol.Omit(artifact, REASON)
                             }
                         )
                     );
@@ -342,7 +280,69 @@ public sealed partial class EditorCliApplication
         return result;
     }
 
-    private string ArtifactOmissionMessage(EditorAutomationArtifactOmissionReason reason)
+    private static bool IsMcpRequestID(JsonNode? id)
+        => id is JsonValue value && (value.TryGetValue<string>(out _) || value.TryGetValue<long>(out _));
+
+    private static JsonArray McpToolList()
+    {
+        var tools = new JsonArray();
+        foreach (EditorAutomationOperationDescriptor operation in EditorAutomationOperations.all)
+        {
+            string[] requiredProperties = operation.required is { } required ? [required] : [];
+            tools.Add(new JsonObject
+            {
+                ["name"] = operation.name,
+                ["description"] = operation.description,
+                ["inputSchema"] = McpObjectSchema(
+                    [.. operation.properties, nameof(Request.requestID)],
+                    requiredProperties
+                )
+            });
+        }
+        return tools;
+    }
+
+    private static JsonObject McpObjectSchema(
+        string[] properties,
+        string[] required
+    ) {
+        var schema = new JsonObject();
+        foreach (string property in properties)
+        {
+            schema[property] = property == nameof(Request.steps)
+                               ? McpBatchStepsSchema()
+                               : EditorAutomationProtocol.DescribeRequestProperty(property);
+        }
+        var result = new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = schema,
+            ["additionalProperties"] = false
+        };
+        if (required.Length > 0)
+        {
+            var names = new JsonArray();
+            foreach (string name in required)
+            {
+                names.Add(name);
+            }
+            result["required"] = names;
+        }
+        return result;
+    }
+
+    private static JsonObject McpBatchStepsSchema()
+    {
+        EditorAutomationOperationDescriptor execute = EditorAutomationOperations.execute;
+        JsonObject step = McpObjectSchema(
+            [.. execute.batchProperties!, nameof(Request.operation), nameof(Request.name)],
+            [nameof(Request.operation), nameof(Request.name), execute.required!]
+        );
+        step["properties"]![nameof(Request.operation)]!["const"] = execute.name;
+        return new JsonObject { ["type"] = "array", ["items"] = step };
+    }
+
+    private static string ArtifactOmissionMessage(EditorAutomationArtifactOmissionReason reason)
         => reason switch
     {
         EditorAutomationArtifactOmissionReason.QuotaExhausted
@@ -353,7 +353,7 @@ public sealed partial class EditorCliApplication
         _ => "The artifact is not available inline."
     };
 
-    private JsonObject McpToolResult(
+    private static JsonObject McpToolResult(
         string text,
         bool isError
     ) => new()
@@ -362,7 +362,7 @@ public sealed partial class EditorCliApplication
         ["isError"] = isError
     };
 
-    private JsonObject McpResult(
+    private static JsonObject McpResult(
         JsonNode id,
         JsonObject result
     ) => new()
@@ -372,7 +372,7 @@ public sealed partial class EditorCliApplication
         ["result"] = result
     };
 
-    private JsonObject McpError(
+    private static JsonObject McpError(
         JsonNode? id,
         int code,
         string message
@@ -383,11 +383,11 @@ public sealed partial class EditorCliApplication
         ["error"] = new JsonObject { ["code"] = code, ["message"] = message }
     };
 
-    private async Task WriteMcpAsync(
+    private static async Task WriteMcpAsync(
         TextWriter output,
         JsonObject message
     ) {
-        await output.WriteLineAsync(message.ToJsonString(m_mcpOutput));
+        await output.WriteLineAsync(message.ToJsonString(MCP_OUTPUT));
         await output.FlushAsync();
     }
 }

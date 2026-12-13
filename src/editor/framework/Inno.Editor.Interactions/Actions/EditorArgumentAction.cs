@@ -35,7 +35,7 @@ public abstract class EditorArgumentAction<TArgument> : EditorAction
     /// <returns>
     /// The current execution availability and its explicit refusal reason.
     /// </returns>
-    protected virtual EditorActionAvailability Query(EditorActionArgumentContext<TArgument> context) => new EditorActionAvailability();
+    protected virtual EditorActionAvailability Query(EditorActionArgumentContext<TArgument> context) => EditorActionAvailability.available;
 
     /// <summary>
     /// Describes how presentation clients display the action for the untyped context.
@@ -49,7 +49,7 @@ public abstract class EditorArgumentAction<TArgument> : EditorAction
     protected sealed override EditorActionPresentation Describe(EditorActionContext context)
         => context.argument is TArgument argument
            ? Describe(new EditorActionArgumentContext<TArgument>(context, argument))
-           : new EditorActionPresentation(false);
+           : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Describes how presentation clients display the action for a typed argument. Visibility never affects execution.
@@ -60,8 +60,7 @@ public abstract class EditorArgumentAction<TArgument> : EditorAction
     /// <returns>
     /// The current visibility, check state, and contextual label.
     /// </returns>
-    protected virtual EditorActionPresentation Describe(EditorActionArgumentContext<TArgument> context)
-        => new EditorActionPresentation(true);
+    protected virtual EditorActionPresentation Describe(EditorActionArgumentContext<TArgument> context) => EditorActionPresentation.visible;
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.

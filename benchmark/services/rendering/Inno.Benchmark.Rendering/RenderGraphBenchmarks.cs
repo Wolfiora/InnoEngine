@@ -30,7 +30,7 @@ public class RenderGraphBenchmarks
             m_textureNames[index] = "Texture " + index;
         }
         m_capabilities = new GraphicsCapabilities(
-            new GraphicsApi(GraphicsApi.NOOP_ID),
+            GraphicsApi.noop,
             GraphicsCapability.Compute | GraphicsCapability.StorageBuffer | GraphicsCapability.StorageTexture
             | GraphicsCapability.TextureBlit | GraphicsCapability.Texture2DArray | GraphicsCapability.Index32,
             new GraphicsLimits(256, 8, 16_384, 16),

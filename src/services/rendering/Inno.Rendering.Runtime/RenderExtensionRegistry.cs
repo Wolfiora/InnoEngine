@@ -106,7 +106,7 @@ internal sealed class RenderExtensionRegistry : TypeRegistry<RenderExtensionRegi
         }
     }
 
-    internal string GetConfigurationFingerprint(RenderPipelineAsset asset)
+    internal static string GetConfigurationFingerprint(RenderPipelineAsset asset)
     {
         ArgumentNullException.ThrowIfNull(asset);
         using var stream = new MemoryStream();
@@ -123,7 +123,17 @@ internal sealed class RenderExtensionRegistry : TypeRegistry<RenderExtensionRegi
         return Convert.ToHexString(SHA256.HashData(stream.GetBuffer().AsSpan(0, checked((int)stream.Length))));
     }
 
-    private Dictionary<string, Type> Discover<TAttribute, TContract>(
+    private static void WriteState(
+        BinaryWriter writer,
+        SerializedRenderExtensionState state
+    ) {
+        writer.Write(state.stableTypeId.ToByteArray());
+        byte[] data = state.propertyData ?? [];
+        writer.Write(data.Length);
+        writer.Write(data);
+    }
+
+    private static Dictionary<string, Type> Discover<TAttribute, TContract>(
         TypeCacheSnapshot types,
         Func<TAttribute, string> getID,
         string kind
@@ -159,16 +169,6 @@ internal sealed class RenderExtensionRegistry : TypeRegistry<RenderExtensionRegi
         }
 
         return result;
-    }
-
-    private void WriteState(
-        BinaryWriter writer,
-        SerializedRenderExtensionState state
-    ) {
-        writer.Write(state.stableTypeId.ToByteArray());
-        byte[] data = state.propertyData ?? [];
-        writer.Write(data.Length);
-        writer.Write(data);
     }
 
     internal sealed class Snapshot : IDisposable
@@ -288,7 +288,7 @@ internal sealed class RenderExtensionRegistry : TypeRegistry<RenderExtensionRegi
                 {
                     m_retire(candidate);
                 }
-                catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+                catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
                 {
                     throw;
                 }
@@ -385,7 +385,7 @@ internal sealed class RenderExtensionRegistry : TypeRegistry<RenderExtensionRegi
             {
                 m_lifetime.Dispose();
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }

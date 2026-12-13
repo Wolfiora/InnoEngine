@@ -24,7 +24,7 @@ public sealed class HostRuntimeClosureBuildTests
         Directory.CreateDirectory(root);
         root = new PhysicalPathResolver().Resolve(root);
         string engine = TestRepository.GetRoot(typeof(HostRuntimeClosureBuildTests).Assembly);
-        string dotnet = m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string dotnet = ToolchainEnvironment.ResolveExecutable("dotnet");
         string artifacts = Path.Combine(root, "managed");
         try
         {

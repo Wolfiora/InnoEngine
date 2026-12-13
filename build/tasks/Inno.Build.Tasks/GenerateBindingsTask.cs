@@ -19,7 +19,6 @@ namespace Inno.Build.Tasks;
 public sealed class GenerateBindingsTask : BuildTask, ICancelableTask
 {
     private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
-    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
     private readonly object m_lifecycle = new();
     private readonly CancellationTokenSource m_cancellation = new();
@@ -182,7 +181,7 @@ public sealed class GenerateBindingsTask : BuildTask, ICancelableTask
                 captured.host,
                 captured.toolsTarget
             );
-            BuildDistribution distribution = m_standardBuildDistributionFactory.Create(execution).build;
+            BuildDistribution distribution = StandardBuildDistribution.Create(execution).build;
             if (NativeDependencyManifestPath.Length != 0)
             {
                 if (string.IsNullOrWhiteSpace(ProductId))

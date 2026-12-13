@@ -24,7 +24,7 @@ internal sealed class ScriptSourceLocations
     {
         string value = string.Join(
             ",",
-            CreatePathMap(sources).Select(mapping => (
+            CreatePathMap(sources).Select(static mapping => (
                 EscapeSeparators(mapping.Key) + "=" + EscapeSeparators(mapping.Value)
             ))
         );
@@ -34,6 +34,6 @@ internal sealed class ScriptSourceLocations
             .Replace(";", "%3B", StringComparison.Ordinal);
     }
 
-    private string EscapeSeparators(string value)
+    private static string EscapeSeparators(string value)
         => value.Replace(",", ",,", StringComparison.Ordinal).Replace("=", "==", StringComparison.Ordinal);
 }

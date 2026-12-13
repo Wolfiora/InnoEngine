@@ -51,7 +51,7 @@ public sealed class PipelineSettingsWorkflowTests : ShaderEditorFixture
             pipelineTypeId = "tests.workflow.pipeline",
             pipelineState = new(m_assets.CaptureProperties(originalSettings))
         };
-        var path = new AssetPath(new AssetSourceID(), "Workflow.irenderpipeline");
+        AssetPath path = AssetPath.Project("Workflow.irenderpipeline");
         AssetSourceStore sources = m_assets.CreateSourceStore();
         sources.Save(path, sources.Encode(initial), null);
         Assert.True(m_assets.Import(path));
@@ -109,7 +109,7 @@ public sealed class PipelineSettingsWorkflowTests : ShaderEditorFixture
             pipelineTypeId = "tests.missing-pipeline",
             pipelineState = unknown
         };
-        var path = new AssetPath(new AssetSourceID(), "Missing.irenderpipeline");
+        AssetPath path = AssetPath.Project("Missing.irenderpipeline");
         AssetSourceStore sources = m_assets.CreateSourceStore();
         sources.Save(path, sources.Encode(source), null);
         Assert.True(m_assets.Import(path));

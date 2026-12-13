@@ -32,7 +32,7 @@ internal sealed partial class RenderGraphCompiler
         );
     }
 
-    private CompiledRenderGraph BuildCompiledGraph(
+    private static CompiledRenderGraph BuildCompiledGraph(
         uint generation,
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,

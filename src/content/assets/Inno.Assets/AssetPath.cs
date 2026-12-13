@@ -13,21 +13,6 @@ public record struct AssetPath
     private const string SOURCE_SEPARATOR = "::";
 
     /// <summary>
-    /// Parses a canonical path, treating an unqualified value as project-owned.
-    /// </summary>
-    /// <param name="value">
-    /// Canonical or project-local path.
-    /// </param>
-    public AssetPath(string value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        int separator = value.IndexOf(SOURCE_SEPARATOR, StringComparison.Ordinal);
-        this = separator < 0
-               ? new AssetPath(new AssetSourceID(), value)
-               : new AssetPath(new AssetSourceID(value[..separator]), value[(separator + SOURCE_SEPARATOR.Length)..]);
-    }
-
-    /// <summary>
     /// Creates an asset path.
     /// </summary>
     /// <param name="source">
@@ -70,7 +55,7 @@ public record struct AssetPath
     /// The human-readable representation of this value.
     /// </returns>
     public override readonly string ToString()
-        => source == new AssetSourceID()
+        => source == AssetSourceID.project
            ? localPath ?? string.Empty
            : $"{source}{SOURCE_SEPARATOR}{localPath}";
 
@@ -100,7 +85,7 @@ public record struct AssetPath
         AssetSourceID callerSource;
         try
         {
-            callerSource = new AssetPath(sourceFile).source;
+            callerSource = AssetPath.Parse(sourceFile).source;
         }
         catch (ArgumentException exception)
         {
@@ -109,7 +94,36 @@ public record struct AssetPath
         return new AssetPath(callerSource, localPath);
     }
 
-    private readonly string NormalizeLocalPath(string value)
+    /// <summary>
+    /// Creates a path in the writable project source.
+    /// </summary>
+    /// <param name="localPath">
+    /// The local path text validated by the project operation.
+    /// </param>
+    /// <returns>
+    /// A project-owned asset path.
+    /// </returns>
+    public static AssetPath Project(string localPath) => new(AssetSourceID.project, localPath);
+
+    /// <summary>
+    /// Parses a canonical path, treating an unqualified value as project-owned.
+    /// </summary>
+    /// <param name="value">
+    /// Canonical or project-local path.
+    /// </param>
+    /// <returns>
+    /// The isolated asset path.
+    /// </returns>
+    public static AssetPath Parse(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        int separator = value.IndexOf(SOURCE_SEPARATOR, StringComparison.Ordinal);
+        return separator < 0
+               ? Project(value)
+               : new AssetPath(new AssetSourceID(value[..separator]), value[(separator + SOURCE_SEPARATOR.Length)..]);
+    }
+
+    private static string NormalizeLocalPath(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
         if (Path.IsPathRooted(value)

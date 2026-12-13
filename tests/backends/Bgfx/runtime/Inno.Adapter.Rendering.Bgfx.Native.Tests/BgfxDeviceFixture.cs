@@ -17,7 +17,7 @@ public sealed class BgfxDeviceFixture : IDisposable
     private static BgfxDevice CreateDevice()
         => new(new BgfxDeviceOptions
         {
-            preferredBackend = new GraphicsApi(GraphicsApi.NOOP_ID),
+            preferredBackend = GraphicsApi.noop,
             backbufferWidth = 1,
             backbufferHeight = 1,
             verticalSync = false,

@@ -13,9 +13,6 @@ namespace Inno.Build.Bindings;
 
 internal sealed class BindingHostFactory
 {
-    internal HostServices CreateHostServices(string baseDirectory)
-        => new HostServicesProvider().Create(new HostServicesRequest(baseDirectory, JsonSerializer.SerializeToElement(new { })));
-
     internal BindingHostBuilder CreateBuilder(
         NativeBindingProfile profile,
         CancellationToken cancellationToken
@@ -39,4 +36,7 @@ internal sealed class BindingHostFactory
         profile.Configure(builder);
         return builder;
     }
+
+    internal static HostServices CreateHostServices(string baseDirectory)
+        => new HostServicesProvider().Create(new HostServicesRequest(baseDirectory, JsonSerializer.SerializeToElement(new { })));
 }

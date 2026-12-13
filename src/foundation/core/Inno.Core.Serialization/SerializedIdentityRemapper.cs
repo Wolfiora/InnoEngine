@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 
 namespace Inno.Core.Serialization;
 
@@ -9,6 +10,9 @@ namespace Inno.Core.Serialization;
 /// </summary>
 public sealed class SerializedIdentityRemapper
 {
+    private static readonly byte[] VALUE_MAGIC = Encoding.UTF8.GetBytes("INNO-BINARY-CURRENT");
+    private static readonly byte[] PROPERTY_MAGIC = Encoding.UTF8.GetBytes("INNO-PROPERTY-SNAPSHOT-CURRENT");
+
     private readonly BinarySerializationFormat m_binaryFormat = new();
     private readonly PropertySnapshotBinaryFormat m_propertyFormat = new();
 
@@ -36,11 +40,11 @@ public sealed class SerializedIdentityRemapper
         IReadOnlyDictionary<string, string>? paths = null
     ) {
         ArgumentNullException.ThrowIfNull(identities);
-        if (HasMagic(source, "INNO-BINARY-CURRENT"u8))
+        if (HasMagic(source, VALUE_MAGIC))
         {
             return m_binaryFormat.Encode(RewriteNode(m_binaryFormat.Decode(source), identities, paths));
         }
-        if (HasMagic(source, "INNO-PROPERTY-SNAPSHOT-CURRENT"u8))
+        if (HasMagic(source, PROPERTY_MAGIC))
         {
             IReadOnlyList<SerializationPropertySnapshot> snapshots = m_propertyFormat.Decode(source);
             return m_propertyFormat.Encode(
@@ -106,7 +110,7 @@ public sealed class SerializedIdentityRemapper
         }
     }
 
-    private bool HasMagic(
+    private static bool HasMagic(
         ReadOnlySpan<byte> source,
         ReadOnlySpan<byte> magic
     ) => source.Length > magic.Length && source[0] == magic.Length

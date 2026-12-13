@@ -47,7 +47,7 @@ public sealed class CodeAnalysisDelaySetting : EditorSetting
     /// <returns>
     /// The effective analysis delay in milliseconds.
     /// </returns>
-    public int Get(EditorSettings? settings) => settings is null ? DEFAULT_DELAY : Get(settings.Get(PATH));
+    public static int Get(EditorSettings? settings) => settings is null ? DEFAULT_DELAY : Get(settings.Get(PATH));
 
     /// <summary>
     /// Reads the delay from an isolated settings value.
@@ -58,7 +58,7 @@ public sealed class CodeAnalysisDelaySetting : EditorSetting
     /// <returns>
     /// The analysis delay in milliseconds.
     /// </returns>
-    public int Get(EditorSettingObject setting) => Math.Clamp(setting.GetAsInt32("value", DEFAULT_DELAY), 0, LIMIT);
+    public static int Get(EditorSettingObject setting) => Math.Clamp(setting.GetAsInt32("value", DEFAULT_DELAY), 0, LIMIT);
 
     /// <summary>
     /// Sets the idle analysis delay in a staged settings value.
@@ -69,7 +69,7 @@ public sealed class CodeAnalysisDelaySetting : EditorSetting
     /// <param name="milliseconds">
     /// The idle delay in milliseconds.
     /// </param>
-    public void Set(
+    public static void Set(
         EditorSettingObject setting,
         int milliseconds
     ) => setting.SetAsInt32("value", Math.Clamp(milliseconds, 0, LIMIT));

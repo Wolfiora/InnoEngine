@@ -5,7 +5,7 @@ namespace Inno.Editor.Interactions;
 
 internal sealed partial class EditorActionRouter
 {
-    private byte[] EncodeArgument(
+    private static byte[] EncodeArgument(
         Type argumentType,
         object argument,
         SerializationRegistry serialization
@@ -28,7 +28,7 @@ internal sealed partial class EditorActionRouter
         });
     }
 
-    private object? DecodeArgument(
+    private static object? DecodeArgument(
         Type argumentType,
         ReadOnlySpan<byte> bytes,
         SerializationRegistry serialization

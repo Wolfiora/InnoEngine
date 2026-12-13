@@ -13,7 +13,6 @@ namespace Inno.Core.Logging;
 /// </summary>
 public sealed class Logger
 {
-    private readonly LogSessionContext m_logContext = new();
     private readonly LogRouter m_router;
     private readonly AssemblyDomain m_domain;
     private readonly AssemblyScope m_scope;
@@ -80,7 +79,7 @@ public sealed class Logger
                 string.IsNullOrWhiteSpace(filePath) ? "Unknown" : Path.GetFullPath(filePath),
                 lineNumber,
                 new StackTrace(1, true).ToString(),
-                m_logContext.current
+                LogSessionContext.current
             )
         );
     }

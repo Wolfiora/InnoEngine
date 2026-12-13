@@ -15,7 +15,6 @@ namespace Inno.Editor.Interactions;
 
 internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatalog.Snapshot>, IEditorModules
 {
-    private readonly EditorExtensionDiscovery m_editorExtensionDiscovery = new();
     private readonly EditorXmlDocumentation m_editorXmlDocumentation = new();
     private readonly EditorContext m_context;
     private readonly Action m_extensionsChanged;
@@ -96,7 +95,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         CapturePanelStates();
         Type[] moduleTypes = types.GetTypesWithAttribute<EditorModuleAttribute>()
             .Select(typeRef => typeRef.Resolve(types))
-            .Where(m_editorExtensionDiscovery.CanDiscover)
+            .Where(EditorExtensionActivator.CanDiscover)
             .OrderBy(static type => type.FullName, StringComparer.Ordinal)
             .ToArray();
         var activator = new EditorExtensionActivator(
@@ -281,7 +280,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             {
                 registration.panel.UpdateVisibility(m_context);
             }
-            catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
             {
                 // The generation retains the panel and retries before the next module update.
             }
@@ -448,7 +447,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         return new PanelRegistration(attribute, type, panel, type.GetCustomAttribute<IconAttribute>(false)?.iconID);
     }
 
-    private IReadOnlyDictionary<string, TextLanguageRegistration> CreateTextLanguageRegistrations(
+    private static IReadOnlyDictionary<string, TextLanguageRegistration> CreateTextLanguageRegistrations(
         TypeCacheSnapshot types,
         EditorExtensionActivator activator
     ) {
@@ -482,7 +481,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         return registrations;
     }
 
-    private bool TryFindModule<TModule>(
+    private static bool TryFindModule<TModule>(
         Snapshot? snapshot,
         [NotNullWhen(true)] out TModule? module
     ) where TModule : class
@@ -504,16 +503,16 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         return false;
     }
 
-    private TPlacement[] ReadPlacements<TPlacement>(TypeCacheSnapshot types)
+    private static TPlacement[] ReadPlacements<TPlacement>(TypeCacheSnapshot types)
         where TPlacement : Attribute
             => types.GetTypesWithAttribute<TPlacement>()
                 .Select(typeRef => typeRef.Resolve(types))
-                .Where(m_editorExtensionDiscovery.CanDiscover)
+                .Where(EditorExtensionActivator.CanDiscover)
                 .OrderBy(static type => type.FullName, StringComparer.Ordinal)
                 .SelectMany(static type => type.GetCustomAttributes<TPlacement>(false))
                 .ToArray();
 
-    private void AttemptCleanup(
+    private static void AttemptCleanup(
         Action action,
         List<Exception> failures
     ) {
@@ -521,7 +520,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         {
             action();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }
@@ -531,7 +530,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         }
     }
 
-    private ModuleRegistration CreateModuleRegistration(
+    private static ModuleRegistration CreateModuleRegistration(
         Type type,
         EditorExtensionActivator activator
     ) {
@@ -554,12 +553,12 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         );
     }
 
-    private bool IsModuleAvailable(
+    private static bool IsModuleAvailable(
         Snapshot snapshot,
         EditorModule module
     ) => snapshot.startedModules.Contains(module) && !snapshot.quarantinedModules.Contains(module);
 
-    private StateRegistration[] GetAvailableState(Snapshot snapshot)
+    private static StateRegistration[] GetAvailableState(Snapshot snapshot)
         => snapshot.state
             .Where(
                 registration => (
@@ -575,10 +574,10 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             )
             .ToArray();
 
-    private PanelRegistration[] GetAvailablePanels(Snapshot snapshot)
+    private static PanelRegistration[] GetAvailablePanels(Snapshot snapshot)
         => snapshot.panels.Where(registration => !snapshot.quarantinedPanels.Contains(registration.panel)).ToArray();
 
-    private IEnumerable<MenuSourceRegistration> CreateMenuSourceRegistrations(
+    private static IEnumerable<MenuSourceRegistration> CreateMenuSourceRegistrations(
         Type type,
         EditorExtensionActivator activator
     ) {
@@ -588,7 +587,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             .Select(attribute => new MenuSourceRegistration(attribute.area, attribute.priority, type, source));
     }
 
-    private IEnumerable<DropRegistration> CreateDropRegistrations(
+    private static IEnumerable<DropRegistration> CreateDropRegistrations(
         Type type,
         EditorExtensionActivator activator
     ) {
@@ -600,12 +599,12 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             .Select(attribute => new DropRegistration(sourceType, targetType, attribute.area, attribute.priority, type, drop));
     }
 
-    private ModalRegistration CreateModalRegistration(
+    private static ModalRegistration CreateModalRegistration(
         Type type,
         EditorExtensionActivator activator
     ) => new(type.GetCustomAttribute<EditorModalAttribute>(false)!, type, activator.CreateExtension<EditorModal>(type));
 
-    private HistoryHandlerRegistration CreateHistoryHandlerRegistration(
+    private static HistoryHandlerRegistration CreateHistoryHandlerRegistration(
         Type type,
         EditorExtensionActivator activator
     ) => new(type.GetCustomAttribute<EditorHistoryHandlerAttribute>(false)!, type, activator.CreateExtension<EditorHistoryHandler>(type));

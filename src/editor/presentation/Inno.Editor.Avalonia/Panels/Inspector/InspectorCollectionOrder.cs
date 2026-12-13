@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Inno.Editor.Avalonia;
 
@@ -28,4 +30,7 @@ internal sealed class InspectorCollectionOrder(
     }
 
     internal void Save(IEnumerable<string> identities) => orders[path] = identities.ToArray();
+
+    internal static string Fingerprint(string value)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }

@@ -108,148 +108,135 @@ public sealed class ManagedBuildExecution : IDisposable
         }
     }
 
-    internal sealed class Factory
-    {
-        private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
-        private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
-        private readonly NativeInputMaterializer m_nativeInputMaterializer = new();
-
-        internal async ValueTask<ManagedBuildExecution> CreateAsync(
-            NativeBuildContext context,
-            DotNetSdkDescriptor sdk,
-            string project,
-            IReadOnlyDictionary<string, string> properties,
-            CancellationToken cancellationToken
-        ) {
-        var leases = new FileLeaseSource();
-        var pathsService = new PathBoundary();
-        var atomicFile = new AtomicFile();
-            string entry = Path.GetRelativePath(context.engineRoot, project);
-            if (Path.IsPathRooted(entry) || entry == ".." || entry.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+    internal static async ValueTask<ManagedBuildExecution> CreateAsync(
+        NativeBuildContext context,
+        DotNetSdkDescriptor sdk,
+        string project,
+        IReadOnlyDictionary<string, string> properties,
+        CancellationToken cancellationToken
+    ) {
+        string entry = Path.GetRelativePath(context.engineRoot, project);
+        if (Path.IsPathRooted(entry) || entry == ".." || entry.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("A managed execution entry must belong to its declared source root.", nameof(project));
+        }
+        string identity = new NativeBuildFingerprint().Create(
+            new[]
             {
-                throw new ArgumentException("A managed execution entry must belong to its declared source root.", nameof(project));
-            }
-            string identity = m_nativeBuildFingerprint.Create(
-                new[]
-                {
-                    "managed-workspace",
-                    context.engineRoot,
-                    project,
-                    sdk.hostPath,
-                    sdk.sdkIdentity,
-                    sdk.cliPath
-                }.Concat(
-                    properties.OrderBy(static pair => pair.Key, StringComparer.Ordinal)
-                        .Select(static pair => pair.Key + "=" + pair.Value)
-                ),
-                []
-            );
-            string workspace = Path.Combine(context.engineRoot, "artifacts", "managed", "workspaces", identity);
-            var cache = new BuildCachePublisher(
-                Path.Combine(context.engineRoot, "artifacts", "managed", "workspaces"),
-                BuildCacheArtifactRole.ReusableWorkspace
-            );
-            m_buildCacheOwnerCatalog.Register(
+                "managed-workspace",
                 context.engineRoot,
-                Path.GetDirectoryName(workspace)!,
-                "managed-workspaces",
-                cache.role,
+                project,
+                sdk.hostPath,
+                sdk.sdkIdentity,
+                sdk.cliPath
+            }.Concat(
+                properties.OrderBy(static pair => pair.Key, StringComparer.Ordinal)
+                    .Select(static pair => pair.Key + "=" + pair.Value)
+            ),
+            []
+        );
+        string workspace = Path.Combine(context.engineRoot, "artifacts", "managed", "workspaces", identity);
+        var cache = new BuildCachePublisher(
+            Path.Combine(context.engineRoot, "artifacts", "managed", "workspaces"),
+            BuildCacheArtifactRole.ReusableWorkspace
+        );
+        new BuildCacheOwnerCatalog().Register(
+            context.engineRoot,
+            Path.GetDirectoryName(workspace)!,
+            "managed-workspaces",
+            cache.role,
+            cancellationToken
+        );
+        using FileLease cacheUse = await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
+        CoordinatedFileLease ownership = await CoordinatedFileLease.AcquireAsync(
+            Path.Combine(Path.GetDirectoryName(workspace)!, "owner.lock"),
+            workspace + ".lock",
+            Timeout.InfiniteTimeSpan,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
+        try
+        {
+            cache.BeginWorkingDirectory(
+                workspace,
+                workspace + ".lock",
+                properties.TryGetValue("InnoNativeTarget", out string? selectedTarget) ? selectedTarget : context.toolchain?.targetID,
                 cancellationToken
             );
-            using FileLease cacheUse = await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
-            CoordinatedFileLease ownership = await leases.AcquireCoordinatedAsync(
-                Path.Combine(Path.GetDirectoryName(workspace)!, "owner.lock"),
-                workspace + ".lock",
-                Timeout.InfiniteTimeSpan,
-                cancellationToken: cancellationToken
-            ).ConfigureAwait(false);
-            try
+            string sourceRoot = Path.Combine(workspace, "Sources");
+            string metadata = Path.Combine(workspace, "inputs.json");
+            NativeInputSnapshot captured = context.inputState.CaptureRecordedInputs(context.engineRoot);
+            NativeInputSnapshot.Entry[] selected = captured.entries
+                .Where(static input => input.logicalPath.StartsWith("engine/", StringComparison.Ordinal))
+                .Where(input => IsSource(context.engineRoot, input.logicalPath["engine/".Length..]))
+                .ToArray();
+            var boundary = new PathBoundary();
+            var materializer = new NativeInputMaterializer();
+            var paths = new HashSet<string>(
+                selected.Select(static input => input.logicalPath["engine/".Length..]),
+                StringComparer.Ordinal
+            );
+            if (File.Exists(metadata))
             {
-                cache.BeginWorkingDirectory(
-                    workspace,
-                    workspace + ".lock",
-                    properties.TryGetValue("InnoNativeTarget", out string? selectedTarget) ? selectedTarget : context.toolchain?.targetID,
-                    cancellationToken
-                );
-                string sourceRoot = Path.Combine(workspace, "Sources");
-                string metadata = Path.Combine(workspace, "inputs.json");
-                NativeInputSnapshot captured = context.inputState.CaptureRecordedInputs(context.engineRoot);
-                NativeInputSnapshot.Entry[] selected = captured.entries
-                    .Where(static input => input.logicalPath.StartsWith("engine/", StringComparison.Ordinal))
-                    .Where(input => IsSource(context.engineRoot, input.logicalPath["engine/".Length..]))
-                    .ToArray();
-                var paths = new HashSet<string>(
-                    selected.Select(static input => input.logicalPath["engine/".Length..]),
-                    StringComparer.Ordinal
-                );
-                if (File.Exists(metadata))
+                string[] previous = JsonSerializer.Deserialize<string[]>(File.ReadAllText(metadata))
+                                    ?? throw new InvalidDataException("A managed workspace has no owned input inventory.");
+                foreach (string removed in previous.Where(path => !paths.Contains(path)))
                 {
-                    string[] previous = JsonSerializer.Deserialize<string[]>(File.ReadAllText(metadata))
-                                        ?? throw new InvalidDataException("A managed workspace has no owned input inventory.");
-                    foreach (string removed in previous.Where(path => !paths.Contains(path)))
+                    string file = boundary.RequireUnlinkedPath(sourceRoot, boundary.Resolve(sourceRoot, removed));
+                    if (File.Exists(file))
                     {
-                        string file = pathsService.RequireUnlinkedPath(sourceRoot, pathsService.Resolve(sourceRoot, removed));
-                        if (File.Exists(file))
-                        {
-                            File.Delete(file);
-                        }
+                        File.Delete(file);
                     }
                 }
-                List<NativeInputSnapshot.Entry> fixedInputs = [];
-                foreach (NativeInputSnapshot.Entry input in selected)
-                {
-                    string relative = input.logicalPath["engine/".Length..];
-                    string destination = pathsService.Resolve(sourceRoot, relative);
-                    await m_nativeInputMaterializer.CopyAsync(
-                        context,
-                        input.physicalPath,
-                        destination,
-                        cancellationToken
-                    ).ConfigureAwait(false);
-                    fixedInputs.Add(new NativeInputSnapshot.Entry(input.logicalPath, destination, input.hash));
-                }
-                string marker = Path.Combine(sourceRoot, "InnoEngine.sln");
-                if (!File.Exists(marker))
-                {
-                    File.WriteAllText(marker, "Managed execution source owner.", new UTF8Encoding(false));
-                }
-                atomicFile.WriteAllBytes(metadata, JsonSerializer.SerializeToUtf8Bytes(paths.Order(StringComparer.Ordinal).ToArray()));
-                return new(
-                    ownership,
-                    sourceRoot,
-                    pathsService.Resolve(sourceRoot, entry),
-                    fixedInputs.AsReadOnly(),
-                    cache,
-                    workspace,
-                    project + "/" + context.configuration,
-                    properties.TryGetValue("InnoNativeTarget", out string? targetID) ? targetID : context.toolchain?.targetID
-                );
             }
-            catch
+            List<NativeInputSnapshot.Entry> fixedInputs = [];
+            foreach (NativeInputSnapshot.Entry input in selected)
             {
-                ownership.Dispose();
-                throw;
+                string relative = input.logicalPath["engine/".Length..];
+                string destination = boundary.Resolve(sourceRoot, relative);
+                await materializer.CopyAsync(context, input.physicalPath, destination, cancellationToken).ConfigureAwait(false);
+                fixedInputs.Add(new NativeInputSnapshot.Entry(input.logicalPath, destination, input.hash));
             }
+            string marker = Path.Combine(sourceRoot, "InnoEngine.sln");
+            if (!File.Exists(marker))
+            {
+                File.WriteAllText(marker, "Managed execution source owner.", new UTF8Encoding(false));
+            }
+            new AtomicFile().WriteAllBytes(metadata, JsonSerializer.SerializeToUtf8Bytes(paths.Order(StringComparer.Ordinal).ToArray()));
+            return new(
+                ownership,
+                sourceRoot,
+                boundary.Resolve(sourceRoot, entry),
+                fixedInputs.AsReadOnly(),
+                cache,
+                workspace,
+                project + "/" + context.configuration,
+                properties.TryGetValue("InnoNativeTarget", out string? targetID) ? targetID : context.toolchain?.targetID
+            );
         }
+        catch
+        {
+            ownership.Dispose();
+            throw;
+        }
+    }
 
-        private bool IsSource(
-            string root,
-            string relative
-        ) {
-            string directory = root;
-            foreach (string segment in relative.Split('/'))
+    private static bool IsSource(
+        string root,
+        string relative
+    ) {
+        string directory = root;
+        foreach (string segment in relative.Split('/'))
+        {
+            if (segment == ".git" || segment == "artifacts" && directory == root)
             {
-                if (segment == ".git" || segment == "artifacts" && directory == root)
-                {
-                    return false;
-                }
-                if (segment is "bin" or "obj" && Directory.EnumerateFiles(directory, "*.csproj").Any())
-                {
-                    return false;
-                }
-                directory = Path.Combine(directory, segment);
+                return false;
             }
-            return true;
+            if (segment is "bin" or "obj" && Directory.EnumerateFiles(directory, "*.csproj").Any())
+            {
+                return false;
+            }
+            directory = Path.Combine(directory, segment);
         }
+        return true;
     }
 }

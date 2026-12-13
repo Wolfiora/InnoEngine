@@ -199,7 +199,7 @@ internal sealed class AudioVoiceOwner
             {
                 m_retireResources(request.Dispose);
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }
@@ -263,7 +263,7 @@ internal sealed class AudioVoiceOwner
                 UpdateVoiceState(voice);
                 m_diagnostics.Resolve("AUDIO_CLIP_PREPARATION_FAILED", voice.clip.persistentID.ToString("D"));
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }
@@ -309,7 +309,7 @@ internal sealed class AudioVoiceOwner
                     _ = m_device.Stop(voice.backendVoice);
                 }
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }
@@ -321,7 +321,7 @@ internal sealed class AudioVoiceOwner
             {
                 FinishVoice(voice, reason);
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }

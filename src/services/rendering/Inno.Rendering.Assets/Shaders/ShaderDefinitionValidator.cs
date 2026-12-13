@@ -53,7 +53,7 @@ public sealed class ShaderDefinitionValidator
         }
         foreach (ShaderPropertyDefinition property in definition.properties)
         {
-            if (!Enum.IsDefined(property.type) || !property.IsBindingKindCompatible(property.type, property.bindingKind))
+            if (!Enum.IsDefined(property.type) || !ShaderPropertyDefinition.IsBindingKindCompatible(property.type, property.bindingKind))
             {
                 Error(
                     "SHADER_PROPERTY_BINDING_INCOMPATIBLE",

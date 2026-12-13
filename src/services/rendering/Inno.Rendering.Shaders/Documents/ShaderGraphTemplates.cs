@@ -35,7 +35,7 @@ public sealed class ShaderGraphTemplates
             cull = ShaderCullMode.None,
             depthCompare = ShaderCompareFunction.Always,
             depthWrite = false,
-            blend = new RenderBlendState(RenderBlendMode.Alpha),
+            blend = RenderBlendState.alpha,
             colorWriteMask = 15
         });
         var definition = new ShaderDefinition("New Shader", [new ShaderPropertyDefinition(
@@ -43,7 +43,7 @@ public sealed class ShaderGraphTemplates
             "Color",
             ShaderPropertyType.Color,
             ShaderStage.Fragment,
-            new MaterialValue(new Vector4(1f, 1f, 1f, 1f))
+            MaterialValue.FromVector(new Vector4(1f, 1f, 1f, 1f))
         )], [], [pass]);
         GraphDocument graph = m_shaderGraphDocument.Create(definition, serialization, context);
         GraphNodeRecord vertex = Node("vertex", ShaderGraphDocument.OUTPUT_DEFINITION_ID, 770, 50);

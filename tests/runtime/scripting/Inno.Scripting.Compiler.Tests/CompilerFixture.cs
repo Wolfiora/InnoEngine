@@ -53,7 +53,7 @@ internal sealed class CompilerFixture : IDisposable
         configure?.Invoke(projectRoot, m_host.serialization);
         var sources = new PluginSourceService(m_host.serialization, pluginsRoot, libraryRoot);
         PluginScanResult scan = sources.Scan();
-        var options = new AssetPipelineOptions(assetsRoot, libraryRoot);
+        AssetPipelineOptions options = AssetPipelineOptions.Create(assetsRoot, libraryRoot);
         m_assets = new AssetPipeline(
             m_host.modules,
             m_host.types,
@@ -64,7 +64,7 @@ internal sealed class CompilerFixture : IDisposable
             options with
             {
                 enableFileSystemWatcher = false,
-                sourceMounts = [.. options.sourceMounts!, .. scan.mounts]
+                sourceMounts = [.. options.sourceMounts!, .. PluginSourceService.GetActivatableMounts(scan)]
             }
         );
         m_settings = new ProjectSettingsStore(

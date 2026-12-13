@@ -61,7 +61,7 @@ public sealed class RenderOutputSession
         this.frameIndex = frameIndex;
         this.deltaTime = deltaTime;
         this.viewContent = viewContent;
-        this.input = input ?? new RenderOutputInput();
+        this.input = input ?? RenderOutputInput.empty;
         this.route = route;
     }
 

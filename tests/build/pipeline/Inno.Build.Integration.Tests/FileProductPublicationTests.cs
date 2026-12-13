@@ -60,7 +60,7 @@ public sealed class FileProductPublicationTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(nativeInput)!);
         File.Copy(sourceAssembly, nativeInput);
 
-        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         IToolchainWorkspaceProvider workspaces = OperatingSystem.IsWindows()
                                                  ? new WindowsToolchainWorkspaceProvider()
                                                  : new PhysicalToolchainWorkspaceProvider();

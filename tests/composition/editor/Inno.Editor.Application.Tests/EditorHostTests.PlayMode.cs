@@ -58,7 +58,7 @@ public sealed partial class EditorHostTests
         engine.logs.Flush();
         CoreDiagnostics.Set(
             nameof(SharedProductWiresClearOnPlayWithoutDroppingActiveDiagnostics),
-            [new Diagnostic(DiagnosticSeverity.Error, "ACTIVE", DIAGNOSTIC)]
+            [Diagnostic.Error("ACTIVE", DIAGNOSTIC)]
         );
         Assert.Contains(ReadMessages(), value => value == ORDINARY);
         Assert.Contains(ReadMessages(), value => value == DIAGNOSTIC);
@@ -108,7 +108,7 @@ public sealed partial class EditorHostTests
         EditorPlayModeSnapshot playing = PumpPlayMode(host, play, EditorPlayModeState.Playing);
         EditorObjectReference scene = Assert.Single(playing.scenes);
         Assert.Equal(source.identity.persistentID, scene.persistentID);
-        Assert.NotEqual(new EditorObjectReference(source).runtimeIdentity.domainID, scene.runtimeIdentity.domainID);
+        Assert.NotEqual(EditorObjectReference.Capture(source).runtimeIdentity.domainID, scene.runtimeIdentity.domainID);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/pause")).succeeded);
         long paused = QueryPlayMode(host).frameCount;
         play.Tick(0.1f);
@@ -262,10 +262,10 @@ public sealed partial class EditorHostTests
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                 createSubsystems = session =>
                 [
-                    new RuntimeSubsystemBinding<InputRuntime>(
+                    RuntimeSubsystemBinding.For<InputRuntime>(
                         _ => new InputRuntime(input.CreateBackend(), session.identities, session.events)
                     ),
-                    new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage())),
+                    RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage())),
                     audio.BindRuntimeSubsystem(session)
                 ],
                 assetLookup = assets,

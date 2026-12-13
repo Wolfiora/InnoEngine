@@ -14,46 +14,6 @@ namespace Inno.Build;
 public sealed class BuildSettings : ISerializable
 {
     /// <summary>
-    /// Creates an empty settings document for deserialization.
-    /// </summary>
-    public BuildSettings() {}
-
-    /// <summary>
-    /// Creates canonical defaults for a new project.
-    /// </summary>
-    /// <param name="projectName">
-    /// The project directory name used for initial labels and output paths.
-    /// </param>
-    /// <param name="startupScene">
-    /// The initial mount-qualified startup Scene, or an empty value when unavailable.
-    /// </param>
-    /// <param name="target">
-    /// The host-appropriate initial build target.
-    /// </param>
-    /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="projectName"/> is empty or <paramref name="target"/> is invalid.
-    /// </exception>
-    public BuildSettings(
-        string projectName,
-        string startupScene,
-        BuildTargetID target
-    ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(projectName);
-        ArgumentNullException.ThrowIfNull(startupScene);
-        if (string.IsNullOrWhiteSpace(target.value))
-        {
-            throw new ArgumentException("A default build target is required.", nameof(target));
-        }
-        string portableID = new ProjectName().Project(projectName).value;
-        this.pluginDisplayName = projectName;
-        this.pluginOutputPath = $"Builds/{portableID}.iplugin";
-        this.gameProductName = projectName;
-        this.gameStartupScene = startupScene;
-        this.gameOutputDirectory = "Builds";
-        this.gameTarget = target;
-    }
-
-    /// <summary>
     /// Gets or sets the default user-facing Plugin name.
     /// </summary>
     [SerializableProperty]
@@ -131,6 +91,50 @@ public sealed class BuildSettings : ISerializable
 
     [SerializableProperty]
     internal string m_gameManagedDeploymentId = string.Empty;
+
+    /// <summary>
+    /// Creates canonical defaults for a new project.
+    /// </summary>
+    /// <param name="projectName">
+    /// The project directory name used for initial labels and output paths.
+    /// </param>
+    /// <param name="startupScene">
+    /// The initial mount-qualified startup Scene, or an empty value when unavailable.
+    /// </param>
+    /// <param name="target">
+    /// The host-appropriate initial build target.
+    /// </param>
+    /// <returns>
+    /// A newly owned build settings object.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="projectName"/> is empty or <paramref name="target"/> is invalid.
+    /// </exception>
+    public static BuildSettings CreateDefault(
+        string projectName,
+        string startupScene,
+        BuildTargetID target
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectName);
+        ArgumentNullException.ThrowIfNull(startupScene);
+        if (string.IsNullOrWhiteSpace(target.value))
+        {
+            throw new ArgumentException("A default build target is required.", nameof(target));
+        }
+        string portableID = ProjectID.FromName(projectName).value;
+        return new BuildSettings
+        {
+            pluginDisplayName = projectName,
+            pluginOutputPath = $"Builds/{portableID}.iplugin",
+            includePluginDependencies = false,
+            gameProductName = projectName,
+            gameStartupScene = startupScene,
+            gameOutputDirectory = "Builds",
+            gameWindowWidth = 1280,
+            gameWindowHeight = 720,
+            gameTarget = target
+        };
+    }
 
     /// <summary>
     /// Creates an isolated game profile from the current defaults.

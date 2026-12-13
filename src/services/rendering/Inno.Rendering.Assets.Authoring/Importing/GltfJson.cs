@@ -16,7 +16,7 @@ internal sealed class GltfJson
         return element;
     }
 
-    internal string RequireString(
+    internal static string RequireString(
         JsonElement element,
         string path
     ) {
@@ -27,7 +27,7 @@ internal sealed class GltfJson
         return element.GetString()!;
     }
 
-    internal void RequireKind(
+    internal static void RequireKind(
         JsonElement element,
         JsonValueKind kind,
         string path
@@ -38,7 +38,7 @@ internal sealed class GltfJson
         }
     }
 
-    internal bool RequireBoolean(
+    internal static bool RequireBoolean(
         JsonElement element,
         string path
     ) => element.ValueKind switch
@@ -48,7 +48,7 @@ internal sealed class GltfJson
         _ => throw new RenderingAssetFormatException(path, "A boolean is required.")
     };
 
-    internal int RequireInt32(
+    internal static int RequireInt32(
         JsonElement element,
         string path
     ) => element.TryGetInt32(out int result)

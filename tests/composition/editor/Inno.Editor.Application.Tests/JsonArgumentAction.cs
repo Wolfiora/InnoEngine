@@ -9,7 +9,7 @@ namespace Inno.Editor.Application.Tests;
 public sealed class JsonArgumentAction : EditorArgumentAction<JsonArgument>
 {
     protected override EditorActionResult Execute(EditorActionArgumentContext<JsonArgument> context)
-        => new EditorActionResult(new Dictionary<string, string>
+        => EditorActionResult.SuccessWithValues(new Dictionary<string, string>
         {
             ["value"] = context.argument.values.GetValueOrDefault("value").ToString(CultureInfo.InvariantCulture),
             ["data"] = Convert.ToHexString(context.argument.data),

@@ -442,9 +442,9 @@ public sealed partial class EditorHostTests
             {
                 protected override void Update()
                 {
-                    if (!Assets.TryLoad<TextAsset>(new AssetPath("Content.txt").WithCallerSource(), out _)
-                        || Assets.TryLoad<TextAsset>(new AssetPath("Content.editor.txt").WithCallerSource(), out _)
-                        || Assets.TryLoad<TextAsset>(new AssetPath("Content.tests.txt").WithCallerSource(), out _))
+                    if (!Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.txt").WithCallerSource(), out _)
+                        || Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.editor.txt").WithCallerSource(), out _)
+                        || Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.tests.txt").WithCallerSource(), out _))
                     {
                         throw new InvalidOperationException("Game behavior must see only Runtime assets.");
                     }
@@ -490,11 +490,11 @@ public sealed partial class EditorHostTests
                     CheckAssets(context.assert);
                 }
 
-                private void CheckAssets(TestAssert assert)
+                private static void CheckAssets(TestAssert assert)
                 {
-                    assert.True(Assets.TryLoad<TextAsset>(new AssetPath("Content.txt").WithCallerSource(), out _));
-                    assert.True(Assets.TryLoad<TextAsset>(new AssetPath("Content.editor.txt").WithCallerSource(), out _));
-                    assert.True(Assets.TryLoad<TextAsset>(new AssetPath("Content.tests.txt").WithCallerSource(), out _));
+                    assert.True(Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.txt").WithCallerSource(), out _));
+                    assert.True(Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.editor.txt").WithCallerSource(), out _));
+                    assert.True(Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.tests.txt").WithCallerSource(), out _));
                 }
             }
             """);
@@ -544,7 +544,7 @@ public sealed partial class EditorHostTests
             host.interactions.CreateRequest(
                 SceneActionIDs.ADD_COMPONENT,
                 type,
-                new[] { new EditorObjectReference(owner) }
+                new[] { EditorObjectReference.Capture(owner) }
             )
         );
         Assert.True(added.succeeded, added.message);
@@ -624,14 +624,13 @@ public sealed partial class EditorHostTests
     private EditorHostOptions ProjectTestOptions()
     {
         EditorHostOptions defaults = CreateOptions();
-        var worker = new ProjectWorkerHost();
         return new EditorHostOptions
         {
             projectDirectory = defaults.projectDirectory,
             dotnetHost = defaults.dotnetHost,
             keyboard = defaults.keyboard,
             createEngineHost = defaults.createEngineHost,
-            executionWorker = worker.CreateLaunch(defaults.dotnetHost),
+            executionWorker = ProjectWorkerHost.CreateLaunch(defaults.dotnetHost),
             composeServices = defaults.composeServices
         };
     }

@@ -36,7 +36,6 @@ namespace Inno.Editor.Scripting.Tests;
 public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
 {
     private readonly EditorTextLanguages m_editorTextLanguages = new();
-    private readonly EditorTextStyles m_editorTextStyles = new();
 
     [Fact]
     public void CodeEditorAnalyzesUnsavedCSharpWithoutCompilingTheProject()
@@ -56,13 +55,13 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         EditorTextAnalysis analysis = Assert.IsType<EditorTextAnalysis>(
             m_editorTextLanguages.Analyze(runtime.interactions, snapshot)
         );
-        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.keywordStyle && span.range.offset == 0);
-        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.numberStyle && snapshot.text[span.range.offset] == '1');
-        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.stringStyle);
-        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.documentationStyle);
-        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.fieldStyle);
-        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.methodStyle);
-        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.delimiterStyle);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.KEYWORD && span.range.offset == 0);
+        Assert.Contains(analysis.spans, span => span.style == EditorTextStyle.NUMBER && snapshot.text[span.range.offset] == '1');
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.STRING);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.DOCUMENTATION);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.FIELD);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.METHOD);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.DELIMITER);
         Assert.Contains(analysis.symbols, static symbol => symbol.name == "Evaluate");
         Assert.Contains(analysis.diagnostics, static diagnostic => diagnostic.isError && diagnostic.range.offset > 0);
     }
@@ -97,7 +96,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             Guid.NewGuid(),
             Guid.NewGuid(),
             "inno.csharp",
-            new AssetPath(new AssetSourceID(), "Draft.cs").ToString(),
+            AssetPath.Project("Draft.cs").ToString(),
             SOURCE,
             false,
             true,
@@ -112,12 +111,12 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         EditorTextAnalysis analysis = CompleteOnOwner(revision.AnalyzeAsync(default));
         Assert.Contains(
             analysis.spans,
-            span => span.style == m_editorTextStyles.typeStyle && span.range.offset == SOURCE.IndexOf("Companion")
+            span => span.style == EditorTextStyle.TYPE && span.range.offset == SOURCE.IndexOf("Companion")
         );
-        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.parameterStyle);
-        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.localStyle);
-        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.fieldStyle);
-        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.methodStyle);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.PARAMETER);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.LOCAL);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.FIELD);
+        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.METHOD);
         Assert.Contains(analysis.diagnostics, static diagnostic => diagnostic.message.Contains("Undeclared", StringComparison.Ordinal));
         Assert.DoesNotContain(
             analysis.diagnostics,
@@ -152,7 +151,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             Guid.NewGuid(),
             Guid.NewGuid(),
             "inno.csharp",
-            new AssetPath(new AssetSourceID(), "Draft.cs").ToString(),
+            AssetPath.Project("Draft.cs").ToString(),
             SOURCE,
             false,
             true,
@@ -235,7 +234,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.True(reload.ApplyPendingReload());
         Assert.False(reload.isCompilationPending);
 
-        fixture.assets.Move(new AssetPath(new AssetSourceID(), source), new AssetPath(new AssetSourceID(), target));
+        fixture.assets.Move(AssetPath.Project(source), AssetPath.Project(target));
 
         Assert.Equal(expectedPending, reload.isCompilationPending);
     }

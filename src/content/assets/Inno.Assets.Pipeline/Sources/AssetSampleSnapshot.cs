@@ -27,7 +27,7 @@ internal sealed class AssetSampleSnapshot
         return copied;
     }
 
-    internal void RemapIdentities(
+    internal static void RemapIdentities(
         string stagedSource,
         AssetPath source,
         AssetPath target,
@@ -99,7 +99,7 @@ internal sealed class AssetSampleSnapshot
         }
     }
 
-    private List<string> CopyDirectory(
+    private static List<string> CopyDirectory(
         string source,
         string target,
         string targetLocalPath,
@@ -137,7 +137,7 @@ internal sealed class AssetSampleSnapshot
         {
             string name = Path.GetFileName(files[index]);
             CopyStableFile(files[index], Path.Combine(target, name), cancellationToken);
-            if (!sourcePolicy.IsGeneratedPath(name))
+            if (!AssetSourcePolicy.IsGeneratedPath(name))
             {
                 copied.Add(targetLocalPath + "/" + name);
             }
@@ -159,7 +159,7 @@ internal sealed class AssetSampleSnapshot
         return copied;
     }
 
-    private bool ShouldCopyFile(
+    private static bool ShouldCopyFile(
         string path,
         AssetSourcePolicy sourcePolicy
     ) {
@@ -175,7 +175,7 @@ internal sealed class AssetSampleSnapshot
         return !sourcePolicy.IsIgnored(name, isDirectory: false);
     }
 
-    private void CopyStableFile(
+    private static void CopyStableFile(
         string source,
         string target,
         CancellationToken cancellationToken
@@ -210,7 +210,7 @@ internal sealed class AssetSampleSnapshot
         }
     }
 
-    private byte[] HashFile(
+    private static byte[] HashFile(
         string path,
         CancellationToken cancellationToken
     ) {
@@ -226,7 +226,7 @@ internal sealed class AssetSampleSnapshot
         return hash.GetHashAndReset();
     }
 
-    private void EnsureRegularDirectory(string path)
+    private static void EnsureRegularDirectory(string path)
     {
         if (!Directory.Exists(path))
         {
@@ -238,7 +238,7 @@ internal sealed class AssetSampleSnapshot
         }
     }
 
-    private void EnsureRegularFile(string path)
+    private static void EnsureRegularFile(string path)
     {
         if (!File.Exists(path))
         {

@@ -16,8 +16,6 @@ namespace Inno.Editor.Animation;
 
 public sealed partial class AnimationDocuments
 {
-    private readonly AnimationPropertyCatalog m_animationProperties = new();
-
     /// <summary>
     /// Lists writable animated properties supplied by the selected scene object.
     /// </summary>
@@ -36,7 +34,6 @@ public sealed partial class AnimationDocuments
         ) {
             yield break;
         }
-        SceneQueries queries = context.modules.Get<SceneQueries>();
         foreach (GameComponent component in owner.GetComponents().DistinctBy(component => component.GetType()))
         {
             Type type = component.GetType();
@@ -46,19 +43,19 @@ public sealed partial class AnimationDocuments
             }
             foreach (SerializationMemberMetadata member in m_serialization.GetMetadata(type).members)
             {
-                if (!m_animationProperties.IsEligible(member))
+                if (!AnimationPropertyBinding.IsEligible(member))
                 {
                     continue;
                 }
                 InspectionPropertyState inspection = m_inspectionMetadata.Describe(component, member.name);
                 if (inspection.isReadOnly
-                    || !queries.IsInspectorPropertyRowVisible(SceneObjectKind.Component, component is GameBehavior, inspection)
+                    || !SceneQueries.IsInspectorPropertyRowVisible(SceneObjectKind.Component, component is GameBehavior, inspection)
                 ) {
                     continue;
                 }
                 var binding = new AnimationPropertyBinding(reference.stableID, member.name);
                 yield return new PropertyTrackEditor(this, context, binding, type, member, null);
-                foreach ((string key, AnimationPropertyChannel channel) in m_animationProperties.GetChannels(m_types, type, member))
+                foreach ((string key, AnimationPropertyChannel channel) in AnimationPropertyBinding.GetChannels(m_types, type, member))
                 {
                     yield return new PropertyTrackEditor(this, context, binding with { channel = key }, type, member, channel);
                 }
@@ -87,8 +84,8 @@ public sealed partial class AnimationDocuments
         {
             return editor;
         }
-        return m_animationProperties.TryParse(id, out AnimationPropertyBinding binding)
-               && m_animationProperties.Resolve(binding, m_types, m_serialization) is { } resolution
+        return AnimationPropertyBinding.TryParse(id, out AnimationPropertyBinding binding)
+               && binding.Resolve(m_types, m_serialization) is { } resolution
                ? new PropertyTrackEditor(this, context, binding, resolution.component, resolution.member, resolution.channel)
                : null;
     }
@@ -111,7 +108,7 @@ public sealed partial class AnimationDocuments
         AnimationExtensionValue? key
     ) => editor is PropertyTrackEditor property ? property.DescribeKey(key) : null;
 
-    private GameObject? GetSelectedObject(EditorContext context)
+    private static GameObject? GetSelectedObject(EditorContext context)
     {
         if (!context.modules.TryGet(out IEditorSceneWorkspace? workspace) || !workspace.canPersist)
         {
@@ -128,10 +125,10 @@ public sealed partial class AnimationDocuments
         return owner is not null && workspace.scenes.Contains(owner.scene) ? owner : null;
     }
 
-    private string GetTypePath(Type type)
+    private static string GetTypePath(Type type)
         => type.DeclaringType is { } declaring ? $"{GetTypePath(declaring)}/{type.Name}" : type.Name;
 
-    private string GetTrackLabel(
+    private static string GetTrackLabel(
         Type componentType,
         AnimationPropertyBinding binding
     ) {
@@ -148,13 +145,11 @@ public sealed partial class AnimationDocuments
         AnimationPropertyChannel? channel
     ) : AnimationTrackEditor
     {
-        private readonly EditorValueCodec m_editorValueCodec = new();
-
         /// <inheritdoc/>
         public override string bindingID => binding.id;
 
         /// <inheritdoc/>
-        public override string label { get; } = documents.GetTrackLabel(componentType, binding);
+        public override string label { get; } = GetTrackLabel(componentType, binding);
 
         /// <inheritdoc/>
         public override IReadOnlyList<string> conflictingBindings
@@ -162,7 +157,7 @@ public sealed partial class AnimationDocuments
 
         /// <inheritdoc/>
         public override IReadOnlyDictionary<string, string> transitionModes
-            => documents.m_animationProperties.GetTransitionModes(documents.m_types, valueType);
+            => AnimationPropertyBinding.GetTransitionModes(documents.m_types, valueType);
 
         /// <inheritdoc/>
         public override AnimationExtensionValue? CreateExtensionKey(AnimationExtensionValue? staged)
@@ -194,7 +189,7 @@ public sealed partial class AnimationDocuments
 
         internal (EditorActionValueKind, string, Func<string, AnimationExtensionValue>)? DescribeKey(AnimationExtensionValue? key)
         {
-            EditorActionValueKind kind = m_editorValueCodec.Describe(valueType, documents.m_serialization)[0].kind;
+            EditorActionValueKind kind = documents.m_editorValueCodec.Describe(valueType, documents.m_serialization)[0].kind;
             if (kind is not (EditorActionValueKind.Boolean or EditorActionValueKind.Integer or EditorActionValueKind.Number
                              or EditorActionValueKind.Text or EditorActionValueKind.Guid)
             ) {
@@ -207,16 +202,15 @@ public sealed partial class AnimationDocuments
             }
             object? value = key is null
                             ? ReadTargetValue(target!)
-                            : binding.Restore(documents.m_serialization, documents.m_assets, valueType, key);
-            return (kind, m_editorValueCodec.WriteJson(value, valueType, documents.m_serialization),
-                json => Capture(m_editorValueCodec.ReadJson(json, valueType, documents.m_serialization)));
+                            : AnimationPropertyBinding.Restore(documents.m_serialization, documents.m_assets, valueType, key);
+            return (kind, documents.m_editorValueCodec.WriteJson(value, valueType, documents.m_serialization),
+                json => Capture(documents.m_editorValueCodec.ReadJson(json, valueType, documents.m_serialization)));
         }
 
         private Type valueType => channel?.valueType ?? member.type;
 
         private GameComponent? FindCaptureTarget()
-            => documents.GetSelectedObject(context)
-                ?.GetComponents()
+            => GetSelectedObject(context)?.GetComponents()
                 .FirstOrDefault(component => component.GetType() == componentType);
 
         private object? ReadTargetValue(GameComponent target) => channel is null ? member.GetValue(target) : channel.read(target, member);

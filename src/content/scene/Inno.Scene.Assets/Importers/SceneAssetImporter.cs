@@ -15,10 +15,12 @@ namespace Inno.Scene.Assets.Importers;
 [AssetImporter("inno.engine.scene")]
 internal sealed class SceneAssetImporter : AssetImporter<SceneAsset>
 {
+    private static readonly IReadOnlyList<string> EXTENSIONS = new[] { ".iscene" };
+
     /// <summary>
     /// Gets the normalized source extensions accepted by this importer.
     /// </summary>
-    public override IReadOnlyList<string> supportedExtensions { get; } = [".iscene"];
+    public override IReadOnlyList<string> supportedExtensions => EXTENSIONS;
 
     /// <summary>
     /// Imports source content into a validated runtime asset and artifact set.
@@ -45,7 +47,7 @@ internal sealed class SceneAssetImporter : AssetImporter<SceneAsset>
         );
         envelope.Validate(EngineResourceEnvelope.SCENE_KIND);
         AssetDependency[] dependencies = envelope.dependencies;
-        var asset = new SceneAsset(envelope.payload, dependencies);
+        SceneAsset asset = SceneAsset.CreateImported(envelope.payload, dependencies);
         for (int i = 0; i < dependencies.Length; i++)
         {
             output.DependsOnAsset(dependencies[i]);

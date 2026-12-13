@@ -52,7 +52,7 @@ public sealed partial class EditorValueCodec
         return ReadValue(document.RootElement, type, serialization, references, "$", ref remaining);
     }
 
-    private object? ReadValue(
+    private static object? ReadValue(
         JsonElement value,
         Type type,
         SerializationRegistry serialization,
@@ -151,7 +151,7 @@ public sealed partial class EditorValueCodec
         }
     }
 
-    private object ReadObject(
+    private static object ReadObject(
         JsonElement value,
         SerializationTypeMetadata metadata,
         SerializationRegistry serialization,
@@ -188,7 +188,7 @@ public sealed partial class EditorValueCodec
         return target;
     }
 
-    private object ReadCollection(
+    private static object ReadCollection(
         JsonElement value,
         SerializationCollectionMetadata collection,
         SerializationRegistry serialization,
@@ -286,7 +286,7 @@ public sealed partial class EditorValueCodec
         return collection.buildMap!(pairs);
     }
 
-    private void ValidateSetNames(
+    private static void ValidateSetNames(
         IReadOnlyList<object?> entries,
         Type type,
         SerializationRegistry serialization,

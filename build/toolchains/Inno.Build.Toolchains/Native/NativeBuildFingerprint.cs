@@ -77,7 +77,7 @@ public sealed class NativeBuildFingerprint
         return Create(declarations, context.CaptureInputs(inputs, cancellationToken));
     }
 
-    internal string Create(
+    internal static string Create(
         IEnumerable<string> declarations,
         NativeInputSnapshot snapshot
     ) {
@@ -94,7 +94,7 @@ public sealed class NativeBuildFingerprint
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
-    private void Append(
+    private static void Append(
         IncrementalHash hash,
         string value
     ) {

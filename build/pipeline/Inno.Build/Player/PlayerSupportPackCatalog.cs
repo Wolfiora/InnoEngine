@@ -17,19 +17,19 @@ namespace Inno.Build;
 /// </summary>
 public sealed class PlayerSupportPackCatalog
 {
-    private readonly HashSet<string> m_forbiddenExtensions = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> FORBIDDEN_EXTENSIONS = new(StringComparer.OrdinalIgnoreCase)
     {
         ".cs", ".csproj", ".dbg", ".map", ".pdb", ".rsp", ".sln", ".xml"
     };
 
-    private readonly HashSet<string> m_editorExecutionAssemblies = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> EDITOR_EXECUTION_ASSEMBLIES = new(StringComparer.OrdinalIgnoreCase)
     {
         "Inno.Editor.ScriptExecution.dll",
         "Inno.Scripting.Execution.Contracts.dll",
         "Inno.Scripting.Reload.dll"
     };
 
-    private readonly string[] m_forbiddenNameTokens =
+    private static readonly string[] FORBIDDEN_NAME_TOKENS =
     [
         "Microsoft.CodeAnalysis",
         "Roslyn",
@@ -43,9 +43,7 @@ public sealed class PlayerSupportPackCatalog
     ];
 
     private readonly PathBoundary m_paths = new();
-    private readonly FileLeaseSource m_leases = new();
     private readonly AtomicDirectory m_atomicDirectory = new();
-    private readonly AtomicFile m_atomicFile = new();
     private readonly string m_root;
     private readonly ConcurrentDictionary<BuildTargetID, SemaphoreSlim> m_provisionGates = new();
 
@@ -110,7 +108,7 @@ public sealed class PlayerSupportPackCatalog
         }
         cancellationToken.ThrowIfCancellationRequested();
         string targetRoot = m_paths.Resolve(m_root, target.value);
-        using FileLease selection = await m_leases.AcquireAsync(
+        using FileLease selection = await FileLease.AcquireAsync(
             Path.Combine(targetRoot, "current.lock"),
             Timeout.InfiniteTimeSpan,
             cancellationToken
@@ -235,7 +233,7 @@ public sealed class PlayerSupportPackCatalog
         string fingerprint = ComputeFingerprint(staging, cancellationToken);
         string targetRoot = Path.Combine(m_root, target.value);
         Directory.CreateDirectory(targetRoot);
-        using FileLease ownership = await m_leases.AcquireAsync(
+        using FileLease ownership = await FileLease.AcquireAsync(
             Path.Combine(targetRoot, "current.lock"),
             Timeout.InfiniteTimeSpan,
             cancellationToken
@@ -259,7 +257,7 @@ public sealed class PlayerSupportPackCatalog
         }
         if (!valid)
         {
-            using FileLease publication = await m_leases.AcquireAsync(
+            using FileLease publication = await FileLease.AcquireAsync(
                 GetLeasePath(destination),
                 TimeSpan.FromSeconds(30),
                 cancellationToken
@@ -327,27 +325,27 @@ public sealed class PlayerSupportPackCatalog
         }
     }
 
-    internal void ValidatePlayerFile(string path)
+    internal static void ValidatePlayerFile(string path)
     {
         string name = Path.GetFileName(path);
-        if (m_editorExecutionAssemblies.Contains(name))
+        if (EDITOR_EXECUTION_ASSEMBLIES.Contains(name))
         {
             throw new InvalidDataException($"Player output contains Editor execution assembly '{name}'.");
         }
     }
 
-    private void SelectCurrent(
+    private static void SelectCurrent(
         string targetRoot,
         string fingerprint
     ) {
         string index = Path.Combine(targetRoot, "current");
         if (!File.Exists(index) || File.ReadAllText(index) != fingerprint)
         {
-            m_atomicFile.WriteAllBytes(index, Encoding.UTF8.GetBytes(fingerprint));
+            new AtomicFile().WriteAllBytes(index, Encoding.UTF8.GetBytes(fingerprint));
         }
     }
 
-    private async ValueTask VerifySelectionInputsAsync(
+    private static async ValueTask VerifySelectionInputsAsync(
         Func<CancellationToken, ValueTask> verifyInputs,
         CancellationToken cancellationToken
     ) {
@@ -361,7 +359,7 @@ public sealed class PlayerSupportPackCatalog
         }
     }
 
-    private PlayerSupportPackLease AcquireArtifact(
+    private static PlayerSupportPackLease AcquireArtifact(
         string directory,
         string fingerprint,
         BuildTargetID target,
@@ -371,13 +369,13 @@ public sealed class PlayerSupportPackCatalog
         string path = GetLeasePath(directory);
         if (!File.Exists(path))
         {
-            using FileLease initializer = m_leases.AcquireAsync(
+            using FileLease initializer = FileLease.AcquireAsync(
                 path,
                 TimeSpan.FromSeconds(30),
                 cancellationToken
             ).GetAwaiter().GetResult();
         }
-        FileLease lease = m_leases.AcquireSharedAsync(
+        FileLease lease = FileLease.AcquireSharedAsync(
             path,
             TimeSpan.FromSeconds(30),
             cancellationToken
@@ -398,9 +396,9 @@ public sealed class PlayerSupportPackCatalog
         }
     }
 
-    private string GetLeasePath(string directory) => directory + ".read.lock";
+    private static string GetLeasePath(string directory) => directory + ".read.lock";
 
-    private void ValidateDirectory(
+    private static void ValidateDirectory(
         string directory,
         BuildTargetID target,
         IPlayerSupportPackValidator validator
@@ -409,7 +407,7 @@ public sealed class PlayerSupportPackCatalog
         {
             throw new InvalidDataException($"Player Support Pack '{target}' points to a missing artifact '{directory}'.");
         }
-        string[] files = m_paths.EnumerateFiles(directory).ToArray();
+        string[] files = new PathBoundary().EnumerateFiles(directory).ToArray();
         if (files.Length == 0)
         {
             throw new InvalidDataException($"Player Support Pack '{target}' is empty.");
@@ -423,8 +421,8 @@ public sealed class PlayerSupportPackCatalog
                 continue;
             }
             string name = Path.GetFileName(file);
-            if (m_forbiddenExtensions.Contains(Path.GetExtension(name))
-                || m_forbiddenNameTokens.Any(token => name.Contains(token, StringComparison.OrdinalIgnoreCase))
+            if (FORBIDDEN_EXTENSIONS.Contains(Path.GetExtension(name))
+                || FORBIDDEN_NAME_TOKENS.Any(token => name.Contains(token, StringComparison.OrdinalIgnoreCase))
             ) {
                 throw new InvalidDataException(
                     $"Player Support Pack '{target}' contains forbidden build-time file '{name}'."
@@ -440,13 +438,13 @@ public sealed class PlayerSupportPackCatalog
         validator.Validate(directory);
     }
 
-    private string ComputeFingerprint(
+    private static string ComputeFingerprint(
         string directory,
         CancellationToken cancellationToken
     ) {
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Span<byte> length = stackalloc byte[sizeof(int)];
-        foreach (string file in m_paths.EnumerateFiles(directory)
+        foreach (string file in new PathBoundary().EnumerateFiles(directory)
             .OrderBy(path => Path.GetRelativePath(directory, path).Replace('\\', '/'), StringComparer.Ordinal)
         ) {
             cancellationToken.ThrowIfCancellationRequested();

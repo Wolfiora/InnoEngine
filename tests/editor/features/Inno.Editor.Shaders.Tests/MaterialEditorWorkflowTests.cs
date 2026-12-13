@@ -48,7 +48,7 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
             EditorEditGesture? gesture = null
         ) {
             MaterialAsset candidate = documents.Read(id);
-            candidate.Set(property, new MaterialValue(new EngineColor(value, 1, 1, 1)));
+            candidate.Set(property, MaterialValue.FromColor(new EngineColor(value, 1, 1, 1)));
             Apply(documents, id, candidate, gesture);
         }
 
@@ -96,7 +96,7 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
         Assert.False(m_runtime.interactions.history.canUndo);
         using var gesture = new EditorEditGesture(m_runtime.interactions, "Cancelled Material Edit");
         MaterialAsset candidate = documents.Read(id);
-        candidate.Set(property, new MaterialValue(new EngineColor(0.7f, 1, 1, 1)));
+        candidate.Set(property, MaterialValue.FromColor(new EngineColor(0.7f, 1, 1, 1)));
         Apply(documents, id, candidate, gesture);
         Assert.True(Assert.Single(m_runtime.interactions.documents.documents).isDirty);
         Assert.True(gesture.Cancel().succeeded);
@@ -112,12 +112,12 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
         MaterialDocuments documents = Assert.IsType<MaterialDocuments>(m_sink.materials);
         Guid id = documents.Open(path);
         MaterialAsset candidate = documents.Read(id);
-        candidate.Set(property, new MaterialValue(new EngineColor(0.3f, 1, 1, 1)));
+        candidate.Set(property, MaterialValue.FromColor(new EngineColor(0.3f, 1, 1, 1)));
         Apply(documents, id, candidate);
         AssetSourceStore sources = m_assets.CreateSourceStore();
         AssetSourceSnapshot before = sources.Read(path);
         MaterialAsset external = sources.Decode<MaterialAsset>(before.bytes);
-        external.Set(property, new MaterialValue(new EngineColor(0.9f, 1, 1, 1)));
+        external.Set(property, MaterialValue.FromColor(new EngineColor(0.9f, 1, 1, 1)));
         byte[] externalBytes = sources.Encode(external);
         sources.Save(path, externalBytes, before.contentHash);
         EditorDocumentContext context = Assert.Single(m_runtime.interactions.documents.documents);
@@ -143,7 +143,7 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
             AssetSourceStore sources = m_assets.CreateSourceStore();
             AssetSourceSnapshot captured = sources.Read(path);
             MaterialAsset material = sources.Decode<MaterialAsset>(captured.bytes);
-            material.Set(property, new MaterialValue(new EngineColor(value, 1, 1, 1)));
+            material.Set(property, MaterialValue.FromColor(new EngineColor(value, 1, 1, 1)));
             sources.Save(path, sources.Encode(material), captured.contentHash);
             Assert.True(m_assets.Import(path));
             Tick();
@@ -154,7 +154,7 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
         Assert.Equal(0.2f, inherited.vector.x);
         Assert.False(Assert.Single(m_runtime.interactions.documents.documents).isDirty);
         MaterialAsset candidate = documents.Read(id);
-        candidate.Set(property, new MaterialValue(new EngineColor(0.5f, 1, 1, 1)));
+        candidate.Set(property, MaterialValue.FromColor(new EngineColor(0.5f, 1, 1, 1)));
         Apply(documents, id, candidate);
         External(0.8f);
         Assert.True(documents.Read(id).TryGet(property, out MaterialValue draft));
@@ -167,7 +167,7 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
     public void MultipleMaterialSamplesCommitAsOneIndependentUndoWithoutPublishing()
     {
         (AssetPath firstPath, ShaderPropertyID property) = CreateMaterial();
-        var secondPath = new AssetPath(new AssetSourceID(), "SecondSurface.imaterial");
+        AssetPath secondPath = AssetPath.Project("SecondSurface.imaterial");
         AssetSourceStore sources = m_assets.CreateSourceStore();
         sources.Save(secondPath, sources.Read(firstPath).bytes, null);
         Assert.True(m_assets.Import(secondPath));
@@ -188,7 +188,7 @@ public sealed class MaterialEditorWorkflowTests : ShaderEditorFixture
 
             ) {
                 MaterialAsset candidate = documents.Read(id);
-                candidate.Set(property, new MaterialValue(new EngineColor(value, 1, 1, 1)));
+                candidate.Set(property, MaterialValue.FromColor(new EngineColor(value, 1, 1, 1)));
                 candidates.Add(id, candidate);
             }
 

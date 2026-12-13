@@ -51,7 +51,7 @@ internal sealed class JobRecord
             fault = exception;
         }
 
-        if (fault is null || new RetirementFailure(fault).FindPending() is null)
+        if (fault is null || RetirementPendingException.Find(fault) is null)
         {
             m_callback = null;
             m_state = null;

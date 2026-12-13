@@ -15,7 +15,6 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed partial class NativeDependencyManifest
 {
-    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
     private readonly NativeArtifactTransfer m_nativeArtifactTransfer = new();
     private readonly NativeDependencySource m_nativeDependencySource = new();
@@ -59,7 +58,7 @@ public sealed partial class NativeDependencyManifest
         ProductNativeBuildPlan plan,
         CancellationToken cancellationToken = default
     ) {
-        m_toolchainEnvironment.ValidateConfiguration(configuration);
+        ToolchainEnvironment.ValidateConfiguration(configuration);
         Selection selection = ReadSelection(selectionPath);
         AggregateAsset[] aggregate = selection.aggregates
             .Where(
@@ -374,7 +373,7 @@ public sealed partial class NativeDependencyManifest
         CancellationToken cancellationToken = default
     ) {
         var paths = new PathBoundary();
-        m_toolchainEnvironment.ValidateConfiguration(configuration);
+        ToolchainEnvironment.ValidateConfiguration(configuration);
         string root = Path.GetFullPath(engineRoot);
         Selection selection = ReadSelection(selectionPath);
         AggregateAsset[] aggregates = selection.aggregates
@@ -501,7 +500,7 @@ public sealed partial class NativeDependencyManifest
                     string owner = Path.Combine(root, "artifacts", "bindings");
                     m_buildCacheOwnerCatalog.Register(root, owner, "bindings", BuildCacheArtifactRole.ImmutableArtifact, cancellationToken);
                     reading.Add(
-                        await m_buildArtifactReadLeaseSource.AcquireAsync(
+                        await BuildArtifactReadLease.AcquireAsync(
                             bindingDirectory,
                             owner,
                             binding.fingerprint,
@@ -542,7 +541,7 @@ public sealed partial class NativeDependencyManifest
 
                 string nativeOwner = Path.Combine(root, "artifacts", "native");
                 m_buildCacheOwnerCatalog.Register(root, nativeOwner, "native", BuildCacheArtifactRole.ImmutableArtifact, cancellationToken);
-                BuildArtifactReadLease lease = await m_buildArtifactReadLeaseSource.AcquireAsync(
+                BuildArtifactReadLease lease = await BuildArtifactReadLease.AcquireAsync(
                     directory,
                     nativeOwner,
                     asset.fingerprint,
@@ -641,7 +640,7 @@ public sealed partial class NativeDependencyManifest
         }
     }
 
-    private Selection ReadSelection(string path)
+    private static Selection ReadSelection(string path)
     {
         Selection selection;
         try
@@ -700,7 +699,7 @@ public sealed partial class NativeDependencyManifest
         }
 
         return selection;
-        void ValidateAsset(
+        static void ValidateAsset(
             string name,
             string digest,
             string fingerprint,
@@ -728,9 +727,9 @@ public sealed partial class NativeDependencyManifest
         }
     }
 
-    private string Options(ProductNativeBuildStep step) => JsonSerializer.Serialize(new { step.options, step.dependencies });
+    private static string Options(ProductNativeBuildStep step) => JsonSerializer.Serialize(new { step.options, step.dependencies });
 
-    private void RequireDigest(string value)
+    private static void RequireDigest(string value)
     {
         if (value is null || value.Length != 64 || value.Any(static character => !char.IsAsciiHexDigitLower(character)))
         {

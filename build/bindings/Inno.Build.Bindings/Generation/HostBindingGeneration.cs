@@ -21,8 +21,8 @@ internal sealed class HostBindingGeneration
         m_bindingGenerationDiagnostics.Generate(context, definition, loaded, publication.bgcsCandidate, native, managed, cancellationToken);
         if (definition.request.checkOnly)
         {
-            m_bindingGenerationDiagnostics.RequireEqual(managed, publication.managedDestination, true);
-            m_bindingGenerationDiagnostics.RequireEqual(native, publication.nativeDestination!, false);
+            BindingGenerationDiagnostics.RequireEqual(managed, publication.managedDestination, true);
+            BindingGenerationDiagnostics.RequireEqual(native, publication.nativeDestination!, false);
         }
     }
 }

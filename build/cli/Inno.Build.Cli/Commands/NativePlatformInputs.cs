@@ -111,7 +111,7 @@ internal sealed class NativePlatformInputs
                         output,
                         cancellationToken
                     ).ConfigureAwait(false);
-                    await command.VerifyBindingsAsync(
+                    await NativeDependenciesCommand.VerifyBindingsAsync(
                         request,
                         product,
                         configuration,
@@ -180,14 +180,14 @@ internal sealed class NativePlatformInputs
         );
     }
 
-    private HashSet<string> Digests(JsonElement inventory)
+    private static HashSet<string> Digests(JsonElement inventory)
         => inventory.GetProperty("assets")
             .EnumerateArray()
             .Concat(inventory.GetProperty("aggregates").EnumerateArray())
             .Select(asset => asset.GetProperty("sha256").GetString()!)
             .ToHashSet(StringComparer.Ordinal);
 
-    private void RequireDigest(string digest)
+    private static void RequireDigest(string digest)
     {
         if (!Regex.IsMatch(digest, @"\A[a-f0-9]{64}\z"))
         {
@@ -195,7 +195,7 @@ internal sealed class NativePlatformInputs
         }
     }
 
-    private JsonElement Read(string path) => JsonSerializer.Deserialize<JsonElement>(File.ReadAllBytes(path));
+    private static JsonElement Read(string path) => JsonSerializer.Deserialize<JsonElement>(File.ReadAllBytes(path));
 
     private sealed record ProductRequest(
         string target,

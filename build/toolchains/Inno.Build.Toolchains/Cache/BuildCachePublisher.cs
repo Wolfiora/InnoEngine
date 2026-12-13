@@ -17,12 +17,9 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class BuildCachePublisher
 {
-    private readonly BuildCachePaths m_cachePaths = new();
     private readonly BuildCacheFileInventory m_buildCacheFileInventory = new();
-    private readonly FileLeaseSource m_leases = new();
     private readonly AtomicFile m_atomicFile = new();
     private readonly PathBoundary m_paths = new();
-    private readonly ProcessDirectoryStore m_directories = new();
     private readonly string m_root;
     private readonly BuildCacheArtifactRole m_role;
     private readonly BuildCacheInventoryProgress? m_inventoryProgress;
@@ -87,9 +84,9 @@ public sealed class BuildCachePublisher
         string path = Path.Combine(m_root, "owner.lock");
         if (!File.Exists(path))
         {
-            using (await m_leases.AcquireAsync(path, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false)) { }
+            using (await FileLease.AcquireAsync(path, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false)) { }
         }
-        return await m_leases.AcquireSharedAsync(path, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+        return await FileLease.AcquireSharedAsync(path, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -138,8 +135,8 @@ public sealed class BuildCachePublisher
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(targetID);
         }
-        m_cachePaths.RequireChild(m_root, directory);
-        m_cachePaths.RequireChild(m_root, leasePath);
+        BuildCacheCleanupPlan.RequireChild(m_root, directory);
+        BuildCacheCleanupPlan.RequireChild(m_root, leasePath);
         if (!Directory.Exists(directory))
         {
             throw new DirectoryNotFoundException(directory);
@@ -217,8 +214,8 @@ public sealed class BuildCachePublisher
         {
             throw new InvalidOperationException("Only immutable artifacts can retain publication registration.");
         }
-        m_cachePaths.RequireChild(m_root, directory);
-        m_cachePaths.RequireChild(m_root, leasePath);
+        BuildCacheCleanupPlan.RequireChild(m_root, directory);
+        BuildCacheCleanupPlan.RequireChild(m_root, leasePath);
         string relative = Path.GetRelativePath(m_root, directory).Replace('\\', '/');
         string record = m_paths.RequireUnlinkedPath(m_root, Path.Combine(m_root, Key(relative) + ".cache.json"));
         cancellationToken.ThrowIfCancellationRequested();
@@ -230,8 +227,8 @@ public sealed class BuildCachePublisher
         Entry previous = ReadEntry(record);
         long bytes = m_buildCacheFileInventory.Measure(directory, m_role, cancellationToken);
         if (previous.directory != relative
-            || !m_cachePaths.comparer.Equals(m_paths.Resolve(m_root, previous.leasePath), Path.GetFullPath(leasePath))
-            || !previous.dependencies.SequenceEqual(dependencies.Select(Path.GetFullPath), m_cachePaths.comparer)
+            || !BuildCacheInventory.PATH_COMPARER.Equals(m_paths.Resolve(m_root, previous.leasePath), Path.GetFullPath(leasePath))
+            || !previous.dependencies.SequenceEqual(dependencies.Select(Path.GetFullPath), BuildCacheInventory.PATH_COMPARER)
             || previous.targetID != targetID || previous.bytes != bytes
         ) {
             throw new InvalidDataException("Immutable ownership differs from its completed publication registration.");
@@ -282,8 +279,8 @@ public sealed class BuildCachePublisher
         {
             throw new InvalidOperationException("Working registration requires a reusable workspace publisher.");
         }
-        m_cachePaths.RequireChild(m_root, directory);
-        m_cachePaths.RequireChild(m_root, leasePath);
+        BuildCacheCleanupPlan.RequireChild(m_root, directory);
+        BuildCacheCleanupPlan.RequireChild(m_root, leasePath);
         cancellationToken.ThrowIfCancellationRequested();
         string relative = Path.GetRelativePath(m_root, directory).Replace('\\', '/');
         string record = Path.Combine(m_root, Key(relative) + ".cache.json");
@@ -333,9 +330,9 @@ public sealed class BuildCachePublisher
     ) {
         ArgumentNullException.ThrowIfNull(dependencies);
         using FileLease activity = AcquireUseAsync(cancellationToken).AsTask().GetAwaiter().GetResult();
-        m_cachePaths.RequireChild(m_root, directory);
-        m_cachePaths.RequireChild(m_root, leasePath);
-        using FileLease writing = m_leases.AcquireAsync(leasePath, TimeSpan.FromSeconds(30), cancellationToken)
+        BuildCacheCleanupPlan.RequireChild(m_root, directory);
+        BuildCacheCleanupPlan.RequireChild(m_root, leasePath);
+        using FileLease writing = FileLease.AcquireAsync(leasePath, TimeSpan.FromSeconds(30), cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -346,18 +343,18 @@ public sealed class BuildCachePublisher
         {
             Entry previous = ReadEntry(record);
             if (previous.directory != relative
-                || !m_cachePaths.comparer.Equals(m_paths.Resolve(m_root, previous.leasePath), Path.GetFullPath(leasePath))
+                || !BuildCacheInventory.PATH_COMPARER.Equals(m_paths.Resolve(m_root, previous.leasePath), Path.GetFullPath(leasePath))
             ) {
                 throw new InvalidDataException("Process ownership has an inconsistent directory or lease identity.");
             }
             retained = previous.dependencies;
         }
         string[] closure = retained.Concat(dependencies.Select(Path.GetFullPath))
-            .Distinct(m_cachePaths.comparer)
+            .Distinct(BuildCacheInventory.PATH_COMPARER)
             .ToArray();
         string owners = Path.Combine(directory, "owners");
         Directory.CreateDirectory(owners);
-        var stamp = new ProcessOwnerStamp();
+        ProcessOwnerStamp stamp = ProcessOwnerStamp.CaptureCurrent();
         string process = stamp.processId.ToString(CultureInfo.InvariantCulture);
         m_atomicFile.WriteAllBytes(Path.Combine(owners, process + ".pid"), JsonSerializer.SerializeToUtf8Bytes(stamp));
         Record(directory, leasePath, closure, null, null, cancellationToken);
@@ -379,10 +376,10 @@ public sealed class BuildCachePublisher
         string path,
         IReadOnlyList<string> dependencies
     ) {
-        m_cachePaths.RequireChild(m_root, path);
+        BuildCacheCleanupPlan.RequireChild(m_root, path);
         foreach (string dependency in dependencies)
         {
-            m_cachePaths.RequireChild(m_root, dependency);
+            BuildCacheCleanupPlan.RequireChild(m_root, dependency);
         }
         string relative = Path.GetRelativePath(m_root, path).Replace('\\', '/');
         m_atomicFile.WriteAllBytes(
@@ -397,7 +394,7 @@ public sealed class BuildCachePublisher
         {
             return;
         }
-        HashSet<string> currents = ReadRoots(cancellationToken).ToHashSet(m_cachePaths.comparer);
+        HashSet<string> currents = ReadRoots(cancellationToken).ToHashSet(BuildCacheInventory.PATH_COMPARER);
         foreach (string pointer in m_role == BuildCacheArtifactRole.ImmutableArtifact
                                    ? Directory.EnumerateFiles(m_root, "*.current")
                                    : []
@@ -423,7 +420,7 @@ public sealed class BuildCachePublisher
                 continue;
             }
             m_paths.RequireUnlinkedPath(m_root, leaf);
-            using (m_leases.AcquireAsync(leaf, TimeSpan.Zero, cancellationToken).AsTask().GetAwaiter().GetResult()) { }
+            using (FileLease.AcquireAsync(leaf, TimeSpan.Zero, cancellationToken).AsTask().GetAwaiter().GetResult()) { }
             File.Delete(leaf);
             // Keep explicit retirement authority until unlinking the leaf succeeds.
             File.Delete(record);
@@ -440,10 +437,10 @@ public sealed class BuildCachePublisher
                 throw new InvalidDataException("Cache index ownership is inconsistent.");
             }
             string path = m_paths.Resolve(m_root, index.path);
-            m_cachePaths.RequireChild(m_root, path);
+            BuildCacheCleanupPlan.RequireChild(m_root, path);
             foreach (string dependency in index.dependencies)
             {
-                m_cachePaths.RequireChild(m_root, dependency);
+                BuildCacheCleanupPlan.RequireChild(m_root, dependency);
             }
             if (index.dependencies.All(Directory.Exists))
             {
@@ -452,7 +449,7 @@ public sealed class BuildCachePublisher
             File.Delete(path);
             File.Delete(record);
         }
-        m_directories.RetireMetadataUnderOwnership(m_root, cancellationToken);
+        ProcessOwnedDirectory.RetireMetadataUnderOwnership(m_root, cancellationToken);
     }
 
     private IReadOnlyList<BuildCacheArtifactDescriptor> ReadArtifacts(CancellationToken cancellationToken)
@@ -488,9 +485,9 @@ public sealed class BuildCachePublisher
                 new BuildCacheArtifactDescriptor(directory, lease, entry.targetID, bytes, entry.lastUseUtc, entry.dependencies, m_role)
             );
         }
-        foreach (ProcessOwnedDirectoryDescriptor working in m_directories.ReadClaims(m_root, cancellationToken))
+        foreach (ProcessOwnedDirectoryDescriptor working in ProcessOwnedDirectory.ReadClaims(m_root, cancellationToken))
         {
-            if (result.Any(entry => m_cachePaths.comparer.Equals(entry.directory, working.directory)))
+            if (result.Any(entry => BuildCacheInventory.PATH_COMPARER.Equals(entry.directory, working.directory)))
             {
                 continue;
             }
@@ -552,7 +549,7 @@ public sealed class BuildCachePublisher
                 result.Add(directory);
             }
         }
-        foreach (ProcessOwnedDirectoryDescriptor working in m_directories.ReadClaims(m_root, cancellationToken))
+        foreach (ProcessOwnedDirectoryDescriptor working in ProcessOwnedDirectory.ReadClaims(m_root, cancellationToken))
         {
             if (working.ownerState != ProcessOwnerState.Exited)
             {
@@ -562,9 +559,9 @@ public sealed class BuildCachePublisher
         return result;
     }
 
-    private string Key(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    private static string Key(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    private byte[] WriteEntry(Entry entry)
+    private static byte[] WriteEntry(Entry entry)
     {
         using var output = new MemoryStream();
         using (var writer = new Utf8JsonWriter(output))
@@ -586,7 +583,7 @@ public sealed class BuildCachePublisher
         return output.ToArray();
     }
 
-    private Entry ReadEntry(string path)
+    private static Entry ReadEntry(string path)
     {
         using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(path));
         JsonElement root = document.RootElement;
@@ -615,7 +612,7 @@ public sealed class BuildCachePublisher
         );
     }
 
-    private bool IsProcessAlive(string marker)
+    private static bool IsProcessAlive(string marker)
     {
         try
         {

@@ -23,7 +23,6 @@ internal sealed class BindingGenerationDiagnostics
         string managedOutput,
         CancellationToken cancellationToken
     ) {
-        var leases = new FileLeaseSource();
         GenerationRequest selected = request.WithConfiguration(
             request.configuration with
             {
@@ -42,7 +41,7 @@ internal sealed class BindingGenerationDiagnostics
             cancellationToken
         );
         using FileLease activity = cache.AcquireUseAsync(cancellationToken).AsTask().GetAwaiter().GetResult();
-        using FileLease ownership = leases.AcquireAsync(workspace + ".lock", Timeout.InfiniteTimeSpan, cancellationToken)
+        using FileLease ownership = FileLease.AcquireAsync(workspace + ".lock", Timeout.InfiniteTimeSpan, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -51,7 +50,7 @@ internal sealed class BindingGenerationDiagnostics
         cache.Record(workspace, workspace + ".lock", [], null, definition.request.targetID, cancellationToken);
     }
 
-    internal void RequireEqual(
+    internal static void RequireEqual(
         string candidate,
         string current,
         bool normalizeNewlines

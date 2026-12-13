@@ -50,7 +50,7 @@ internal sealed class EditorSceneDiagnosticPublisher : IDisposable
         {
             return false;
         }
-        Diagnostics.Set(m_sourceID, RESTORE_GROUP, new Diagnostic(DiagnosticSeverity.Error, code, message));
+        Diagnostics.Set(m_sourceID, RESTORE_GROUP, Diagnostic.Error(code, message));
         m_restoreState = state;
         return true;
     }
@@ -81,7 +81,7 @@ internal sealed class EditorSceneDiagnosticPublisher : IDisposable
         Diagnostics.Set(
             targetID,
             m_synchronizationGroup,
-            new Diagnostic(DiagnosticSeverity.Error, "SCENE-SYNCHRONIZATION", exception.Message),
+            Diagnostic.Error("SCENE-SYNCHRONIZATION", exception.Message),
             scene.name
         );
         m_synchronizationStates[targetID] = state;
@@ -102,8 +102,7 @@ internal sealed class EditorSceneDiagnosticPublisher : IDisposable
         Diagnostics.Set(
             sceneID,
             m_synchronizationGroup,
-            new Diagnostic(
-                DiagnosticSeverity.Warning,
+            Diagnostic.Warning(
                 "SCENE-SOURCE-MISSING",
                 $"Scene source '{sourcePath}' is unavailable; its assignment and current edits are preserved."
             ),
@@ -137,7 +136,7 @@ internal sealed class EditorSceneDiagnosticPublisher : IDisposable
         Diagnostics.Set(
             targetID,
             m_dirtyCheckGroup,
-            new Diagnostic(DiagnosticSeverity.Error, "SCENE-DIRTY-CHECK", exception.Message),
+            Diagnostic.Error("SCENE-DIRTY-CHECK", exception.Message),
             scene.name
         );
         m_dirtyCheckStates[targetID] = state;

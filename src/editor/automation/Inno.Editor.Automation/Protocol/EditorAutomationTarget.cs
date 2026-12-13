@@ -9,37 +9,6 @@ namespace Inno.Editor.Automation;
 public sealed class EditorAutomationTarget
 {
     /// <summary>
-    /// Creates an unbound target for a protocol request.
-    /// </summary>
-    public EditorAutomationTarget() {}
-
-    /// <summary>
-    /// Copies a validated query or action reference into neutral transport fields.
-    /// </summary>
-    /// <param name="reference">
-    /// The current session's reference; no live object is retained.
-    /// </param>
-    /// <param name="sessionID">
-    /// The non-empty session identity that issued the reference.
-    /// </param>
-    /// <exception cref="ArgumentException">
-    /// The session identity is empty.
-    /// </exception>
-    public EditorAutomationTarget(
-        EditorObjectReference reference,
-        Guid sessionID
-    ) {
-        if (sessionID == Guid.Empty)
-        {
-            throw new ArgumentException("A live Editor session identity is required.", nameof(sessionID));
-        }
-        this.sessionID = sessionID;
-        this.domain = reference.runtimeIdentity.domainID.value;
-        this.runtimeID = reference.runtimeIdentity.runtimeID;
-        this.persistentID = reference.persistentID;
-    }
-
-    /// <summary>
     /// Gets or sets the Editor session that issued this live address.
     /// </summary>
     public Guid sessionID { get; set; }
@@ -68,4 +37,36 @@ public sealed class EditorAutomationTarget
     /// Gets or sets the zero-based object index in a named action result.
     /// </summary>
     public int index { get; set; }
+
+    /// <summary>
+    /// Copies a validated query or action reference into neutral transport fields.
+    /// </summary>
+    /// <param name="reference">
+    /// The current session's reference; no live object is retained.
+    /// </param>
+    /// <param name="sessionID">
+    /// The non-empty session identity that issued the reference.
+    /// </param>
+    /// <returns>
+    /// A caller-owned address bound to the issuing session.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The session identity is empty.
+    /// </exception>
+    public static EditorAutomationTarget Capture(
+        EditorObjectReference reference,
+        Guid sessionID
+    ) {
+        if (sessionID == Guid.Empty)
+        {
+            throw new ArgumentException("A live Editor session identity is required.", nameof(sessionID));
+        }
+        return new EditorAutomationTarget
+        {
+            sessionID = sessionID,
+            domain = reference.runtimeIdentity.domainID.value,
+            runtimeID = reference.runtimeIdentity.runtimeID,
+            persistentID = reference.persistentID
+        };
+    }
 }

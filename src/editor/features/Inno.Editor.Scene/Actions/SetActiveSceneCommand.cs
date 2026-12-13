@@ -21,13 +21,13 @@ internal sealed class SetActiveSceneCommand(IEditorSceneWorkspace workspace) : E
     protected override EditorActionAvailability Query(EditorActionContext<GameScene> context)
         => context.target.isLoaded
            ? ReferenceEquals(context.target, workspace.activeScene)
-             ? new EditorActionAvailability("The scene is already active.")
-             : new EditorActionAvailability()
-           : new EditorActionAvailability("The scene is not loaded.");
+             ? EditorActionAvailability.Unavailable("The scene is already active.")
+             : EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The scene is not loaded.");
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext<GameScene> context)
-        => context.target.isLoaded ? new EditorActionPresentation(true) : new EditorActionPresentation(false);
+        => context.target.isLoaded ? EditorActionPresentation.visible : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -41,6 +41,6 @@ internal sealed class SetActiveSceneCommand(IEditorSceneWorkspace workspace) : E
     protected override EditorActionResult Execute(EditorActionContext<GameScene> context)
     {
         workspace.SetActiveScene(context.target);
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

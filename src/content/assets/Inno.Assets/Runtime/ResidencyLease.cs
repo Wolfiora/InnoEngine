@@ -49,10 +49,10 @@ internal sealed class ResidencyLease<TValue> : IDisposable
         {
             release();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             m_completedFailures ??= [];
-            new RetirementFailure(pendingRetirement).CollectCompletedFailures(m_completedFailures);
+            RetirementPendingException.CollectCompletedFailures(pendingRetirement, m_completedFailures);
             lock (m_sync)
             {
                 m_releasing = false;
@@ -64,7 +64,7 @@ internal sealed class ResidencyLease<TValue> : IDisposable
             Finish();
             if (m_completedFailures is { Count: > 0 })
             {
-                new RetirementFailure(exception).CollectCompletedFailures(m_completedFailures);
+                RetirementPendingException.CollectCompletedFailures(exception, m_completedFailures);
                 throw TakeCompletedFailure();
             }
             throw;

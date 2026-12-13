@@ -31,15 +31,13 @@ internal sealed class ShaderWorker
         }
         var environment = new StandardBuildEnvironment();
         BuildCompositionContext execution = environment.Capture(AppContext.BaseDirectory, new BuildTargetID(toolsTarget));
-        var factory = new StandardBuildDistribution.Factory();
-        BgfxShaderTargetProfile platform = factory.Create(execution).ResolveShaderTarget(new BuildTargetID(target));
-        var parser = new GraphicsApiParser();
-        if (!parser.TryParse(api, out GraphicsApi renderer))
+        BgfxShaderTargetProfile platform = StandardBuildDistribution.Create(execution).ResolveShaderTarget(new BuildTargetID(target));
+        if (!GraphicsApi.TryParse(api, out GraphicsApi renderer))
         {
             throw new ArgumentException("The shader rendering API is invalid.", nameof(arguments));
         }
 
-        var source = new ShaderBuildInputs(assets);
+        ShaderBuildInputs source = ShaderBuildInputs.Capture(assets);
         if (source.fingerprint != fingerprint)
         {
             throw new InvalidDataException("Shader sources changed before worker admission.");

@@ -283,13 +283,6 @@ public sealed unsafe partial class FreeTypeHarfBuzzTextBackend : ITextBackend
         return font.value & uint.MaxValue;
     }
 
-    private byte[] Utf8(string value)
-    {
-        var bytes = new byte[Encoding.UTF8.GetByteCount(value) + 1];
-        Encoding.UTF8.GetBytes(value, bytes);
-        return bytes;
-    }
-
     private void ThrowIfFailed(
         Result result,
         string operation
@@ -300,5 +293,12 @@ public sealed unsafe partial class FreeTypeHarfBuzzTextBackend : ITextBackend
                 $"Failed to {operation}: {InvokeResultMessage(result) ?? result.ToString()}."
             );
         }
+    }
+
+    private static byte[] Utf8(string value)
+    {
+        var bytes = new byte[Encoding.UTF8.GetByteCount(value) + 1];
+        Encoding.UTF8.GetBytes(value, bytes);
+        return bytes;
     }
 }

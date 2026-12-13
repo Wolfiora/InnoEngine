@@ -8,9 +8,7 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 public sealed class NativeArtifactIdentityTests : IDisposable
 {
     private readonly BuildArtifactManifest m_buildArtifactManifest = new();
-    private readonly NativeBindingGenerationDescriptor.Store m_nativeBindingGenerationDescriptorStore = new();
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
-    private readonly NativeBuildRecipe.Factory m_nativeBuildRecipeFactory = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoNativeArtifactTests", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -49,7 +47,7 @@ public sealed class NativeArtifactIdentityTests : IDisposable
             owner,
             new NativeComponentBuildOptions(NativeLibraryKind.Shared)
         );
-        NativeBuildRecipe recipe = m_nativeBuildRecipeFactory.CreateForComponent(
+        NativeBuildRecipe recipe = NativeBuildRecipe.CreateForComponent(
             context,
             owner,
             "fixture",
@@ -144,17 +142,17 @@ public sealed class NativeArtifactIdentityTests : IDisposable
         string source = Write("Generated/Bindings.cs", "generated");
         Write("Native/api.h", "bridge");
         m_buildArtifactManifest.Write(m_root, "identity", ["Generated", "Native"]);
-        Assert.True(m_buildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
-        Assert.False(m_buildArtifactManifest.IsComplete(m_root, "other", ["Generated", "Native"]));
+        Assert.True(BuildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
+        Assert.False(BuildArtifactManifest.IsComplete(m_root, "other", ["Generated", "Native"]));
         File.WriteAllText(source, "tampered");
-        Assert.False(m_buildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
+        Assert.False(BuildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
         File.WriteAllText(source, "generated");
         string extra = Write("Generated/Extra.cs", "extra");
-        Assert.False(m_buildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
+        Assert.False(BuildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
         File.Delete(extra);
-        Assert.True(m_buildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
+        Assert.True(BuildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
         File.Delete(source);
-        Assert.False(m_buildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
+        Assert.False(BuildArtifactManifest.IsComplete(m_root, "identity", ["Generated", "Native"]));
     }
 
     [Fact]
@@ -163,7 +161,7 @@ public sealed class NativeArtifactIdentityTests : IDisposable
         Write("Generated/Bindings.cs", "generated");
         Assert.Throws<ArgumentException>(() => m_buildArtifactManifest.Write(m_root, "identity", [".."]));
         Write("generation-manifest.json", "{ broken");
-        Assert.False(m_buildArtifactManifest.IsComplete(m_root, "identity", ["Generated"]));
+        Assert.False(BuildArtifactManifest.IsComplete(m_root, "identity", ["Generated"]));
     }
 
     [Fact]
@@ -180,9 +178,9 @@ public sealed class NativeArtifactIdentityTests : IDisposable
             artifactDirectory = string.Empty,
             artifactOwnerDirectory = string.Empty
         }.Write(descriptor);
-        Assert.Equal(bindings, m_nativeBindingGenerationDescriptorStore.Load(descriptor).bindingsPath);
+        Assert.Equal(bindings, NativeBindingGenerationDescriptor.Load(descriptor).bindingsPath);
         File.Delete(bindings);
-        Assert.Throws<InvalidDataException>(() => m_nativeBindingGenerationDescriptorStore.Load(descriptor));
+        Assert.Throws<InvalidDataException>(() => NativeBindingGenerationDescriptor.Load(descriptor));
     }
 
     public void Dispose()

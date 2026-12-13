@@ -239,7 +239,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         runtime.Submit(
             new RenderRequest(
                 "Target",
-                new RenderTarget(target),
+                RenderTarget.FromTexture(target),
                 new RenderViewport(0, 0, 16, 16),
                 new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID }
             )
@@ -412,7 +412,9 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
             "Detach Target",
             new RenderTextureDescriptor(16, 16, RenderTextureFormat.RGBA8, RenderTextureUsage.ColorAttachment)
         );
-        runtime.Submit(new RenderRequest("Detach", new RenderTarget(target), new RenderViewport(0, 0, 16, 16), asset));
+        runtime.Submit(
+            new RenderRequest("Detach", RenderTarget.FromTexture(target), new RenderViewport(0, 0, 16, 16), asset)
+        );
 
         BeginRenderFrame(runtime, 0f);
         runtime.AfterRender(default);
@@ -456,7 +458,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         runtime.Submit(
             new RenderRequest(
                 "Collectible Pending Request",
-                new RenderTarget(),
+                RenderTarget.backbuffer,
                 new RenderViewport(0, 0, 64, 64),
                 pipeline,
                 data

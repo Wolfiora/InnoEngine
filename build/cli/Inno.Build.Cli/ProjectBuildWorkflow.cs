@@ -14,19 +14,16 @@ namespace Inno.Build.Cli;
 
 internal sealed class ProjectBuildWorkflow
 {
-    private readonly BuildCommand.Parser m_buildCommandParser = new();
-    private readonly BuildCommandContext.RootResolver m_buildCommandContextRootResolver = new();
     private readonly BuildComposition m_buildComposition = new();
     private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
-    private readonly BuildWorkspace.Factory m_buildWorkspaceFactory = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
 
     internal async Task<int> RunAsync(
         string[] arguments,
         CancellationToken cancellationToken
     ) {
-        BuildCommand command = m_buildCommandParser.Parse(arguments);
-        string engineRoot = m_buildCommandContextRootResolver.ResolveEngineRoot(command.engineRoot);
+        BuildCommand command = BuildCommand.Parse(arguments);
+        string engineRoot = BuildCommandContext.ResolveEngineRoot(command.engineRoot);
         int exitCode = await ExecuteAsync(command, engineRoot, cancellationToken).ConfigureAwait(false);
         if (exitCode == 0 && command.kind is BuildCommandKind.Game or BuildCommandKind.Plugin)
         {
@@ -56,8 +53,8 @@ internal sealed class ProjectBuildWorkflow
     ) {
         if (command.kind is BuildCommandKind.Scripts or BuildCommandKind.ImportSample)
         {
-            string dotnet = m_standardBuildEnvironment.ResolveManagedHost(command.dotnetHost);
-            using BuildWorkspace authoring = m_buildWorkspaceFactory.Open(command.projectDirectory, dotnet, cancellationToken);
+            string dotnet = StandardBuildEnvironment.ResolveManagedHost(command.dotnetHost);
+            using BuildWorkspace authoring = BuildWorkspace.Open(command.projectDirectory, dotnet, cancellationToken);
             Console.WriteLine(
                 command.kind == BuildCommandKind.Scripts
                 ? authoring.ExportProjectScripts(
@@ -91,7 +88,7 @@ internal sealed class ProjectBuildWorkflow
         );
         string includes = Path.GetDirectoryName(product.files.Single(file => Path.GetFileName(file) == "bgfx_shader.sh"))!;
         var tools = new ToolRunner(executables, includes, context.host.services.workspaces);
-        using BuildWorkspace workspace = m_buildWorkspaceFactory.Open(command.projectDirectory, context.dotnetHost, cancellationToken);
+        using BuildWorkspace workspace = BuildWorkspace.Open(command.projectDirectory, context.dotnetHost, cancellationToken);
         BuildPipeline pipeline = workspace.CreatePipeline(context, command.supportPackRoot, tools);
         var progress = new ConsoleBuildProgress();
         BuildResult result;

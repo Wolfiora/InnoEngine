@@ -236,7 +236,6 @@ public sealed class ValidationCompletionTests
         bool variant,
         bool lateSelection = false
     ) {
-        var leases = new FileLeaseSource();
         using ValidationRepository repository = await ManagedValidationFixture.CreateAsync();
         // Source capture and three real compilation cycles prove content correctness, not a short latency budget.
         using var cancellation = new CancellationTokenSource(TimeSpan.FromHours(1));
@@ -362,7 +361,7 @@ public sealed class ValidationCompletionTests
                 repository.Git("add", PROJECT);
                 repository.Git("commit", "-m", "Consume a second effective property instance");
                 // The first real run has established workspace ownership. Restore the extra NuGet output instance before measuring it.
-                using (await leases.AcquireCoordinatedAsync(
+                using (await CoordinatedFileLease.AcquireAsync(
                     Path.Combine(Path.GetDirectoryName(workspace)!, "owner.lock"),
                     workspace + ".lock",
                     Timeout.InfiniteTimeSpan,

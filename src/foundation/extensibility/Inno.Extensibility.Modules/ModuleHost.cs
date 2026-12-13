@@ -130,7 +130,7 @@ public sealed class ModuleHost : IDisposable
                 }
                 return registration;
             }
-            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
             {
                 RetainFailedRetirement(failure, (participant, transaction, registration));
                 throw;
@@ -141,7 +141,7 @@ public sealed class ModuleHost : IDisposable
                 {
                     transaction?.Rollback();
                 }
-                catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+                catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
                 {
                     RetainFailedRetirement(failure, (participant, transaction, registration));
                     throw;
@@ -570,7 +570,7 @@ public sealed class ModuleHost : IDisposable
                 state.refresh.Activate();
                 state.activated = true;
             }
-            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
             {
                 RetainFailedRetirement(failure, state);
                 throw;
@@ -589,7 +589,7 @@ public sealed class ModuleHost : IDisposable
                 {
                     state.refresh.Rollback();
                 }
-                catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+                catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
                 {
                     RetainFailedRetirement(failure, state);
                     throw;
@@ -633,7 +633,7 @@ public sealed class ModuleHost : IDisposable
             {
                 state.refresh.Complete();
             }
-            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
             {
                 RetainFailedRetirement(failure, state);
                 throw;
@@ -682,7 +682,7 @@ public sealed class ModuleHost : IDisposable
             {
                 state.refresh.Rollback();
             }
-            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
             {
                 RetainFailedRetirement(failure, state);
                 throw;
@@ -775,7 +775,7 @@ public sealed class ModuleHost : IDisposable
                 refresh = refresh
             });
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
         {
             RetainFailedRetirement(failure, (candidates, previousModules, m_catalogs));
             throw;
@@ -970,7 +970,7 @@ public sealed class ModuleHost : IDisposable
                 activated = true;
                 refresh.Complete();
             }
-            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
             {
                 RetainFailedRetirement(failure, (refresh, previous));
                 throw;
@@ -988,7 +988,7 @@ public sealed class ModuleHost : IDisposable
                     {
                         refresh.Rollback();
                     }
-                    catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+                    catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
                     {
                         RetainFailedRetirement(pending, (refresh, previous));
                         throw;
@@ -1007,7 +1007,7 @@ public sealed class ModuleHost : IDisposable
                 throw;
             }
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
         {
             if (m_retirementFailure is null)
             {
@@ -1375,7 +1375,7 @@ public sealed class ModuleHost : IDisposable
             refresh.Activate();
             refresh.Complete();
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
         {
             RetainFailedRetirement(failure, (object?)refresh ?? m_catalogs);
             throw;

@@ -21,7 +21,7 @@ internal sealed class EditorPreviewCaptureJob(
 ) : IDisposable
 {
     private const int SETTLED_FRAMES = 3;
-    private const int TIMEOUT_SECONDS = 60;
+    private static readonly TimeSpan TIMEOUT = TimeSpan.FromSeconds(60);
 
     private readonly AtomicFile m_atomicFile = new();
     private readonly TaskCompletionSource<EditorActionResult> m_completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -163,8 +163,8 @@ internal sealed class EditorPreviewCaptureJob(
             RenderTextureReadbackResult result = readback.pixels;
             cancellationToken.ThrowIfCancellationRequested();
             byte[] png = encoder.Encode(result);
-            unpublishedArtifact = new EditorActionArtifact("image/png", png, takeOwnership: true);
-            var success = new EditorActionResult(
+            unpublishedArtifact = EditorActionArtifact.FromOwnedBytes("image/png", png);
+            EditorActionResult success = EditorActionResult.SuccessWithArtifact(
                 new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["path"] = path,
@@ -213,12 +213,12 @@ internal sealed class EditorPreviewCaptureJob(
             Cancel(EditorActionStatus.Canceled, "The capture request was canceled before publication.");
         }
         catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
-                                          && new RetirementFailure(exception).FindPending() is null
+                                          && RetirementPendingException.Find(exception) is null
         )
         {
             Cancel(EditorActionStatus.Unavailable, exception.Message);
         }
-        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
             Cancel(EditorActionStatus.Failed, exception.Message);
         }
@@ -237,16 +237,16 @@ internal sealed class EditorPreviewCaptureJob(
             return;
         }
         m_readbackCancellation.Cancel();
-        Complete(new EditorActionResult(status, reason));
+        Complete(EditorActionResult.Failure(status, reason));
     }
 
     private void CheckTimeout(string waiting)
     {
-        if (m_clock.Elapsed.TotalSeconds >= TIMEOUT_SECONDS)
+        if (m_clock.Elapsed >= TIMEOUT)
         {
             Cancel(
                 EditorActionStatus.Unavailable,
-                $"The capture timed out after {TIMEOUT_SECONDS} seconds waiting for {waiting}."
+                $"The capture timed out after {TIMEOUT.TotalSeconds:0} seconds waiting for {waiting}."
             );
         }
     }

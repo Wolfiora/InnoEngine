@@ -12,7 +12,6 @@ namespace Inno.Editor.Graph;
 /// </summary>
 public sealed class GraphCanvasState
 {
-    private readonly EditorPlanarNavigation m_editorPlanarNavigation = new();
     private readonly HashSet<GraphNodeID> m_selectedNodes = [];
     private readonly HashSet<GraphEdgeID> m_selectedEdges = [];
     private FrozenSet<GraphNodeID>? m_nodeSelection;
@@ -111,7 +110,7 @@ public sealed class GraphCanvasState
         }
 
         float next = Math.Clamp(zoom * factor, 0.1f, 4f);
-        Vector2 origin = m_editorPlanarNavigation.ZoomOrigin(new Vector2(pan.x, pan.y), new Vector2(pivotX, pivotY), zoom, next);
+        Vector2 origin = EditorPlanarNavigation.ZoomOrigin(new Vector2(pan.x, pan.y), new Vector2(pivotX, pivotY), zoom, next);
         pan = new GraphPosition(origin.X, origin.Y);
         zoom = next;
     }

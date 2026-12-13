@@ -9,28 +9,22 @@ namespace Inno.Build.Toolchains.Bgfx;
 /// </summary>
 public sealed class BgfxNativeBuild
 {
-    internal const string NATIVE_PROJECT = "backends/Bgfx/native/Inno.Native.Bgfx/Inno.Native.Bgfx.csproj";
-    internal const string TOOLCHAIN_PROJECT = "backends/Bgfx/build/Inno.Build.Toolchains.Bgfx/Inno.Build.Toolchains.Bgfx.csproj";
-
-    private readonly BgfxBuildSession m_session = new(
-        new NativeComponentDescriptor(
-            "bgfx",
-            NATIVE_PROJECT,
-            TOOLCHAIN_PROJECT,
-            new NativeStaticBuildDefinition(
-                "backends/Bgfx/build/Inno.Build.Toolchains.Bgfx/Native/StaticLibraries.cmake",
-                ["extern/bgfx", "extern/bx", "extern/bimg"],
-                ["bgfxRelease", "bxRelease", "bimgRelease", "bimg_decodeRelease"]
-            ),
-            bindingDefinition: "backends/Bgfx/native/Inno.Native.Bgfx/Bindings/bindings.props"
-        ),
-        includeTools: false
-    );
+    private readonly BgfxBuildSession m_session = new(componentDescriptor, includeTools: false);
 
     /// <summary>
     /// Gets the unique native and recipe owners used for sources and target-scoped intermediates.
     /// </summary>
-    public NativeComponentDescriptor componentDescriptor => m_session.component;
+    public static NativeComponentDescriptor componentDescriptor { get; } = new(
+        "bgfx",
+        "backends/Bgfx/native/Inno.Native.Bgfx/Inno.Native.Bgfx.csproj",
+        "backends/Bgfx/build/Inno.Build.Toolchains.Bgfx/Inno.Build.Toolchains.Bgfx.csproj",
+        new NativeStaticBuildDefinition(
+            "backends/Bgfx/build/Inno.Build.Toolchains.Bgfx/Native/StaticLibraries.cmake",
+            ["extern/bgfx", "extern/bx", "extern/bimg"],
+            ["bgfxRelease", "bxRelease", "bimgRelease", "bimg_decodeRelease"]
+        ),
+        bindingDefinition: "backends/Bgfx/native/Inno.Native.Bgfx/Bindings/bindings.props"
+    );
 
     /// <summary>
     /// Builds and installs graphics artifacts using explicit platform-owned SDK configuration.
@@ -89,8 +83,8 @@ public sealed class BgfxNativeBuild
     /// <exception cref="System.IO.IOException">
     /// A selected tool, build owner or required source checkout is unavailable.
     /// </exception>
-    public NativeBuildRecipe CreateRecipe(
+    public static NativeBuildRecipe CreateRecipe(
         NativeBuildContext context,
         BgfxNativeBuildProfile profile
-    ) => m_session.CreateRequest(context, profile).recipe;
+    ) => new BgfxBuildRequest(context, profile, componentDescriptor, includeTools: false).recipe;
 }

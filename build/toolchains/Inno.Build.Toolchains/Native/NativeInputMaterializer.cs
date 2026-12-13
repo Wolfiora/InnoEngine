@@ -12,8 +12,6 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class NativeInputMaterializer
 {
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
-
     /// <summary>
     /// Copies a declared input atomically when its destination differs, preserving identical file timestamps.
     /// </summary>
@@ -46,7 +44,7 @@ public sealed class NativeInputMaterializer
     ) {
         var atomicFile = new AtomicFile();
         ArgumentNullException.ThrowIfNull(context);
-        NativeBuildInput input = m_nativeBuildInputResolver.FromPath(context.engineRoot, source);
+        NativeBuildInput input = NativeBuildInput.FromPath(context.engineRoot, source);
         var output = new NativeBuildInput(input.logicalPath, destination);
         cancellationToken.ThrowIfCancellationRequested();
         byte[] expected = context.inputState.GetFrozenHash(input.physicalPath);

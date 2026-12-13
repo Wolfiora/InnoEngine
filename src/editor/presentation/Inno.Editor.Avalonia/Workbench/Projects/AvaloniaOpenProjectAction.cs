@@ -23,10 +23,10 @@ internal sealed class AvaloniaOpenProjectAction(
         context.cancellationToken.ThrowIfCancellationRequested();
         if (GetReason() is { } reason)
         {
-            return new EditorActionResult(EditorActionStatus.Unavailable, reason);
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, reason);
         }
         projects.Pick(validateClose: GetReason);
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 
     private string? GetReason()

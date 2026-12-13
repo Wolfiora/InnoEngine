@@ -17,9 +17,7 @@ namespace Inno.Build.Tasks;
 /// </summary>
 public sealed class PublishSupportPackTask : BuildTask, ICancelableTask
 {
-    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly object m_gate = new();
     private CancellationTokenSource? m_cancellation;
     private bool m_canceled;
@@ -74,12 +72,12 @@ public sealed class PublishSupportPackTask : BuildTask, ICancelableTask
         {
             BuildCompositionContext execution = m_standardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(ToolTarget));
             var context = new BuildCompositionContext(
-                m_toolchainEnvironment.ResolveExecutable(DotnetHost),
+                ToolchainEnvironment.ResolveExecutable(DotnetHost),
                 AppContext.BaseDirectory,
                 execution.host,
                 execution.toolsTarget
             );
-            using PlayerSupportPackPublication installed = m_standardBuildDistributionFactory.Create(context).build.supportPacks
+            using PlayerSupportPackPublication installed = StandardBuildDistribution.Create(context).build.supportPacks
                 .PublishAsync(EngineRoot, OutputRoot, new BuildTargetID(Target), DotnetHost, cancellationToken: cancellation.Token)
                 .AsTask()
                 .GetAwaiter()

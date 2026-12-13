@@ -6,5 +6,5 @@ namespace Inno.Editor.Core.Tests;
 public sealed class OverloadedTextAction : EditorArgumentAction<string>
 {
     protected override EditorActionResult Execute(EditorActionArgumentContext<string> context)
-        => new EditorActionResult(EditorActionStatus.Unavailable, "text implementation");
+        => EditorActionResult.Failure(EditorActionStatus.Unavailable, "text implementation");
 }

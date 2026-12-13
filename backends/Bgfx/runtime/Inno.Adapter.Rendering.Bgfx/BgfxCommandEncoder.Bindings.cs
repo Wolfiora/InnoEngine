@@ -23,7 +23,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
 
         m_pipeline = resource;
         m_rasterState = null;
-        m_stencilState = m_disabledStencil;
+        m_stencilState = RenderStencilState.disabled;
         m_instanceDataBound = false;
     }
 
@@ -231,7 +231,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
             texture,
             checked((byte)mipLevel),
             StorageAccess(resource.descriptor.storageAccess),
-            m_device.capabilityMapper.ToNativeFormat(descriptor.format)
+            BgfxCapabilityMapper.ToNativeFormat(descriptor.format)
         );
     }
 

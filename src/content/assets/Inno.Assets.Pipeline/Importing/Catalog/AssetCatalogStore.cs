@@ -249,5 +249,5 @@ internal sealed class AssetCatalogStore
                ? m_serialization!.Deserialize<T>(bytes)
                : m_serializationGeneration.Deserialize<T>(bytes);
 
-    private string GetDatabaseRoot(string libraryRoot) => Path.Combine(Path.GetFullPath(libraryRoot), "AssetDatabase");
+    private static string GetDatabaseRoot(string libraryRoot) => Path.Combine(Path.GetFullPath(libraryRoot), "AssetDatabase");
 }

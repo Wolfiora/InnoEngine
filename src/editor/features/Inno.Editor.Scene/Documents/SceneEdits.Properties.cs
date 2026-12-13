@@ -344,7 +344,7 @@ public sealed partial class SceneEdits
         {
             return false;
         }
-        var data = new ScenePropertyHistoryData(target.identity.persistentID, propertyName, [.. deltas]);
+        ScenePropertyHistoryData data = ScenePropertyHistoryData.Create(target.identity.persistentID, propertyName, [.. deltas]);
         bool published = false;
         RecordWithRollback(
             () =>
@@ -355,7 +355,7 @@ public sealed partial class SceneEdits
                     historyName,
                     new EditorHistoryChange(
                         SceneHistoryKinds.PROPERTY,
-                        new EditorHistoryPayload(data.Encode()),
+                        EditorHistoryPayload.FromBytes(data.Encode()),
                         mergeKey
                     )
                 );
@@ -410,7 +410,7 @@ public sealed partial class SceneEdits
             () =>
             {
                 setter(after);
-                var data = new SceneScalarHistoryData(target.identity.persistentID, scalarKind, before, after);
+                SceneScalarHistoryData data = SceneScalarHistoryData.Create(target.identity.persistentID, scalarKind, before, after);
                 Record(historyName, SceneHistoryKinds.SCALAR, data.Encode(), mergeKey);
             },
             () => setter(before)
@@ -433,14 +433,14 @@ public sealed partial class SceneEdits
         }
     }
 
-    private IReadOnlyList<SerializationPropertySnapshot> OrderPropertySnapshots(
+    private static IReadOnlyList<SerializationPropertySnapshot> OrderPropertySnapshots(
         IReadOnlyList<SerializationPropertySnapshot> snapshots,
         string primaryPropertyName
     ) => snapshots
         .OrderBy(snapshot => string.Equals(snapshot.name, primaryPropertyName, StringComparison.Ordinal) ? 0 : 1)
         .ToArray();
 
-    private void RequireReferenceRestore(SceneReferenceRestoreResult result)
+    private static void RequireReferenceRestore(SceneReferenceRestoreResult result)
     {
         if (!result.succeeded)
         {

@@ -10,8 +10,6 @@ namespace Inno.Build.Bindings;
 
 internal sealed class BindingGenerationPublication : IDisposable
 {
-    private readonly ProcessDirectoryStore m_directories = new();
-    private readonly AtomicDirectory m_atomicDirectory = new();
     private readonly ProcessOwnedDirectory m_owner;
     private readonly Dictionary<string, string> m_candidates = new(StringComparer.Ordinal);
     private readonly bool m_target;
@@ -27,7 +25,7 @@ internal sealed class BindingGenerationPublication : IDisposable
     ) {
         this.managedDestination = destination;
         this.nativeDestination = native;
-        m_owner = m_directories.CreateAsync(workingRoot, cancellationToken).AsTask().GetAwaiter().GetResult();
+        m_owner = ProcessOwnedDirectory.CreateAsync(workingRoot, cancellationToken).AsTask().GetAwaiter().GetResult();
         m_workingRoot = workingRoot;
         m_target = target;
         m_candidates.Add(destination, Path.Combine(m_owner.directory, "Managed"));
@@ -62,7 +60,7 @@ internal sealed class BindingGenerationPublication : IDisposable
         {
             try
             {
-                m_atomicDirectory.Install(targetCandidate, managedDestination);
+                new AtomicDirectory().Install(targetCandidate, managedDestination);
             }
             catch (DirectoryCleanupException committedCleanup)
             {
@@ -127,19 +125,16 @@ internal sealed class BindingGenerationPublication : IDisposable
         }
     }
 
-    internal sealed class Factory
-    {
-        internal BindingGenerationPublication CreateTarget(
-            string workingRoot,
-            string destination,
-            CancellationToken cancellationToken
-        ) => new(workingRoot, destination, null, true, cancellationToken);
+    internal static BindingGenerationPublication CreateTarget(
+        string workingRoot,
+        string destination,
+        CancellationToken cancellationToken
+    ) => new(workingRoot, destination, null, true, cancellationToken);
 
-        internal BindingGenerationPublication CreateHost(
-            string workingRoot,
-            string managed,
-            string? native,
-            CancellationToken cancellationToken
-        ) => new(workingRoot, managed, native, false, cancellationToken);
-    }
+    internal static BindingGenerationPublication CreateHost(
+        string workingRoot,
+        string managed,
+        string? native,
+        CancellationToken cancellationToken
+    ) => new(workingRoot, managed, native, false, cancellationToken);
 }

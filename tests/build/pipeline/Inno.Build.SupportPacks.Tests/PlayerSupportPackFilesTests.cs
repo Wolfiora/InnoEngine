@@ -63,7 +63,7 @@ public sealed class PlayerSupportPackFilesTests
                 File.WriteAllText(Path.Combine(normalOutput, name + ".dll"), "AnyCPU " + name);
                 File.WriteAllText(Path.Combine(platformOutput, name + ".dll"), "x64 " + name);
             }
-            string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+            string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
             DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(host, project);
             string[] properties = ["-p:Configuration=Release", "-p:Platform=x64"];
             await m_toolchainEnvironment.RunAsync(

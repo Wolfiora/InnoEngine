@@ -40,7 +40,7 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         string source = Path.Combine(m_fixture.projectRoot, "Assets", FONT);
         File.WriteAllBytes(source, original);
         m_fixture.Rescan();
-        Assert.True(m_fixture.assets.TryGetInfo(new AssetPath(new AssetSourceID(), FONT), out AssetInfo? info));
+        Assert.True(m_fixture.assets.TryGetInfo(AssetPath.Project(FONT), out AssetInfo? info));
         Assert.NotNull(info);
         Guid fontID = info.persistentID;
         byte[] fontMetadata = File.ReadAllBytes(source + ".imeta");
@@ -141,9 +141,9 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         File.WriteAllBytes(Path.Combine(projectAssets, LOCAL_FONT), original);
         File.WriteAllBytes(Path.Combine(projectAssets, TEST_FONT), original);
         fixture.Rescan();
-        var localPath = new AssetPath(new AssetSourceID(), LOCAL_FONT);
-        var movedPath = new AssetPath(new AssetSourceID(), MOVED_FONT);
-        Assert.True(fixture.assets.TryGetInfo(new AssetPath(new AssetSourceID(), TEST_FONT), out AssetInfo? testsFont));
+        AssetPath localPath = AssetPath.Project(LOCAL_FONT);
+        AssetPath movedPath = AssetPath.Project(MOVED_FONT);
+        Assert.True(fixture.assets.TryGetInfo(AssetPath.Project(TEST_FONT), out AssetInfo? testsFont));
         Assert.NotNull(testsFont);
         Assert.False(EditFont($"\"asset/{testsFont.persistentID:D}/{testsFont.stableAssetTypeID:D}\"").succeeded);
         AssetReferenceChoice local = configuration

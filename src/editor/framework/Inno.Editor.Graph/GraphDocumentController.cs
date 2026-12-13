@@ -14,7 +14,6 @@ namespace Inno.Editor.Graph;
 public sealed class GraphDocumentController
 {
     private readonly GraphHistoryDocumentCodec m_graphHistoryDocumentCodec = new();
-    private readonly GraphHistoryCodec m_graphHistoryCodec = new();
     private readonly Identity m_identity;
     private readonly IEditorHistory m_history;
     private readonly SerializationRegistry m_serialization;
@@ -415,7 +414,7 @@ public sealed class GraphDocumentController
                 return;
             }
 
-            EditorHistoryChange change = m_graphHistoryCodec.CreateChange(documentID, before, after, mergeKey);
+            EditorHistoryChange change = GraphHistoryData.CreateChange(documentID, before, after, mergeKey);
             try
             {
                 m_history.RecordApplied(name, change);
@@ -439,9 +438,9 @@ public sealed class GraphDocumentController
         => document.FindNode(nodeID)
            ?? throw new ArgumentException($"Node '{nodeID}' is not present in '{documentID}'.", nameof(nodeID));
 
-    private GraphNodeID NewNodeID() => new(Guid.NewGuid().ToString("N"));
+    private static GraphNodeID NewNodeID() => new(Guid.NewGuid().ToString("N"));
 
-    private GraphNodeRecord CloneNode(
+    private static GraphNodeRecord CloneNode(
         GraphNodeRecord source,
         GraphNodeID id,
         GraphPosition position
@@ -455,5 +454,5 @@ public sealed class GraphDocumentController
         return clone;
     }
 
-    private GraphEdgeID NewEdgeID() => new(Guid.NewGuid().ToString("N"));
+    private static GraphEdgeID NewEdgeID() => new(Guid.NewGuid().ToString("N"));
 }

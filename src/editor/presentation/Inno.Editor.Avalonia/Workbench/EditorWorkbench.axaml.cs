@@ -8,7 +8,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using Avalonia.Styling;
 using Inno.Core.Events;
 using Inno.Editor.Assets;
 using Inno.Editor.Core;
@@ -21,13 +20,21 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class EditorWorkbench : UserControl
 {
     private const double TITLE_DRAG_THRESHOLD = 4;
-    private readonly EditorIcons m_icons = new();
-    private readonly AvaloniaContentControls m_contentControls = new();
-    private readonly Geometry m_maximizeIcon = Geometry.Parse("M 3 3 H 13 V 13 H 3 Z");
-    private readonly Geometry m_restoreIcon = Geometry.Parse("M 5 5 V 2 H 14 V 11 H 11 M 2 5 H 11 V 14 H 2 Z");
+    private static readonly Geometry MAXIMIZE_ICON = Geometry.Parse("M 3 3 H 13 V 13 H 3 Z");
+    private static readonly Geometry RESTORE_ICON = Geometry.Parse("M 5 5 V 2 H 14 V 11 H 11 M 2 5 H 11 V 14 H 2 Z");
 
-    private readonly GridLength m_regionGutter;
+    /// <summary>
+    /// Width or height of a workbench region separator when both adjacent regions are visible.
+    /// </summary>
+    public static readonly GridLength REGION_GUTTER = new(5);
+
+    /// <summary>
+    /// Width of the side rails and the aligned main menu slot.
+    /// </summary>
+    public static readonly GridLength RAIL_WIDTH = new(38);
+
     private readonly IEditorInteractionHost m_interactions;
+    private readonly AvaloniaContentControls m_contentControls;
     private readonly Queue<Action> m_pending = new();
     private readonly AvaloniaProjectPicker m_projects;
     private readonly AvaloniaPresentationContext m_presentation;
@@ -56,12 +63,12 @@ internal sealed partial class EditorWorkbench : UserControl
         AvaloniaProjectPicker projects
     ) {
         m_interactions = interactions;
+        m_contentControls = new AvaloniaContentControls(interactions);
         m_presentation = presentation;
         m_projects = projects;
         AvaloniaPlatformWindow window = presentation.window;
         presentation.theme.isLight = false;
         InitializeComponent();
-        m_regionGutter = Workspace.ColumnDefinitions[2].Width;
         WindowMinimize.IsEnabled = window.window.CanMinimize;
         UpdateWindowButtons();
         m_console = new AvaloniaConsole(() => m_pending.Enqueue(
@@ -229,6 +236,13 @@ internal sealed partial class EditorWorkbench : UserControl
             ProjectName.Text = projectName;
             ProjectInitial.Text = StringInfo.GetNextTextElement(projectName).ToUpperInvariant();
         }
+        // The picker can finish after its action has already completed and refreshed the menu.
+        bool canPick = m_projects.canPick;
+        if (OpenProjectButton.IsEnabled != canPick)
+        {
+            OpenProjectButton.IsEnabled = canPick;
+            m_menuNeedsRefresh = true;
+        }
         UpdateHierarchyPlayState();
         while (m_pending.TryDequeue(out Action? action))
         {
@@ -237,13 +251,6 @@ internal sealed partial class EditorWorkbench : UserControl
         if (m_projects.Advance(context.projectDirectory) is { } projectError)
         {
             Status.Text = projectError;
-        }
-        // The picker can finish after its action has already completed and refreshed the menu.
-        bool canPick = m_projects.canPick;
-        if (OpenProjectButton.IsEnabled != canPick)
-        {
-            OpenProjectButton.IsEnabled = canPick;
-            m_menuNeedsRefresh = true;
         }
         UpdateHierarchyPlayState();
         AdvanceWorkspaceToolbar();
@@ -321,7 +328,7 @@ internal sealed partial class EditorWorkbench : UserControl
         }
         column.MinWidth = visible ? minimum : 0;
         column.Width = visible ? new GridLength(savedWeight, GridUnitType.Star) : new GridLength(0);
-        Workspace.ColumnDefinitions[splitter].Width = visible ? m_regionGutter : new GridLength(0);
+        Workspace.ColumnDefinitions[splitter].Width = visible ? REGION_GUTTER : new GridLength(0);
     }
 
     private void UpdateHierarchyPlayState()
@@ -466,7 +473,7 @@ internal sealed partial class EditorWorkbench : UserControl
         bool restore = window.WindowState is WindowState.Maximized or WindowState.FullScreen;
         string label = restore ? "Restore" : "Maximize";
         WindowMaximize.IsEnabled = window.CanMaximize || restore;
-        WindowMaximizeIcon.Data = restore ? m_restoreIcon : m_maximizeIcon;
+        WindowMaximizeIcon.Data = restore ? RESTORE_ICON : MAXIMIZE_ICON;
         ToolTip.SetTip(WindowMaximize, label);
         AutomationProperties.SetName(WindowMaximize, label);
     }

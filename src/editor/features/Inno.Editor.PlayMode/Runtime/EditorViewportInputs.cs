@@ -25,7 +25,6 @@ public sealed class EditorViewportInputs : IDisposable
     /// </summary>
     public const string GAME_VIEW = "game-view";
 
-    private readonly RenderOutputInput m_suspendedInput = new(interactionEnabled: false);
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private readonly Func<uint, uint?> m_resolveWindow;
     private readonly Dictionary<string, Endpoint> m_endpoints = new(StringComparer.Ordinal);
@@ -561,14 +560,14 @@ public sealed class EditorViewportInputs : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelHeight);
         if (!m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint))
         {
-            return m_suspendedInput;
+            return RenderOutputInput.suspended;
         }
         EngineVector2 pointer = snapshot.mousePosition;
         if (endpoint.capture.focusedWindowID == 0)
         {
             if (!endpoint.automationFocused)
             {
-                return m_suspendedInput;
+                return RenderOutputInput.suspended;
             }
             bool insideOutput = pointer.x >= 0f && pointer.y >= 0f && pointer.x < pixelWidth && pointer.y < pixelHeight;
             return new RenderOutputInput(pointer, insideOutput, snapshot);

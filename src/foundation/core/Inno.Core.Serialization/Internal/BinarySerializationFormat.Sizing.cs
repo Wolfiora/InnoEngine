@@ -8,7 +8,7 @@ namespace Inno.Core.Serialization;
 
 internal readonly partial struct BinarySerializationFormat
 {
-    private int GetEncodedSize(SerializationNode node)
+    private static int GetEncodedSize(SerializationNode node)
     {
         if (node is ObjectSerializationNode { encodedCapture: { } encoded })
         {
@@ -27,7 +27,7 @@ internal readonly partial struct BinarySerializationFormat
         return checked(sizeof(byte) + payload);
     }
 
-    private int GetScalarSize(object value)
+    private static int GetScalarSize(object value)
         => value switch
     {
         bool or byte or sbyte => 1,
@@ -39,14 +39,14 @@ internal readonly partial struct BinarySerializationFormat
         _ => throw new InvalidDataException($"Unsupported scalar runtime type '{value.GetType().FullName}'.")
     };
 
-    private int GetEncodedStringSize(string value)
+    private static int GetEncodedStringSize(string value)
     {
         int bytes = Encoding.UTF8.GetByteCount(value);
         int prefix = 1 + BitOperations.Log2((uint)bytes) / 7;
         return checked(prefix + bytes);
     }
 
-    private int GetObjectSize(ObjectSerializationNode node)
+    private static int GetObjectSize(ObjectSerializationNode node)
     {
         int size = sizeof(int);
         foreach (KeyValuePair<string, SerializationNode> member in node.values)
@@ -56,7 +56,7 @@ internal readonly partial struct BinarySerializationFormat
         return size;
     }
 
-    private int GetArraySize(ArraySerializationNode node)
+    private static int GetArraySize(ArraySerializationNode node)
     {
         int size = sizeof(int);
         foreach (SerializationNode value in node.values)
@@ -66,7 +66,7 @@ internal readonly partial struct BinarySerializationFormat
         return size;
     }
 
-    private int GetMapSize(MapSerializationNode node)
+    private static int GetMapSize(MapSerializationNode node)
     {
         int size = sizeof(int);
         foreach (KeyValuePair<SerializationNode, SerializationNode> entry in node.values)

@@ -2,6 +2,7 @@ using System;
 using Inno.Extensibility.Types;
 using Inno.Runtime;
 using Inno.Scene;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.PlayMode;
 
@@ -18,6 +19,42 @@ namespace Inno.Editor.PlayMode;
 public abstract class EditorPreviewInitializer
 {
     /// <summary>
+    /// Runs one initializer in the receiving host's current type generation before activation.
+    /// </summary>
+    /// <param name="engine">
+    /// The host that owns the candidate scene.
+    /// </param>
+    /// <param name="scene">
+    /// The unloaded candidate in the current preview execution scope.
+    /// </param>
+    /// <param name="initializer">
+    /// Stable identity of a constructible preview initializer.
+    /// </param>
+    /// <param name="initialState">
+    /// Opaque state borrowed for this call.
+    /// </param>
+    [ScriptingApiIgnore]
+    public static void Apply(
+        EngineHost engine,
+        GameScene scene,
+        Guid initializer,
+        ReadOnlyMemory<byte> initialState
+    ) {
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentNullException.ThrowIfNull(scene);
+        using IDisposable operation = engine.types.AcquireOperation("initialize an isolated preview");
+        var reference = new TypeRef(initializer);
+        TypeCacheSnapshot types = engine.types.current;
+        if (!engine.types.TryResolve(reference, out Type? type)
+            || !typeof(EditorPreviewInitializer).IsAssignableFrom(type) || !types.CanCreateInstance(reference)
+        ) {
+            throw new ArgumentException("The initializer must be a constructible EditorPreviewInitializer.", nameof(initializer));
+        }
+        EditorPreviewInitializer instance = (EditorPreviewInitializer)types.CreateInstance(type);
+        instance.Initialize(scene, initialState);
+    }
+
+    /// <summary>
     /// Applies initial values to the preview's ordinary GameObject, Component and GameSystem instances.
     /// </summary>
     /// <param name="scene">
@@ -30,72 +67,4 @@ public abstract class EditorPreviewInitializer
         GameScene scene,
         ReadOnlyMemory<byte> initialState
     );
-
-    /// <summary>
-    /// Resolves preview initializers in one host without retaining instances or types across generations.
-    /// </summary>
-    public sealed class Resolver
-    {
-        private readonly EngineHost m_engine;
-
-        /// <summary>
-        /// Creates a resolver that borrows the receiving host for its lifetime.
-        /// </summary>
-        /// <param name="engine">
-        /// The host owning the preview sessions.
-        /// </param>
-        /// <exception cref="ArgumentNullException">
-        /// The host is null.
-        /// </exception>
-        public Resolver(EngineHost engine)
-        {
-            ArgumentNullException.ThrowIfNull(engine);
-            m_engine = engine;
-        }
-
-        /// <summary>
-        /// Runs one initializer on the owner thread in the candidate's execution scope before activation.
-        /// </summary>
-        /// <param name="scene">
-        /// The unloaded scene copy belonging to the host.
-        /// </param>
-        /// <param name="initializer">
-        /// The stable identity of a constructible <see cref="EditorPreviewInitializer"/>.
-        /// </param>
-        /// <param name="initialState">
-        /// Opaque state borrowed for this call.
-        /// </param>
-        /// <exception cref="ArgumentNullException">
-        /// The scene is null.
-        /// </exception>
-        /// <exception cref="ArgumentException">
-        /// The current generation cannot construct the requested initializer.
-        /// </exception>
-        /// <remarks>
-        /// Initializer exceptions propagate to the caller, which must retire the failed candidate.
-        /// </remarks>
-        public void Apply(
-            GameScene scene,
-            Guid initializer,
-            ReadOnlyMemory<byte> initialState
-        ) {
-            ArgumentNullException.ThrowIfNull(scene);
-
-            using IDisposable operation = m_engine.types.AcquireOperation("initialize an isolated preview");
-            var reference = new TypeRef(initializer);
-            TypeCacheSnapshot types = m_engine.types.current;
-            if (!m_engine.types.TryResolve(reference, out Type? type)
-                || !typeof(EditorPreviewInitializer).IsAssignableFrom(type)
-                || !types.CanCreateInstance(reference)
-            ) {
-                throw new ArgumentException(
-                    $"The type '{initializer}' must be a constructible EditorPreviewInitializer.",
-                    nameof(initializer)
-                );
-            }
-
-            EditorPreviewInitializer instance = (EditorPreviewInitializer)types.CreateInstance(type);
-            instance.Initialize(scene, initialState);
-        }
-    }
 }

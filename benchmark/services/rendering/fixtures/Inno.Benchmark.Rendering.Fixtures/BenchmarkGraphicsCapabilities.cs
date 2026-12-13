@@ -7,7 +7,7 @@ public static class BenchmarkGraphicsCapabilities
 {
     public static GraphicsCapabilities Create()
         => new(
-            new GraphicsApi(GraphicsApi.METAL_ID),
+            GraphicsApi.metal,
             GraphicsCapability.None,
             new GraphicsLimits(256, 8, 8192, 16),
             Enum.GetValues<RenderTextureFormat>(),

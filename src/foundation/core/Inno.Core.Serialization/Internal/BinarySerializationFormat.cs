@@ -118,7 +118,36 @@ internal readonly partial struct BinarySerializationFormat : IComparer<KeyValueP
         }
     }
 
-    private SerializationNode ReadNode(
+    private byte[] EncodeNode(SerializationNode node) => Encode(node, includeMagic: false);
+
+    private byte[] Encode(
+        SerializationNode node,
+        bool includeMagic,
+        bool useObjectCache = true,
+        int maximumBytes = int.MaxValue
+    ) {
+        int length = checked(GetEncodedSize(node) + (includeMagic ? GetEncodedStringSize(MAGIC) : 0));
+        if (length > maximumBytes)
+        {
+            throw new InvalidDataException("The serialization payload exceeds its byte budget.");
+        }
+        var data = new byte[length];
+        using var stream = new MemoryStream(data, writable: true);
+        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
+        if (includeMagic)
+        {
+            writer.Write(MAGIC);
+        }
+        WriteNode(writer, node, useObjectCache);
+        writer.Flush();
+        if (stream.Position != length)
+        {
+            throw new InvalidDataException("The serialization encoder did not fill its calculated output size.");
+        }
+        return data;
+    }
+
+    private static SerializationNode ReadNode(
         BinaryReader reader,
         string path,
         ref NullSerializationNode? nullNode
@@ -149,7 +178,7 @@ internal readonly partial struct BinarySerializationFormat : IComparer<KeyValueP
         };
     }
 
-    private void WriteScalar(
+    private static void WriteScalar(
         BinaryWriter writer,
         object value
     ) {
@@ -218,7 +247,7 @@ internal readonly partial struct BinarySerializationFormat : IComparer<KeyValueP
         }
     }
 
-    private ObjectSerializationNode ReadObject(
+    private static ObjectSerializationNode ReadObject(
         BinaryReader reader,
         string path,
         ref NullSerializationNode? nullNode
@@ -237,7 +266,7 @@ internal readonly partial struct BinarySerializationFormat : IComparer<KeyValueP
         return node;
     }
 
-    private ArraySerializationNode ReadArray(
+    private static ArraySerializationNode ReadArray(
         BinaryReader reader,
         string path,
         ref NullSerializationNode? nullNode
@@ -252,7 +281,7 @@ internal readonly partial struct BinarySerializationFormat : IComparer<KeyValueP
         return node;
     }
 
-    private MapSerializationNode ReadMap(
+    private static MapSerializationNode ReadMap(
         BinaryReader reader,
         string path,
         ref NullSerializationNode? nullNode
@@ -272,7 +301,7 @@ internal readonly partial struct BinarySerializationFormat : IComparer<KeyValueP
         return node;
     }
 
-    private byte[] ReadBytes(
+    private static byte[] ReadBytes(
         BinaryReader reader,
         string path
     ) {
@@ -285,7 +314,7 @@ internal readonly partial struct BinarySerializationFormat : IComparer<KeyValueP
         return bytes;
     }
 
-    private Guid ReadGuid(
+    private static Guid ReadGuid(
         BinaryReader reader,
         string path
     ) {
@@ -297,7 +326,7 @@ internal readonly partial struct BinarySerializationFormat : IComparer<KeyValueP
         return new Guid(bytes);
     }
 
-    private int ReadCount(
+    private static int ReadCount(
         BinaryReader reader,
         string kind,
         string path
@@ -310,41 +339,12 @@ internal readonly partial struct BinarySerializationFormat : IComparer<KeyValueP
         return count;
     }
 
-    private string AppendPath(
+    private static string AppendPath(
         string path,
         string name
     ) => path == "$" ? $"$.{name}" : $"{path}.{name}";
 
-    private byte[] EncodeNode(SerializationNode node) => Encode(node, includeMagic: false);
-
-    private byte[] Encode(
-        SerializationNode node,
-        bool includeMagic,
-        bool useObjectCache = true,
-        int maximumBytes = int.MaxValue
-    ) {
-        int length = checked(GetEncodedSize(node) + (includeMagic ? GetEncodedStringSize(MAGIC) : 0));
-        if (length > maximumBytes)
-        {
-            throw new InvalidDataException("The serialization payload exceeds its byte budget.");
-        }
-        var data = new byte[length];
-        using var stream = new MemoryStream(data, writable: true);
-        using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
-        if (includeMagic)
-        {
-            writer.Write(MAGIC);
-        }
-        WriteNode(writer, node, useObjectCache);
-        writer.Flush();
-        if (stream.Position != length)
-        {
-            throw new InvalidDataException("The serialization encoder did not fill its calculated output size.");
-        }
-        return data;
-    }
-
-    private int CompareBytes(
+    private static int CompareBytes(
         byte[] left,
         byte[] right
     ) {

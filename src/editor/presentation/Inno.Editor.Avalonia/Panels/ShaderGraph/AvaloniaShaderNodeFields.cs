@@ -90,7 +90,7 @@ internal sealed class AvaloniaShaderNodeFields(
             }
         }
         catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
-                                        && new RetirementFailure(failure).FindPending() is null)
+                                        && RetirementPendingException.Find(failure) is null)
         {
             content.Children.Add(new TextBlock { Classes = { "inspector-validation" }, Text = failure.Message });
         }
@@ -471,7 +471,7 @@ internal sealed class AvaloniaShaderNodeFields(
         }
     }
 
-    private void AddField(
+    private static void AddField(
         StackPanel content,
         string label,
         Control field

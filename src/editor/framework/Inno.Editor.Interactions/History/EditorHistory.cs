@@ -516,7 +516,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
         EnforceBudgets();
     }
 
-    private void DiscardRuntimeBoundEntries(
+    private static void DiscardRuntimeBoundEntries(
         List<EditorHistoryOperation> undo,
         List<EditorHistoryOperation> redo
     ) {
@@ -536,7 +536,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
         }
     }
 
-    private long Sum(
+    private static long Sum(
         IReadOnlyList<EditorHistoryOperation> operations,
         Func<EditorHistoryOperation, long> selector
     ) {
@@ -548,7 +548,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
         return total;
     }
 
-    private void DisposeAll(List<EditorHistoryOperation> operations)
+    private static void DisposeAll(List<EditorHistoryOperation> operations)
     {
         for (int i = operations.Count - 1; i >= 0; i--)
         {

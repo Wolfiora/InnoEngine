@@ -25,7 +25,7 @@ internal sealed class InspectorConditionEvaluator
         _ => throw new ArgumentOutOfRangeException(nameof(condition), condition, "Unknown Inspector condition.")
     };
 
-    private bool IsTruthy(object? value)
+    private static bool IsTruthy(object? value)
         => value switch
     {
         null => false,
@@ -35,7 +35,7 @@ internal sealed class InspectorConditionEvaluator
         _ => true
     };
 
-    private bool IsAssigned(object? value)
+    private static bool IsAssigned(object? value)
     {
         if (value is null)
         {
@@ -49,7 +49,7 @@ internal sealed class InspectorConditionEvaluator
                : true;
     }
 
-    private bool AreEqual(
+    private static bool AreEqual(
         object? value,
         object? expected
     ) {

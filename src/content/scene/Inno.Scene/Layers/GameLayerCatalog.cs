@@ -38,25 +38,16 @@ public sealed class GameLayerCatalog : ISerializable
     public GameLayerCatalog()
     {
         m_localIds = new string?[GameLayer.MAX_COUNT];
-        m_localIds[default(GameLayer).index] = "default";
+        m_localIds[GameLayer.defaultLayer.index] = "default";
         m_names = new string?[GameLayer.MAX_COUNT];
-        m_names[default(GameLayer).index] = DEFAULT_LAYER_NAME;
+        m_names[GameLayer.defaultLayer.index] = DEFAULT_LAYER_NAME;
         m_interactionMasks = Enumerable.Repeat(uint.MaxValue, GameLayer.MAX_COUNT).ToArray();
     }
 
-    internal GameLayerCatalog(
-        string?[] localIDs,
-        string?[] names,
-        uint[] interactionMasks
-    ) {
-        ArgumentNullException.ThrowIfNull(localIDs);
-        ArgumentNullException.ThrowIfNull(names);
-        ArgumentNullException.ThrowIfNull(interactionMasks);
-        m_localIds = (string?[])localIDs.Clone();
-        m_names = (string?[])names.Clone();
-        m_interactionMasks = (uint[])interactionMasks.Clone();
-        ValidateState();
-    }
+    /// <summary>
+    /// Gets the stable project setting protocol for the project-wide layer catalog.
+    /// </summary>
+    public static ProjectSettingID settingID => new(SETTING_PROTOCOL_ID);
 
     /// <summary>
     /// Gets the number of currently named layer slots.
@@ -206,7 +197,7 @@ public sealed class GameLayerCatalog : ISerializable
         string name,
         out GameLayer layer
     ) {
-        string normalized = new GameLayerName(name).value;
+        string normalized = NormalizeName(name);
         ValidateState();
         for (int index = 0; index < m_names.Length; index++)
         {
@@ -294,7 +285,7 @@ public sealed class GameLayerCatalog : ISerializable
     public GameLayerMask GetMask(IEnumerable<string> names)
     {
         ArgumentNullException.ThrowIfNull(names);
-        GameLayerMask result = default(GameLayerMask);
+        GameLayerMask result = GameLayerMask.none;
         foreach (string name in names)
         {
             result = result.With(GetLayer(name));
@@ -332,7 +323,7 @@ public sealed class GameLayerCatalog : ISerializable
     public bool Remove(GameLayer layer)
     {
         ValidateState();
-        if (layer == default(GameLayer))
+        if (layer == GameLayer.defaultLayer)
         {
             throw new InvalidOperationException("The built-in default layer cannot be removed.");
         }
@@ -438,7 +429,7 @@ public sealed class GameLayerCatalog : ISerializable
         {
             throw new ArgumentException("A valid project-local layer ID is required.", nameof(localID));
         }
-        string normalized = new GameLayerName(name).value;
+        string normalized = NormalizeName(name);
         ValidateState();
         for (int index = 0; index < m_names.Length; index++)
         {
@@ -459,7 +450,7 @@ public sealed class GameLayerCatalog : ISerializable
                 );
             }
         }
-        if (layer == default(GameLayer)
+        if (layer == GameLayer.defaultLayer
             && (localID != new ProjectLocalID("default")
                 || !string.Equals(normalized, DEFAULT_LAYER_NAME, StringComparison.Ordinal))
         ) {
@@ -485,6 +476,35 @@ public sealed class GameLayerCatalog : ISerializable
     {
         ValidateState();
         return (uint[])m_interactionMasks.Clone();
+    }
+
+    internal static string NormalizeName(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        string normalized = name.Trim();
+        if (normalized.Contains('\r') || normalized.Contains('\n'))
+        {
+            throw new ArgumentException("GameLayer names cannot contain line breaks.", nameof(name));
+        }
+        return normalized;
+    }
+
+    internal static GameLayerCatalog Restore(
+        string?[] localIDs,
+        string?[] names,
+        uint[] interactionMasks
+    ) {
+        ArgumentNullException.ThrowIfNull(localIDs);
+        ArgumentNullException.ThrowIfNull(names);
+        ArgumentNullException.ThrowIfNull(interactionMasks);
+        var stack = new GameLayerCatalog
+        {
+            m_localIds = (string?[])localIDs.Clone(),
+            m_names = (string?[])names.Clone(),
+            m_interactionMasks = (uint[])interactionMasks.Clone()
+        };
+        stack.ValidateState();
+        return stack;
     }
 
     private void ValidateState()
@@ -526,7 +546,7 @@ public sealed class GameLayerCatalog : ISerializable
             {
                 throw new InvalidOperationException($"GameLayer local ID '{localID}' is assigned more than once.");
             }
-            string normalizedName = new GameLayerName(name).value;
+            string normalizedName = NormalizeName(name);
             if (!string.Equals(name, normalizedName, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException($"GameLayer name in slot {index} is not normalized.");

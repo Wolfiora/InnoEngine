@@ -118,7 +118,7 @@ public struct ShaderPropertyDefinition
     /// </summary>
     public ShaderPropertyBindingOwner bindingOwner { get; set; }
 
-    internal bool IsBindingKindCompatible(
+    internal static bool IsBindingKindCompatible(
         ShaderPropertyType type,
         ShaderPropertyBindingKind bindingKind
     ) => bindingKind switch
@@ -130,20 +130,20 @@ public struct ShaderPropertyDefinition
         _ => false
     };
 
-    private ShaderPropertyBindingKind InferBindingKind(ShaderPropertyType type)
+    private static ShaderPropertyBindingKind InferBindingKind(ShaderPropertyType type)
         => IsTexture(type)
            ? ShaderPropertyBindingKind.SampledTexture
            : type == ShaderPropertyType.Buffer
              ? ShaderPropertyBindingKind.StorageBuffer
              : ShaderPropertyBindingKind.Uniform;
 
-    private bool IsTexture(ShaderPropertyType type)
+    private static bool IsTexture(ShaderPropertyType type)
         => type is ShaderPropertyType.Texture2D
            or ShaderPropertyType.Texture2DArray
            or ShaderPropertyType.Texture3D
            or ShaderPropertyType.TextureCube;
 
-    private void ValidateBindingKind(
+    private static void ValidateBindingKind(
         ShaderPropertyType type,
         ShaderPropertyBindingKind bindingKind
     ) {

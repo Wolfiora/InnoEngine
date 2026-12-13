@@ -17,7 +17,7 @@ internal sealed class ImportGraphAssetImporter : AssetImporter<ImportGraphAsset>
         string dependency = context.ReadUtf8Text().Trim();
         if (!string.IsNullOrWhiteSpace(dependency))
         {
-            output.DependsOnSource(new AssetPath(dependency));
+            output.DependsOnSource(AssetPath.Parse(dependency));
         }
         output.SetAsset(new ImportGraphAsset());
         return output.WriteArtifactAsync("runtime", context.sourceBytes, cancellationToken: cancellationToken);

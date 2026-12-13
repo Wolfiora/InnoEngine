@@ -18,16 +18,12 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
 {
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
-    private readonly NativeBindingGenerationDescriptor.Store m_nativeBindingGenerationDescriptorStore = new();
     private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
     private readonly PlayerSupportPackFiles m_playerSupportPackFiles = new();
-    private readonly PlayerSupportPackPreparationIdentity.Reader m_playerSupportPackPreparationIdentityReader = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
-    private readonly FileLeaseSource m_leases = new();
     private readonly BuildHostDescriptor m_host;
     private readonly BuildTargetID m_toolsTarget;
     private readonly NativeProductContribution m_nativeProduct;
-    private readonly NativeComponentDescriptor m_component;
     private readonly INativeBindingGenerator m_bindingGenerator;
     private readonly IPlayerSupportPackValidator m_validator;
 
@@ -42,9 +38,6 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
     /// </param>
     /// <param name="nativePlan">
     /// The borrowed immutable Player component closure.
-    /// </param>
-    /// <param name="component">
-    /// The aggregate component that owns the publication templates and link inputs.
     /// </param>
     /// <param name="bindingGenerator">
     /// The borrowed generation service used by the Browser component batch.
@@ -62,26 +55,23 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         BuildHostDescriptor host,
         BuildTargetID toolsTarget,
         NativeProductContribution nativePlan,
-        NativeComponentDescriptor component,
         INativeBindingGenerator bindingGenerator,
         IPlayerSupportPackValidator supportPackValidator
     ) {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(nativePlan);
         ArgumentException.ThrowIfNullOrWhiteSpace(toolsTarget.value);
-        ArgumentNullException.ThrowIfNull(component);
         ArgumentNullException.ThrowIfNull(bindingGenerator);
         ArgumentNullException.ThrowIfNull(supportPackValidator);
         m_bindingGenerator = bindingGenerator;
         m_host = host;
         m_toolsTarget = toolsTarget;
         m_nativeProduct = nativePlan;
-        m_component = component;
         m_validator = supportPackValidator;
     }
 
     /// <inheritdoc/>
-    public BuildTargetID target { get; } = new(BrowserWasm32BuildModule.TARGET_ID);
+    public BuildTargetID target => BrowserWasm32BuildModule.target.id;
 
     /// <inheritdoc/>
     public async ValueTask<PlayerSupportPackPlan> CreatePlanAsync(
@@ -98,7 +88,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             "Inno.Player.BrowserWasm32",
             "Inno.Player.BrowserWasm32.csproj"
         );
-        string owner = m_component.GetToolchainRoot(context.engineRoot);
+        string owner = BrowserWasm32NativeProductExecutor.componentDescriptor.GetToolchainRoot(context.engineRoot);
         string template = Path.Combine(owner, "Templates", "BrowserWasm32Player.project.xml");
         if (!File.Exists(template))
         {
@@ -144,7 +134,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             m_dotNetSdkEnvironment.Create(sdk.hostPath, tools.environment),
             cancellationToken
         ).ConfigureAwait(false);
-        PlayerSupportPackPreparationIdentity identity = await m_playerSupportPackPreparationIdentityReader.CaptureAsync(
+        PlayerSupportPackPreparationIdentity identity = await PlayerSupportPackPreparationIdentity.CaptureAsync(
             nativeContext,
             m_nativeProduct.plan,
             sdk,
@@ -190,13 +180,13 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         context = new PlayerSupportPackBuildContext(execution.engineRoot, context.stagingDirectory, context.sdk);
         project = execution.project;
         string profileRoot = Path.Combine(context.engineRoot, "artifacts", "managed", "browser-references", artifacts[0].fingerprint);
-        using FileLease ownership = await m_leases.AcquireAsync(
+        using FileLease ownership = await FileLease.AcquireAsync(
             profileRoot + ".lock",
             Timeout.InfiniteTimeSpan,
             cancellationToken
         ).ConfigureAwait(false);
         string bindingSelection = Path.Combine(profileRoot, "BindingSelection.props");
-        m_nativeBindingGenerationDescriptorStore.WriteSelection(
+        NativeBindingGenerationDescriptor.WriteSelection(
             bindingSelection,
             artifacts.bindingGenerations,
             m_nativeProduct.plan.steps.Where(step => artifacts.bindingGenerations.ContainsKey(step.component.nativeProject))
@@ -230,7 +220,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             m_dotNetSdkEnvironment.Create(context.sdk.hostPath, tools.environment),
             cancellationToken
         ).ConfigureAwait(false)).Trim();
-        m_playerSupportPackFiles.CopyReferences(
+        PlayerSupportPackFiles.CopyReferences(
             buildOutput,
             Path.Combine(context.stagingDirectory, "References"),
             "Inno.Player.BrowserWasm32"
@@ -254,7 +244,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         await execution.VerifyAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private void CopyLinkTemplate(
+    private static void CopyLinkTemplate(
         string engineRoot,
         string staging,
         ProductNativeBuildResult artifacts,
@@ -268,7 +258,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         Directory.CreateDirectory(native);
         Directory.CreateDirectory(references);
         Directory.CreateDirectory(webRoot);
-        string owner = m_component.GetToolchainRoot(engineRoot);
+        string owner = BrowserWasm32NativeProductExecutor.componentDescriptor.GetToolchainRoot(engineRoot);
         CopyRequired(Path.Combine(owner, "Templates", "BrowserWasm32Player.project.xml"), Path.Combine(template, "Player.csproj"));
         foreach (string asset in new[] { "index.html", "main.js" })
         {
@@ -287,7 +277,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         }
     }
 
-    private void CopyRequired(
+    private static void CopyRequired(
         string source,
         string destination
     ) {

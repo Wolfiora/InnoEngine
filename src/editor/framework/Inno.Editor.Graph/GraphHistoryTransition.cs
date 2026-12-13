@@ -6,7 +6,6 @@ namespace Inno.Editor.Graph;
 
 internal sealed class GraphHistoryTransition
 {
-    private readonly GraphHistoryCodec m_graphHistoryCodec = new();
     private readonly GraphHistoryDocumentCodec m_graphHistoryDocumentCodec = new();
 
     /// <summary>
@@ -31,11 +30,11 @@ internal sealed class GraphHistoryTransition
     ) {
         try
         {
-            GraphHistoryData data = m_graphHistoryCodec.Decode(change.payload.ReadBytes(), module.serialization);
+            GraphHistoryData data = GraphHistoryData.Decode(change.payload.ReadBytes(), module.serialization);
             if (!module.TryResolve(data.documentID, out GraphDocumentSession? session) || session is null)
             {
                 return new GraphHistoryTransitionResult(
-                    new EditorHistoryResult($"Graph document '{data.documentID}' is not open."),
+                    EditorHistoryResult.Failure($"Graph document '{data.documentID}' is not open."),
                     false
                 );
             }
@@ -46,7 +45,7 @@ internal sealed class GraphHistoryTransition
             {
                 session.document.ReplaceContents(m_graphHistoryDocumentCodec.Decode(content, module.serialization));
                 session.Advance(content);
-                return new GraphHistoryTransitionResult(new EditorHistoryResult(), false);
+                return new GraphHistoryTransitionResult(EditorHistoryResult.Success(), false);
             }
             catch (Exception exception)
             {
@@ -57,20 +56,20 @@ internal sealed class GraphHistoryTransition
                 catch (Exception rollbackException)
                 {
                     return new GraphHistoryTransitionResult(
-                        new EditorHistoryResult(
+                        EditorHistoryResult.Failure(
                             $"Graph transition failed: {exception.Message} Rollback failed: {rollbackException.Message}"
                         ),
                         true
                     );
                 }
 
-                return new GraphHistoryTransitionResult(new EditorHistoryResult(exception.Message), false);
+                return new GraphHistoryTransitionResult(EditorHistoryResult.Failure(exception.Message), false);
             }
         }
         catch (Exception exception)
         {
             return new GraphHistoryTransitionResult(
-                new EditorHistoryResult($"Graph History payload is invalid: {exception.Message}"),
+                EditorHistoryResult.Failure($"Graph History payload is invalid: {exception.Message}"),
                 false
             );
         }

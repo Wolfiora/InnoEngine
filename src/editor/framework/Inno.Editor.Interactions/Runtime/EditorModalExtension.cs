@@ -71,7 +71,7 @@ public sealed class EditorModalExtension
             present(modal);
             return true;
         }
-        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
             Quarantine(exception);
             return false;
@@ -334,7 +334,7 @@ public sealed class EditorModalExtension
         m_quarantine(exception);
     }
 
-    private void ValidateContentSize(Vector2? contentSize)
+    private static void ValidateContentSize(Vector2? contentSize)
     {
         if (contentSize is Vector2 size
             && (!float.IsFinite(size.X) || !float.IsFinite(size.Y) || size.X < 0f || size.Y < 0f)

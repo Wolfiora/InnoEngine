@@ -59,7 +59,7 @@ public readonly struct JobSchedulerOptions
         return Math.Clamp(workerCount, 1, DEFAULT_MAX_WORKER_THREADS);
     }
 
-    private int ResolvePositive(
+    private static int ResolvePositive(
         int value,
         int defaultValue
     ) {

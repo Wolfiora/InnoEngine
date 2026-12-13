@@ -25,7 +25,7 @@ internal sealed class ConsoleFingerprint
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())));
     }
 
-    private void Append(
+    private static void Append(
         StringBuilder builder,
         string value
     ) => builder.Append(value.Length).Append(':').Append(value).Append('|');

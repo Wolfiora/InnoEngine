@@ -42,7 +42,6 @@ public sealed class StandardBuildCaches
         string engineRoot,
         CancellationToken cancellationToken = default
     ) {
-        var directories = new ProcessDirectoryStore();
         ArgumentException.ThrowIfNullOrWhiteSpace(engineRoot);
         if (!Path.IsPathFullyQualified(engineRoot))
         {
@@ -56,7 +55,7 @@ public sealed class StandardBuildCaches
             BuildCacheArtifactRole.ProcessWorkingDirectory,
             cancellationToken
         );
-        return directories.CreateAsync(root, cancellationToken);
+        return ProcessOwnedDirectory.CreateAsync(root, cancellationToken);
     }
 
     /// <summary>

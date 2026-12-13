@@ -62,7 +62,6 @@ public static class DocumentationStore
     ) {
         var buildCacheOwnerCatalog = new BuildCacheOwnerCatalog();
         var paths = new PathBoundary();
-        var leasesService = new FileLeaseSource();
         var atomicFile = new AtomicFile();
         Stopwatch total = Stopwatch.StartNew();
         Stopwatch phase = Stopwatch.StartNew();
@@ -79,7 +78,7 @@ public static class DocumentationStore
         var publisher = new BuildCachePublisher(output, BuildCacheArtifactRole.ImmutableArtifact);
         buildCacheOwnerCatalog.Register(workspaceRoot, output, "documentation-snapshots", publisher.role, cancellationToken);
         using FileLease activity = await publisher.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
-        using FileLease writing = await leasesService.AcquireAsync(
+        using FileLease writing = await FileLease.AcquireAsync(
             Path.Combine(output, "writer.lock"),
             Timeout.InfiniteTimeSpan,
             cancellationToken
@@ -142,7 +141,7 @@ public static class DocumentationStore
                 string directory = Path.Combine(output, "pages", key);
                 string payload = paths.RequireUnlinkedPath(output, Path.Combine(directory, "page.json"));
                 string lease = Path.Combine(output, "leases", key + ".lock");
-                using FileLease pageWriting = await leasesService.AcquireAsync(
+                using FileLease pageWriting = await FileLease.AcquireAsync(
                     lease,
                     Timeout.InfiniteTimeSpan,
                     cancellation
@@ -278,7 +277,7 @@ public static class DocumentationStore
             // existing readers of a generation that is already registered locally.
             using FileLease? restored = File.Exists(generationLease)
                 ? null
-                : await leasesService.AcquireAsync(generationLease, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+                : await FileLease.AcquireAsync(generationLease, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
             publisher.EnsureImmutableRegistration(
                 generation,
                 generationLease,
@@ -293,7 +292,7 @@ public static class DocumentationStore
                 $"Confirmed {pages.Count} pages; parsed {parsed}, reused {pages.Count - parsed}. Existing generation retained without rewriting its manifest."
             );
         }
-        using FileLease publishing = await leasesService.AcquireAsync(
+        using FileLease publishing = await FileLease.AcquireAsync(
             generationLease,
             Timeout.InfiniteTimeSpan,
             cancellationToken
@@ -369,7 +368,6 @@ public static class DocumentationStore
         CancellationToken cancellationToken = default
     ) {
         var paths = new PathBoundary();
-        var leasesService = new FileLeaseSource();
         string output = Path.GetFullPath(cacheRoot);
         paths.RequireUnlinkedPath(output, output);
         string activityPath = paths.RequireUnlinkedPath(output, Path.Combine(output, "owner.lock"));
@@ -380,7 +378,7 @@ public static class DocumentationStore
                 activityPath
             );
         }
-        using FileLease activity = await leasesService.AcquireSharedAsync(
+        using FileLease activity = await FileLease.AcquireSharedAsync(
             activityPath,
             Timeout.InfiniteTimeSpan,
             cancellationToken
@@ -388,7 +386,7 @@ public static class DocumentationStore
         string identity = snapshot
             ?? Deserialize<string>(File.ReadAllBytes(paths.RequireUnlinkedPath(output, Path.Combine(output, "current.json"))));
         RequireHash(identity, "snapshot");
-        FileLease reading = await leasesService.AcquireSharedAsync(
+        FileLease reading = await FileLease.AcquireSharedAsync(
             paths.RequireUnlinkedPath(output, Path.Combine(output, "leases", identity + ".lock")),
             Timeout.InfiniteTimeSpan,
             cancellationToken

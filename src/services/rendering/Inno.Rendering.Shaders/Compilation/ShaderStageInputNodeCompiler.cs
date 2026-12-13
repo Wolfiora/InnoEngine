@@ -41,6 +41,6 @@ public sealed class ShaderStageInputNodeCompiler : IShaderNodeCompiler
         return new Dictionary<string, ShaderIrValue> { ["value"] = context.builder.Input(input.id, input.type) };
     }
 
-    private ShaderIrStageInput RequireBinding(ShaderNodeDescriptionContext context)
+    private static ShaderIrStageInput RequireBinding(ShaderNodeDescriptionContext context)
         => context.stageInput ?? throw new InvalidOperationException("The target has not resolved this stage input binding.");
 }

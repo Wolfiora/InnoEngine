@@ -324,7 +324,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
                 token
             ), token);
         }
-        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
             entry.cancellation.Dispose();
             entry.cancellation = null;
@@ -346,7 +346,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
         {
             return;
         }
-        if (pending.Exception is Exception failure && new RetirementFailure(failure).FindPending() is not null)
+        if (pending.Exception is Exception failure && RetirementPendingException.Find(failure) is not null)
         {
             throw failure;
         }
@@ -435,7 +435,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
                 ).ConfigureAwait(false);
             }, token);
         }
-        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
             entry.cancellation.Dispose();
             entry.cancellation = null;
@@ -452,7 +452,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
         {
             return;
         }
-        if (pending.Exception is Exception failure && new RetirementFailure(failure).FindPending() is not null)
+        if (pending.Exception is Exception failure && RetirementPendingException.Find(failure) is not null)
         {
             throw failure;
         }
@@ -501,7 +501,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
                 {
                     return (await operation(cancellation).ConfigureAwait(false), null);
                 }
-                catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
+                catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
                 {
                     return (default!, failure);
                 }
@@ -549,7 +549,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
         }
     }
 
-    private void Retire(
+    private static void Retire(
         Task? task,
         CancellationTokenSource? cancellation
     ) {

@@ -53,7 +53,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         return m_pipeline;
     }
 
-    private void ValidateCompleteTextureCopy(
+    private static void ValidateCompleteTextureCopy(
         RenderTextureDescriptor source,
         RenderTextureDescriptor destination
     ) {
@@ -71,7 +71,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         }
     }
 
-    private void ValidateTextureCopyFormats(
+    private static void ValidateTextureCopyFormats(
         RenderTextureDescriptor source,
         RenderTextureDescriptor destination
     ) {
@@ -92,7 +92,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         }
     }
 
-    private void ValidateTextureRegion(
+    private static void ValidateTextureRegion(
         RenderTextureDescriptor descriptor,
         RenderTextureRegion region,
         string parameterName
@@ -112,7 +112,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         }
     }
 
-    private void ValidateDrawCounts(
+    private static void ValidateDrawCounts(
         int primitiveCount,
         int instanceCount
     ) {
@@ -120,7 +120,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(instanceCount);
     }
 
-    private void ValidateRange(
+    private static void ValidateRange(
         int first,
         int count,
         int available,

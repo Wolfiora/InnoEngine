@@ -213,7 +213,7 @@ public sealed class SerializationCaptureKeyBuilder
         RequireOperation();
         if (m_unavailable || m_identityCount == 0)
         {
-            return new SerializationCaptureAttempt(null, []);
+            return SerializationCaptureAttempt.EMPTY;
         }
         SerializationCaptureKey key = m_parts is null && m_previous is not null && m_previous.parts.Length == m_count
                                       ? m_previous
@@ -334,6 +334,8 @@ internal readonly record struct SerializationCaptureAttempt(
     SerializationCaptureKey? key,
     SerializationCaptureIdentity[] identities
 ) {
+    internal static readonly SerializationCaptureAttempt EMPTY = new(null, []);
+
     internal SerializationCaptureKey? Verify(SerializationCaptureAttempt after)
     {
         if (key is null || after.key is null || !key.HasSameInputs(after.key))
@@ -353,6 +355,42 @@ internal readonly record struct SerializationCaptureAttempt(
         foreach (SerializationCaptureIdentity identity in identities)
         {
             identity.Validate();
+        }
+    }
+
+    internal static SerializationCaptureAttempt Capture<T>(
+        SerializationOperation operation,
+        Type valueType,
+        T value,
+        SerializationCaptureKey? previous,
+        SerializationConverter<T>? converter = null,
+        Func<T, SerializationCaptureKeyBuilder, bool>? captureKey = null
+    ) {
+        if (!operation.isSnapshotCapture)
+        {
+            return EMPTY;
+        }
+        SerializationCaptureKeyBuilder builder;
+        if (captureKey is not null)
+        {
+            builder = new(operation, previous);
+        }
+        else if (value is IdentityObject identified && identified.identity.runtimeIdentity is not null)
+        {
+            builder = new(operation, valueType, identified.identity, previous);
+        }
+        else
+        {
+            return EMPTY;
+        }
+        try
+        {
+            bool complete = captureKey is not null ? captureKey(value, builder) : converter!.CaptureKey(value, builder);
+            return complete ? builder.Complete() : EMPTY;
+        }
+        finally
+        {
+            builder.Retire();
         }
     }
 }

@@ -117,7 +117,7 @@ public sealed class AssemblyClassifier
         return ((AssemblyDomain?)metadata.Item1, (AssemblyScope?)metadata.Item2);
     }
 
-    private Tuple<int?, int?> ResolveClassification(Assembly assembly)
+    private static Tuple<int?, int?> ResolveClassification(Assembly assembly)
     {
         AssemblyDomain? domain = null;
         AssemblyScope? scope = null;

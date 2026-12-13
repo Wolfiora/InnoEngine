@@ -218,7 +218,7 @@ public sealed class ReferenceRecoveryTransaction : IGenerationChange
         {
             operation();
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
         {
             m_retirementFailure = failure;
             throw;
@@ -233,7 +233,7 @@ public sealed class ReferenceRecoveryTransaction : IGenerationChange
         {
             Invoke(operation);
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             if (failures.Count > 0)
             {
@@ -272,7 +272,7 @@ public sealed class ReferenceRecoveryTransaction : IGenerationChange
         }
     }
 
-    private void ThrowFailures(
+    private static void ThrowFailures(
         List<Exception> failures,
         string message
     ) {

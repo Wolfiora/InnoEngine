@@ -3,15 +3,10 @@ using System;
 namespace Inno.Adapter.Audio;
 
 /// <summary>
-/// Identifies an audio implementation without closing the set of supported backends.
+/// Identifies a audio implementation without closing the set of supported backends.
 /// </summary>
 public readonly record struct AudioBackendID
 {
-    /// <summary>
-    /// Identifies the bundled MiniAudio implementation.
-    /// </summary>
-    public const string MINI_AUDIO = "inno.audio.mini-audio";
-
     /// <summary>
     /// Creates an ordinal, case-sensitive implementation identifier.
     /// </summary>
@@ -33,6 +28,11 @@ public readonly record struct AudioBackendID
         }
         this.value = value;
     }
+
+    /// <summary>
+    /// Gets the identifier of the bundled miniAudio implementation.
+    /// </summary>
+    public static AudioBackendID miniAudio { get; } = new("inno.audio.mini-audio");
 
     /// <summary>
     /// Gets the stable identifier; a default value is unassigned.

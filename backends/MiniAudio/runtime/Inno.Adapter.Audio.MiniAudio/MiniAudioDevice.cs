@@ -304,7 +304,7 @@ public sealed unsafe partial class MiniAudioDevice :
             {
                 return streamed.Prepare() ? AudioClipState.Ready : AudioClipState.Preparing;
             }
-            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
             {
                 m_failedClips.Add(identity.value);
                 return AudioClipState.Failed;
@@ -556,7 +556,7 @@ public sealed unsafe partial class MiniAudioDevice :
                 return default;
             }
         }
-        else if (id != new AudioBusID(AudioBusID.MASTER_ID))
+        else if (id != AudioBusID.master)
         {
             return default;
         }
@@ -903,13 +903,10 @@ public sealed unsafe partial class MiniAudioDevice :
 
     private NativeProcessor? CreateProcessor(AudioProcessorConfiguration processor)
     {
-        if (processor.id == new AudioProcessorID(AudioProcessorID.DELAY_ID))
+        if (processor.id == AudioProcessorID.delay)
         {
-            float delayMilliseconds = Math.Max(
-                0f,
-                GetParameter(processor, new AudioParameterID(AudioParameterID.DELAY_MILLISECONDS_ID), 250f)
-            );
-            float decay = Math.Clamp(GetParameter(processor, new AudioParameterID(AudioParameterID.DECAY_ID), 0.35f), 0f, 1f);
+            float delayMilliseconds = Math.Max(0f, GetParameter(processor, AudioParameterID.delayMilliseconds, 250f));
+            float decay = Math.Clamp(GetParameter(processor, AudioParameterID.decay, 0.35f), 0f, 1f);
             uint delayFrames = checked((uint)Math.Round(delayMilliseconds * capabilities.sampleRate / 1000d));
             MaDelayNode* node = (MaDelayNode*)NativeMemory.AllocZeroed((nuint)sizeof(MaDelayNode));
             MaDelayNodeConfig config = m_api.DelayNodeConfigInit(
@@ -927,13 +924,13 @@ public sealed unsafe partial class MiniAudioDevice :
             return new NativeProcessor(node, true);
         }
 
-        if (processor.id != new AudioProcessorID(AudioProcessorID.LOW_PASS_ID)
-            && processor.id != new AudioProcessorID(AudioProcessorID.HIGH_PASS_ID)
-            && processor.id != new AudioProcessorID(AudioProcessorID.BAND_PASS_ID)
-            && processor.id != new AudioProcessorID(AudioProcessorID.NOTCH_ID)
-            && processor.id != new AudioProcessorID(AudioProcessorID.PEAK_ID)
-            && processor.id != new AudioProcessorID(AudioProcessorID.LOW_SHELF_ID)
-            && processor.id != new AudioProcessorID(AudioProcessorID.HIGH_SHELF_ID)
+        if (processor.id != AudioProcessorID.lowPass
+            && processor.id != AudioProcessorID.highPass
+            && processor.id != AudioProcessorID.bandPass
+            && processor.id != AudioProcessorID.notch
+            && processor.id != AudioProcessorID.peak
+            && processor.id != AudioProcessorID.lowShelf
+            && processor.id != AudioProcessorID.highShelf
         ) {
             return null;
         }
@@ -968,39 +965,39 @@ public sealed unsafe partial class MiniAudioDevice :
         double frequency = Math.Clamp(
             GetParameter(
                 processor,
-                new AudioParameterID(AudioParameterID.FREQUENCY_ID),
-                processor.id == new AudioProcessorID(AudioProcessorID.LOW_PASS_ID) ? 20000f : 200f
+                AudioParameterID.frequency,
+                processor.id == AudioProcessorID.lowPass ? 20000f : 200f
             ),
             1f,
             capabilities.sampleRate * 0.499f
         );
-        double quality = Math.Max(0.001, GetParameter(processor, new AudioParameterID(AudioParameterID.QUALITY_ID), 0.70710678f));
-        double gain = GetParameter(processor, new AudioParameterID(AudioParameterID.GAIN_DECIBELS_ID), 0f);
-        double shelfSlope = Math.Max(0.001, GetParameter(processor, new AudioParameterID(AudioParameterID.SHELF_SLOPE_ID), 1f));
+        double quality = Math.Max(0.001, GetParameter(processor, AudioParameterID.quality, 0.70710678f));
+        double gain = GetParameter(processor, AudioParameterID.gainDecibels, 0f);
+        double shelfSlope = Math.Max(0.001, GetParameter(processor, AudioParameterID.shelfSlope, 1f));
         double omega = 2d * Math.PI * frequency / capabilities.sampleRate;
         double sine = Math.Sin(omega);
         double cosine = Math.Cos(omega);
         double alpha = sine / (2d * quality);
 
-        if (processor.id == new AudioProcessorID(AudioProcessorID.LOW_PASS_ID))
+        if (processor.id == AudioProcessorID.lowPass)
         {
             return new((1d - cosine) / 2d, 1d - cosine, (1d - cosine) / 2d, 1d + alpha, -2d * cosine, 1d - alpha);
         }
-        if (processor.id == new AudioProcessorID(AudioProcessorID.HIGH_PASS_ID))
+        if (processor.id == AudioProcessorID.highPass)
         {
             return new((1d + cosine) / 2d, -(1d + cosine), (1d + cosine) / 2d, 1d + alpha, -2d * cosine, 1d - alpha);
         }
-        if (processor.id == new AudioProcessorID(AudioProcessorID.BAND_PASS_ID))
+        if (processor.id == AudioProcessorID.bandPass)
         {
             return new(alpha, 0d, -alpha, 1d + alpha, -2d * cosine, 1d - alpha);
         }
-        if (processor.id == new AudioProcessorID(AudioProcessorID.NOTCH_ID))
+        if (processor.id == AudioProcessorID.notch)
         {
             return new(1d, -2d * cosine, 1d, 1d + alpha, -2d * cosine, 1d - alpha);
         }
 
         double amplitude = Math.Pow(10d, gain / 40d);
-        if (processor.id == new AudioProcessorID(AudioProcessorID.PEAK_ID))
+        if (processor.id == AudioProcessorID.peak)
         {
             return new(
                 1d + alpha * amplitude,
@@ -1014,7 +1011,7 @@ public sealed unsafe partial class MiniAudioDevice :
 
         double shelfAlpha = sine / 2d * Math.Sqrt((amplitude + 1d / amplitude) * (1d / shelfSlope - 1d) + 2d);
         double twoRootAAlpha = 2d * Math.Sqrt(amplitude) * shelfAlpha;
-        if (processor.id == new AudioProcessorID(AudioProcessorID.LOW_SHELF_ID))
+        if (processor.id == AudioProcessorID.lowShelf)
         {
             return new(
                 amplitude * ((amplitude + 1d) - (amplitude - 1d) * cosine + twoRootAAlpha),
@@ -1173,7 +1170,7 @@ public sealed unsafe partial class MiniAudioDevice :
             {
                 ReleaseProcessor(bus.processors[last]);
             }
-            catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
+            catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
             {
                 bus.processors.RemoveAt(last);
                 throw;
@@ -1199,7 +1196,7 @@ public sealed unsafe partial class MiniAudioDevice :
             {
                 buffered.Dispose();
             }
-            catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
+            catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
             {
                 m_bufferedEffects--;
                 m_retiredUnderruns += underruns;
@@ -1248,44 +1245,6 @@ public sealed unsafe partial class MiniAudioDevice :
         return total;
     }
 
-    private long EstimateDecodedByteLength(AudioClipDescriptor descriptor)
-    {
-        try
-        {
-            long decoded = checked(descriptor.frameCount * descriptor.channels * sizeof(float));
-            return Math.Max(descriptor.encodedByteLength, decoded);
-        }
-        catch (OverflowException)
-        {
-            return long.MaxValue;
-        }
-    }
-
-    private float GetParameter(
-        AudioProcessorConfiguration processor,
-        AudioParameterID id,
-        float defaultValue
-    ) {
-        foreach (AudioProcessorParameter parameter in processor.parameters)
-        {
-            if (parameter.id == id)
-            {
-                return parameter.value;
-            }
-        }
-        return defaultValue;
-    }
-
-    private MaAttenuationModel ToNativeDistanceModel(AudioDistanceModel model)
-        => model switch
-    {
-        AudioDistanceModel.None => MaAttenuationModel.ma_attenuation_model_none,
-        AudioDistanceModel.Inverse => MaAttenuationModel.ma_attenuation_model_inverse,
-        AudioDistanceModel.Linear => MaAttenuationModel.ma_attenuation_model_linear,
-        AudioDistanceModel.Exponential => MaAttenuationModel.ma_attenuation_model_exponential,
-        _ => throw new ArgumentOutOfRangeException(nameof(model))
-    };
-
     private void ApplyVoiceParameters(
         MaSound* sound,
         AudioVoiceParameters parameters
@@ -1316,6 +1275,44 @@ public sealed unsafe partial class MiniAudioDevice :
         );
         m_api.Raw.SoundSetDopplerFactor(sound, spatial.dopplerFactor);
     }
+
+    private static long EstimateDecodedByteLength(AudioClipDescriptor descriptor)
+    {
+        try
+        {
+            long decoded = checked(descriptor.frameCount * descriptor.channels * sizeof(float));
+            return Math.Max(descriptor.encodedByteLength, decoded);
+        }
+        catch (OverflowException)
+        {
+            return long.MaxValue;
+        }
+    }
+
+    private static float GetParameter(
+        AudioProcessorConfiguration processor,
+        AudioParameterID id,
+        float defaultValue
+    ) {
+        foreach (AudioProcessorParameter parameter in processor.parameters)
+        {
+            if (parameter.id == id)
+            {
+                return parameter.value;
+            }
+        }
+        return defaultValue;
+    }
+
+    private static MaAttenuationModel ToNativeDistanceModel(AudioDistanceModel model)
+        => model switch
+    {
+        AudioDistanceModel.None => MaAttenuationModel.ma_attenuation_model_none,
+        AudioDistanceModel.Inverse => MaAttenuationModel.ma_attenuation_model_inverse,
+        AudioDistanceModel.Linear => MaAttenuationModel.ma_attenuation_model_linear,
+        AudioDistanceModel.Exponential => MaAttenuationModel.ma_attenuation_model_exponential,
+        _ => throw new ArgumentOutOfRangeException(nameof(model))
+    };
 
     private sealed class BusRecord
     {

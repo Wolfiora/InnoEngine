@@ -52,7 +52,6 @@ internal abstract class ConverterInvoker
 
 internal sealed class ConverterInvoker<T> : ConverterInvoker
 {
-    private readonly SerializationNodeReuse m_reuse = new();
     private readonly SerializationConverter<T> m_converter;
 
     internal ConverterInvoker(
@@ -80,7 +79,13 @@ internal sealed class ConverterInvoker<T> : ConverterInvoker
         ObjectSerializationNode? prior = previous as ObjectSerializationNode;
         operation.RecordConverterWrite();
         long converterWrites = operation.converterWrites;
-        SerializationCaptureAttempt attempt = operation.Capture(valueType, typed, prior?.captureKey, m_converter);
+        SerializationCaptureAttempt attempt = SerializationCaptureAttempt.Capture(
+            operation,
+            valueType,
+            typed,
+            prior?.captureKey,
+            m_converter
+        );
         SerializationCaptureKey? key = attempt.key;
         if (key is not null && ReferenceEquals(key, prior?.captureKey))
         {
@@ -92,13 +97,13 @@ internal sealed class ConverterInvoker<T> : ConverterInvoker
         if (key is not null)
         {
             attempt.ValidateIdentities();
-            key = attempt.Verify(operation.Capture(valueType, typed, key, m_converter));
+            key = attempt.Verify(SerializationCaptureAttempt.Capture(operation, valueType, typed, key, m_converter));
             if (operation.converterWrites != converterWrites)
             {
                 key = null;
             }
         }
-        return m_reuse.WithCaptureKey(result, prior, key);
+        return SerializationNodeReuse.WithCaptureKey(result, prior, key);
     }
 
     internal override object Read(

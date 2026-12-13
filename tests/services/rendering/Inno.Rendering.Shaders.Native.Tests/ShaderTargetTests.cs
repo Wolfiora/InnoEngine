@@ -19,7 +19,6 @@ public sealed class ShaderTargetTests : IDisposable
     private readonly ShaderGraphDocument m_shaderGraphDocument = new();
     private readonly ShaderGraphTemplates m_shaderGraphTemplates = new();
 
-    private readonly SerializationContext m_emptyContext = new();
     private readonly GraphDocumentCodec m_graphCodec = new();
     private readonly ModuleHost m_modules;
     private readonly TypeCatalog m_types;
@@ -40,18 +39,18 @@ public sealed class ShaderTargetTests : IDisposable
         GraphDocument authored = m_shaderGraphDocument.Create(
             new ShaderDefinition("Surface", [], [], []),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
-        m_shaderGraphDocument.SetTarget(authored, "tests.surface-target", m_serialization, m_emptyContext);
+        m_shaderGraphDocument.SetTarget(authored, "tests.surface-target", m_serialization, SerializationContext.empty);
         byte[] before = m_graphCodec.Encode(authored, m_serialization);
-        GraphDocument expanded = m_targets.Expand(authored, m_serialization, m_emptyContext);
+        GraphDocument expanded = m_targets.Expand(authored, m_serialization, SerializationContext.empty);
         using var nodes = new ShaderNodeCompilerRegistry(m_types);
         ShaderGraphProgramResult result = new ShaderGraphProgramCompiler(nodes).Lower(
             expanded,
             "bgfx",
             new Dictionary<GraphNodeID, ShaderSourceModuleAnalysis>(),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         Assert.True(result.succeeded, string.Join("\n", result.diagnostics.Select(static value => value.message)));
         Assert.Equal(before, m_graphCodec.Encode(authored, m_serialization));
@@ -62,13 +61,13 @@ public sealed class ShaderTargetTests : IDisposable
     [Fact]
     public void UnavailableTargetPreservesTheAssignedIdentityAndAllAuthoredData()
     {
-        GraphDocument authored = m_shaderGraphTemplates.CreateRaster(m_serialization, m_emptyContext);
-        m_shaderGraphDocument.SetTarget(authored, "tests.unavailable-target", m_serialization, m_emptyContext);
+        GraphDocument authored = m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
+        m_shaderGraphDocument.SetTarget(authored, "tests.unavailable-target", m_serialization, SerializationContext.empty);
         byte[] before = m_graphCodec.Encode(authored, m_serialization);
         Assert.Contains(
             "tests.unavailable-target",
             Assert.Throws<ShaderTargetUnavailableException>(
-                () => m_targets.Expand(authored, m_serialization, m_emptyContext)
+                () => m_targets.Expand(authored, m_serialization, SerializationContext.empty)
             ).Message
         );
         Assert.Equal(before, m_graphCodec.Encode(authored, m_serialization));
@@ -77,12 +76,12 @@ public sealed class ShaderTargetTests : IDisposable
     [Fact]
     public void CancellationCannotPublishAnExpansionOrModifyTheSource()
     {
-        GraphDocument authored = m_shaderGraphTemplates.CreateRaster(m_serialization, m_emptyContext);
+        GraphDocument authored = m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
         byte[] before = m_graphCodec.Encode(authored, m_serialization);
         Assert.Throws<OperationCanceledException>(() => m_targets.Expand(
             authored,
             m_serialization,
-            m_emptyContext,
+            SerializationContext.empty,
             new CancellationToken(true)
         ));
         Assert.Equal(before, m_graphCodec.Encode(authored, m_serialization));
@@ -93,12 +92,12 @@ public sealed class ShaderTargetTests : IDisposable
     {
         using var templates = new ShaderGraphTemplateRegistry(m_types);
         Assert.Contains(templates.templates, static value => value.id == "tests.surface-template");
-        GraphDocument first = templates.Create("tests.surface-template", m_serialization, m_emptyContext);
-        GraphDocument second = templates.Create("tests.surface-template", m_serialization, m_emptyContext);
-        Assert.Equal("tests.surface-target", m_shaderGraphDocument.ReadTarget(first, m_serialization, m_emptyContext));
+        GraphDocument first = templates.Create("tests.surface-template", m_serialization, SerializationContext.empty);
+        GraphDocument second = templates.Create("tests.surface-template", m_serialization, SerializationContext.empty);
+        Assert.Equal("tests.surface-target", m_shaderGraphDocument.ReadTarget(first, m_serialization, SerializationContext.empty));
         first.RemoveMetadata(ShaderGraphDocument.TARGET_KEY);
-        Assert.Equal("tests.surface-target", m_shaderGraphDocument.ReadTarget(second, m_serialization, m_emptyContext));
-        Assert.Throws<InvalidOperationException>(() => templates.Create("missing", m_serialization, m_emptyContext));
+        Assert.Equal("tests.surface-target", m_shaderGraphDocument.ReadTarget(second, m_serialization, SerializationContext.empty));
+        Assert.Throws<InvalidOperationException>(() => templates.Create("missing", m_serialization, SerializationContext.empty));
     }
 
     public void Dispose()

@@ -55,7 +55,7 @@ public sealed partial class AssetEditingModule
         );
         using var change = new EditorHistoryChange(
             AssetHistoryKinds.SOURCE_OPERATION,
-            new EditorHistoryPayload(data.Encode())
+            EditorHistoryPayload.FromBytes(data.Encode())
         );
         try
         {
@@ -122,7 +122,7 @@ public sealed partial class AssetEditingModule
             );
             var change = new EditorHistoryChange(
                 AssetHistoryKinds.SOURCE_OPERATION,
-                new EditorHistoryPayload(data.Encode())
+                EditorHistoryPayload.FromBytes(data.Encode())
             );
             try
             {

@@ -14,7 +14,6 @@ public sealed class BgfxNativeProfileTests : IDisposable
 {
     private readonly NativeBindingPreparation m_nativeBindingPreparation = new();
     private readonly BgfxNativeBuild m_runtime = new();
-    private readonly BgfxToolsBuild m_tools = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoNativeProfileTests", Guid.NewGuid().ToString("N"));
 
     public BgfxNativeProfileTests()
@@ -71,14 +70,14 @@ public sealed class BgfxNativeProfileTests : IDisposable
         {
             Directory.CreateDirectory(Path.Combine(m_root, "extern", source));
         }
-        string project = Path.Combine(m_root, m_runtime.componentDescriptor.toolchainProject);
+        string project = Path.Combine(m_root, BgfxNativeBuild.componentDescriptor.toolchainProject);
         Directory.CreateDirectory(Path.GetDirectoryName(project)!);
         File.WriteAllText(project, "<Project />");
         NativeBuildRecipe recipe = tools
-                                   ? m_tools.CreateRecipe(context, profile)
-                                   : m_runtime.CreateRecipe(context, profile);
+                                   ? BgfxToolsBuild.CreateRecipe(context, profile)
+                                   : BgfxNativeBuild.CreateRecipe(context, profile);
         Assert.Equal(tools ? "bgfx-tools" : "bgfx", recipe.component);
-        Assert.Equal(tools ? null : m_runtime.componentDescriptor.bindingDefinition, recipe.owner.bindingDefinition);
+        Assert.Equal(tools ? null : BgfxNativeBuild.componentDescriptor.bindingDefinition, recipe.owner.bindingDefinition);
         Assert.Equal(1, profile.invocationCount);
         Assert.Contains(recipe.declarations, value => value == "generate=--with-shared-lib");
         Assert.Equal(tools, recipe.declarations.Contains("generate=--with-tools"));
@@ -90,9 +89,9 @@ public sealed class BgfxNativeProfileTests : IDisposable
     [Fact]
     public async Task OfflineToolsDoNotRequestRuntimeBindings()
     {
-        NativeComponentDescriptor tools = m_tools.componentDescriptor;
-        Assert.Equal(m_runtime.componentDescriptor.nativeProject, tools.nativeProject);
-        Assert.Equal(m_runtime.componentDescriptor.toolchainProject, tools.toolchainProject);
+        NativeComponentDescriptor tools = BgfxToolsBuild.componentDescriptor;
+        Assert.Equal(BgfxNativeBuild.componentDescriptor.nativeProject, tools.nativeProject);
+        Assert.Equal(BgfxNativeBuild.componentDescriptor.toolchainProject, tools.toolchainProject);
         Assert.Null(tools.bindingDefinition);
         using NativeBindingGenerationResult generations = await m_nativeBindingPreparation.PrepareAsync(
             CreateContext("fixture-new-target"),
@@ -118,7 +117,7 @@ public sealed class BgfxNativeProfileTests : IDisposable
         );
         return new NativeBuildContext(m_root, "debug")
             .WithToolchain(selection)
-            .WithComponentOptions(m_runtime.componentDescriptor, new NativeComponentBuildOptions(NativeLibraryKind.Shared));
+            .WithComponentOptions(BgfxNativeBuild.componentDescriptor, new NativeComponentBuildOptions(NativeLibraryKind.Shared));
     }
 
     private sealed class FixtureProfile(string target) : BgfxNativeBuildProfile

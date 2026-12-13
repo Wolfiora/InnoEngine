@@ -10,9 +10,7 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class DotNetSdkEnvironment
 {
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
-
-    private readonly string[] m_ambientSdkVariables =
+    private static readonly string[] AMBIENT_SDK_VARIABLES =
     [
         "MSBuildSDKsPath", "MSBUILD_EXE_PATH", "MSBuildExtensionsPath",
         "MSBuildExtensionsPath32", "MSBuildExtensionsPath64",
@@ -44,7 +42,7 @@ public sealed class DotNetSdkEnvironment
         IReadOnlyDictionary<string, string>? environment = null
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostPath);
-        string host = m_toolchainEnvironment.ResolveExecutable(hostPath);
+        string host = ToolchainEnvironment.ResolveExecutable(hostPath);
         var selected = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         if (environment is not null)
         {
@@ -53,7 +51,7 @@ public sealed class DotNetSdkEnvironment
                 selected[name] = value;
             }
         }
-        foreach (string variable in m_ambientSdkVariables)
+        foreach (string variable in AMBIENT_SDK_VARIABLES)
         {
             selected[variable] = null;
         }

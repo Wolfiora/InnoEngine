@@ -24,7 +24,7 @@ public sealed class UIRuntime : RuntimeSubsystem, IUIService
     private readonly IAssetArtifactLookup m_artifacts;
     private readonly Dictionary<FontRegistration, FontResidency> m_fonts = [];
     private readonly Dictionary<DocumentKey, FontRegistration[]> m_documentFonts = [];
-    private InputSnapshot m_input = new(0);
+    private InputSnapshot m_input = InputSnapshot.empty;
     private bool m_disposed;
 
     /// <summary>

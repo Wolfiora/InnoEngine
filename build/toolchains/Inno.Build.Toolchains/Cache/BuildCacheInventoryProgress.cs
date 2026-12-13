@@ -14,10 +14,8 @@ internal sealed class BuildCacheInventoryProgress(
     string workspace,
     bool readOnly
 ) {
-    private readonly BuildCachePaths m_cachePaths = new();
     private readonly BuildCacheFileInventory m_buildCacheFileInventory = new();
 
-    private readonly FileLeaseSource m_leases = new();
     private readonly PathBoundary m_paths = new();
     private readonly AtomicFile m_atomicFile = new();
 
@@ -31,7 +29,7 @@ internal sealed class BuildCacheInventoryProgress(
         FileLease reading;
         try
         {
-            reading = m_leases.AcquireSharedAsync(leasePath, TimeSpan.Zero, cancellationToken).AsTask().GetAwaiter().GetResult();
+            reading = FileLease.AcquireSharedAsync(leasePath, TimeSpan.Zero, cancellationToken).AsTask().GetAwaiter().GetResult();
         }
         catch (TimeoutException)
         {
@@ -69,7 +67,7 @@ internal sealed class BuildCacheInventoryProgress(
             {
                 // Only completed measurements are checkpoints. Dependencies, roots and retirement authority
                 // are always read again from the publisher; the checkpoint never authorizes deletion.
-                using FileLease writing = m_leases.AcquireAsync(Path.Combine(root, "progress.lock"), TimeSpan.Zero, cancellationToken)
+                using FileLease writing = FileLease.AcquireAsync(Path.Combine(root, "progress.lock"), TimeSpan.Zero, cancellationToken)
                     .AsTask()
                     .GetAwaiter()
                     .GetResult();
@@ -82,19 +80,19 @@ internal sealed class BuildCacheInventoryProgress(
         }
     }
 
-    internal void PruneRetired(
+    internal static void PruneRetired(
+        string workspace,
         IReadOnlyList<BuildCacheOwnerDescriptor> owners,
         CancellationToken cancellationToken
     ) {
         var paths = new PathBoundary();
-        var leases = new FileLeaseSource();
         string root = paths.RequireUnlinkedPath(workspace, Path.Combine(workspace, "artifacts", "cache-owners", "inventory"));
         if (!Directory.Exists(root))
         {
             return;
         }
         // The retirement caller retains every selected publisher gate. Progress never authorizes payload removal.
-        using FileLease writing = leases.AcquireAsync(Path.Combine(root, "progress.lock"), TimeSpan.Zero, cancellationToken)
+        using FileLease writing = FileLease.AcquireAsync(Path.Combine(root, "progress.lock"), TimeSpan.Zero, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -111,7 +109,7 @@ internal sealed class BuildCacheInventoryProgress(
                 throw new InvalidDataException("Inventory checkpoint does not match its registered path identity.");
             }
             string directory = paths.Resolve(workspace, relative);
-            if (!owners.Any(owner => owner.directory != directory && m_cachePaths.IsContained(owner.directory, directory))
+            if (!owners.Any(owner => owner.directory != directory && BuildCacheCleanupPlan.IsContained(owner.directory, directory))
                 || Directory.Exists(directory)
             ) {
                 continue;

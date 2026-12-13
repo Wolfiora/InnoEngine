@@ -24,7 +24,7 @@ internal sealed class AudioDeviceCandidate : IDisposable
         {
             m_mixer?.Dispose();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }
@@ -37,7 +37,7 @@ internal sealed class AudioDeviceCandidate : IDisposable
         {
             m_device?.Dispose();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }

@@ -8,37 +8,7 @@ namespace Inno.Audio;
 public readonly record struct AudioParameterID
 {
     /// <summary>
-    /// Protocol value for the standard cutoff or center-frequency parameter in hertz.
-    /// </summary>
-    public const string FREQUENCY_ID = "inno.audio.parameter.frequency-hz";
-
-    /// <summary>
-    /// Protocol value for the standard filter quality-factor parameter.
-    /// </summary>
-    public const string QUALITY_ID = "inno.audio.parameter.quality";
-
-    /// <summary>
-    /// Protocol value for the standard equalizer gain parameter in decibels.
-    /// </summary>
-    public const string GAIN_DECIBELS_ID = "inno.audio.parameter.gain-db";
-
-    /// <summary>
-    /// Protocol value for the standard equalizer shelf-slope parameter.
-    /// </summary>
-    public const string SHELF_SLOPE_ID = "inno.audio.parameter.shelf-slope";
-
-    /// <summary>
-    /// Protocol value for the standard delay duration parameter in milliseconds.
-    /// </summary>
-    public const string DELAY_MILLISECONDS_ID = "inno.audio.parameter.delay-ms";
-
-    /// <summary>
-    /// Protocol value for the standard delay feedback decay factor.
-    /// </summary>
-    public const string DECAY_ID = "inno.audio.parameter.decay";
-
-    /// <summary>
-    /// Creates an open processor parameter.
+    /// Creates an open processor parameter identifier.
     /// </summary>
     /// <param name="value">
     /// Stable parameter name within its processor protocol.
@@ -48,6 +18,36 @@ public readonly record struct AudioParameterID
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         this.value = value;
     }
+
+    /// <summary>
+    /// Gets the standard cutoff or center-frequency parameter in hertz.
+    /// </summary>
+    public static AudioParameterID frequency { get; } = new("inno.audio.parameter.frequency-hz");
+
+    /// <summary>
+    /// Gets the standard filter quality-factor parameter.
+    /// </summary>
+    public static AudioParameterID quality { get; } = new("inno.audio.parameter.quality");
+
+    /// <summary>
+    /// Gets the standard equalizer gain parameter in decibels.
+    /// </summary>
+    public static AudioParameterID gainDecibels { get; } = new("inno.audio.parameter.gain-db");
+
+    /// <summary>
+    /// Gets the standard equalizer shelf-slope parameter.
+    /// </summary>
+    public static AudioParameterID shelfSlope { get; } = new("inno.audio.parameter.shelf-slope");
+
+    /// <summary>
+    /// Gets the standard delay duration parameter in milliseconds.
+    /// </summary>
+    public static AudioParameterID delayMilliseconds { get; } = new("inno.audio.parameter.delay-ms");
+
+    /// <summary>
+    /// Gets the standard delay feedback decay factor.
+    /// </summary>
+    public static AudioParameterID decay { get; } = new("inno.audio.parameter.decay");
 
     /// <summary>
     /// Gets the stable parameter protocol value.

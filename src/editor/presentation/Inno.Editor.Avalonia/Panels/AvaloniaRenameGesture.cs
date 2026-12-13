@@ -8,33 +8,13 @@ using Avalonia.VisualTree;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed class AvaloniaRenameGesture
+internal sealed class AvaloniaRenameGesture(Control caption)
 {
     internal const Key KEY = Key.F2;
-    private readonly TimeSpan m_renameWindow = TimeSpan.FromSeconds(1.5);
+    private static readonly TimeSpan RENAME_WINDOW = TimeSpan.FromSeconds(1.5);
 
-    internal InlineEditableCaption ReplaceLabel(
-        Panel parent,
-        TextBlock label
-    ) {
-        int index = parent.Children.IndexOf(label);
-        int column = Grid.GetColumn(label);
-        parent.Children.RemoveAt(index);
-        var caption = new InlineEditableCaption(label, this);
-        Grid.SetColumn(caption, column);
-        parent.Children.Insert(index, caption);
-        return caption;
-    }
-
-    internal bool IsEditingSource(object? source)
-        => (source as Visual)?.FindAncestorOfType<TextBox>(includeSelf: true) is not null;
-
-    internal bool Matches(KeyEventArgs args) => args.Key == KEY && args.KeyModifiers == KeyModifiers.None;
-
-    internal void Bind(
-        Control caption,
-        Action rename
-    ) {
+    internal void Bind(Action rename)
+    {
         long previous = 0;
         Point? press = null;
         Point lastClick = default;
@@ -69,7 +49,7 @@ internal sealed class AvaloniaRenameGesture
             TimeSpan elapsed = Stopwatch.GetElapsedTime(previous, now);
             TimeSpan doubleTap = caption.GetPlatformSettings()?.GetDoubleTapTime(args.Pointer.Type)
                                  ?? TimeSpan.FromMilliseconds(500);
-            if (previous != 0 && elapsed > doubleTap && elapsed <= doubleTap + m_renameWindow && Near(lastClick, end))
+            if (previous != 0 && elapsed > doubleTap && elapsed <= doubleTap + RENAME_WINDOW && Near(lastClick, end))
             {
                 previous = 0;
                 rename();
@@ -88,7 +68,9 @@ internal sealed class AvaloniaRenameGesture
         };
     }
 
-    private bool Near(
+    internal static bool Matches(KeyEventArgs args) => args.Key == KEY && args.KeyModifiers == KeyModifiers.None;
+
+    private static bool Near(
         Point left,
         Point right
     ) => Math.Abs(left.X - right.X) <= 4 && Math.Abs(left.Y - right.Y) <= 4;

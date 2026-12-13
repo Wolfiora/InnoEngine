@@ -39,10 +39,10 @@ public sealed class BrowserWasm32BuildIntegration
         var standardSupportPackRequirements = new StandardSupportPackRequirements();
         ArgumentNullException.ThrowIfNull(context);
         var generator = new NativeBindingGenerator(m_bindings.Create());
-        var products = new BrowserWasm32NativeProducts(bgfx);
+        var products = new BrowserWasm32NativeProducts();
         ProductNativeBuildPlan player = standardNativeComponents.CreateStaticPlayer(products.Options, m_layout.Map);
         var validator = new PlayerSupportPackClosureValidator(
-            standardSupportPackRequirements.CreateStatic(player, m_module.target.id, m_linker.plan),
+            standardSupportPackRequirements.CreateStatic(player, BrowserWasm32BuildModule.target.id, m_linker.plan),
             new BrowserWasm32SupportPackValidator(),
             null
         );

@@ -438,7 +438,7 @@ public sealed partial class AssetPipeline
         {
             throw new ArgumentException("Asset source path is required.", parameterName);
         }
-        if (path.source != new AssetSourceID())
+        if (path.source != AssetSourceID.project)
         {
             throw new InvalidOperationException($"Asset source '{path.source}' is read-only.");
         }
@@ -521,7 +521,7 @@ public sealed partial class AssetPipeline
         File.Move(stagedMetaPath, metaPath);
     }
 
-    private void DeleteTransactionDirectorySafely(string transactionRoot)
+    private static void DeleteTransactionDirectorySafely(string transactionRoot)
     {
         try
         {

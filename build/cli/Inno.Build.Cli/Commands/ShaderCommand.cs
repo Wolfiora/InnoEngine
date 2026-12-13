@@ -21,15 +21,12 @@ internal sealed class ShaderCommand
 {
     private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
     private readonly StandardBuildCaches m_standardBuildCaches = new();
-    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
 
     internal async Task RunAsync(
         BuildCommandContext request,
         BuildCommandLine options,
         CancellationToken cancellationToken
     ) {
-        var graphicsApiParser = new GraphicsApiParser();
-
         string root = request.root;
         string configuration = request.configuration;
         BuildTargetID target = request.target;
@@ -37,8 +34,8 @@ internal sealed class ShaderCommand
         BuildCompositionContext context = request.composition;
         BuildDistribution distribution = request.distribution;
 
-        BgfxShaderTargetProfile platform = m_standardBuildDistributionFactory.Create(context).ResolveShaderTarget(target);
-        if (!graphicsApiParser.TryParse(options.Require("renderer"), out GraphicsApi renderer))
+        BgfxShaderTargetProfile platform = StandardBuildDistribution.Create(context).ResolveShaderTarget(target);
+        if (!GraphicsApi.TryParse(options.Require("renderer"), out GraphicsApi renderer))
         {
             throw new ArgumentException("The shader platform or rendering API is invalid.");
         }
@@ -73,7 +70,7 @@ internal sealed class ShaderCommand
             ))
         );
         string includes = Path.GetDirectoryName(product.files.Single(file => Path.GetFileName(file) == "bgfx_shader.sh"))!;
-        var inputs = new ShaderBuildInputs(options.Require("assets"), cancellationToken);
+        ShaderBuildInputs inputs = ShaderBuildInputs.Capture(options.Require("assets"), cancellationToken);
         using ProcessOwnedDirectory compilation = await m_standardBuildCaches.CreateShaderWorkspaceAsync(
             root,
             cancellationToken

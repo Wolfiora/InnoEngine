@@ -62,7 +62,7 @@ public sealed class ScriptExecutionFrame
     /// </summary>
     public const int PROPERTY_BYTES_LIMIT = ScriptExecutionChannel.FRAME_LIMIT;
 
-    private readonly UTF8Encoding m_utf8 = new(false, true);
+    private static readonly UTF8Encoding UTF8 = new(false, true);
 
     /// <summary>
     /// Sends one frame and waits for the worker to finish advancing it.
@@ -94,7 +94,7 @@ public sealed class ScriptExecutionFrame
         {
             throw new InvalidDataException("The script execution worker did not complete the frame.");
         }
-        return (response[0] == ADVANCED_WITH_CHANGES, ReadTextInput(response.AsSpan(1)));
+        return (response[0] == ADVANCED_WITH_CHANGES, ScriptExecutionTextInput.Read(response.AsSpan(1)));
     }
 
     /// <summary>
@@ -138,18 +138,18 @@ public sealed class ScriptExecutionFrame
             .ConfigureAwait(false);
         if (response is [ADVANCED or ADVANCED_WITH_CHANGES, ..])
         {
-            return (response[0] == ADVANCED_WITH_CHANGES, null, ReadTextInput(response.AsSpan(1)));
+            return (response[0] == ADVANCED_WITH_CHANGES, null, ScriptExecutionTextInput.Read(response.AsSpan(1)));
         }
         if (response is null || response.Length < RENDER_HEADER_SIZE
             || response[0] is not (RENDERED or RENDERED_WITH_CHANGES)
         ) {
             throw new InvalidDataException("The script execution worker did not complete the rendered frame.");
         }
-        ScriptExecutionTextInput? textInput = ReadTextInput(response.AsSpan(RENDER_HEADER_SIZE));
+        ScriptExecutionTextInput? textInput = ScriptExecutionTextInput.Read(response.AsSpan(RENDER_HEADER_SIZE));
         long frameNumber = BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(1));
         int width = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(RENDER_WIDTH_OFFSET));
         int height = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(RENDER_HEIGHT_OFFSET));
-        int bytes = GetPixelSize(width, height);
+        int bytes = ScriptExecutionRenderedFrame.GetPixelSize(width, height);
         if (frameNumber <= 0 || bytes == 0 || size != (width, height))
         {
             throw new InvalidDataException("The script execution image metadata is invalid.");
@@ -197,7 +197,7 @@ public sealed class ScriptExecutionFrame
             await channel.WriteAsync(completion, cancellationToken).ConfigureAwait(false);
             return;
         }
-        int bytes = GetPixelSize(output.width, output.height);
+        int bytes = ScriptExecutionRenderedFrame.GetPixelSize(output.width, output.height);
         if (output.frameNumber <= 0 || bytes == 0 || output.pixels.Length != bytes)
         {
             throw new ArgumentException("The script execution image is invalid.", nameof(output));
@@ -243,7 +243,7 @@ public sealed class ScriptExecutionFrame
         {
             throw new InvalidDataException("The script execution worker did not accept the capture request.");
         }
-        ScriptExecutionSceneSet? scenes = await new ScriptExecutionSceneSet.Receiver().ReceiveAsync(channel, journal, cancellationToken)
+        ScriptExecutionSceneSet? scenes = await ScriptExecutionSceneSet.ReceiveAsync(channel, journal, cancellationToken)
             .ConfigureAwait(false);
         if (scenes is null)
         {
@@ -403,14 +403,14 @@ public sealed class ScriptExecutionFrame
         string name
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (target == Guid.Empty || m_utf8.GetByteCount(name) > NAME_LIMIT)
+        if (target == Guid.Empty || UTF8.GetByteCount(name) > NAME_LIMIT)
         {
             throw new ArgumentException("Invalid execution property address.");
         }
-        var request = new byte[1 + GUID_SIZE + m_utf8.GetByteCount(name)];
+        var request = new byte[1 + GUID_SIZE + UTF8.GetByteCount(name)];
         request[0] = READ_PROPERTY;
         target.TryWriteBytes(request.AsSpan(1));
-        m_utf8.GetBytes(name, request.AsSpan(1 + GUID_SIZE));
+        UTF8.GetBytes(name, request.AsSpan(1 + GUID_SIZE));
         return request;
     }
 
@@ -430,7 +430,7 @@ public sealed class ScriptExecutionFrame
             throw new InvalidDataException("Invalid property request length or marker.");
         }
         var target = new Guid(request.Span.Slice(1, GUID_SIZE));
-        string name = m_utf8.GetString(request.Span[(1 + GUID_SIZE)..]);
+        string name = UTF8.GetString(request.Span[(1 + GUID_SIZE)..]);
         if (target == Guid.Empty || string.IsNullOrWhiteSpace(name))
         {
             throw new InvalidDataException("Invalid execution property address.");
@@ -469,7 +469,7 @@ public sealed class ScriptExecutionFrame
         {
             throw new InvalidDataException("Invalid execution property reply.");
         }
-        return m_utf8.GetString(response.AsSpan(1));
+        return UTF8.GetString(response.AsSpan(1));
     }
 
     /// <summary>
@@ -492,13 +492,13 @@ public sealed class ScriptExecutionFrame
         string? json,
         CancellationToken cancellationToken
     ) {
-        if (string.IsNullOrEmpty(json) || m_utf8.GetByteCount(json) >= ScriptExecutionChannel.FRAME_LIMIT)
+        if (string.IsNullOrEmpty(json) || UTF8.GetByteCount(json) >= ScriptExecutionChannel.FRAME_LIMIT)
         {
             return channel.WriteAsync(new byte[] { PROPERTY_UNAVAILABLE }, cancellationToken);
         }
-        var response = new byte[1 + m_utf8.GetByteCount(json)];
+        var response = new byte[1 + UTF8.GetByteCount(json)];
         response[0] = PROPERTY;
-        m_utf8.GetBytes(json, response.AsSpan(1));
+        UTF8.GetBytes(json, response.AsSpan(1));
         return channel.WriteAsync(response, cancellationToken);
     }
 
@@ -711,7 +711,7 @@ public sealed class ScriptExecutionFrame
         int width = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(WIDTH_OFFSET));
         int height = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(HEIGHT_OFFSET));
         if (command == ScriptExecutionWorldCommand.AdvanceWithOutput
-            ? GetPixelSize(width, height) == 0
+            ? ScriptExecutionRenderedFrame.GetPixelSize(width, height) == 0
             : width != 0 || height != 0
         ) {
             throw new InvalidDataException("Invalid output dimensions for the requested frame.");
@@ -818,44 +818,7 @@ public sealed class ScriptExecutionFrame
         return ReplyWithOutputAsync(channel, null, null, changed, cancellationToken);
     }
 
-    internal int GetPixelSize(
-        int width,
-        int height
-    ) {
-        if (width <= 0 || height <= 0 || width > ScriptExecutionRenderedFrame.PIXEL_BYTES_LIMIT / 4 / height)
-        {
-            return 0;
-        }
-        return width * height * 4;
-    }
-
-    internal ScriptExecutionTextInput? ReadTextInput(ReadOnlySpan<byte> bytes)
-    {
-        if (bytes.IsEmpty)
-        {
-            return null;
-        }
-        if (bytes.Length != ScriptExecutionTextInput.SIZE)
-        {
-            throw new InvalidDataException("Invalid text input payload length.");
-        }
-        var request = new ScriptExecutionTextInput(
-            BinaryPrimitives.ReadInt32LittleEndian(bytes),
-            BinaryPrimitives.ReadSingleLittleEndian(bytes[4..]),
-            BinaryPrimitives.ReadSingleLittleEndian(bytes[8..]),
-            BinaryPrimitives.ReadSingleLittleEndian(bytes[12..]),
-            BinaryPrimitives.ReadSingleLittleEndian(bytes[16..])
-        );
-        if (request.control <= 0 || !float.IsFinite(request.x) || !float.IsFinite(request.y)
-            || !float.IsFinite(request.width) || !float.IsFinite(request.height)
-            || request.width <= 0 || request.height <= 0
-        ) {
-            throw new InvalidDataException("Invalid text control or caret rectangle.");
-        }
-        return request;
-    }
-
-    private ValueTask SendPreviewAsync(
+    private static ValueTask SendPreviewAsync(
         ScriptExecutionChannel channel,
         byte operation,
         Guid previewID,
@@ -869,7 +832,7 @@ public sealed class ScriptExecutionFrame
         return channel.WriteAsync(request, cancellationToken);
     }
 
-    private async ValueTask<ScriptExecutionWorldState?> ReceiveStateAsync(
+    private static async ValueTask<ScriptExecutionWorldState?> ReceiveStateAsync(
         ScriptExecutionChannel channel,
         CancellationToken cancellationToken
     ) {
@@ -905,7 +868,7 @@ public sealed class ScriptExecutionFrame
         return state;
     }
 
-    private ValueTask SendFrameAsync(
+    private static ValueTask SendFrameAsync(
         ScriptExecutionChannel channel,
         byte command,
         float deltaTime,
@@ -922,7 +885,7 @@ public sealed class ScriptExecutionFrame
         {
             throw new ArgumentOutOfRangeException(nameof(input));
         }
-        if (command == ADVANCE_WITH_OUTPUT && GetPixelSize(size.width, size.height) == 0)
+        if (command == ADVANCE_WITH_OUTPUT && ScriptExecutionRenderedFrame.GetPixelSize(size.width, size.height) == 0)
         {
             throw new ArgumentOutOfRangeException(nameof(size));
         }
@@ -935,7 +898,7 @@ public sealed class ScriptExecutionFrame
         return channel.WriteAsync(request, cancellationToken);
     }
 
-    private void ValidateState(ScriptExecutionWorldState state)
+    private static void ValidateState(ScriptExecutionWorldState state)
     {
         if (state.frameCount < 0 || state.sceneIDs.Count > ScriptExecutionSceneSet.SCENE_LIMIT)
         {

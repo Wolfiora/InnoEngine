@@ -12,30 +12,6 @@ public readonly struct AtomicFile
     private const string CANDIDATE_MARKER = ".staging-";
 
     /// <summary>
-    /// Recognizes the reserved temporary file names created by atomic byte publication.
-    /// </summary>
-    /// <param name="path">
-    /// The file name or path to inspect without opening the file.
-    /// </param>
-    /// <returns>
-    /// True for a nonempty destination name followed by the reserved marker and a complete hexadecimal operation identity.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    /// The path is null.
-    /// </exception>
-    /// <remarks>
-    /// Recognition excludes transient payloads from source discovery. It does not establish ownership or authorize deletion.
-    /// </remarks>
-    public bool IsCandidatePath(string path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        ReadOnlySpan<char> name = Path.GetFileName(path.AsSpan());
-        int marker = name.Length - CANDIDATE_MARKER.Length - 32;
-        return marker > 0 && name.Slice(marker, CANDIDATE_MARKER.Length).SequenceEqual(CANDIDATE_MARKER)
-               && Guid.TryParseExact(name[(marker + CANDIDATE_MARKER.Length)..], "N", out _);
-    }
-
-    /// <summary>
     /// Writes a complete byte payload and atomically installs it at the destination.
     /// </summary>
     /// <param name="path">
@@ -224,7 +200,31 @@ public readonly struct AtomicFile
         rename.MoveFile(candidate, target, overwrite);
     }
 
-    private string NormalizeDestination(string path)
+    /// <summary>
+    /// Recognizes the reserved temporary file names created by atomic byte publication.
+    /// </summary>
+    /// <param name="path">
+    /// The file name or path to inspect without opening the file.
+    /// </param>
+    /// <returns>
+    /// True for a nonempty destination name followed by the reserved marker and a complete hexadecimal operation identity.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// The path is null.
+    /// </exception>
+    /// <remarks>
+    /// Recognition excludes transient payloads from source discovery. It does not establish ownership or authorize deletion.
+    /// </remarks>
+    public static bool IsCandidatePath(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ReadOnlySpan<char> name = Path.GetFileName(path.AsSpan());
+        int marker = name.Length - CANDIDATE_MARKER.Length - 32;
+        return marker > 0 && name.Slice(marker, CANDIDATE_MARKER.Length).SequenceEqual(CANDIDATE_MARKER)
+               && Guid.TryParseExact(name[(marker + CANDIDATE_MARKER.Length)..], "N", out _);
+    }
+
+    private static string NormalizeDestination(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         string destination = Path.GetFullPath(path);
@@ -237,7 +237,7 @@ public readonly struct AtomicFile
         return destination;
     }
 
-    private string NormalizeFileDestination(string path)
+    private static string NormalizeFileDestination(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         string destination = Path.GetFullPath(path);

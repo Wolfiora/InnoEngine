@@ -10,5 +10,6 @@ public sealed class BaseResolveAction : EditorAction<BaseTarget>
     /// <returns>
     /// The operation outcome and any produced identities.
     /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext<BaseTarget> context) => new EditorActionResult();
+    protected override EditorActionResult Execute(EditorActionContext<BaseTarget> context)
+        => EditorActionResult.Success();
 }

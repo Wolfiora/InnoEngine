@@ -14,8 +14,6 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class ManagedOutputOwnershipTests
 {
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
-
     private readonly PathBoundary m_paths = new();
 
     [Fact]
@@ -25,7 +23,7 @@ public sealed class ManagedOutputOwnershipTests
         string owner = Path.Combine(Path.GetTempPath(), "InnoManagedOutputTests");
         string fixture = m_paths.Resolve(owner, Guid.NewGuid().ToString("N"));
         string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
-                      ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+                      ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         List<Dictionary<string, string>> outputs = [];
         Directory.CreateDirectory(fixture);
         try
@@ -103,7 +101,7 @@ public sealed class ManagedOutputOwnershipTests
                 """);
             await File.WriteAllTextAsync(Path.Combine(fixture, "Shared.cs"), "public sealed class Shared { }");
             string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
-                          ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+                          ?? ToolchainEnvironment.ResolveExecutable("dotnet");
             List<string> common = [$"-p:Configuration={configuration}"];
             if (artifacts)
             {

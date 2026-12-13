@@ -41,7 +41,7 @@ public sealed class MacOSArm64PlayerSupportPackSource : IPlayerSupportPackSource
         m_preparation = new FilePlayerSupportPackPreparation(
             target,
             "osx-arm64",
-            MacOSArm64BuildModule.TARGET_ID,
+            MacOSArm64BuildModule.target.id.value,
             ".dylib",
             supportPackValidator,
             "platforms/MacOSArm64/player/Inno.Player.MacOSArm64/Inno.Player.MacOSArm64.csproj",
@@ -59,7 +59,7 @@ public sealed class MacOSArm64PlayerSupportPackSource : IPlayerSupportPackSource
     }
 
     /// <inheritdoc/>
-    public BuildTargetID target { get; } = new(MacOSArm64BuildModule.TARGET_ID);
+    public BuildTargetID target => MacOSArm64BuildModule.target.id;
 
     /// <inheritdoc/>
     public ValueTask<PlayerSupportPackPlan> CreatePlanAsync(

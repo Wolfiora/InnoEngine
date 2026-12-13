@@ -20,7 +20,7 @@ public sealed class DocumentationPublicationTests
         {
             string project = Path.Combine(engine, "tools/Inno.Tooling.Cli/Inno.Tooling.Cli.csproj");
             string output = Path.Combine(root, "sdk");
-            string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+            string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
             await m_toolchainEnvironment.RunAsync(
                 sdk,
                 ["build", project, "-c", "Release", "--artifacts-path", output, "--disable-build-servers"],

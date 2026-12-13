@@ -41,29 +41,10 @@ public sealed class EditorProductSession : IDisposable
     private bool m_retiring;
     private bool m_disposed;
 
-    /// <summary>
-    /// Opens the common engine, project, and Edit session lifetime for a product.
-    /// </summary>
-    /// <param name="options">
-    /// Product-selected engine, session, script, and service composition.
-    /// </param>
-    /// <param name="resources">
-    /// Empty dedicated scope that remains caller-owned until construction succeeds. Ownership then transfers to
-    /// the returned product; when startup fails, the caller retains the scope and must retire it.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels startup before ownership is transferred to the returned session.
-    /// </param>
-    /// <exception cref="TimeoutException">
-    /// The project is already owned by another editor.
-    /// </exception>
-    /// <exception cref="OperationCanceledException">
-    /// Startup was canceled.
-    /// </exception>
-    public EditorProductSession(
+    private EditorProductSession(
         EditorHostOptions options,
         LifetimeScope resources,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(resources);
@@ -75,7 +56,7 @@ public sealed class EditorProductSession : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         EngineHost engine = resources.Own(options.createEngineHost());
         EditorProject project = resources.Own(
-            new EditorProject(
+            EditorProject.Open(
                 options.projectDirectory,
                 engine,
                 options.dotnetHost,
@@ -395,6 +376,34 @@ public sealed class EditorProductSession : IDisposable
         m_resources.Dispose();
         m_disposed = true;
     }
+
+    /// <summary>
+    /// Opens the common engine, project, and Edit session lifetime for a product.
+    /// </summary>
+    /// <param name="options">
+    /// Product-selected engine, session, script, and service composition.
+    /// </param>
+    /// <param name="resources">
+    /// Empty dedicated scope that remains caller-owned until construction succeeds. Ownership then transfers to
+    /// the returned product; when startup fails, the caller retains the scope and must retire it.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels startup before ownership is transferred to the returned session.
+    /// </param>
+    /// <returns>
+    /// The active session that now owns the supplied lifetime scope.
+    /// </returns>
+    /// <exception cref="TimeoutException">
+    /// The project is already owned by another editor.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// Startup was canceled.
+    /// </exception>
+    public static EditorProductSession Open(
+        EditorHostOptions options,
+        LifetimeScope resources,
+        CancellationToken cancellationToken = default
+    ) => new(options, resources, cancellationToken);
 
     private void EnsureActive() => ObjectDisposedException.ThrowIf(m_retiring || m_disposed, this);
 

@@ -11,8 +11,8 @@ public readonly struct LogSessionContext
     /// <summary>
     /// Gets the runtime session associated with the current asynchronous execution flow.
     /// </summary>
-    public LogSessionID current
-        => ExecutionBindingManager.instance.TryGet<BindingKey, LogSessionID>(out LogSessionID session) ? session : default;
+    public static LogSessionID current
+        => ExecutionBindingManager.instance.TryGet<BindingKey, LogSessionID>(out LogSessionID session) ? session : LogSessionID.none;
 
     /// <summary>
     /// Enters a nested execution scope whose emitted logs belong to the supplied runtime session.

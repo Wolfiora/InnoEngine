@@ -552,7 +552,7 @@ public sealed class EditorSettingObject : ISerializable
         T value
     ) {
         ValidateName(name);
-        EditorSettingValue next = CreateValue(value);
+        EditorSettingValue next = EditorSettingValue.Create(value);
         if (m_values.TryGetValue(name, out EditorSettingValue? current)
             && current.ValueEquals(next)
         ) {
@@ -569,109 +569,5 @@ public sealed class EditorSettingObject : ISerializable
         Set(name, (T[])value.Clone());
     }
 
-    private void ValidateName(string name) => ArgumentException.ThrowIfNullOrWhiteSpace(name);
-
-    private EditorSettingValue CreateValue<T>(T value)
-    {
-        Type type = typeof(T);
-        if (type == typeof(bool))
-        {
-            return new EditorSettingValue { kind = EditorSettingValueKind.Boolean, booleanValue = (bool)(object)value! };
-        }
-        if (type == typeof(int))
-        {
-            return new EditorSettingValue { kind = EditorSettingValueKind.Int32, int32Value = (int)(object)value! };
-        }
-        if (type == typeof(uint))
-        {
-            return new EditorSettingValue { kind = EditorSettingValueKind.UInt32, uint32Value = (uint)(object)value! };
-        }
-        if (type == typeof(long))
-        {
-            return new EditorSettingValue { kind = EditorSettingValueKind.Int64, int64Value = (long)(object)value! };
-        }
-        if (type == typeof(ulong))
-        {
-            return new EditorSettingValue { kind = EditorSettingValueKind.UInt64, uint64Value = (ulong)(object)value! };
-        }
-        if (type == typeof(float))
-        {
-            return new EditorSettingValue { kind = EditorSettingValueKind.Single, singleValue = (float)(object)value! };
-        }
-        if (type == typeof(double))
-        {
-            return new EditorSettingValue { kind = EditorSettingValueKind.Double, doubleValue = (double)(object)value! };
-        }
-        if (type == typeof(string))
-        {
-            string? text = (string?)(object?)value;
-            return new EditorSettingValue
-            {
-                kind = EditorSettingValueKind.String,
-                hasStringValue = text is not null,
-                stringValue = text ?? string.Empty
-            };
-        }
-        if (type == typeof(bool[]))
-        {
-            return new EditorSettingValue
-            {
-                kind = EditorSettingValueKind.BooleanArray,
-                booleanArrayValue = CopyArray((bool[])(object)value!)
-            };
-        }
-        if (type == typeof(int[]))
-        {
-            return new EditorSettingValue { kind = EditorSettingValueKind.Int32Array, int32ArrayValue = CopyArray((int[])(object)value!) };
-        }
-        if (type == typeof(uint[]))
-        {
-            return new EditorSettingValue
-            {
-                kind = EditorSettingValueKind.UInt32Array,
-                uint32ArrayValue = CopyArray((uint[])(object)value!)
-            };
-        }
-        if (type == typeof(float[]))
-        {
-            return new EditorSettingValue
-            {
-                kind = EditorSettingValueKind.SingleArray,
-                singleArrayValue = CopyArray((float[])(object)value!)
-            };
-        }
-        if (type == typeof(double[]))
-        {
-            return new EditorSettingValue
-            {
-                kind = EditorSettingValueKind.DoubleArray,
-                doubleArrayValue = CopyArray((double[])(object)value!)
-            };
-        }
-        if (type == typeof(string[]))
-        {
-            string?[] source = (string?[])(object)value!;
-            var values = new string[source.Length];
-            var nulls = new bool[source.Length];
-            for (int i = 0; i < source.Length; i++)
-            {
-                nulls[i] = source[i] is null;
-                values[i] = source[i] ?? string.Empty;
-            }
-            return new EditorSettingValue
-            {
-                kind = EditorSettingValueKind.StringArray,
-                stringArrayValue = values,
-                stringArrayNulls = nulls
-            };
-        }
-
-        throw new NotSupportedException($"Editor Settings values do not support '{type.FullName}'.");
-    }
-
-    private T[] CopyArray<T>(T[] value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        return (T[])value.Clone();
-    }
+    private static void ValidateName(string name) => ArgumentException.ThrowIfNullOrWhiteSpace(name);
 }

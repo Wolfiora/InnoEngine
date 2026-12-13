@@ -15,38 +15,6 @@ public sealed class AssetSample
     public const string FILE_TYPE = ".isample";
 
     /// <summary>
-    /// Determines whether the final path segment uses the sample-directory naming convention.
-    /// </summary>
-    /// <param name="path">
-    /// The isolated source path to inspect.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the final segment starts with <c>~</c>, regardless of whether
-    /// the path belongs to the writable Project source or an installed Plugin source.
-    /// </returns>
-    public bool HasSampleDirectoryName(AssetPath path)
-    {
-        if (!path.isValid || string.IsNullOrEmpty(path.localPath))
-        {
-            return false;
-        }
-        return Path.GetFileName(path.localPath).StartsWith('~');
-    }
-
-    /// <summary>
-    /// Determines whether the final segment identifies a sample directory.
-    /// </summary>
-    /// <param name="path">
-    /// The isolated source path to inspect.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the path belongs to an installed Plugin source and its final
-    /// segment starts with <c>~</c>. A Project directory with the same name remains normal writable
-    /// authoring content.
-    /// </returns>
-    public bool IsRoot(AssetPath path) => path.source != new AssetSourceID() && HasSampleDirectoryName(path);
-
-    /// <summary>
     /// Determines whether a source path is a sample directory or is contained by one.
     /// </summary>
     /// <param name="path">
@@ -62,7 +30,7 @@ public sealed class AssetSample
     public bool Contains(
         AssetPath path,
         bool isDirectory
-    ) => path.source != new AssetSourceID() && ContainsTildeDirectory(path, isDirectory);
+    ) => path.source != AssetSourceID.project && ContainsTildeDirectory(path, isDirectory);
 
     /// <summary>
     /// Gets the original sample directory name for a writable Project copy.
@@ -110,7 +78,39 @@ public sealed class AssetSample
         bool isDirectory
     ) => ContainsTildeDirectory(path, isDirectory);
 
-    private bool ContainsTildeDirectory(
+    /// <summary>
+    /// Determines whether the final path segment uses the sample-directory naming convention.
+    /// </summary>
+    /// <param name="path">
+    /// The isolated source path to inspect.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the final segment starts with <c>~</c>, regardless of whether
+    /// the path belongs to the writable Project source or an installed Plugin source.
+    /// </returns>
+    public static bool HasSampleDirectoryName(AssetPath path)
+    {
+        if (!path.isValid || string.IsNullOrEmpty(path.localPath))
+        {
+            return false;
+        }
+        return Path.GetFileName(path.localPath).StartsWith('~');
+    }
+
+    /// <summary>
+    /// Determines whether the final segment identifies a sample directory.
+    /// </summary>
+    /// <param name="path">
+    /// The isolated source path to inspect.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the path belongs to an installed Plugin source and its final
+    /// segment starts with <c>~</c>. A Project directory with the same name remains normal writable
+    /// authoring content.
+    /// </returns>
+    public static bool IsRoot(AssetPath path) => path.source != AssetSourceID.project && HasSampleDirectoryName(path);
+
+    private static bool ContainsTildeDirectory(
         AssetPath path,
         bool isDirectory
     ) {

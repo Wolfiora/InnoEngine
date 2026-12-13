@@ -18,8 +18,8 @@ internal sealed class UndoEditorAction : EditorAction
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => context.history.canUndo
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability(context.history.undoUnavailableReason ?? "There is no change to undo.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable(context.history.undoUnavailableReason ?? "There is no change to undo.");
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext context)
@@ -35,5 +35,5 @@ internal sealed class UndoEditorAction : EditorAction
     /// The operation outcome and any produced identities.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext context)
-        => new EditorActionResult(context.history.Undo());
+        => EditorActionResult.FromHistory(context.history.Undo());
 }

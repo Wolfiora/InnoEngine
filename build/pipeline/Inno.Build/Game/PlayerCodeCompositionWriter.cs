@@ -85,7 +85,7 @@ internal sealed class PlayerCodeCompositionWriter
         ).ConfigureAwait(false);
     }
 
-    private string Quote(string value)
+    private static string Quote(string value)
     {
         var literal = new StringBuilder("\"");
         foreach (char character in value)

@@ -11,7 +11,7 @@ internal sealed class BrowserWasm32BindingProfile
 {
     internal NativeBindingProfile Create()
         => new(
-            BrowserWasm32BuildModule.TARGET_ID,
+            BrowserWasm32BuildModule.target.id.value,
             new TargetConfiguration { id = "emscripten-wasm32-emscripten" },
             new ManagedRuntimeId("dotnet.mono-wasm"),
             ["platforms/BrowserWasm32/integrations/Inno.Integration.BrowserWasm32.Build/Bindings/BrowserWasm32BindingProfile.cs"],

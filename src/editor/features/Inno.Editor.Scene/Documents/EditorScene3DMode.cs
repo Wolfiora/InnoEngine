@@ -26,7 +26,7 @@ internal sealed class EditorScene3DMode(
         EditorSceneModeContext context
     ) : IEditorSceneModeSession
     {
-        private readonly EditorViewportKindID m_kind = new("inno.editor.viewport.scene");
+        private static readonly EditorViewportKindID KIND = new("inno.editor.viewport.scene");
         private readonly EditorViewportNavigation m_editorViewportNavigation = new();
         private readonly HashSet<KeyCode> m_keys = [];
         private EditorViewportNavigationCapabilities m_capabilities;
@@ -45,7 +45,7 @@ internal sealed class EditorScene3DMode(
             AdvanceNavigation(sample);
             EngineVector2? pick = m_pick;
             m_pick = null;
-            return new EditorSceneViewPlan { outputKind = m_kind.value, showContributorGizmos = true, contributorPick = pick };
+            return new EditorSceneViewPlan { outputKind = KIND.value, showContributorGizmos = true, contributorPick = pick };
         }
 
         /// <inheritdoc/>
@@ -131,7 +131,7 @@ internal sealed class EditorScene3DMode(
         private void AdvanceNavigation(EditorSceneViewSample sample)
         {
             _ = rendering.TryConfigureNavigation(
-                m_kind,
+                KIND,
                 context.viewportID,
                 sample.pixelWidth,
                 sample.pixelHeight,
@@ -147,7 +147,7 @@ internal sealed class EditorScene3DMode(
             {
                 navigation.mode = profile.defaultMode;
             }
-            if ((m_dragButton is not null || m_dragDelta != default(EngineVector2))
+            if ((m_dragButton is not null || m_dragDelta != EngineVector2.ZERO)
                 && (m_dragMode == EditorViewportNavigationMode.Planar
                     ? m_capabilities.HasFlag(EditorViewportNavigationCapabilities.Pan)
                     : profile.Supports(m_dragMode))

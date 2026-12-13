@@ -271,7 +271,7 @@ public sealed class ShaderGraphProgramCompiler
                                         or InvalidOperationException
                                         or FormatException
                                         or NotSupportedException
-                                        && new RetirementFailure(failure).FindPending() is null)
+                                        && RetirementPendingException.Find(failure) is null)
         {
             Error("SHADER_GRAPH_PROGRAM", failure.Message, activeNode);
         }
@@ -497,7 +497,7 @@ public sealed class ShaderGraphProgramCompiler
                     m_shaderGraphDocument.Encode(new ShaderGraphInputSettings
                     {
                         id = sourceBridge.portID,
-                        type = new ShaderGraphType(sourcePort.type),
+                        type = ShaderGraphType.Capture(sourcePort.type),
                         kind = ShaderIrInputKind.Varying,
                         semantic = "texcoord",
                         location = sourceBridge.location
@@ -518,7 +518,7 @@ public sealed class ShaderGraphProgramCompiler
         }
     }
 
-    private void ValidateVaryings(
+    private static void ValidateVaryings(
         ShaderIrStage vertex,
         ShaderIrStage fragment
     ) {

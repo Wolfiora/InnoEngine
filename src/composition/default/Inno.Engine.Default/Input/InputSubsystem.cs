@@ -6,7 +6,5 @@ namespace Inno.Engine.Default;
 internal sealed class InputSubsystem
 {
     internal RuntimeSubsystemBinding Create(EngineSessionComposition context)
-        => new RuntimeSubsystemBinding<InputRuntime>(
-            owner => new InputRuntime(context.inputSource.CreateBackend(), owner.identities, owner.events)
-        );
+        => RuntimeSubsystemBinding.For(owner => new InputRuntime(context.inputSource.CreateBackend(), owner.identities, owner.events));
 }

@@ -14,8 +14,8 @@ public sealed class RequestProbeAction(
     protected override EditorActionAvailability Query(EditorActionContext<GameObject, string> context)
         => context.targets.All(target => target is GameObject gameObject && edits.CanEdit(gameObject))
            && actions.Describe("tests/request").Count == 1
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("Request probe targets must be editable objects with one declaration.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Request probe targets must be editable objects with one declaration.");
 
     protected override EditorActionResult Execute(EditorActionContext<GameObject, string> context)
     {
@@ -26,8 +26,6 @@ public sealed class RequestProbeAction(
             edits.RenameGameObject(target, context.argument);
         }
         transaction.Commit();
-        return new EditorActionResult(
-            context.targets.Cast<GameObject>().Select(static target => new EditorObjectReference(target)).ToArray()
-        );
+        return EditorActionResult.Success(context.targets.Cast<GameObject>().Select(EditorObjectReference.Capture).ToArray());
     }
 }

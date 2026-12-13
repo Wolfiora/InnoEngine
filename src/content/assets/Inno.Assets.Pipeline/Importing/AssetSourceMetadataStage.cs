@@ -78,13 +78,6 @@ internal sealed class AssetSourceMetadataStage
         return entry;
     }
 
-    private bool Equal(
-        byte[]? left,
-        byte[]? right
-    ) => left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
-
-    private byte[]? ReadPhysical(string path) => IOFile.Exists(path) ? IOFile.ReadAllBytes(path) : null;
-
     private void WritePhysical(
         string path,
         byte[]? value
@@ -98,6 +91,13 @@ internal sealed class AssetSourceMetadataStage
             IOFile.Delete(path);
         }
     }
+
+    private static bool Equal(
+        byte[]? left,
+        byte[]? right
+    ) => left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
+
+    private static byte[]? ReadPhysical(string path) => IOFile.Exists(path) ? IOFile.ReadAllBytes(path) : null;
 
     private sealed class Entry(
         string path,

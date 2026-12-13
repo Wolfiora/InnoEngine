@@ -89,7 +89,7 @@ public sealed class BuildArtifactManifest
     /// <exception cref="IOException">
     /// An existing output cannot be read.
     /// </exception>
-    public bool IsComplete(
+    public static bool IsComplete(
         string directory,
         string fingerprint,
         IReadOnlyList<string> outputDirectories,
@@ -132,7 +132,7 @@ public sealed class BuildArtifactManifest
                && files.All(pair => expected.TryGetValue(pair.Key, out string? value) && pair.Value == value);
     }
 
-    private Dictionary<string, string> ReadFiles(
+    private static Dictionary<string, string> ReadFiles(
         string directory,
         IReadOnlyList<string> outputDirectories,
         NativeBuildContext? context

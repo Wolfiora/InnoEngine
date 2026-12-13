@@ -57,7 +57,7 @@ public sealed class PluginCandidate
     /// </summary>
     public bool containsCode { get; }
 
-    private PluginManifest CloneManifest(PluginManifest value)
+    private static PluginManifest CloneManifest(PluginManifest value)
         => new()
     {
         pluginId = value.pluginId,

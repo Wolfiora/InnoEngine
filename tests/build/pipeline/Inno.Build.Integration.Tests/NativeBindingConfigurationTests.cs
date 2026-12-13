@@ -22,7 +22,6 @@ namespace Inno.Build.Integration.Tests;
 /// </summary>
 public sealed class NativeBindingConfigurationTests
 {
-    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
 
     /// <summary>
@@ -40,7 +39,7 @@ public sealed class NativeBindingConfigurationTests
             AppContext.BaseDirectory,
             new BuildTargetID("windows-x64")
         );
-        ProductNativeBuildPlan product = m_standardBuildDistributionFactory.Create(environment).build
+        ProductNativeBuildPlan product = StandardBuildDistribution.Create(environment).build
             .ResolveNativeProduct("windows-x64", "editor").plan;
         using HostServices services = new HostServicesProvider().Create(
             new HostServicesRequest(root, JsonSerializer.SerializeToElement(new { }))

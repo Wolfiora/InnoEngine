@@ -31,7 +31,7 @@ public sealed class GameLayerDefinition
         }
         this.localID = localID;
         this.layer = layer;
-        this.name = new GameLayerName(name).value;
+        this.name = GameLayerCatalog.NormalizeName(name);
     }
 
     /// <summary>

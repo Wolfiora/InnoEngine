@@ -38,7 +38,7 @@ public sealed class AnimationPlayExecutionTests
         {
             WriteScript("1");
             using var resources = new LifetimeScope();
-            using var product = new EditorProductSession(CreateOptions(project), resources);
+            using EditorProductSession product = EditorProductSession.Open(CreateOptions(project), resources);
             using IDisposable scope = product.EnterExecutionScope();
             using var input = new EventInputSource(0);
             using var routing = new EditorViewportInputs(static _ => null);
@@ -78,7 +78,7 @@ public sealed class AnimationPlayExecutionTests
                 ) =>
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
-                    return [new RuntimeSubsystemBinding<InputRuntime>(
+                    return [RuntimeSubsystemBinding.For<InputRuntime>(
                         _ => new InputRuntime(source.CreateBackend(), session.identities, session.events)
                     )];
                 }
@@ -97,7 +97,7 @@ public sealed class AnimationPlayExecutionTests
                 actions.CreateRequest(
                     SceneActionIDs.ADD_COMPONENT,
                     new TypeRef(new Guid("7328b3d4-8faf-48ec-ba1d-8383879b05dd")),
-                    new[] { new EditorObjectReference(owner) }
+                    new[] { EditorObjectReference.Capture(owner) }
                 )
             );
             Assert.True(added.succeeded, added.message);
@@ -106,7 +106,7 @@ public sealed class AnimationPlayExecutionTests
             var idle = new AnimationState();
             var run = new AnimationState { speed = 2f };
             var blend = new AnimationTransition { from = idle.id, to = run.id, durationSeconds = 1000f };
-            var path = new AssetPath(new AssetSourceID(), "Movement.ianimation");
+            AssetPath path = AssetPath.Project("Movement.ianimation");
             var controller = new AnimationAsset
             {
                 parameters = [speed],
@@ -135,7 +135,7 @@ public sealed class AnimationPlayExecutionTests
                 actions.CreateRequest(
                     "animation/set-playback-parameter",
                     speed with { defaultFloat = 9f },
-                    [new EditorObjectReference(live)]
+                    [EditorObjectReference.Capture(live)]
                 )
             );
             Assert.True(change.succeeded, change.message);

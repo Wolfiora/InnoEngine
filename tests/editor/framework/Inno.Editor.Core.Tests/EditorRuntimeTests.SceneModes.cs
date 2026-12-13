@@ -9,8 +9,6 @@ namespace Inno.Editor.Core.Tests;
 
 public sealed partial class EditorRuntimeTests
 {
-    private readonly ColorPalette m_palette = new();
-
     [Fact]
     public void SceneCaptureRoutesOutsideViewportAndCommitsOneHistoryOperation()
     {
@@ -48,8 +46,8 @@ public sealed partial class EditorRuntimeTests
     {
         var sample = new EditorSceneViewSample(new Vector2(640f, 480f), 1280, 960, 0f);
         var pick = new Vector2(12f, 16f);
-        var modeLine = new EditorSceneOverlayLine(default(Vector2), new Vector2(20f, 0f), m_palette.white);
-        var toolLine = new EditorSceneOverlayLine(default(Vector2), new Vector2(0f, 20f), m_palette.white);
+        var modeLine = new EditorSceneOverlayLine(Vector2.ZERO, new Vector2(20f, 0f), Color.WHITE);
+        var toolLine = new EditorSceneOverlayLine(Vector2.ZERO, new Vector2(0f, 20f), Color.WHITE);
         var command = new EditorSceneCommand("Frame", new EditorActionRequest("tests/frame"));
         var modePlan = new EditorSceneViewPlan
         {

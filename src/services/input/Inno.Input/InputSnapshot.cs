@@ -99,6 +99,11 @@ public sealed class InputSnapshot
     }
 
     /// <summary>
+    /// Gets an empty initial snapshot.
+    /// </summary>
+    public static InputSnapshot empty { get; } = new(0);
+
+    /// <summary>
     /// Gets the runtime frame that owns this snapshot.
     /// </summary>
     public long frameIndex { get; }
@@ -258,7 +263,7 @@ public sealed class InputSnapshot
         return result;
     }
 
-    private FrozenSet<TValue> Copy<TValue>(IEnumerable<TValue>? values)
+    private static FrozenSet<TValue> Copy<TValue>(IEnumerable<TValue>? values)
         where TValue : struct, Enum
             => values is null ? FrozenSet<TValue>.Empty : values.ToFrozenSet();
 }

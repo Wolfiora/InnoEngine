@@ -99,11 +99,10 @@ internal readonly struct ValuePipeline
         bool allowDefaultObject,
         SerializationNode? previous = null
     ) {
-        var reuse = new SerializationNodeReuse();
         operation.EnsureActive();
         if (previous is ScalarSerializationNode scalar && value is not null
             && scalar.value.GetType() == declaredType && value.GetType() == declaredType
-            && operation.ResolveConverter(declaredType) is null && reuse.SameScalar(value, scalar.value)
+            && operation.ResolveConverter(declaredType) is null && SerializationNodeReuse.SameScalar(value, scalar.value)
         ) {
             return scalar;
         }
@@ -223,7 +222,7 @@ internal readonly struct ValuePipeline
         operation.ScheduleRestoredObject(target);
     }
 
-    internal bool IsPrimitive(Type type)
+    internal static bool IsPrimitive(Type type)
         => type == typeof(bool)
            || type == typeof(byte)
            || type == typeof(sbyte)
@@ -474,7 +473,6 @@ internal readonly struct ValuePipeline
         string path,
         ObjectSerializationNode? previous
     ) {
-        var reuse = new SerializationNodeReuse();
         IReadOnlyList<SerializationMemberMetadata> members = operation.GetMetadata(structType).members;
         ObjectSerializationNode? node = previous is null ? new ObjectSerializationNode() : null;
         int count = 0;
@@ -498,14 +496,14 @@ internal readonly struct ValuePipeline
             );
             if (!ReferenceEquals(prior, captured))
             {
-                node ??= reuse.CopyObject(previous!);
+                node ??= SerializationNodeReuse.CopyObject(previous!);
                 node.values[member.name] = captured;
             }
             count++;
         }
         if (previous is not null && (node is not null || count != previous.values.Count))
         {
-            node ??= reuse.CopyObject(previous);
+            node ??= SerializationNodeReuse.CopyObject(previous);
             foreach (string name in previous.values.Keys)
             {
                 bool included = false;
@@ -548,12 +546,12 @@ internal readonly struct ValuePipeline
         return result;
     }
 
-    private ISerializable CreateSerializable(
+    private static ISerializable CreateSerializable(
         Type valueType,
         SerializationOperation operation
     ) => (ISerializable)operation.GetMetadata(valueType).CreateInstance();
 
-    private void EnsureDefaultSerializableType(
+    private static void EnsureDefaultSerializableType(
         Type valueType,
         SerializationOperation operation
     ) {
@@ -567,7 +565,7 @@ internal readonly struct ValuePipeline
         }
     }
 
-    private ObjectSerializationNode RequireObject(
+    private static ObjectSerializationNode RequireObject(
         SerializationNode node,
         Type valueType,
         string path
@@ -576,7 +574,7 @@ internal readonly struct ValuePipeline
              $"Serialization value '{path}' for '{valueType.FullName}' must be an object, but was '{GetNodeKind(node)}'."
          );
 
-    private object ReadPrimitive(
+    private static object ReadPrimitive(
         SerializationNode node,
         Type valueType,
         string path
@@ -607,14 +605,14 @@ internal readonly struct ValuePipeline
         }
     }
 
-    private object ReadScalar(
+    private static object ReadScalar(
         SerializationNode node,
         string path
     ) => node is ScalarSerializationNode scalar
          ? scalar.value
          : throw TypeMismatch(path, "scalar", node);
 
-    private object NormalizePrimitive(
+    private static object NormalizePrimitive(
         object value,
         Type valueType,
         string path
@@ -636,13 +634,13 @@ internal readonly struct ValuePipeline
         }
     }
 
-    private InvalidOperationException TypeMismatch(
+    private static InvalidOperationException TypeMismatch(
         string path,
         string expected,
         SerializationNode actual
     ) => new($"Serialization value '{path}' must be {expected}, but was '{GetNodeKind(actual)}'.");
 
-    private string GetNodeKind(SerializationNode node)
+    private static string GetNodeKind(SerializationNode node)
         => node switch
     {
         NullSerializationNode => "null",
@@ -654,7 +652,7 @@ internal readonly struct ValuePipeline
         _ => node.GetType().Name
     };
 
-    private string AppendPath(
+    private static string AppendPath(
         string path,
         string name
     ) => path == "$" ? $"$.{name}" : $"{path}.{name}";

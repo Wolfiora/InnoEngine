@@ -46,7 +46,7 @@ public sealed class SessionSnapshotStorageTests : IDisposable
             m_identities,
             m_host.diagnostics,
             m_host.logs,
-            new AssetPipelineOptions(assets, Path.Combine(m_root, "Library")) with { enableFileSystemWatcher = false }
+            AssetPipelineOptions.Create(assets, Path.Combine(m_root, "Library")) with { enableFileSystemWatcher = false }
         );
         m_assets.Rescan();
     }
@@ -139,7 +139,7 @@ public sealed class SessionSnapshotStorageTests : IDisposable
             referenceResolvers = [m_assets],
             createSubsystems = _ =>
             [
-                new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(
+                RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(
                     new FileSystemApplicationStorage(Path.Combine(m_root, storage))
                 ))
             ]

@@ -256,11 +256,11 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         GameScene scene = m_fixture.editorSession.scenes.LoadNewSceneAdditive("Reload Test");
         GameObject owner = runtime.context.modules.Get<SceneEdits>().CreateGameObject(scene);
         EditorActionResult added = actions.Execute(
-            actions.CreateRequest(SceneActionIDs.ADD_COMPONENT, new TypeRef(declaration.id), [new EditorObjectReference(owner)])
+            actions.CreateRequest(SceneActionIDs.ADD_COMPONENT, new TypeRef(declaration.id), [EditorObjectReference.Capture(owner)])
         );
         Assert.True(added.succeeded, added.message);
         MissingGameComponent component = Assert.Single(owner.GetComponents().OfType<MissingGameComponent>());
-        var target = new EditorObjectReference(component);
+        EditorObjectReference target = EditorObjectReference.Capture(component);
         SceneQueries queries = runtime.context.modules.Get<SceneQueries>();
         Assert.True(queries.GetScenes().Single(item => item.reference.persistentID == scene.identity.persistentID).isDirty);
         string token = ReferenceToken(owner);
@@ -329,7 +329,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         m_fixture.Write("ReloadableBehavior.cs", "public sealed class UnrelatedBehavior { }");
         Compile();
         Assert.DoesNotContain(session.manifest!.types, type => type.id == declaration.id);
-        Assert.Equal(target, new EditorObjectReference(component));
+        Assert.Equal(target, EditorObjectReference.Capture(component));
         Assert.Equal(edited, component.CaptureSerializedState());
         Assert.False(actions.Execute(request).accepted);
         using Process retiring = Process.GetProcessById(session.processID!.Value);
@@ -337,7 +337,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         WriteBehavior("[SerializableProperty] public int added { get; set; } = 2;");
         Compile();
         Assert.Contains(session.manifest!.types, type => type.id == declaration.id);
-        Assert.Equal(target, new EditorObjectReference(component));
+        Assert.Equal(target, EditorObjectReference.Capture(component));
         var element = new AuthoringElement(declaration.id, component.CaptureSerializedState(), new Dictionary<string, string>());
         AuthoringElement restored = Inspect();
         Assert.Equal(edited, restored.properties);
@@ -359,7 +359,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         MissingGameComponent reloaded = Assert.Single(restoredOwner.GetComponents().OfType<MissingGameComponent>());
         Assert.Equal(target.persistentID, reloaded.identity.persistentID);
         Assert.Equal(edited, reloaded.CaptureSerializedState());
-        var reopenedTarget = new EditorObjectReference(reloaded);
+        EditorObjectReference reopenedTarget = EditorObjectReference.Capture(reloaded);
         Assert.Equal(ReferenceToken(restoredOwner), ReferenceValue(reopenedTarget));
         Assert.Equal(
             JsonSerializer.Serialize(asset),
@@ -705,7 +705,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(reload.ApplyPendingReload());
 
         IEditorHistory history = runtime.context.history;
-        var change = new EditorHistoryChange(HISTORY_KIND, new EditorHistoryPayload([1]));
+        var change = new EditorHistoryChange(HISTORY_KIND, EditorHistoryPayload.FromBytes([1]));
         history.RecordApplied("Test history entry", change);
         Assert.True(history.Undo().succeeded);
 
@@ -787,7 +787,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         ScriptCompilationResult result = fixture.CompilePending(restored);
         Assert.True(result.success, FormatDiagnostics(result));
         Assert.True(restored.ApplyPendingReload());
-        AssetObject loaded = fixture.assets.Load(new AssetPath(new AssetSourceID(), "Content/value.shutdownasset"), typeof(AssetObject));
+        AssetObject loaded = fixture.assets.Load(AssetPath.Project("Content/value.shutdownasset"), typeof(AssetObject));
         Assert.False(loaded.isMissing);
         Assert.Equal(persistentID, loaded.identity.persistentID);
         Assert.True(fixture.assets.TryGetInfo(persistentID, out AssetInfo? current));
@@ -862,7 +862,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         var server = new EditorAutomationServer(options, runtime.interactions);
         try
         {
-            EditorAutomationTarget[] targets = [new EditorAutomationTarget(target, server.session.sessionID)];
+            EditorAutomationTarget[] targets = [EditorAutomationTarget.Capture(target, server.session.sessionID)];
             JsonElement commands = Send(new { operation = "query", query = "authoring/commands", targets });
             JsonElement command = commands.GetProperty("data").EnumerateArray().Single(item => (
                 item.GetProperty("id").GetString() == "property/retained"
@@ -981,7 +981,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(reload.ApplyPendingReload());
         AuthoringType type = reload.authoring.manifest!.types.Single(item => item.name == "ShutdownAsset");
         Assert.DoesNotContain(fixture.host.types.current.types, item => item.stableID == type.id);
-        AssetObject loaded = fixture.assets.Load(new AssetPath(new AssetSourceID(), "Content/value.shutdownasset"), typeof(AssetObject));
+        AssetObject loaded = fixture.assets.Load(AssetPath.Project("Content/value.shutdownasset"), typeof(AssetObject));
         Assert.False(loaded.isMissing);
         Assert.True(fixture.assets.TryGetInfo(loaded.identity.persistentID, out AssetInfo? imported));
         Assert.Equal(AssetImportStatus.Imported, imported!.status);

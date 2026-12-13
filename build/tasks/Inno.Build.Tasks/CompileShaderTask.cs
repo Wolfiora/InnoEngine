@@ -25,16 +25,11 @@ namespace Inno.Build.Tasks;
 public sealed class CompileShaderTask : BuildTask, ICancelableTask
 {
     private readonly BuildArtifactManifest m_buildArtifactManifest = new();
-    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
     private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
     private readonly StandardBuildCaches m_standardBuildCaches = new();
-    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
-    private readonly GraphicsApiParser m_graphicsApiParser = new();
 
-    private readonly FileLeaseSource m_leases = new();
-    private readonly ProcessDirectoryStore m_directories = new();
     private readonly AtomicDirectory m_atomicDirectory = new();
     private readonly object m_gate = new();
     private CancellationTokenSource? m_cancellation;
@@ -114,10 +109,10 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         try
         {
             BuildCompositionContext execution = m_standardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(ToolTarget));
-            BgfxShaderTargetProfile platform = m_standardBuildDistributionFactory
+            BgfxShaderTargetProfile platform = StandardBuildDistribution
                 .Create(execution)
                 .ResolveShaderTarget(new BuildTargetID(Target));
-            if (!m_graphicsApiParser.TryParse(Renderer, out GraphicsApi renderer))
+            if (!GraphicsApi.TryParse(Renderer, out GraphicsApi renderer))
             {
                 throw new ArgumentException("The shader platform or rendering API is invalid.");
             }
@@ -160,7 +155,7 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         var context = new NativeBuildContext(EngineRoot, "release");
         BuildCompositionContext execution = m_standardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(ToolTarget));
         context = context.WithBindingGenerator(
-            m_standardBuildDistributionFactory.Create(execution).build.ResolveBindingGenerator(ToolTarget)
+            StandardBuildDistribution.Create(execution).build.ResolveBindingGenerator(ToolTarget)
         );
         string cacheKey = "Inno.Build.ShaderTools|"
                           + context.engineRoot
@@ -180,7 +175,7 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
             "native",
             ToolTarget + "-" + context.configuration + ".lock"
         );
-        using FileLease lease = m_leases.AcquireAsync(leasePath, Timeout.InfiniteTimeSpan, cancellationToken)
+        using FileLease lease = FileLease.AcquireAsync(leasePath, Timeout.InfiniteTimeSpan, cancellationToken)
             .GetAwaiter()
             .GetResult();
         using FileLease publicationUse = new BuildCachePublisher(
@@ -198,20 +193,20 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
                 NativeDependencyManifestPath,
                 ToolTarget,
                 context.configuration,
-                m_standardBuildDistributionFactory.Create(execution).build.ResolveNativeProduct(ToolTarget, "shader-tools").plan,
+                StandardBuildDistribution.Create(execution).build.ResolveNativeProduct(ToolTarget, "shader-tools").plan,
                 cancellationToken
             ).GetAwaiter().GetResult();
             cacheKey += "|" + string.Join("|", selected.Select(static asset => asset.sha256).Order(StringComparer.Ordinal));
         }
         // Only neutral file names cross task load contexts. MSBuild releases the record when this build ends.
         string[]? record = engine.GetRegisteredTaskObject(cacheKey, RegisteredTaskObjectLifetime.Build) as string[];
-        if (record is not null && (record.Length < 3 || !m_buildArtifactManifest.IsComplete(record[0], record[1], ["Outputs", "Metadata"])))
+        if (record is not null && (record.Length < 3 || !BuildArtifactManifest.IsComplete(record[0], record[1], ["Outputs", "Metadata"])))
         {
             throw new InvalidDataException("The build-owned offline tool product changed after preparation.");
         }
         if (record is null)
         {
-            BuildDistribution distribution = m_standardBuildDistributionFactory.Create(execution).build;
+            BuildDistribution distribution = StandardBuildDistribution.Create(execution).build;
             if (NativeDependencyManifestPath.Length == 0)
             {
                 context = context.WithToolchain(
@@ -249,7 +244,7 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         }
         compilerFingerprint = record[1];
         string[] files = record[2..];
-        reading = m_buildArtifactReadLeaseSource
+        reading = BuildArtifactReadLease
             .AcquireAsync(
                 record[0],
                 Path.Combine(EngineRoot, "artifacts", "native"),
@@ -278,10 +273,10 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         }
         string directory = Path.GetDirectoryName(outputs)!;
         string runtime = Path.GetDirectoryName(typeof(CompileShaderTask).Assembly.Location)!;
-        using FileLease lease = m_leases.AcquireAsync(directory + ".lock", Timeout.InfiniteTimeSpan, cancellationToken)
+        using FileLease lease = FileLease.AcquireAsync(directory + ".lock", Timeout.InfiniteTimeSpan, cancellationToken)
             .GetAwaiter()
             .GetResult();
-        var source = new ShaderBuildInputs(AssetRoot, cancellationToken);
+        ShaderBuildInputs source = ShaderBuildInputs.Capture(AssetRoot, cancellationToken);
         string[] declarations =
         [
             source.fingerprint,
@@ -299,12 +294,12 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
             .Select(path => new NativeBuildInput("compiler-runtime/" + Path.GetFileName(path), path))
             .ToArray();
         string fingerprint = m_nativeBuildFingerprint.Create(declarations, inputs, cancellationToken);
-        if (m_buildArtifactManifest.IsComplete(directory, fingerprint, ["Outputs", "Metadata"]))
+        if (BuildArtifactManifest.IsComplete(directory, fingerprint, ["Outputs", "Metadata"]))
         {
             Log.LogMessage(MessageImportance.Normal, "INNO-SHADER reused {0}: {1}", Renderer, fingerprint);
             return;
         }
-        using ProcessOwnedDirectory candidateOwner = m_directories.CreateAsync(Path.GetDirectoryName(directory)!, cancellationToken)
+        using ProcessOwnedDirectory candidateOwner = ProcessOwnedDirectory.CreateAsync(Path.GetDirectoryName(directory)!, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -344,7 +339,7 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         CancellationToken cancellationToken
     ) {
         // MSBuild loads each snapshot privately. Engine services require a process with its own default load context.
-        var start = new ProcessStartInfo(m_standardBuildEnvironment.ResolveManagedHost()) { UseShellExecute = false };
+        var start = new ProcessStartInfo(StandardBuildEnvironment.ResolveManagedHost()) { UseShellExecute = false };
         start.ArgumentList.Add(typeof(ShaderWorker).Assembly.Location);
         start.ArgumentList.Add(EngineRoot);
         start.ArgumentList.Add(ToolTarget);

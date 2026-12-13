@@ -28,7 +28,7 @@ public sealed partial class ShaderIrBuilder
         ShaderIrValue coordinate
     ) {
         ValidateSample(texture, coordinate);
-        ShaderIrValue output = NewValue(new ShaderSourceType("float4"));
+        ShaderIrValue output = NewValue(ShaderSourceType.Atomic("float4"));
         m_instructions.Add(new ShaderIrInstruction(ShaderIrOperation.TextureSample, [texture, coordinate], [output]));
         return output;
     }
@@ -58,11 +58,11 @@ public sealed partial class ShaderIrBuilder
     ) {
         ValidateSample(texture, coordinate);
         RequireOwned(level);
-        if (!level.type.IsEquivalentTo(new ShaderSourceType("float")))
+        if (!level.type.IsEquivalentTo(ShaderSourceType.Atomic("float")))
         {
             throw new ArgumentException("A mip level must be float.", nameof(level));
         }
-        ShaderIrValue output = NewValue(new ShaderSourceType("float4"));
+        ShaderIrValue output = NewValue(ShaderSourceType.Atomic("float4"));
         m_instructions.Add(new ShaderIrInstruction(ShaderIrOperation.TextureSampleLevel, [texture, coordinate, level], [output]));
         return output;
     }
@@ -151,8 +151,8 @@ public sealed partial class ShaderIrBuilder
         ShaderStorageType storage = ValidateStorage(resource, index);
         RequireOwned(value);
         if (storage.isImage || storage.access != RenderStorageAccess.ReadWrite
-            || !(storage.valueType.IsEquivalentTo(new ShaderSourceType("int"))
-                 || storage.valueType.IsEquivalentTo(new ShaderSourceType("uint")))
+            || !(storage.valueType.IsEquivalentTo(ShaderSourceType.Atomic("int"))
+                 || storage.valueType.IsEquivalentTo(ShaderSourceType.Atomic("uint")))
             || !storage.valueType.IsEquivalentTo(value.type)
         ) {
                 throw new ArgumentException("Atomic add requires a read-write scalar integer buffer.", nameof(resource));
@@ -174,7 +174,7 @@ public sealed partial class ShaderIrBuilder
     public void Discard(ShaderIrValue condition)
     {
         RequireOwned(condition);
-        if (!condition.type.IsEquivalentTo(new ShaderSourceType("bool")))
+        if (!condition.type.IsEquivalentTo(ShaderSourceType.Atomic("bool")))
         {
             throw new ArgumentException("Discard requires bool.", nameof(condition));
         }
@@ -187,7 +187,7 @@ public sealed partial class ShaderIrBuilder
     ) {
         RequireOwned(texture);
         RequireOwned(coordinate);
-        if (!texture.type.IsEquivalentTo(new ShaderSourceType(texture.type.id)))
+        if (!texture.type.IsEquivalentTo(ShaderSourceType.Atomic(texture.type.id)))
         {
             throw new ArgumentException("A sampled binding cannot be disguised as an aggregate.", nameof(texture));
         }
@@ -197,7 +197,7 @@ public sealed partial class ShaderIrBuilder
             "sampled-texture2d-array" or "sampled-texture3d" or "sampled-texture-cube" => "float3",
             _ => throw new ArgumentException("Sampling requires a supported sampled texture type.", nameof(texture))
         };
-        if (!coordinate.type.IsEquivalentTo(new ShaderSourceType(type)))
+        if (!coordinate.type.IsEquivalentTo(ShaderSourceType.Atomic(type)))
         {
             throw new ArgumentException($"Sampling requires a {type} coordinate.", nameof(coordinate));
         }
@@ -214,7 +214,7 @@ public sealed partial class ShaderIrBuilder
         string coordinateType = !storage.isImage
                                 ? "uint"
                                 : storage.array || storage.dimension == RenderTextureDimension.Texture3D ? "int3" : "int2";
-        if (!coordinate.type.IsEquivalentTo(new ShaderSourceType(coordinateType)))
+        if (!coordinate.type.IsEquivalentTo(ShaderSourceType.Atomic(coordinateType)))
         {
             throw new ArgumentException($"This resource requires a {coordinateType} coordinate.", nameof(coordinate));
         }

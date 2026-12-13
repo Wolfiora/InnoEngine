@@ -100,5 +100,5 @@ internal sealed partial class EditorInteractions
         );
     }
 
-    private DiagnosticSource ActionDiagnosticSource(string action) => new($"editor.action/{action}", $"Editor action '{action}'");
+    private static DiagnosticSource ActionDiagnosticSource(string action) => new($"editor.action/{action}", $"Editor action '{action}'");
 }

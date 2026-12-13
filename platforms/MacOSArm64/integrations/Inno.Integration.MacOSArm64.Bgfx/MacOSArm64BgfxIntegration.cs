@@ -16,7 +16,7 @@ public sealed class MacOSArm64BgfxIntegration
     /// <summary>
     /// Gets the immutable SDK invocation for this platform and backend pairing.
     /// </summary>
-    public BgfxNativeBuildProfile nativeProfile { get; } = new MacOSArm64BgfxBuildProfile();
+    public static BgfxNativeBuildProfile nativeProfile { get; } = new MacOSArm64BgfxBuildProfile();
 
     /// <summary>
     /// Gets the explicit shader configuration used by this integration.
@@ -42,6 +42,6 @@ public sealed class MacOSArm64BgfxIntegration
             assets,
             serialization,
             types
-        ) => new BgfxGameContentCompiler(assets, serialization, types, shaderProfile, [new GraphicsApi(GraphicsApi.METAL_ID)], tools);
+        ) => new BgfxGameContentCompiler(assets, serialization, types, shaderProfile, [GraphicsApi.metal], tools);
     }
 }

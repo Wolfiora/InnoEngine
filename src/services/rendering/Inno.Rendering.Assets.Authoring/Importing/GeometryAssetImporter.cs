@@ -46,7 +46,7 @@ internal sealed class GeometryAssetImporter : AssetImporter<GeometryAsset>
     ) {
         byte[] ReadDependency(string relativePath)
         {
-            var dependency = new AssetPath(relativePath);
+            AssetPath dependency = AssetPath.Parse(relativePath);
             return context.ReadSourceBytes(dependency).ToArray();
         }
 
@@ -58,14 +58,14 @@ internal sealed class GeometryAssetImporter : AssetImporter<GeometryAsset>
                 context.sourceBytes.Span,
                 isBinary: false,
                 ReadDependency,
-                path => output.DependsOnSource(new AssetPath(path))
+                path => output.DependsOnSource(AssetPath.Parse(path))
             ),
             ".glb" => m_meshSourceParser.ParseGltf(
                 context.assetPath.ToString(),
                 context.sourceBytes.Span,
                 isBinary: true,
                 ReadDependency,
-                path => output.DependsOnSource(new AssetPath(path))
+                path => output.DependsOnSource(AssetPath.Parse(path))
             ),
             _ => throw new RenderingAssetFormatException(context.assetPath.ToString(), "Unsupported geometry container.")
         };
@@ -83,11 +83,11 @@ internal sealed class GeometryAssetImporter : AssetImporter<GeometryAsset>
         await output.WriteArtifactAsync("geometry", artifact, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
-    private (Vector3 center, Vector3 extents) CalculateBounds(GeometryData data)
+    private static (Vector3 center, Vector3 extents) CalculateBounds(GeometryData data)
     {
         if (data.vertices.Count == 0)
         {
-            return (default(Vector3), default(Vector3));
+            return (Vector3.ZERO, Vector3.ZERO);
         }
 
         Vector3 minimum = data.vertices[0].position;

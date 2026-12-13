@@ -54,7 +54,7 @@ public sealed class GraphicsPipelineDescriptor
         m_fragmentShader = fragmentShader.ToArray();
         m_bindings = Array.AsReadOnly(bindings.ToArray());
         this.vertexLayout = vertexLayout;
-        this.rasterState = rasterState ?? new RenderRasterState();
+        this.rasterState = rasterState ?? RenderRasterState.opaque;
     }
 
     /// <summary>
@@ -82,7 +82,7 @@ public sealed class GraphicsPipelineDescriptor
     /// </summary>
     public RenderRasterState rasterState { get; }
 
-    private void EnsureUniqueBindings(IReadOnlyList<RenderShaderBindingDescriptor> bindings)
+    private static void EnsureUniqueBindings(IReadOnlyList<RenderShaderBindingDescriptor> bindings)
     {
         if (bindings.Select(static value => value.id).Distinct().Count() != bindings.Count)
         {

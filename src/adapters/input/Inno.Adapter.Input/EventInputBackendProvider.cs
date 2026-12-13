@@ -12,7 +12,7 @@ public sealed class EventInputBackendProvider : InputBackendProvider
     /// Creates an explicitly composed registration for the bundled implementation.
     /// </summary>
     public EventInputBackendProvider()
-        : base(new InputBackendID(InputBackendID.EVENTS)) {}
+        : base(InputBackendID.events) {}
 
     /// <inheritdoc/>
     public override IInputEventSource CreateEventSource(

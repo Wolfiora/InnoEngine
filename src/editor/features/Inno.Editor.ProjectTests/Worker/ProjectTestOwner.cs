@@ -31,10 +31,10 @@ internal sealed class ProjectTestOwner(
     {
         foreach (GameScene scene in scenes)
         {
-            m_targets.Add(scene.identity.persistentID, new EditorObjectReference(scene));
+            m_targets.Add(scene.identity.persistentID, EditorObjectReference.Capture(scene));
             foreach (GameObject obj in scene.GetObjects())
             {
-                m_targets.Add(obj.identity.persistentID, new EditorObjectReference(obj));
+                m_targets.Add(obj.identity.persistentID, EditorObjectReference.Capture(obj));
             }
         }
     }
@@ -104,7 +104,7 @@ internal sealed class ProjectTestOwner(
         }
         else
         {
-            fixtures.TryLoad(new AssetPath(operation.assetPath!), out asset);
+            fixtures.TryLoad(AssetPath.Parse(operation.assetPath!), out asset);
         }
         if (asset is null)
         {

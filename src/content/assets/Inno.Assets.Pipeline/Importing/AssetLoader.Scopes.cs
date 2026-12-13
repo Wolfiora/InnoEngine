@@ -29,13 +29,13 @@ public sealed partial class AssetLoader
             }
             if (record is null)
             {
-                return m_assetScopeRules.CanReference(ownerScope, m_assetScopeRules.ReadPathScope(candidatePath))
+                return AssetScopeRules.CanReference(ownerScope, m_assetScopeRules.ReadPathScope(candidatePath))
                        ? null
                        : candidatePath.ToString();
             }
             AssetDeploymentScope declared = (AssetDeploymentScope)record.meta.deploymentScope;
-            AssetDeploymentScope target = m_assetScopeRules.GetEffectiveScope(new AssetPath(record.relativePath), declared);
-            if (!m_assetScopeRules.CanReference(ownerScope, target))
+            AssetDeploymentScope target = m_assetScopeRules.GetEffectiveScope(AssetPath.Parse(record.relativePath), declared);
+            if (!AssetScopeRules.CanReference(ownerScope, target))
             {
                 return record.relativePath;
             }
@@ -50,7 +50,7 @@ public sealed partial class AssetLoader
             }
             foreach (AssetDependencyData dependency in record.meta.runtimeDependencies)
             {
-                string? violation = Visit(dependency.persistentId, new AssetPath(dependency.lastKnownPath), target);
+                string? violation = Visit(dependency.persistentId, AssetPath.Parse(dependency.lastKnownPath), target);
                 if (violation is not null)
                 {
                     return violation;

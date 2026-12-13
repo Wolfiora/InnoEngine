@@ -71,11 +71,11 @@ public sealed class AudioClipImporterTests : IDisposable
         AudioClipAsset flac = Load(loader, "tone.flac");
         AudioClipAsset mp3 = Load(loader, "tone.mp3");
 
-        Assert.Equal(new AudioCodecID(AudioCodecID.WAV_ID), wav.metadata!.Value.codec);
+        Assert.Equal(AudioCodecID.wav, wav.metadata!.Value.codec);
         Assert.Equal(4, wav.metadata.Value.frameCount);
-        Assert.Equal(new AudioCodecID(AudioCodecID.FLAC_ID), flac.metadata!.Value.codec);
+        Assert.Equal(AudioCodecID.flac, flac.metadata!.Value.codec);
         Assert.Equal(48_000, flac.metadata.Value.frameCount);
-        Assert.Equal(new AudioCodecID(AudioCodecID.MP3_ID), mp3.metadata!.Value.codec);
+        Assert.Equal(AudioCodecID.mp3, mp3.metadata!.Value.codec);
         Assert.Equal(1152, mp3.metadata.Value.frameCount);
         AssertSeparateArtifact(loader, wav, CreateWav());
         AssertSeparateArtifact(loader, flac, CreateFlac());
@@ -88,8 +88,8 @@ public sealed class AudioClipImporterTests : IDisposable
         Write("broken.wav", [1, 2, 3, 4]);
         using AssetLoader loader = CreateLoader();
 
-        Assert.False(loader.Import(new AssetPath(new AssetSourceID(), "broken.wav")));
-        Assert.True(loader.TryGetPersistentID(new AssetPath(new AssetSourceID(), "broken.wav"), out Guid persistentID));
+        Assert.False(loader.Import(AssetPath.Project("broken.wav")));
+        Assert.True(loader.TryGetPersistentID(AssetPath.Project("broken.wav"), out Guid persistentID));
         Assert.False(loader.TryGetArtifact(persistentID, "audio-data", out _));
     }
 
@@ -104,7 +104,7 @@ public sealed class AudioClipImporterTests : IDisposable
     private static AudioClipAsset Load(
         AssetLoader loader,
         string path
-    ) => Assert.IsType<AudioClipAsset>(loader.Load(new AssetPath(new AssetSourceID(), path), typeof(AudioClipAsset)));
+    ) => Assert.IsType<AudioClipAsset>(loader.Load(AssetPath.Project(path), typeof(AudioClipAsset)));
 
     private static void AssertSeparateArtifact(
         AssetLoader loader,

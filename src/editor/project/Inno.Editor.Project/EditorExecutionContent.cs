@@ -16,7 +16,6 @@ internal sealed class EditorExecutionContent(
     SerializationRegistry serialization
 ) : IDisposable
 {
-    private readonly ProcessDirectoryStore m_directories = new();
     private readonly PathBoundary m_paths = new();
     private readonly string m_root = Path.Combine(projectDirectory, "Library", "Artifacts", "ExecutionContent");
     private readonly ContentPackWriter m_writer = new();
@@ -34,7 +33,7 @@ internal sealed class EditorExecutionContent(
         }
         if (m_directory is string directory)
         {
-            m_directories.RetireForCurrentProcessAsync(directory).AsTask().GetAwaiter().GetResult();
+            ProcessOwnedDirectory.RetireForCurrentProcessAsync(directory).AsTask().GetAwaiter().GetResult();
             m_directory = null;
         }
     }
@@ -106,14 +105,14 @@ internal sealed class EditorExecutionContent(
 
     private string CreateStorage(CancellationToken cancellationToken)
     {
-        m_directories.RetireExitedAsync(m_root, cancellationToken).AsTask().GetAwaiter().GetResult();
-        return m_directories.CreateForProcessAsync(m_root, Guid.NewGuid().ToString("N"), cancellationToken)
+        ProcessOwnedDirectory.RetireExitedAsync(m_root, cancellationToken).AsTask().GetAwaiter().GetResult();
+        return ProcessOwnedDirectory.CreateForProcessAsync(m_root, Guid.NewGuid().ToString("N"), cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
     }
 
-    private void DeleteRaw(string raw)
+    private static void DeleteRaw(string raw)
     {
         if (Directory.Exists(raw))
         {

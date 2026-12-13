@@ -35,7 +35,7 @@ public sealed partial class SceneEdits
         );
         m_interactions.history.RecordApplied(
             name,
-            new EditorHistoryChange(SceneHistoryKinds.DOCUMENT, new EditorHistoryPayload(data.Encode()))
+            new EditorHistoryChange(SceneHistoryKinds.DOCUMENT, EditorHistoryPayload.FromBytes(data.Encode()))
         );
     }
 
@@ -71,7 +71,7 @@ public sealed partial class SceneEdits
         string? mergeKey = null
     ) => m_interactions.history.RecordApplied(
         name,
-        new EditorHistoryChange(kind, new EditorHistoryPayload(data), mergeKey)
+        new EditorHistoryChange(kind, EditorHistoryPayload.FromBytes(data), mergeKey)
     );
 
     private void RecordElement(
@@ -107,7 +107,7 @@ public sealed partial class SceneEdits
                $"Scene element type '{type.FullName}' does not have an active StableTypeID."
            );
 
-    private void RecordWithRollback(
+    private static void RecordWithRollback(
         Action record,
         Action rollback
     ) {
@@ -121,7 +121,7 @@ public sealed partial class SceneEdits
         }
     }
 
-    private void RollbackAndRethrow(
+    private static void RollbackAndRethrow(
         Exception failure,
         Action rollback
     ) {

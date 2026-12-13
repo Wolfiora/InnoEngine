@@ -15,8 +15,8 @@ internal sealed class SetGameObjectActiveAction(SceneEdits edits) : EditorAction
     protected override EditorActionAvailability Query(EditorActionContext<GameObject, bool> context)
         => context.targets.Count > 0
            && context.targets.All(target => target is GameObject gameObject && edits.CanEdit(gameObject))
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("Every target must be an object in an editable scene.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Every target must be an object in an editable scene.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameObject, bool> context)
@@ -28,6 +28,6 @@ internal sealed class SetGameObjectActiveAction(SceneEdits edits) : EditorAction
             edits.SetGameObjectActive(target, context.argument);
         }
         transaction.Commit();
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

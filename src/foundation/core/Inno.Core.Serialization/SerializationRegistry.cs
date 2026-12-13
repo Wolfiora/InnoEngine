@@ -15,7 +15,6 @@ public sealed class SerializationRegistry : IDisposable
     private readonly PropertySnapshotBinaryFormat m_propertyFormat = new();
     private readonly BinarySerializationFormat m_binaryFormat = new();
     private readonly ValuePipeline m_values = new();
-    private readonly SerializationContext m_emptyContext = new();
     private readonly ConverterRegistry m_converters;
     private readonly TypeCatalog m_types;
     private readonly ISerializationMetadataSource m_metadata;
@@ -168,7 +167,7 @@ public sealed class SerializationRegistry : IDisposable
         EnsureInitialized();
         ArgumentNullException.ThrowIfNull(value);
         using ConverterRegistryLease converters = m_converters.Capture();
-        return m_properties.Capture(value, CreateContext(context), converters);
+        return PropertySnapshotPipeline.Capture(value, CreateContext(context), converters);
     }
 
     /// <summary>
@@ -203,7 +202,7 @@ public sealed class SerializationRegistry : IDisposable
         EnsureInitialized();
         ArgumentNullException.ThrowIfNull(value);
         using ConverterRegistryLease converters = m_converters.Capture();
-        SerializationPropertySnapshot snapshot = m_properties.CaptureProperty(
+        SerializationPropertySnapshot snapshot = PropertySnapshotPipeline.CaptureProperty(
             value,
             propertyName,
             CreateContext(context),
@@ -778,7 +777,7 @@ public sealed class SerializationRegistry : IDisposable
 
     private SerializationContext CreateContext(SerializationContext? context)
     {
-        context ??= m_emptyContext;
+        context ??= SerializationContext.empty;
         if (context.TryGet<TypeCatalog>(out TypeCatalog? types) && ReferenceEquals(types, m_types)
             && context.TryGet<SerializationRegistry>(out SerializationRegistry? registry) && ReferenceEquals(registry, this)
             && context.TryGet<ISerializationMetadataSource>(out ISerializationMetadataSource? metadata)

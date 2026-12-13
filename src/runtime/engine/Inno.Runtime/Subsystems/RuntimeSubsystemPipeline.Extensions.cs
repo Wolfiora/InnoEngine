@@ -55,7 +55,7 @@ public sealed partial class RuntimeSubsystemPipeline
                 implementations.Add(binding, type);
                 bindings.Add(binding);
             }
-            return new Generation(pipeline.Order(bindings), implementations);
+            return new Generation(Order(bindings), implementations);
         }
 
         /// <inheritdoc/>
@@ -121,7 +121,7 @@ public sealed partial class RuntimeSubsystemPipeline
                 {
                     pipeline.Attach(entry, binding);
                 }
-                catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
+                catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
                 {
                     // Exception stack frames can keep a collectible candidate alive beyond rollback.
                     throw new InvalidOperationException($"Subsystem '{descriptor.id}' rejected activation: {failure.Message}");
@@ -162,9 +162,9 @@ public sealed partial class RuntimeSubsystemPipeline
                 Entry entry = snapshot.release[^1];
                 try
                 {
-                    pipeline.RetireEntry(entry);
+                    RetireEntry(entry);
                 }
-                catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
+                catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
                 {
                     snapshot.failures.Add(exception);
                 }

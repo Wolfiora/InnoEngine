@@ -32,7 +32,7 @@ public sealed class InputPluginTests : ScriptingPipelineFixture
                 var controls = new Gamepad();
                 InputDeviceState controller = frame.devices[0];
                 if (controller.typeID != Gamepad.TYPE_ID || controls.GetValue(controller, GamepadControl.South) != 1
-                    || frame.deviceChanges[1].controlID != controls.GetControlID(GamepadControl.South))
+                    || frame.deviceChanges[1].controlID != Gamepad.GetControlID(GamepadControl.South))
                     throw new InvalidOperationException("The standard device did not reach the plugin.");
                 m_text = Input.BeginTextInput(new TextInputArea(4f, 8f, 1f, 18f));
                 m_text.Update(new TextInputArea(6f, 8f, 1f, 18f));

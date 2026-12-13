@@ -10,7 +10,6 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class NativeBuildProduct : IDisposable
 {
-    private readonly NativeArtifact.Manifest m_nativeArtifactManifest = new();
     private readonly BuildArtifactReadLease m_readLease;
 
     internal NativeBuildProduct(
@@ -31,7 +30,7 @@ public sealed class NativeBuildProduct : IDisposable
         m_readLease = readLease;
         try
         {
-            this.artifacts = m_nativeArtifactManifest.Read(directory);
+            this.artifacts = NativeArtifact.Read(directory);
             this.files = Array.AsReadOnly(artifacts.Select(static artifact => artifact.file).Order(StringComparer.Ordinal).ToArray());
         }
         catch

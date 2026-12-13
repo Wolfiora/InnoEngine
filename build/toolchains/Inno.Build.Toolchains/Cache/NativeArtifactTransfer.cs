@@ -14,8 +14,6 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class NativeArtifactTransfer
 {
-    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
-    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
 
     /// <summary>
@@ -86,7 +84,7 @@ public sealed class NativeArtifactTransfer
                             continue;
                         }
                         string[] parts = RequireArtifactPath(relative);
-                        using BuildArtifactReadLease reading = await m_buildArtifactReadLeaseSource.AcquireAsync(
+                        using BuildArtifactReadLease reading = await BuildArtifactReadLease.AcquireAsync(
                             artifact.directory,
                             owner.directory,
                             parts[3],
@@ -162,9 +160,7 @@ public sealed class NativeArtifactTransfer
         string archivePath,
         CancellationToken cancellationToken = default
     ) {
-        var directories = new ProcessDirectoryStore();
         var paths = new PathBoundary();
-        var leases = new FileLeaseSource();
         string root = Path.GetFullPath(engineRoot);
         string stagingRoot = Path.Combine(root, "artifacts", "native-transfer");
         m_buildCacheOwnerCatalog.Register(
@@ -174,7 +170,7 @@ public sealed class NativeArtifactTransfer
             BuildCacheArtifactRole.ProcessWorkingDirectory,
             cancellationToken
         );
-        using ProcessOwnedDirectory staging = await directories.CreateAsync(stagingRoot, cancellationToken).ConfigureAwait(false);
+        using ProcessOwnedDirectory staging = await ProcessOwnedDirectory.CreateAsync(stagingRoot, cancellationToken).ConfigureAwait(false);
         var artifacts = new HashSet<string>(StringComparer.Ordinal);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (ZipArchive zip = ZipFile.OpenRead(archivePath))
@@ -214,7 +210,7 @@ public sealed class NativeArtifactTransfer
         {
             cancellationToken.ThrowIfCancellationRequested();
             string[] parts = RequireArtifactPath(artifact);
-            if (!m_buildArtifactManifest.IsComplete(paths.Resolve(staging.directory, artifact), parts[3], OutputRoots(parts[0])))
+            if (!BuildArtifactManifest.IsComplete(paths.Resolve(staging.directory, artifact), parts[3], OutputRoots(parts[0])))
             {
                 throw new InvalidDataException("Native transfer failed exact manifest and payload verification: " + artifact);
             }
@@ -230,7 +226,7 @@ public sealed class NativeArtifactTransfer
             {
                 continue;
             }
-            using CoordinatedFileLease writing = await leases.AcquireCoordinatedAsync(
+            using CoordinatedFileLease writing = await CoordinatedFileLease.AcquireAsync(
                 Path.Combine(root, "artifacts", parts[0], "owner.lock"),
                 destination + ".read.lock",
                 TimeSpan.FromSeconds(30),
@@ -249,7 +245,7 @@ public sealed class NativeArtifactTransfer
         return imported;
     }
 
-    private string[] RequireArtifactPath(string relative)
+    private static string[] RequireArtifactPath(string relative)
     {
         string[] parts = relative.Split('/');
         if (parts.Length != 4 || parts[0] is not ("native" or "bindings") || parts.Any(static part => (
@@ -263,5 +259,5 @@ public sealed class NativeArtifactTransfer
         return parts;
     }
 
-    private string[] OutputRoots(string owner) => owner == "native" ? ["Outputs", "Metadata"] : ["Generated", "Native"];
+    private static string[] OutputRoots(string owner) => owner == "native" ? ["Outputs", "Metadata"] : ["Generated", "Native"];
 }

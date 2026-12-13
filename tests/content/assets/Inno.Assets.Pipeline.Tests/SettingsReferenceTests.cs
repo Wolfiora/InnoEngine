@@ -30,7 +30,7 @@ public sealed class SettingsReferenceTests
         using var fixture = new Fixture();
         string source = Path.Combine(fixture.assetRoot, "value.txt");
         File.WriteAllText(source, "original");
-        TextAsset clip = fixture.assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt"));
+        TextAsset clip = fixture.assets.Load<TextAsset>(AssetPath.Project("value.txt"));
         byte[] metadata = File.ReadAllBytes(source + ".imeta");
         ProjectSettingID id = composed ? ComposedClipSettings.id : ClipSettings.id;
         ClipSettingsBase value = composed ? new ComposedClipSettings() : new ClipSettings();
@@ -66,7 +66,7 @@ public sealed class SettingsReferenceTests
     {
         using var fixture = new Fixture();
         File.WriteAllText(Path.Combine(fixture.assetRoot, "value.txt"), "deployed");
-        TextAsset clip = fixture.assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt"));
+        TextAsset clip = fixture.assets.Load<TextAsset>(AssetPath.Project("value.txt"));
         ProjectSettingID id = composed ? ComposedClipSettings.id : ClipSettings.id;
         ClipSettingsBase value = composed ? new ComposedClipSettings() : new ClipSettings();
         value.clip = clip;
@@ -214,7 +214,7 @@ public sealed class SettingsReferenceTests
                 m_identities,
                 m_diagnostics,
                 m_logs,
-                new AssetPipelineOptions(assetRoot, Path.Combine(root, "Library")) with { enableFileSystemWatcher = false }
+                AssetPipelineOptions.Create(assetRoot, Path.Combine(root, "Library")) with { enableFileSystemWatcher = false }
             );
             this.context = m_assetSerializationContext.Create(assets);
             this.settings = new ProjectSettingsStore(

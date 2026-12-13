@@ -34,7 +34,7 @@ public class ChangedPluginBenchmarks
     [Benchmark]
     public void Scan()
     {
-        if (m_service.Scan().candidates.Count != packages)
+        if (PluginSourceService.GetActivatableCandidates(m_service.Scan()).Count != packages)
         {
             throw new InvalidDataException("Expected all package candidates.");
         }

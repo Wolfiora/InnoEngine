@@ -6,6 +6,8 @@ namespace Inno.Rendering.Runtime;
 
 internal sealed class RenderContributorSnapshot
 {
+    internal static readonly RenderContributorSnapshot EMPTY = new([]);
+
     internal RenderContributorSnapshot(IReadOnlyList<IRenderFrameGraphContributor> contributors)
     {
         var entries = new Entry[contributors.Count];

@@ -26,7 +26,7 @@ internal sealed class ExecutionAnimationSnapshot(SerializationRegistry serializa
     ) => world.subsystems.GetRequiredSubsystem<AnimationRuntime>()
         .RestorePlayback(serialization, id => Resolve(world, id), snapshot);
 
-    private AnimationTarget Resolve(
+    private static AnimationTarget Resolve(
         RuntimeSession world,
         Guid target
     ) => world.scenes.Find<EngineObject>(target) is { isDestroyed: false } destination

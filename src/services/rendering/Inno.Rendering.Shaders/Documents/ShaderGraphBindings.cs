@@ -307,10 +307,10 @@ public sealed class ShaderGraphBindings
         return candidate;
     }
 
-    private bool IsBinding(ShaderGraphInputSettings value)
+    private static bool IsBinding(ShaderGraphInputSettings value)
         => value.kind is ShaderIrInputKind.Uniform or ShaderIrInputKind.SampledTexture or ShaderIrInputKind.Storage;
 
-    private bool TryPropertyType(
+    private static bool TryPropertyType(
         ShaderGraphType value,
         out ShaderPropertyType type
     ) {

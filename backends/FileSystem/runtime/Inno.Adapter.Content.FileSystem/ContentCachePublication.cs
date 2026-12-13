@@ -16,7 +16,6 @@ internal sealed class ContentCachePublication(ContentCacheValidator validator)
         IRuntimeContentStore source,
         CancellationToken cancellationToken
     ) {
-        var leasesService = new FileLeaseSource();
         var atomicDirectory = new AtomicDirectory();
         var atomicFile = new AtomicFile();
         string generation = Guid.NewGuid().ToString("N");
@@ -28,7 +27,7 @@ internal sealed class ContentCachePublication(ContentCacheValidator validator)
             foreach (ContentEntry entry in source.index.entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string output = validator.Resolve(candidate, entry.key);
+                string output = ContentCacheValidator.Resolve(candidate, entry.key);
                 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
                 using ContentReadLease lease = source.Acquire(entry.key);
                 using Stream input = lease.OpenRead();
@@ -73,7 +72,7 @@ internal sealed class ContentCachePublication(ContentCacheValidator validator)
             {
                 throw new InvalidDataException("The prepared content generation failed complete validation.");
             }
-            using (await leasesService.AcquireAsync(
+            using (await FileLease.AcquireAsync(
                 Path.Combine(cache, "leases", generation + ".lock"),
                 TimeSpan.Zero,
                 cancellationToken

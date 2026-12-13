@@ -162,7 +162,7 @@ public abstract class ProjectSettingEditor
         string placementPath,
         int placementOrder
     ) {
-        string normalized = m_editorSettingsPathUtility.Normalize(placementPath);
+        string normalized = EditorSettingsPathUtility.Normalize(placementPath);
         if (m_path is not null
             && (!string.Equals(m_path, normalized, StringComparison.Ordinal) || m_order != placementOrder)
         ) {

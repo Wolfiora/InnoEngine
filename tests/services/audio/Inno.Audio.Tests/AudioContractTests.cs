@@ -36,18 +36,18 @@ public sealed class AudioContractTests
         var music = new AudioBusID("game.audio.bus.music");
         var ambience = new AudioBusID("game.audio.bus.ambience");
         builder.AddBus(ambience, music);
-        builder.AddBus(music, new AudioBusID(AudioBusID.MASTER_ID));
+        builder.AddBus(music, AudioBusID.master);
         builder.AddProcessor(
             music,
             new AudioProcessorConfiguration(
-                new AudioProcessorID(AudioProcessorID.LOW_PASS_ID),
+                AudioProcessorID.lowPass,
                 [new AudioProcessorParameter(new AudioParameterID("frequency"), 12000f)]
             )
         );
 
         AudioMixer mixer = builder.Build();
 
-        Assert.Equal([new AudioBusID(AudioBusID.MASTER_ID), music, ambience], Enumerable.Select(mixer.buses, static bus => bus.id));
+        Assert.Equal([AudioBusID.master, music, ambience], Enumerable.Select(mixer.buses, static bus => bus.id));
         Assert.Single(mixer.buses[1].processors);
     }
 
@@ -69,7 +69,7 @@ public sealed class AudioContractTests
     [Fact]
     public void MetadataCodecRoundTripsCompactRuntimeHeader()
     {
-        var expected = new AudioClipMetadata(new AudioCodecID(AudioCodecID.FLAC_ID), 2, 48_000, 96_000, 123_456);
+        var expected = new AudioClipMetadata(AudioCodecID.flac, 2, 48_000, 96_000, 123_456);
 
         byte[] payload = m_audioClipMetadataCodec.Encode(expected);
         AudioClipMetadata actual = m_audioClipMetadataCodec.Decode(payload);

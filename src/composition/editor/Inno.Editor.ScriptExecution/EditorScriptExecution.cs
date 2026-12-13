@@ -39,7 +39,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     /// </summary>
     public const string WORKER_ARGUMENT = ScriptExecutionWorker.ARGUMENT;
 
-    private readonly AnimationRuntimeFactory m_animationRuntimeFactory = new();
     private readonly ScenePropertySerialization m_scenePropertySerialization = new();
     private readonly ContentPackReader m_contentPackReader = new();
 
@@ -104,10 +103,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 createModuleSource,
                 cancellationToken
             );
-            var sceneReceiver = new ScriptExecutionSceneSet.Receiver();
             var preparationJournal = new ScriptExecutionSceneJournal();
             var captureJournal = new ScriptExecutionSceneJournal();
-            ScriptExecutionSceneSet? sceneSet = sceneReceiver.ReceiveAsync(channel, preparationJournal, cancellationToken)
+            ScriptExecutionSceneSet? sceneSet = ScriptExecutionSceneSet.ReceiveAsync(channel, preparationJournal, cancellationToken)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult();
@@ -120,7 +118,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                                               : null;
             var input = new FrameInputBackend();
             using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
-            var previewInitializers = new EditorPreviewInitializer.Resolver(host);
             var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input)>();
             using RuntimeScenePreparation preparation = world.BeginScenePreparation();
             Restore(sceneSet);
@@ -162,13 +159,13 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 {
                     List<RuntimeSubsystemBinding> bindings =
                     [
-                        new RuntimeSubsystemBinding<InputRuntime>(owner => new InputRuntime(backend, owner.identities, owner.events)),
-                        m_animationRuntimeFactory.CreateBinding()
+                        RuntimeSubsystemBinding.For(owner => new InputRuntime(backend, owner.identities, owner.events)),
+                        AnimationRuntime.CreateBinding()
                     ];
                     if (kind == RuntimeSessionKind.Preview)
                     {
                         bindings.Add(
-                            new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
+                            RuntimeSubsystemBinding.For(_ => new StorageRuntime(new TransientApplicationStorage()))
                         );
                     }
                     return bindings;
@@ -177,7 +174,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             ScriptExecutionWorldState? OpenPreview(Guid id)
             {
-                ScriptExecutionPreviewStart start = new ScriptExecutionPreviewStart.Receiver().ReceiveAsync(channel, cancellationToken)
+                ScriptExecutionPreviewStart start = ScriptExecutionPreviewStart.ReceiveAsync(channel, cancellationToken)
                     .AsTask()
                     .GetAwaiter()
                     .GetResult();
@@ -194,7 +191,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         start.scene.activeSceneID,
                         initialize: start.initializer == Guid.Empty
                                     ? null
-                                    : scene => previewInitializers.Apply(scene, start.initializer, start.initialState)
+                                    : scene => EditorPreviewInitializer.Apply(host, scene, start.initializer, start.initialState)
                     );
                     ScriptExecutionWorldState? state = ReadWorldState(candidate);
                     if (state is not null && state.sceneIDs.Count == 1)
@@ -276,7 +273,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 m_frames.ReplyToPropertyAsync(channel, json, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
 
-            void Tick(
+            static void Tick(
                 RuntimeSession session,
                 FrameInputBackend backend,
                 ReadOnlyMemory<byte> snapshot,
@@ -369,7 +366,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     rendering.PresentCheckpoint(world, ReadFrame(), size, cancellationToken);
                     presentedSize = size;
                 }
-                sceneReceiver.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
 
             bool UpdateHierarchy()
@@ -559,7 +556,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         {
                             throw new InvalidDataException("An advancing script worker cannot replace its prepared scene set.");
                         }
-                        sceneSet = sceneReceiver.ReceiveAsync(channel, preparationJournal, cancellationToken)
+                        sceneSet = ScriptExecutionSceneSet.ReceiveAsync(channel, preparationJournal, cancellationToken)
                             .AsTask()
                             .GetAwaiter()
                             .GetResult() ?? throw new EndOfStreamException("The Editor closed before refreshing the prepared scene set.");
@@ -604,41 +601,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         .GetResult();
                 }
             }
-        }
-    }
-
-    private ScriptExecutionSceneSet? Capture(
-        RuntimeSession world,
-        (int width, int height)? outputSize,
-        FrameInputBackend? input,
-        IExecutionAnimationSnapshot checkpoints,
-        CancellationToken cancellationToken
-    ) {
-        try
-        {
-            (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) = world.CaptureSceneSet(
-                ScriptExecutionSceneSet.SCENE_LIMIT,
-                ScriptExecutionSceneSet.SCENE_BYTES_LIMIT,
-                cancellationToken
-            );
-            ReadOnlyMemory<byte> playback = checkpoints.Capture(world, ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT);
-            if (playback.Length > ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT)
-            {
-                return null;
-            }
-            return new ScriptExecutionSceneSet(activeSceneID, payloads)
-            {
-                capturedState = ReadWorldState(world),
-                simulationState = world.CaptureSimulationState(),
-                animationState = playback,
-                inputState = input?.CaptureHeld() ?? default,
-                outputSize = outputSize
-            };
-        }
-        catch (Exception failure) when (CanRejectSnapshot(failure))
-        {
-            // Reject the capture before writing any bytes. The live world still owns the next frame.
-            return null;
         }
     }
 
@@ -731,15 +693,61 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         return null;
     }
 
+    private PackContentStore OpenContent(
+        string path,
+        string fingerprint,
+        EngineHost host,
+        CancellationToken cancellationToken
+    ) {
+        var descriptor = new ContentPackDescriptor(fingerprint, Path.GetFileName(path));
+        using SerializationGeneration serialization = host.serialization.CaptureGeneration();
+        return m_contentPackReader.Open(File.OpenRead(path), descriptor, serialization, cancellationToken: cancellationToken);
+    }
+
+    private static ScriptExecutionSceneSet? Capture(
+        RuntimeSession world,
+        (int width, int height)? outputSize,
+        FrameInputBackend? input,
+        IExecutionAnimationSnapshot checkpoints,
+        CancellationToken cancellationToken
+    ) {
+        try
+        {
+            (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) = world.CaptureSceneSet(
+                ScriptExecutionSceneSet.SCENE_LIMIT,
+                ScriptExecutionSceneSet.SCENE_BYTES_LIMIT,
+                cancellationToken
+            );
+            ReadOnlyMemory<byte> playback = checkpoints.Capture(world, ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT);
+            if (playback.Length > ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT)
+            {
+                return null;
+            }
+            return new ScriptExecutionSceneSet(activeSceneID, payloads)
+            {
+                capturedState = ReadWorldState(world),
+                simulationState = world.CaptureSimulationState(),
+                animationState = playback,
+                inputState = input?.CaptureHeld() ?? default,
+                outputSize = outputSize
+            };
+        }
+        catch (Exception failure) when (CanRejectSnapshot(failure))
+        {
+            // Reject the capture before writing any bytes. The live world still owns the next frame.
+            return null;
+        }
+    }
+
     // Project accessors can throw domain exceptions before any reply has been written.
-    private bool CanRejectSnapshot(Exception failure)
+    private static bool CanRejectSnapshot(Exception failure)
         => failure is not OutOfMemoryException
            and not StackOverflowException
            and not AccessViolationException
            and not OperationCanceledException
-           && new RetirementFailure(failure).FindPending() is null;
+           && RetirementPendingException.Find(failure) is null;
 
-    private ScriptExecutionWorldState? ReadWorldState(RuntimeSession world)
+    private static ScriptExecutionWorldState? ReadWorldState(RuntimeSession world)
     {
         IReadOnlyList<GameScene> loaded = world.scenes.loadedScenes;
         if (loaded.Count > ScriptExecutionSceneSet.SCENE_LIMIT)
@@ -759,17 +767,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             world.scenes.activeScene?.identity.persistentID,
             scenes
         );
-    }
-
-    private PackContentStore OpenContent(
-        string path,
-        string fingerprint,
-        EngineHost host,
-        CancellationToken cancellationToken
-    ) {
-        var descriptor = new ContentPackDescriptor(fingerprint, Path.GetFileName(path));
-        using SerializationGeneration serialization = host.serialization.CaptureGeneration();
-        return m_contentPackReader.Open(File.OpenRead(path), descriptor, serialization, cancellationToken: cancellationToken);
     }
 
     private sealed class FrameInputBackend : IInputBackend

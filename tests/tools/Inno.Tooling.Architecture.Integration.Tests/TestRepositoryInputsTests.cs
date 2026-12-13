@@ -40,7 +40,7 @@ public sealed class TestRepositoryInputsTests
                   <Import Project="{import}" />
                 </Project>
                 """);
-            string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+            string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
             List<string> arguments =
             [
                 "msbuild",

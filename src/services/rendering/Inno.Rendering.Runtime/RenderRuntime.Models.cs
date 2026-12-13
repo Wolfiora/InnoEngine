@@ -57,13 +57,13 @@ public sealed partial class RenderRuntime
     ) {
         RenderViewport? viewport = m_primaryPresentationViewport;
         RenderOutputInput outputInput = primaryInput;
-        var target = new RenderTarget();
+        RenderTarget target = RenderTarget.backbuffer;
         if (m_modelOutputTarget is { } offscreen)
         {
             var size = new RenderPresentationSize(offscreen.descriptor.width, offscreen.descriptor.height);
             viewport = new RenderViewport(0, 0, size.width, size.height);
             outputInput = CreateOutputInput(input, size, viewport.Value);
-            target = new RenderTarget(offscreen);
+            target = RenderTarget.FromTexture(offscreen);
         }
         if (viewport is { } available)
         {

@@ -16,26 +16,9 @@ namespace Inno.Scripting.Compiler;
 
 internal sealed class ScriptApiReferenceBuilder
 {
-    private readonly ScriptApiDocumentationBuilder m_documentation = new();
-    private readonly FileLeaseSource m_leases = new();
-    private readonly ConditionalWeakTable<ScriptApiProfile, string> m_contracts = new();
+    private static readonly ConditionalWeakTable<ScriptApiProfile, string> CONTRACT_FINGERPRINTS = new();
 
-    internal string[] GetImplementationPaths(
-        ScriptApiProfile profile,
-        ScriptCompilationEnvironment environment
-    ) {
-        IReadOnlySet<string> frameworkAssemblyNames = environment.frameworkAssemblyNames;
-        string hostFrameworkDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location)
-                                        ?? throw new InvalidOperationException("Script compilation requires a file-backed host framework.");
-        return profile.implementationAssemblies
-            .Where(assembly => !frameworkAssemblyNames.Contains(assembly.GetName().Name ?? string.Empty))
-            .Where(assembly => !string.Equals(Path.GetDirectoryName(assembly.Location), hostFrameworkDirectory, StringComparison.Ordinal))
-            .Select(static assembly => assembly.Location)
-            .Where(static path => !string.IsNullOrWhiteSpace(path))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(static path => path, StringComparer.Ordinal)
-            .ToArray();
-    }
+    private readonly ScriptApiDocumentationBuilder m_documentation = new();
 
     internal ScriptApiReferenceSet Build(
         ScriptCompilerOptions options,
@@ -50,7 +33,7 @@ internal sealed class ScriptApiReferenceBuilder
             .SelectMany(static export => export.exports)
             .ToArray();
         ScriptApiDocumentationBuilder.Inputs documentationInputs = m_documentation.Capture(allExports);
-        string contractFingerprint = m_contracts.GetValue(profile, CreateFingerprint);
+        string contractFingerprint = CONTRACT_FINGERPRINTS.GetValue(profile, CreateFingerprint);
         string fingerprint = Convert.ToHexStringLower(
             SHA256.HashData(
                 Encoding.UTF8.GetBytes(
@@ -66,7 +49,7 @@ internal sealed class ScriptApiReferenceBuilder
         );
         string directory = Path.Combine(options.scriptApiDirectory, profile.name, fingerprint);
         Directory.CreateDirectory(Path.GetDirectoryName(directory)!);
-        using FileLease generation = m_leases.AcquireAsync(directory + ".lock", TimeSpan.FromMinutes(2), cancellationToken)
+        using FileLease generation = FileLease.AcquireAsync(directory + ".lock", TimeSpan.FromMinutes(2), cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -144,17 +127,17 @@ internal sealed class ScriptApiReferenceBuilder
             }
             ideReferencePaths.Add(referencePath);
         }
-        m_documentation.Verify(documentationInputs);
+        ScriptApiDocumentationBuilder.Verify(documentationInputs);
         new ScriptApiArtifactCache().Collect(options.scriptApiDirectory, new[] { directory, baseReferences?.cacheDirectory });
         string readers = directory + ".readers";
         if (!File.Exists(readers))
         {
-            using FileLease creation = m_leases.AcquireAsync(readers, TimeSpan.Zero, cancellationToken)
+            using FileLease creation = FileLease.AcquireAsync(readers, TimeSpan.Zero, cancellationToken)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult();
         }
-        FileLease lease = m_leases.AcquireSharedAsync(readers, TimeSpan.Zero, cancellationToken)
+        FileLease lease = FileLease.AcquireSharedAsync(readers, TimeSpan.Zero, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -169,7 +152,49 @@ internal sealed class ScriptApiReferenceBuilder
         );
     }
 
-    private void EmitImplementationReferenceAssembly(
+    internal static string[] GetImplementationPaths(
+        ScriptApiProfile profile,
+        ScriptCompilationEnvironment environment
+    ) {
+        IReadOnlySet<string> frameworkAssemblyNames = environment.frameworkAssemblyNames;
+        string hostFrameworkDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location)
+                                        ?? throw new InvalidOperationException("Script compilation requires a file-backed host framework.");
+        return profile.implementationAssemblies
+            .Where(assembly => !frameworkAssemblyNames.Contains(assembly.GetName().Name ?? string.Empty))
+            .Where(assembly => !string.Equals(Path.GetDirectoryName(assembly.Location), hostFrameworkDirectory, StringComparison.Ordinal))
+            .Select(static assembly => assembly.Location)
+            .Where(static path => !string.IsNullOrWhiteSpace(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static path => path, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private void WriteLogicalDocumentation(
+        string referencePath,
+        string assemblyName,
+        IReadOnlyList<ScriptApiTypeExport> exports,
+        IReadOnlyList<ScriptApiNamespaceMapping> namespaceMappings,
+        IReadOnlyList<ScriptApiTypeMapping> typeMappings,
+        ScriptApiDocumentationBuilder.Inputs documentationInputs
+    ) {
+        Dictionary<string, string> mappings = namespaceMappings
+            .GroupBy(static mapping => mapping.implementationNamespace, StringComparer.Ordinal)
+            .ToDictionary(
+                static group => group.Key,
+                static group => group.First().apiNamespace,
+                StringComparer.Ordinal
+            );
+        m_documentation.Write(
+            Path.ChangeExtension(referencePath, ".xml"),
+            assemblyName,
+            exports,
+            mappings,
+            typeMappings,
+            documentationInputs
+        );
+    }
+
+    private static void EmitImplementationReferenceAssembly(
         ScriptApiAssembly export,
         string referencePath,
         IReadOnlyList<string> implementationPaths,
@@ -228,7 +253,7 @@ internal sealed class ScriptApiReferenceBuilder
         );
     }
 
-    private void EmitLogicalReferenceAssembly(
+    private static void EmitLogicalReferenceAssembly(
         string assemblyName,
         string referencePath,
         IReadOnlyList<ScriptApiTypeExport> exports,
@@ -289,7 +314,7 @@ internal sealed class ScriptApiReferenceBuilder
         );
     }
 
-    private void EmitReferenceAssembly(
+    private static void EmitReferenceAssembly(
         CSharpCompilation compilation,
         string referencePath,
         string source,
@@ -331,7 +356,7 @@ internal sealed class ScriptApiReferenceBuilder
         }
     }
 
-    private void InstallReference(
+    private static void InstallReference(
         string temporaryPath,
         string referencePath
     ) {
@@ -352,32 +377,7 @@ internal sealed class ScriptApiReferenceBuilder
         }
     }
 
-    private void WriteLogicalDocumentation(
-        string referencePath,
-        string assemblyName,
-        IReadOnlyList<ScriptApiTypeExport> exports,
-        IReadOnlyList<ScriptApiNamespaceMapping> namespaceMappings,
-        IReadOnlyList<ScriptApiTypeMapping> typeMappings,
-        ScriptApiDocumentationBuilder.Inputs documentationInputs
-    ) {
-        Dictionary<string, string> mappings = namespaceMappings
-            .GroupBy(static mapping => mapping.implementationNamespace, StringComparer.Ordinal)
-            .ToDictionary(
-                static group => group.Key,
-                static group => group.First().apiNamespace,
-                StringComparer.Ordinal
-            );
-        m_documentation.Write(
-            Path.ChangeExtension(referencePath, ".xml"),
-            assemblyName,
-            exports,
-            mappings,
-            typeMappings,
-            documentationInputs
-        );
-    }
-
-    private string CreateFingerprint(ScriptApiProfile profile)
+    private static string CreateFingerprint(ScriptApiProfile profile)
     {
         ScriptApiTypeExport[] allExports = profile.exports
             .SelectMany(static export => export.exports)

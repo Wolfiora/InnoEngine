@@ -100,7 +100,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
                                               or BadImageFormatException
                                               or NotSupportedException)
             {
-                return new ScriptCompilationResult(
+                return ScriptCompilationResult.Failure(
                     new ScriptDiagnostic(
                         deploymentInputs is not null && exception is IOException ? "INNO2012" : "INNO2014",
                         EngineSeverity.Error,
@@ -311,7 +311,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         IReadOnlyList<MetadataReference> platformReferences = environment.frameworkReferences;
 
         string stagingRoot = Path.Combine(options.outputDirectory, ".staging");
-        using var generationStaging = new TemporaryDirectory(stagingRoot, DeleteStagingDirectory);
+        using var generationStaging = new TemporaryDirectory(stagingRoot);
         using FileLease stagingLease = artifacts.AcquireReader(generationStaging.path);
         string stagingDirectory = generationStaging.path;
         List<ScriptDiagnostic> diagnostics = [];
@@ -389,7 +389,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
                 .Concat(presentation?.referencePaths.Select(static path => MetadataReference.CreateFromFile(path)) ?? [])
                 .ToArray();
             string assemblyStagingRoot = Path.Combine(options.outputDirectory, ".assembly-staging");
-            using var assemblyStaging = new TemporaryDirectory(assemblyStagingRoot, DeleteStagingDirectory);
+            using var assemblyStaging = new TemporaryDirectory(assemblyStagingRoot);
             string assemblyStagingDirectory = assemblyStaging.path;
             string assemblyStagingPath = Path.Combine(assemblyStagingDirectory, assembly.name + ".dll");
             CompilationResult result = await CompileAssemblyWithPresentationAsync(
@@ -533,7 +533,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
                 outputPath,
                 assembly.scope,
                 assembly.domain,
-                string.IsNullOrEmpty(assembly.ownerPluginID) ? new AssetSourceID().value : assembly.ownerPluginID,
+                string.IsNullOrEmpty(assembly.ownerPluginID) ? AssetSourceID.project.value : assembly.ownerPluginID,
                 defines,
                 assembly.nullable,
                 assembly.allowUnsafe,
@@ -546,7 +546,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
                 await presentation!.CompleteAsync(
                     outputPath,
                     platformReferences.Select(static reference => reference.Display!)
-                        .Concat(apiReferences.environment.builder.GetImplementationPaths(api, apiReferences.environment))
+                        .Concat(ScriptApiReferenceBuilder.GetImplementationPaths(api, apiReferences.environment))
                         .Distinct(StringComparer.OrdinalIgnoreCase)
                         .ToArray(),
                     cancellationToken
@@ -739,7 +739,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
                 static reference => reference.Display!,
                 StringComparer.OrdinalIgnoreCase
             );
-            foreach (string path in apiReferences.environment.builder.GetImplementationPaths(api, apiReferences.environment))
+            foreach (string path in ScriptApiReferenceBuilder.GetImplementationPaths(api, apiReferences.environment))
             {
                 implementationReferences[path] = MetadataReference.CreateFromFile(path);
             }
@@ -747,7 +747,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         }
         else
         {
-            runtimeTrees = m_deploymentContracts.EraseAnnotations(contractCompilation, api, cancellationToken);
+            runtimeTrees = ScriptAuthoringAnnotationRewriter.Erase(contractCompilation, api, cancellationToken);
             var targetReferences = new Dictionary<string, MetadataReference>(StringComparer.OrdinalIgnoreCase);
             foreach (MetadataReference reference in platformReferences)
             {
@@ -782,7 +782,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         if (typeAnalysis.mappings.Count > 0)
         {
             SyntaxTree mappingTree = CSharpSyntaxTree.ParseText(
-                SourceText.From(m_typeAnalyzer.CreateMappingSource(typeAnalysis.mappings), Encoding.UTF8),
+                SourceText.From(ScriptTypeAnalyzer.CreateMappingSource(typeAnalysis.mappings), Encoding.UTF8),
                 parseOptions,
                 $"<{assemblyName}.ScriptTypeIds.g.cs>",
                 cancellationToken
@@ -864,155 +864,6 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
             )
             .ToArray();
         return new CompilationResult(emit.Success, diagnostics);
-    }
-
-    private string? ReadReferenceFingerprint(string assemblyPath)
-    {
-        using FileStream stream = File.OpenRead(assemblyPath);
-        using var image = new PEReader(stream);
-        MetadataReader metadata = image.GetMetadataReader();
-        // Only normalize ordinary Roslyn modules. Unrecognized inputs keep the full source key.
-        ModuleDefinition module = metadata.GetModuleDefinition();
-        if (!metadata.IsAssembly
-            || metadata.MetadataKind != MetadataKind.Ecma335
-            || metadata.GetHeapSize(HeapIndex.Guid) != 16
-            || metadata.GetGuid(module.Mvid) == Guid.Empty
-            || !module.GenerationId.IsNil
-            || !module.BaseGenerationId.IsNil
-        ) {
-            return null;
-        }
-
-        // Preserve every emitted table, including friend grants, defaults, generated and private
-        // members. Method body addresses may move, but the presence of a body must still match.
-        ReadOnlySpan<byte> bytes = image.GetMetadata().GetContent().AsSpan();
-        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        AppendHash(hash, metadata.MetadataVersion);
-        AppendHash(hash, image.PEHeaders.CoffHeader.Machine.ToString());
-        AppendHash(hash, image.PEHeaders.CorHeader!.Flags.ToString());
-        foreach (TableIndex table in Enum.GetValues<TableIndex>())
-        {
-            int count = metadata.GetTableRowCount(table);
-            hash.AppendData(BitConverter.GetBytes(count));
-            if (count == 0) continue;
-
-            int offset = metadata.GetTableMetadataOffset(table);
-            int width = metadata.GetTableRowSize(table);
-            hash.AppendData(BitConverter.GetBytes(width));
-            if (table != TableIndex.MethodDef)
-            {
-                hash.AppendData(bytes.Slice(offset, checked(count * width)));
-                continue;
-            }
-
-            foreach (MethodDefinitionHandle method in metadata.MethodDefinitions)
-            {
-                bool hasBody = metadata.GetMethodDefinition(method).RelativeVirtualAddress != 0;
-                hash.AppendData([(byte)(hasBody ? 1 : 0)]);
-                hash.AppendData(bytes.Slice(offset + sizeof(int), width - sizeof(int)));
-                offset += width;
-            }
-        }
-
-        // IL ldstr tokens alone use #US. Attribute arguments and constant strings live in #Blob.
-        ReadOnlySpan<HeapIndex> heaps = [HeapIndex.String, HeapIndex.Blob];
-        foreach (HeapIndex heap in heaps)
-        {
-            int size = metadata.GetHeapSize(heap);
-            hash.AppendData(BitConverter.GetBytes(size));
-            hash.AppendData(bytes.Slice(metadata.GetHeapMetadataOffset(heap), size));
-        }
-        return Convert.ToHexString(hash.GetHashAndReset());
-    }
-
-    private string ComputeAssemblyBuildKey(
-        ScriptAssemblyInput assembly,
-        ScriptApiReferenceSet api,
-        string? deploymentReferenceFingerprint,
-        IReadOnlyDictionary<string, string> dependencyKeys,
-        IReadOnlyList<string> defines,
-        string? presentationFingerprint,
-        string? referenceFingerprint = null
-    ) {
-        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        AppendHash(hash, referenceFingerprint is null ? "Inno.ScriptAssemblyArtifact.SourceOwned" : "Inno.ScriptAssemblyReference");
-        if (referenceFingerprint is not null)
-        {
-            AppendHash(hash, referenceFingerprint);
-        }
-        AppendHash(hash, typeof(ScriptCompilerEngine).Module.ModuleVersionId.ToString("N"));
-        AppendHash(hash, typeof(RuntimeModuleCatalogGenerator).Module.ModuleVersionId.ToString("N"));
-        AppendHash(hash, typeof(SerializationConverterGenerator).Module.ModuleVersionId.ToString("N"));
-        AppendHash(hash, typeof(SerializationMetadataGenerator).Module.ModuleVersionId.ToString("N"));
-        AppendHash(hash, typeof(Compilation).Module.ModuleVersionId.ToString("N"));
-        AppendHash(hash, RuntimeInformation.FrameworkDescription);
-        AppendHash(hash, Environment.Version.ToString());
-        AppendHash(hash, assembly.name);
-        AppendHash(hash, assembly.scope.ToString());
-        AppendHash(hash, assembly.domain.ToString());
-        AppendHash(hash, assembly.ownerPluginID);
-        AppendHash(hash, assembly.definitionHash);
-        AppendHash(hash, assembly.nullable.ToString());
-        AppendHash(hash, assembly.allowUnsafe.ToString());
-        AppendHash(hash, assembly.editorPresentation.ToString());
-        if (presentationFingerprint is not null)
-        {
-            AppendHash(hash, presentationFingerprint);
-            AppendHash(hash, assembly.presentationRoot);
-            hash.AppendData(BitConverter.GetBytes(assembly.presentationSources.Count));
-            foreach (ScriptSourceInput source in assembly.presentationSources)
-            {
-                AppendHash(hash, source.relativePath);
-                AppendHash(hash, source.contentHash);
-            }
-        }
-        hash.AppendData(BitConverter.GetBytes(defines.Count));
-        foreach (string define in defines)
-        {
-            AppendHash(hash, define);
-        }
-        hash.AppendData(BitConverter.GetBytes(assembly.sources.Count));
-        foreach (ScriptSourceInput source in assembly.sources)
-        {
-            AppendHash(hash, source.relativePath);
-            AppendHash(hash, source.persistentID.ToString("N"));
-            if (referenceFingerprint is null)
-            {
-                AppendHash(hash, source.contentHash);
-            }
-        }
-        hash.AppendData(BitConverter.GetBytes(assembly.references.Count));
-        foreach (string reference in assembly.references)
-        {
-            AppendHash(hash, reference);
-            AppendHash(hash, dependencyKeys[reference]);
-        }
-        hash.AppendData(BitConverter.GetBytes(assembly.managedReferences.Count));
-        hash.AppendData(BitConverter.GetBytes(assembly.packageRuntimeReferences.Count));
-        hash.AppendData(BitConverter.GetBytes(assembly.packageCompileReferences.Count));
-        foreach (ScriptManagedReference reference in assembly.managedArtifacts.Concat(assembly.packageCompileReferences))
-        {
-            AppendHash(hash, reference.name);
-            AppendHash(hash, reference.fingerprint);
-        }
-        AppendHash(hash, api.contractFingerprint);
-        AppendHash(hash, api.artifactFingerprint);
-        AppendHash(hash, deploymentReferenceFingerprint ?? "Authoring");
-        return Convert.ToHexString(hash.GetHashAndReset());
-    }
-
-    private string ComputeGenerationBuildKey(
-        ScriptSourceSet sources,
-        IReadOnlyDictionary<string, string> assemblyKeys
-    ) {
-        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        AppendHash(hash, "Inno.ScriptGenerationArtifact.Inventory");
-        foreach (ScriptAssemblyInput assembly in sources.assemblies)
-        {
-            AppendHash(hash, assembly.name);
-            AppendHash(hash, assemblyKeys[assembly.name]);
-        }
-        return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     private bool TryCopyCachedAssembly(
@@ -1194,7 +1045,156 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         return true;
     }
 
-    private string[] GetGenerationFiles(
+    private static string? ReadReferenceFingerprint(string assemblyPath)
+    {
+        using FileStream stream = File.OpenRead(assemblyPath);
+        using var image = new PEReader(stream);
+        MetadataReader metadata = image.GetMetadataReader();
+        // Only normalize ordinary Roslyn modules. Unrecognized inputs keep the full source key.
+        ModuleDefinition module = metadata.GetModuleDefinition();
+        if (!metadata.IsAssembly
+            || metadata.MetadataKind != MetadataKind.Ecma335
+            || metadata.GetHeapSize(HeapIndex.Guid) != 16
+            || metadata.GetGuid(module.Mvid) == Guid.Empty
+            || !module.GenerationId.IsNil
+            || !module.BaseGenerationId.IsNil
+        ) {
+            return null;
+        }
+
+        // Preserve every emitted table, including friend grants, defaults, generated and private
+        // members. Method body addresses may move, but the presence of a body must still match.
+        ReadOnlySpan<byte> bytes = image.GetMetadata().GetContent().AsSpan();
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        AppendHash(hash, metadata.MetadataVersion);
+        AppendHash(hash, image.PEHeaders.CoffHeader.Machine.ToString());
+        AppendHash(hash, image.PEHeaders.CorHeader!.Flags.ToString());
+        foreach (TableIndex table in Enum.GetValues<TableIndex>())
+        {
+            int count = metadata.GetTableRowCount(table);
+            hash.AppendData(BitConverter.GetBytes(count));
+            if (count == 0) continue;
+
+            int offset = metadata.GetTableMetadataOffset(table);
+            int width = metadata.GetTableRowSize(table);
+            hash.AppendData(BitConverter.GetBytes(width));
+            if (table != TableIndex.MethodDef)
+            {
+                hash.AppendData(bytes.Slice(offset, checked(count * width)));
+                continue;
+            }
+
+            foreach (MethodDefinitionHandle method in metadata.MethodDefinitions)
+            {
+                bool hasBody = metadata.GetMethodDefinition(method).RelativeVirtualAddress != 0;
+                hash.AppendData([(byte)(hasBody ? 1 : 0)]);
+                hash.AppendData(bytes.Slice(offset + sizeof(int), width - sizeof(int)));
+                offset += width;
+            }
+        }
+
+        // IL ldstr tokens alone use #US. Attribute arguments and constant strings live in #Blob.
+        ReadOnlySpan<HeapIndex> heaps = [HeapIndex.String, HeapIndex.Blob];
+        foreach (HeapIndex heap in heaps)
+        {
+            int size = metadata.GetHeapSize(heap);
+            hash.AppendData(BitConverter.GetBytes(size));
+            hash.AppendData(bytes.Slice(metadata.GetHeapMetadataOffset(heap), size));
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    private static string ComputeAssemblyBuildKey(
+        ScriptAssemblyInput assembly,
+        ScriptApiReferenceSet api,
+        string? deploymentReferenceFingerprint,
+        IReadOnlyDictionary<string, string> dependencyKeys,
+        IReadOnlyList<string> defines,
+        string? presentationFingerprint,
+        string? referenceFingerprint = null
+    ) {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        AppendHash(hash, referenceFingerprint is null ? "Inno.ScriptAssemblyArtifact.SourceOwned" : "Inno.ScriptAssemblyReference");
+        if (referenceFingerprint is not null)
+        {
+            AppendHash(hash, referenceFingerprint);
+        }
+        AppendHash(hash, typeof(ScriptCompilerEngine).Module.ModuleVersionId.ToString("N"));
+        AppendHash(hash, typeof(RuntimeModuleCatalogGenerator).Module.ModuleVersionId.ToString("N"));
+        AppendHash(hash, typeof(SerializationConverterGenerator).Module.ModuleVersionId.ToString("N"));
+        AppendHash(hash, typeof(SerializationMetadataGenerator).Module.ModuleVersionId.ToString("N"));
+        AppendHash(hash, typeof(Compilation).Module.ModuleVersionId.ToString("N"));
+        AppendHash(hash, RuntimeInformation.FrameworkDescription);
+        AppendHash(hash, Environment.Version.ToString());
+        AppendHash(hash, assembly.name);
+        AppendHash(hash, assembly.scope.ToString());
+        AppendHash(hash, assembly.domain.ToString());
+        AppendHash(hash, assembly.ownerPluginID);
+        AppendHash(hash, assembly.definitionHash);
+        AppendHash(hash, assembly.nullable.ToString());
+        AppendHash(hash, assembly.allowUnsafe.ToString());
+        AppendHash(hash, assembly.editorPresentation.ToString());
+        if (presentationFingerprint is not null)
+        {
+            AppendHash(hash, presentationFingerprint);
+            AppendHash(hash, assembly.presentationRoot);
+            hash.AppendData(BitConverter.GetBytes(assembly.presentationSources.Count));
+            foreach (ScriptSourceInput source in assembly.presentationSources)
+            {
+                AppendHash(hash, source.relativePath);
+                AppendHash(hash, source.contentHash);
+            }
+        }
+        hash.AppendData(BitConverter.GetBytes(defines.Count));
+        foreach (string define in defines)
+        {
+            AppendHash(hash, define);
+        }
+        hash.AppendData(BitConverter.GetBytes(assembly.sources.Count));
+        foreach (ScriptSourceInput source in assembly.sources)
+        {
+            AppendHash(hash, source.relativePath);
+            AppendHash(hash, source.persistentID.ToString("N"));
+            if (referenceFingerprint is null)
+            {
+                AppendHash(hash, source.contentHash);
+            }
+        }
+        hash.AppendData(BitConverter.GetBytes(assembly.references.Count));
+        foreach (string reference in assembly.references)
+        {
+            AppendHash(hash, reference);
+            AppendHash(hash, dependencyKeys[reference]);
+        }
+        hash.AppendData(BitConverter.GetBytes(assembly.managedReferences.Count));
+        hash.AppendData(BitConverter.GetBytes(assembly.packageRuntimeReferences.Count));
+        hash.AppendData(BitConverter.GetBytes(assembly.packageCompileReferences.Count));
+        foreach (ScriptManagedReference reference in assembly.managedArtifacts.Concat(assembly.packageCompileReferences))
+        {
+            AppendHash(hash, reference.name);
+            AppendHash(hash, reference.fingerprint);
+        }
+        AppendHash(hash, api.contractFingerprint);
+        AppendHash(hash, api.artifactFingerprint);
+        AppendHash(hash, deploymentReferenceFingerprint ?? "Authoring");
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    private static string ComputeGenerationBuildKey(
+        ScriptSourceSet sources,
+        IReadOnlyDictionary<string, string> assemblyKeys
+    ) {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        AppendHash(hash, "Inno.ScriptGenerationArtifact.Inventory");
+        foreach (ScriptAssemblyInput assembly in sources.assemblies)
+        {
+            AppendHash(hash, assembly.name);
+            AppendHash(hash, assemblyKeys[assembly.name]);
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    private static string[] GetGenerationFiles(
         ScriptSourceSet sources,
         IEnumerable<string> dependencyFiles
     ) {
@@ -1213,7 +1213,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         return files.ToArray();
     }
 
-    private string[] GetAssemblyFiles(string assemblyName)
+    private static string[] GetAssemblyFiles(string assemblyName)
     {
         string dll = assemblyName + ".dll";
         return
@@ -1226,7 +1226,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         ];
     }
 
-    private void DeleteStagingDirectory(string path)
+    private static void DeleteStagingDirectory(string path)
     {
         try
         {
@@ -1245,7 +1245,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         }
     }
 
-    private void TryTouchCacheDirectory(string path)
+    private static void TryTouchCacheDirectory(string path)
     {
         try
         {
@@ -1261,7 +1261,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         }
     }
 
-    private bool HasExpectedAssemblyIdentity(
+    private static bool HasExpectedAssemblyIdentity(
         string assemblyPath,
         string assemblyName
     ) {
@@ -1276,11 +1276,11 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         }
     }
 
-    private string GetDiagnosticsPath(string outputDirectory) => Path.Combine(outputDirectory, "diagnostics.cache");
+    private static string GetDiagnosticsPath(string outputDirectory) => Path.Combine(outputDirectory, "diagnostics.cache");
 
-    private string GetTypeManifestPath(string assemblyPath) => Path.ChangeExtension(assemblyPath, ".types.cache");
+    private static string GetTypeManifestPath(string assemblyPath) => Path.ChangeExtension(assemblyPath, ".types.cache");
 
-    private void AppendHash(
+    private static void AppendHash(
         IncrementalHash hash,
         string value
     ) {
@@ -1289,7 +1289,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         hash.AppendData(bytes);
     }
 
-    private string CreateGeneratedSource(
+    private static string CreateGeneratedSource(
         string assemblyName,
         ScriptAssemblyScope scriptScope,
         AssemblyDomain domain,
@@ -1306,7 +1306,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
             """;
     }
 
-    private IReadOnlyList<ScriptModuleDeployment> CreateModuleDeployments(
+    private static IReadOnlyList<ScriptModuleDeployment> CreateModuleDeployments(
         string outputDirectory,
         ScriptSourceSet sources
     ) {
@@ -1422,7 +1422,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         return requests;
     }
 
-    private Dictionary<string, AssemblyScope> GetManagedDependencyScopes(IEnumerable<ScriptAssemblyInput> assemblies)
+    private static Dictionary<string, AssemblyScope> GetManagedDependencyScopes(IEnumerable<ScriptAssemblyInput> assemblies)
         => assemblies
             .SelectMany(static assembly => assembly.managedArtifacts.Select(reference => (
                 reference.name,
@@ -1439,7 +1439,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
                 StringComparer.OrdinalIgnoreCase
             );
 
-    private ScriptDiagnostic ToDiagnostic(Diagnostic diagnostic)
+    private static ScriptDiagnostic ToDiagnostic(Diagnostic diagnostic)
     {
         FileLinePositionSpan location = diagnostic.Location.GetLineSpan();
         return new ScriptDiagnostic(
@@ -1532,13 +1532,8 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
 
     private sealed class TemporaryDirectory : IDisposable
     {
-        private readonly Action<string> m_delete;
-
-        internal TemporaryDirectory(
-            string root,
-            Action<string> delete
-        ) {
-            m_delete = delete;
+        internal TemporaryDirectory(string root)
+        {
             Directory.CreateDirectory(root);
             this.path = Path.Combine(root, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(path);
@@ -1547,7 +1542,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         /// <summary>
         /// Releases the resources owned by this instance.
         /// </summary>
-        public void Dispose() => m_delete(path);
+        public void Dispose() => DeleteStagingDirectory(path);
 
         internal string path { get; }
     }

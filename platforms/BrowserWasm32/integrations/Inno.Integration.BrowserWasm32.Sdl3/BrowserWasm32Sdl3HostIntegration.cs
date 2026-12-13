@@ -10,8 +10,6 @@ namespace Inno.Integration.BrowserWasm32.Sdl3;
 /// </summary>
 public sealed class BrowserWasm32Sdl3HostIntegration : ISdl3HostIntegration
 {
-    private readonly PlatformNativeHandleID m_handleKind = new(PlatformNativeHandleID.BROWSER_CANVAS);
-
     /// <inheritdoc/>
     public Sdl3HostCapabilities capabilities { get; } = new(multipleWindows: false, liveResize: false);
 
@@ -34,7 +32,7 @@ public sealed class BrowserWasm32Sdl3HostIntegration : ISdl3HostIntegration
         {
             throw new InvalidOperationException("SDL did not provide a browser canvas selector.");
         }
-        return new PlatformNativeHandles(selector, handleKind: m_handleKind);
+        return new PlatformNativeHandles(selector, handleKind: PlatformNativeHandleID.browserCanvas);
     }
 
     /// <inheritdoc/>

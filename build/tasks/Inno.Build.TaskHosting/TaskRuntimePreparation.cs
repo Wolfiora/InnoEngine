@@ -22,7 +22,6 @@ internal sealed class TaskRuntimePreparation
         CancellationToken cancellationToken
     ) {
         var paths = new PathBoundary();
-        var leases = new FileLeaseSource();
         var publisher = new BuildCachePublisher(cache, BuildCacheArtifactRole.ImmutableArtifact);
         using FileLease activity = publisher.AcquireUseAsync(cancellationToken).AsTask().GetAwaiter().GetResult();
         string index = Path.Combine(cache, request + ".request.json");
@@ -54,7 +53,7 @@ internal sealed class TaskRuntimePreparation
         ) {
             return null;
         }
-        using FileLease reading = leases.AcquireSharedAsync(publication + ".lock", TimeSpan.FromSeconds(30), cancellationToken)
+        using FileLease reading = FileLease.AcquireSharedAsync(publication + ".lock", TimeSpan.FromSeconds(30), cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -85,13 +84,6 @@ internal sealed class TaskRuntimePreparation
         );
     }
 
-    internal string Fingerprint(IReadOnlyList<RuntimeFile> files)
-        => Convert.ToHexString(
-            SHA256.HashData(
-                Encoding.UTF8.GetBytes(string.Join('\n', files.Select(static file => file.relative + "|" + file.hash)))
-            )
-        );
-
     internal ITaskItem[] Publish(
         string cache,
         ITaskItem[] inputs,
@@ -99,13 +91,12 @@ internal sealed class TaskRuntimePreparation
         string load,
         CancellationToken cancellationToken
     ) {
-        var leases = new FileLeaseSource();
         RuntimeFile[] files = FreezeFiles(inputs);
         string fingerprint = Fingerprint(files);
         string destination = Path.Combine(cache, fingerprint);
         var publisher = new BuildCachePublisher(cache, BuildCacheArtifactRole.ImmutableArtifact);
         using FileLease activity = publisher.AcquireUseAsync(cancellationToken).AsTask().GetAwaiter().GetResult();
-        using FileLease lease = leases.AcquireAsync(destination + ".lock", Timeout.InfiniteTimeSpan, cancellationToken)
+        using FileLease lease = FileLease.AcquireAsync(destination + ".lock", Timeout.InfiniteTimeSpan, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -128,93 +119,15 @@ internal sealed class TaskRuntimePreparation
         return output;
     }
 
-    internal RuntimeFile[] FreezeFiles(ITaskItem[] inputFiles)
-    {
-        if (inputFiles.Length == 0)
-        {
-            throw new InvalidDataException("The task runtime closure is empty.");
-        }
-        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        RuntimeFile[] files = inputFiles.Select(item =>
-        {
-            string relative = item.GetMetadata("RelativePath").Replace('\\', '/');
-            string hash = item.GetMetadata("FileHash").ToUpperInvariant();
-            if (relative.Length == 0 || relative.Split('/').Any(static segment => segment is "" or "." or "..")
-                || relative.Contains(':') || !paths.Add(relative)
-                || hash.Length != 64 || hash.Any(static character => !Uri.IsHexDigit(character))
-            ) {
-                throw new InvalidDataException("A runtime input has an invalid path, hash or duplicate identity.");
-            }
-            return new RuntimeFile(RequireAbsolute(item.ItemSpec), relative, hash);
-        }).OrderBy(static file => file.relative, StringComparer.Ordinal).ToArray();
-        if (!paths.Contains("Inno.Build.Tasks.dll"))
-        {
-            throw new InvalidDataException("The task runtime closure has no task assembly.");
-        }
-        return files;
-    }
-
-    internal string RequireAbsolute(string path)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        if (!Path.IsPathFullyQualified(path))
-        {
-            throw new ArgumentException("Task host locations must be absolute.", nameof(path));
-        }
-        return Path.GetFullPath(path);
-    }
-
-    internal void ValidateSources(
-        IReadOnlyList<RuntimeFile> files,
-        CancellationToken cancellationToken
-    ) {
-        foreach (RuntimeFile file in files)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Hash(file.source) != file.hash)
-            {
-                throw new InvalidDataException($"Task runtime input changed after selection: {file.source}");
-            }
-        }
-    }
-
-    internal bool IsComplete(
-        string runtime,
-        IReadOnlyList<RuntimeFile> files,
-        CancellationToken cancellationToken
-    ) {
-        var paths = new PathBoundary();
-        if (!Directory.Exists(runtime))
-        {
-            return false;
-        }
-        string[] actual = paths.EnumerateFiles(runtime)
-            .Select(path => Path.GetRelativePath(runtime, path).Replace('\\', '/'))
-            .ToArray();
-        if (!actual.ToHashSet(StringComparer.Ordinal).SetEquals(files.Select(static file => file.relative)))
-        {
-            return false;
-        }
-        foreach (RuntimeFile file in files)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Hash(paths.Resolve(runtime, file.relative)) != file.hash)
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
     internal void PublishCandidate(
         string destination,
         IReadOnlyList<RuntimeFile> files,
         CancellationToken cancellationToken
     ) {
-        var directories = new ProcessDirectoryStore();
         var paths = new PathBoundary();
         var atomicDirectory = new AtomicDirectory();
-        using ProcessOwnedDirectory candidateOwner = directories.CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken)
+        using ProcessOwnedDirectory candidateOwner = ProcessOwnedDirectory
+            .CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -250,13 +163,98 @@ internal sealed class TaskRuntimePreparation
         }
     }
 
-    internal string Hash(string path)
+    internal static string Fingerprint(IReadOnlyList<RuntimeFile> files)
+        => Convert.ToHexString(
+            SHA256.HashData(
+                Encoding.UTF8.GetBytes(string.Join('\n', files.Select(static file => file.relative + "|" + file.hash)))
+            )
+        );
+
+    internal static RuntimeFile[] FreezeFiles(ITaskItem[] inputFiles)
+    {
+        if (inputFiles.Length == 0)
+        {
+            throw new InvalidDataException("The task runtime closure is empty.");
+        }
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        RuntimeFile[] files = inputFiles.Select(item =>
+        {
+            string relative = item.GetMetadata("RelativePath").Replace('\\', '/');
+            string hash = item.GetMetadata("FileHash").ToUpperInvariant();
+            if (relative.Length == 0 || relative.Split('/').Any(static segment => segment is "" or "." or "..")
+                || relative.Contains(':') || !paths.Add(relative)
+                || hash.Length != 64 || hash.Any(static character => !Uri.IsHexDigit(character))
+            ) {
+                throw new InvalidDataException("A runtime input has an invalid path, hash or duplicate identity.");
+            }
+            return new RuntimeFile(RequireAbsolute(item.ItemSpec), relative, hash);
+        }).OrderBy(static file => file.relative, StringComparer.Ordinal).ToArray();
+        if (!paths.Contains("Inno.Build.Tasks.dll"))
+        {
+            throw new InvalidDataException("The task runtime closure has no task assembly.");
+        }
+        return files;
+    }
+
+    internal static string RequireAbsolute(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (!Path.IsPathFullyQualified(path))
+        {
+            throw new ArgumentException("Task host locations must be absolute.", nameof(path));
+        }
+        return Path.GetFullPath(path);
+    }
+
+    internal static void ValidateSources(
+        IReadOnlyList<RuntimeFile> files,
+        CancellationToken cancellationToken
+    ) {
+        foreach (RuntimeFile file in files)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Hash(file.source) != file.hash)
+            {
+                throw new InvalidDataException($"Task runtime input changed after selection: {file.source}");
+            }
+        }
+    }
+
+    internal static bool IsComplete(
+        string runtime,
+        IReadOnlyList<RuntimeFile> files,
+        CancellationToken cancellationToken
+    ) {
+        var paths = new PathBoundary();
+        if (!Directory.Exists(runtime))
+        {
+            return false;
+        }
+        string[] actual = paths.EnumerateFiles(runtime)
+            .Select(path => Path.GetRelativePath(runtime, path).Replace('\\', '/'))
+            .ToArray();
+        if (!actual.ToHashSet(StringComparer.Ordinal).SetEquals(files.Select(static file => file.relative)))
+        {
+            return false;
+        }
+        foreach (RuntimeFile file in files)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Hash(paths.Resolve(runtime, file.relative)) != file.hash)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    internal static string Hash(string path)
     {
         using FileStream input = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(input));
     }
 
-    internal void RegisterWorkspaceReader(
+    internal static void RegisterWorkspaceReader(
         string load,
         string workspace,
         CancellationToken cancellationToken
@@ -266,7 +264,7 @@ internal sealed class TaskRuntimePreparation
             .RecordProcessUse(operation, operation + ".lock", [workspace], cancellationToken);
     }
 
-    internal void RegisterReader(
+    internal static void RegisterReader(
         string load,
         string assembly
     ) {
@@ -285,7 +283,7 @@ internal sealed class TaskRuntimePreparation
         ).RecordProcessUse(operation, operation + ".lock", [host]);
     }
 
-    internal void RegisterProcessOwner(string directory)
+    internal static void RegisterProcessOwner(string directory)
     {
         string operation = Path.GetDirectoryName(directory)!;
         new BuildCachePublisher(
@@ -294,7 +292,7 @@ internal sealed class TaskRuntimePreparation
         ).RecordProcessUse(operation, operation + ".lock", []);
     }
 
-    private ITaskItem[] CreateOutputs(IReadOnlyList<RuntimeFile> files)
+    private static ITaskItem[] CreateOutputs(IReadOnlyList<RuntimeFile> files)
         => files.Select(file =>
         {
             var item = new TaskItem(file.source);

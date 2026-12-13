@@ -14,7 +14,6 @@ namespace Inno.Build.Products.Tests;
 public sealed class NativeComponentBuildOptionsTests
 {
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
-    private readonly NativeBuildRecipe.Factory m_nativeBuildRecipeFactory = new();
     private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
 
     [Fact]
@@ -107,7 +106,7 @@ public sealed class NativeComponentBuildOptionsTests
     [Fact]
     public void ProductPlanDeclaresStaticArchivesAndDoesNotGuessLinkageFromTheHost()
     {
-        ProductNativeBuildPlan plan = BuildTestProducts.StaticPlayer();
+        ProductNativeBuildPlan plan = new BuildTestProducts().StaticPlayer();
         Assert.All(plan.steps, static step =>
         {
             Assert.Equal(NativeLibraryKind.Static, step.options.libraryKind);
@@ -138,7 +137,7 @@ public sealed class NativeComponentBuildOptionsTests
             string Identity(NativeComponentBuildOptions options)
             {
                 NativeBuildContext context = new NativeBuildContext(root, "debug").WithComponentOptions(owner, options);
-                NativeBuildRecipe recipe = m_nativeBuildRecipeFactory.CreateForComponent(
+                NativeBuildRecipe recipe = NativeBuildRecipe.CreateForComponent(
                     context,
                     owner,
                     "fixture",

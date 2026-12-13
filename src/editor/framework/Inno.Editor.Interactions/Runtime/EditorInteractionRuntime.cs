@@ -393,7 +393,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         {
             m_interactions.RetireActionClients();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             foreach (IEditorShutdownParticipant participant in m_shutdownParticipants)
             {
@@ -403,7 +403,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         }
     }
 
-    private void TryShutdownStage(
+    private static void TryShutdownStage(
         Action stage,
         ICollection<Exception> failures
     ) {
@@ -411,7 +411,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         {
             stage();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }

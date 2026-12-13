@@ -23,7 +23,6 @@ public sealed class NativeToolchainPreparationTests
     private static async Task VerifyInstallationInputsAsync(bool executableAlias)
     {
         var nativeBuildFingerprint = new NativeBuildFingerprint();
-        var nativeBuildInputResolver = new NativeBuildInput.Resolver();
         var nativeToolchainPreparation = new NativeToolchainPreparation();
         var toolchainEnvironment = new ToolchainEnvironment();
         string root = Path.Combine(
@@ -95,7 +94,7 @@ public sealed class NativeToolchainPreparationTests
                 => nativeBuildFingerprint.Create(
                     new NativeBuildContext(root, "release"),
                     selection.declarations,
-                    selection.inputPaths.Select(path => nativeBuildInputResolver.FromPath(root, path)),
+                    selection.inputPaths.Select(path => NativeBuildInput.FromPath(root, path)),
                     CancellationToken.None
                 );
         }

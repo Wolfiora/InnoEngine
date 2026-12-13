@@ -10,6 +10,8 @@ namespace Inno.Native.LibraryLoading;
 public sealed class NativeDllLoader
 {
     private const string NATIVE_DIR_NAME = "native";
+    private static readonly string S_OUTPUT_ROOT = ResolveOutputRoot();
+
     private readonly string m_nativeRoot;
 
     /// <summary>
@@ -17,7 +19,7 @@ public sealed class NativeDllLoader
     /// </summary>
     public NativeDllLoader()
     {
-        m_nativeRoot = Path.Combine(ResolveOutputRoot(), NATIVE_DIR_NAME);
+        m_nativeRoot = Path.Combine(S_OUTPUT_ROOT, NATIVE_DIR_NAME);
     }
 
     /// <summary>
@@ -41,7 +43,7 @@ public sealed class NativeDllLoader
     public string FindNativeLibrary(string libraryName)
     {
         ValidateFileName(libraryName, nameof(libraryName));
-        return ReadIndex().ResolveLibrary(m_nativeRoot, libraryName);
+        return ReadIndex(m_nativeRoot).ResolveLibrary(m_nativeRoot, libraryName);
     }
 
     /// <summary>
@@ -65,12 +67,12 @@ public sealed class NativeDllLoader
     public string FindNativeFile(string fileName)
     {
         ValidateFileName(fileName, nameof(fileName));
-        return ReadIndex().ResolveFile(m_nativeRoot, fileName);
+        return ReadIndex(m_nativeRoot).ResolveFile(m_nativeRoot, fileName);
     }
 
-    private NativeDeploymentIndex ReadIndex()
+    private static NativeDeploymentIndex ReadIndex(string nativeRoot)
     {
-        string path = Path.Combine(m_nativeRoot, NativeDeploymentIndex.FILE_NAME);
+        string path = Path.Combine(nativeRoot, NativeDeploymentIndex.FILE_NAME);
         if (!File.Exists(path))
         {
             throw new FileNotFoundException(
@@ -78,7 +80,7 @@ public sealed class NativeDllLoader
                 path
             );
         }
-        return new NativeDeploymentIndex(File.ReadAllBytes(path));
+        return NativeDeploymentIndex.Decode(File.ReadAllBytes(path));
     }
 
     [UnconditionalSuppressMessage(
@@ -86,13 +88,13 @@ public sealed class NativeDllLoader
         "IL3000",
         Justification = "Assembly-local outputs serve isolated hosts; an empty bundled assembly location explicitly selects the application directory."
     )]
-    private string ResolveOutputRoot()
+    private static string ResolveOutputRoot()
     {
         string location = typeof(NativeDllLoader).Assembly.Location;
         return string.IsNullOrEmpty(location) ? AppContext.BaseDirectory : Path.GetDirectoryName(location)!;
     }
 
-    private void ValidateFileName(
+    private static void ValidateFileName(
         string fileName,
         string parameterName
     ) {

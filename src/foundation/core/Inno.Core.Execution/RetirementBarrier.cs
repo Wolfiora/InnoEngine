@@ -85,10 +85,10 @@ public sealed class RetirementBarrier
         {
             retire();
         }
-        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is not null)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
         {
-            new RetirementFailure(exception).CollectCompletedFailures(m_completedFailures);
-            RetirementPendingException pending = new RetirementFailure(exception).FindPending()!;
+            RetirementPendingException.CollectCompletedFailures(exception, m_completedFailures);
+            RetirementPendingException pending = RetirementPendingException.Find(exception)!;
             if (pending is RetirementTimeoutException)
             {
                 m_failure = exception;
@@ -114,7 +114,7 @@ public sealed class RetirementBarrier
             {
                 throw;
             }
-            new RetirementFailure(exception).CollectCompletedFailures(m_completedFailures);
+            RetirementPendingException.CollectCompletedFailures(exception, m_completedFailures);
             throw TakeCompletedFailure();
         }
         m_completed = true;

@@ -15,7 +15,11 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class NativeBindingCompilation
 {
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
+    private static readonly JsonSerializerOptions OPTIONS = new()
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true
+    };
 
     private readonly PathBoundary m_paths = new();
 
@@ -152,10 +156,39 @@ public sealed class NativeBindingCompilation
     public IEnumerable<NativeBuildInput> GetInputs(
         string engineRoot,
         string nativeDirectory
-    ) => files.Select(input => m_nativeBuildInputResolver.FromPath(
+    ) => files.Select(input => NativeBuildInput.FromPath(
         engineRoot,
         m_paths.Resolve(ResolveRoot(engineRoot, nativeDirectory, input.rootId), input.relativePath)
     ));
+
+    /// <summary>
+    /// Reads the current engine-owned compilation description from a selected native output.
+    /// </summary>
+    /// <param name="nativeDirectory">
+    /// The complete selected generation's native directory.
+    /// </param>
+    /// <returns>
+    /// The validated description; missing or malformed descriptions fail explicitly.
+    /// </returns>
+    /// <exception cref="IOException">
+    /// The description cannot be read.
+    /// </exception>
+    /// <exception cref="JsonException">
+    /// The description does not match the current contract.
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// A root, path or content identity is invalid.
+    /// </exception>
+    public static NativeBindingCompilation Load(string nativeDirectory)
+    {
+        NativeBindingCompilation result = JsonSerializer.Deserialize<NativeBindingCompilation>(
+            File.ReadAllBytes(Path.Combine(nativeDirectory, "compilation.json")),
+            OPTIONS
+        )
+                                          ?? throw new InvalidDataException("A native compilation description is required.");
+        result.Validate();
+        return result;
+    }
 
     private void Validate()
     {
@@ -209,7 +242,7 @@ public sealed class NativeBindingCompilation
         }
     }
 
-    private bool IsRelative(
+    private static bool IsRelative(
         string? value,
         bool allowEmpty
     ) => value is not null && (allowEmpty && value.Length == 0
@@ -218,45 +251,4 @@ public sealed class NativeBindingCompilation
                                       segment.Length > 0 && segment is not ("." or "..")
                                       && segment.AsSpan().IndexOfAnyInRange('\0', '\x1f') < 0
                                   )));
-
-    /// <summary>
-    /// Reads and validates <see cref="NativeBindingCompilation"/> inputs for the current build operation.
-    /// </summary>
-    public sealed class Reader
-    {
-        private readonly JsonSerializerOptions m_options = new()
-        {
-            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-            RespectRequiredConstructorParameters = true
-        };
-
-        /// <summary>
-        /// Reads the current engine-owned compilation description from a selected native output.
-        /// </summary>
-        /// <param name="nativeDirectory">
-        /// The complete selected generation's native directory.
-        /// </param>
-        /// <returns>
-        /// The validated description; missing or malformed descriptions fail explicitly.
-        /// </returns>
-        /// <exception cref="IOException">
-        /// The description cannot be read.
-        /// </exception>
-        /// <exception cref="JsonException">
-        /// The description does not match the current contract.
-        /// </exception>
-        /// <exception cref="InvalidDataException">
-        /// A root, path or content identity is invalid.
-        /// </exception>
-        public NativeBindingCompilation Load(string nativeDirectory)
-        {
-            NativeBindingCompilation result = JsonSerializer.Deserialize<NativeBindingCompilation>(
-                File.ReadAllBytes(Path.Combine(nativeDirectory, "compilation.json")),
-                m_options
-            )
-                                              ?? throw new InvalidDataException("A native compilation description is required.");
-            result.Validate();
-            return result;
-        }
-    }
 }

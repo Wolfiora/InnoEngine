@@ -54,14 +54,14 @@ public sealed class ShaderConstructNodeCompiler : IShaderNodeCompiler
         };
     }
 
-    private (ShaderSourceType type, ShaderSourceType scalar, int count) Shape(ShaderNodeDescriptionContext context)
+    private static (ShaderSourceType type, ShaderSourceType scalar, int count) Shape(ShaderNodeDescriptionContext context)
     {
         string id = context.Read("type", "float4");
         foreach (string scalar in new[] { "float", "int", "uint", "bool" })
         {
             if (id.Length == scalar.Length + 1 && id.StartsWith(scalar, StringComparison.Ordinal) && id[^1] is >= '2' and <= '4')
             {
-                return (new ShaderSourceType(id), new ShaderSourceType(scalar), id[^1] - '0');
+                return (ShaderSourceType.Atomic(id), ShaderSourceType.Atomic(scalar), id[^1] - '0');
             }
         }
         if (id.Length == 8
@@ -70,7 +70,7 @@ public sealed class ShaderConstructNodeCompiler : IShaderNodeCompiler
             && id[6] == 'x'
             && id[7] is >= '2' and <= '4'
         ) {
-            return (new ShaderSourceType(id), new ShaderSourceType("float"), (id[5] - '0') * (id[7] - '0'));
+            return (ShaderSourceType.Atomic(id), ShaderSourceType.Atomic("float"), (id[5] - '0') * (id[7] - '0'));
         }
         throw new InvalidOperationException("Construction requires a numeric vector or floating-point matrix.");
     }

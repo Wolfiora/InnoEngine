@@ -109,7 +109,7 @@ public sealed class RuntimeStoragePluginTests : ScriptingPipelineFixture
 
             protected override void Start()
             {
-                TextAsset definition = Assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "definition.txt"));
+                TextAsset definition = Assets.Load<TextAsset>(AssetPath.Project("definition.txt"));
                 string[] command = scene.name.Split(':');
                 if (command[0] == "save")
                 {
@@ -148,7 +148,7 @@ public sealed class RuntimeStoragePluginTests : ScriptingPipelineFixture
                 {
                 }
                 Storage.WriteAsync(TRUNCATED, saved.AsMemory(0, saved.Length / 2)).AsTask().GetAwaiter().GetResult();
-                TextAsset optional = Assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "optional.txt"));
+                TextAsset optional = Assets.Load<TextAsset>(AssetPath.Project("optional.txt"));
                 byte[] referencing = SessionSnapshots.Serialize(new StoredProgress { inventory = [new StoredItem { definition = optional }] });
                 Storage.WriteAsync(MISSING, referencing).AsTask().GetAwaiter().GetResult();
             }

@@ -17,7 +17,6 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class TaskHostPublicationTests : IDisposable
 {
-    private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoTaskPublication", Guid.NewGuid().ToString("N"));
     private readonly RecordingBuildEngine m_engine = new();
 
@@ -171,7 +170,7 @@ public sealed class TaskHostPublicationTests : IDisposable
                 BuildCacheArtifactRole.ProcessWorkingDirectory
             ).Describe("publishers")
         ];
-        BuildCacheCleanupResult result = await m_buildCacheCleanupPlanPlanner.Create(
+        BuildCacheCleanupResult result = await BuildCacheCleanupPlan.Create(
             m_root,
             owners,
             new BuildCachePolicy(0, 0, TimeSpan.FromSeconds(20)),

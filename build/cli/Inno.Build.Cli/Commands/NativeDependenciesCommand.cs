@@ -124,53 +124,6 @@ internal sealed class NativeDependenciesCommand
         _ = await ProduceAsync(request, product, request.configuration, options.Require("output"), cancellationToken).ConfigureAwait(false);
     }
 
-    internal async Task VerifyBindingsAsync(
-        BuildCommandContext request,
-        NativeProductContribution product,
-        string configuration,
-        CancellationToken cancellationToken
-    ) {
-        IGrouping<string, ProductNativeBuildStep>[] steps = product.plan.steps
-            .Where(static step => step.component.bindingDefinition is not null)
-            .GroupBy(static step => step.component.nativeProject, StringComparer.Ordinal)
-            .ToArray();
-        if (steps.Length == 0)
-        {
-            return;
-        }
-        INativeBindingGenerator generator = request.distribution.ResolveBindingGenerator(request.target.value);
-        NativeBuildContext bindingContext = new NativeBuildContext(
-            request.root,
-            configuration.ToLowerInvariant()
-        ).WithBindingGenerator(generator);
-        bindingContext = bindingContext.WithToolchain(
-            await request.distribution.ResolveNativeToolchain(request.target.value)
-                .ResolveAsync(bindingContext, request.composition.host, request.target.value, cancellationToken)
-                .ConfigureAwait(false)
-        );
-        // Verify the exact target publications being released, with their product linkage/options.
-        // Authored host descriptors contain the author's SDK paths and are not target package evidence.
-        var bindingRequest = new NativeBindingGenerationRequest(
-            steps.Select(static group => group.First().component),
-            request.target.value,
-            NativeBindingOutputMode.TargetArtifacts,
-            checkOnly: true,
-            componentOptions: steps.ToDictionary(
-                static group => group.Key,
-                static group => group.First().options,
-                StringComparer.Ordinal
-            )
-        );
-        using NativeBindingGenerationResult verified = await generator.GenerateAsync(
-            bindingContext,
-            bindingRequest,
-            cancellationToken
-        ).ConfigureAwait(false);
-        Console.WriteLine(
-            $"Verified target binding publications: {steps.Length}; native processes: {bindingContext.statistics.nativeProcesses}."
-        );
-    }
-
     internal async Task<string> ProduceAsync(
         BuildCommandContext request,
         NativeProductContribution product,
@@ -237,5 +190,52 @@ internal sealed class NativeDependenciesCommand
             );
             phase.Restart();
         }
+    }
+
+    internal static async Task VerifyBindingsAsync(
+        BuildCommandContext request,
+        NativeProductContribution product,
+        string configuration,
+        CancellationToken cancellationToken
+    ) {
+        IGrouping<string, ProductNativeBuildStep>[] steps = product.plan.steps
+            .Where(static step => step.component.bindingDefinition is not null)
+            .GroupBy(static step => step.component.nativeProject, StringComparer.Ordinal)
+            .ToArray();
+        if (steps.Length == 0)
+        {
+            return;
+        }
+        INativeBindingGenerator generator = request.distribution.ResolveBindingGenerator(request.target.value);
+        NativeBuildContext bindingContext = new NativeBuildContext(
+            request.root,
+            configuration.ToLowerInvariant()
+        ).WithBindingGenerator(generator);
+        bindingContext = bindingContext.WithToolchain(
+            await request.distribution.ResolveNativeToolchain(request.target.value)
+                .ResolveAsync(bindingContext, request.composition.host, request.target.value, cancellationToken)
+                .ConfigureAwait(false)
+        );
+        // Verify the exact target publications being released, with their product linkage/options.
+        // Authored host descriptors contain the author's SDK paths and are not target package evidence.
+        var bindingRequest = new NativeBindingGenerationRequest(
+            steps.Select(static group => group.First().component),
+            request.target.value,
+            NativeBindingOutputMode.TargetArtifacts,
+            checkOnly: true,
+            componentOptions: steps.ToDictionary(
+                static group => group.Key,
+                static group => group.First().options,
+                StringComparer.Ordinal
+            )
+        );
+        using NativeBindingGenerationResult verified = await generator.GenerateAsync(
+            bindingContext,
+            bindingRequest,
+            cancellationToken
+        ).ConfigureAwait(false);
+        Console.WriteLine(
+            $"Verified target binding publications: {steps.Length}; native processes: {bindingContext.statistics.nativeProcesses}."
+        );
     }
 }

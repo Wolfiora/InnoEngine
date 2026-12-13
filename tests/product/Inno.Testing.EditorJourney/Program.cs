@@ -190,7 +190,7 @@ internal sealed class Program
         }
     }
 
-    private void PrepareProject(
+    private static void PrepareProject(
         string root,
         string project,
         string results,
@@ -212,7 +212,7 @@ internal sealed class Program
         File.WriteAllText(Path.Combine(results, "inputs.json"), JsonSerializer.Serialize(inputs));
     }
 
-    private void AssertJourney(
+    private static void AssertJourney(
         string project,
         string scenario
     ) {
@@ -240,7 +240,7 @@ internal sealed class Program
         }
     }
 
-    private async Task<string> SystemCommandAsync(
+    private static async Task<string> SystemCommandAsync(
         string program,
         string[] arguments,
         string directory

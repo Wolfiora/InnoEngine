@@ -80,7 +80,7 @@ public sealed class StandardSupportPackRequirements
         );
     }
 
-    private string[] ManagedFiles(ProductNativeBuildPlan plan)
+    private static string[] ManagedFiles(ProductNativeBuildPlan plan)
         => plan.steps.Where(static step => step.component.bindingDefinition is not null)
             .SelectMany(static step => new[]
             {

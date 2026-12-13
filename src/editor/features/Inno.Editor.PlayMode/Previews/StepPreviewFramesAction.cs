@@ -12,7 +12,7 @@ internal sealed class StepPreviewFramesAction(EditorPreviewModule previews) : Ed
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameScene, EditorFrameStep> context)
         => context.argument.frames is < 1 or > EditorFrameStep.MAX_FRAMES
-           ? new EditorActionResult(
+           ? EditorActionResult.Failure(
                EditorActionStatus.InvalidArguments,
                $"Frames must be between 1 and {EditorFrameStep.MAX_FRAMES}."
            )

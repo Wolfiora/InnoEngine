@@ -15,18 +15,6 @@ namespace Inno.Rendering.Runtime;
 public sealed class RenderOutputInput
 {
     /// <summary>
-    /// Creates an empty input projection with optional interaction suspension.
-    /// </summary>
-    /// <param name="interactionEnabled">
-    /// Whether this output accepts interaction.
-    /// </param>
-    public RenderOutputInput(bool interactionEnabled = true)
-    {
-        this.snapshot = new InputSnapshot(0);
-        this.interactionEnabled = interactionEnabled;
-    }
-
-    /// <summary>
     /// Creates a viewport input snapshot without retaining writable collections.
     /// </summary>
     /// <param name="pointerPosition">
@@ -50,9 +38,19 @@ public sealed class RenderOutputInput
         ArgumentNullException.ThrowIfNull(snapshot);
         this.pointerPosition = pointerPosition;
         this.pointerInside = pointerInside && interactionEnabled;
-        this.snapshot = interactionEnabled ? snapshot : new InputSnapshot(0);
+        this.snapshot = interactionEnabled ? snapshot : InputSnapshot.empty;
         this.interactionEnabled = interactionEnabled;
     }
+
+    /// <summary>
+    /// Gets an empty input frame.
+    /// </summary>
+    public static RenderOutputInput empty { get; } = new(default, false, InputSnapshot.empty);
+
+    /// <summary>
+    /// Gets an output that cannot dispatch gameplay interaction.
+    /// </summary>
+    public static RenderOutputInput suspended { get; } = new(default, false, InputSnapshot.empty, false);
 
     /// <summary>
     /// Gets the immutable keyboard, composition, pointer and device frame admitted for this output.

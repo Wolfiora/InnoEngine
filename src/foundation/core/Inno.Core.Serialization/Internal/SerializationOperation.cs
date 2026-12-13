@@ -1,15 +1,13 @@
 using System;
 using System.Collections.Generic;
-using Inno.Core.Identity;
-using Inno.Core.Serialization.Converters;
 using Inno.Extensibility.Types;
 
 namespace Inno.Core.Serialization;
 
 internal sealed class SerializationOperation
 {
-    private readonly PropertySnapshotPipeline m_properties = new();
     private readonly ConverterRegistryLease m_converters;
+    private readonly PropertySnapshotPipeline m_properties = new();
     private List<Action>? m_completionCallbacks;
     private HashSet<object>? m_scheduledObjects;
     private List<object>? m_scheduledObjectOrder;
@@ -37,41 +35,6 @@ internal sealed class SerializationOperation
     internal int writerGeneration => m_writerGeneration;
     internal long converterWrites => m_converterWrites;
     internal TypeCacheSnapshot types => m_converters.types;
-
-    internal SerializationCaptureAttempt Capture<T>(
-        Type valueType,
-        T value,
-        SerializationCaptureKey? previous,
-        SerializationConverter<T>? converter = null,
-        Func<T, SerializationCaptureKeyBuilder, bool>? captureKey = null
-    ) {
-        if (!isSnapshotCapture)
-        {
-            return new SerializationCaptureAttempt(null, []);
-        }
-        SerializationCaptureKeyBuilder builder;
-        if (captureKey is not null)
-        {
-            builder = new(this, previous);
-        }
-        else if (value is IdentityObject identified && identified.identity.runtimeIdentity is not null)
-        {
-            builder = new(this, valueType, identified.identity, previous);
-        }
-        else
-        {
-            return new SerializationCaptureAttempt(null, []);
-        }
-        try
-        {
-            bool complete = captureKey is not null ? captureKey(value, builder) : converter!.CaptureKey(value, builder);
-            return complete ? builder.Complete() : new SerializationCaptureAttempt(null, []);
-        }
-        finally
-        {
-            builder.Retire();
-        }
-    }
 
     internal void RetireCaptureMember()
     {

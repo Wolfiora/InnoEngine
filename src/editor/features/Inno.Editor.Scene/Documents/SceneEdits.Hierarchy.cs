@@ -54,7 +54,7 @@ public sealed partial class SceneEdits
         RecordWithRollback(
             () => m_interactions.history.RecordApplied(
                 historyName,
-                new EditorHistoryChange(SceneHistoryKinds.ORDER, new EditorHistoryPayload(data.Encode()))
+                new EditorHistoryChange(SceneHistoryKinds.ORDER, EditorHistoryPayload.FromBytes(data.Encode()))
             ),
             () => m_workspace.world.SetSceneIndex(scene, beforeIndex)
         );
@@ -151,7 +151,7 @@ public sealed partial class SceneEdits
         }
     }
 
-    private SceneObjectPlacement[] CapturePlacements(IReadOnlyList<GameObject> gameObjects)
+    private static SceneObjectPlacement[] CapturePlacements(IReadOnlyList<GameObject> gameObjects)
     {
         var placements = new SceneObjectPlacement[gameObjects.Count];
         for (int i = 0; i < gameObjects.Count; i++)

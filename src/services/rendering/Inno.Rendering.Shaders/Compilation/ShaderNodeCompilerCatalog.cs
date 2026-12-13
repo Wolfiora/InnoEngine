@@ -243,7 +243,7 @@ public sealed class ShaderNodeCompilerCatalog
                 }
                 try
                 {
-                    inputDefaults.Add(endpoint, new ShaderGraphLiteral(port.type));
+                    inputDefaults.Add(endpoint, ShaderGraphLiteral.Zero(port.type));
                 }
                 catch (NotSupportedException)
                 {
@@ -343,7 +343,7 @@ public sealed class ShaderNodeCompilerCatalog
                                         or InvalidOperationException
                                         or InvalidDataException
                                         or KeyNotFoundException
-                                        or FormatException or NotSupportedException && new RetirementFailure(failure).FindPending() is null)
+                                        or FormatException or NotSupportedException && RetirementPendingException.Find(failure) is null)
         {
             Error("SHADER_NODE_LOWERING", failure.Message, activeNode);
             return new(null, diagnostics);

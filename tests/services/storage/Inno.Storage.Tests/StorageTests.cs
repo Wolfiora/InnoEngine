@@ -179,7 +179,7 @@ public sealed class StorageTests
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                 createSubsystems = owner =>
                 [
-                    new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(
+                    RuntimeSubsystemBinding.For(_ => new StorageRuntime(
                         new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))
                     ))
                 ]

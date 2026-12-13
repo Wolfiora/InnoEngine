@@ -14,29 +14,27 @@ namespace Inno.Build.Products.Tests;
 
 public sealed class PlatformBackendIntegrationTests
 {
-    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
-
     [Fact]
     public void IntegrationsPreserveExactShaderAndNativeTargetIdentities()
     {
         var windows = new WindowsX64BgfxIntegration();
         var mac = new MacOSArm64BgfxIntegration();
         var browser = new BrowserWasm32BgfxIntegration();
-        Assert.Equal("windows-x64", windows.nativeProfile.targetID);
-        Assert.Equal("macos-arm64", mac.nativeProfile.targetID);
+        Assert.Equal("windows-x64", WindowsX64BgfxIntegration.nativeProfile.targetID);
+        Assert.Equal("macos-arm64", MacOSArm64BgfxIntegration.nativeProfile.targetID);
         var context = new BuildCompositionContext(
             "explicit-sdk",
             Path.GetTempPath(),
             new BuildHostDescriptor("Windows", "x64"),
             new BuildTargetID("windows-x64")
         );
-        StandardBuildDistribution standard = m_standardBuildDistributionFactory.Create(context);
-        StandardBuildDistribution other = m_standardBuildDistributionFactory.Create(context);
+        StandardBuildDistribution standard = StandardBuildDistribution.Create(context);
+        StandardBuildDistribution other = StandardBuildDistribution.Create(context);
         foreach ((BgfxShaderTargetProfile expected, GraphicsApi api) in new[]
         {
-            (windows.shaderProfile, new GraphicsApi(GraphicsApi.DIRECT3D11_ID)),
-            (mac.shaderProfile, new GraphicsApi(GraphicsApi.METAL_ID)),
-            (browser.shaderProfile, new GraphicsApi(GraphicsApi.OPEN_GLES_ID))
+            (windows.shaderProfile, GraphicsApi.direct3D11),
+            (mac.shaderProfile, GraphicsApi.metal),
+            (browser.shaderProfile, GraphicsApi.openGLES)
         }) {
             var target = new BuildTargetID(expected.id);
             BgfxShaderTargetProfile actual = standard.ResolveShaderTarget(target);

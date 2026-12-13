@@ -14,8 +14,6 @@ namespace Inno.Build.WindowsX64;
 /// </summary>
 public sealed class WindowsToolchainWorkspaceProvider : IToolchainWorkspaceProvider
 {
-    private readonly FileLeaseSource m_leases = new();
-
     /// <inheritdoc/>
     public string identity => Path.Combine(Path.GetTempPath(), "InnoTools");
 
@@ -33,10 +31,9 @@ public sealed class WindowsToolchainWorkspaceProvider : IToolchainWorkspaceProvi
             throw new ArgumentException("Toolchain workspaces require absolute owner paths.", nameof(physicalPath));
         }
         string physical = Path.TrimEndingDirectorySeparator(Path.GetFullPath(physicalPath));
-        string alias = GetAliasPath(physical);
-        string leaf = alias + ".lock";
+        string leaf = GetAliasPath(physical) + ".lock";
         string owner = Path.Combine(Path.GetDirectoryName(leaf)!, "owner.lock");
-        CoordinatedFileLease lease = await m_leases.AcquireCoordinatedAsync(
+        CoordinatedFileLease lease = await CoordinatedFileLease.AcquireAsync(
             owner,
             leaf,
             Timeout.InfiniteTimeSpan,
@@ -45,7 +42,7 @@ public sealed class WindowsToolchainWorkspaceProvider : IToolchainWorkspaceProvi
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var directory = new WindowsToolchainDirectory(physical, alias);
+            WindowsToolchainDirectory directory = WindowsToolchainDirectory.Create(physical);
             return new ToolchainWorkingDirectory(directory.toolPath, new Ownership(directory, lease, owner, leaf));
         }
         catch
@@ -55,13 +52,13 @@ public sealed class WindowsToolchainWorkspaceProvider : IToolchainWorkspaceProvi
         }
     }
 
-    private string GetAliasPath(string physicalPath)
+    internal static string GetAliasPath(string physicalPath)
     {
-        string hash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(physicalPath.ToUpperInvariant())))
+        string identity = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(physicalPath.ToUpperInvariant())))
             .TrimEnd('=')
             .Replace('+', '-')
             .Replace('/', '_');
-        return Path.Combine(identity, hash);
+        return Path.Combine(Path.GetTempPath(), "InnoTools", identity);
     }
 
     private sealed class Ownership(
@@ -71,8 +68,6 @@ public sealed class WindowsToolchainWorkspaceProvider : IToolchainWorkspaceProvi
         string leaf
     ) : IDisposable
     {
-        private readonly FileLeaseSource m_leases = new();
-
         /// <inheritdoc/>
         public void Dispose()
         {
@@ -86,7 +81,7 @@ public sealed class WindowsToolchainWorkspaceProvider : IToolchainWorkspaceProvi
             }
             try
             {
-                using FileLease retirement = m_leases.AcquireAsync(owner, TimeSpan.Zero).AsTask().GetAwaiter().GetResult();
+                using FileLease retirement = FileLease.AcquireAsync(owner, TimeSpan.Zero).AsTask().GetAwaiter().GetResult();
                 File.Delete(leaf);
             }
             catch (TimeoutException)

@@ -108,7 +108,7 @@ public sealed class NativeComponentDescriptor
     /// </returns>
     public string GetToolchainRoot(string engineRoot) => ResolveRoot(engineRoot, toolchainProject);
 
-    private string ResolveRoot(
+    private static string ResolveRoot(
         string engineRoot,
         string project
     ) {
@@ -120,7 +120,7 @@ public sealed class NativeComponentDescriptor
         return Path.GetDirectoryName(Path.GetFullPath(project, engineRoot))!;
     }
 
-    private string ValidateProject(string project)
+    private static string ValidateProject(string project)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(project);
         string portable = project.Replace('\\', '/');

@@ -16,44 +16,6 @@ public sealed class NativeCMakeExecutor
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
     /// <summary>
-    /// Copies the recipe's declared checkout inputs before a cold CMake invocation.
-    /// </summary>
-    /// <param name="context">
-    /// The producer scope supplied by NativeArtifactPublisher while holding its intermediate lease.
-    /// </param>
-    /// <param name="component">
-    /// The sole owner of the intermediate source copy.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels copying before the source candidate is installed.
-    /// </param>
-    /// <returns>
-    /// The same prepared input descriptor for subsequent invocations in this producer scope.
-    /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// No recipe scope exists or an input changed during copying.
-    /// </exception>
-    /// <exception cref="OperationCanceledException">
-    /// Copying was canceled before publication.
-    /// </exception>
-    /// <exception cref="ArgumentNullException">
-    /// The context or component is null.
-    /// </exception>
-    public async Task<NativeCMakeSource> PrepareSourceAsync(
-        NativeBuildContext context,
-        NativeComponentDescriptor component,
-        CancellationToken cancellationToken = default
-    ) {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(component);
-        cancellationToken.ThrowIfCancellationRequested();
-        context.GetNativeBuildRoot(component);
-        NativeCMakeSource.Preparation preparation = context.sourcePreparation
-            ?? throw new InvalidOperationException("CMake source preparation requires a recipe-owned publication scope.");
-        return await preparation.GetAsync(context, component, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
     /// Configures and builds an explicit component target without detecting the current platform.
     /// </summary>
     /// <param name="context">
@@ -179,6 +141,44 @@ public sealed class NativeCMakeExecutor
     }
 
     /// <summary>
+    /// Copies the recipe's declared checkout inputs before a cold CMake invocation.
+    /// </summary>
+    /// <param name="context">
+    /// The producer scope supplied by NativeArtifactPublisher while holding its intermediate lease.
+    /// </param>
+    /// <param name="component">
+    /// The sole owner of the intermediate source copy.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels copying before the source candidate is installed.
+    /// </param>
+    /// <returns>
+    /// The same prepared input descriptor for subsequent invocations in this producer scope.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// No recipe scope exists or an input changed during copying.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// Copying was canceled before publication.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// The context or component is null.
+    /// </exception>
+    public static async Task<NativeCMakeSource> PrepareSourceAsync(
+        NativeBuildContext context,
+        NativeComponentDescriptor component,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(component);
+        cancellationToken.ThrowIfCancellationRequested();
+        context.GetNativeBuildRoot(component);
+        NativeCMakeSource.Preparation preparation = context.sourcePreparation
+            ?? throw new InvalidOperationException("CMake source preparation requires a recipe-owned publication scope.");
+        return await preparation.GetAsync(context, component, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Selects one declared output while excluding CMake's compiler probes and other build configurations.
     /// </summary>
     /// <param name="context">
@@ -196,7 +196,7 @@ public sealed class NativeCMakeExecutor
     /// <exception cref="FileNotFoundException">
     /// The component did not produce exactly one expected output.
     /// </exception>
-    public string FindOutput(
+    public static string FindOutput(
         NativeBuildContext context,
         string buildDirectory,
         string filePattern

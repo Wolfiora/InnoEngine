@@ -9,15 +9,16 @@ namespace Inno.Build.Toolchains.Bgfx;
 /// </summary>
 public sealed class BgfxToolsBuild
 {
-    private readonly BgfxBuildSession m_session = new(
-        new NativeComponentDescriptor("bgfx-tools", BgfxNativeBuild.NATIVE_PROJECT, BgfxNativeBuild.TOOLCHAIN_PROJECT),
-        includeTools: true
-    );
+    private readonly BgfxBuildSession m_session = new(componentDescriptor, includeTools: true);
 
     /// <summary>
     /// Gets the offline-tool producer sharing BGFX source and recipe owners without consuming runtime bindings.
     /// </summary>
-    public NativeComponentDescriptor componentDescriptor => m_session.component;
+    public static NativeComponentDescriptor componentDescriptor { get; } = new(
+        "bgfx-tools",
+        BgfxNativeBuild.componentDescriptor.nativeProject,
+        BgfxNativeBuild.componentDescriptor.toolchainProject
+    );
 
     /// <summary>
     /// Builds and installs graphics artifacts using explicit platform-owned SDK configuration.
@@ -76,8 +77,8 @@ public sealed class BgfxToolsBuild
     /// <exception cref="System.IO.IOException">
     /// A selected tool, build owner or required source checkout is unavailable.
     /// </exception>
-    public NativeBuildRecipe CreateRecipe(
+    public static NativeBuildRecipe CreateRecipe(
         NativeBuildContext context,
         BgfxNativeBuildProfile profile
-    ) => m_session.CreateRequest(context, profile).recipe;
+    ) => new BgfxBuildRequest(context, profile, componentDescriptor, includeTools: true).recipe;
 }

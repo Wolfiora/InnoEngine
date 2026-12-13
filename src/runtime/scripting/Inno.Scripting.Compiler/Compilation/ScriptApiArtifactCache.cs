@@ -9,8 +9,7 @@ namespace Inno.Scripting.Compiler;
 internal sealed class ScriptApiArtifactCache
 {
     private const long MAXIMUM_SIZE = 512L * 1024 * 1024;
-    private readonly FileLeaseSource m_leases = new();
-    private readonly TimeSpan m_gracePeriod = TimeSpan.FromDays(7);
+    private static readonly TimeSpan GRACE_PERIOD = TimeSpan.FromDays(7);
 
     internal int Collect(
         string root,
@@ -32,7 +31,7 @@ internal sealed class ScriptApiArtifactCache
             .ThenBy(static entry => entry.path, StringComparer.Ordinal)
             .ToArray();
         long totalSize = entries.Sum(static entry => entry.size);
-        DateTime cutoff = DateTime.UtcNow - m_gracePeriod;
+        DateTime cutoff = DateTime.UtcNow - GRACE_PERIOD;
         int removed = 0;
         foreach (Entry entry in entries)
         {
@@ -43,11 +42,11 @@ internal sealed class ScriptApiArtifactCache
             }
             try
             {
-                using FileLease writer = m_leases.AcquireAsync(entry.path + ".lock", TimeSpan.Zero)
+                using FileLease writer = FileLease.AcquireAsync(entry.path + ".lock", TimeSpan.Zero)
                     .AsTask()
                     .GetAwaiter()
                     .GetResult();
-                using FileLease readers = m_leases.AcquireAsync(entry.path + ".readers", TimeSpan.Zero)
+                using FileLease readers = FileLease.AcquireAsync(entry.path + ".readers", TimeSpan.Zero)
                     .AsTask()
                     .GetAwaiter()
                     .GetResult();
@@ -71,7 +70,7 @@ internal sealed class ScriptApiArtifactCache
         return removed;
     }
 
-    private Entry? TryCreateEntry(string path)
+    private static Entry? TryCreateEntry(string path)
     {
         try
         {

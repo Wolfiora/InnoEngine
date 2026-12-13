@@ -42,7 +42,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
     {
         AssetFileEntry entry = Create("Action Open.ishader");
         ShaderAsset asset = m_assets.Load<ShaderAsset>(AssetID(entry));
-        var request = new EditorActionRequest("editor/open", [new EditorObjectReference(asset)]);
+        var request = new EditorActionRequest("editor/open", [EditorObjectReference.Capture(asset)]);
         EditorActionResult opened = m_runtime.interactions.Execute(request);
         Assert.True(opened.succeeded, opened.message);
         m_runtime.Update(new EditorFrame(1f / 60, 0, true));
@@ -326,7 +326,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         byte[] disk = File.ReadAllBytes(Path.Combine(m_root, "Assets", entry.assetPath.localPath));
         RenderTextureFormat[] formats = Enum.GetValues<RenderTextureFormat>();
         var capabilities = new GraphicsCapabilities(
-            new GraphicsApi(GraphicsApi.METAL_ID),
+            GraphicsApi.metal,
             GraphicsCapability.None,
             new GraphicsLimits(256, 8, 8192, 16),
             formats,
@@ -340,7 +340,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         RenderShaderArtifact? canonical = null;
         for (int i = 0; i < 100 && canonical is null; i++)
         {
-            _ = m_artifacts.GetShaderArtifact(shader, new RenderShaderVariant(), capabilities, out canonical);
+            _ = m_artifacts.GetShaderArtifact(shader, RenderShaderVariant.empty, capabilities, out canonical);
             Thread.Sleep(1);
         }
 
@@ -349,7 +349,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         SerializationContext context = m_assetSerializationContext.Create(m_assets);
         ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(draft, m_serialization, context);
         ShaderPropertyDefinition property = definition.properties[0];
-        property.defaultValue = new MaterialValue(new EngineColor(0.23f, 1, 1, 1));
+        property.defaultValue = MaterialValue.FromColor(new EngineColor(0.23f, 1, 1, 1));
         definition.properties[0] = property;
         draft.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
@@ -358,11 +358,11 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         Guid previewID = Guid.NewGuid();
         EditorShaderDraftCompilationSnapshot Poll(ulong revision)
         {
-            EditorShaderDraftCompilationSnapshot result = compilation.RequestDraft(previewID, draft, revision, new RenderShaderVariant());
+            EditorShaderDraftCompilationSnapshot result = compilation.RequestDraft(previewID, draft, revision, RenderShaderVariant.empty);
             for (int i = 0; i < 100 && result.state == EditorShaderCompilationState.Compiling; i++)
             {
                 Thread.Sleep(1);
-                result = compilation.RequestDraft(previewID, draft, revision, new RenderShaderVariant());
+                result = compilation.RequestDraft(previewID, draft, revision, RenderShaderVariant.empty);
             }
 
             return result;
@@ -380,7 +380,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         Assert.Equal(EditorShaderCompilationState.Failed, failed.state);
         Assert.True(failed.usingLastGood);
         Assert.Same(preview.artifact, failed.artifact);
-        _ = m_artifacts.GetShaderArtifact(shader, new RenderShaderVariant(), capabilities, out RenderShaderArtifact? unchanged);
+        _ = m_artifacts.GetShaderArtifact(shader, RenderShaderVariant.empty, capabilities, out RenderShaderArtifact? unchanged);
         Assert.Same(canonical, unchanged);
         Assert.Equal(disk, File.ReadAllBytes(Path.Combine(m_root, "Assets", entry.assetPath.localPath)));
         compilation.ReleaseDraft(previewID);

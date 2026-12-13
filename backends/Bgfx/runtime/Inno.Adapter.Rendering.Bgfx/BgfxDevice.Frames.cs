@@ -46,7 +46,7 @@ public sealed unsafe partial class BgfxDevice
         if (m_resetPending)
         {
             m_resetPending = false;
-            if (capabilities.backend != new GraphicsApi(GraphicsApi.NOOP_ID))
+            if (capabilities.backend != GraphicsApi.noop)
             {
                 nativeContext.reset(
                     checked((uint)m_backbufferWidth),

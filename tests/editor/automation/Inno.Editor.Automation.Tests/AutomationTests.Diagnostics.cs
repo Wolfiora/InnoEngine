@@ -23,7 +23,7 @@ public sealed partial class AutomationTests
         console.Start();
         EditorInteractionRuntime host = StartInteractions(resources, product, console);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
-        CoreDiagnostics.Set("Panel-free fixture", [new Diagnostic(DiagnosticSeverity.Error, "LOG_FIXTURE", "Panel-free diagnostic.")]);
+        CoreDiagnostics.Set("Panel-free fixture", [Diagnostic.Error("LOG_FIXTURE", "Panel-free diagnostic.")]);
         EditorQueryDescriptor descriptor = Assert.Single(host.interactions.DescribeQueries("editor/logs"));
         Assert.Equal("Inno.Editor.Diagnostics", descriptor.source);
         EditorAutomationResponse response = dispatcher.Dispatch(

@@ -17,6 +17,11 @@ public sealed class AudioProjectSettings : ISerializable
     public const string SETTING_PROTOCOL_ID = "inno.audio.runtime";
 
     /// <summary>
+    /// Gets the stable project-setting identity for audio runtime defaults.
+    /// </summary>
+    public static ProjectSettingID settingID => new(SETTING_PROTOCOL_ID);
+
+    /// <summary>
     /// Gets or sets the default mixer asset, or <see langword="null"/> for the master-only graph.
     /// </summary>
     [SerializableProperty]

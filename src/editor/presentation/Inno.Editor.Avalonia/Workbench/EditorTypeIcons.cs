@@ -19,7 +19,6 @@ internal sealed class EditorTypeIcons(
     LogRouter logs
 ) : EditorModule
 {
-    private readonly EditorIcons m_icons = new();
     private readonly EditorFontIcons m_editorFontIcons = new();
     private readonly Logger m_log = logs.CreateLogger<EditorTypeIcons>();
     private readonly EditorIconFonts m_fonts = new(logs.CreateLogger<EditorIconFonts>());
@@ -49,18 +48,18 @@ internal sealed class EditorTypeIcons(
             {
                 return icon;
             }
-            if (!m_icons.IsBuiltIn(iconID) && m_missing.Add(iconID))
+            if (!EditorIcon.IsBuiltIn(iconID) && m_missing.Add(iconID))
             {
                 m_log.Write(LogLevel.Warn, $"Editor icon '{iconID}' is not registered.");
             }
         }
-        return m_icons.Resolve(iconID, fallbackID);
+        return EditorIcon.Resolve(iconID, fallbackID);
     }
 
     internal EditorIcon GetAssetIcon(AssetPath path)
         => pipeline.TryGetInfo(path, out AssetInfo? info) && info is not null
            ? GetTypeIcon(info.stableAssetTypeID)
-           : m_icons.Resolve(null);
+           : EditorIcon.Resolve(null);
 
     internal EditorIcon GetTypeIcon(
         Guid id,

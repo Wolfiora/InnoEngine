@@ -12,8 +12,6 @@ namespace Inno.Runtime.Tests;
 
 public sealed class GamePresentationSettingsTests
 {
-    private readonly SerializationContext m_emptyContext = new();
-
     [Fact]
     public void DefaultPresentationCentersCompleteSixteenByNineFrame()
     {
@@ -66,12 +64,12 @@ public sealed class GamePresentationSettingsTests
                 host.types,
                 host.serialization,
                 new ProjectID("tests.runtime"),
-                m_emptyContext
+                SerializationContext.empty
             );
             settings.RebuildCurrent();
 
             GamePresentationSettings presentation = settings.Get<GamePresentationSettings>(
-                new ProjectSettingID(GamePresentationSettings.SETTING_PROTOCOL_ID)
+                GamePresentationSettings.settingID
             );
 
             Assert.True(presentation.preserveAspectRatio);

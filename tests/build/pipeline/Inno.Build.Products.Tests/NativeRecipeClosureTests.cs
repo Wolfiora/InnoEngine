@@ -19,8 +19,6 @@ public sealed class NativeRecipeClosureTests : IDisposable
 {
     private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
-    private readonly NativeBuildRecipe.Factory m_nativeBuildRecipeFactory = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoRecipeClosureTests", Guid.NewGuid().ToString("N"));
 
     private readonly NativeComponentDescriptor m_owner = new(
@@ -56,12 +54,10 @@ public sealed class NativeRecipeClosureTests : IDisposable
     [InlineData(true)]
     public void BackendDeclarationUsesItsProducerOptionsWithoutGeneratingBindings(bool audio)
     {
-        var miniAudio = new MiniAudioToolchain();
-        var sdl = new Sdl3Toolchain();
-        NativeComponentDescriptor owner = audio ? miniAudio.componentDescriptor : sdl.componentDescriptor;
+        NativeComponentDescriptor owner = audio ? MiniAudioToolchain.componentDescriptor : Sdl3Toolchain.componentDescriptor;
         Write(owner.toolchainProject, "<Project />");
         NativeBuildContext context = Context().WithComponentOptions(owner, new NativeComponentBuildOptions(NativeLibraryKind.Shared));
-        NativeBuildRecipe recipe = audio ? miniAudio.CreateRecipe(context) : sdl.CreateRecipe(context);
+        NativeBuildRecipe recipe = audio ? MiniAudioToolchain.CreateRecipe(context) : Sdl3Toolchain.CreateRecipe(context);
         Assert.Equal(owner.id, recipe.component);
         Assert.Equal("fixture-target", recipe.targetID);
         Assert.Contains(recipe.declarations, value => value == (audio ? "-DBUILD_SHARED_LIBS=ON" : "-DSDL_SHARED=ON"));
@@ -73,8 +69,8 @@ public sealed class NativeRecipeClosureTests : IDisposable
         NativeBuildContext staticContext = context.WithComponentOptions(owner, new NativeComponentBuildOptions(NativeLibraryKind.Static));
         Assert.Throws<NotSupportedException>(() => (
             audio
-            ? miniAudio.CreateRecipe(staticContext)
-            : sdl.CreateRecipe(staticContext)
+            ? MiniAudioToolchain.CreateRecipe(staticContext)
+            : Sdl3Toolchain.CreateRecipe(staticContext)
         ));
     }
 
@@ -83,13 +79,11 @@ public sealed class NativeRecipeClosureTests : IDisposable
     [InlineData(true)]
     public void BridgeBackendDeclarationExcludesHostGeneratedOutput(bool ui)
     {
-        var rmlUi = new UIToolchain();
-        var text = new TextToolchain();
-        NativeComponentDescriptor owner = ui ? rmlUi.componentDescriptor : text.componentDescriptor;
+        NativeComponentDescriptor owner = ui ? UIToolchain.componentDescriptor : TextToolchain.componentDescriptor;
         Write(owner.toolchainProject, "<Project />");
         Write(Path.GetDirectoryName(owner.nativeProject)! + "/Native/Generated/unused.cpp", "unselected host output");
         NativeBuildContext context = Context().WithComponentOptions(owner, new NativeComponentBuildOptions(NativeLibraryKind.Shared));
-        NativeBuildRecipe recipe = ui ? rmlUi.CreateRecipe(context) : text.CreateRecipe(context);
+        NativeBuildRecipe recipe = ui ? UIToolchain.CreateRecipe(context) : TextToolchain.CreateRecipe(context);
         Assert.Equal(owner.id, recipe.component);
         Assert.DoesNotContain(recipe.declarations, value => value.Contains("BRIDGE_ROOT", StringComparison.Ordinal));
         Assert.DoesNotContain(recipe.inputs, input => (
@@ -127,7 +121,7 @@ public sealed class NativeRecipeClosureTests : IDisposable
                             owner,
                             id,
                             context.RequireToolchain().targetID,
-                            [m_nativeBuildInputResolver.FromPath(m_root, "input.cpp")],
+                            [NativeBuildInput.FromPath(m_root, "input.cpp")],
                             ["selected=" + id]
                         );
                     },
@@ -278,7 +272,7 @@ public sealed class NativeRecipeClosureTests : IDisposable
 
     private NativeBuildRecipe Recipe(NativeBuildContext context)
     {
-        NativeBuildRecipe recipe = m_nativeBuildRecipeFactory.CreateForComponent(
+        NativeBuildRecipe recipe = NativeBuildRecipe.CreateForComponent(
             context,
             m_owner,
             "fixture",

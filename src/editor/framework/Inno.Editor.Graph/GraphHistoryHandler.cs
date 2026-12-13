@@ -7,7 +7,6 @@ namespace Inno.Editor.Graph;
 [EditorHistoryHandler(GraphHistoryData.KIND)]
 internal sealed class GraphHistoryHandler(GraphEditorModule module) : EditorHistoryHandler
 {
-    private readonly GraphHistoryCodec m_graphHistoryCodec = new();
     private readonly GraphHistoryTransition m_graphHistoryTransition = new();
 
     /// <summary>
@@ -17,7 +16,7 @@ internal sealed class GraphHistoryHandler(GraphEditorModule module) : EditorHist
     /// The borrowed history payload.
     /// </param>
     protected override void Validate(EditorHistoryChange change)
-        => _ = m_graphHistoryCodec.Decode(change.payload.ReadBytes(), module.serialization);
+        => _ = GraphHistoryData.Decode(change.payload.ReadBytes(), module.serialization);
 
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -43,14 +42,14 @@ internal sealed class GraphHistoryHandler(GraphEditorModule module) : EditorHist
         _ = direction;
         try
         {
-            GraphHistoryData data = m_graphHistoryCodec.Decode(change.payload.ReadBytes(), module.serialization);
+            GraphHistoryData data = GraphHistoryData.Decode(change.payload.ReadBytes(), module.serialization);
             return module.TryResolve(data.documentID, out _)
-                   ? new EditorHistoryAvailability()
-                   : new EditorHistoryAvailability($"Graph document '{data.documentID}' is not open.");
+                   ? EditorHistoryAvailability.Available()
+                   : EditorHistoryAvailability.Unavailable($"Graph document '{data.documentID}' is not open.");
         }
         catch (Exception exception)
         {
-            return new EditorHistoryAvailability($"Graph History payload is invalid: {exception.Message}");
+            return EditorHistoryAvailability.Unavailable($"Graph History payload is invalid: {exception.Message}");
         }
     }
 
@@ -109,8 +108,8 @@ internal sealed class GraphHistoryHandler(GraphEditorModule module) : EditorHist
 
         try
         {
-            GraphHistoryData previous = m_graphHistoryCodec.Decode(older.payload.ReadBytes(), module.serialization);
-            GraphHistoryData current = m_graphHistoryCodec.Decode(newer.payload.ReadBytes(), module.serialization);
+            GraphHistoryData previous = GraphHistoryData.Decode(older.payload.ReadBytes(), module.serialization);
+            GraphHistoryData current = GraphHistoryData.Decode(newer.payload.ReadBytes(), module.serialization);
             if (previous.documentID != current.documentID
                 || Stopwatch.GetElapsedTime(previous.timestamp, current.timestamp).TotalSeconds > 1.0
             ) {
@@ -120,7 +119,7 @@ internal sealed class GraphHistoryHandler(GraphEditorModule module) : EditorHist
             var combined = new GraphHistoryData(previous.documentID, previous.before, current.after, current.timestamp);
             merged = new EditorHistoryChange(
                 GraphHistoryData.KIND,
-                new EditorHistoryPayload(m_graphHistoryCodec.Encode(combined)),
+                EditorHistoryPayload.FromBytes(combined.Encode()),
                 older.mergeKey
             );
             return true;

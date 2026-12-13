@@ -13,19 +13,18 @@ namespace Inno.Scripting.Compiler;
 
 internal sealed class ScriptProjectGenerator
 {
+    private static readonly IReadOnlyList<string> IDE_CONTENT_FILE_EXTENSIONS =
+    [
+        ".ishadersource"
+    ];
+
     private readonly PathBoundary m_paths = new();
-    private readonly FileLeaseSource m_leases = new();
     private readonly AtomicFile m_atomicFile = new();
 
     private readonly ScriptApiMapBuilder m_apiMaps = new();
     private readonly ScriptIdePluginReferenceBuilder m_pluginReferences = new();
     private readonly ScriptApiArtifactCache m_cache = new();
     private readonly ScriptSourceLocations m_locations = new();
-
-    private readonly IReadOnlyList<string> m_ideContentFileExtensions =
-    [
-        ".ishadersource"
-    ];
 
     internal void Publish(
         ScriptProjectInputs projectInputs,
@@ -38,7 +37,7 @@ internal sealed class ScriptProjectGenerator
         string packageRoot = Path.Combine(referenceRoot, "Packages");
         string managedRoot = Path.Combine(referenceRoot, "Managed");
         string gate = m_paths.RequireUnlinkedPath(options.projectRootDirectory, Path.Combine(referenceRoot, "projection.lock"));
-        using FileLease publication = m_leases.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken)
+        using FileLease publication = FileLease.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -129,7 +128,38 @@ internal sealed class ScriptProjectGenerator
         m_cache.Collect(referenceRoot, published.Values.Select(Path.GetDirectoryName));
     }
 
-    private string[] ResolvePluginReferences(
+    private string CopyCodeAnalysisAssembly(string ideDirectory)
+    {
+        string analyzerDirectory = Path.Combine(ideDirectory, "Analyzers");
+        Directory.CreateDirectory(analyzerDirectory);
+        string sourcePath = typeof(LogicalScriptingApiAnalyzer).Assembly.Location;
+        string destinationPath = Path.Combine(analyzerDirectory, Path.GetFileName(sourcePath));
+        // Publish project-owned bytes without inheriting the installed Editor's read-only mode.
+        m_atomicFile.WriteAllBytes(destinationPath, File.ReadAllBytes(sourcePath), overwrite: true);
+        return destinationPath;
+    }
+
+    private string PublishReference(
+        string root,
+        ScriptManagedReference reference
+    ) {
+        string file = Path.Combine(root, reference.fingerprint, Path.GetFileName(reference.sourcePath));
+        string path = m_paths.RequireUnlinkedPath(root, file);
+        if (File.Exists(path))
+        {
+            using FileStream stream = File.OpenRead(path);
+            if (stream.Length == reference.image.Length
+                && Convert.ToHexString(SHA256.HashData(stream)) == reference.fingerprint
+            ) {
+                return path;
+            }
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        m_atomicFile.WriteAllBytes(path, reference.image.AsSpan(), overwrite: true);
+        return path;
+    }
+
+    private static string[] ResolvePluginReferences(
         ScriptSourceSet sources,
         ScriptAssemblyInput userAssembly,
         IReadOnlyDictionary<string, string> pluginReferences
@@ -168,7 +198,7 @@ internal sealed class ScriptProjectGenerator
             .ToArray();
     }
 
-    private void RemoveStalePluginProjectionFiles(ScriptCompilerOptions options)
+    private static void RemoveStalePluginProjectionFiles(ScriptCompilerOptions options)
     {
         foreach (string path in Directory.EnumerateFiles(
             options.projectRootDirectory,
@@ -191,18 +221,7 @@ internal sealed class ScriptProjectGenerator
         }
     }
 
-    private string CopyCodeAnalysisAssembly(string ideDirectory)
-    {
-        string analyzerDirectory = Path.Combine(ideDirectory, "Analyzers");
-        Directory.CreateDirectory(analyzerDirectory);
-        string sourcePath = typeof(LogicalScriptingApiAnalyzer).Assembly.Location;
-        string destinationPath = Path.Combine(analyzerDirectory, Path.GetFileName(sourcePath));
-        // Publish project-owned bytes without inheriting the installed Editor's read-only mode.
-        m_atomicFile.WriteAllBytes(destinationPath, File.ReadAllBytes(sourcePath), overwrite: true);
-        return destinationPath;
-    }
-
-    private XDocument CreateProject(
+    private static XDocument CreateProject(
         string assemblyName,
         IReadOnlyList<string> sourcePaths,
         ScriptApiProfile api,
@@ -252,7 +271,7 @@ internal sealed class ScriptProjectGenerator
         );
         var contentGroup = new XElement(
             "ItemGroup",
-            m_ideContentFileExtensions.Select(static extension =>
+            IDE_CONTENT_FILE_EXTENSIONS.Select(static extension =>
                 new XElement("None", new XAttribute("Include", $"Assets/**/*{extension}")))
         );
 
@@ -356,34 +375,14 @@ internal sealed class ScriptProjectGenerator
         return new XDocument(project);
     }
 
-    private string[] ToProjectRelativePaths(
+    private static string[] ToProjectRelativePaths(
         ScriptCompilerOptions options,
         IReadOnlyList<string> absolutePaths
     ) => absolutePaths
         .Select(path => Path.GetRelativePath(options.projectRootDirectory, path).Replace('\\', '/'))
         .ToArray();
 
-    private string PublishReference(
-        string root,
-        ScriptManagedReference reference
-    ) {
-        string file = Path.Combine(root, reference.fingerprint, Path.GetFileName(reference.sourcePath));
-        string path = m_paths.RequireUnlinkedPath(root, file);
-        if (File.Exists(path))
-        {
-            using FileStream stream = File.OpenRead(path);
-            if (stream.Length == reference.image.Length
-                && Convert.ToHexString(SHA256.HashData(stream)) == reference.fingerprint
-            ) {
-                return path;
-            }
-        }
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        m_atomicFile.WriteAllBytes(path, reference.image.AsSpan(), overwrite: true);
-        return path;
-    }
-
-    private void AddReference(
+    private static void AddReference(
         XElement group,
         string path,
         string? documentationSource = null
@@ -402,7 +401,7 @@ internal sealed class ScriptProjectGenerator
         group.Add(reference);
     }
 
-    private string CreateSolution(IReadOnlyList<ScriptAssemblyInput> assemblies)
+    private static string CreateSolution(IReadOnlyList<ScriptAssemblyInput> assemblies)
     {
         var builder = new StringBuilder();
         builder.AppendLine("Microsoft Visual Studio Solution File, Format Version 12.00");
@@ -434,7 +433,7 @@ internal sealed class ScriptProjectGenerator
         return builder.ToString();
     }
 
-    private string FormatProjectID(string assemblyName)
+    private static string FormatProjectID(string assemblyName)
     {
         byte[] bytes = SHA256.HashData(Encoding.UTF8.GetBytes("Inno.ScriptProject:" + assemblyName));
         return "{" + new Guid(bytes.AsSpan(0, 16)).ToString().ToUpperInvariant() + "}";

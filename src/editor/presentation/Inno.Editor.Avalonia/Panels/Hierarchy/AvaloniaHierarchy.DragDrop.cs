@@ -21,7 +21,7 @@ internal sealed partial class AvaloniaHierarchy
     private const string DROP_INTO_CLASS = "drop-into";
     private const string DROP_BEFORE_CLASS = "drop-before";
     private const string DROP_AFTER_CLASS = "drop-after";
-    private readonly DataFormat<string> m_hierarchyDragFormat = DataFormat.CreateStringApplicationFormat("inno-hierarchy");
+    private static readonly DataFormat<string> HIERARCHY_DRAG_FORMAT = DataFormat.CreateStringApplicationFormat("inno-hierarchy");
     private (PointerPressedEventArgs args, TreeViewItem row, Point origin, EditorObjectReference[] targets)? m_hierarchyPress;
     private (string token, RuntimeIdentity identity, EditorPlayModeState playState)? m_hierarchyDrag;
     private (TreeViewItem row, string style)? m_hierarchyDropTarget;
@@ -122,7 +122,7 @@ internal sealed partial class AvaloniaHierarchy
         }
         string token = Guid.NewGuid().ToString("N");
         var transfer = new DataTransfer();
-        transfer.Add(DataTransferItem.Create(m_hierarchyDragFormat, token));
+        transfer.Add(DataTransferItem.Create(HIERARCHY_DRAG_FORMAT, token));
         EditorInteraction gesture = m_interactions.For(HIERARCHY_DROP_AREA);
         try
         {
@@ -220,7 +220,7 @@ internal sealed partial class AvaloniaHierarchy
             || FindHierarchyRow(args.Source as Visual) is not { } hit
             || hit.row.Tag is not SceneObjectSnapshot { isEditable: true } destination
             || ResolveHierarchyDropTarget(destination.reference) is not { } target
-            || args.DataTransfer.TryGetValue(m_hierarchyDragFormat) != drag.token
+            || args.DataTransfer.TryGetValue(HIERARCHY_DRAG_FORMAT) != drag.token
         ) {
             return null;
         }

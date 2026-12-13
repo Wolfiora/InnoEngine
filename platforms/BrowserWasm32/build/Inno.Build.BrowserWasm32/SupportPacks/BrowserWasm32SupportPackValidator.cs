@@ -64,7 +64,7 @@ public sealed class BrowserWasm32SupportPackValidator : IPlayerSupportPackValida
         }
     }
 
-    private void ValidateArchive(string file)
+    private static void ValidateArchive(string file)
     {
         using FileStream input = File.OpenRead(file);
         Span<byte> magic = stackalloc byte[8];

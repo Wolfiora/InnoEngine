@@ -63,7 +63,7 @@ public sealed class SupportPackWorkflowTests : BuildPipelineFixture
         InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             pipeline.EnsurePlayerSupportPackAsync(
                 new BuildTargetID("windows-x64"),
-                new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR)
+                ManagedDeploymentID.coreClr
             ).AsTask());
 
         Assert.Contains("win-x64", failure.Message, StringComparison.Ordinal);

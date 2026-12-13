@@ -14,9 +14,7 @@ namespace Inno.Build.TaskHosting;
 /// </summary>
 public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
 {
-    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
     private readonly AtomicFile m_atomicFile = new();
-    private readonly FileLeaseSource m_leases = new();
     private readonly object m_lifecycle = new();
     private readonly CancellationTokenSource m_cancellation = new();
     private bool m_completed;
@@ -163,7 +161,7 @@ public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
             {
                 throw new ArgumentException("The selected source is outside its declared binding artifact.");
             }
-            return m_buildArtifactReadLeaseSource
+            return BuildArtifactReadLease
                 .AcquireAsync(directory, ArtifactOwnerDirectory, Fingerprint, ["Native", "Generated"], cancellationToken: cancellationToken)
                 .AsTask()
                 .GetAwaiter()
@@ -174,14 +172,14 @@ public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
         {
             throw new ArgumentException("Host bindings must belong to their Native project's Generated directory.");
         }
-        return m_leases.AcquireAsync(
+        return FileLease.AcquireAsync(
             Path.Combine(owner, "obj", "bindings", "generation.lock"),
             Timeout.InfiniteTimeSpan,
             cancellationToken
         ).AsTask().GetAwaiter().GetResult();
     }
 
-    private bool SamePath(
+    private static bool SamePath(
         string left,
         string right
     ) => string.Equals(

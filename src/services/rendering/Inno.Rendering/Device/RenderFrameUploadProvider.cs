@@ -26,7 +26,7 @@ public abstract class RenderFrameUploadProvider
     /// <returns>
     /// An opaque frame-scoped buffer slice.
     /// </returns>
-    protected RenderBufferSlice CreateBufferSlice(
+    protected static RenderBufferSlice CreateBufferSlice(
         PersistentBufferHandle buffer,
         int firstElement,
         int elementCount,

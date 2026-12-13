@@ -555,7 +555,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
             {
                 m_retirement.Dispose();
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }
@@ -784,7 +784,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
         {
             m_runtimeOwner.Release(asset);
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }
@@ -796,7 +796,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
         {
             m_identities.Unregister(asset);
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }
@@ -879,7 +879,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
         AssetPath path;
         try
         {
-            path = new AssetPath(data.relativePath);
+            path = AssetPath.Parse(data.relativePath);
         }
         catch (Exception exception)
         {
@@ -989,7 +989,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
 
     private void EnsureActive() => ObjectDisposedException.ThrowIf(m_disposed || m_retirement is not null, this);
 
-    private string GetBundleRoot(string key)
+    private static string GetBundleRoot(string key)
         => "Artifacts/" + key[..2].ToLowerInvariant() + "/" + key[2..4].ToLowerInvariant() + "/" + key;
 
     private sealed class PreparedAssetResolver(AssetDatabase owner) : IAssetReferenceResolver

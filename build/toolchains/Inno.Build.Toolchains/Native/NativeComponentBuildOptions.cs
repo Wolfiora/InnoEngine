@@ -10,7 +10,10 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class NativeComponentBuildOptions
 {
-    private const string DEFINITION = "^-D[A-Za-z_][A-Za-z0-9_]*(?::(?:BOOL|STRING|PATH|FILEPATH|INTERNAL))?=";
+    private static readonly Regex DEFINITION = new(
+        "^-D[A-Za-z_][A-Za-z0-9_]*(?::(?:BOOL|STRING|PATH|FILEPATH|INTERNAL))?=",
+        RegexOptions.CultureInvariant
+    );
 
     /// <summary>
     /// Captures component configuration without selecting an SDK or starting a build.
@@ -52,7 +55,7 @@ public sealed class NativeComponentBuildOptions
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (string argument in arguments)
         {
-            if (argument is null || !Regex.IsMatch(argument, DEFINITION, RegexOptions.CultureInvariant) || argument.Contains('\0'))
+            if (argument is null || !DEFINITION.IsMatch(argument) || argument.Contains('\0'))
             {
                 throw new ArgumentException("Component arguments must be explicit CMake definitions.", nameof(cmakeArguments));
             }
@@ -118,7 +121,7 @@ public sealed class NativeComponentBuildOptions
             .Append("bindingLibrary=" + bindingLibraryName)
             .Concat(bindingIncludeDirectories.Select(static path => "bindingInclude=" + path));
 
-    private string ValidatePath(string path)
+    private static string ValidatePath(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         string portable = path.Replace('\\', '/');

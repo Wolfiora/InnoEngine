@@ -41,25 +41,25 @@ public sealed class WindowsX64BuildIntegration
         ArgumentNullException.ThrowIfNull(context);
         var generator = new NativeBindingGenerator(m_bindings.Create());
         ProductNativeBuildPlan player = standardNativeComponents.CreatePlayer(
-            bgfx.nativeProfile,
+            WindowsX64BgfxIntegration.nativeProfile,
             m_products.Options,
             m_layout.Map
         );
         var validator = new PlayerSupportPackClosureValidator(
-            standardSupportPackRequirements.CreateDynamic(player, m_module.target.id, ".dll"),
+            standardSupportPackRequirements.CreateDynamic(player, WindowsX64BuildModule.target.id, ".dll"),
             new WindowsX64SupportPackValidator(),
-            standardNativeDeployment.CreateValidator(m_module.target.id, ".dll")
+            standardNativeDeployment.CreateValidator(WindowsX64BuildModule.target.id, ".dll")
         );
         var executor = new ComponentNativeProductExecutor();
         return m_module.CreateContribution(
             context,
             new NativeProductContribution(player, executor),
             new NativeProductContribution(
-                standardNativeComponents.CreateEditor(bgfx.nativeProfile, m_products.Options, m_layout.Map),
+                standardNativeComponents.CreateEditor(WindowsX64BgfxIntegration.nativeProfile, m_products.Options, m_layout.Map),
                 executor
             ),
             new NativeProductContribution(
-                standardNativeComponents.CreateShaderTools(bgfx.nativeProfile, m_products.Options, m_layout.Map),
+                standardNativeComponents.CreateShaderTools(WindowsX64BgfxIntegration.nativeProfile, m_products.Options, m_layout.Map),
                 executor
             ),
             validator,

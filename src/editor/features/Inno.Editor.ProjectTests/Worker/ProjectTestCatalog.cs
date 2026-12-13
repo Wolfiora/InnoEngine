@@ -102,7 +102,7 @@ internal sealed class ProjectTestCatalog
         }
     }
 
-    private string? ValidateDeclaration(
+    private static string? ValidateDeclaration(
         Type type,
         MethodInfo method,
         EditorTestAttribute? editor,
@@ -154,7 +154,7 @@ internal sealed class ProjectTestCatalog
                : "An [EditorTest] method must take no parameters or one EditorTestContext parameter.";
     }
 
-    private EditorTestSnapshot QualifyIdentity(
+    private static EditorTestSnapshot QualifyIdentity(
         EditorTestSnapshot snapshot,
         MethodInfo method,
         TypeCacheSnapshot catalog
@@ -170,7 +170,7 @@ internal sealed class ProjectTestCatalog
         return snapshot with { id = $"{snapshot.id}({display}) [{snapshot.source}:{discriminator}]" };
     }
 
-    private string SignatureType(Type type)
+    private static string SignatureType(Type type)
     {
         if (type.AssemblyQualifiedName is string qualifiedName)
         {
@@ -194,7 +194,7 @@ internal sealed class ProjectTestCatalog
         return type.ToString();
     }
 
-    private void Invoke(
+    private static void Invoke(
         MethodInfo method,
         object? instance,
         object?[] arguments

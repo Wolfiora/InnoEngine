@@ -64,7 +64,7 @@ internal sealed class RuntimeIDCodec
     /// <returns>
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
-    public int UnpackSlot(int runtimeID) => runtimeID & SLOT_MASK;
+    public static int UnpackSlot(int runtimeID) => runtimeID & SLOT_MASK;
 
     /// <summary>
     /// Extracts the owner generation encoded in an opaque runtime identifier.
@@ -75,5 +75,5 @@ internal sealed class RuntimeIDCodec
     /// <returns>
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
-    public int UnpackGeneration(int runtimeID) => (runtimeID >> SLOT_BITS) & GENERATION_MASK;
+    public static int UnpackGeneration(int runtimeID) => (runtimeID >> SLOT_BITS) & GENERATION_MASK;
 }

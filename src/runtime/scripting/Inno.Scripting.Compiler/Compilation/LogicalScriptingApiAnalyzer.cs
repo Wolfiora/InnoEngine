@@ -36,7 +36,7 @@ public sealed class LogicalScriptingApiAnalyzer : DiagnosticAnalyzer
     /// </summary>
     public const string COMPILATION_WIDE_USING_DIAGNOSTIC_ID = "INNO2003";
 
-    private readonly DiagnosticDescriptor m_directImplementationNamespace = new(
+    private static readonly DiagnosticDescriptor DIRECT_IMPLEMENTATION_NAMESPACE = new(
         DIRECT_IMPLEMENTATION_NAMESPACE_DIAGNOSTIC_ID,
         "Implementation namespace is not part of the scripting API",
         "Use scripting namespace '{0}' instead of implementation namespace '{1}'",
@@ -45,7 +45,7 @@ public sealed class LogicalScriptingApiAnalyzer : DiagnosticAnalyzer
         isEnabledByDefault: true
     );
 
-    private readonly DiagnosticDescriptor m_missingLogicalNamespace = new(
+    private static readonly DiagnosticDescriptor MISSING_LOGICAL_NAMESPACE = new(
         MISSING_LOGICAL_NAMESPACE_DIAGNOSTIC_ID,
         "Scripting API namespace is not imported",
         "Type '{0}' requires 'using {1};'",
@@ -54,7 +54,7 @@ public sealed class LogicalScriptingApiAnalyzer : DiagnosticAnalyzer
         isEnabledByDefault: true
     );
 
-    private readonly DiagnosticDescriptor m_compilationWideUsing = new(
+    private static readonly DiagnosticDescriptor COMPILATION_WIDE_USING = new(
         COMPILATION_WIDE_USING_DIAGNOSTIC_ID,
         "Compilation-wide namespace imports are not supported",
         "Use an ordinary using directive in each source file",
@@ -67,7 +67,7 @@ public sealed class LogicalScriptingApiAnalyzer : DiagnosticAnalyzer
     /// Gets the complete compiler diagnostic set enforced by this analyzer.
     /// </summary>
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics
-        => [m_directImplementationNamespace, m_missingLogicalNamespace, m_compilationWideUsing];
+        => [DIRECT_IMPLEMENTATION_NAMESPACE, MISSING_LOGICAL_NAMESPACE, COMPILATION_WIDE_USING];
 
     /// <summary>
     /// Initializes owned resources and establishes the instance's active lifetime.
@@ -82,7 +82,7 @@ public sealed class LogicalScriptingApiAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(startContext =>
         {
             startContext.RegisterSyntaxNodeAction(AnalyzeCompilationWideUsing, SyntaxKind.UsingDirective);
-            var map = new ScriptApiMap(startContext.Options.AdditionalFiles, startContext.CancellationToken);
+            ScriptApiMap map = ScriptApiMap.Read(startContext.Options.AdditionalFiles, startContext.CancellationToken);
             if (map.namespaces.IsDefaultOrEmpty)
             {
                 return;
@@ -104,17 +104,17 @@ public sealed class LogicalScriptingApiAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    private void AnalyzeCompilationWideUsing(SyntaxNodeAnalysisContext context)
+    private static void AnalyzeCompilationWideUsing(SyntaxNodeAnalysisContext context)
     {
         UsingDirectiveSyntax usingDirective = (UsingDirectiveSyntax)context.Node;
         if (usingDirective.GlobalKeyword == default)
         {
             return;
         }
-        context.ReportDiagnostic(Diagnostic.Create(m_compilationWideUsing, usingDirective.GlobalKeyword.GetLocation()));
+        context.ReportDiagnostic(Diagnostic.Create(COMPILATION_WIDE_USING, usingDirective.GlobalKeyword.GetLocation()));
     }
 
-    private void AnalyzeUsing(
+    private static void AnalyzeUsing(
         SyntaxNodeAnalysisContext context,
         ScriptApiMap map
     ) {
@@ -131,7 +131,7 @@ public sealed class LogicalScriptingApiAnalyzer : DiagnosticAnalyzer
         }
         context.ReportDiagnostic(
             Diagnostic.Create(
-                m_directImplementationNamespace,
+                DIRECT_IMPLEMENTATION_NAMESPACE,
                 usingDirective.Name.GetLocation(),
                 mapping.apiNamespace,
                 namespaceName
@@ -139,7 +139,7 @@ public sealed class LogicalScriptingApiAnalyzer : DiagnosticAnalyzer
         );
     }
 
-    private void AnalyzeTypeReference(
+    private static void AnalyzeTypeReference(
         SyntaxNodeAnalysisContext context,
         ScriptApiMap map
     ) {
@@ -169,7 +169,7 @@ public sealed class LogicalScriptingApiAnalyzer : DiagnosticAnalyzer
         }
         context.ReportDiagnostic(
             Diagnostic.Create(
-                m_missingLogicalNamespace,
+                MISSING_LOGICAL_NAMESPACE,
                 context.Node.GetLocation(),
                 type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
                 mapping.apiNamespace
@@ -177,7 +177,7 @@ public sealed class LogicalScriptingApiAnalyzer : DiagnosticAnalyzer
         );
     }
 
-    private void AnalyzeQualifiedTypeReference(
+    private static void AnalyzeQualifiedTypeReference(
         SyntaxNodeAnalysisContext context,
         ScriptApiMap map
     ) {
@@ -199,7 +199,7 @@ public sealed class LogicalScriptingApiAnalyzer : DiagnosticAnalyzer
         }
         context.ReportDiagnostic(
             Diagnostic.Create(
-                m_directImplementationNamespace,
+                DIRECT_IMPLEMENTATION_NAMESPACE,
                 context.Node.GetLocation(),
                 mapping.apiNamespace,
                 implementationNamespace
@@ -207,7 +207,7 @@ public sealed class LogicalScriptingApiAnalyzer : DiagnosticAnalyzer
         );
     }
 
-    private ScriptApiNamespaceMap? FindByImplementationNamespace(
+    private static ScriptApiNamespaceMap? FindByImplementationNamespace(
         ScriptApiMap map,
         string namespaceName
     ) => map.namespaces
@@ -222,7 +222,7 @@ public sealed class LogicalScriptingApiAnalyzer : DiagnosticAnalyzer
         .Select(static candidate => candidate.mapping)
         .FirstOrDefault();
 
-    private bool HasLogicalUsing(
+    private static bool HasLogicalUsing(
         SyntaxNode node,
         string apiNamespace
     ) {

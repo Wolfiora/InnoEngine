@@ -11,8 +11,6 @@ internal sealed class DataAssetReferences(
     bool requireAvailable = false
 ) : IEditorValueReferences
 {
-    private readonly AssetReferenceFormatter m_formatter = new();
-
     internal DataAssetReferences(
         AssetPipeline pipeline,
         AssetPath owner
@@ -50,6 +48,13 @@ internal sealed class DataAssetReferences(
         ) {
             throw new InvalidOperationException("The reference is unavailable in the current asset catalog.");
         }
-        return m_formatter.Format(info);
+        return Format(info);
     }
+
+    internal static string Format(AssetInfo info) => Format(info.persistentID, info.stableAssetTypeID);
+
+    internal static string Format(
+        Guid id,
+        Guid type
+    ) => $"asset/{id:D}/{type:D}";
 }

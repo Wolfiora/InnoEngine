@@ -11,11 +11,6 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class ProcessOwnershipTests
 {
-    private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
-
-    private readonly ProcessDirectoryStore m_directories = new();
-    private readonly FileLeaseSource m_leases = new();
-
     [Theory]
     [InlineData("{\"directory\":\"valid\",\"processId\":\"wrong\",\"startedUtcTicks\":1}")]
     [InlineData("{\"directory\":\"valid\",\"processId\":1,\"startedUtcTicks\":null}")]
@@ -24,10 +19,10 @@ public sealed class ProcessOwnershipTests
         string root = Path.Combine(Path.GetTempPath(), "InnoMalformedClaim", Guid.NewGuid().ToString("N"));
         try
         {
-            using ProcessOwnedDirectory working = await m_directories.CreateAsync(root);
+            using ProcessOwnedDirectory working = await ProcessOwnedDirectory.CreateAsync(root);
             string record = Assert.Single(Directory.EnumerateFiles(root, "*.work.json"));
             File.WriteAllText(record + ".fixture.process", malformed);
-            Assert.NotEqual(ProcessOwnerState.Exited, Assert.Single(m_directories.ReadClaims(root)).ownerState);
+            Assert.NotEqual(ProcessOwnerState.Exited, Assert.Single(ProcessOwnedDirectory.ReadClaims(root)).ownerState);
             Assert.Throws<IOException>(working.Dispose);
             Assert.True(Directory.Exists(working.directory));
         }
@@ -46,19 +41,19 @@ public sealed class ProcessOwnershipTests
         string root = Path.Combine(Path.GetTempPath(), "InnoClaimHandoff", Guid.NewGuid().ToString("N"));
         try
         {
-            using ProcessOwnedDirectory working = await m_directories.CreateAsync(root);
+            using ProcessOwnedDirectory working = await ProcessOwnedDirectory.CreateAsync(root);
             string path = working.directory;
-            string leasePath = Assert.Single(m_directories.ReadClaims(root)).leasePath;
-            using FileLease registration = await m_leases.AcquireSharedAsync(leasePath, TimeSpan.FromSeconds(5));
+            string leasePath = Assert.Single(ProcessOwnedDirectory.ReadClaims(root)).leasePath;
+            using FileLease registration = await FileLease.AcquireSharedAsync(leasePath, TimeSpan.FromSeconds(5));
             Task retiring = Task.Run(working.Dispose);
             await Task.Delay(100);
             Assert.False(retiring.IsCompleted);
             Assert.True(Directory.Exists(path));
-            m_directories.RegisterCurrentProcess(root, path);
+            ProcessOwnedDirectory.RegisterCurrentProcess(root, path);
             registration.Dispose();
             await retiring;
             Assert.False(Directory.Exists(path));
-            Assert.Empty(m_directories.ReadClaims(root));
+            Assert.Empty(ProcessOwnedDirectory.ReadClaims(root));
         }
         finally
         {
@@ -76,23 +71,23 @@ public sealed class ProcessOwnershipTests
         try
         {
             string identity = Guid.NewGuid().ToString("N");
-            string first = await m_directories.CreateForProcessAsync(root, identity);
+            string first = await ProcessOwnedDirectory.CreateForProcessAsync(root, identity);
             File.WriteAllText(Path.Combine(first, "payload"), "retain");
-            Assert.Equal(first, await m_directories.CreateForProcessAsync(root, identity));
+            Assert.Equal(first, await ProcessOwnedDirectory.CreateForProcessAsync(root, identity));
             Assert.Equal("retain", File.ReadAllText(Path.Combine(first, "payload")));
-            Assert.Single(m_directories.ReadClaims(root));
+            Assert.Single(ProcessOwnedDirectory.ReadClaims(root));
             string unknown = Guid.NewGuid().ToString("N");
             Directory.CreateDirectory(Path.Combine(root, unknown));
-            await Assert.ThrowsAsync<InvalidDataException>(() => m_directories.CreateForProcessAsync(root, unknown).AsTask());
+            await Assert.ThrowsAsync<InvalidDataException>(() => ProcessOwnedDirectory.CreateForProcessAsync(root, unknown).AsTask());
 
-            string second = await m_directories.CreateForProcessAsync(root, Guid.NewGuid().ToString("N"));
-            await m_directories.RetireForCurrentProcessAsync(first);
+            string second = await ProcessOwnedDirectory.CreateForProcessAsync(root, Guid.NewGuid().ToString("N"));
+            await ProcessOwnedDirectory.RetireForCurrentProcessAsync(first);
             Assert.False(Directory.Exists(first));
             Assert.True(Directory.Exists(second));
             Assert.True(Directory.Exists(Path.Combine(root, unknown)));
             Assert.Single(Directory.EnumerateFiles(root, "*.work.json"));
-            await m_directories.RetireForCurrentProcessAsync(second);
-            Assert.Empty(m_directories.ReadClaims(root));
+            await ProcessOwnedDirectory.RetireForCurrentProcessAsync(second);
+            Assert.Empty(ProcessOwnedDirectory.ReadClaims(root));
             Assert.Empty(Directory.EnumerateFiles(root, "*.work.json"));
         }
         finally
@@ -107,7 +102,7 @@ public sealed class ProcessOwnershipTests
     [Fact]
     public void ProcessIdentityIncludesItsStartTimeAndInvalidIdentityIsConservative()
     {
-        var current = new ProcessOwnerStamp();
+        ProcessOwnerStamp current = ProcessOwnerStamp.CaptureCurrent();
         Assert.Equal(ProcessOwnerState.Active, current.Query());
         Assert.Equal(ProcessOwnerState.Exited, new ProcessOwnerStamp(current.processId, current.startedUtcTicks - 1).Query());
         Assert.Equal(ProcessOwnerState.Unknown, default(ProcessOwnerStamp).Query());
@@ -122,16 +117,16 @@ public sealed class ProcessOwnershipTests
             Directory.CreateDirectory(root);
             string unowned = Path.Combine(root, "unowned");
             Directory.CreateDirectory(unowned);
-            using ProcessOwnedDirectory working = await m_directories.CreateAsync(root);
-            ProcessOwnedDirectoryDescriptor claim = Assert.Single(m_directories.ReadClaims(root));
+            using ProcessOwnedDirectory working = await ProcessOwnedDirectory.CreateAsync(root);
+            ProcessOwnedDirectoryDescriptor claim = Assert.Single(ProcessOwnedDirectory.ReadClaims(root));
             Assert.Equal(working.directory, claim.directory);
             Assert.Equal(ProcessOwnerState.Active, claim.ownerState);
             Assert.True(File.Exists(claim.leasePath));
-            await Assert.ThrowsAsync<TimeoutException>(() => m_leases.AcquireAsync(claim.leasePath, TimeSpan.Zero).AsTask());
+            await Assert.ThrowsAsync<TimeoutException>(() => FileLease.AcquireAsync(claim.leasePath, TimeSpan.Zero).AsTask());
             File.WriteAllText(Path.Combine(working.directory, "payload"), "owned");
             working.Dispose();
             Assert.False(Directory.Exists(working.directory));
-            Assert.Empty(m_directories.ReadClaims(root));
+            Assert.Empty(ProcessOwnedDirectory.ReadClaims(root));
             Assert.True(Directory.Exists(unowned));
         }
         finally
@@ -158,7 +153,7 @@ public sealed class ProcessOwnershipTests
             {
                 publisher.Record(workspace, workspace + ".lock", [], "preferred", "fixture");
             }
-            BuildCacheCleanupPlan plan = m_buildCacheCleanupPlanPlanner.Create(
+            BuildCacheCleanupPlan plan = BuildCacheCleanupPlan.Create(
                 root,
                 [publisher.Describe("workspace")],
                 new BuildCachePolicy(0, 0, TimeSpan.FromSeconds(10)),
@@ -191,7 +186,7 @@ public sealed class ProcessOwnershipTests
             File.WriteAllText(payload, "preserve");
             var publisher = new BuildCachePublisher(cache, BuildCacheArtifactRole.ReusableWorkspace);
             using FileLease activity = await publisher.AcquireUseAsync();
-            using FileLease writing = await m_leases.AcquireAsync(workspace + ".lock", TimeSpan.FromSeconds(10));
+            using FileLease writing = await FileLease.AcquireAsync(workspace + ".lock", TimeSpan.FromSeconds(10));
             Assert.Throws<InvalidOperationException>(() => publisher.BeginWorkingDirectory(workspace, workspace + ".lock", null));
             Assert.Equal("preserve", File.ReadAllText(payload));
             Assert.Empty(Directory.EnumerateFiles(cache, "*.cache.json"));

@@ -11,7 +11,6 @@ namespace Inno.Core.Logging;
 /// </summary>
 public sealed class DiagnosticLogSink : IDiagnosticSink, IDisposable
 {
-    private readonly LogSessionContext m_logContext = new();
     private readonly DiagnosticHub m_hub;
     private readonly LogRouter m_logs;
     private readonly Dictionary<string, Diagnostic[]> m_previous = new(StringComparer.Ordinal);
@@ -72,7 +71,7 @@ public sealed class DiagnosticLogSink : IDiagnosticSink, IDisposable
                     issue.location?.sourcePath ?? string.Empty,
                     issue.location?.line ?? 0,
                     string.Empty,
-                    m_logContext.current
+                    LogSessionContext.current
                 )
             );
         }

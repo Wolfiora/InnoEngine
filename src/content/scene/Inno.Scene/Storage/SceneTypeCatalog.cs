@@ -203,7 +203,7 @@ internal sealed class SceneTypeCatalog : IDisposable
             }
         }
 
-        private GameBehaviorLifecyclePhase GetBehaviorPhases(TypeCatalogMetadata metadata)
+        private static GameBehaviorLifecyclePhase GetBehaviorPhases(TypeCatalogMetadata metadata)
         {
             if (!typeof(GameBehavior).IsAssignableFrom(metadata.type))
             {

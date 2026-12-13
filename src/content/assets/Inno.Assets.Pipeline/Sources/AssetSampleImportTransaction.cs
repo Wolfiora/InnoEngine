@@ -72,7 +72,7 @@ public sealed class AssetSampleImportTransaction : IDisposable
                         policy,
                         cancellationToken
                     );
-                    m_assetSampleSnapshot.RemapIdentities(
+                    AssetSampleSnapshot.RemapIdentities(
                         stagedSource,
                         source,
                         target,
@@ -291,8 +291,8 @@ public sealed class AssetSampleImportTransaction : IDisposable
                 throw new RetirementPendingException("Sample import retirement is waiting for canceled work.");
             }
         }
-        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not RetirementTimeoutException
-                                        && new RetirementFailure(pending).FindPending() is not null)
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not RetirementTimeoutException
+                                        && RetirementPendingException.Find(pending) is not null)
         {
             throw;
         }
@@ -371,7 +371,7 @@ public sealed class AssetSampleImportTransaction : IDisposable
 
     private void EnsureFailureDrained(Exception failure)
     {
-        if (new RetirementFailure(failure).FindPending() is null)
+        if (RetirementPendingException.Find(failure) is null)
         {
             return;
         }

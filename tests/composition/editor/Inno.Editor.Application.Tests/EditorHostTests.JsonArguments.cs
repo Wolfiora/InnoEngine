@@ -20,7 +20,7 @@ public sealed partial class EditorHostTests
             descriptor.action,
             descriptor.argumentContract,
             "\"From JSON\"",
-            [new EditorObjectReference(target)],
+            [EditorObjectReference.Capture(target)],
             expectedGeneration: descriptor.generation
         );
         Assert.Throws<InvalidOperationException>(() => request.ReadArguments());

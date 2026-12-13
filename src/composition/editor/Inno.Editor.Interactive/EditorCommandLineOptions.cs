@@ -10,16 +10,49 @@ namespace Inno.Editor.Interactive;
 /// </summary>
 public sealed class EditorCommandLineOptions
 {
+    private EditorCommandLineOptions(string projectDirectory)
+    {
+        this.projectDirectory = projectDirectory;
+    }
+
+    /// <summary>
+    /// Gets the caller-selected authoring project.
+    /// </summary>
+    public string projectDirectory { get; }
+
+    /// <summary>
+    /// Gets the optional bounded verification frame count.
+    /// </summary>
+    public int? smokeFrameLimit { get; private init; }
+
+    /// <summary>
+    /// Gets whether the platform window is shown; hidden execution retains the same Editor lifecycle.
+    /// </summary>
+    public bool windowVisible { get; private init; } = true;
+
+    /// <summary>
+    /// Gets an explicit renderer preference, or null for backend policy.
+    /// </summary>
+    public GraphicsApi? graphicsApi { get; private init; }
+
+    /// <summary>
+    /// Gets the absolute consume-only native dependency selection, or null for local source preparation.
+    /// </summary>
+    public string? nativeDependencies { get; private init; }
+
     /// <summary>
     /// Parses the common Editor command line without selecting a platform.
     /// </summary>
     /// <param name="arguments">
     /// The project path followed by optional name/value pairs.
     /// </param>
+    /// <returns>
+    /// The immutable project startup configuration.
+    /// </returns>
     /// <exception cref="ArgumentException">
     /// The project or an option is missing, repeated or invalid.
     /// </exception>
-    public EditorCommandLineOptions(string[] arguments)
+    public static EditorCommandLineOptions Parse(string[] arguments)
     {
         if (!TryGetRunOptions(
             arguments,
@@ -34,39 +67,16 @@ public sealed class EditorCommandLineOptions
                 nameof(arguments)
             );
         }
-        this.projectDirectory = project;
-        this.nativeDependencies = dependencies;
-        this.smokeFrameLimit = smoke;
-        this.graphicsApi = graphics;
-        this.windowVisible = visible;
+        return new EditorCommandLineOptions(project)
+        {
+            smokeFrameLimit = smoke,
+            graphicsApi = graphics,
+            windowVisible = visible,
+            nativeDependencies = dependencies
+        };
     }
 
-    /// <summary>
-    /// Gets the caller-selected authoring project.
-    /// </summary>
-    public string projectDirectory { get; }
-
-    /// <summary>
-    /// Gets the optional bounded verification frame count.
-    /// </summary>
-    public int? smokeFrameLimit { get; }
-
-    /// <summary>
-    /// Gets whether the platform window is shown; hidden execution retains the same Editor lifecycle.
-    /// </summary>
-    public bool windowVisible { get; }
-
-    /// <summary>
-    /// Gets an explicit renderer preference, or null for backend policy.
-    /// </summary>
-    public GraphicsApi? graphicsApi { get; }
-
-    /// <summary>
-    /// Gets the absolute consume-only native dependency selection, or null for local source preparation.
-    /// </summary>
-    public string? nativeDependencies { get; }
-
-    private bool TryGetRunOptions(
+    private static bool TryGetRunOptions(
         string[] args,
         [NotNullWhen(true)] out string? projectDirectory,
         out int? smokeFrameLimit,
@@ -134,12 +144,10 @@ public sealed class EditorCommandLineOptions
         return true;
     }
 
-    private bool TryParseGraphicsApi(
+    private static bool TryParseGraphicsApi(
         string value,
         out GraphicsApi api
     ) {
-        var graphicsApiParser = new GraphicsApiParser();
-
         if (string.Equals(value, "noop", StringComparison.OrdinalIgnoreCase))
         {
             api = default;
@@ -147,13 +155,13 @@ public sealed class EditorCommandLineOptions
         }
         api = value.ToLowerInvariant() switch
         {
-            "d3d11" => new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
-            "d3d12" => new GraphicsApi(GraphicsApi.DIRECT3D12_ID),
-            "metal" => new GraphicsApi(GraphicsApi.METAL_ID),
-            "vulkan" => new GraphicsApi(GraphicsApi.VULKAN_ID),
-            "opengl" => new GraphicsApi(GraphicsApi.OPEN_GL_ID),
-            _ => graphicsApiParser.TryParse(value, out GraphicsApi parsed) ? parsed : default
+            "d3d11" => GraphicsApi.direct3D11,
+            "d3d12" => GraphicsApi.direct3D12,
+            "metal" => GraphicsApi.metal,
+            "vulkan" => GraphicsApi.vulkan,
+            "opengl" => GraphicsApi.openGL,
+            _ => GraphicsApi.TryParse(value, out GraphicsApi parsed) ? parsed : default
         };
-        return api.isValid && api != new GraphicsApi(GraphicsApi.NOOP_ID);
+        return api.isValid && api != GraphicsApi.noop;
     }
 }

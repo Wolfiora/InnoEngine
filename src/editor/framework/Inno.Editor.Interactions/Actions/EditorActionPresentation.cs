@@ -41,4 +41,14 @@ public readonly record struct EditorActionPresentation
     /// Gets an optional contextual display name.
     /// </summary>
     public string? displayName { get; }
+
+    /// <summary>
+    /// Gets a visible, unchecked presentation using the static placement label.
+    /// </summary>
+    public static EditorActionPresentation visible => new(true);
+
+    /// <summary>
+    /// Gets a presentation omitted from menus and toolbars.
+    /// </summary>
+    public static EditorActionPresentation hidden => new(false);
 }

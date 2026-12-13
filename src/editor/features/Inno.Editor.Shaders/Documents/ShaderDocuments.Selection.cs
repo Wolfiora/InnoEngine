@@ -37,20 +37,20 @@ public sealed partial class ShaderDocuments
     ) {
         if (!TryGet(entry, out ShaderDocument source) || writes && source.readOnly)
         {
-            return new EditorActionAvailability("The Shader source is not open or is read-only.");
+            return EditorActionAvailability.Unavailable("The Shader source is not open or is read-only.");
         }
         GraphDocument graph = Read(source).document;
         string? invalid = ValidateSelection(graph, selection, requiresNodes);
         if (invalid is not null)
         {
-            return new EditorActionAvailability(invalid);
+            return EditorActionAvailability.Unavailable(invalid);
         }
         if (!allowsOutputs && selection.nodeIDs.Any(id => (
             graph.FindNode(new GraphNodeID(id))!.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID
         ))) {
-            return new EditorActionAvailability("A Shader stage output cannot be duplicated.");
+            return EditorActionAvailability.Unavailable("A Shader stage output cannot be duplicated.");
         }
-        return new EditorActionAvailability();
+        return EditorActionAvailability.available;
     }
 
     internal EditorActionResult RemoveSelection(
@@ -64,7 +64,7 @@ public sealed partial class ShaderDocuments
         }
         if (action.argument.nodeIDs.Length == 0 && action.argument.edgeID.Length == 0)
         {
-            return new EditorActionResult(new EditorObjectReference(action.target));
+            return EditorActionResult.Success(EditorObjectReference.Capture(action.target));
         }
         GraphNodeID[] nodes = action.argument.nodeIDs.Select(static id => new GraphNodeID(id)).ToArray();
         IReadOnlyDictionary<string, string>? values = copy ? CopyValues(source, snapshot.document, nodes) : null;
@@ -90,9 +90,9 @@ public sealed partial class ShaderDocuments
             return failure;
         }
         GraphNodeID[] nodes = action.argument.nodeIDs.Select(static id => new GraphNodeID(id)).ToArray();
-        return new EditorActionResult(
+        return EditorActionResult.SuccessWithValues(
             CopyValues(source, snapshot.document, nodes),
-            new EditorObjectReference(action.target)
+            EditorObjectReference.Capture(action.target)
         );
     }
 
@@ -182,13 +182,13 @@ public sealed partial class ShaderDocuments
         action.cancellationToken.ThrowIfCancellationRequested();
         if (source.documentID != action.argument.documentID || snapshot.token != action.argument.revision)
         {
-            return new EditorActionResult(
+            return EditorActionResult.Failure(
                 EditorActionStatus.Conflict,
                 "The Shader selection was captured before the document changed."
             );
         }
         string? invalid = ValidateSelection(snapshot.document, action.argument, requiresNodes: false);
-        return invalid is null ? null : new EditorActionResult(EditorActionStatus.InvalidArguments, invalid);
+        return invalid is null ? null : EditorActionResult.Failure(EditorActionStatus.InvalidArguments, invalid);
     }
 
     internal EditorActionResult CompleteSelection(
@@ -206,8 +206,8 @@ public sealed partial class ShaderDocuments
             return result;
         }
         return values is null
-               ? new EditorActionResult(new EditorObjectReference(action.target))
-               : new EditorActionResult(values, new EditorObjectReference(action.target));
+               ? EditorActionResult.Success(EditorObjectReference.Capture(action.target))
+               : EditorActionResult.SuccessWithValues(values, EditorObjectReference.Capture(action.target));
     }
 
     private IReadOnlyDictionary<string, string> CopyValues(
@@ -222,7 +222,7 @@ public sealed partial class ShaderDocuments
         ["sourceAssetID"] = source.id.ToString("D")
     };
 
-    private string? ValidateSelection(
+    private static string? ValidateSelection(
         GraphDocument graph,
         ShaderGraphSelection selection,
         bool requiresNodes

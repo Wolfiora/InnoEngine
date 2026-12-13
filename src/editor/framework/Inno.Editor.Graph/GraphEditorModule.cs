@@ -185,7 +185,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
     }
 
     IGenerationChange IEditorReloadParticipant.Capture(AssemblyReloadContext context)
-        => new ReferenceRecoveryTransaction(new ReferenceCatalog(), [], [new Recovery(this)]);
+        => new ReferenceRecoveryTransaction(ReferenceCatalog.empty, [], [new Recovery(this)]);
 
     void IEditorReloadParticipant.RefreshDiagnostics() {}
 

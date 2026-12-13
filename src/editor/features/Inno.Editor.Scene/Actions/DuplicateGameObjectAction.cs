@@ -15,18 +15,15 @@ internal sealed class DuplicateGameObjectAction(SceneEdits edits) : EditorAction
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<GameObject> context)
         => context.targets.All(target => target is GameObject gameObject && edits.CanEdit(gameObject.scene))
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("Every target must be a GameObject in an editable scene.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Every target must be a GameObject in an editable scene.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameObject> context)
     {
         context.cancellationToken.ThrowIfCancellationRequested();
-        return new EditorActionResult(
-            edits
-                .DuplicateGameObjects(context.targets.Cast<GameObject>().ToArray())
-                .Select(static target => new EditorObjectReference(target))
-                .ToArray()
+        return EditorActionResult.Success(
+            edits.DuplicateGameObjects(context.targets.Cast<GameObject>().ToArray()).Select(EditorObjectReference.Capture).ToArray()
         );
     }
 }

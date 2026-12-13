@@ -114,7 +114,7 @@ internal sealed class ScriptCompilerCacheSerialization
         return new ScriptTypeManifest(assemblyName, types);
     }
 
-    private int ReadCount(
+    private static int ReadCount(
         BinaryReader reader,
         string entryName
     ) {
@@ -127,7 +127,7 @@ internal sealed class ScriptCompilerCacheSerialization
         return count;
     }
 
-    private Guid ReadGuid(
+    private static Guid ReadGuid(
         BinaryReader reader,
         string fieldName
     ) {
@@ -139,7 +139,7 @@ internal sealed class ScriptCompilerCacheSerialization
         return new Guid(bytes);
     }
 
-    private void ValidateMagic(
+    private static void ValidateMagic(
         BinaryReader reader,
         int expectedMagic,
         string artifactName
@@ -150,7 +150,7 @@ internal sealed class ScriptCompilerCacheSerialization
         }
     }
 
-    private void ValidateEndOfArtifact(
+    private static void ValidateEndOfArtifact(
         MemoryStream stream,
         string artifactName
     ) {

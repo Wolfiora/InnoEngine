@@ -12,8 +12,8 @@ internal sealed class SaveShader(
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
         => documents.TryGet(context.target, out ShaderDocument source) && !source.readOnly
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("The Shader source is not open or is read-only.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The Shader source is not open or is read-only.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -26,6 +26,6 @@ internal sealed class SaveShader(
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
         => documentService.Save(documents.Open(context.target).documentID)
-           ? new EditorActionResult()
-           : new EditorActionResult(EditorActionStatus.Failed, "The shader document could not be saved.");
+           ? EditorActionResult.Success()
+           : EditorActionResult.Failure(EditorActionStatus.Failed, "The shader document could not be saved.");
 }

@@ -17,8 +17,7 @@ internal sealed class ScriptArtifactCache
     private const int BUILD_KEY_LENGTH = 64;
     private const int MAXIMUM_ENTRIES = 1_024;
     private const long DEFAULT_MAXIMUM_SIZE = 4L * 1024 * 1024 * 1024;
-    private readonly FileLeaseSource m_leases = new();
-    private readonly TimeSpan m_gracePeriod = TimeSpan.FromDays(7);
+    private static readonly TimeSpan DEFAULT_GRACE_PERIOD = TimeSpan.FromDays(7);
 
     private readonly string m_root;
 
@@ -29,19 +28,19 @@ internal sealed class ScriptArtifactCache
     }
 
     internal ValueTask<FileLease> BeginTransactionAsync(CancellationToken cancellationToken)
-        => m_leases.AcquireAsync(Path.Combine(m_root, ".leases", "publication.lock"), Timeout.InfiniteTimeSpan, cancellationToken);
+        => FileLease.AcquireAsync(Path.Combine(m_root, ".leases", "publication.lock"), Timeout.InfiniteTimeSpan, cancellationToken);
 
     internal FileLease AcquireExclusive(string directory)
-        => m_leases.AcquireAsync(LeasePath(directory), TimeSpan.Zero).AsTask().GetAwaiter().GetResult();
+        => FileLease.AcquireAsync(LeasePath(directory), TimeSpan.Zero).AsTask().GetAwaiter().GetResult();
 
     internal FileLease AcquireReader(string directory)
     {
         string path = LeasePath(directory);
         if (!File.Exists(path))
         {
-            using FileLease creation = m_leases.AcquireAsync(path, TimeSpan.FromSeconds(5)).AsTask().GetAwaiter().GetResult();
+            using FileLease creation = FileLease.AcquireAsync(path, TimeSpan.FromSeconds(5)).AsTask().GetAwaiter().GetResult();
         }
-        FileLease reader = m_leases.AcquireSharedAsync(path, TimeSpan.FromSeconds(5)).AsTask().GetAwaiter().GetResult();
+        FileLease reader = FileLease.AcquireSharedAsync(path, TimeSpan.FromSeconds(5)).AsTask().GetAwaiter().GetResult();
         if (!Directory.Exists(directory))
         {
             reader.Dispose();
@@ -54,7 +53,7 @@ internal sealed class ScriptArtifactCache
     {
         using FileLease transaction = BeginTransactionAsync(CancellationToken.None).AsTask().GetAwaiter().GetResult();
         int removed = CollectEntries(protectedDirectories, null, 0);
-        DateTime cutoff = DateTime.UtcNow - m_gracePeriod;
+        DateTime cutoff = DateTime.UtcNow - DEFAULT_GRACE_PERIOD;
         removed += CollectStaleStaging(Path.Combine(m_root, ".staging"), cutoff);
         removed += CollectStaleStaging(Path.Combine(m_root, ".assembly-staging"), cutoff);
         return removed;
@@ -83,7 +82,7 @@ internal sealed class ScriptArtifactCache
             .Where(static value => !string.IsNullOrWhiteSpace(value))
             .Select(static value => Path.GetFullPath(value!))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        DateTime cutoff = DateTime.UtcNow - m_gracePeriod;
+        DateTime cutoff = DateTime.UtcNow - DEFAULT_GRACE_PERIOD;
         string assemblyRoot = Path.Combine(m_root, ".assemblies");
         IEnumerable<string> candidates = Directory.EnumerateDirectories(m_root);
         if (Directory.Exists(assemblyRoot))
@@ -128,7 +127,7 @@ internal sealed class ScriptArtifactCache
 
             try
             {
-                using FileLease eviction = m_leases.AcquireAsync(bucket, TimeSpan.Zero).AsTask().GetAwaiter().GetResult();
+                using FileLease eviction = FileLease.AcquireAsync(bucket, TimeSpan.Zero).AsTask().GetAwaiter().GetResult();
                 Directory.Delete(entry.path, recursive: true);
                 totalSize -= entry.size;
                 removed++;
@@ -198,14 +197,14 @@ internal sealed class ScriptArtifactCache
         return removed;
     }
 
-    private bool IsArtifactDirectory(string path)
+    private static bool IsArtifactDirectory(string path)
     {
         string name = Path.GetFileName(path);
         return name.Length == BUILD_KEY_LENGTH
                && name.All(static character => char.IsAsciiHexDigit(character));
     }
 
-    private bool TryCreateEntry(
+    private static bool TryCreateEntry(
         string path,
         out Entry entry
     ) {

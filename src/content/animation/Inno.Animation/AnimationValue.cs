@@ -71,32 +71,34 @@ public struct AnimationValue
     [SerializableProperty]
     public float w { get; set; }
 
-    internal AnimationValue Lerp(
+    internal static AnimationValue Lerp(
+        AnimationValue left,
         AnimationValue right,
         float amount
     ) {
-        if (kind != right.kind)
+        if (left.kind != right.kind)
         {
             throw new InvalidOperationException("Animation values with different kinds cannot be interpolated.");
         }
         float t = Math.Clamp(amount, 0f, 1f);
-        if (kind == AnimationValueKind.Quaternion)
+        if (left.kind == AnimationValueKind.Quaternion)
         {
-            Quaternion rotation = AsQuaternion(this).Slerp(AsQuaternion(right), t);
-            return new AnimationValue(kind, rotation.x, rotation.y, rotation.z, rotation.w);
+            Quaternion rotation = Quaternion.Slerp(AsQuaternion(left), AsQuaternion(right), t);
+            return new AnimationValue(left.kind, rotation.x, rotation.y, rotation.z, rotation.w);
         }
         return new AnimationValue(
-            kind,
-            x + ((right.x - x) * t),
-            y + ((right.y - y) * t),
-            z + ((right.z - z) * t),
-            w + ((right.w - w) * t)
+            left.kind,
+            left.x + ((right.x - left.x) * t),
+            left.y + ((right.y - left.y) * t),
+            left.z + ((right.z - left.z) * t),
+            left.w + ((right.w - left.w) * t)
         );
     }
 
-    internal AnimationValue WeightedAverage(float inverseWeight)
-    {
-        AnimationValue sum = this;
+    internal static AnimationValue WeightedAverage(
+        AnimationValue sum,
+        float inverseWeight
+    ) {
         var value = new AnimationValue(
             sum.kind,
             sum.x * inverseWeight,
@@ -107,11 +109,11 @@ public struct AnimationValue
         return sum.kind == AnimationValueKind.Quaternion ? NormalizeQuaternion(value) : value;
     }
 
-    internal AnimationValue AddWeighted(
+    internal static AnimationValue AddWeighted(
+        AnimationValue sum,
         AnimationValue value,
         float weight
     ) {
-        AnimationValue sum = this;
         if (sum.kind != value.kind)
         {
             throw new InvalidOperationException("Animation tracks targeting one binding must use one value kind.");
@@ -128,7 +130,7 @@ public struct AnimationValue
         return sum;
     }
 
-    private AnimationValue NormalizeQuaternion(AnimationValue value)
+    private static AnimationValue NormalizeQuaternion(AnimationValue value)
     {
         float length = MathF.Sqrt(
             (value.x * value.x)
@@ -147,7 +149,7 @@ public struct AnimationValue
                );
     }
 
-    private Quaternion AsQuaternion(AnimationValue value)
+    private static Quaternion AsQuaternion(AnimationValue value)
         => new Quaternion(value.x, value.y, value.z, value.w).normalized;
 }
 

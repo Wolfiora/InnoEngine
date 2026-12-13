@@ -66,7 +66,7 @@ public sealed partial class AssetLoader
         {
             string path = NormalizeRelativePath(asset.assetPath.ToString());
             return m_importGraph.GetDependencies(path, recursive)
-                .Select(static path => new AssetPath(path))
+                .Select(static path => AssetPath.Parse(path))
                 .OrderBy(static value => value.source.value, StringComparer.Ordinal)
                 .ThenBy(static value => value.localPath, StringComparer.Ordinal)
                 .ToArray();
@@ -301,13 +301,13 @@ public sealed partial class AssetLoader
         string ownerPath,
         string dependencyPath
     ) {
-        var owner = new AssetPath(ownerPath);
-        var dependency = new AssetPath(dependencyPath);
-        if (owner.source == dependency.source || owner.source == new AssetSourceID())
+        AssetPath owner = AssetPath.Parse(ownerPath);
+        AssetPath dependency = AssetPath.Parse(dependencyPath);
+        if (owner.source == dependency.source || owner.source == AssetSourceID.project)
         {
             return;
         }
-        if (dependency.source == new AssetSourceID())
+        if (dependency.source == AssetSourceID.project)
         {
             throw new InvalidOperationException(
                 $"Plugin source '{owner.source}' cannot reference project asset '{dependency.localPath}'."
@@ -339,7 +339,7 @@ public sealed partial class AssetLoader
             case AssetImportDependencyKind.Source:
             {
                 string sourcePath = GetSourcePath(NormalizeRelativePath(dependency.key));
-                if (!TryCaptureStamp(sourcePath, out AssetSourceFileStamp sourceStamp))
+                if (!AssetSourceFileStamp.TryCapture(sourcePath, out AssetSourceFileStamp sourceStamp))
                 {
                     return "MISSING";
                 }
@@ -368,7 +368,7 @@ public sealed partial class AssetLoader
         }
     }
 
-    private AssetDependency[] GetDirectDependencies(AssetMeta meta)
+    private static AssetDependency[] GetDirectDependencies(AssetMeta meta)
         => meta.runtimeDependencies.Select(static value => new AssetDependency(
             value.persistentId,
             new TypeRef(value.stableTypeId),

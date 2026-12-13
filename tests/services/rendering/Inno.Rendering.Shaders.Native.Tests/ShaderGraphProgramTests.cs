@@ -25,7 +25,6 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
     private readonly ShaderGraphTemplates m_shaderGraphTemplates = new();
 
     private readonly GraphDocumentCodec m_graphCodec = new();
-    private readonly SerializationContext m_emptyContext = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "ShaderProgramTests", Guid.NewGuid().ToString("N"));
     private readonly ModuleHost m_modules;
     private readonly TypeCatalog m_types;
@@ -75,7 +74,7 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
     public void NewCompilerRetainsPropertyPassKeywordTechniqueAndStageValidation()
     {
         GraphDocument graph = Template();
-        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, m_emptyContext);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty);
         ShaderPropertyDefinition property = definition.properties[0];
         property.stages = ShaderStage.None;
         definition.properties = [property, property];
@@ -97,7 +96,7 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
         Assert.Contains("SHADER_UNKNOWN_TECHNIQUE_PASS", codes);
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, m_emptyContext)
+            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
         );
         Assert.False(Lower(graph).succeeded);
     }
@@ -105,13 +104,13 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
     [Fact]
     public void CapabilityValidationReportsUnsupportedPassWithoutMutatingTheDefinition()
     {
-        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(Template(), m_serialization, m_emptyContext);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(Template(), m_serialization, SerializationContext.empty);
         ShaderPassDefinition pass = definition.passes[0];
         pass.requiredFeatures = GraphicsCapability.Compute;
         definition.passes = [pass];
         RenderTextureFormat[] formats = Enum.GetValues<RenderTextureFormat>();
         var capabilities = new GraphicsCapabilities(
-            new GraphicsApi(GraphicsApi.NOOP_ID),
+            GraphicsApi.noop,
             GraphicsCapability.None,
             new GraphicsLimits(64, 1, 4096, 0),
             formats,
@@ -137,12 +136,12 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
             "settings",
             new ShaderGraphInputSettings(),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         input.id = "tint";
-        GraphDocument changed = m_shaderGraphBindings.ChangeInput(graph, color.id, input, m_serialization, m_emptyContext);
-        ShaderDefinition original = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, m_emptyContext);
-        ShaderDefinition edited = m_shaderGraphDocument.ReadDefinition(changed, m_serialization, m_emptyContext);
+        GraphDocument changed = m_shaderGraphBindings.ChangeInput(graph, color.id, input, m_serialization, SerializationContext.empty);
+        ShaderDefinition original = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty);
+        ShaderDefinition edited = m_shaderGraphDocument.ReadDefinition(changed, m_serialization, SerializationContext.empty);
         Assert.Equal("color", Assert.Single(original.properties).id.value);
         Assert.Equal("tint", Assert.Single(edited.properties).id.value);
         Assert.Equal(original.properties[0].defaultValue, edited.properties[0].defaultValue);
@@ -158,7 +157,7 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
             "settings",
             new ShaderGraphInputSettings(),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         input.id = string.Empty;
         GraphDocument changed = m_shaderGraphBindings.ChangeInput(
@@ -166,7 +165,7 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
             new GraphNodeID("color"),
             input,
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         Assert.Equal(graph.nodes.Count, changed.nodes.Count);
         Assert.Equal(graph.edges.Count, changed.edges.Count);
@@ -183,10 +182,10 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
             graph,
             [new GraphNodeID("color")],
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         Assert.Null(edited.FindNode(new GraphNodeID("color")));
-        Assert.Empty(m_shaderGraphDocument.ReadDefinition(edited, m_serialization, m_emptyContext).properties);
+        Assert.Empty(m_shaderGraphDocument.ReadDefinition(edited, m_serialization, SerializationContext.empty).properties);
         Assert.Equal(before, m_graphCodec.Encode(graph, m_serialization));
         Assert.DoesNotContain(edited.edges, edge => edge.output.nodeID.value == "color");
     }
@@ -196,7 +195,7 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
     {
         GraphDocument graph = Template();
         var node = new GraphNodeRecord(new GraphNodeID("vertex-color"), "inno.shader.stage-input");
-        node.SetValue("stage", m_shaderGraphDocument.Encode("vertex", m_serialization, m_emptyContext));
+        node.SetValue("stage", m_shaderGraphDocument.Encode("vertex", m_serialization, SerializationContext.empty));
         graph.AddNode(node);
         var settings = new ShaderGraphInputSettings
         {
@@ -204,14 +203,14 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
             kind = ShaderIrInputKind.Uniform,
             type = new() { id = "float4" }
         };
-        graph = m_shaderGraphBindings.ChangeInput(graph, node.id, settings, m_serialization, m_emptyContext);
+        graph = m_shaderGraphBindings.ChangeInput(graph, node.id, settings, m_serialization, SerializationContext.empty);
         ShaderPropertyDefinition original = Assert.Single(
-            m_shaderGraphDocument.ReadDefinition(graph, m_serialization, m_emptyContext).properties
+            m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty).properties
         );
         Assert.Equal(ShaderStage.Vertex | ShaderStage.Fragment, original.stages);
-        GraphDocument edited = m_shaderGraphBindings.RemoveNodes(graph, [node.id], m_serialization, m_emptyContext);
+        GraphDocument edited = m_shaderGraphBindings.RemoveNodes(graph, [node.id], m_serialization, SerializationContext.empty);
         ShaderPropertyDefinition remaining = Assert.Single(
-            m_shaderGraphDocument.ReadDefinition(edited, m_serialization, m_emptyContext).properties
+            m_shaderGraphDocument.ReadDefinition(edited, m_serialization, SerializationContext.empty).properties
         );
         Assert.Equal(ShaderStage.Fragment, remaining.stages);
         Assert.Equal(original.defaultValue, remaining.defaultValue);
@@ -227,7 +226,7 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
             graph,
             [new GraphNodeID("unknown")],
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         Assert.Empty(edited.nodes);
         Assert.Single(graph.nodes);
@@ -242,7 +241,7 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
         if (Directory.Exists(m_root)) Directory.Delete(m_root, true);
     }
 
-    private GraphDocument Template() => m_shaderGraphTemplates.CreateRaster(m_serialization, m_emptyContext);
+    private GraphDocument Template() => m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
 
     private ShaderGraphProgramResult Lower(GraphDocument graph)
         => new ShaderGraphProgramCompiler(m_nodes).Lower(
@@ -250,6 +249,6 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
             "bgfx",
             new Dictionary<GraphNodeID, ShaderSourceModuleAnalysis>(),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
 }

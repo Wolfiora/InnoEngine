@@ -29,8 +29,8 @@ internal static class DocumentationProducer
         }
         engine = Path.GetFullPath(engine);
         output = Path.GetFullPath(output);
-        sdk = toolchainEnvironment.ResolveExecutable(sdk);
-        string git = toolchainEnvironment.ResolveExecutable("git");
+        sdk = ToolchainEnvironment.ResolveExecutable(sdk);
+        string git = ToolchainEnvironment.ResolveExecutable("git");
         string revision = await QueryAsync(git, ["rev-parse", "HEAD"]).ConfigureAwait(false);
         string tree = await QueryAsync(git, ["rev-parse", "HEAD^{tree}"]).ConfigureAwait(false);
         await VerifyCheckoutAsync().ConfigureAwait(false);

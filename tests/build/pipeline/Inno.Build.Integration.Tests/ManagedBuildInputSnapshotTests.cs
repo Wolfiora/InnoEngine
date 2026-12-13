@@ -17,9 +17,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
 {
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
-    private readonly ManagedBuildInputSnapshot.Reader m_managedBuildInputSnapshotReader = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
-    private readonly ProcessDirectoryStore m_directories = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoManagedInputTests", Guid.NewGuid().ToString("N"));
 
     public ManagedBuildInputSnapshotTests()
@@ -72,7 +70,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
                 StringComparison.Ordinal
             )
         );
-        string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(dotnet, project);
         await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
@@ -82,7 +80,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
             CancellationToken.None
         );
 
-        ManagedBuildInputSnapshot snapshot = await m_managedBuildInputSnapshotReader.CaptureAsync(
+        ManagedBuildInputSnapshot snapshot = await ManagedBuildInputSnapshot.CaptureAsync(
             new NativeBuildContext(m_root, "release"),
             sdk,
             project,
@@ -109,7 +107,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
             </Project>
             """);
         string project = Path.Combine(m_root, "App", "App.csproj");
-        string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(dotnet, project, cancellation.Token);
         await m_toolchainEnvironment.RunAsync(
@@ -119,7 +117,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
             m_dotNetSdkEnvironment.Create(sdk.hostPath),
             cancellation.Token
         );
-        ManagedBuildInputSnapshot snapshot = await m_managedBuildInputSnapshotReader.CaptureAsync(
+        ManagedBuildInputSnapshot snapshot = await ManagedBuildInputSnapshot.CaptureAsync(
             new NativeBuildContext(m_root, "release"),
             sdk,
             project,
@@ -153,12 +151,12 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
             + "<ImplicitUsings>disable</ImplicitUsings></PropertyGroup><ItemGroup>"
             + "<ProjectReference Include=\"../Shared/Shared.csproj\" /></ItemGroup></Project>"
         );
-        string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(dotnet, project);
         await RestoreOrdinaryAsync();
         string assets = Path.Combine(m_root, "App", "obj", "project.assets.json");
         byte[] ordinary = File.ReadAllBytes(assets);
-        ManagedBuildInputSnapshot snapshot = await m_managedBuildInputSnapshotReader.CaptureAsync(
+        ManagedBuildInputSnapshot snapshot = await ManagedBuildInputSnapshot.CaptureAsync(
             new NativeBuildContext(m_root, "release"),
             sdk,
             project,
@@ -203,7 +201,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
                 Directory.CreateSymbolicLink(alias, m_root);
             }
             string project = Path.Combine(alias, "App", "App.csproj");
-            string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+            string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
             DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(dotnet, project);
             await m_toolchainEnvironment.RunAsync(
                 sdk.hostPath,
@@ -213,7 +211,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
                 CancellationToken.None
             );
             var context = new NativeBuildContext(alias, "release");
-            ManagedBuildInputSnapshot snapshot = await m_managedBuildInputSnapshotReader.CaptureAsync(
+            ManagedBuildInputSnapshot snapshot = await ManagedBuildInputSnapshot.CaptureAsync(
                 context,
                 sdk,
                 project,
@@ -252,7 +250,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
             )
         );
         string project = Path.Combine(m_root, "App", "App.csproj");
-        string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(dotnet, project);
         await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
@@ -262,7 +260,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
             CancellationToken.None
         );
         var context = new NativeBuildContext(m_root, "release");
-        ManagedBuildInputSnapshot snapshot = await m_managedBuildInputSnapshotReader.CaptureAsync(
+        ManagedBuildInputSnapshot snapshot = await ManagedBuildInputSnapshot.CaptureAsync(
             context,
             sdk,
             project,
@@ -316,7 +314,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
     public async Task SelectedSdkGraphDetectsSameLengthSourceResourceImportAndNewFilesWithoutCompiling()
     {
         string project = Path.Combine(m_root, "App", "App.csproj");
-        string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(dotnet, project);
         await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
@@ -373,7 +371,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
             static directory => Assert.Contains(Path.GetFileName(directory), new[] { "evaluators", "requests" })
         );
         string requests = Path.Combine(m_root, "artifacts", "build-tools", "managed-inputs", "requests");
-        Assert.Empty(m_directories.ReadClaims(requests));
+        Assert.Empty(ProcessOwnedDirectory.ReadClaims(requests));
         Assert.Empty(Directory.EnumerateDirectories(requests));
         Assert.Single(Directory.EnumerateDirectories(Path.Combine(m_root, "artifacts", "build-tools", "managed-inputs", "evaluators")));
 
@@ -381,7 +379,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
             DotNetSdkDescriptor selected,
             string entry,
             IReadOnlyDictionary<string, string> globals
-        ) => m_managedBuildInputSnapshotReader.CaptureAsync(new NativeBuildContext(m_root, "release"), selected, entry, globals).AsTask();
+        ) => ManagedBuildInputSnapshot.CaptureAsync(new NativeBuildContext(m_root, "release"), selected, entry, globals).AsTask();
     }
 
     /// <summary>
@@ -414,7 +412,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
         try
         {
             Environment.SetEnvironmentVariable("INNO_TEST_COMPILER_SYMBOL", "FIRST_SYMBOL");
-            string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+            string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
             DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(dotnet, project);
             await m_toolchainEnvironment.RunAsync(
                 sdk.hostPath,
@@ -423,7 +421,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
                 m_dotNetSdkEnvironment.Create(sdk.hostPath),
                 CancellationToken.None
             );
-            ManagedBuildInputSnapshot snapshot = await m_managedBuildInputSnapshotReader.CaptureAsync(
+            ManagedBuildInputSnapshot snapshot = await ManagedBuildInputSnapshot.CaptureAsync(
                 new NativeBuildContext(m_root, "release"),
                 sdk,
                 project,

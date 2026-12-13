@@ -14,15 +14,31 @@ namespace Inno.Editor.Avalonia;
 /// <summary>
 /// Creates shared presentation controls for Inspector and Settings content.
 /// </summary>
-public sealed partial class AvaloniaInspectorControls
+public sealed class AvaloniaInspectorControls
 {
     internal const string LABEL_SCOPE = "inspector-label-scope";
     private const double DEFAULT_LABEL_FRACTION = 0.4;
     private const double DIVIDER_WIDTH = 8;
     private const double MINIMUM_LABEL_WIDTH = 72;
-    private const string LABEL_FRACTION = "Inno.Inspector.LabelFraction";
 
-    private readonly EditorIcons m_icons = new();
+    private static readonly AttachedProperty<double> LABEL_FRACTION_PROPERTY = AvaloniaProperty.RegisterAttached<Control, double>(
+        "LabelFraction",
+        typeof(PropertyRow),
+        DEFAULT_LABEL_FRACTION,
+        inherits: true
+    );
+
+    private readonly Grid m_header = new()
+    {
+        Classes = { "inspector-section", "inspector-component-header" }
+    };
+
+    private readonly bool m_fullWidth;
+
+    private AvaloniaInspectorControls(bool fullWidth)
+    {
+        m_fullWidth = fullWidth;
+    }
 
     /// <summary>
     /// Places an existing field beside a shared Inspector label without changing its editing behavior.
@@ -42,7 +58,7 @@ public sealed partial class AvaloniaInspectorControls
     /// <returns>
     /// A responsive Inspector property row.
     /// </returns>
-    public TView CreateRow<TView>(
+    public static TView CreateRow<TView>(
         string title,
         TView field,
         string tooltip = ""
@@ -60,7 +76,7 @@ public sealed partial class AvaloniaInspectorControls
     /// <returns>
     /// An unparented Inspector help box.
     /// </returns>
-    public TView CreateHelpBox<TView>(string message)
+    public static TView CreateHelpBox<TView>(string message)
         where TView : class => RequireView<TView>(new Border
         {
             Classes = { "inspector-help-box" },
@@ -91,7 +107,7 @@ public sealed partial class AvaloniaInspectorControls
     /// <returns>
     /// An Inspector foldout containing the supplied body.
     /// </returns>
-    public TView CreateSection<TView>(
+    public static TView CreateSection<TView>(
         string title,
         TView body,
         string tooltip = "",
@@ -102,7 +118,7 @@ public sealed partial class AvaloniaInspectorControls
             CreateInspectorSection(title, RequireView<Control>(body), tooltip, expanded, expansionChanged, fullWidth: false)
         );
 
-    internal TextBlock CreatePropertyLabel(
+    internal static TextBlock CreatePropertyLabel(
         string title,
         string tooltip
     ) {
@@ -118,7 +134,7 @@ public sealed partial class AvaloniaInspectorControls
         return label;
     }
 
-    internal Control CreatePropertyRow(
+    internal static Control CreatePropertyRow(
         TextBlock label,
         Control caption,
         Control field
@@ -144,7 +160,7 @@ public sealed partial class AvaloniaInspectorControls
         return new PropertyRow(caption, field);
     }
 
-    internal Control CreatePropertyRow(
+    internal static Control CreatePropertyRow(
         string title,
         Control field,
         string tooltip = "",
@@ -156,7 +172,7 @@ public sealed partial class AvaloniaInspectorControls
         return row;
     }
 
-    internal Control CreateDocumentHeading(
+    internal static Control CreateDocumentHeading(
         string title,
         Control? action = null
     ) {
@@ -168,7 +184,7 @@ public sealed partial class AvaloniaInspectorControls
         };
     }
 
-    internal InspectorSection CreateInspectorSection(
+    internal static InspectorSection CreateInspectorSection(
         string title,
         Control body,
         string tooltip = "",
@@ -182,10 +198,8 @@ public sealed partial class AvaloniaInspectorControls
         bool propertyHeader = false
     ) {
         ArgumentNullException.ThrowIfNull(body);
-        var header = new Grid
-        {
-            Classes = { "inspector-section", "inspector-component-header" }
-        };
+        var controls = new AvaloniaInspectorControls(fullWidth);
+        Grid header = controls.m_header;
         var disclosure = new ToggleButton { Classes = { "editor-section-disclosure" }, IsChecked = expanded };
         AutomationProperties.SetName(disclosure, title);
         var collapse = new MenuItem { Header = expanded ? "Collapse" : "Expand" };
@@ -202,7 +216,7 @@ public sealed partial class AvaloniaInspectorControls
         var more = new Button
         {
             Classes = { "inspector-more" },
-            Content = m_icons.Create(EditorIcons.MORE),
+            Content = EditorIcon.Create(EditorIcon.MORE),
             Flyout = menu
         };
         AutomationProperties.SetName(more, $"{title} menu");
@@ -214,7 +228,7 @@ public sealed partial class AvaloniaInspectorControls
             disclosure.Classes.Add("inspector-property-foldout");
             label = CreatePropertyLabel(title, tooltip);
             disclosure.Content = label;
-            AddCell(disclosure, GridLength.Star);
+            controls.AddCell(disclosure, GridLength.Star);
         }
         else
         {
@@ -236,10 +250,10 @@ public sealed partial class AvaloniaInspectorControls
                     disclosure.IsChecked = disclosure.IsChecked != true;
                 }
             };
-            AddCell(disclosure, new GridLength(18));
-            AddCell(icon, GridLength.Auto);
-            AddCell(enabledToggle, GridLength.Auto);
-            AddCell(label, GridLength.Star);
+            controls.AddCell(disclosure, new GridLength(18));
+            controls.AddCell(icon, GridLength.Auto);
+            controls.AddCell(enabledToggle, GridLength.Auto);
+            controls.AddCell(label, GridLength.Star);
         }
         headerAction?.Classes.Add("inspector-section-action");
         StackPanel? propertyActions = null;
@@ -251,12 +265,12 @@ public sealed partial class AvaloniaInspectorControls
                 propertyActions.Children.Add(headerAction);
                 propertyActions.Children.Add(more);
             }
-            AddCell(propertyActions, GridLength.Auto);
+            controls.AddCell(propertyActions, GridLength.Auto);
         }
         else
         {
-            AddCell(headerAction, GridLength.Auto);
-            AddCell(more, GridLength.Auto);
+            controls.AddCell(headerAction, GridLength.Auto);
+            controls.AddCell(more, GridLength.Auto);
         }
         body.IsVisible = expanded;
         label.Classes.Add("inspector-foldout-title");
@@ -282,26 +296,9 @@ public sealed partial class AvaloniaInspectorControls
             header.Classes.Add("inspector-component-band-content");
         }
         return section;
-
-        void AddCell(
-            Control? control,
-            GridLength width
-        ) {
-            if (control is null && fullWidth)
-            {
-                return;
-            }
-            int column = header.ColumnDefinitions.Count;
-            header.ColumnDefinitions.Add(new ColumnDefinition(width));
-            if (control is not null)
-            {
-                Grid.SetColumn(control, column);
-                header.Children.Add(control);
-            }
-        }
     }
 
-    internal MenuItem CreateSectionCommand(
+    internal static MenuItem CreateSectionCommand(
         string title,
         Action execute
     ) {
@@ -313,7 +310,7 @@ public sealed partial class AvaloniaInspectorControls
         return item;
     }
 
-    internal void BindNumericLabel(
+    internal static void BindNumericLabel(
         TextBlock label,
         Func<decimal?> readValue,
         Action<decimal, double> update,
@@ -380,7 +377,7 @@ public sealed partial class AvaloniaInspectorControls
         };
     }
 
-    internal decimal ClampNumericOffset(
+    internal static decimal ClampNumericOffset(
         decimal initial,
         decimal offset,
         decimal minimum,
@@ -396,7 +393,24 @@ public sealed partial class AvaloniaInspectorControls
         }
     }
 
-    private void BindSpinnerlessNumber(
+    private void AddCell(
+        Control? control,
+        GridLength width
+    ) {
+        if (control is null && m_fullWidth)
+        {
+            return;
+        }
+        int column = m_header.ColumnDefinitions.Count;
+        m_header.ColumnDefinitions.Add(new ColumnDefinition(width));
+        if (control is not null)
+        {
+            Grid.SetColumn(control, column);
+            m_header.Children.Add(control);
+        }
+    }
+
+    private static void BindSpinnerlessNumber(
         TextBlock label,
         NumericUpDown number
     ) {
@@ -427,7 +441,7 @@ public sealed partial class AvaloniaInspectorControls
         );
     }
 
-    private TView RequireView<TView>(object? view)
+    private static TView RequireView<TView>(object? view)
         where TView : class
             => view as TView ?? throw new ArgumentException("The requested Inspector view type is not supported.");
 
@@ -477,7 +491,7 @@ public sealed partial class AvaloniaInspectorControls
             return arranged;
         }
 
-        private double? FirstFieldRowHeight(Control field)
+        private static double? FirstFieldRowHeight(Control field)
         {
             // These containers expose the first row through their direct layout slots.
             Panel? rows = field switch
@@ -602,20 +616,24 @@ public sealed partial class AvaloniaInspectorControls
                 _,
                 args
             ) => ArrangeColumns(args.NewSize.Width);
-            ResourcesChanged += (
-                _,
-                _
-            ) => ArrangeColumns(Bounds.Width);
             m_divider.PointerPressed += BeginResize;
             m_divider.PointerMoved += Resize;
             m_divider.PointerReleased += EndResize;
         }
 
+        /// <inheritdoc/>
+        protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+        {
+            base.OnPropertyChanged(change);
+            if (change.Property == LABEL_FRACTION_PROPERTY)
+            {
+                ArrangeColumns(Bounds.Width);
+            }
+        }
+
         private void ArrangeColumns(double width)
         {
-            double fraction = this.TryFindResource(LABEL_FRACTION, out object? value) && value is double saved
-                              ? saved
-                              : DEFAULT_LABEL_FRACTION;
+            double fraction = GetValue(LABEL_FRACTION_PROPERTY);
             double contentWidth = Math.Max(0, width - DIVIDER_WIDTH);
             double minimumLabelWidth = Math.Min(contentWidth / 2, MINIMUM_LABEL_WIDTH);
             ColumnDefinitions[0].MinWidth = minimumLabelWidth;
@@ -658,7 +676,7 @@ public sealed partial class AvaloniaInspectorControls
                 .OfType<Control>()
                 .FirstOrDefault(static ancestor => ancestor.Classes.Contains(LABEL_SCOPE)) ?? this;
             double fraction = Math.Clamp(args.GetPosition(this).X / (Bounds.Width - DIVIDER_WIDTH), 0.25, 0.6);
-            scope.Resources[LABEL_FRACTION] = fraction;
+            scope.SetValue(LABEL_FRACTION_PROPERTY, fraction);
             args.Handled = true;
         }
 

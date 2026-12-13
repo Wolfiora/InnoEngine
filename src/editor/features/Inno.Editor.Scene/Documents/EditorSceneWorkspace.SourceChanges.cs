@@ -71,7 +71,7 @@ internal sealed partial class EditorSceneWorkspace
     ) {
         string oldPath = NormalizePath(oldRelativePath);
         string newPath = NormalizePath(newRelativePath);
-        if (m_assets.TryGetFileSystemEntry(new AssetPath(newPath), out AssetFileEntry entry)
+        if (m_assets.TryGetFileSystemEntry(AssetPath.Parse(newPath), out AssetFileEntry entry)
             && entry.isDirectory
         ) {
             ApplyDirectoryRename(oldPath, newPath);
@@ -130,7 +130,7 @@ internal sealed partial class EditorSceneWorkspace
         bool wasDirty = HasSerializedChanges(document.scene, document);
         document.sourcePath = newPath;
         document.scene.name = GetAssetName(newPath);
-        if (m_assets.TryGetPersistentID(new AssetPath(newPath), out Guid sourceAssetID))
+        if (m_assets.TryGetPersistentID(AssetPath.Parse(newPath), out Guid sourceAssetID))
         {
             document.sourceAssetID = sourceAssetID;
         }
@@ -154,14 +154,14 @@ internal sealed partial class EditorSceneWorkspace
         {
             return currentPath;
         }
-        if (m_assets.TryGetFileSystemEntry(new AssetPath(targetPath), out _))
+        if (m_assets.TryGetFileSystemEntry(AssetPath.Parse(targetPath), out _))
         {
             throw new IOException(
                 $"Scene asset '{targetPath}' already exists. Choose a different scene name before saving."
             );
         }
 
-        m_assets.Move(new AssetPath(currentPath), new AssetPath(targetPath));
+        m_assets.Move(AssetPath.Parse(currentPath), AssetPath.Parse(targetPath));
         document.sourcePath = targetPath;
         return targetPath;
     }
@@ -170,7 +170,7 @@ internal sealed partial class EditorSceneWorkspace
         string oldPath,
         string newPath
     ) {
-        if (!m_assets.TryGetPersistentID(new AssetPath(newPath), out Guid sourceAssetID))
+        if (!m_assets.TryGetPersistentID(AssetPath.Parse(newPath), out Guid sourceAssetID))
         {
             return;
         }

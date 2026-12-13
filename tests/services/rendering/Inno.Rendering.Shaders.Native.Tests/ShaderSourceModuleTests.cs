@@ -196,10 +196,10 @@ public sealed class ShaderSourceModuleTests
             result.diagnostics,
             value => value.code == "SHADER_SOURCE_INTERFACE" && value.message.Contains("void", StringComparison.Ordinal)
         );
-        Assert.Throws<ArgumentException>(() => new ShaderSourceType(new ShaderSourceType("void"), 2));
-        Assert.Throws<ArgumentException>(() => new ShaderSourceField("value", new ShaderSourceType("void")));
+        Assert.Throws<ArgumentException>(() => ShaderSourceType.ArrayOf(ShaderSourceType.Atomic("void"), 2));
+        Assert.Throws<ArgumentException>(() => new ShaderSourceField("value", ShaderSourceType.Atomic("void")));
         Assert.Throws<ArgumentException>(
-            () => new ShaderSourceParameter("value", new ShaderSourceType("void"), ShaderSourceParameterDirection.Output)
+            () => new ShaderSourceParameter("value", ShaderSourceType.Atomic("void"), ShaderSourceParameterDirection.Output)
         );
     }
 
@@ -257,8 +257,8 @@ public sealed class ShaderSourceModuleTests
             return new(
                 new ShaderSourceFunction(
                     request.entryPoint,
-                    new ShaderSourceType("float"),
-                    [new ShaderSourceParameter("value", new ShaderSourceType("float"), ShaderSourceParameterDirection.Input)],
+                    ShaderSourceType.Atomic("float"),
+                    [new ShaderSourceParameter("value", ShaderSourceType.Atomic("float"), ShaderSourceParameterDirection.Input)],
                     new ShaderSourcePosition(request.source.assetPath, 1, 1)
                 ),
                 inventedDependency ? ["unread.inc"] : [],

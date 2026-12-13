@@ -49,11 +49,11 @@ internal sealed partial class EditorActionRouter(
         ResolvedAction? resolved = ResolveWithSpecificity(action, context);
         if (resolved is null)
         {
-            return new EditorActionPresentation(false);
+            return EditorActionPresentation.hidden;
         }
         if (resolved.Value.conflict is not null)
         {
-            return new EditorActionPresentation(true);
+            return EditorActionPresentation.visible;
         }
         try
         {
@@ -62,7 +62,7 @@ internal sealed partial class EditorActionRouter(
         catch (Exception exception)
         {
             ReportQueryFailure(action, exception);
-            return new EditorActionPresentation(true);
+            return EditorActionPresentation.visible;
         }
     }
 
@@ -157,7 +157,7 @@ internal sealed partial class EditorActionRouter(
             else if (result.status == EditorActionStatus.Running && result.completion is Task<EditorActionResult> completion)
             {
                 m_pendingCompletions.Add(new PendingCompletion(action, context.area, context.isPresentation, completion));
-                return new EditorActionResult(completion);
+                return EditorActionResult.Pending(completion);
             }
             return result;
         }
@@ -381,7 +381,7 @@ internal sealed partial class EditorActionRouter(
 
     private HotKeyGesture CreateGesture(EditorShortcutAttribute shortcut)
         => shortcut.primary
-           ? new HotKeyGesture(shortcut.key, editor.keyboard, shortcut.modifiers)
+           ? HotKeyGesture.Primary(shortcut.key, editor.keyboard, shortcut.modifiers)
            : new HotKeyGesture(shortcut.key, shortcut.modifiers, editor.keyboard.superModifierLabel);
 
     private Dictionary<(KeyCode key, KeyModifier modifiers, string area), string[]> BuildShortcutIndex()
@@ -526,10 +526,10 @@ internal sealed partial class EditorActionRouter(
             interactions.PublishActionDiagnostic(group, diagnostic);
             m_executionDiagnostics.Add(group);
         }
-        return new EditorActionResult(status, message, diagnostic);
+        return EditorActionResult.Failure(status, message, diagnostic);
     }
 
-    private bool HasExactShortcut(
+    private static bool HasExactShortcut(
         EditorExtensionCatalog.ActionRegistration registration,
         string area
     ) {

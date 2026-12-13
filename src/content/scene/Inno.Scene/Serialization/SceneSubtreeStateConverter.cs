@@ -85,8 +85,8 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
         GameScene scene = reader.context.GetRequired<GameScene>();
         Guid rootID = reader.Read<Guid>(ROOT_ID_KEY);
         IReadOnlyList<SerializationReader> objectReaders = reader.ReadObjectArray(SceneGraphSerialization.OBJECTS_KEY);
-        m_sceneGraphSerialization.ValidateMissingReferenceAliases(reader);
-        m_sceneGraphSerialization.ValidateObjects(objectReaders);
+        SceneGraphSerialization.ValidateMissingReferenceAliases(reader);
+        SceneGraphSerialization.ValidateObjects(objectReaders);
         var existing = new HashSet<GameObject>(scene.GetObjects(), ReferenceEqualityComparer.Instance);
         try
         {
@@ -96,12 +96,12 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
             {
                 references.Register(externalObjects[i].identity.persistentID, externalObjects[i]);
             }
-            RestoredSceneGraph restored = m_sceneGraphSerialization.RestoreObjects(
+            RestoredSceneGraph restored = SceneGraphSerialization.RestoreObjects(
                 scene,
                 objectReaders,
                 preservePersistentIDs: true,
                 references,
-                m_sceneGraphSerialization.ReadMissingReferenceAliases(reader),
+                SceneGraphSerialization.ReadMissingReferenceAliases(reader),
                 reader.context
             );
             if (!restored.objects.TryGetValue(rootID, out GameObject? root))
@@ -123,13 +123,13 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
         }
     }
 
-    private EngineObject[] GetAllObjects(GameScene scene)
+    private static EngineObject[] GetAllObjects(GameScene scene)
         => scene.GetObjects()
             .SelectMany(static gameObject => gameObject.GetComponents().Cast<EngineObject>().Prepend(gameObject))
             .Concat(scene.GetSystems())
             .ToArray();
 
-    private void CollectSubtree(
+    private static void CollectSubtree(
         GameObject gameObject,
         ISet<GameObject> result
     ) {

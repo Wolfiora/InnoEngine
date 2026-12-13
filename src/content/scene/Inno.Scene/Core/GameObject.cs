@@ -26,7 +26,7 @@ public sealed class GameObject : EngineObject, ISerializable
     private PrefabConnectionRecord? m_prefabConnection;
     private string m_name;
     private string m_tag = DEFAULT_TAG;
-    private GameLayer m_layer = default(GameLayer);
+    private GameLayer m_layer = GameLayer.defaultLayer;
     private bool m_activeSelf = true;
     private bool m_activeInHierarchy = true;
 
@@ -96,7 +96,7 @@ public sealed class GameObject : EngineObject, ISerializable
         set
         {
             GameScene owner = EnsureAlive();
-            string requestedTag = new ObjectTag(value).value;
+            string requestedTag = NormalizeTag(value);
             if (string.Equals(m_tag, requestedTag, StringComparison.Ordinal))
             {
                 return;
@@ -416,7 +416,7 @@ public sealed class GameObject : EngineObject, ISerializable
 
     internal void SetTagDirect(string value)
     {
-        string requestedTag = new ObjectTag(value).value;
+        string requestedTag = NormalizeTag(value);
         if (string.Equals(m_tag, requestedTag, StringComparison.Ordinal))
         {
             return;
@@ -482,6 +482,24 @@ public sealed class GameObject : EngineObject, ISerializable
         m_prefabConnection = null;
         m_scene = null;
         MarkDestroyed();
+    }
+
+    /// <summary>
+    /// Validates and normalizes a tag used by runtime storage and serialization.
+    /// </summary>
+    /// <param name="value">
+    /// The tag value to normalize.
+    /// </param>
+    /// <returns>
+    /// The tag without surrounding white space.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is empty or contains only white-space characters.
+    /// </exception>
+    internal static string NormalizeTag(string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        return value.Trim();
     }
 
     private GameScene EnsureAlive()

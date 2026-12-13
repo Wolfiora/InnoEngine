@@ -165,8 +165,7 @@ public sealed class RenderGraphCompilerTests
         );
         RenderTextureHandle source = graph.CreateTexture("Source", descriptor);
         RenderTextureHandle destination = graph.CreateTexture("Destination", descriptor);
-        var handles = new DeviceHandles();
-        RenderTextureHandle external = graph.ImportTexture("External", handles.texture, descriptor);
+        RenderTextureHandle external = graph.ImportTexture("External", DeviceHandles.texture, descriptor);
         graph
             .AddRasterPass("Scratch", GEOMETRY, 0, static (
                 _,
@@ -782,7 +781,7 @@ public sealed class RenderGraphCompilerTests
         IReadOnlyList<RenderTextureFormat>? storageReadFormats = null,
         IReadOnlyList<RenderTextureFormat>? storageWriteFormats = null
     ) => new(
-        new GraphicsApi(GraphicsApi.NOOP_ID),
+        GraphicsApi.noop,
         features
         ?? (GraphicsCapability.Compute
             | GraphicsCapability.StorageBuffer
@@ -827,7 +826,7 @@ public sealed class RenderGraphCompilerTests
 
     private sealed class DeviceHandles : RenderDevice
     {
-        internal PersistentTextureHandle texture => CreatePersistentTextureHandle(1, 1);
+        internal static PersistentTextureHandle texture => CreatePersistentTextureHandle(1, 1);
     }
 
     private sealed class RecordingBackend : IRenderGraphBackend

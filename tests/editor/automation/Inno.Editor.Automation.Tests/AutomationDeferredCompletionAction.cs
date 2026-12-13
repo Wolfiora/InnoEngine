@@ -16,7 +16,7 @@ public sealed class AutomationDeferredCompletionAction : EditorAction
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         _ = context;
-        return new EditorActionResult(
+        return EditorActionResult.Pending(
             s_completion?.Task ?? throw new System.InvalidOperationException("The deferred completion was not started.")
         );
     }

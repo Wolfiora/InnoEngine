@@ -15,9 +15,6 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 public sealed class NativeWorkspaceReuseTests : IDisposable
 {
     private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
-    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoWorkspaceTests", Guid.NewGuid().ToString("N"));
     private readonly string m_bindingRoot = Path.Combine(Path.GetTempPath(), "InnoWorkspaceBindings", Guid.NewGuid().ToString("N"));
     private readonly NativeComponentDescriptor m_owner = new("fixture", "native/fixture.csproj", "build/fixture.csproj");
@@ -143,7 +140,7 @@ public sealed class NativeWorkspaceReuseTests : IDisposable
         var tools = new NativeToolchainSelection(
             "fixture-x64",
             new BuildHostDescriptor("Fixture", "x64"),
-            new Dictionary<string, string> { ["fixture"] = m_toolchainEnvironment.ResolveExecutable("dotnet") },
+            new Dictionary<string, string> { ["fixture"] = ToolchainEnvironment.ResolveExecutable("dotnet") },
             new Dictionary<string, string>(),
             [],
             [],
@@ -195,7 +192,7 @@ public sealed class NativeWorkspaceReuseTests : IDisposable
                 owner,
                 "fixture",
                 "fixture-x64",
-                [m_nativeBuildInputResolver.FromPath(m_root, bridge), m_nativeBuildInputResolver.FromPath(m_root, managed)],
+                [NativeBuildInput.FromPath(m_root, bridge), NativeBuildInput.FromPath(m_root, managed)],
                 [
                     (aggregate ? owner.nativeProject + "=" : "bindings=") + generation,
                     (aggregate ? "componentArgument=" : string.Empty) + "-DINNO_FIXTURE_BRIDGE_ROOT=" + bridge
@@ -212,7 +209,7 @@ public sealed class NativeWorkspaceReuseTests : IDisposable
                 {
                     string current = scoped.GetNativeBuildRoot(owner);
                     string physical = new DirectoryInfo(current).LinkTarget ?? current;
-                    NativeCMakeSource sources = await m_nativeCMakeExecutor.PrepareSourceAsync(scoped, owner, cancellation);
+                    NativeCMakeSource sources = await NativeCMakeExecutor.PrepareSourceAsync(scoped, owner, cancellation);
                     string input = sources.ResolvePath(header);
                     if (workspace is not null)
                     {

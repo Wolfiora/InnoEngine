@@ -107,6 +107,6 @@ public sealed partial class SceneHistoryTests
     private EditorObjectReference LoadPreview(RuntimeSession session)
     {
         using IDisposable scope = session.EnterExecutionScope();
-        return new EditorObjectReference(session.scenes.LoadNewSceneAdditive());
+        return EditorObjectReference.Capture(session.scenes.LoadNewSceneAdditive());
     }
 }

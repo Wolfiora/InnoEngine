@@ -197,8 +197,29 @@ public struct RectInt : IEquatable<RectInt>
     public override string ToString() => $"({x}, {y}, {width}, {height})";
 
     /// <summary>
+    /// Creates a rectangle from minimum and maximum boundaries; point containment excludes the maximum boundary.
+    /// </summary>
+    /// <param name="min">
+    /// The min consumed by from min max; ownership remains with the caller unless explicitly stated otherwise.
+    /// </param>
+    /// <param name="max">
+    /// The max consumed by from min max; ownership remains with the caller unless explicitly stated otherwise.
+    /// </param>
+    /// <returns>
+    /// The validated rect int that represents the completed operation.
+    /// </returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static RectInt FromMinMax(
+        Vector2Int min,
+        Vector2Int max
+    ) => new RectInt(min.x, min.y, max.x - min.x, max.y - min.y);
+
+    /// <summary>
     /// Returns the smallest axis-aligned rectangle containing both supplied rectangles.
     /// </summary>
+    /// <param name="a">
+    /// The first operand or interpolation endpoint.
+    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -206,18 +227,23 @@ public struct RectInt : IEquatable<RectInt>
     /// The validated rect int that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public RectInt Union(RectInt b)
-    {
-        int minX = Math.Min(left, b.left);
-        int minY = Math.Min(top, b.top);
-        int maxX = Math.Max(right, b.right);
-        int maxY = Math.Max(bottom, b.bottom);
+    public static RectInt Union(
+        RectInt a,
+        RectInt b
+    ) {
+        int minX = Math.Min(a.left, b.left);
+        int minY = Math.Min(a.top, b.top);
+        int maxX = Math.Max(a.right, b.right);
+        int maxY = Math.Max(a.bottom, b.bottom);
         return new RectInt(minX, minY, maxX - minX, maxY - minY);
     }
 
     /// <summary>
     /// Attempts to intersect without changing state when the operation cannot complete.
     /// </summary>
+    /// <param name="a">
+    /// The first operand or interpolation endpoint.
+    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -228,14 +254,15 @@ public struct RectInt : IEquatable<RectInt>
     /// <see langword="true"/> when the requested condition is satisfied; otherwise, <see langword="false"/>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryIntersect(
+    public static bool TryIntersect(
+        RectInt a,
         RectInt b,
         out RectInt intersection
     ) {
-        int minX = Math.Max(left, b.left);
-        int minY = Math.Max(top, b.top);
-        int maxX = Math.Min(right, b.right);
-        int maxY = Math.Min(bottom, b.bottom);
+        int minX = Math.Max(a.left, b.left);
+        int minY = Math.Max(a.top, b.top);
+        int maxX = Math.Min(a.right, b.right);
+        int maxY = Math.Min(a.bottom, b.bottom);
 
         if (maxX <= minX || maxY <= minY)
         {

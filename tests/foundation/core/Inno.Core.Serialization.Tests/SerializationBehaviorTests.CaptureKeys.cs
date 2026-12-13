@@ -10,8 +10,6 @@ namespace Inno.Core.Serialization.Tests;
 
 public sealed partial class SerializationBehaviorTests
 {
-    private readonly SerializationContext m_emptyContext = new();
-
     [Fact]
     public void DeclaredCaptureKeysReuseOnlyCompleteCurrentInputsAndNeverChangeEncodedBytes()
     {
@@ -59,7 +57,7 @@ public sealed partial class SerializationBehaviorTests
         var value = new CaptureKeyRoot();
         Assert.True(identities.Register(value));
         var dependency = new CaptureKeyContext { value = 1 };
-        SerializationContext context = m_emptyContext.With(dependency);
+        SerializationContext context = SerializationContext.empty.With(dependency);
         SerializationSnapshot before = m_serialization.CaptureSnapshot(value, context);
         Assert.Same(before, m_serialization.CaptureSnapshot(value, context, before));
         dependency.value = 2;

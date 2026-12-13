@@ -191,7 +191,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
             payload = result.payload;
             return result.response;
         }
-        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is not null)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
         {
             throw;
         }
@@ -239,7 +239,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
                    request,
                    "Succeeded",
                    string.Empty,
-                   m_editorAutomationProtocol.CaptureQueryResult(result.value, result.valueType!, m_sessionID)
+                   EditorAutomationProtocol.CaptureQueryResult(result.value, result.valueType!, m_sessionID)
                )
                : Reply(request, result.status.ToString(), result.message);
     }
@@ -343,7 +343,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
             EditorActionResult committed = m_client.Commit(started.operationID);
             return committed.succeeded ? Success(request, results) : ActionReply(request, committed);
         }
-        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is not null)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
         {
             throw;
         }
@@ -379,7 +379,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
                 ) {
                     throw new ArgumentException("A result target must name an existing preceding action object.");
                 }
-                target = new EditorAutomationTarget(prior.objects[target.index], m_sessionID);
+                target = EditorAutomationTarget.Capture(prior.objects[target.index], m_sessionID);
             }
             else if (target.sessionID != m_sessionID)
             {
@@ -417,7 +417,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
         string status = result.status == EditorActionStatus.Running && result.operationID != Guid.Empty
                         ? "Succeeded"
                         : result.status.ToString();
-        return Reply(request, status, result.message, m_editorAutomationProtocol.Capture(result, m_sessionID));
+        return Reply(request, status, result.message, EditorAutomationProtocol.Capture(result, m_sessionID));
     }
 
     private EditorAutomationReply ExecutionReply(
@@ -444,7 +444,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
             return new EditorAutomationReply(
                 response with
                 {
-                    artifact = m_editorAutomationProtocol.Omit(
+                    artifact = EditorAutomationProtocol.Omit(
                         resultArtifact,
                         artifact.byteCount == 0
                         ? EditorAutomationArtifactOmissionReason.ReadFailure
@@ -459,7 +459,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
     private EditorAutomationResponse Success<T>(
         EditorAutomationRequest request,
         T value
-    ) => Reply(request, "Succeeded", string.Empty, m_editorAutomationProtocol.Capture(value, m_sessionID));
+    ) => Reply(request, "Succeeded", string.Empty, EditorAutomationProtocol.Capture(value, m_sessionID));
 
     private EditorAutomationResponse Reply(
         EditorAutomationRequest request,
@@ -490,7 +490,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
         return m_editorAutomationProtocol.ToInlineResponse(reply);
     }
 
-    private void ValidateShape(EditorAutomationRequest request)
+    private static void ValidateShape(EditorAutomationRequest request)
     {
         if (request.operation is null || request.action is null || request.argumentContract is null || request.area is null
             || request.query is null || request.name is null || request.targets is null || request.targets.Length > 1000

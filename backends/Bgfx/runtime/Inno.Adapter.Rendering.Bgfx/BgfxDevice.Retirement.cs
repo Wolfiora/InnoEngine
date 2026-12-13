@@ -93,12 +93,12 @@ public sealed unsafe partial class BgfxDevice
 
                 foreach (bgfx.TextureHandle texture in m_persistentTextures.Values)
                 {
-                    EnqueueDestroy(new DeferredResource(texture));
+                    EnqueueDestroy(DeferredResource.ForTexture(texture));
                 }
 
                 foreach (BgfxBufferResource buffer in m_persistentBuffers.Values)
                 {
-                    EnqueueDestroy(new DeferredResource(buffer));
+                    EnqueueDestroy(DeferredResource.ForBuffer(buffer));
                 }
 
                 foreach (BgfxPipelineResource pipeline in m_graphicsPipelines.Values)
@@ -106,7 +106,7 @@ public sealed unsafe partial class BgfxDevice
                     EnqueuePipelineDestroy(pipeline);
                     if (pipeline.vertexLayoutHandle.Valid)
                     {
-                        EnqueueDestroy(new DeferredResource(pipeline.vertexLayoutHandle));
+                        EnqueueDestroy(DeferredResource.ForVertexLayout(pipeline.vertexLayoutHandle));
                     }
                 }
 
@@ -117,17 +117,17 @@ public sealed unsafe partial class BgfxDevice
 
                 foreach (CachedGraphFrameBuffer cached in m_graphFrameBufferCache)
                 {
-                    EnqueueDestroy(new DeferredResource(cached.handle));
+                    EnqueueDestroy(DeferredResource.ForFrameBuffer(cached.handle));
                 }
 
                 foreach (PooledTransientTexture pooled in m_transientTexturePool)
                 {
-                    EnqueueDestroy(new DeferredResource(pooled.handle));
+                    EnqueueDestroy(DeferredResource.ForTexture(pooled.handle));
                 }
 
                 foreach (PooledTransientBuffer pooled in m_transientBufferPool)
                 {
-                    EnqueueDestroy(new DeferredResource(pooled.resource));
+                    EnqueueDestroy(DeferredResource.ForBuffer(pooled.resource));
                 }
 
                 m_persistentTextures.Clear();
@@ -176,7 +176,7 @@ public sealed unsafe partial class BgfxDevice
             m_process.Release(m_processGeneration);
             m_retirementComplete = true;
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }
@@ -197,7 +197,7 @@ public sealed unsafe partial class BgfxDevice
             }
         );
 
-    private void EnqueuePipelineDestroy(BgfxPipelineResource pipeline) => EnqueueDestroy(new DeferredResource(pipeline.program));
+    private void EnqueuePipelineDestroy(BgfxPipelineResource pipeline) => EnqueueDestroy(DeferredResource.ForProgram(pipeline.program));
 
     private void ProcessDeferredResources(bool force)
     {
@@ -324,20 +324,40 @@ public sealed unsafe partial class BgfxDevice
         ulong eligibleSubmission,
         TaskCompletionSource? completion = null
     ) {
-        internal DeferredResource(bgfx.TextureHandle texture)
-            : this(DeferredResourceKind.Texture, texture.idx, 0) {}
+        /// <summary>
+        /// Creates a deferred resource record for the supplied texture handle.
+        /// </summary>
+        /// <param name="texture">
+        /// The texture consumed by for texture; ownership remains with the caller unless explicitly stated otherwise.
+        /// </param>
+        /// <returns>
+        /// The validated deferred resource that represents the completed operation.
+        /// </returns>
+        public static DeferredResource ForTexture(bgfx.TextureHandle texture) => new(DeferredResourceKind.Texture, texture.idx, 0);
 
-        internal DeferredResource(bgfx.FrameBufferHandle frameBuffer)
-            : this(DeferredResourceKind.FrameBuffer, frameBuffer.idx, 0) {}
+        /// <summary>
+        /// Creates a deferred resource record for the supplied frame buffer handle.
+        /// </summary>
+        /// <param name="frameBuffer">
+        /// The frame buffer consumed by for frame buffer; ownership remains with the caller unless explicitly stated otherwise.
+        /// </param>
+        /// <returns>
+        /// The validated deferred resource that represents the completed operation.
+        /// </returns>
+        public static DeferredResource ForFrameBuffer(bgfx.FrameBufferHandle frameBuffer)
+            => new(DeferredResourceKind.FrameBuffer, frameBuffer.idx, 0);
 
-        internal DeferredResource(bgfx.ProgramHandle program)
-            : this(DeferredResourceKind.Program, program.idx, 0) {}
-
-        internal DeferredResource(bgfx.VertexLayoutHandle layout)
-            : this(DeferredResourceKind.VertexLayout, layout.idx, 0) {}
-
-        internal DeferredResource(BgfxBufferResource buffer)
-            : this(
+        /// <summary>
+        /// Creates a deferred resource record for the supplied buffer handle.
+        /// </summary>
+        /// <param name="buffer">
+        /// The buffer consumed by for buffer; ownership remains with the caller unless explicitly stated otherwise.
+        /// </param>
+        /// <returns>
+        /// The validated deferred resource that represents the completed operation.
+        /// </returns>
+        public static DeferredResource ForBuffer(BgfxBufferResource buffer)
+            => new(
                 buffer.kind switch
                 {
                     BgfxBufferKind.Vertex => DeferredResourceKind.VertexBuffer,
@@ -349,6 +369,29 @@ public sealed unsafe partial class BgfxDevice
                 },
                 buffer.nativeIndex,
                 0
-            ) {}
+            );
+
+        /// <summary>
+        /// Creates a deferred resource record for the supplied program handle.
+        /// </summary>
+        /// <param name="program">
+        /// The program consumed by for program; ownership remains with the caller unless explicitly stated otherwise.
+        /// </param>
+        /// <returns>
+        /// The validated deferred resource that represents the completed operation.
+        /// </returns>
+        public static DeferredResource ForProgram(bgfx.ProgramHandle program) => new(DeferredResourceKind.Program, program.idx, 0);
+
+        /// <summary>
+        /// Creates a deferred resource record for the supplied vertex layout handle.
+        /// </summary>
+        /// <param name="layout">
+        /// The layout consumed by for vertex layout; ownership remains with the caller unless explicitly stated otherwise.
+        /// </param>
+        /// <returns>
+        /// The validated deferred resource that represents the completed operation.
+        /// </returns>
+        public static DeferredResource ForVertexLayout(bgfx.VertexLayoutHandle layout)
+            => new(DeferredResourceKind.VertexLayout, layout.idx, 0);
     }
 }

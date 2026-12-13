@@ -106,7 +106,7 @@ internal sealed partial class EditorSceneWorkspace
             for (int i = 0; i < m_pendingScenePaths.Length; i++)
             {
                 string path = m_pendingScenePaths[i];
-                if (!m_assets.TryGetFileSystemEntry(new AssetPath(path), out _))
+                if (!m_assets.TryGetFileSystemEntry(AssetPath.Parse(path), out _))
                 {
                     string absolutePath = Path.Combine(
                         m_assets.assetRoot,
@@ -120,7 +120,7 @@ internal sealed partial class EditorSceneWorkspace
                     m_log.Write(LogLevel.Warn, "Editor scene workspace skipped missing scene '{0}'.", [path]);
                     continue;
                 }
-                SceneAsset asset = m_assets.Load<SceneAsset>(new AssetPath(path));
+                SceneAsset asset = m_assets.Load<SceneAsset>(AssetPath.Parse(path));
                 GameScene scene = asset.Restore(m_serialization, m_assets);
                 scene.name = GetAssetName(path);
                 candidates.Add((scene, path, asset.identity.persistentID, ComputeSceneHash(scene)));

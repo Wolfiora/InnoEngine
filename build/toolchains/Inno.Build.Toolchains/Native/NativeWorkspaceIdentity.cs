@@ -6,8 +6,6 @@ namespace Inno.Build.Toolchains;
 
 internal sealed class NativeWorkspaceIdentity
 {
-    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
-
     internal string Create(
         NativeBuildContext context,
         NativeBuildRecipe recipe,
@@ -22,7 +20,7 @@ internal sealed class NativeWorkspaceIdentity
             )))
         );
         var bindings = new NativeBindingInputPaths(context);
-        return m_nativeBuildFingerprint.Create(
+        return NativeBuildFingerprint.Create(
             recipe.declarations
                 .Where(static value => !value.StartsWith("bindings=", StringComparison.Ordinal))
                 .Select(bindings.NormalizeDeclaration)

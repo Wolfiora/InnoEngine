@@ -9,7 +9,6 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaProjectPicker(
     AvaloniaPlatformWindow owner,
-    Func<Window, Task<string?>> pickDirectory,
     Func<string, CancellationToken, Task>? switchProject
 ) {
     private Task<(string? path, string? error)>? m_selection;
@@ -23,8 +22,8 @@ internal sealed class AvaloniaProjectPicker(
 
     internal EditorActionAvailability availability
         => canPick
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("The project picker is unavailable or already open.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The project picker is unavailable or already open.");
 
     internal void Pick(Func<string?>? validateClose)
     {
@@ -96,11 +95,11 @@ internal sealed class AvaloniaProjectPicker(
         }
     }
 
-    private async Task<(string? path, string? error)> PickAsync(Window window)
+    private static async Task<(string? path, string? error)> PickAsync(Window window)
     {
         try
         {
-            string? path = await pickDirectory(window).ConfigureAwait(false);
+            string? path = await AvaloniaEditorDesktop.PickProjectDirectoryAsync(window).ConfigureAwait(false);
             return path is null ? (null, null) : (Path.GetFullPath(path), null);
         }
         catch (Exception exception)

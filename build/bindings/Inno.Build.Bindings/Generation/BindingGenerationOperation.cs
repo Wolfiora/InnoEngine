@@ -15,14 +15,10 @@ namespace Inno.Build.Bindings;
 internal sealed class BindingGenerationOperation : IDisposable
 {
     private readonly BindingDefinitionReader m_bindingDefinitionReader = new();
-    private readonly BindingGenerationPublication.Factory m_bindingGenerationPublicationFactory = new();
-    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
-    private readonly BuildArtifactWriteLease.Source m_buildArtifactWriteLeaseSource = new();
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
     private readonly HostBindingGeneration m_hostBindingGeneration = new();
     private readonly NativeBindingGenerationIdentity m_nativeBindingGenerationIdentity = new();
     private readonly TargetBindingGeneration m_targetBindingGeneration = new();
-    private readonly FileLeaseSource m_leasesService = new();
     private readonly NativeBindingProfile m_profile;
     private readonly NativeBuildContext m_context;
     private readonly NativeBindingGenerationRequest m_request;
@@ -114,7 +110,7 @@ internal sealed class BindingGenerationOperation : IDisposable
             "generation.lock"
         )).Order(paths)
         ) {
-            m_leases.Add(await m_leasesService.AcquireAsync(path, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false));
+            m_leases.Add(await FileLease.AcquireAsync(path, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false));
         }
         if (m_request.outputMode == NativeBindingOutputMode.TargetArtifacts)
         {
@@ -142,7 +138,7 @@ internal sealed class BindingGenerationOperation : IDisposable
                 try
                 {
                     m_reading.Add(
-                        await m_buildArtifactReadLeaseSource.AcquireAsync(
+                        await BuildArtifactReadLease.AcquireAsync(
                             destination,
                             Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
                             fingerprint,
@@ -156,7 +152,7 @@ internal sealed class BindingGenerationOperation : IDisposable
                     {
                         results.Add(
                             definition.component.nativeProject,
-                            m_targetBindingGeneration.Describe(
+                            TargetBindingGeneration.Describe(
                                 Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
                                 destination,
                                 fingerprint,
@@ -170,7 +166,7 @@ internal sealed class BindingGenerationOperation : IDisposable
                 {
                     // Invalid output is repaired only after exclusive artifact ownership is acquired at commit.
                 }
-                BindingGenerationPublication publication = m_bindingGenerationPublicationFactory.CreateTarget(
+                BindingGenerationPublication publication = BindingGenerationPublication.CreateTarget(
                     Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
                     destination,
                     cancellationToken
@@ -179,7 +175,7 @@ internal sealed class BindingGenerationOperation : IDisposable
                 m_targetBindingGeneration.Generate(m_context, definition, loaded, publication, fingerprint, cancellationToken);
                 results.Add(
                     definition.component.nativeProject,
-                    m_targetBindingGeneration.Describe(
+                    TargetBindingGeneration.Describe(
                         Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
                         destination,
                         fingerprint,
@@ -189,7 +185,7 @@ internal sealed class BindingGenerationOperation : IDisposable
             }
             else
             {
-                BindingGenerationPublication publication = m_bindingGenerationPublicationFactory.CreateHost(
+                BindingGenerationPublication publication = BindingGenerationPublication.CreateHost(
                     Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
                     output,
                     definition.GetHostNativeRoot(m_context),
@@ -216,7 +212,7 @@ internal sealed class BindingGenerationOperation : IDisposable
             {
                 if (m_request.outputMode == NativeBindingOutputMode.TargetArtifacts)
                 {
-                    using BuildArtifactWriteLease mutation = await m_buildArtifactWriteLeaseSource.AcquireAsync(
+                    using BuildArtifactWriteLease mutation = await BuildArtifactWriteLease.AcquireAsync(
                         publication.managedDestination,
                         Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
                         cancellationToken
@@ -237,7 +233,7 @@ internal sealed class BindingGenerationOperation : IDisposable
                 if (!protectedTargets.Contains(directory))
                 {
                     m_reading.Add(
-                        await m_buildArtifactReadLeaseSource.AcquireAsync(
+                        await BuildArtifactReadLease.AcquireAsync(
                             directory,
                             Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
                             descriptor.fingerprint,

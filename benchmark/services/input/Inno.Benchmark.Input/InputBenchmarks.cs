@@ -19,7 +19,7 @@ public class InputBenchmarks : IInputService
     private MouseMovedEvent m_move = null!;
     private System.IDisposable? m_scope;
     private long m_frame;
-    public InputSnapshot snapshot { get; private set; } = new(0);
+    public InputSnapshot snapshot { get; private set; } = InputSnapshot.empty;
 
     [GlobalSetup(Targets = [nameof(CaptureIdle), nameof(ProcessAndCapture), nameof(QuerySnapshot), nameof(SameFrameEdges)])]
     public void Setup()

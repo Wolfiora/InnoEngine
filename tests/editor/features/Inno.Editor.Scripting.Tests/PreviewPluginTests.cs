@@ -117,10 +117,10 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
                 resources.Own(inputs.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
                 return
                 [
-                    new RuntimeSubsystemBinding<InputRuntime>(
+                    RuntimeSubsystemBinding.For<InputRuntime>(
                         _ => new InputRuntime(input.CreateBackend(), session.identities, session.events)
                     ),
-                    new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
+                    RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
                 ];
             }
         }, rendering, inputs, new EditorPlayModeLoop { execution = worker }, play, audio);
@@ -320,7 +320,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         EditorObjectReference source;
         using (fixture.editorSession.EnterExecutionScope())
         {
-            source = new EditorObjectReference(Assert.IsType<GameScene>(SceneManager.activeScene));
+            source = EditorObjectReference.Capture(Assert.IsType<GameScene>(SceneManager.activeScene));
         }
         EditorObjectReference sameClient = Start(client, source);
         Assert.Equal(EditorActionStatus.Unavailable, client.Execute(Capture(sameClient)).status);
@@ -613,7 +613,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             {
                 initializer = Guid.Parse("f61e6c39-46c4-4e14-9f5a-8ad58fb817bb"),
                 paused = true
-            }, [new EditorObjectReference(source)])
+            }, [EditorObjectReference.Capture(source)])
         );
         if (created.completion is { } completion)
         {

@@ -13,7 +13,7 @@ internal sealed class EditorSettingsPathUtility
                : (normalized, normalized[..separator], normalized[(separator + 1)..]);
     }
 
-    internal string Normalize(string path)
+    internal static string Normalize(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         string[] segments = path.Split('/', StringSplitOptions.TrimEntries);

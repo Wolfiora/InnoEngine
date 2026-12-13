@@ -10,65 +10,6 @@ namespace Inno.Rendering.Assets;
 [StableTypeID("dc64bc3e-f26f-55e0-bffe-99e98bd95b4f")]
 public struct MaterialValue
 {
-    /// <summary>
-    /// Creates a scalar material value.
-    /// </summary>
-    /// <param name="value">
-    /// Scalar value.
-    /// </param>
-    public MaterialValue(float value)
-        : this(MaterialValueKind.Float, new Vector4(value, 0f, 0f, 0f), default, null, default) {}
-
-    /// <summary>
-    /// Creates a vector material value.
-    /// </summary>
-    /// <param name="value">
-    /// Vector value.
-    /// </param>
-    public MaterialValue(Vector4 value)
-        : this(MaterialValueKind.Vector, value, default, null, default) {}
-
-    /// <summary>
-    /// Creates a linear color material value.
-    /// </summary>
-    /// <param name="value">
-    /// Color value.
-    /// </param>
-    public MaterialValue(Color value)
-        : this(MaterialValueKind.Color, new Vector4(value.r, value.g, value.b, value.a), default, null, default) {}
-
-    /// <summary>
-    /// Creates a matrix material value.
-    /// </summary>
-    /// <param name="value">
-    /// Four-by-four matrix value.
-    /// </param>
-    public MaterialValue(Matrix value)
-        : this(MaterialValueKind.Matrix, default, value, null, default) {}
-
-    /// <summary>
-    /// Creates a texture material value.
-    /// </summary>
-    /// <param name="value">
-    /// Texture asset reference.
-    /// </param>
-    /// <param name="sampler">
-    /// Optional sampler state; linear clamp is used when omitted.
-    /// </param>
-    public MaterialValue(
-        TextureAsset value,
-        RenderSamplerState? sampler = null
-    ) {
-        ArgumentNullException.ThrowIfNull(value);
-        this = new MaterialValue(
-            MaterialValueKind.Texture,
-            default,
-            default,
-            value,
-            sampler ?? new RenderSamplerState(RenderSamplerFilter.Linear)
-        );
-    }
-
     private MaterialValue(
         MaterialValueKind kind,
         Vector4 vector,
@@ -107,6 +48,78 @@ public struct MaterialValue
     /// Gets or sets the sampler used when this value stores a texture.
     /// </summary>
     public RenderSamplerState sampler { get; set; }
+
+    /// <summary>
+    /// Creates a scalar material value.
+    /// </summary>
+    /// <param name="value">
+    /// Scalar value.
+    /// </param>
+    /// <returns>
+    /// A scalar material value.
+    /// </returns>
+    public static MaterialValue FromFloat(float value)
+        => new(MaterialValueKind.Float, new Vector4(value, 0f, 0f, 0f), default, null, default);
+
+    /// <summary>
+    /// Creates a vector material value.
+    /// </summary>
+    /// <param name="value">
+    /// Vector value.
+    /// </param>
+    /// <returns>
+    /// A vector material value.
+    /// </returns>
+    public static MaterialValue FromVector(Vector4 value) => new(MaterialValueKind.Vector, value, default, null, default);
+
+    /// <summary>
+    /// Creates a linear color material value.
+    /// </summary>
+    /// <param name="value">
+    /// Color value.
+    /// </param>
+    /// <returns>
+    /// A color material value.
+    /// </returns>
+    public static MaterialValue FromColor(Color value)
+        => new(MaterialValueKind.Color, new Vector4(value.r, value.g, value.b, value.a), default, null, default);
+
+    /// <summary>
+    /// Creates a matrix material value.
+    /// </summary>
+    /// <param name="value">
+    /// Four-by-four matrix value.
+    /// </param>
+    /// <returns>
+    /// A matrix material value.
+    /// </returns>
+    public static MaterialValue FromMatrix(Matrix value) => new(MaterialValueKind.Matrix, default, value, null, default);
+
+    /// <summary>
+    /// Creates a texture material value.
+    /// </summary>
+    /// <param name="value">
+    /// Texture asset reference.
+    /// </param>
+    /// <param name="sampler">
+    /// Optional sampler state; linear clamp is used when omitted.
+    /// </param>
+    /// <returns>
+    /// A texture material value.
+    /// </returns>
+    public static MaterialValue FromTexture(
+        TextureAsset value,
+        RenderSamplerState? sampler = null
+    ) {
+        ArgumentNullException.ThrowIfNull(value);
+        return new MaterialValue(
+            MaterialValueKind.Texture,
+            default,
+            default,
+            value,
+            sampler ?? RenderSamplerState.linearClamp
+        );
+    }
 }
 
 /// <summary>

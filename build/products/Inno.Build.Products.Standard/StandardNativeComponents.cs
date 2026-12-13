@@ -22,8 +22,6 @@ public sealed class StandardNativeComponents
     private readonly Sdl3Toolchain m_sdl3 = new();
     private readonly MiniAudioToolchain m_miniAudio = new();
 
-    private readonly StandardNativeDeployment m_standardNativeDeployment = new();
-
     /// <summary>
     /// Composes the standard Player's reusable native components with explicit deployment policies.
     /// </summary>
@@ -43,7 +41,7 @@ public sealed class StandardNativeComponents
         BgfxNativeBuildProfile profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
-    ) => new("player", CreatePlayerSteps(RequireProfile(profile), options, layout), m_standardNativeDeployment.CreateMetadata);
+    ) => new("player", CreatePlayerSteps(RequireProfile(profile), options, layout), StandardNativeDeployment.CreateMetadata);
 
     /// <summary>
     /// Selects only the offline graphics compiler component needed for shader publication.
@@ -64,7 +62,7 @@ public sealed class StandardNativeComponents
         BgfxNativeBuildProfile profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
-    ) => new("shader-tools", [CreateShaderToolsStep(RequireProfile(profile), options, layout)], m_standardNativeDeployment.CreateMetadata);
+    ) => new("shader-tools", [CreateShaderToolsStep(RequireProfile(profile), options, layout)], StandardNativeDeployment.CreateMetadata);
 
     /// <summary>
     /// Composes the shared runtime closure and the Editor's presentation and authoring tools.
@@ -88,7 +86,7 @@ public sealed class StandardNativeComponents
     ) {
         List<ProductNativeBuildStep> steps = CreatePlayerSteps(RequireProfile(profile), options, layout);
         steps.Add(CreateShaderToolsStep(profile, options, layout));
-        return new("editor", steps, m_standardNativeDeployment.CreateMetadata);
+        return new("editor", steps, StandardNativeDeployment.CreateMetadata);
     }
 
     /// <summary>
@@ -117,19 +115,13 @@ public sealed class StandardNativeComponents
         return new("player", steps);
     }
 
-    private BgfxNativeBuildProfile RequireProfile(BgfxNativeBuildProfile profile)
-    {
-        ArgumentNullException.ThrowIfNull(profile);
-        return profile;
-    }
-
     private ProductNativeBuildStep CreateShaderToolsStep(
         BgfxNativeBuildProfile profile,
         Func<string, NativeComponentBuildOptions> options,
         Func<string, string, string, string?> layout
     ) => new(
         "bgfx-tools",
-        m_bgfxTools.componentDescriptor,
+        BgfxToolsBuild.componentDescriptor,
         options("bgfx-tools"),
         [],
         (
@@ -137,7 +129,7 @@ public sealed class StandardNativeComponents
             dependencies,
             token
         ) => m_bgfxTools.BuildAsync(context, profile, token),
-        context => m_bgfxTools.CreateRecipe(context, profile),
+        context => BgfxToolsBuild.CreateRecipe(context, profile),
         (
             relative,
             target
@@ -152,7 +144,7 @@ public sealed class StandardNativeComponents
     ) => [
         new ProductNativeBuildStep(
             "bgfx",
-            m_bgfx.componentDescriptor,
+            BgfxNativeBuild.componentDescriptor,
             options("bgfx"),
             [],
             profile is null ? null : (
@@ -160,7 +152,7 @@ public sealed class StandardNativeComponents
                 dependencies,
                 token
             ) => m_bgfx.BuildAsync(context, profile, token),
-            profile is null ? null : context => m_bgfx.CreateRecipe(context, profile),
+            profile is null ? null : context => BgfxNativeBuild.CreateRecipe(context, profile),
             (
                 relative,
                 target
@@ -168,7 +160,7 @@ public sealed class StandardNativeComponents
         ),
         new ProductNativeBuildStep(
             "sdl3",
-            m_sdl3.componentDescriptor,
+            Sdl3Toolchain.componentDescriptor,
             options("sdl3"),
             [],
             profile is null ? null : (
@@ -176,7 +168,7 @@ public sealed class StandardNativeComponents
                 dependencies,
                 token
             ) => m_sdl3.BuildAsync(context, token),
-            profile is null ? null : m_sdl3.CreateRecipe,
+            profile is null ? null : Sdl3Toolchain.CreateRecipe,
             (
                 relative,
                 target
@@ -184,7 +176,7 @@ public sealed class StandardNativeComponents
         ),
         new ProductNativeBuildStep(
             "miniaudio",
-            m_miniAudio.componentDescriptor,
+            MiniAudioToolchain.componentDescriptor,
             options("miniaudio"),
             [],
             profile is null ? null : (
@@ -192,7 +184,7 @@ public sealed class StandardNativeComponents
                 dependencies,
                 token
             ) => m_miniAudio.BuildAsync(context, token),
-            profile is null ? null : m_miniAudio.CreateRecipe,
+            profile is null ? null : MiniAudioToolchain.CreateRecipe,
             (
                 relative,
                 target
@@ -200,7 +192,7 @@ public sealed class StandardNativeComponents
         ),
         new ProductNativeBuildStep(
             "text",
-            m_text.componentDescriptor,
+            TextToolchain.componentDescriptor,
             options("text"),
             [],
             profile is null ? null : (
@@ -208,7 +200,7 @@ public sealed class StandardNativeComponents
                 dependencies,
                 token
             ) => m_text.BuildAsync(context, token),
-            profile is null ? null : m_text.CreateRecipe,
+            profile is null ? null : TextToolchain.CreateRecipe,
             (
                 relative,
                 target
@@ -216,7 +208,7 @@ public sealed class StandardNativeComponents
         ),
         new ProductNativeBuildStep(
             "ui",
-            m_ui.componentDescriptor,
+            UIToolchain.componentDescriptor,
             options("ui"),
             [],
             profile is null ? null : (
@@ -224,11 +216,17 @@ public sealed class StandardNativeComponents
                 dependencies,
                 token
             ) => m_ui.BuildAsync(context, token),
-            profile is null ? null : m_ui.CreateRecipe,
+            profile is null ? null : UIToolchain.CreateRecipe,
             (
                 relative,
                 target
             ) => layout("ui", relative, target)
         )
     ];
+
+    private static BgfxNativeBuildProfile RequireProfile(BgfxNativeBuildProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return profile;
+    }
 }

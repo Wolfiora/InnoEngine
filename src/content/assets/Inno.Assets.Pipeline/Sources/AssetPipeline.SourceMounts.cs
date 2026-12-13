@@ -85,7 +85,7 @@ public sealed partial class AssetPipeline
             m_loader = transaction.candidateLoader;
             m_fileSystem = transaction.candidateFileSystem;
             sourceMounts = transaction.sourceMounts;
-            AssetSourceMount project = transaction.sourceMounts.Single(static mount => mount.id == new AssetSourceID());
+            AssetSourceMount project = transaction.sourceMounts.Single(static mount => mount.id == AssetSourceID.project);
             assetRoot = project.rootPath;
             m_options = m_options with { assetRoot = assetRoot, sourceMounts = transaction.sourceMounts };
             m_revision++;
@@ -164,7 +164,7 @@ public sealed partial class AssetPipeline
                 sourceMounts = transaction.previousMounts ?? [];
                 m_options = transaction.previousOptions;
                 AssetSourceMount? project = sourceMounts.SingleOrDefault(
-                    static mount => mount.id == new AssetSourceID()
+                    static mount => mount.id == AssetSourceID.project
                 );
                 assetRoot = project?.rootPath ?? string.Empty;
                 m_revision++;
@@ -193,7 +193,7 @@ public sealed partial class AssetPipeline
                 throw new InvalidOperationException("Another source-mount candidate is already pending.");
             }
             AssetSourceMount[] snapshot = mounts.ToArray();
-            AssetSourceMount projectMount = snapshot.SingleOrDefault(static mount => mount.id == new AssetSourceID())
+            AssetSourceMount projectMount = snapshot.SingleOrDefault(static mount => mount.id == AssetSourceID.project)
                                             ?? throw new ArgumentException("A project asset source mount is required.", nameof(mounts));
             if (projectMount.isReadOnly)
             {
@@ -306,7 +306,7 @@ public sealed partial class AssetPipeline
         {
             Retire(resources, new RetirementBarrier("Asset source preparation"));
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
         {
             lock (m_lifecycleLock)
             {
@@ -322,7 +322,7 @@ public sealed partial class AssetPipeline
         {
             Retire(transaction.retirement!, transaction.retirementBarrier);
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }
@@ -382,7 +382,7 @@ public sealed partial class AssetPipeline
             Apply(() => candidateLoader.SetIdentitiesActive(true), () => candidateLoader.SetIdentitiesActive(false));
             Apply(candidateFiles.ActivateIdentities, candidateFiles.DeactivateIdentities);
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
         {
             m_generations.Fault(failure);
             throw;
@@ -396,7 +396,7 @@ public sealed partial class AssetPipeline
                 {
                     restore();
                 }
-                catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+                catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
                 {
                     m_generations.Fault(pending);
                     throw;

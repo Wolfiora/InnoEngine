@@ -4,7 +4,7 @@ namespace Inno.Rendering;
 
 internal sealed partial class RenderGraphValidator
 {
-    private HashSet<int> FindLivePasses(
+    private static HashSet<int> FindLivePasses(
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,
         IReadOnlyList<RenderPassRecord> passes,
@@ -51,7 +51,7 @@ internal sealed partial class RenderGraphValidator
         return live;
     }
 
-    private List<int>? TopologicalSort(
+    private static List<int>? TopologicalSort(
         int passCount,
         IReadOnlySet<int> livePasses,
         RenderGraphValidationWorkspace analysis

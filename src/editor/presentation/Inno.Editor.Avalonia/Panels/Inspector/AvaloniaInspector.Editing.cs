@@ -27,7 +27,6 @@ internal sealed partial class AvaloniaInspector
     internal const string REDO = "editor/redo";
 
     private const string MIXED_VALUE = "Mixed";
-    private readonly RotationFactory m_rotations = new();
 
     private readonly Dictionary<(EditorObjectReference target, string property, string axis), TextBox> m_inspectorInputs = [];
     private EditorEditGesture? m_inspectorGesture;
@@ -117,7 +116,7 @@ internal sealed partial class AvaloniaInspector
                 },
                 canEdit: canEditCollection,
                 view: new CollectionFieldView(
-                    $"scene/{target.persistentID:N}/{m_collectionKeys.Fingerprint(property.inspection.name)}",
+                    $"scene/{target.persistentID:N}/{InspectorCollectionOrder.Fingerprint(property.inspection.name)}",
                     property.captured?.mapKeyCaptions
                 )
             );
@@ -190,7 +189,6 @@ internal sealed partial class AvaloniaInspector
                 case EditorActionValueKind.Integer:
                 case EditorActionValueKind.Number:
                     var numberInput = new ScrubbableNumberInput(
-                        m_inspectorControls,
                         contract.kind,
                         property.inspection.minimum,
                         property.inspection.maximum,
@@ -258,7 +256,7 @@ internal sealed partial class AvaloniaInspector
         }
 
         var assetType = new WeakReference<Type>(type);
-        ComboBox picker = m_formFields.SelectAssetReference(
+        ComboBox picker = new AvaloniaFormFields(m_resolveAssetDrag).SelectAssetReference(
             label,
             value.GetString(),
             () => (
@@ -267,7 +265,6 @@ internal sealed partial class AvaloniaInspector
                 ? assets.GetReferenceChoices(declared, AssetDeploymentScope.Runtime)
                 : []
             ),
-            m_resolveAssetDrag,
             token => ApplyPropertyEdit(null, [target], property, JsonSerializer.Serialize(token))
         );
         picker.Classes.Add("inspector-input");
@@ -359,7 +356,6 @@ internal sealed partial class AvaloniaInspector
             TextBlock axis = InspectorLabel(memberLabel);
             axis.Classes.Add("inspector-axis");
             var input = new ScrubbableNumberInput(
-                m_inspectorControls,
                 kind,
                 property.inspection.minimum,
                 property.inspection.maximum,
@@ -403,8 +399,8 @@ internal sealed partial class AvaloniaInspector
                         return;
                     }
                     Quaternion quaternion = batch
-                                            ? m_rotations.FromEulerAnglesXYZDegrees(euler).normalized
-                                            : m_rotations.FromEulerAnglesZYXDegrees(euler).normalized;
+                                            ? Quaternion.FromEulerAnglesXYZDegrees(euler).normalized
+                                            : Quaternion.FromEulerAnglesZYXDegrees(euler).normalized;
                     replacement["x"] = quaternion.x;
                     replacement["y"] = quaternion.y;
                     replacement["z"] = quaternion.z;
@@ -681,12 +677,20 @@ internal sealed partial class AvaloniaInspector
         return true;
     }
 
-    private string FormatAngle(float degrees) => degrees.ToString("0.#####", CultureInfo.InvariantCulture);
+    private static string FormatAngle(float degrees) => degrees.ToString("0.#####", CultureInfo.InvariantCulture);
 
-    private string? InspectorValueText(JsonElement value)
+    private static bool MatchesJson(
+        JsonElement value,
+        string json
+    ) {
+        using JsonDocument document = JsonDocument.Parse(json);
+        return JsonElement.DeepEquals(value, document.RootElement);
+    }
+
+    private static string? InspectorValueText(JsonElement value)
         => value.ValueKind == JsonValueKind.String ? value.GetString() : value.GetRawText();
 
-    private void ShowMixedValue(
+    private static void ShowMixedValue(
         TextBox input,
         bool mixed
     ) {
@@ -697,7 +701,7 @@ internal sealed partial class AvaloniaInspector
         }
     }
 
-    private Vector3 ReadInspectorEuler(
+    private static Vector3 ReadInspectorEuler(
         JsonElement value,
         bool batch
     ) {
@@ -710,15 +714,7 @@ internal sealed partial class AvaloniaInspector
         return batch ? quaternion.ToEulerAnglesXYZDegrees() : quaternion.ToEulerAnglesZYXDegrees();
     }
 
-    private bool MatchesJson(
-        JsonElement value,
-        string json
-    ) {
-        using JsonDocument document = JsonDocument.Parse(json);
-        return JsonElement.DeepEquals(value, document.RootElement);
-    }
-
-    private ScenePropertyAssignment PropertyAssignment(
+    private static ScenePropertyAssignment PropertyAssignment(
         ScenePropertySnapshot property,
         string json
     ) => new()

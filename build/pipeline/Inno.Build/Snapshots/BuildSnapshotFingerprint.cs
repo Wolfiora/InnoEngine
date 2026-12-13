@@ -46,7 +46,7 @@ internal sealed class BuildSnapshotFingerprint
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    internal bool MatchesPlugins(
+    internal static bool MatchesPlugins(
         IReadOnlyList<PluginCandidate> expected,
         IReadOnlyList<PluginCandidate> actual
     ) {
@@ -65,7 +65,7 @@ internal sealed class BuildSnapshotFingerprint
         return true;
     }
 
-    private void Append(
+    private static void Append(
         IncrementalHash hash,
         string value
     ) {

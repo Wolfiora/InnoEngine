@@ -21,6 +21,7 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     private readonly BgfxProcessDeviceManager m_process;
     private readonly uint m_processGeneration;
     private readonly BgfxNativeModule m_module;
+    private readonly BgfxCapabilityMapper m_capabilityMapper = new();
     private readonly int m_apiThreadID;
     private readonly int m_deferredDestroyFrames;
     private readonly bool m_hasPrimarySurface;
@@ -78,8 +79,8 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     {
         ArgumentNullException.ThrowIfNull(options);
         GraphicsApi? requestedBackend = options.preferredBackend;
-        if (options.window is null && requestedBackend != new GraphicsApi(GraphicsApi.NOOP_ID)
-            && requestedBackend != new GraphicsApi(GraphicsApi.METAL_ID) && requestedBackend != new GraphicsApi(GraphicsApi.DIRECT3D11_ID)
+        if (options.window is null && requestedBackend != GraphicsApi.noop
+            && requestedBackend != GraphicsApi.metal && requestedBackend != GraphicsApi.direct3D11
         ) {
             throw new NotSupportedException("A windowless BGFX device requires an explicit Noop, Metal or Direct3D 11 renderer.");
         }
@@ -114,7 +115,7 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
                : bgfx.ResetFlags.None));
 
         bgfx.RendererType? preferredRenderer = requestedBackend is GraphicsApi backend
-                                               ? capabilityMapper.ToNativeRenderer(backend)
+                                               ? BgfxCapabilityMapper.ToNativeRenderer(backend)
                                                : null;
         m_process = BgfxProcessDeviceManager.instance;
         m_processGeneration = m_process.Acquire();
@@ -152,7 +153,7 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
             }
             nativeInitialized = true;
 
-            this.capabilities = capabilityMapper.FromNative(nativeContext.Raw.get_caps());
+            this.capabilities = m_capabilityMapper.FromNative(nativeContext.Raw.get_caps());
             if (!m_hasPrimarySurface && capabilities.backend != requestedBackend)
             {
                 throw new NotSupportedException($"BGFX initialized {capabilities.backend} instead of {requestedBackend}.");
@@ -248,7 +249,6 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
 
     internal int allocatedViewCount => m_nextViewID;
     internal bgfxContext nativeContext => m_module.context;
-    internal BgfxCapabilityMapper capabilityMapper { get; } = new();
 
     internal void RecordDraw(int count = 1) => Interlocked.Add(ref m_drawCount, count);
 
@@ -297,7 +297,7 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
         }
     }
 
-    private uint PackColor(RenderClearColor color)
+    private static uint PackColor(RenderClearColor color)
     {
         byte r = (byte)(Math.Clamp(color.r, 0f, 1f) * 255f);
         byte g = (byte)(Math.Clamp(color.g, 0f, 1f) * 255f);

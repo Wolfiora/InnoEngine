@@ -87,7 +87,7 @@ public sealed partial class CliWorkflowTests
 
                 public PreviewAudio()
                 {
-                    m_assert.True(Audio.SetBusVolume(new AudioBusID(AudioBusID.MASTER_ID), 0.25f), "Preview audio is unavailable during construction.");
+                    m_assert.True(Audio.SetBusVolume(AudioBusID.master, 0.25f), "Preview audio is unavailable during construction.");
                 }
 
                 [PlayTest]
@@ -172,7 +172,7 @@ public sealed partial class CliWorkflowTests
                     context.KeyUp(KeyCode.A);
                     context.Step();
                     m_assert.True(context.scene.name == "PlayTest key up", "The preview did not read the released key.");
-                    m_assert.True(Audio.SetBusVolume(new AudioBusID(AudioBusID.MASTER_ID), 0.5f), "Preview audio scope was lost after stepping.");
+                    m_assert.True(Audio.SetBusVolume(AudioBusID.master, 0.5f), "Preview audio scope was lost after stepping.");
                     m_assert.Equal(context.scene, SceneManager.activeScene);
                     UI.DestroyContext(m_ui);
                 }

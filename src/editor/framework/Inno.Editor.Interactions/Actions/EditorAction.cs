@@ -41,7 +41,7 @@ public abstract class EditorAction : IDisposable
     /// <returns>
     /// The current execution availability and its explicit refusal reason.
     /// </returns>
-    protected virtual EditorActionAvailability Query(EditorActionContext context) => new EditorActionAvailability();
+    protected virtual EditorActionAvailability Query(EditorActionContext context) => EditorActionAvailability.available;
 
     /// <summary>
     /// Describes how presentation clients display the action for the supplied context. Visibility never affects execution.
@@ -52,7 +52,7 @@ public abstract class EditorAction : IDisposable
     /// <returns>
     /// The current visibility, check state, and contextual label.
     /// </returns>
-    protected virtual EditorActionPresentation Describe(EditorActionContext context) => new EditorActionPresentation(true);
+    protected virtual EditorActionPresentation Describe(EditorActionContext context) => EditorActionPresentation.visible;
 
     /// <summary>
     /// Executes the action for the supplied context.
@@ -131,7 +131,7 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
     /// <returns>
     /// The current execution availability and its explicit refusal reason.
     /// </returns>
-    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget, TArgument> context) => new EditorActionAvailability();
+    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget, TArgument> context) => EditorActionAvailability.available;
 
     /// <summary>
     /// Describes how presentation clients display the action for the untyped context.
@@ -146,7 +146,7 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
         => TryCreate(
             context,
             out EditorActionContext<TTarget, TArgument> typed
-        ) ? Describe(typed) : new EditorActionPresentation(false);
+        ) ? Describe(typed) : EditorActionPresentation.hidden;
 
     /// <summary>
     /// Describes how presentation clients display the action for a typed target and argument. Visibility never affects execution.
@@ -158,7 +158,7 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
     /// The current visibility, check state, and contextual label.
     /// </returns>
     protected virtual EditorActionPresentation Describe(EditorActionContext<TTarget, TArgument> context)
-        => new EditorActionPresentation(true);
+        => EditorActionPresentation.visible;
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.
@@ -192,7 +192,7 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
     /// </returns>
     protected abstract EditorActionResult Execute(EditorActionContext<TTarget, TArgument> context);
 
-    private bool TryCreate(
+    private static bool TryCreate(
         EditorActionContext context,
         out EditorActionContext<TTarget, TArgument> typed
     ) {
@@ -246,7 +246,7 @@ public abstract class EditorAction<TTarget> : EditorAction
     /// <returns>
     /// The current execution availability and its explicit refusal reason.
     /// </returns>
-    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget> context) => new EditorActionAvailability();
+    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget> context) => EditorActionAvailability.available;
 
     /// <summary>
     /// Describes how presentation clients display the action for the untyped context.
@@ -262,7 +262,7 @@ public abstract class EditorAction<TTarget> : EditorAction
         ArgumentNullException.ThrowIfNull(context);
         return context.target is TTarget target
                ? Describe(new EditorActionContext<TTarget>(context, target))
-               : new EditorActionPresentation(false);
+               : EditorActionPresentation.hidden;
     }
 
     /// <summary>
@@ -274,7 +274,7 @@ public abstract class EditorAction<TTarget> : EditorAction
     /// <returns>
     /// The current visibility, check state, and contextual label.
     /// </returns>
-    protected virtual EditorActionPresentation Describe(EditorActionContext<TTarget> context) => new EditorActionPresentation(true);
+    protected virtual EditorActionPresentation Describe(EditorActionContext<TTarget> context) => EditorActionPresentation.visible;
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.

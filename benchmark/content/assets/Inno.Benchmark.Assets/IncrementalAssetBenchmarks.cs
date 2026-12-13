@@ -12,7 +12,7 @@ namespace Inno.Benchmark.Assets;
 [MemoryDiagnoser]
 public class IncrementalAssetBenchmarks
 {
-    private readonly AssetPath m_added = new(new AssetSourceID(), "added.txt");
+    private readonly AssetPath m_added = AssetPath.Project("added.txt");
     private AssetWorkspace m_workspace = null!;
     private AssetPipeline m_pipeline = null!;
 

@@ -10,38 +10,6 @@ namespace Inno.Assets.Pipeline;
 public readonly struct AssetPipelineOptions
 {
     /// <summary>
-    /// Creates options with sensible defaults for most projects.
-    /// </summary>
-    /// <param name="assetRoot">
-    /// Source assets root folder.
-    /// </param>
-    /// <param name="libraryRoot">
-    /// Rebuildable Library folder.
-    /// </param>
-    public AssetPipelineOptions(
-        string assetRoot,
-        string libraryRoot
-    ) {
-        if (string.IsNullOrWhiteSpace(assetRoot))
-        {
-            throw new ArgumentException("Asset root is required.", nameof(assetRoot));
-        }
-        if (string.IsNullOrWhiteSpace(libraryRoot))
-        {
-            throw new ArgumentException("Library root is required.", nameof(libraryRoot));
-        }
-
-        this.mode = AssetPipelineMode.Authoring;
-        this.assetRoot = assetRoot;
-        this.libraryRoot = libraryRoot;
-        this.enableFileSystemWatcher = true;
-        this.fileWatcherFlushDelayMs = 80;
-        this.sourcePolicy = new AssetSourcePolicy();
-        this.sourceMounts = [new AssetSourceMount(new AssetSourceID(), assetRoot, isReadOnly: false)];
-        this.cacheOptions = new AssetCacheOptions();
-    }
-
-    /// <summary>
     /// Gets whether the composition host must still publish its initial authoring extensions.
     /// </summary>
     /// <remarks>
@@ -88,4 +56,42 @@ public readonly struct AssetPipelineOptions
     /// Gets the rebuildable cache policy.
     /// </summary>
     public AssetCacheOptions cacheOptions { get; init; }
+
+    /// <summary>
+    /// Creates options with sensible defaults for most projects.
+    /// </summary>
+    /// <param name="assetRoot">
+    /// Source assets root folder.
+    /// </param>
+    /// <param name="libraryRoot">
+    /// Rebuildable Library folder.
+    /// </param>
+    /// <returns>
+    /// Initialized options value.
+    /// </returns>
+    public static AssetPipelineOptions Create(
+        string assetRoot,
+        string libraryRoot
+    ) {
+        if (string.IsNullOrWhiteSpace(assetRoot))
+        {
+            throw new ArgumentException("Asset root is required.", nameof(assetRoot));
+        }
+        if (string.IsNullOrWhiteSpace(libraryRoot))
+        {
+            throw new ArgumentException("Library root is required.", nameof(libraryRoot));
+        }
+
+        return new AssetPipelineOptions
+        {
+            mode = AssetPipelineMode.Authoring,
+            assetRoot = assetRoot,
+            libraryRoot = libraryRoot,
+            enableFileSystemWatcher = true,
+            fileWatcherFlushDelayMs = 80,
+            sourcePolicy = AssetSourcePolicy.defaultPolicy,
+            sourceMounts = [new AssetSourceMount(AssetSourceID.project, assetRoot, isReadOnly: false)],
+            cacheOptions = AssetCacheOptions.CreateDefault()
+        };
+    }
 }

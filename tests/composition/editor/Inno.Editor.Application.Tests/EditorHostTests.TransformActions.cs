@@ -22,7 +22,7 @@ public sealed partial class EditorHostTests
         parent.transform.localPosition = new Vector3(10, 0, 0);
         Transform target = edits.CreateGameObject(scene, parent.transform).transform;
         Vector3 originalPosition = target.localPosition;
-        var reference = new EditorObjectReference(target);
+        EditorObjectReference reference = EditorObjectReference.Capture(target);
         int before = host.interactions.GetHistory().undoCount;
         using var gesture = new EditorEditGesture(host.interactions, "Move child");
         using EventHub events = host.interactions.events.CreateHub();
@@ -53,7 +53,7 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         Transform target = edits!.CreateGameObject(host.scenes.LoadNewSceneAdditive()).transform;
-        var reference = new EditorObjectReference(target);
+        EditorObjectReference reference = EditorObjectReference.Capture(target);
         int before = host.interactions.GetHistory().undoCount;
         using var gesture = new EditorEditGesture(host.interactions, "Rejected drag");
         var translation = new SceneTransformAssignment { position = new Vector3(2, 3, 4) };
@@ -62,7 +62,7 @@ public sealed partial class EditorHostTests
         EditorActionResult result = gesture.Execute(host.interactions.CreateRequest(SceneActionIDs.SET_TRANSFORM, invalid, [reference]));
         Assert.Equal(EditorActionStatus.Unavailable, result.status);
         Assert.False(gesture.isActive);
-        Assert.Equal(default(Vector3), target.localPosition);
+        Assert.Equal(Vector3.ZERO, target.localPosition);
         Assert.Equal(before, host.interactions.GetHistory().undoCount);
     }
 
@@ -74,16 +74,16 @@ public sealed partial class EditorHostTests
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject parent = edits!.CreateGameObject(scene);
         Transform target = edits.CreateGameObject(scene, parent.transform).transform;
-        parent.transform.localScale = default(Vector3);
+        parent.transform.localScale = Vector3.ZERO;
         int before = host.interactions.GetHistory().undoCount;
         var assignment = new SceneTransformAssignment { worldSpace = true, position = new Vector3(2, 3, 4) };
         EditorActionRequest request = host.interactions.CreateRequest(
             SceneActionIDs.SET_TRANSFORM,
             assignment,
-            [new EditorObjectReference(target)]
+            [EditorObjectReference.Capture(target)]
         );
         Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(request).status);
-        Assert.Equal(default(Vector3), target.localPosition);
+        Assert.Equal(Vector3.ZERO, target.localPosition);
         Assert.Equal(before, host.interactions.GetHistory().undoCount);
     }
 
@@ -96,7 +96,7 @@ public sealed partial class EditorHostTests
         EditorActionRequest request = host.interactions.CreateRequest(
             SceneActionIDs.SET_ENABLED,
             false,
-            [new EditorObjectReference(system)]
+            [EditorObjectReference.Capture(system)]
         );
         EditorActionResult result = host.interactions.Execute(request);
         Assert.True(result.succeeded, result.message);

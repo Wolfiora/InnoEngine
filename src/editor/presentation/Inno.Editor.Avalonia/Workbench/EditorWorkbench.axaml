@@ -4,10 +4,6 @@
              xmlns:editor="using:Inno.Editor.Avalonia"
              x:Class="Inno.Editor.Avalonia.EditorWorkbench"
              Focusable="True" IsTabStop="False">
-  <UserControl.Resources>
-    <GridLength x:Key="RegionGutter">5</GridLength>
-    <GridLength x:Key="RailWidth">38</GridLength>
-  </UserControl.Resources>
   <Grid RowDefinitions="Auto,*,Auto">
     <Grid Background="{DynamicResource EditorTitleToolbarBrush}">
       <Grid x:Name="TitleToolbar" ColumnDefinitions="*,Auto,*">
@@ -17,7 +13,7 @@
         <Grid ColumnDefinitions="Auto,Auto,*" HorizontalAlignment="Left" VerticalAlignment="Center"
               ClipToBounds="True">
           <Menu x:Name="MainMenu" Height="30" Padding="0" PointerEntered="OnMenuPointerEntered">
-            <MenuItem x:Name="MainMenuEntry" Width="{Binding Value, Source={StaticResource RailWidth}}" Height="30"
+            <MenuItem x:Name="MainMenuEntry" Width="{Binding Value, Source={x:Static editor:EditorWorkbench.RAIL_WIDTH}}" Height="30"
                       Margin="0" Padding="0" AutomationProperties.Name="Main menu" ToolTip.Tip="Main menu">
               <MenuItem.Header>
                 <Image Source="{StaticResource EditorLogoDrawing}" Width="22" Height="22"
@@ -27,15 +23,15 @@
           </Menu>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
             <Button Classes="toolbar icon" ToolTip.Tip="Save" AutomationProperties.Name="Save" Click="OnSave">
-              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.SAVE}" />
+              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcon.SAVE}" />
             </Button>
             <Button x:Name="UndoButton" Classes="toolbar icon" ToolTip.Tip="Undo"
                     AutomationProperties.Name="Undo" Click="OnUndo">
-              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.UNDO}" />
+              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcon.UNDO}" />
             </Button>
             <Button x:Name="RedoButton" Classes="toolbar icon" ToolTip.Tip="Redo"
                     AutomationProperties.Name="Redo" Click="OnRedo">
-              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcons.REDO}" />
+              <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcon.REDO}" />
             </Button>
           </StackPanel>
           <Button x:Name="OpenProjectButton" Grid.Column="2" Classes="toolbar" MaxWidth="200" VerticalAlignment="Center"
@@ -51,7 +47,7 @@
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <TextBlock x:Name="ProjectName" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-              <TextBlock Grid.Column="2" Classes="editor-glyph" Text="{x:Static editor:EditorIcons.CHEVRON_DOWN}" />
+              <TextBlock Grid.Column="2" Classes="editor-glyph" Text="{x:Static editor:EditorIcon.CHEVRON_DOWN}" />
             </Grid>
           </Button>
         </Grid>
@@ -85,17 +81,17 @@
       </Grid.Styles>
       <Grid.RowDefinitions>
         <RowDefinition Height="3*" MinHeight="140" />
-        <RowDefinition Height="{StaticResource RegionGutter}" />
+        <RowDefinition Height="{x:Static editor:EditorWorkbench.REGION_GUTTER}" />
         <RowDefinition Height="*" MinHeight="84" />
       </Grid.RowDefinitions>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="{StaticResource RailWidth}" />
+        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.RAIL_WIDTH}" />
         <ColumnDefinition Width="256*" />
-        <ColumnDefinition Width="{StaticResource RegionGutter}" />
+        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.REGION_GUTTER}" />
         <ColumnDefinition Width="640*" MinWidth="240" />
-        <ColumnDefinition Width="{StaticResource RegionGutter}" />
+        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.REGION_GUTTER}" />
         <ColumnDefinition Width="304*" />
-        <ColumnDefinition Width="{StaticResource RailWidth}" />
+        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.RAIL_WIDTH}" />
       </Grid.ColumnDefinitions>
       <editor:AvaloniaDockRail x:Name="LeftRail" Margin="4,2" Spacing="4" Background="Transparent" />
       <Border x:Name="LeftPane" Grid.Column="1" Classes="editor-panel">

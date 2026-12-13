@@ -45,7 +45,7 @@ public sealed partial class EditorValueCodec
         return Array.AsReadOnly(contracts.ToArray());
     }
 
-    private EditorActionValueContract DescribeParameter(
+    private static EditorActionValueContract DescribeParameter(
         Type type,
         SerializationRegistry? serialization,
         Queue<Type> pending
@@ -114,7 +114,7 @@ public sealed partial class EditorValueCodec
             return new EditorActionValueContract(
                 contract,
                 EditorActionValueKind.Object,
-                members: members.Select(member => new EditorActionValueMember(
+                members: members.Select(static member => new EditorActionValueMember(
                     member.name,
                     ContractName(member.type),
                     (member.visibility & PropertyVisibility.Serialize) != 0,
@@ -128,9 +128,9 @@ public sealed partial class EditorValueCodec
         }
     }
 
-    private bool IsSet(Type type) => type.GetInterfaces().Prepend(type).Any(IsSetInterface);
+    private static bool IsSet(Type type) => type.GetInterfaces().Prepend(type).Any(IsSetInterface);
 
-    private bool IsSetInterface(Type type)
+    private static bool IsSetInterface(Type type)
     {
         if (!type.IsGenericType)
         {
@@ -140,7 +140,7 @@ public sealed partial class EditorValueCodec
         return definition == typeof(ISet<>) || definition == typeof(IReadOnlySet<>) || definition == typeof(IImmutableSet<>);
     }
 
-    private EditorActionValueKind ParameterKind(Type type)
+    private static EditorActionValueKind ParameterKind(Type type)
     {
         if (typeof(IdentityObject).IsAssignableFrom(type))
         {

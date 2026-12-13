@@ -154,7 +154,7 @@ internal readonly struct BgfxSourceLexer
         }
     }
 
-    private bool IsPair(
+    private static bool IsPair(
         char first,
         char second
     ) => (first, second) is ('&', '&') or ('|', '|') or ('=', '=') or ('!', '=') or ('<', '=') or ('>', '=')

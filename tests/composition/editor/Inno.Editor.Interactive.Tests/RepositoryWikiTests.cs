@@ -126,7 +126,7 @@ public sealed class RepositoryWikiTests
             identities,
             host.diagnostics,
             host.logs,
-            new AssetPipelineOptions(assetsRoot, libraryRoot)
+            AssetPipelineOptions.Create(assetsRoot, libraryRoot)
                 with { enableFileSystemWatcher = false }
         );
         using var settings = new ProjectSettingsStore(

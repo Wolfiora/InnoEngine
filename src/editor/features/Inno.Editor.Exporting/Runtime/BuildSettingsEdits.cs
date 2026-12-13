@@ -16,7 +16,6 @@ namespace Inno.Editor.Exporting;
 [EditorModule("build-settings")]
 public sealed class BuildSettingsEdits : EditorModule
 {
-    private readonly BuildSettingsHistory m_buildSettingsHistory = new();
     private readonly BuildSettingsStore m_settings;
     private readonly IEditorHistory m_history;
 
@@ -47,19 +46,19 @@ public sealed class BuildSettingsEdits : EditorModule
         byte[] before = m_settings.CaptureDocument();
         if (!before.AsSpan().SequenceEqual(edit.expectedDocument))
         {
-            return new EditorActionResult(EditorActionStatus.Conflict, "Build settings changed after these values were staged.");
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, "Build settings changed after these values were staged.");
         }
         byte[] after = m_settings.CaptureDocument(edit.value);
         bool changed = !before.AsSpan().SequenceEqual(after);
         if (changed)
         {
-            using EditorHistoryChange change = m_buildSettingsHistory.CreateChange(before, after);
+            using EditorHistoryChange change = BuildSettingsHistory.CreateChange(before, after);
             EditorHistoryResult applied = m_history.Execute("Apply Build Settings", change);
             if (!applied.succeeded)
             {
-                return new EditorActionResult(applied);
+                return EditorActionResult.FromHistory(applied);
             }
         }
-        return new EditorActionResult(new Dictionary<string, string> { ["changed"] = changed ? "true" : "false" });
+        return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { ["changed"] = changed ? "true" : "false" });
     }
 }

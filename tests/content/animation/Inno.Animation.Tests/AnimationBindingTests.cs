@@ -53,7 +53,7 @@ public sealed class AnimationBindingTests
                 [new AnimationSample(target, new AnimationBindingID("test.scalar"), new AnimationValue(AnimationValueKind.Scalar, 6f))]
             );
             Assert.Single(reporter.issues);
-            bindings.Apply([new AnimationSample(new AnimationTarget(), new AnimationBindingID("test.missing"), default)]);
+            bindings.Apply([new AnimationSample(AnimationTarget.samplingOnly, new AnimationBindingID("test.missing"), default)]);
             Assert.Empty(reporter.issues);
         }
         finally

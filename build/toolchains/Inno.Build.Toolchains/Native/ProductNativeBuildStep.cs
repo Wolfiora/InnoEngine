@@ -11,8 +11,6 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class ProductNativeBuildStep
 {
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
-
     /// <summary>
     /// Freezes a component step without embedding any backend list in the shared executor.
     /// </summary>
@@ -89,7 +87,7 @@ public sealed class ProductNativeBuildStep
         ArgumentNullException.ThrowIfNull(deploymentPath);
         if (configuration is not null)
         {
-            m_toolchainEnvironment.ValidateConfiguration(configuration);
+            ToolchainEnvironment.ValidateConfiguration(configuration);
         }
         if (dependencies.Any(string.IsNullOrWhiteSpace) || dependencies.Distinct(StringComparer.Ordinal).Count() != dependencies.Count)
         {

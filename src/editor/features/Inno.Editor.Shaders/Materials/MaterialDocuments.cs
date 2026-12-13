@@ -25,7 +25,6 @@ namespace Inno.Editor.Shaders;
 public sealed partial class MaterialDocuments : EditorModule
 {
     internal const string HISTORY = "inno.material/draft";
-    private readonly ShaderParameterMetadata m_shaderParameterMetadata = new();
     private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
 
     private readonly AssetSerializationContext m_assetSerializationContext = new();
@@ -155,7 +154,7 @@ public sealed partial class MaterialDocuments : EditorModule
         error = cache.error;
         return cache.graph is null
                ? new ShaderParameterPresentation()
-               : m_shaderParameterMetadata.Read(cache.graph, propertyID, m_serialization, m_assetSerializationContext.Create(assets));
+               : ShaderParameterPresentation.Read(cache.graph, propertyID, m_serialization, m_assetSerializationContext.Create(assets));
     }
 
     /// <summary>
@@ -204,9 +203,9 @@ public sealed partial class MaterialDocuments : EditorModule
         out EditorHistoryChange? merged
     ) => m_documents.TryMergeHistory(older, newer, out merged);
 
-    internal bool Recoverable(Exception error)
+    internal static bool Recoverable(Exception error)
         => error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or FormatException
-           && new RetirementFailure(error).FindPending() is null;
+           && RetirementPendingException.Find(error) is null;
 
     private sealed class PresentationCache
     {

@@ -84,7 +84,7 @@ internal sealed class RenderPipelineAssetImporter : AssetImporter<RenderPipeline
         );
     }
 
-    private void Validate(RenderPipelineAsset asset)
+    private static void Validate(RenderPipelineAsset asset)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(asset.pipelineTypeId);
         string? duplicate = asset.features

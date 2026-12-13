@@ -15,42 +15,6 @@ public sealed class UIRenderFrame
     private readonly IReadOnlyList<UITextureHandle> m_releasedTextures;
     private readonly IReadOnlyList<UIDrawCommand> m_commands;
 
-    /// <summary>
-    /// Creates a frame without updates or drawing commands.
-    /// </summary>
-    public UIRenderFrame()
-        : this([], [], [], [], []) {}
-
-    /// <summary>
-    /// Creates a command-free frame that deterministically retires plugin-owned resources.
-    /// </summary>
-    /// <param name="meshes">
-    /// Assigned mesh handles to retire.
-    /// </param>
-    /// <param name="textures">
-    /// Assigned texture handles to retire.
-    /// </param>
-    public UIRenderFrame(
-        UIMeshHandle[] meshes,
-        UITextureHandle[] textures
-    ) {
-        ArgumentNullException.ThrowIfNull(meshes);
-        ArgumentNullException.ThrowIfNull(textures);
-        if (Array.Exists(meshes, static value => !value.isValid))
-        {
-            throw new ArgumentException("Retirement meshes must be assigned.", nameof(meshes));
-        }
-        if (Array.Exists(textures, static value => !value.isValid))
-        {
-            throw new ArgumentException("Retirement textures must be assigned.", nameof(textures));
-        }
-        m_meshUpdates = [];
-        m_releasedMeshes = Array.AsReadOnly((UIMeshHandle[])meshes.Clone());
-        m_textureUpdates = [];
-        m_releasedTextures = Array.AsReadOnly((UITextureHandle[])textures.Clone());
-        m_commands = [];
-    }
-
     internal UIRenderFrame(
         UIMeshUpdate[] meshUpdates,
         UIMeshHandle[] releasedMeshes,
@@ -64,6 +28,11 @@ public sealed class UIRenderFrame
         m_releasedTextures = new ReadOnlyCollection<UITextureHandle>(releasedTextures);
         m_commands = new ReadOnlyCollection<UIDrawCommand>(commands);
     }
+
+    /// <summary>
+    /// Gets an empty resource-delta frame.
+    /// </summary>
+    public static UIRenderFrame empty { get; } = new([], [], [], [], []);
 
     /// <summary>
     /// Gets created or replaced mesh generations.
@@ -89,4 +58,33 @@ public sealed class UIRenderFrame
     /// Gets ordered draws referencing published resources.
     /// </summary>
     public IReadOnlyList<UIDrawCommand> commands => m_commands;
+
+    /// <summary>
+    /// Creates a command-free frame that deterministically retires plugin-owned resources.
+    /// </summary>
+    /// <param name="meshes">
+    /// Assigned mesh handles to retire.
+    /// </param>
+    /// <param name="textures">
+    /// Assigned texture handles to retire.
+    /// </param>
+    /// <returns>
+    /// An immutable retirement frame.
+    /// </returns>
+    public static UIRenderFrame CreateRetirement(
+        UIMeshHandle[] meshes,
+        UITextureHandle[] textures
+    ) {
+        ArgumentNullException.ThrowIfNull(meshes);
+        ArgumentNullException.ThrowIfNull(textures);
+        if (Array.Exists(meshes, static value => !value.isValid))
+        {
+            throw new ArgumentException("Retirement meshes must be assigned.", nameof(meshes));
+        }
+        if (Array.Exists(textures, static value => !value.isValid))
+        {
+            throw new ArgumentException("Retirement textures must be assigned.", nameof(textures));
+        }
+        return new([], (UIMeshHandle[])meshes.Clone(), [], (UITextureHandle[])textures.Clone(), []);
+    }
 }

@@ -13,8 +13,9 @@ internal sealed class AssetWatcher : IDisposable
 {
     private const int MAX_PENDING_CHANGES = 4096;
 
+    private static readonly TimeSpan DEFAULT_IDLE_WAIT_TIMEOUT = TimeSpan.FromSeconds(10);
+
     private readonly AssetChangeBatchNormalizer m_assetChangeBatchNormalizer = new();
-    private readonly AssetSourcePolicy m_assetSourcePolicy = new();
     private readonly string m_root;
     private readonly FileSystemWatcher m_watcher;
     private readonly Lock m_sync = new();
@@ -134,7 +135,7 @@ internal sealed class AssetWatcher : IDisposable
                     return new WatcherPollResult([], false);
                 }
             }
-            if (stopwatch.Elapsed > TimeSpan.FromSeconds(10))
+            if (stopwatch.Elapsed > DEFAULT_IDLE_WAIT_TIMEOUT)
             {
                 throw new TimeoutException("Timed out waiting for AssetWatcher to become idle.");
             }
@@ -196,7 +197,7 @@ internal sealed class AssetWatcher : IDisposable
             return;
         }
         string relativePath = NormalizeRelativePath(Path.GetRelativePath(m_root, fullPath));
-        if (m_assetSourcePolicy.IsGeneratedPath(relativePath)
+        if (AssetSourcePolicy.IsGeneratedPath(relativePath)
             && !relativePath.EndsWith(".imeta", StringComparison.OrdinalIgnoreCase)
         ) {
             return;
@@ -225,7 +226,7 @@ internal sealed class AssetWatcher : IDisposable
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(m_disposed, this);
 
-    private string NormalizeRelativePath(string relativePath)
+    private static string NormalizeRelativePath(string relativePath)
     {
         string path = relativePath.Replace('\\', '/').Trim('/');
         return path == "." ? string.Empty : path;

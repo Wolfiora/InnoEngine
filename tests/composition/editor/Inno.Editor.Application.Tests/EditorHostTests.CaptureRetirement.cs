@@ -264,7 +264,7 @@ public sealed partial class EditorHostTests
             host.interactions.CreateRequest(
                 EditorPreviewActionIDs.START,
                 new EditorPreviewStart { paused = true, randomSeed = 42 },
-                [new EditorObjectReference(source)]
+                [EditorObjectReference.Capture(source)]
             )
         );
         Assert.True(started.succeeded, started.message);
@@ -331,7 +331,7 @@ public sealed partial class EditorHostTests
                     host.Dispose();
                     return true;
                 }
-                catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+                catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
                 {
                     pendingDisposeAttempts++;
                     Assert.Equal(businessFramesBeforeDispose, businessFrameCount);
@@ -339,7 +339,7 @@ public sealed partial class EditorHostTests
                     if (!observedEndFrameFailure && device.endFrameFailure is not null)
                     {
                         List<Exception> reported = [];
-                        new RetirementFailure(failure).CollectCompletedFailures(reported);
+                        RetirementPendingException.CollectCompletedFailures(failure, reported);
                         Assert.Contains(device.endFrameFailure, reported);
                         Assert.True(device.frameOpen);
                         observedEndFrameFailure = true;
@@ -388,11 +388,11 @@ public sealed partial class EditorHostTests
             host.interactions.CreateRequest(
                 EditorPreviewActionIDs.START,
                 new EditorPreviewStart { paused = true, randomSeed = 7 },
-                [new EditorObjectReference(otherSource)]
+                [EditorObjectReference.Capture(otherSource)]
             )
         );
         Assert.True(otherStarted.succeeded, otherStarted.message);
-        Assert.NotNull(new RetirementFailure(Assert.ThrowsAny<Exception>(owner.Dispose)).FindPending());
+        Assert.NotNull(RetirementPendingException.Find(Assert.ThrowsAny<Exception>(owner.Dispose)));
         Assert.Equal(0, device.destroyedCaptureTextures);
         EditorActionResult servedWhilePending = other.Execute(
             new EditorActionRequest(EditorPreviewActionIDs.STEP, otherStarted.objects)
@@ -406,7 +406,7 @@ public sealed partial class EditorHostTests
                 {
                     owner.Dispose();
                 }
-                catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+                catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
                 {
                     return false;
                 }
@@ -436,14 +436,13 @@ public sealed partial class EditorHostTests
         string capturePath
     ) {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        var sessions = new EditorAutomationSessions();
-        using EditorAutomationClient owner = PumpReply(sessions.ConnectAsync(session, budget.Token));
-        using EditorAutomationClient other = PumpReply(sessions.ConnectAsync(session, budget.Token));
+        using EditorAutomationClient owner = PumpReply(EditorAutomationClient.ConnectAsync(session, budget.Token));
+        using EditorAutomationClient other = PumpReply(EditorAutomationClient.ConnectAsync(session, budget.Token));
         EditorAutomationResponse started = PumpReply(
             ExecuteAsync(
                 EditorPreviewActionIDs.START,
                 new { paused = true, randomSeed = 42 },
-                new EditorAutomationTarget(new EditorObjectReference(source), session.sessionID)
+                EditorAutomationTarget.Capture(EditorObjectReference.Capture(source), session.sessionID)
             )
         );
         Assert.True(started.status == "Succeeded", started.message);
@@ -625,9 +624,9 @@ public sealed partial class EditorHostTests
                     server.Dispose();
                     return true;
                 }
-                catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+                catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
                 {
-                    new RetirementFailure(failure).CollectCompletedFailures(failures);
+                    RetirementPendingException.CollectCompletedFailures(failure, failures);
                     pending = failure;
                     return false;
                 }
@@ -710,7 +709,7 @@ public sealed partial class EditorHostTests
         private readonly Dictionary<PersistentTextureHandle, string> m_textures = [];
         private readonly EmptyRenderCommandEncoder m_encoder = new();
         private readonly Dictionary<PersistentTextureHandle, RenderTextureDescriptor> m_readbackTextures = [];
-        private readonly RenderTextureReadbackHandle m_readback;
+        private readonly RenderTextureReadbackHandle m_readback = CreateRenderTextureReadbackHandle(1, 1);
         private RenderTextureDescriptor? m_readbackDescriptor;
         private ulong m_nextTexture;
         private uint m_frame;
@@ -720,9 +719,8 @@ public sealed partial class EditorHostTests
 
         internal ControlledReadbackRenderDevice()
         {
-            m_readback = CreateRenderTextureReadbackHandle(1, 1);
             this.capabilities = new GraphicsCapabilities(
-                new GraphicsApi(GraphicsApi.NOOP_ID),
+                GraphicsApi.noop,
                 GraphicsCapability.TextureReadback | GraphicsCapability.TextureBlit,
                 new GraphicsLimits(64, 4, 4096, 8),
                 Enum.GetValues<RenderTextureFormat>(),

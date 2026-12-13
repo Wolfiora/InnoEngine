@@ -41,7 +41,35 @@ internal sealed record SceneSubtreeHistoryData(
         return stream.ToArray();
     }
 
-    private void WriteBytes(
+    internal static SceneSubtreeHistoryData Decode(ReadOnlySpan<byte> bytes)
+    {
+        using var reader = new SceneHistoryReader(bytes.ToArray(), "subtree");
+        var sceneID = new Guid(reader.ReadBytes(16));
+        var rootID = new Guid(reader.ReadBytes(16));
+        Guid? parentID = reader.ReadOptionalGuid();
+        int siblingIndex = reader.ReadInt32();
+        bool existsBefore = reader.ReadBoolean();
+        bool existsAfter = reader.ReadBoolean();
+        byte[] subtree = reader.ReadPayload("subtree");
+        SceneIncomingReferenceState[] references = reader.ReadIncomingReferences();
+        Guid? selectedBefore = reader.ReadOptionalGuid();
+        Guid? selectedAfter = reader.ReadOptionalGuid();
+        reader.EnsureComplete();
+        return new SceneSubtreeHistoryData(
+            sceneID,
+            rootID,
+            parentID,
+            siblingIndex,
+            existsBefore,
+            existsAfter,
+            subtree,
+            references,
+            selectedBefore,
+            selectedAfter
+        );
+    }
+
+    private static void WriteBytes(
         BinaryWriter writer,
         byte[] bytes
     ) {
@@ -49,7 +77,7 @@ internal sealed record SceneSubtreeHistoryData(
         writer.Write(bytes);
     }
 
-    private void WriteGuid(
+    private static void WriteGuid(
         BinaryWriter writer,
         Guid? value
     ) {

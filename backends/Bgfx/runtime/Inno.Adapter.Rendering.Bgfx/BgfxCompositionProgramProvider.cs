@@ -11,7 +11,7 @@ namespace Inno.Adapter.Rendering.Bgfx;
 /// </summary>
 public sealed class BgfxCompositionProgramProvider : IRenderLayerCompositionProgramProvider
 {
-    private readonly GraphicsProgramArtifactCodec m_codec = new();
+    private static readonly RenderBindingID TEXTURE = new("s_tex");
 
     /// <summary>
     /// Loads the BGFX target program matching the active device renderer.
@@ -31,7 +31,7 @@ public sealed class BgfxCompositionProgramProvider : IRenderLayerCompositionProg
     public GraphicsPipelineDescriptor CreateDescriptor(
         GraphicsCapabilities capabilities,
         RenderVertexLayout vertexLayout
-    ) => CreateDescriptor("Composition", new RenderBlendState(RenderBlendMode.Premultiplied), capabilities, vertexLayout);
+    ) => CreateDescriptor("Composition", RenderBlendState.premultiplied, capabilities, vertexLayout);
 
     /// <summary>
     /// Loads the target program that encodes the completed linear composition for presentation.
@@ -48,9 +48,9 @@ public sealed class BgfxCompositionProgramProvider : IRenderLayerCompositionProg
     public GraphicsPipelineDescriptor CreateOutputTransferDescriptor(
         GraphicsCapabilities capabilities,
         RenderVertexLayout vertexLayout
-    ) => CreateDescriptor("OutputTransfer", new RenderBlendState(RenderBlendMode.Opaque), capabilities, vertexLayout);
+    ) => CreateDescriptor("OutputTransfer", RenderBlendState.opaque, capabilities, vertexLayout);
 
-    private GraphicsPipelineDescriptor CreateDescriptor(
+    private static GraphicsPipelineDescriptor CreateDescriptor(
         string programName,
         RenderBlendState blend,
         GraphicsCapabilities capabilities,
@@ -76,7 +76,7 @@ public sealed class BgfxCompositionProgramProvider : IRenderLayerCompositionProg
                               ?? throw new InvalidDataException($"The BGFX adapter cannot read {programName} shader '{resources[0]}'.");
         using var bytes = new MemoryStream();
         source.CopyTo(bytes);
-        GraphicsPipelineDescriptor program = m_codec.Decode(bytes.ToArray(), vertexLayout);
+        GraphicsPipelineDescriptor program = new GraphicsProgramArtifactCodec().Decode(bytes.ToArray(), vertexLayout);
         RenderShaderBindingDescriptor binding = program.bindings.Single();
         if (binding.id.value != "s_tex"
             || binding.kind != RenderShaderBindingKind.Texture
@@ -98,7 +98,7 @@ public sealed class BgfxCompositionProgramProvider : IRenderLayerCompositionProg
         return new GraphicsPipelineDescriptor(
             program.vertexShader.Span,
             program.fragmentShader.Span,
-            [new RenderShaderBindingDescriptor(binding.id, RenderShaderBindingKind.Texture, slot: 0, nativeName: binding.nativeName)],
+            [new RenderShaderBindingDescriptor(TEXTURE, RenderShaderBindingKind.Texture, slot: 0, nativeName: binding.nativeName)],
             vertexLayout,
             raster
         );

@@ -45,7 +45,7 @@ public readonly record struct ContentKey
     /// <inheritdoc/>
     public override string ToString() => value ?? string.Empty;
 
-    private bool IsReserved(string segment)
+    private static bool IsReserved(string segment)
     {
         ReadOnlySpan<char> stem = segment.AsSpan();
         int extension = stem.IndexOf('.');

@@ -14,7 +14,6 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class NativeArtifactPublicationTests : IDisposable
 {
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
     private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
     private readonly NativeInputMaterializer m_nativeInputMaterializer = new();
     private readonly ProductNativeDeployment m_productNativeDeployment = new();
@@ -604,7 +603,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         return new(m_root, "release");
     }
 
-    private NativeBuildRecipe CreateRecipe(
+    private static NativeBuildRecipe CreateRecipe(
         NativeBuildContext context,
         NativeComponentDescriptor owner,
         string component,
@@ -616,7 +615,7 @@ public sealed class NativeArtifactPublicationTests : IDisposable
         component,
         targetID,
         inputPaths.Concat(context.toolchain?.inputPaths ?? [])
-            .Select(path => m_nativeBuildInputResolver.FromPath(context.engineRoot, path)),
+            .Select(path => NativeBuildInput.FromPath(context.engineRoot, path)),
         declarations.Concat(context.toolchain?.declarations ?? [])
     );
 

@@ -14,11 +14,11 @@ internal sealed partial class EditorHistory
         EnsureMutable();
         if (m_transactions.Count != 0)
         {
-            return new EditorHistoryResult("Undo and Redo are unavailable while a transaction is active.");
+            return EditorHistoryResult.Failure("Undo and Redo are unavailable while a transaction is active.");
         }
         if (source.Count == 0)
         {
-            return new EditorHistoryResult(undo ? "Nothing to undo." : "Nothing to redo.");
+            return EditorHistoryResult.Failure(undo ? "Nothing to undo." : "Nothing to redo.");
         }
         EditorHistoryOperation operation = source[^1];
         m_isTransitioning = true;
@@ -102,21 +102,21 @@ internal sealed partial class EditorHistory
     {
         if (m_context is null)
         {
-            return new EditorHistoryAvailability("The editor history is not attached to an interaction runtime.");
+            return EditorHistoryAvailability.Unavailable("The editor history is not attached to an interaction runtime.");
         }
         if (!TryGetHandler(change.kind, out EditorHistoryHandler? handler) || handler is null)
         {
-            return new EditorHistoryAvailability($"Required history handler '{change.kind}' is not loaded.");
+            return EditorHistoryAvailability.Unavailable($"Required history handler '{change.kind}' is not loaded.");
         }
 
         try
         {
             handler.ValidateInternal(change);
-            return new EditorHistoryAvailability();
+            return EditorHistoryAvailability.Available();
         }
         catch (Exception exception)
         {
-            return new EditorHistoryAvailability(exception.Message);
+            return EditorHistoryAvailability.Unavailable(exception.Message);
         }
     }
 
@@ -135,7 +135,7 @@ internal sealed partial class EditorHistory
         }
         catch (Exception exception)
         {
-            return new EditorHistoryAvailability(exception.Message);
+            return EditorHistoryAvailability.Unavailable(exception.Message);
         }
     }
 
@@ -146,7 +146,7 @@ internal sealed partial class EditorHistory
         EditorHistoryAvailability availability = Query(change, direction);
         if (!availability.isAvailable)
         {
-            return new EditorHistoryResult(availability.message);
+            return EditorHistoryResult.Failure(availability.message);
         }
         EditorHistoryHandler handler = m_handlers[change.kind];
         return handler.ApplyInternal(m_context!, change, direction);
@@ -244,9 +244,8 @@ internal sealed partial class EditorHistory
         catch (Exception exception)
         {
             m_log.Write(LogLevel.Error, "Editor history operation '{0}' failed to {1}: {2}", [name, transition, exception]);
-            return new EditorHistoryResult(
-                $"The {transition} callback for '{name}' threw before it could prove rollback: {exception.Message}",
-                statePreserved: false
+            return EditorHistoryResult.StateIntegrityLost(
+                $"The {transition} callback for '{name}' threw before it could prove rollback: {exception.Message}"
             );
         }
     }

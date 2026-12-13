@@ -17,8 +17,8 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AnimationWorkspace
 {
-    private readonly GraphNodeID m_blendRoot = new("blend");
-    private readonly GraphPortID m_blendInput = new("blend");
+    private static readonly GraphNodeID BLEND_ROOT = new("blend");
+    private static readonly GraphPortID BLEND_INPUT = new("blend");
     private AvaloniaGraphCanvas? m_blendGraph;
     private Decorator? m_blendGraphHost;
     private BlendTreePreview? m_blendPreview;
@@ -82,8 +82,8 @@ internal sealed partial class AnimationWorkspace
         const float ROW_HEIGHT = 58;
         for (int i = 0; i < children.Length; i++)
         {
-            var output = new GraphEndpoint(m_blendRoot, new GraphPortID(leaves[i].value));
-            var input = new GraphEndpoint(leaves[i], m_blendInput);
+            var output = new GraphEndpoint(BLEND_ROOT, new GraphPortID(leaves[i].value));
+            var input = new GraphEndpoint(leaves[i], BLEND_INPUT);
             outputs[i] = new AvaloniaGraphCanvas.Port(output, GraphPortDirection.Output, names[i], "Motion", "EditorGraphVectorBrush");
             nodes[i + 1] = new AvaloniaGraphCanvas.Node(
                 new GraphNodeRecord(leaves[i], "clip") { position = new GraphPosition(390f, i * ROW_HEIGHT) },
@@ -106,7 +106,7 @@ internal sealed partial class AnimationWorkspace
             graph.SetEdgeWeights(null);
         }
         nodes[0] = new AvaloniaGraphCanvas.Node(
-            new GraphNodeRecord(m_blendRoot, "blend-tree")
+            new GraphNodeRecord(BLEND_ROOT, "blend-tree")
             {
                 position = new GraphPosition(
                     72f,
@@ -166,7 +166,7 @@ internal sealed partial class AnimationWorkspace
             Control content = selected >= 0
                               ? BlendChildFields(asset, tree, selected, canEdit, selection)
                               : BlendTreeFields(asset, tree, canEdit, selection);
-            fields.Content = m_inspectorControls.CreateInspectorSection(selected >= 0 ? "Motion" : "Blend Tree", content);
+            fields.Content = AvaloniaInspectorControls.CreateInspectorSection(selected >= 0 ? "Motion" : "Blend Tree", content);
             if (publish)
             {
                 SetInspection(Target(selected), inspectionContent, true);
@@ -201,7 +201,7 @@ internal sealed partial class AnimationWorkspace
             return true;
         };
         UpdateSelection(publish: false);
-        Control transport = m_previewControls.PlaybackToggle(() => preview.isPlaying, preview.Play, preview.Stop);
+        Control transport = AnimationPreviewControls.PlaybackToggle(() => preview.isPlaying, preview.Play, preview.Stop);
         PresentInspection(
             Target(SelectedChild()),
             canEdit ? edits : null,
@@ -331,7 +331,7 @@ internal sealed partial class AnimationWorkspace
         return TrackPreview(asset.motions.Where(motion => clips.Contains(motion.id)), preview.Sample, pinned);
     }
 
-    private void PresentBlendGraph(
+    private static void PresentBlendGraph(
         AvaloniaGraphCanvas graph,
         AvaloniaGraphCanvas.Node[] nodes,
         GraphEdgeRecord[] edges,
@@ -347,7 +347,7 @@ internal sealed partial class AnimationWorkspace
         graph.Present(nodes, edges, []);
         if (frame)
         {
-            graph.SelectNodes([m_blendRoot]);
+            graph.SelectNodes([BLEND_ROOT]);
         }
         else if (selection is not null)
         {
@@ -359,7 +359,7 @@ internal sealed partial class AnimationWorkspace
         }
     }
 
-    private (GraphNodeID before, GraphNodeID after)? ChangedBlendChild(
+    private static (GraphNodeID before, GraphNodeID after)? ChangedBlendChild(
         AnimationBlendTree? previous,
         AnimationBlendTree? tree
     ) {
@@ -375,7 +375,9 @@ internal sealed partial class AnimationWorkspace
         return before == after ? null : (before, after);
     }
 
-    private (Control? control, Action<float>? setValue) BlendParameterControl(
+    private static GraphNodeID BlendLeaf(float threshold) => new(threshold.ToString("R", CultureInfo.InvariantCulture));
+
+    private static (Control? control, Action<float>? setValue) BlendParameterControl(
         AnimationParameter parameter,
         AnimationBlendChild[] children,
         BlendTreePreview preview,
@@ -430,9 +432,7 @@ internal sealed partial class AnimationWorkspace
         return (row, value => slider.Value = value);
     }
 
-    private GraphNodeID BlendLeaf(float threshold) => new(threshold.ToString("R", CultureInfo.InvariantCulture));
-
-    private AnimationBlendTree[] WithBlendTree(
+    private static AnimationBlendTree[] WithBlendTree(
         AnimationAsset asset,
         AnimationBlendTree tree,
         string name,

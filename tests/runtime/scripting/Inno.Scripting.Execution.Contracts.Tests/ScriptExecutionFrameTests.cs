@@ -321,7 +321,7 @@ public sealed class ScriptExecutionFrameTests
         using var response = new MemoryStream();
         var worker = new ScriptExecutionChannel(request, response);
         var editor = new ScriptExecutionChannel(response, request);
-        await new ScriptExecutionSceneSet.Receiver().AcknowledgeAsync(worker, CancellationToken.None);
+        await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
         response.Position = 0;
         var scenes = new ScriptExecutionSceneSet(Guid.NewGuid(), [new byte[] { 1 }, new byte[] { 2 }]);
         await m_frames.RestorePreparationAsync(editor, scenes, null, CancellationToken.None);
@@ -332,7 +332,7 @@ public sealed class ScriptExecutionFrameTests
             await m_frames.ReceiveAsync(worker, CancellationToken.None)
         );
         ScriptExecutionSceneSet received = Assert.IsType<ScriptExecutionSceneSet>(
-            await new ScriptExecutionSceneSet.Receiver().ReceiveAsync(worker, null, CancellationToken.None)
+            await ScriptExecutionSceneSet.ReceiveAsync(worker, null, CancellationToken.None)
         );
         Assert.Equal(scenes.activeSceneID, received.activeSceneID);
         Assert.Collection(

@@ -16,8 +16,8 @@ internal sealed class ReloadShaderSource(
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
         => documents.TryGet(context.target, out _)
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("The Shader source is not open.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The Shader source is not open.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -30,6 +30,6 @@ internal sealed class ReloadShaderSource(
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
         => documentService.Revert(documents.Open(context.target).documentID)
-           ? new EditorActionResult()
-           : new EditorActionResult(EditorActionStatus.Failed, "The shader document could not be reloaded.");
+           ? EditorActionResult.Success()
+           : EditorActionResult.Failure(EditorActionStatus.Failed, "The shader document could not be reloaded.");
 }

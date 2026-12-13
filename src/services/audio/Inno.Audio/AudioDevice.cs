@@ -17,7 +17,7 @@ public abstract class AudioDevice
     /// <returns>
     /// An opaque clip handle.
     /// </returns>
-    protected AudioClipHandle CreateClipHandle(
+    protected static AudioClipHandle CreateClipHandle(
         ulong value,
         uint generation
     ) => new(value, generation);
@@ -34,7 +34,7 @@ public abstract class AudioDevice
     /// <returns>
     /// An opaque voice handle.
     /// </returns>
-    protected AudioDeviceVoiceHandle CreateVoiceHandle(
+    protected static AudioDeviceVoiceHandle CreateVoiceHandle(
         ulong value,
         uint generation
     ) => new(value, generation);
@@ -51,7 +51,7 @@ public abstract class AudioDevice
     /// <returns>
     /// An opaque bus handle.
     /// </returns>
-    protected AudioBusHandle CreateBusHandle(
+    protected static AudioBusHandle CreateBusHandle(
         ulong value,
         uint generation
     ) => new(value, generation);
@@ -68,7 +68,7 @@ public abstract class AudioDevice
     /// <returns>
     /// An opaque listener handle.
     /// </returns>
-    protected AudioListenerHandle CreateListenerHandle(
+    protected static AudioListenerHandle CreateListenerHandle(
         ulong value,
         uint generation
     ) => new(value, generation);
@@ -82,7 +82,7 @@ public abstract class AudioDevice
     /// <returns>
     /// Backend identity and owning generation.
     /// </returns>
-    protected DeviceHandleIdentity GetHandleIdentity(AudioClipHandle handle) => new(handle.value, handle.deviceGeneration);
+    protected static DeviceHandleIdentity GetHandleIdentity(AudioClipHandle handle) => new(handle.value, handle.deviceGeneration);
 
     /// <summary>
     /// Decodes a voice handle for backend lookup and generation validation.
@@ -93,7 +93,7 @@ public abstract class AudioDevice
     /// <returns>
     /// Backend identity and owning generation.
     /// </returns>
-    protected DeviceHandleIdentity GetHandleIdentity(AudioDeviceVoiceHandle handle) => new(handle.value, handle.deviceGeneration);
+    protected static DeviceHandleIdentity GetHandleIdentity(AudioDeviceVoiceHandle handle) => new(handle.value, handle.deviceGeneration);
 
     /// <summary>
     /// Decodes a bus handle for backend lookup and generation validation.
@@ -104,7 +104,7 @@ public abstract class AudioDevice
     /// <returns>
     /// Backend identity and owning generation.
     /// </returns>
-    protected DeviceHandleIdentity GetHandleIdentity(AudioBusHandle handle) => new(handle.value, handle.deviceGeneration);
+    protected static DeviceHandleIdentity GetHandleIdentity(AudioBusHandle handle) => new(handle.value, handle.deviceGeneration);
 
     /// <summary>
     /// Decodes a listener handle for backend lookup and generation validation.
@@ -115,7 +115,7 @@ public abstract class AudioDevice
     /// <returns>
     /// Backend identity and owning generation.
     /// </returns>
-    protected DeviceHandleIdentity GetHandleIdentity(AudioListenerHandle handle) => new(handle.value, handle.deviceGeneration);
+    protected static DeviceHandleIdentity GetHandleIdentity(AudioListenerHandle handle) => new(handle.value, handle.deviceGeneration);
 
     /// <summary>
     /// Stores one decoded device-owned identity.

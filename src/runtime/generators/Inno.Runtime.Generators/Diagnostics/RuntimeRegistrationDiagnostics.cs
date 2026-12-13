@@ -4,7 +4,7 @@ namespace Inno.Runtime.Generators;
 
 internal sealed class RuntimeRegistrationDiagnostics
 {
-    private readonly DiagnosticDescriptor m_unavailableConstruction = new(
+    private static readonly DiagnosticDescriptor UNAVAILABLE_CONSTRUCTION = new(
         "INNORUN002",
         "Static converter construction is unavailable",
         "Serialization converter '{0}' cannot be linked: {1}",
@@ -19,7 +19,7 @@ internal sealed class RuntimeRegistrationDiagnostics
         string reason
     ) => output.ReportDiagnostic(
         Diagnostic.Create(
-            m_unavailableConstruction,
+            UNAVAILABLE_CONSTRUCTION,
             type.Locations.Length == 0 ? Location.None : type.Locations[0],
             type.ToDisplayString(),
             reason

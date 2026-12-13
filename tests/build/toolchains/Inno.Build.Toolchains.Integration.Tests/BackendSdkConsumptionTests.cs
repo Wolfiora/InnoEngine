@@ -31,7 +31,7 @@ public sealed class BackendSdkConsumptionTests : IDisposable
 
     public BackendSdkConsumptionTests()
     {
-        m_sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+        m_sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         m_work = Directory.CreateDirectory(
             Path.Combine(m_engine, "artifacts/validation/backend-probes", Guid.NewGuid().ToString("N")[..12])
         ).FullName;

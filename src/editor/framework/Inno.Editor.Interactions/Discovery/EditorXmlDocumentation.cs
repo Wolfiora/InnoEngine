@@ -14,8 +14,8 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 internal sealed class EditorXmlDocumentation
 {
-    private readonly IReadOnlyDictionary<string, string> m_empty = new Dictionary<string, string>(StringComparer.Ordinal);
-    private readonly ConditionalWeakTable<Assembly, IReadOnlyDictionary<string, string>> m_summaries = new();
+    private static readonly IReadOnlyDictionary<string, string> EMPTY = new Dictionary<string, string>(StringComparer.Ordinal);
+    private static readonly ConditionalWeakTable<Assembly, IReadOnlyDictionary<string, string>> SUMMARIES = new();
 
     internal string Describe(
         Type type,
@@ -25,23 +25,23 @@ internal sealed class EditorXmlDocumentation
     internal string Summary(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        IReadOnlyDictionary<string, string> summaries = m_summaries.GetValue(type.Assembly, Load);
+        IReadOnlyDictionary<string, string> summaries = SUMMARIES.GetValue(type.Assembly, Load);
         string member = "T:" + (type.FullName ?? type.Name).Replace('+', '.');
         return summaries.TryGetValue(member, out string? summary) ? summary : string.Empty;
     }
 
-    private IReadOnlyDictionary<string, string> Load(Assembly assembly)
+    private static IReadOnlyDictionary<string, string> Load(Assembly assembly)
     {
         // Module loading shadow-copies the compiler XML beside each assembly; dynamic assemblies have no documentation file.
         string location = assembly.IsDynamic ? string.Empty : assembly.Location;
         if (location.Length == 0)
         {
-            return m_empty;
+            return EMPTY;
         }
         string path = Path.ChangeExtension(location, ".xml");
         if (!File.Exists(path))
         {
-            return m_empty;
+            return EMPTY;
         }
         try
         {
@@ -54,13 +54,13 @@ internal sealed class EditorXmlDocumentation
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException)
         {
-            return m_empty;
+            return EMPTY;
         }
     }
 
-    private string Normalize(XElement summary)
+    private static string Normalize(XElement summary)
     {
-        IEnumerable<string> parts = summary.Nodes().Select(node => node switch
+        IEnumerable<string> parts = summary.Nodes().Select(static node => node switch
         {
             XText text => text.Value,
             XElement element when element.Attribute("cref") is XAttribute cref => ShortName(cref.Value),
@@ -72,7 +72,7 @@ internal sealed class EditorXmlDocumentation
         return string.Join(' ', string.Concat(parts).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
-    private string ShortName(string cref)
+    private static string ShortName(string cref)
     {
         string name = cref.Length > 2 && cref[1] == ':' ? cref[2..] : cref;
         int arguments = name.IndexOf('(');

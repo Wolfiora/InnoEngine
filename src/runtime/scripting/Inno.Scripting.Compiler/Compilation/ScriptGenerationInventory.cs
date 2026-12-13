@@ -92,7 +92,7 @@ internal sealed class ScriptGenerationInventory
         return new ReadOnlyDictionary<string, string>(fingerprints);
     }
 
-    private FileStream OpenArtifact(
+    private static FileStream OpenArtifact(
         string directory,
         string name
     ) {

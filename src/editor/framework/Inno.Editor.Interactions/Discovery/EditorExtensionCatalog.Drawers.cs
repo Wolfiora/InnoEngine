@@ -117,7 +117,7 @@ internal sealed partial class EditorExtensionCatalog
             content.Advance();
             return true;
         }
-        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
             QuarantineInspectorContent(snapshot, state.extension, exception);
             return false;
@@ -172,7 +172,7 @@ internal sealed partial class EditorExtensionCatalog
             snapshot.openDrawers.Add(content, (extension, isCurrent));
             return content;
         }
-        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
             content.Retire();
             QuarantineInspectorContent(snapshot, extension, exception);
@@ -197,7 +197,7 @@ internal sealed partial class EditorExtensionCatalog
         LogError("Inspector extension '{0}' failed and was quarantined: {1}", extension.GetType().FullName!, exception);
     }
 
-    private void RetireDrawers(Snapshot? snapshot)
+    private static void RetireDrawers(Snapshot? snapshot)
     {
         if (snapshot is null)
         {
@@ -210,7 +210,7 @@ internal sealed partial class EditorExtensionCatalog
         snapshot.openDrawers.Clear();
     }
 
-    private Dictionary<(Type target, string property), DrawerRegistration> CreateDrawerRegistrations(
+    private static Dictionary<(Type target, string property), DrawerRegistration> CreateDrawerRegistrations(
         TypeCacheSnapshot types,
         EditorExtensionActivator activator
     ) {
@@ -235,7 +235,7 @@ internal sealed partial class EditorExtensionCatalog
         return registrations;
     }
 
-    private Dictionary<Type, InspectorRegistration> CreateInspectorRegistrations(
+    private static Dictionary<Type, InspectorRegistration> CreateInspectorRegistrations(
         TypeCacheSnapshot types,
         EditorExtensionActivator activator
     ) {
@@ -260,7 +260,7 @@ internal sealed partial class EditorExtensionCatalog
         return registrations;
     }
 
-    private bool TryFindInspector(
+    private static bool TryFindInspector(
         Snapshot snapshot,
         Type targetType,
         [NotNullWhen(true)] out InspectorRegistration? registration

@@ -87,7 +87,7 @@ public sealed unsafe partial class BgfxDevice
             {
                 continue;
             }
-            EnqueueDestroy(new DeferredResource(cached.handle));
+            EnqueueDestroy(DeferredResource.ForFrameBuffer(cached.handle));
             m_graphFrameBufferCache.RemoveAt(index);
         }
 
@@ -99,7 +99,7 @@ public sealed unsafe partial class BgfxDevice
                 continue;
             }
             RemoveCachedFrameBuffersReferencing(pooled.handle.idx);
-            EnqueueDestroy(new DeferredResource(pooled.handle));
+            EnqueueDestroy(DeferredResource.ForTexture(pooled.handle));
             m_transientTexturePool.RemoveAt(index);
         }
 
@@ -110,7 +110,7 @@ public sealed unsafe partial class BgfxDevice
             {
                 continue;
             }
-            EnqueueDestroy(new DeferredResource(pooled.resource));
+            EnqueueDestroy(DeferredResource.ForBuffer(pooled.resource));
             m_transientBufferPool.RemoveAt(index);
         }
     }

@@ -71,16 +71,7 @@ public sealed class EditorApplication
             throw new NotSupportedException("The selected rendering backend requires a matching authoring provider.");
         }
         cancellationToken.ThrowIfCancellationRequested();
-        var host = new EditorHost(options);
-        try
-        {
-            host.Initialize();
-        }
-        catch
-        {
-            host.Dispose();
-            throw;
-        }
+        EditorHost host = EditorHost.Create(options);
         try
         {
             cancellationToken.ThrowIfCancellationRequested();

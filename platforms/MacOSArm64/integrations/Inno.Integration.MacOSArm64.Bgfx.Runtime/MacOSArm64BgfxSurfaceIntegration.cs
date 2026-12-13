@@ -9,8 +9,6 @@ namespace Inno.Integration.MacOSArm64.Bgfx.Runtime;
 /// </summary>
 public sealed class MacOSArm64BgfxSurfaceIntegration : IBgfxSurfaceIntegration
 {
-    private readonly PlatformNativeHandleID m_handleKind = new(PlatformNativeHandleID.COCOA);
-
     /// <summary>
     /// Gets whether this system integration permits additional window surfaces.
     /// </summary>
@@ -42,7 +40,7 @@ public sealed class MacOSArm64BgfxSurfaceIntegration : IBgfxSurfaceIntegration
         {
             throw new ArgumentOutOfRangeException(nameof(role));
         }
-        if (handles.handleKind != m_handleKind)
+        if (handles.handleKind != PlatformNativeHandleID.cocoa)
         {
             throw new NotSupportedException("The MacOS BGFX integration requires its explicit cocoa surface ABI.");
         }

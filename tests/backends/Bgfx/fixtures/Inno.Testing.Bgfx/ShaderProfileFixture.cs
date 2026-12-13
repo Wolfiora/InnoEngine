@@ -19,15 +19,15 @@ public sealed class ShaderProfileFixture
             "fixture-windows",
             [
                 new BgfxShaderCompilerProfile(
-                    capabilities.Create(new GraphicsApi(GraphicsApi.DIRECT3D11_ID)),
+                    capabilities.Create(GraphicsApi.direct3D11),
                     "windows",
                     "s_5_0",
                     "s_5_0",
                     "s_5_0"
                 ),
-                new BgfxShaderCompilerProfile(capabilities.Create(new GraphicsApi(GraphicsApi.OPEN_GL_ID)), "windows", "430", "430", "430"),
+                new BgfxShaderCompilerProfile(capabilities.Create(GraphicsApi.openGL), "windows", "430", "430", "430"),
                 new BgfxShaderCompilerProfile(
-                    capabilities.Create(new GraphicsApi(GraphicsApi.VULKAN_ID)),
+                    capabilities.Create(GraphicsApi.vulkan),
                     "windows",
                     "spirv",
                     "spirv",
@@ -38,10 +38,10 @@ public sealed class ShaderProfileFixture
         this.mac = new BgfxShaderTargetProfile(
             "fixture-mac",
             [
-                new BgfxShaderCompilerProfile(capabilities.Create(new GraphicsApi(GraphicsApi.METAL_ID)), "osx", "metal", "metal", "metal"),
-                new BgfxShaderCompilerProfile(capabilities.Create(new GraphicsApi(GraphicsApi.OPEN_GL_ID)), "osx", "430", "430", "430"),
+                new BgfxShaderCompilerProfile(capabilities.Create(GraphicsApi.metal), "osx", "metal", "metal", "metal"),
+                new BgfxShaderCompilerProfile(capabilities.Create(GraphicsApi.openGL), "osx", "430", "430", "430"),
                 new BgfxShaderCompilerProfile(
-                    capabilities.Create(new GraphicsApi(GraphicsApi.VULKAN_ID)),
+                    capabilities.Create(GraphicsApi.vulkan),
                     "osx",
                     "spirv",
                     "spirv",
@@ -65,11 +65,11 @@ public sealed class ShaderProfileFixture
     /// <summary>
     /// Gets the explicit browser shader profile used by the tests.
     /// </summary>
-    public BgfxShaderTargetProfile browser { get; } = new(
+    public static BgfxShaderTargetProfile browser { get; } = new(
         "fixture-browser",
         [new BgfxShaderCompilerProfile(
             new GraphicsCapabilities(
-                new GraphicsApi(GraphicsApi.OPEN_GLES_ID),
+                GraphicsApi.openGLES,
                 GraphicsCapability.None,
                 new GraphicsLimits(256, 4, 2048, 0),
                 [RenderTextureFormat.RGBA8],
@@ -98,7 +98,7 @@ public sealed class ShaderProfileFixture
     /// <returns>
     /// The immutable capability description.
     /// </returns>
-    public GraphicsCapabilities CreateCapabilities(
+    public static GraphicsCapabilities CreateCapabilities(
         GraphicsApi backend,
         GraphicsCapability features
     ) => new(

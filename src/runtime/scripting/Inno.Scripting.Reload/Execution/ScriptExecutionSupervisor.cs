@@ -15,8 +15,8 @@ namespace Inno.Scripting.Reload;
 /// </summary>
 public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 {
-    private const int PREPARATION_MILLISECONDS = 30_000;
-    private const int FRAME_MILLISECONDS = 5_000;
+    private static readonly TimeSpan PREPARATION_TIMEOUT = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan FRAME_TIMEOUT = TimeSpan.FromSeconds(5);
 
     private readonly ScriptExecutionFrame m_frames = new();
     private readonly ScriptWorkerBudget m_workerBudget;
@@ -283,7 +283,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 return false;
             }
             using CancellationTokenSource refresh = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            refresh.CancelAfter(FRAME_MILLISECONDS);
+            refresh.CancelAfter(FRAME_TIMEOUT);
             try
             {
                 await m_frames.RestorePreparationAsync(
@@ -790,10 +790,10 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 await RetireSecondaryAsync().ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 using CancellationTokenSource preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                preparation.CancelAfter(PREPARATION_MILLISECONDS);
+                preparation.CancelAfter(PREPARATION_TIMEOUT);
                 claim = await m_workerBudget.ReserveExecutionAsync(preparation.Token).ConfigureAwait(false);
                 preparation.Token.ThrowIfCancellationRequested();
-                var slot = new ProcessSlot(identity, new ScriptExecutionProcess(m_launch()), artifactLease, claim)
+                var slot = new ProcessSlot(identity, ScriptExecutionProcess.Start(m_launch()), artifactLease, claim)
                 {
                     checkpointSource = checkpoint?.source,
                     sourceVersion = checkpoint?.version
@@ -903,7 +903,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     ) {
         cancellationToken.ThrowIfCancellationRequested();
         using CancellationTokenSource exchange = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        exchange.CancelAfter(frames > 1 ? PREPARATION_MILLISECONDS : FRAME_MILLISECONDS);
+        exchange.CancelAfter(frames > 1 ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
         if (m_closing || Volatile.Read(ref m_active) is not { } active || active.identity != identity
             || active.process.hasExited || !active.TryBeginExchange()
         ) {
@@ -1046,7 +1046,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
     }
 
-    private async Task RetireSlotAsync(ProcessSlot slot)
+    private static async Task RetireSlotAsync(ProcessSlot slot)
     {
         await slot.process.RetireAsync().ConfigureAwait(false);
         slot.claim.Dispose();

@@ -34,7 +34,7 @@ public sealed class SolutionBootstrapOwnershipTests
         {
             string tasks = Path.Combine(root, "tasks");
             string artifacts = Path.Combine(root, "managed");
-            string host = m_toolchainEnvironment.ResolveExecutable("dotnet");
+            string host = ToolchainEnvironment.ResolveExecutable("dotnet");
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(1));
             using var output = new StringWriter();
             using var error = new StringWriter();
@@ -105,7 +105,7 @@ public sealed class SolutionBootstrapOwnershipTests
 
             async Task InvokeAsync(string owner)
             {
-                string host = m_toolchainEnvironment.ResolveExecutable("dotnet");
+                string host = ToolchainEnvironment.ResolveExecutable("dotnet");
                 using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(1));
                 using var output = new StringWriter();
                 using var error = new StringWriter();
@@ -170,7 +170,7 @@ public sealed class SolutionBootstrapOwnershipTests
                   EndGlobalSection
                 EndGlobal
                 """);
-            string host = m_toolchainEnvironment.ResolveExecutable("dotnet");
+            string host = ToolchainEnvironment.ResolveExecutable("dotnet");
             string? previous = null;
             for (int build = 0; build < 2; build++)
             {

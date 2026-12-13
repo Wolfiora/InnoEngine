@@ -30,10 +30,9 @@ internal sealed class WindowsX64PlayerComposition
         var ownerThread = new OwnerThreadExecution();
         try
         {
-            var command = new PlayerCommandLineOptions(arguments);
+            PlayerCommandLineOptions command = PlayerCommandLineOptions.Parse(arguments);
             string dataRoot = m_locations.userDataRoot;
-            var storageProvider = new FileSystemStorageBackendProvider(dataRoot);
-            var storage = new StorageBackendCatalog([storageProvider]);
+            var storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(dataRoot)]);
             var adapterCatalog = new DefaultAdapterCatalog(new DefaultAdapterCatalogOptions
             {
                 platform = new PlatformBackendCatalog([
@@ -50,9 +49,9 @@ internal sealed class WindowsX64PlayerComposition
                 types = Generated.PlayerMetadataComposition.CreateTypes(),
                 serializationMetadata = Generated.PlayerMetadataComposition.CreateSerialization(),
                 adapters = adapterCatalog,
-                adapterSelection = new StandardAdapterSelection().Create(storageProvider.id),
+                adapterSelection = new StandardAdapterSelection().Create(StorageBackendID.fileSystem),
                 contentSource = new WindowsX64PlayerContentSource(
-                    m_locations.GetPlayerContentDirectory(AppContext.BaseDirectory),
+                    WindowsX64ApplicationLocations.GetPlayerContentDirectory(AppContext.BaseDirectory),
                     dataRoot
                 ),
                 createStorage = manifest => new FileSystemApplicationStorage(
@@ -77,7 +76,7 @@ internal sealed class WindowsX64PlayerComposition
         }
     }
 
-    private string ResolveDataRoot(
+    private static string ResolveDataRoot(
         string root,
         GameRuntimeManifest manifest
     ) => Path.Combine(root, manifest.persistentDataPath.Length == 0 ? manifest.applicationId : manifest.persistentDataPath);

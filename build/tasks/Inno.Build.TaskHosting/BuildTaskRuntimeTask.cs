@@ -19,7 +19,6 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
     private readonly TaskRuntimePreparation m_taskRuntimePreparation = new();
     private readonly TaskRuntimeRequestKey m_taskRuntimeRequestKey = new();
     private readonly PathBoundary m_paths = new();
-    private readonly FileLeaseSource m_leases = new();
     private readonly object m_cancellationGate = new();
     private readonly CancellationTokenSource m_cancellation = new();
     private bool m_finished;
@@ -84,7 +83,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
             {
                 throw new InvalidOperationException("Task-runtime preparation requires the MSBuild Build-lifetime registry.");
             }
-            var scope = new TaskRuntimeBuildScope(engine, m_taskRuntimePreparation);
+            var scope = new TaskRuntimeBuildScope(engine);
             string project = RequireAbsolute(ProjectFile);
             string artifacts = RequireAbsolute(ArtifactsDirectory);
             string load = RequireAbsolute(LoadDirectory);
@@ -114,7 +113,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
                 engine,
                 token
             );
-            m_taskRuntimePreparation.RegisterWorkspaceReader(load, artifacts, token);
+            TaskRuntimePreparation.RegisterWorkspaceReader(load, artifacts, token);
             TaskRuntimeRequestSnapshot initial = m_taskRuntimeRequestKey.Capture(project, artifacts, targets, properties, token);
             bool restoreRequired = initial.needsRestore;
             bool restoreRequested = targets.Contains("Restore", StringComparer.OrdinalIgnoreCase);
@@ -131,7 +130,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
             engine.Yield();
             try
             {
-                ownership = m_leases.AcquireAsync(
+                ownership = FileLease.AcquireAsync(
                     artifacts + ".lock",
                     Timeout.InfiniteTimeSpan,
                     token
@@ -265,7 +264,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
                     );
                 }
                 TargetOutputs = m_taskRuntimePreparation.Publish(cache, TargetOutputs, scope, load, token);
-                m_taskRuntimePreparation.RegisterReader(
+                TaskRuntimePreparation.RegisterReader(
                     load,
                     TargetOutputs.Single(static item => item.GetMetadata("RelativePath") == "Inno.Build.Tasks.dll").ItemSpec
                 );
@@ -346,7 +345,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
         return properties;
     }
 
-    private FileLease[] AcquireOwnerUses(
+    private static FileLease[] AcquireOwnerUses(
         IReadOnlyList<BuildCachePublisher> publishers,
         IBuildEngine4 engine,
         CancellationToken cancellationToken
@@ -388,7 +387,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
         return activities.ToArray();
     }
 
-    private IDictionary RestoreProperties(IDictionary compilationProperties)
+    private static IDictionary RestoreProperties(IDictionary compilationProperties)
     {
         var properties = new Hashtable(compilationProperties, StringComparer.OrdinalIgnoreCase)
         {
@@ -399,7 +398,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
         return properties;
     }
 
-    private string RequireAbsolute(string value)
+    private static string RequireAbsolute(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         if (!Path.IsPathFullyQualified(value))

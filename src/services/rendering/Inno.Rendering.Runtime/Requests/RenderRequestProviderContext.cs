@@ -77,7 +77,7 @@ public sealed class RenderRequestProviderContext
         this.frameIndex = frameIndex;
         this.deltaTime = deltaTime;
         this.viewContent = viewContent;
-        this.input = primaryPresentationSize.HasValue ? input ?? new RenderOutputInput() : new RenderOutputInput(interactionEnabled: false);
+        this.input = primaryPresentationSize.HasValue ? input ?? RenderOutputInput.empty : RenderOutputInput.suspended;
     }
 
     /// <summary>

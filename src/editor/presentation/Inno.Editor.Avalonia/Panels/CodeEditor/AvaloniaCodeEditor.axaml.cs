@@ -16,19 +16,16 @@ using Inno.Core.Execution;
 using Inno.Editor.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
-using Inno.Editor.SettingsEditing;
 
 namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
 {
-    private readonly CodeDocumentationCard m_documentationCard = new();
-    private readonly EditorTextDocuments m_editorTextDocuments = new();
     private readonly EditorTextLanguages m_editorTextLanguages = new();
-    private readonly EditorTextStyles m_editorTextStyles = new();
-    private readonly CodeAnalysisDelaySetting m_codeAnalysisDelaySetting = new();
+    private readonly EditorTextDocuments m_editorTextDocuments = new();
     private readonly IEditorInteractionHost m_interactions;
     private readonly Action<Action> m_enqueue;
+    private readonly CodeDocumentationCard m_documentationCard;
     private readonly TextDocument m_buffer = new();
     private DocumentItem[] m_items = [];
     private EditorTextSnapshot? m_snapshot;
@@ -47,6 +44,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
         m_interactions = interactions;
         m_enqueue = enqueue;
         InitializeComponent();
+        m_documentationCard = new CodeDocumentationCard(FindBrush);
         Code.TextArea.TextView.Bind(FontSizeProperty, CodeZoom.GetObservable(Slider.ValueProperty));
         m_buffer.UndoStack.SizeLimit = 0;
         Code.Document = m_buffer;
@@ -365,7 +363,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
             ) {
                 return;
             }
-            var path = new AssetPath(document.assetPath);
+            AssetPath path = AssetPath.Parse(document.assetPath);
             AssetSourceMount? mount = assets.pipeline.sourceMounts.FirstOrDefault(candidate => candidate.id == path.source);
             string? resolved = mount?.Resolve(path.localPath);
             if (resolved is null)
@@ -397,8 +395,8 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
     private EditorDocumentContext? FindDocument(Guid id)
         => m_interactions.documents.documents.FirstOrDefault(document => document.documentID == id);
 
-    private bool IsDocumentFailure(Exception exception)
-        => new RetirementFailure(exception).FindPending() is null
+    private static bool IsDocumentFailure(Exception exception)
+        => RetirementPendingException.Find(exception) is null
            && exception is (IOException or UnauthorizedAccessException or InvalidOperationException
                             or ArgumentException or FormatException or NotSupportedException);
 

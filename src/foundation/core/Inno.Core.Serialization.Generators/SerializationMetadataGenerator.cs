@@ -18,9 +18,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
     private const string PROPERTY = "Inno.Core.Serialization.SerializablePropertyAttribute";
     private const string RESTORED = "Inno.Core.Serialization.OnSerializableRestored";
 
-    private readonly SerializationCollectionGenerator m_collections = new();
-
-    private readonly DiagnosticDescriptor m_invalidMember = new(
+    private static readonly DiagnosticDescriptor INVALID_MEMBER = new(
         "INNOSER010",
         "Invalid static serialization declaration",
         "Serialization member '{0}' cannot supply its declared access: {1}",
@@ -29,7 +27,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         isEnabledByDefault: true
     );
 
-    private readonly DiagnosticDescriptor m_invalidHook = new(
+    private static readonly DiagnosticDescriptor INVALID_HOOK = new(
         "INNOSER011",
         "Invalid static restoration callback",
         "Restoration declaration '{0}' must contain at most one nonstatic, nonvirtual void hook with zero arguments or one SerializationContext argument",
@@ -38,7 +36,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         isEnabledByDefault: true
     );
 
-    private readonly DiagnosticDescriptor m_invalidOwner = new(
+    private static readonly DiagnosticDescriptor INVALID_OWNER = new(
         "INNOSER012",
         "Inaccessible static serialization declaration",
         "Serialization declaration '{0}' requires a nongeneric partial containing owner; '{1}' cannot host its generated accessors",
@@ -49,12 +47,12 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
 
     /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
-        => context.RegisterSourceOutput(context.CompilationProvider, (
+        => context.RegisterSourceOutput(context.CompilationProvider, static (
             output,
             compilation
         ) => Generate(output, compilation));
 
-    private void Generate(
+    private static void Generate(
         SourceProductionContext output,
         Compilation compilation
     ) {
@@ -152,7 +150,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         }
     }
 
-    private void GenerateMetadata(
+    private static void GenerateMetadata(
         ITypeSymbol type,
         ISymbol[] members,
         SerializationMetadataScope scope,
@@ -162,7 +160,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
     ) {
         StringBuilder accessors = scope.accessors;
         string typeName = Name(type);
-        string? collection = m_collections.Generate(type, compilation, pending, accessors, ref scope.index);
+        string? collection = new SerializationCollectionGenerator().Generate(type, compilation, pending, accessors, ref scope.index);
         if (collection is null && !IsSerializable(type) && type.TypeKind != TypeKind.Struct)
         {
             return;
@@ -194,7 +192,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
             {
                 output.ReportDiagnostic(
                     Diagnostic.Create(
-                        m_invalidMember,
+                        INVALID_MEMBER,
                         member.Locations.FirstOrDefault(),
                         member.ToDisplayString(),
                         "duplicate key"
@@ -210,7 +208,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
             {
                 output.ReportDiagnostic(
                     Diagnostic.Create(
-                        m_invalidMember,
+                        INVALID_MEMBER,
                         member.Locations.FirstOrDefault(),
                         member.ToDisplayString(),
                         "required getter or writable setter is absent"
@@ -260,7 +258,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
             .Append(");\n");
     }
 
-    private SerializationMetadataScope? ResolveScope(
+    private static SerializationMetadataScope? ResolveScope(
         ITypeSymbol type,
         ISymbol[] members,
         Compilation compilation,
@@ -284,7 +282,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         {
             output.ReportDiagnostic(
                 Diagnostic.Create(
-                    m_invalidMember,
+                    INVALID_MEMBER,
                     type.Locations.FirstOrDefault(),
                     type.ToDisplayString(),
                     "no source owner can access all serialized member types"
@@ -295,13 +293,13 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         var chain = new Stack<INamedTypeSymbol>();
         for (INamedTypeSymbol? current = owner; current is not null; current = current.ContainingType)
         {
-            if (!CanExtend(current))
+            if (!SerializationMetadataScope.CanExtend(current))
             {
                 if (rejectedOwners.Add(current))
                 {
                     output.ReportDiagnostic(
                         Diagnostic.Create(
-                            m_invalidOwner,
+                            INVALID_OWNER,
                             current.Locations.FirstOrDefault(),
                             type.ToDisplayString(),
                             current.ToDisplayString()
@@ -326,14 +324,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         return parent;
     }
 
-    private bool CanExtend(INamedTypeSymbol owner)
-        => owner.TypeParameters.Length == 0 && !owner.IsFileLocal && owner.DeclaringSyntaxReferences.Length > 0
-           && owner.DeclaringSyntaxReferences.All(static reference => (
-               reference.GetSyntax() is TypeDeclarationSyntax syntax
-               && syntax.Modifiers.Any(SyntaxKind.PartialKeyword)
-           ));
-
-    private INamedTypeSymbol? FindInaccessibleOwner(
+    private static INamedTypeSymbol? FindInaccessibleOwner(
         ITypeSymbol type,
         IAssemblySymbol assembly
     ) {
@@ -355,10 +346,10 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         return IsAccessible(named, assembly) ? null : named.ContainingType;
     }
 
-    private ITypeSymbol MemberType(ISymbol member)
+    private static ITypeSymbol MemberType(ISymbol member)
         => member is IFieldSymbol field ? field.Type : ((IPropertySymbol)member).Type;
 
-    private IEnumerable<ISymbol> CollectMembers(
+    private static IEnumerable<ISymbol> CollectMembers(
         INamedTypeSymbol type,
         IEnumerable<INamedTypeSymbol> hierarchy
     ) {
@@ -382,17 +373,17 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         }
     }
 
-    private int GetOrder(ISymbol member)
+    private static int GetOrder(ISymbol member)
         => member.GetAttributes()
             .FirstOrDefault(static attribute => attribute.AttributeClass?.ToDisplayString() == PROPERTY)
             ?.NamedArguments.FirstOrDefault(static argument => argument.Key == "order").Value.Value as int? ?? int.MaxValue;
 
-    private int GetVisibility(ISymbol member)
+    private static int GetVisibility(ISymbol member)
         => member.GetAttributes()
             .FirstOrDefault(static attribute => attribute.AttributeClass?.ToDisplayString() == PROPERTY)
             ?.ConstructorArguments.FirstOrDefault().Value as int? ?? 15;
 
-    private string? CreateAccessor(
+    private static string? CreateAccessor(
         ISymbol member,
         bool read,
         int index,
@@ -463,7 +454,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
                : "static (target, value) => Access" + index + "(" + target + ", (" + value + ")value!)";
     }
 
-    private string GenerateFactory(
+    private static string GenerateFactory(
         INamedTypeSymbol type,
         int index,
         StringBuilder accessors
@@ -500,7 +491,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         return "static () => Construct" + index + "()";
     }
 
-    private string GenerateHooks(
+    private static string GenerateHooks(
         IReadOnlyList<INamedTypeSymbol> hierarchy,
         ref int index,
         StringBuilder accessors,
@@ -513,7 +504,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
                 method.GetAttributes().Any(static attribute => attribute.AttributeClass?.ToDisplayString() == RESTORED)).ToArray();
             if (hooks.Length > 1)
             {
-                output.ReportDiagnostic(Diagnostic.Create(m_invalidHook, ancestor.Locations.FirstOrDefault(), ancestor.ToDisplayString()));
+                output.ReportDiagnostic(Diagnostic.Create(INVALID_HOOK, ancestor.Locations.FirstOrDefault(), ancestor.ToDisplayString()));
             }
             foreach (IMethodSymbol hook in hooks)
             {
@@ -522,7 +513,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
                     || hook.Parameters.Length == 1 && (hook.Parameters[0].RefKind != RefKind.None
                     || hook.Parameters[0].Type.ToDisplayString() != "Inno.Core.Serialization.SerializationContext")
                 ) {
-                    output.ReportDiagnostic(Diagnostic.Create(m_invalidHook, hook.Locations.FirstOrDefault(), hook.ToDisplayString()));
+                    output.ReportDiagnostic(Diagnostic.Create(INVALID_HOOK, hook.Locations.FirstOrDefault(), hook.ToDisplayString()));
                     continue;
                 }
                 string name = "Restore" + index++;
@@ -548,7 +539,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         return calls.Count == 0 ? "null" : "static (target, context) => { " + string.Join(" ", calls) + " }";
     }
 
-    private IEnumerable<INamedTypeSymbol> Ancestors(INamedTypeSymbol type)
+    private static IEnumerable<INamedTypeSymbol> Ancestors(INamedTypeSymbol type)
     {
         for (INamedTypeSymbol? current = type; current is not null
                                                && current.SpecialType != SpecialType.System_Object; current = current.BaseType
@@ -557,7 +548,7 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         }
     }
 
-    private IEnumerable<INamedTypeSymbol> EnumerateTypes(INamespaceOrTypeSymbol scope)
+    private static IEnumerable<INamedTypeSymbol> EnumerateTypes(INamespaceOrTypeSymbol scope)
     {
         foreach (ISymbol member in scope.GetMembers())
         {
@@ -575,15 +566,15 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         }
     }
 
-    private bool IsSerializable(ITypeSymbol type)
+    private static bool IsSerializable(ITypeSymbol type)
         => type.AllInterfaces.Any(static contract => contract.ToDisplayString() == SERIALIZABLE);
 
-    private bool ContainsParameters(ITypeSymbol type)
+    private static bool ContainsParameters(ITypeSymbol type)
         => type.TypeKind == TypeKind.TypeParameter || type is INamedTypeSymbol named && (named.TypeArguments.Any(ContainsParameters)
         || named.ContainingType is not null && ContainsParameters(named.ContainingType))
            || type is IArrayTypeSymbol array && ContainsParameters(array.ElementType);
 
-    private bool IsAccessible(
+    private static bool IsAccessible(
         ITypeSymbol type,
         IAssemblySymbol assembly
     ) {
@@ -607,9 +598,9 @@ public sealed class SerializationMetadataGenerator : IIncrementalGenerator
         return named.TypeArguments.All(argument => argument.TypeKind == TypeKind.TypeParameter || IsAccessible(argument, assembly));
     }
 
-    private string Name(ITypeSymbol type)
+    private static string Name(ITypeSymbol type)
         => type.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
             .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
-    private string Quote(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
+    private static string Quote(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
 }

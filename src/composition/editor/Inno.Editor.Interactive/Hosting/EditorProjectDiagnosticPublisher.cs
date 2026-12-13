@@ -24,10 +24,7 @@ internal sealed class EditorProjectDiagnosticPublisher : IDisposable
         {
             return false;
         }
-        Inno.Core.Diagnostics.Diagnostics.Set(
-            PERSISTENCE_GROUP,
-            new Diagnostic(DiagnosticSeverity.Error, "EDITOR-PERSISTENCE", exception.Message)
-        );
+        Inno.Core.Diagnostics.Diagnostics.Set(PERSISTENCE_GROUP, Diagnostic.Error("EDITOR-PERSISTENCE", exception.Message));
         m_state = state;
         return true;
     }

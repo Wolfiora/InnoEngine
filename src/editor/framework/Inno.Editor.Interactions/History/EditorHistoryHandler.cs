@@ -86,17 +86,6 @@ public abstract class EditorHistoryHandler
         return false;
     }
 
-    /// <summary>
-    /// Creates a failed result for a transition whose compensation also failed.
-    /// </summary>
-    /// <param name="message">
-    /// The diagnostic containing both the transition and compensation failures.
-    /// </param>
-    /// <returns>
-    /// A failure that faults the owning history.
-    /// </returns>
-    protected EditorHistoryResult StateIntegrityFailure(string message) => new EditorHistoryResult(message, statePreserved: false);
-
     internal void ValidateInternal(EditorHistoryChange change) => Validate(change);
 
     internal EditorHistoryAvailability QueryInternal(
@@ -116,4 +105,15 @@ public abstract class EditorHistoryHandler
         EditorHistoryChange newer,
         out EditorHistoryChange? merged
     ) => TryMerge(older, newer, out merged);
+
+    /// <summary>
+    /// Creates a failed result for a transition whose compensation also failed.
+    /// </summary>
+    /// <param name="message">
+    /// The diagnostic containing both the transition and compensation failures.
+    /// </param>
+    /// <returns>
+    /// A failure that faults the owning history.
+    /// </returns>
+    protected static EditorHistoryResult StateIntegrityFailure(string message) => EditorHistoryResult.StateIntegrityLost(message);
 }

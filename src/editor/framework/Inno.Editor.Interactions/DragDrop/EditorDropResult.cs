@@ -41,4 +41,26 @@ public readonly record struct EditorDropResult
     /// Gets the optional hierarchy target that should be revealed.
     /// </summary>
     public object? revealTarget { get; }
+
+    /// <summary>
+    /// Gets a rejected drop result.
+    /// </summary>
+    public static EditorDropResult rejected => new(false);
+
+    /// <summary>
+    /// Creates an accepted drop result with optional presentation requests.
+    /// </summary>
+    /// <param name="selectionTarget">
+    /// An optional object that the originating view should select.
+    /// </param>
+    /// <param name="revealTarget">
+    /// An optional object that the originating view should reveal or expand.
+    /// </param>
+    /// <returns>
+    /// An accepted drop result containing the supplied presentation requests.
+    /// </returns>
+    public static EditorDropResult Accepted(
+        object? selectionTarget = null,
+        object? revealTarget = null
+    ) => new(true, selectionTarget, revealTarget);
 }

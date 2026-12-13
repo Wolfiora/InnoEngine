@@ -63,7 +63,7 @@ internal sealed class ScriptingFixture : IDisposable
         configureProject?.Invoke(projectRoot, host.serialization);
         var pluginSources = new PluginSourceService(host.serialization, pluginRoot, libraryRoot);
         PluginScanResult scan = pluginSources.Scan();
-        var options = new AssetPipelineOptions(assetRoot, libraryRoot);
+        AssetPipelineOptions options = AssetPipelineOptions.Create(assetRoot, libraryRoot);
         this.assets = new AssetPipeline(
             host.modules,
             host.types,
@@ -75,7 +75,7 @@ internal sealed class ScriptingFixture : IDisposable
             {
                 enableFileSystemWatcher = enableFileSystemWatcher,
                 fileWatcherFlushDelayMs = fileWatcherFlushDelayMs,
-                sourceMounts = [..options.sourceMounts!, ..scan.mounts]
+                sourceMounts = [..options.sourceMounts!, ..PluginSourceService.GetActivatableMounts(scan)]
             }
         );
         m_settings = new ProjectSettingsStore(

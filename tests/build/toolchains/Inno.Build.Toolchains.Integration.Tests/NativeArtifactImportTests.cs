@@ -14,11 +14,9 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class NativeArtifactImportTests : IDisposable
 {
-    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
     private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
     private readonly NativeArtifactTransfer m_nativeArtifactTransfer = new();
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
 
     private readonly string m_root = Path.Combine(
         new PhysicalPathResolver().Resolve(Path.GetTempPath()),
@@ -100,7 +98,7 @@ public sealed class NativeArtifactImportTests : IDisposable
         ));
         Assert.Empty(Directory.GetFiles(Path.Combine(consumer, "artifacts", "native"), "*.current"));
         using NativeBuildProduct repaired = await PublishAsync(consumer, ProduceAsync);
-        Assert.True(m_buildArtifactManifest.IsComplete(repaired.directory, source.fingerprint, ["Outputs", "Metadata"]));
+        Assert.True(BuildArtifactManifest.IsComplete(repaired.directory, source.fingerprint, ["Outputs", "Metadata"]));
         Assert.Equal("result", File.ReadAllText(repaired.files.Single()));
         Assert.False(File.Exists(Path.Combine(consumer, "escape")));
     }
@@ -266,7 +264,7 @@ public sealed class NativeArtifactImportTests : IDisposable
             m_owner,
             "fixture",
             "fixture-target",
-            [m_nativeBuildInputResolver.FromPath(root, "Source")],
+            [NativeBuildInput.FromPath(root, "Source")],
             ["debug", "fixture-recipe"]
         ),
         produce

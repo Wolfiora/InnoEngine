@@ -141,7 +141,7 @@ public sealed class GeometryArtifact
         return new GeometryData(vertices, indices, sections);
     }
 
-    private int RequireCount(
+    private static int RequireCount(
         int value,
         string kind
     ) => value >= 0 && value <= 100_000_000

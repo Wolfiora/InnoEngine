@@ -173,11 +173,11 @@ public sealed class ShaderIrStage
                 throw new ArgumentException($"{output.kind} is not an output of the {stage} stage.");
             }
             if (output.kind is ShaderIrOutputKind.ClipPosition or ShaderIrOutputKind.Color
-                && !value.type.IsEquivalentTo(new ShaderSourceType("float4"))
+                && !value.type.IsEquivalentTo(ShaderSourceType.Atomic("float4"))
             ) {
                 throw new ArgumentException($"{output.kind} requires float4.");
             }
-            if (output.kind == ShaderIrOutputKind.Depth && !value.type.IsEquivalentTo(new ShaderSourceType("float")))
+            if (output.kind == ShaderIrOutputKind.Depth && !value.type.IsEquivalentTo(ShaderSourceType.Atomic("float")))
             {
                 throw new ArgumentException("Depth requires float.");
             }
@@ -201,8 +201,8 @@ public sealed class ShaderIrStage
         }
     }
 
-    private bool RequiresFragment(ShaderIrBlock block)
-        => block.instructions.Any(instruction => (
+    private static bool RequiresFragment(ShaderIrBlock block)
+        => block.instructions.Any(static instruction => (
             instruction.operation is ShaderIrOperation.TextureSample
             or ShaderIrOperation.Discard
             || instruction.regions.Any(RequiresFragment)

@@ -141,7 +141,7 @@ public sealed partial class AssetLoader
         {
             return ImportLocked(normalized);
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
         {
             // A reported failed import is a saved authoring state. An exceptional transaction is not:
             // restore the exact sidecar and refresh its old publication before the history caller retries.
@@ -306,7 +306,7 @@ public sealed partial class AssetLoader
             if (!string.IsNullOrWhiteSpace(path))
             {
                 ValidateSourceReferenceLocked(ownerPath, NormalizeRelativePath(path));
-                context?.DependsOnSource(new AssetPath(path));
+                context?.DependsOnSource(AssetPath.Parse(path));
             }
             context?.DependsOnArtifact(dependency.persistentID);
         }
@@ -317,7 +317,7 @@ public sealed partial class AssetLoader
         AssetImporter importer
     ) {
         string path = GetMetaPath(record.relativePath);
-        bool exists = TryCaptureStamp(path, out AssetSourceFileStamp stamp);
+        bool exists = AssetSourceFileStamp.TryCapture(path, out AssetSourceFileStamp stamp);
         if (m_sourceMetadataStage is null && exists && record.settingsStamp.Equals(stamp))
         {
             return false;
@@ -329,7 +329,7 @@ public sealed partial class AssetLoader
         }
         catch (Exception exception) when (
             exception is IOException or ArgumentException or InvalidOperationException or FormatException
-            && new RetirementFailure(exception).FindPending() is null)
+            && RetirementPendingException.Find(exception) is null)
         {
             // Reimport owns the diagnostic and last-good policy; a read check never repairs source bytes.
             return true;

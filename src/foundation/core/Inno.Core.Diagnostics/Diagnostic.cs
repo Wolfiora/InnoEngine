@@ -7,29 +7,11 @@ namespace Inno.Core.Diagnostics;
 /// </summary>
 public sealed class Diagnostic
 {
-    /// <summary>
-    /// Creates a severity-tagged diagnostic with an optional source location.
-    /// </summary>
-    /// <param name="severity">
-    /// The importance of this diagnostic.
-    /// </param>
-    /// <param name="code">
-    /// A producer-defined code, or null for a diagnostic without a code.
-    /// </param>
-    /// <param name="message">
-    /// The diagnostic text.
-    /// </param>
-    /// <param name="location">
-    /// An optional location in the originating source.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// The diagnostic text is null.
-    /// </exception>
-    public Diagnostic(
+    private Diagnostic(
         DiagnosticSeverity severity,
-        string? code,
+        string code,
         string message,
-        DiagnosticLocation? location = null
+        DiagnosticLocation? location
     ) {
         ArgumentNullException.ThrowIfNull(message);
         this.severity = severity;
@@ -122,4 +104,76 @@ public sealed class Diagnostic
     /// Gets the related source location, or <see langword="null"/> when unavailable.
     /// </summary>
     public DiagnosticLocation? location { get; }
+
+    /// <summary>
+    /// Creates an informational diagnostic value without publishing it.
+    /// </summary>
+    /// <param name="code">
+    /// The stable producer-defined code, or an empty string when no code is available.
+    /// </param>
+    /// <param name="message">
+    /// The human-readable diagnostic message.
+    /// </param>
+    /// <param name="location">
+    /// The related source location, or <see langword="null"/> when unavailable.
+    /// </param>
+    /// <returns>
+    /// An immutable informational diagnostic that can be supplied to <see cref="Diagnostics.Set(string, Diagnostic)"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="message"/> is <see langword="null"/>.
+    /// </exception>
+    public static Diagnostic Info(
+        string code,
+        string message,
+        DiagnosticLocation? location = null
+    ) => new(DiagnosticSeverity.Info, code, message, location);
+
+    /// <summary>
+    /// Creates a warning diagnostic value without publishing it.
+    /// </summary>
+    /// <param name="code">
+    /// The stable producer-defined code, or an empty string when no code is available.
+    /// </param>
+    /// <param name="message">
+    /// The human-readable diagnostic message.
+    /// </param>
+    /// <param name="location">
+    /// The related source location, or <see langword="null"/> when unavailable.
+    /// </param>
+    /// <returns>
+    /// An immutable warning diagnostic that can be supplied to <see cref="Diagnostics.Set(string, Diagnostic)"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="message"/> is <see langword="null"/>.
+    /// </exception>
+    public static Diagnostic Warning(
+        string code,
+        string message,
+        DiagnosticLocation? location = null
+    ) => new(DiagnosticSeverity.Warning, code, message, location);
+
+    /// <summary>
+    /// Creates an error diagnostic value without publishing it.
+    /// </summary>
+    /// <param name="code">
+    /// The stable producer-defined code, or an empty string when no code is available.
+    /// </param>
+    /// <param name="message">
+    /// The human-readable diagnostic message.
+    /// </param>
+    /// <param name="location">
+    /// The related source location, or <see langword="null"/> when unavailable.
+    /// </param>
+    /// <returns>
+    /// An immutable error diagnostic that can be supplied to <see cref="Diagnostics.Set(string, Diagnostic)"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="message"/> is <see langword="null"/>.
+    /// </exception>
+    public static Diagnostic Error(
+        string code,
+        string message,
+        DiagnosticLocation? location = null
+    ) => new(DiagnosticSeverity.Error, code, message, location);
 }

@@ -28,19 +28,6 @@ public sealed class TypeCacheSnapshot
     private readonly TypeQueryRegistry m_queryRegistry;
     private readonly IReadOnlyDictionary<Assembly, AssemblyModuleInfo> m_modules;
 
-    internal TypeCacheSnapshot()
-    {
-        m_metadata = [];
-        m_types = [];
-        m_typeRefs = [];
-        m_typesByAssembly = [];
-        m_identityRegistry = new TypeIdentityRegistry();
-        m_identityRegistry.Rebuild([], previous: null);
-        m_queryRegistry = new TypeQueryRegistry();
-        m_queryRegistry.Rebuild([], m_identityRegistry);
-        m_modules = new Dictionary<Assembly, AssemblyModuleInfo>();
-    }
-
     private TypeCacheSnapshot(
         long version,
         ITypeCatalogSource? source,
@@ -352,6 +339,8 @@ public sealed class TypeCacheSnapshot
             .SingleOrDefault();
     }
 
+    internal static TypeCacheSnapshot empty => CreateEmpty();
+
     internal IReadOnlyList<Type> runtimeTypes => m_types;
 
     internal bool TryResolve(
@@ -359,10 +348,11 @@ public sealed class TypeCacheSnapshot
         out Type? type
     ) => m_identityRegistry.TryResolveType(typeRef, out type);
 
-    internal TypeCacheSnapshot BuildNext(
+    internal static TypeCacheSnapshot Build(
         AssemblyCatalogSnapshot catalog,
         ITypeCatalogSource source,
-        long nextVersion
+        TypeCacheSnapshot? previous,
+        long version
     ) {
         ArgumentNullException.ThrowIfNull(catalog);
 
@@ -375,7 +365,7 @@ public sealed class TypeCacheSnapshot
             {
                 continue;
             }
-            if (m_typesByAssembly.TryGetValue(assembly, out Type[]? cachedTypes))
+            if (previous is not null && previous.m_typesByAssembly.TryGetValue(assembly, out Type[]? cachedTypes))
             {
                 typesByAssembly.Add(assembly, cachedTypes);
                 discoveredTypes.AddRange(cachedTypes);
@@ -418,12 +408,12 @@ public sealed class TypeCacheSnapshot
         Dictionary<Type, TypeCatalogMetadata> metadata = types.ToDictionary(
             static type => type,
             type => (
-                m_metadata.TryGetValue(type, out TypeCatalogMetadata? existing)
+                previous is not null && previous.m_metadata.TryGetValue(type, out TypeCatalogMetadata? existing)
                 ? existing
                 : source.GetMetadata(type)
             )
         );
-        identities.Rebuild(metadata.Values, m_identityRegistry);
+        identities.Rebuild(metadata.Values, previous?.m_identityRegistry);
         var queries = new TypeQueryRegistry();
         queries.Rebuild(metadata.Values, identities);
         var modules = new Dictionary<Assembly, AssemblyModuleInfo>();
@@ -431,6 +421,15 @@ public sealed class TypeCacheSnapshot
         {
             if (catalog.TryGetModule(assembly, out AssemblyModuleInfo? module)) modules.Add(assembly, module!);
         }
-        return new TypeCacheSnapshot(nextVersion, source, metadata, types, typesByAssembly, identities, queries, modules);
+        return new TypeCacheSnapshot(version, source, metadata, types, typesByAssembly, identities, queries, modules);
+    }
+
+    private static TypeCacheSnapshot CreateEmpty()
+    {
+        var identities = new TypeIdentityRegistry();
+        identities.Rebuild([], previous: null);
+        var queries = new TypeQueryRegistry();
+        queries.Rebuild([], identities);
+        return new TypeCacheSnapshot(0, null, [], [], [], identities, queries, new Dictionary<Assembly, AssemblyModuleInfo>());
     }
 }

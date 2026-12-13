@@ -14,14 +14,14 @@ internal sealed class ExitPlayModeAction(IEditorPlayMode playMode) : EditorActio
            or EditorPlayModeState.Preparing
            or EditorPlayModeState.Playing
            or EditorPlayModeState.Failed
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("Play Mode is not active.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Play Mode is not active.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext context)
         => playMode.ExitPlayMode()
-           ? new EditorActionResult()
-           : new EditorActionResult(
+           ? EditorActionResult.Success()
+           : EditorActionResult.Failure(
                EditorActionStatus.Unavailable,
                "The Play Mode request was rejected in state " + playMode.state + "."
            );

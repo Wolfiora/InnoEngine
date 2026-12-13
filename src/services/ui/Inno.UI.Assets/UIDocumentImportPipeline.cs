@@ -63,7 +63,7 @@ public sealed class UIDocumentImportPipeline
         var fonts = new List<UIDocumentFontFace>(analysis.fonts.Count);
         foreach (UIDocumentFontDeclaration declaration in analysis.fonts)
         {
-            FontAsset font = context.ResolveDependency<FontAsset>(new AssetPath(declaration.assetPath));
+            FontAsset font = context.ResolveDependency<FontAsset>(AssetPath.Parse(declaration.assetPath));
             if (font.isMissing || font.metadata is not { faceCount: > 0 })
             {
                 throw new InvalidDataException($"UI font asset '{declaration.assetPath}' has no usable face.");
@@ -80,11 +80,10 @@ public sealed class UIDocumentImportPipeline
         }
         string sourceUri = $"innoasset://{context.assetPath.source.value}/{context.assetPath.localPath}";
         var source = new UIDocumentSource(language, analysis.text!, sourceUri);
-        var document = new UIDocumentAsset();
-        output.SetAsset(document);
+        output.SetAsset(new UIDocumentAsset());
         await output.WriteArtifactAsync(
             "runtime",
-            document.CreateRuntimePayload(implementationID, source, fonts),
+            UIDocumentAsset.CreateRuntimePayload(implementationID, source, fonts),
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
     }

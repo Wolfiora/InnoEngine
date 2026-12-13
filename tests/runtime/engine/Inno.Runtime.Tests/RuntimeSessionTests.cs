@@ -18,9 +18,6 @@ namespace Inno.Runtime.Tests;
 
 public sealed class RuntimeSessionTests : IDisposable
 {
-    private readonly LogSessionContext m_logContext = new();
-    private readonly SerializationContext m_emptyContext = new();
-
     private readonly string m_root = Path.Combine(
         Path.GetTempPath(),
         "InnoRuntimeSessionTests",
@@ -41,13 +38,13 @@ public sealed class RuntimeSessionTests : IDisposable
         Assert.Equal(0, Time.frameCount);
         Assert.Empty(SceneManager.loadedScenes);
         Assert.Same(second.identities, IdentityAllocator.current);
-        Assert.Equal(second.sessionID, m_logContext.current);
+        Assert.Equal(second.sessionID, LogSessionContext.current);
 
         inner.Dispose();
         Assert.Equal(1, Time.frameCount);
         Assert.Same(scene, Assert.Single(SceneManager.loadedScenes));
         Assert.Same(first.identities, IdentityAllocator.current);
-        Assert.Equal(first.sessionID, m_logContext.current);
+        Assert.Equal(first.sessionID, LogSessionContext.current);
         first.Dispose();
         Assert.Throws<ObjectDisposedException>(() => Time.frameCount);
         Assert.Throws<ObjectDisposedException>(() => Random.value);
@@ -77,7 +74,7 @@ public sealed class RuntimeSessionTests : IDisposable
             using IDisposable scope = first.EnterExecutionScope();
             Log.Info("first");
             host.logs.Flush();
-            Diagnostics.Set("build", new Diagnostic(DiagnosticSeverity.Error, "FAIL", "Project build failed."));
+            Diagnostics.Set("build", Diagnostic.Error("FAIL", "Project build failed."));
             Assert.Single(host.diagnostics.Capture());
         }
 
@@ -204,7 +201,7 @@ public sealed class RuntimeSessionTests : IDisposable
         using EngineHost destinationHost = CreateHost("Destination");
         using RuntimeSession source = sourceHost.CreateSession(CreateOptions("source", RuntimeSessionKind.Edit));
         using RuntimeSession destination = destinationHost.CreateSession(CreateOptions("destination", RuntimeSessionKind.Play));
-        SerializationContext context = m_emptyContext;
+        SerializationContext context = SerializationContext.empty;
         Guid activeID;
         ReadOnlyMemory<byte> firstPayload;
         ReadOnlyMemory<byte> secondPayload;

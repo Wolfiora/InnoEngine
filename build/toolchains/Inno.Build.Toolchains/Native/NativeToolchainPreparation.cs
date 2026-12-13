@@ -11,25 +11,12 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class NativeToolchainPreparation
 {
-    private readonly string[] m_ambientCompilerVariables =
+    private static readonly string[] AMBIENT_COMPILER_VARIABLES =
     [
         "CL", "_CL_", "LINK", "_LINK_", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS",
         "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH",
         "CMAKE_GENERATOR", "CMAKE_GENERATOR_PLATFORM", "CMAKE_GENERATOR_TOOLSET", "CMAKE_GENERATOR_INSTANCE"
     ];
-
-    /// <summary>
-    /// Creates a child-process environment that clears undeclared ambient compiler policy.
-    /// </summary>
-    /// <returns>
-    /// A caller-owned dictionary to populate with explicitly selected SDK variables.
-    /// </returns>
-    public Dictionary<string, string> CreateEnvironment()
-        => m_ambientCompilerVariables.ToDictionary(
-            static variable => variable,
-            static _ => string.Empty,
-            StringComparer.OrdinalIgnoreCase
-        );
 
     /// <summary>
     /// Validates and freezes a provider's complete tool selection before product staging,
@@ -112,4 +99,17 @@ public sealed class NativeToolchainPreparation
             compilerInputs
         );
     }
+
+    /// <summary>
+    /// Creates a child-process environment that clears undeclared ambient compiler policy.
+    /// </summary>
+    /// <returns>
+    /// A caller-owned dictionary to populate with explicitly selected SDK variables.
+    /// </returns>
+    public static Dictionary<string, string> CreateEnvironment()
+        => AMBIENT_COMPILER_VARIABLES.ToDictionary(
+            static variable => variable,
+            static _ => string.Empty,
+            StringComparer.OrdinalIgnoreCase
+        );
 }

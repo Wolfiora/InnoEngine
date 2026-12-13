@@ -117,13 +117,20 @@ internal sealed class SerializationMetadataScope
         return code.ToString();
     }
 
-    private string ChildName(
+    internal static bool CanExtend(INamedTypeSymbol owner)
+        => owner.TypeParameters.Length == 0 && !owner.IsFileLocal && owner.DeclaringSyntaxReferences.Length > 0
+           && owner.DeclaringSyntaxReferences.All(static reference => (
+               reference.GetSyntax() is TypeDeclarationSyntax syntax
+               && syntax.Modifiers.Any(SyntaxKind.PartialKeyword)
+           ));
+
+    private static string ChildName(
         SerializationMetadataScope child,
         bool root
     ) => (root ? child.owner!.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) : "@" + child.owner!.Name)
          + "." + CATALOG;
 
-    private string Declaration(INamedTypeSymbol type)
+    private static string Declaration(INamedTypeSymbol type)
     {
         string visibility = type.DeclaredAccessibility switch
         {

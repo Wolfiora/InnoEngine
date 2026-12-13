@@ -12,12 +12,9 @@ namespace Inno.Build.Toolchains;
 internal sealed class ManagedInputEvaluatorPreparation
 {
     private readonly BuildArtifactManifest m_buildArtifactManifest = new();
-    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
-    private readonly BuildArtifactWriteLease.Source m_buildArtifactWriteLeaseSource = new();
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
     internal async ValueTask<Result> PrepareAsync(
@@ -25,8 +22,6 @@ internal sealed class ManagedInputEvaluatorPreparation
         DotNetSdkDescriptor sdk,
         CancellationToken cancellationToken
     ) {
-        var leases = new FileLeaseSource();
-        var directories = new ProcessDirectoryStore();
         var atomicDirectory = new AtomicDirectory();
         using Stream source = typeof(ManagedInputEvaluatorPreparation).Assembly.GetManifestResourceStream(
             "Inno.Build.Toolchains.Managed.ManagedInputGraphTask.cs.txt"
@@ -49,7 +44,7 @@ internal sealed class ManagedInputEvaluatorPreparation
             "NuGet.Frameworks.dll"
         ];
         NativeBuildInput[] inputs = assemblies
-            .Select(name => m_nativeBuildInputResolver.FromPath(context.engineRoot, Path.Combine(sdkRoot, name)))
+            .Select(name => NativeBuildInput.FromPath(context.engineRoot, Path.Combine(sdkRoot, name)))
             .Concat(
                 new[]
                 {
@@ -58,7 +53,7 @@ internal sealed class ManagedInputEvaluatorPreparation
                     Path.Combine(sdkRoot, "Roslyn", "bincore"),
                     Path.Combine(sdkRoot, "Microsoft.NETCoreSdk.BundledVersions.props")
                 }
-                    .Select(path => m_nativeBuildInputResolver.FromPath(context.engineRoot, path))
+                    .Select(path => NativeBuildInput.FromPath(context.engineRoot, path))
             )
             .ToArray();
         string[] declarations = ["managed-input-evaluator", "net10.0", "Release", sdk.sdkIdentity, code, compilerInputsCode];
@@ -73,7 +68,7 @@ internal sealed class ManagedInputEvaluatorPreparation
             cancellationToken
         );
         using FileLease activity = await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
-        BuildArtifactReadLease? existing = await m_buildArtifactReadLeaseSource.TryAcquireAsync(
+        BuildArtifactReadLease? existing = await BuildArtifactReadLease.TryAcquireAsync(
             directory,
             Path.GetDirectoryName(directory)!,
             fingerprint,
@@ -94,16 +89,16 @@ internal sealed class ManagedInputEvaluatorPreparation
                 throw;
             }
         }
-        using (FileLease generation = await leases.AcquireAsync(
+        using (FileLease generation = await FileLease.AcquireAsync(
             directory + ".generation.lock",
             Timeout.InfiniteTimeSpan,
             cancellationToken
         ).ConfigureAwait(false)
         ) {
             Verify("managed-evaluator-lock");
-            if (!m_buildArtifactManifest.IsComplete(directory, fingerprint, ["Outputs"], context))
+            if (!BuildArtifactManifest.IsComplete(directory, fingerprint, ["Outputs"], context))
             {
-                using ProcessOwnedDirectory candidateOwner = await directories.CreateAsync(
+                using ProcessOwnedDirectory candidateOwner = await ProcessOwnedDirectory.CreateAsync(
                     Path.GetDirectoryName(directory)!,
                     cancellationToken
                 ).ConfigureAwait(false);
@@ -174,7 +169,7 @@ internal sealed class ManagedInputEvaluatorPreparation
                         Directory.Delete(intermediate, recursive: true);
                     }
                     m_buildArtifactManifest.Write(candidate, fingerprint, ["Outputs"], context);
-                    using BuildArtifactWriteLease mutation = await m_buildArtifactWriteLeaseSource.AcquireAsync(
+                    using BuildArtifactWriteLease mutation = await BuildArtifactWriteLease.AcquireAsync(
                         directory,
                         Path.GetDirectoryName(directory)!,
                         cancellationToken
@@ -194,7 +189,7 @@ internal sealed class ManagedInputEvaluatorPreparation
                 }
             }
         }
-        BuildArtifactReadLease reading = await m_buildArtifactReadLeaseSource.AcquireAsync(
+        BuildArtifactReadLease reading = await BuildArtifactReadLease.AcquireAsync(
             directory,
             Path.GetDirectoryName(directory)!,
             fingerprint,

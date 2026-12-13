@@ -4,11 +4,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed class AvaloniaPanelQuery
-{
+internal sealed class AvaloniaPanelQuery(
+    IEditorInteractionHost interactions,
+    Action<string?> reportStatus
+) {
     internal List<T> Capture<T>(
-        IEditorInteractionHost interactions,
-        Action<string?> reportStatus,
         string query,
         EditorObjectReference[]? targets = null,
         string? argumentJson = null

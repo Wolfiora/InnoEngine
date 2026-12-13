@@ -10,16 +10,15 @@ public sealed class SerializationContext
 {
     private readonly KeyValuePair<Type, object>[] m_values;
 
-    /// <summary>
-    /// Creates an empty serialization context.
-    /// </summary>
-    public SerializationContext()
-        : this([]) {}
-
     private SerializationContext(KeyValuePair<Type, object>[] values)
     {
         m_values = values;
     }
+
+    /// <summary>
+    /// Gets an empty serialization context.
+    /// </summary>
+    public static SerializationContext empty { get; } = new([]);
 
     /// <summary>
     /// Returns a new context containing the supplied value under its declared context type.

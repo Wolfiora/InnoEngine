@@ -19,7 +19,6 @@ public sealed class DocumentationSnapshot : IDisposable
 {
     private const int MAX_CONTENT = 16_000;
     private readonly PathBoundary m_pathsService = new();
-    private readonly FileLeaseSource m_leases = new();
     private readonly string m_cache;
     private readonly DocumentationManifest m_manifest;
     private readonly FileLease m_reading;
@@ -617,7 +616,7 @@ public sealed class DocumentationSnapshot : IDisposable
         DocumentationPageReference reference = m_manifest.pages[path];
         DocumentationStore.RequireHash(reference.key, "page payload");
         string lease = m_pathsService.RequireUnlinkedPath(m_cache, Path.Combine(m_cache, "leases", reference.key + ".lock"));
-        using FileLease reading = await m_leases.AcquireSharedAsync(
+        using FileLease reading = await FileLease.AcquireSharedAsync(
             lease,
             Timeout.InfiniteTimeSpan,
             cancellationToken

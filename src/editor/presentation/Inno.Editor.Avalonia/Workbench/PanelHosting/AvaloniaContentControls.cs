@@ -13,40 +13,34 @@ using DockEdge = Avalonia.Controls.Dock;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed class AvaloniaContentControls
+internal sealed class AvaloniaContentControls(IEditorInteractionHost interactions)
 {
-    internal const double PANEL_CONTENT_INSET = 12;
-
-    private readonly AvaloniaFormFields m_formFields = new();
-    private readonly AvaloniaInspectorControls m_inspectorControls = new();
+    internal static readonly Thickness PANEL_CONTENT_INSET = new(12);
 
     internal StackPanel Create(
         EditorPanelContent content,
-        IEditorInteractionHost interactions,
         Func<DragEventArgs, Guid?> resolveDrag,
         AssetDeploymentScope scope = AssetDeploymentScope.AuthoringOnly,
         Action<Action>? dispatch = null,
         Func<string, Control?>? createPropertyRow = null
     ) {
         var items = new StackPanel { Spacing = 8 };
-        Populate(items, content, interactions, resolveDrag, scope, dispatch, createPropertyRow);
+        Populate(items, content, resolveDrag, scope, dispatch, createPropertyRow);
         return items;
     }
 
     internal Control CreateWorkspace(
         EditorPanelContent content,
-        IEditorInteractionHost interactions,
         Func<DragEventArgs, Guid?> resolveDrag
     ) {
         var workspace = new DockPanel { LastChildFill = true };
-        Populate(workspace, content, interactions, resolveDrag, AssetDeploymentScope.AuthoringOnly, null, null);
+        Populate(workspace, content, resolveDrag, AssetDeploymentScope.AuthoringOnly, null, null);
         return workspace;
     }
 
     private void Populate(
         Panel items,
         EditorPanelContent content,
-        IEditorInteractionHost interactions,
         Func<DragEventArgs, Guid?> resolveDrag,
         AssetDeploymentScope scope,
         Action<Action>? dispatch,
@@ -75,7 +69,7 @@ internal sealed class AvaloniaContentControls
             ) =>
             {
                 var declaredType = new WeakReference<Type>(type);
-                ComboBox picker = m_formFields.SelectAssetReference(
+                ComboBox picker = new AvaloniaFormFields(resolveDrag).SelectAssetReference(
                     label,
                     token,
                     () => (
@@ -84,10 +78,9 @@ internal sealed class AvaloniaContentControls
                         ? assets.GetReferenceChoices(target, scope, owner)
                         : []
                     ),
-                    resolveDrag,
                     value => Dispatch(() => update(value))
                 );
-                Add(m_inspectorControls.CreatePropertyRow(label, picker));
+                Add(AvaloniaInspectorControls.CreatePropertyRow(label, picker));
             },
             (
                 type,
@@ -154,7 +147,7 @@ internal sealed class AvaloniaContentControls
                 DockPanel.SetDock(control, DockEdge.Top);
                 if (!hostedView)
                 {
-                    control.Margin = new Thickness(PANEL_CONTENT_INSET);
+                    control.Margin = PANEL_CONTENT_INSET;
                 }
             }
             items.Children.Add(control);

@@ -118,7 +118,7 @@ public sealed class ShaderSourceNodeCompiler : IShaderNodeCompiler
         }
     }
 
-    private ShaderSourceModuleAnalysis RequireModule(ShaderNodeDescriptionContext context)
+    private static ShaderSourceModuleAnalysis RequireModule(ShaderNodeDescriptionContext context)
     {
         ShaderSourceModuleAnalysis? module = context.sourceModule;
         if (module is null)

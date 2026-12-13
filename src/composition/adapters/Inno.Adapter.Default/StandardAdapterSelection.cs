@@ -25,12 +25,12 @@ public sealed class StandardAdapterSelection
     public AdapterSelection Create(StorageBackendID storage)
         => new()
     {
-        platform = new PlatformBackendID(PlatformBackendID.SDL3),
-        input = new InputBackendID(InputBackendID.EVENTS),
+        platform = PlatformBackendID.sdl3,
+        input = InputBackendID.events,
         storage = storage,
-        rendering = new RenderingBackendID(RenderingBackendID.BGFX),
-        audio = new AudioBackendID(AudioBackendID.MINI_AUDIO),
-        text = new TextBackendID(TextBackendID.FREE_TYPE_HARF_BUZZ),
-        ui = new UIBackendID(UIBackendID.RML_UI)
+        rendering = RenderingBackendID.bgfx,
+        audio = AudioBackendID.miniAudio,
+        text = TextBackendID.freeTypeHarfBuzz,
+        ui = UIBackendID.rmlUI
     };
 }

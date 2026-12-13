@@ -6,7 +6,7 @@ namespace Inno.Scripting.Compiler;
 
 internal sealed class ScriptTypeIdentity
 {
-    private readonly Guid m_scriptSourceNamespace = Guid.Parse("6ca29f90-69d4-4f27-b42b-fdad7cc10e6a");
+    private static readonly Guid SCRIPT_SOURCE_NAMESPACE = Guid.Parse("6ca29f90-69d4-4f27-b42b-fdad7cc10e6a");
 
     internal Guid CreateCanonical(Guid sourcePersistentID)
     {
@@ -14,10 +14,10 @@ internal sealed class ScriptTypeIdentity
         {
             throw new ArgumentException("A script source identity is required.", nameof(sourcePersistentID));
         }
-        return CreateGuidV5(m_scriptSourceNamespace, sourcePersistentID.ToString("D"));
+        return CreateGuidV5(SCRIPT_SOURCE_NAMESPACE, sourcePersistentID.ToString("D"));
     }
 
-    private Guid CreateGuidV5(
+    private static Guid CreateGuidV5(
         Guid namespaceID,
         string name
     ) {
@@ -39,7 +39,7 @@ internal sealed class ScriptTypeIdentity
         return new Guid(guidBytes);
     }
 
-    private void SwapGuidByteOrder(byte[] bytes)
+    private static void SwapGuidByteOrder(byte[] bytes)
     {
         (bytes[0], bytes[3]) = (bytes[3], bytes[0]);
         (bytes[1], bytes[2]) = (bytes[2], bytes[1]);

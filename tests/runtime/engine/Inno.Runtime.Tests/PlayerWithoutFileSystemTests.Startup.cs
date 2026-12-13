@@ -47,18 +47,18 @@ public sealed partial class PlayerWithoutFileSystemTests
         MemoryPlayerSource source = CreateDeployment(root);
         Assert.False(Directory.Exists(root));
         var modules = new DotNetAssemblyCatalogSource(typeof(PlayerWithoutFileSystemTests).Assembly);
-        GameCodeDeployment deployment = source.manifest.CreateDeployment();
+        GameCodeDeployment deployment = GameCodeDeployment.FromManifest(source.manifest.modules);
         var options = new PlayerLaunchOptions
         {
             adapterSelection = new AdapterSelection
             {
-                platform = new PlatformBackendID(PlatformBackendID.SDL3),
-                input = new InputBackendID(InputBackendID.EVENTS),
-                rendering = new RenderingBackendID(RenderingBackendID.BGFX),
-                storage = new StorageBackendID(StorageBackendID.FILE_SYSTEM),
-                audio = new AudioBackendID(AudioBackendID.MINI_AUDIO),
-                text = new TextBackendID(TextBackendID.FREE_TYPE_HARF_BUZZ),
-                ui = new UIBackendID(UIBackendID.RML_UI)
+                platform = PlatformBackendID.sdl3,
+                input = InputBackendID.events,
+                rendering = RenderingBackendID.bgfx,
+                storage = StorageBackendID.fileSystem,
+                audio = AudioBackendID.miniAudio,
+                text = TextBackendID.freeTypeHarfBuzz,
+                ui = UIBackendID.rmlUI
             },
             modules = modules,
             types = new ReflectionTypeCatalogSource(),
@@ -115,15 +115,15 @@ public sealed partial class PlayerWithoutFileSystemTests
                 identities,
                 engine.diagnostics,
                 engine.logs,
-                new AssetPipelineOptions(assetsDirectory, Path.Combine(root, "Library")) with
+                AssetPipelineOptions.Create(assetsDirectory, Path.Combine(root, "Library")) with
                 {
                     enableFileSystemWatcher = false
                 }
             );
             Assert.True(
                 assets.Save(
-                    new AssetPath(new AssetSourceID(), "Startup.iscene"),
-                    new SceneAsset(new GameScene("Memory scene"), engine.serialization, assets)
+                    AssetPath.Project("Startup.iscene"),
+                    SceneAsset.Capture(new GameScene("Memory scene"), engine.serialization, assets)
                 )
             );
             using var settings = new ProjectSettingsStore(

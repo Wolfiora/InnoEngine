@@ -13,8 +13,6 @@ namespace Inno.Adapter.Input;
 /// </summary>
 public sealed partial class EventInputBackend : IInputBackend
 {
-    private readonly Gamepad m_gamepad = new();
-
     private readonly HashSet<KeyCode> m_keysDown = [];
     private readonly HashSet<KeyCode> m_keysPressed = [];
     private readonly HashSet<KeyCode> m_keysReleased = [];
@@ -222,8 +220,8 @@ public sealed partial class EventInputBackend : IInputBackend
                     m_keysPressed.Clear();
                     m_mouseButtonsPressed.Clear();
                     m_textInput.Clear();
-                    m_mouseDelta = default(Vector2);
-                    m_scrollDelta = default(Vector2);
+                    m_mouseDelta = Vector2.ZERO;
+                    m_scrollDelta = Vector2.ZERO;
                     m_modifiers = KeyModifier.None;
                     break;
             }
@@ -265,8 +263,8 @@ public sealed partial class EventInputBackend : IInputBackend
             m_keysReleased.Clear();
             m_mouseButtonsPressed.Clear();
             m_mouseButtonsReleased.Clear();
-            m_mouseDelta = default(Vector2);
-            m_scrollDelta = default(Vector2);
+            m_mouseDelta = Vector2.ZERO;
+            m_scrollDelta = Vector2.ZERO;
             m_textInput.Clear();
             m_changes.Clear();
             return snapshot;

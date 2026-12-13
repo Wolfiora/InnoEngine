@@ -19,7 +19,7 @@ internal sealed class ScriptDeploymentReferenceResolver
 {
     private const string GENERATOR_CONTRACT = "Inno.ScriptingGeneratorContract";
 
-    private readonly Assembly[] m_generators =
+    private static readonly Assembly[] GENERATORS =
     [
         typeof(RuntimeModuleCatalogGenerator).Assembly,
         typeof(SerializationConverterGenerator).Assembly
@@ -30,7 +30,7 @@ internal sealed class ScriptDeploymentReferenceResolver
         CancellationToken cancellationToken
     ) {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        IEnumerable<string> generators = m_generators.Select(generator => (
+        IEnumerable<string> generators = GENERATORS.Select(generator => (
             Path.Combine(inputs.generatorDirectory, generator.GetName().Name + ".dll")
         ));
         long bytes = 0;
@@ -55,7 +55,7 @@ internal sealed class ScriptDeploymentReferenceResolver
     ) {
         string[] paths = EnumerateRuntime(inputs);
         var selectedPaths = new HashSet<string>(paths, StringComparer.Ordinal);
-        foreach (Assembly generator in m_generators)
+        foreach (Assembly generator in GENERATORS)
         {
             selectedPaths.Add(Path.Combine(inputs.generatorDirectory, generator.GetName().Name + ".dll"));
         }
@@ -118,7 +118,7 @@ internal sealed class ScriptDeploymentReferenceResolver
             references.Add(MetadataReference.CreateFromImage(image, filePath: path));
         }
 
-        foreach (Assembly generator in m_generators)
+        foreach (Assembly generator in GENERATORS)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string name = generator.GetName().Name!;
@@ -155,7 +155,7 @@ internal sealed class ScriptDeploymentReferenceResolver
         );
     }
 
-    private string[] EnumerateRuntime(ScriptRuntimeDeploymentInputs inputs)
+    private static string[] EnumerateRuntime(ScriptRuntimeDeploymentInputs inputs)
     {
         string normalizedDirectory = inputs.referenceDirectory;
         if (!Directory.Exists(normalizedDirectory))
@@ -183,7 +183,7 @@ internal sealed class ScriptDeploymentReferenceResolver
         return paths;
     }
 
-    private void VerifyImage(
+    private static void VerifyImage(
         IReadOnlyDictionary<string, string> selection,
         IncrementalHash fingerprint,
         string path,
@@ -197,7 +197,7 @@ internal sealed class ScriptDeploymentReferenceResolver
         fingerprint.AppendData(digest);
     }
 
-    private MetadataReader ReadMetadata(
+    private static MetadataReader ReadMetadata(
         PEReader reader,
         string path
     ) {
@@ -213,7 +213,7 @@ internal sealed class ScriptDeploymentReferenceResolver
         return metadata;
     }
 
-    private string? ReadGeneratorContract(MetadataReader metadata)
+    private static string? ReadGeneratorContract(MetadataReader metadata)
     {
         string? contract = null;
         foreach (CustomAttributeHandle handle in metadata.GetAssemblyDefinition().GetCustomAttributes())
@@ -248,7 +248,7 @@ internal sealed class ScriptDeploymentReferenceResolver
         return contract;
     }
 
-    private void Append(
+    private static void Append(
         IncrementalHash hash,
         string value
     ) {

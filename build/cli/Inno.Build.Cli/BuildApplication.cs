@@ -12,8 +12,6 @@ namespace Inno.Build.Cli;
 /// </summary>
 public sealed partial class BuildApplication
 {
-    private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
-
     /// <summary>
     /// Runs one build command without taking ownership of the caller's cancellation source.
     /// </summary>
@@ -65,7 +63,7 @@ public sealed partial class BuildApplication
                 case "verify":
                     if (Array.IndexOf(options, "--metadata-only") >= 0 && Array.IndexOf(options, "--dotnet") < 0)
                     {
-                        options = [..options, "--dotnet", m_standardBuildEnvironment.ResolveManagedHost()];
+                        options = [..options, "--dotnet", StandardBuildEnvironment.ResolveManagedHost()];
                     }
                     return ArchitectureValidator.Execute(options, cancellationToken);
                 case "style":
@@ -86,7 +84,7 @@ public sealed partial class BuildApplication
                 case "bindings":
                 case "support-pack":
                 case "shader":
-                    var parsed = new BuildCommandLine(options);
+                    BuildCommandLine parsed = BuildCommandLine.Parse(options);
                     string[] specific = command switch
                     {
                         "native-dependencies" => ["product", "release", "input", "output", "operation", "configurations"],

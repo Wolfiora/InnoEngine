@@ -7,14 +7,22 @@ using Inno.Build.WindowsX64;
 
 namespace Inno.Build.Products.Tests;
 
-internal static class BuildTestProducts
+internal sealed class BuildTestProducts
 {
+    private readonly BuildDistribution m_distribution = Distribution();
+
+    internal ProductNativeBuildPlan Player() => m_distribution.ResolveNativeProduct("windows-x64", "player").plan;
+
+    internal ProductNativeBuildPlan Editor() => m_distribution.ResolveNativeProduct("windows-x64", "editor").plan;
+
+    internal ProductNativeBuildPlan StaticPlayer() => m_distribution.ResolveNativeProduct("browser-wasm", "player").plan;
+
     internal static BuildHostDescriptor WindowsHost()
         => new WindowsBuildHostProvider().TryCapture()
            ?? throw new PlatformNotSupportedException("This native fixture requires a Windows build host.");
 
     internal static BuildDistribution Distribution()
-        => new StandardBuildDistribution.Factory().Create(
+        => StandardBuildDistribution.Create(
             new BuildCompositionContext(
                 "explicit-sdk",
                 Path.GetTempPath(),
@@ -22,10 +30,4 @@ internal static class BuildTestProducts
                 new BuildTargetID("windows-x64")
             )
         ).build;
-
-    internal static ProductNativeBuildPlan Player() => Distribution().ResolveNativeProduct("windows-x64", "player").plan;
-
-    internal static ProductNativeBuildPlan Editor() => Distribution().ResolveNativeProduct("windows-x64", "editor").plan;
-
-    internal static ProductNativeBuildPlan StaticPlayer() => Distribution().ResolveNativeProduct("browser-wasm", "player").plan;
 }

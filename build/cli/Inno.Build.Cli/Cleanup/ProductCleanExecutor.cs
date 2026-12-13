@@ -9,28 +9,6 @@ namespace Inno.Build.Cli;
 
 internal sealed class ProductCleanExecutor
 {
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
-
-    internal ValueTask<FileLease> AcquireAsync(
-        BuildCommandContext context,
-        CancellationToken cancellationToken
-    ) {
-        var leases = new FileLeaseSource();
-        return leases.AcquireAsync(
-            Path.Combine(
-                context.root,
-                "artifacts",
-                "products",
-                "editor",
-                context.target.value,
-                context.configuration,
-                "product.lock"
-            ),
-            TimeSpan.FromSeconds(10),
-            cancellationToken
-        );
-    }
-
     internal void Execute(
         ProductCleanPlan plan,
         bool dryRun,
@@ -48,8 +26,25 @@ internal sealed class ProductCleanExecutor
             Console.WriteLine($"{(dryRun ? "Would clean" : "Cleaning")} {directory}");
             if (!dryRun)
             {
-                m_toolchainEnvironment.DeleteDirectory(directory);
+                ToolchainEnvironment.DeleteDirectory(directory);
             }
         }
     }
+
+    internal static ValueTask<FileLease> AcquireAsync(
+        BuildCommandContext context,
+        CancellationToken cancellationToken
+    ) => FileLease.AcquireAsync(
+        Path.Combine(
+            context.root,
+            "artifacts",
+            "products",
+            "editor",
+            context.target.value,
+            context.configuration,
+            "product.lock"
+        ),
+        TimeSpan.FromSeconds(10),
+        cancellationToken
+    );
 }

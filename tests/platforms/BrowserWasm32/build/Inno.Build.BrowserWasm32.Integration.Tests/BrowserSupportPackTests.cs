@@ -14,7 +14,6 @@ namespace Inno.Build.BrowserWasm32.Integration.Tests;
 
 public sealed class BrowserSupportPackTests : IDisposable
 {
-    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
 
     private readonly string m_root = Path.Combine(
@@ -34,7 +33,7 @@ public sealed class BrowserSupportPackTests : IDisposable
     [Fact]
     public async Task BrowserPackRequiresItsStaticGameLinkerClosure()
     {
-        ProductNativeBuildPlan plan = m_standardBuildDistributionFactory.Create(
+        ProductNativeBuildPlan plan = StandardBuildDistribution.Create(
             new BuildCompositionContext(
                 "explicit-sdk",
                 Path.GetTempPath(),
@@ -43,7 +42,7 @@ public sealed class BrowserSupportPackTests : IDisposable
             )
         ).build
             .ResolveNativeProduct("browser-wasm", "player").plan;
-        IPlayerSupportPackValidator validator = m_standardBuildDistributionFactory.Create(
+        IPlayerSupportPackValidator validator = StandardBuildDistribution.Create(
             m_standardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID("windows-x64"))
         ).build.platforms
             .Single(static platform => platform.descriptor.id == new BuildTargetID("browser-wasm")).supportPackSource;

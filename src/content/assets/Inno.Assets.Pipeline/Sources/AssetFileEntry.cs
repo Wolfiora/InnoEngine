@@ -14,7 +14,7 @@ public sealed class AssetFileEntry : IdentityObject
     /// </summary>
     public string name
         => string.IsNullOrEmpty(assetPath.localPath)
-           ? assetPath.source == new AssetSourceID()
+           ? assetPath.source == AssetSourceID.project
              ? "Assets"
              : assetPath.source.value
            : Path.GetFileName(assetPath.localPath);
@@ -27,7 +27,7 @@ public sealed class AssetFileEntry : IdentityObject
     /// <summary>
     /// Gets the isolated source path.
     /// </summary>
-    public AssetPath assetPath { get; internal set; } = new(new AssetSourceID(), string.Empty);
+    public AssetPath assetPath { get; internal set; } = AssetPath.Project(string.Empty);
 
     /// <summary>
     /// Gets the owning source mount identity.
@@ -52,7 +52,7 @@ public sealed class AssetFileEntry : IdentityObject
     /// <summary>
     /// Gets the isolated parent directory path.
     /// </summary>
-    public AssetPath parentAssetPath { get; internal set; } = new(new AssetSourceID(), string.Empty);
+    public AssetPath parentAssetPath { get; internal set; } = AssetPath.Project(string.Empty);
 
     /// <summary>
     /// Gets whether the entry represents a directory.

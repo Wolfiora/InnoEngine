@@ -67,12 +67,12 @@ public sealed class UIServiceTests : IDisposable
         using AssetLoader loader = CreateLoader();
 
         UIDocumentAsset document = Assert.IsType<UIDocumentAsset>(
-            loader.Load(new AssetPath(new AssetSourceID(), "Hud.rml"), typeof(UIDocumentAsset))
+            loader.Load(AssetPath.Project("Hud.rml"), typeof(UIDocumentAsset))
         );
 
         Assert.Equal(MARKUP, Assert.IsType<UIDocumentSource>(document.source).text);
-        Assert.Equal(new UIDocumentLanguageID("inno.ui-language.rml"), document.source.language);
-        Assert.Equal("inno.ui.rmlui", document.implementationID);
+        Assert.Equal(RmlUiBackend.documentLanguage, document.source.language);
+        Assert.Equal(UIBackendID.rmlUI.value, document.implementationID);
     }
 
     [Fact]
@@ -236,7 +236,7 @@ public sealed class UIServiceTests : IDisposable
             """);
         using AssetLoader loader = CreateLoader();
         UIDocumentAsset document = Assert.IsType<UIDocumentAsset>(
-            loader.Load(new AssetPath(new AssetSourceID(), "Hud.rml"), typeof(UIDocumentAsset))
+            loader.Load(AssetPath.Project("Hud.rml"), typeof(UIDocumentAsset))
         );
         var artifacts = new RetainingArtifactLookup(loader);
         using var runtime = new UIRuntime(new RmlUiBackend(), artifacts);
@@ -503,9 +503,9 @@ public sealed class UIServiceTests : IDisposable
     private AssetLoader CreateLoader()
         => new(m_types, m_serialization, m_identities, m_diagnostics, m_logs, m_assets, m_library);
 
-    private static UIInputSnapshot EmptyInput() => new(new InputSnapshot(0));
+    private static UIInputSnapshot EmptyInput() => new(InputSnapshot.empty);
 
-    private static UIDocumentSource Rml(string text) => new(new UIDocumentLanguageID(RmlUiBackend.DOCUMENT_LANGUAGE), text);
+    private static UIDocumentSource Rml(string text) => new(RmlUiBackend.documentLanguage, text);
 
     private static string FontPath() => Path.Combine(AppContext.BaseDirectory, "TestData", "LatoLatin-Regular.ttf");
 

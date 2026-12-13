@@ -73,7 +73,7 @@ internal readonly struct SimdMath
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float Dot4(
+    public static float Dot4(
         float ax,
         float ay,
         float az,
@@ -121,7 +121,7 @@ internal readonly struct SimdMath
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float Dot2(
+    public static float Dot2(
         float ax,
         float ay,
         float bx,
@@ -171,7 +171,7 @@ internal readonly struct SimdMath
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float Dot3(
+    public static float Dot3(
         float ax,
         float ay,
         float az,

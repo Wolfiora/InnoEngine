@@ -8,11 +8,6 @@ namespace Inno.Audio;
 public readonly record struct AudioBusID
 {
     /// <summary>
-    /// Protocol value for the mandatory root bus.
-    /// </summary>
-    public const string MASTER_ID = "inno.audio.bus.master";
-
-    /// <summary>
     /// Creates an open mixer bus identifier.
     /// </summary>
     /// <param name="value">
@@ -23,6 +18,11 @@ public readonly record struct AudioBusID
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         this.value = value;
     }
+
+    /// <summary>
+    /// Gets the mandatory root bus identifier.
+    /// </summary>
+    public static AudioBusID master { get; } = new("inno.audio.bus.master");
 
     /// <summary>
     /// Gets the globally stable protocol value.

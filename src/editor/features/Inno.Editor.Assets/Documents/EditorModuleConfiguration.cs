@@ -19,7 +19,6 @@ public sealed class EditorModuleConfiguration : EditorModule
 {
     internal const string HISTORY = "inno.editor-module/configuration";
     private readonly AssetReferenceChoices m_assetReferenceChoices = new();
-    private readonly DataAssetPolicy m_dataAssetPolicy = new();
     private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly AssetSerializationContext m_assetSerializationContext = new();
 
@@ -73,7 +72,7 @@ public sealed class EditorModuleConfiguration : EditorModule
         => m_assetReferenceChoices.Read(
             m_pipeline,
             AssetDeploymentScope.AuthoringOnly,
-            type => m_dataAssetPolicy.MatchesType(type, contract)
+            type => DataAssetDocuments.MatchesType(type, contract)
         );
 
     /// <inheritdoc/>
@@ -117,14 +116,14 @@ public sealed class EditorModuleConfiguration : EditorModule
         byte[] before = Capture(module, property.name);
         if (CreateRevision(before) != edit.revision)
         {
-            return new EditorActionResult(EditorActionStatus.Conflict, "The module property changed after the field was read.");
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The module property changed after the field was read.");
         }
 
         object? value = m_editorValueCodec.ReadJson(edit.json, property.propertyType, m_serialization, m_references);
         object? original = property.GetValue();
         if (Equals(original, value))
         {
-            return new EditorActionResult();
+            return EditorActionResult.Success();
         }
 
         var data = new ChangeData(edit.module, edit.property, before, []);
@@ -135,7 +134,7 @@ public sealed class EditorModuleConfiguration : EditorModule
             m_interactions.NotifyModuleConfigurationChanged(module);
             var change = new EditorHistoryChange(
                 HISTORY,
-                new EditorHistoryPayload(JsonSerializer.SerializeToUtf8Bytes(data with { after = after }))
+                EditorHistoryPayload.FromBytes(JsonSerializer.SerializeToUtf8Bytes(data with { after = after }))
             );
             try
             {
@@ -147,7 +146,7 @@ public sealed class EditorModuleConfiguration : EditorModule
                 throw;
             }
         });
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 
     internal void VerifyHistory(
@@ -171,14 +170,6 @@ public sealed class EditorModuleConfiguration : EditorModule
         byte[] expected = undo ? data.after : data.before;
         byte[] next = undo ? data.before : data.after;
         ApplyWithCompensation(module, data with { before = expected }, () => RestoreAndNotify(module, next));
-    }
-
-    internal ChangeData Read(EditorHistoryChange change)
-    {
-        ChangeData? data = JsonSerializer.Deserialize<ChangeData>(change.payload.ReadBytes());
-        return data is { module.Length: > 0, property.Length: > 0, before.Length: > 0, after.Length: > 0 }
-               ? data
-               : throw new InvalidDataException("Invalid module configuration history payload.");
     }
 
     private bool NeedsReferenceRefresh(AssetObject asset)
@@ -210,7 +201,7 @@ public sealed class EditorModuleConfiguration : EditorModule
             string? revision = IsWritable(property) ? CreateRevision(Capture(module, property.name)) : null;
             return (new(property.name, revision is not null, contracts, json, string.Empty), revision);
         }
-        catch (Exception error) when (m_dataAssetPolicy.Recoverable(error) || error is NotSupportedException)
+        catch (Exception error) when (DataAssetDocuments.Recoverable(error) || error is NotSupportedException)
         {
             return (new(property.name, false, contracts, null, error.Message), null);
         }
@@ -275,10 +266,10 @@ public sealed class EditorModuleConfiguration : EditorModule
         }
     }
 
-    private bool IsWritable(SerializedProperty property)
+    private static bool IsWritable(SerializedProperty property)
         => property.canWrite && (property.visibility & PropertyVisibility.Show) == PropertyVisibility.Show;
 
-    private bool IsVisible(SerializedProperty property)
+    private static bool IsVisible(SerializedProperty property)
         => property.canRead && (property.visibility & PropertyVisibility.RuntimeGet) != 0;
 
     internal sealed record ChangeData(
@@ -286,5 +277,13 @@ public sealed class EditorModuleConfiguration : EditorModule
         string property,
         byte[] before,
         byte[] after
-    );
+    ) {
+        internal static ChangeData Read(EditorHistoryChange change)
+        {
+            ChangeData? data = JsonSerializer.Deserialize<ChangeData>(change.payload.ReadBytes());
+            return data is { module.Length: > 0, property.Length: > 0, before.Length: > 0, after.Length: > 0 }
+                   ? data
+                   : throw new InvalidDataException("Invalid module configuration history payload.");
+        }
+    }
 }

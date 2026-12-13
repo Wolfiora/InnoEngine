@@ -102,7 +102,7 @@ public sealed class TaskPublisherBootstrapTests
                   <Target Name="Probe" DependsOnTargets="PrepareInnoTaskPublisher" />
                 </Project>
                 """);
-            string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+            string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
             string binlog = Path.Combine(root, "probe.binlog");
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             using var output = new StringWriter();

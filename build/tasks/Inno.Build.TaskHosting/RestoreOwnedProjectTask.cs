@@ -17,7 +17,6 @@ namespace Inno.Build.TaskHosting;
 /// </summary>
 public sealed class RestoreOwnedProjectTask : Task, ICancelableTask
 {
-    private readonly FileLeaseSource m_leases = new();
     private readonly object m_gate = new();
     private readonly CancellationTokenSource m_cancellation = new();
     private bool m_finished;
@@ -80,7 +79,7 @@ public sealed class RestoreOwnedProjectTask : Task, ICancelableTask
             engine.Yield();
             try
             {
-                ownership = m_leases.AcquireAsync(LockPath, Timeout.InfiniteTimeSpan, token)
+                ownership = FileLease.AcquireAsync(LockPath, Timeout.InfiniteTimeSpan, token)
                     .AsTask()
                     .GetAwaiter()
                     .GetResult();
@@ -150,7 +149,7 @@ public sealed class RestoreOwnedProjectTask : Task, ICancelableTask
         }
     }
 
-    private void Apply(
+    private static void Apply(
         IEnumerable<string> declarations,
         IDictionary properties
     ) {

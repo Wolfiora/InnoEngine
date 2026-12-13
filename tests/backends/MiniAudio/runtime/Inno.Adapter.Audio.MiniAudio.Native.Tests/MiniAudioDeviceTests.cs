@@ -43,7 +43,7 @@ public sealed class MiniAudioDeviceTests
         var descriptor = new AudioClipDescriptor(new AudioCodecID("fixture/pending"), AudioClipLoadMode.Stream, 1, 48_000, 0, 4);
         AudioClipHandle clip = device.CreateStreamClip(descriptor, () => cursor);
         Assert.Equal(AudioClipState.Preparing, backend.GetClipState(clip));
-        AudioDeviceVoiceHandle voice = backend.Play(clip, backend.CreateBus(new AudioBusID(AudioBusID.MASTER_ID)), new AudioPlayOptions());
+        AudioDeviceVoiceHandle voice = backend.Play(clip, backend.CreateBus(AudioBusID.master), AudioPlayOptions.defaultValue);
         Assert.True(backend.TryGetVoiceState(voice, out AudioPlaybackState state));
         Assert.Equal(AudioPlaybackState.Preparing, state);
         Assert.True(backend.Stop(voice));
@@ -60,7 +60,7 @@ public sealed class MiniAudioDeviceTests
     {
         using var device = new MiniAudioDevice(new MiniAudioDeviceOptions { noDevice = true });
         IAudioDevice backend = device;
-        AudioBusHandle master = backend.CreateBus(new AudioBusID(AudioBusID.MASTER_ID));
+        AudioBusHandle master = backend.CreateBus(AudioBusID.master);
         var configuration = new AudioProcessorConfiguration(new AudioProcessorID("fixture.effect"), []);
         var source = new FixtureProcessor(fill: true, () => Assert.Throws<InvalidOperationException>(device.Dispose));
         var half = new FixtureProcessor(fill: false);
@@ -81,7 +81,7 @@ public sealed class MiniAudioDeviceTests
     {
         using var device = new MiniAudioDevice(new MiniAudioDeviceOptions { noDevice = true, channels = 1 });
         IAudioDevice backend = device;
-        AudioBusHandle master = backend.CreateBus(new AudioBusID(AudioBusID.MASTER_ID));
+        AudioBusHandle master = backend.CreateBus(AudioBusID.master);
         var configuration = new AudioProcessorConfiguration(new AudioProcessorID("fixture.throw-once"));
         int calls = 0;
         var effect = new FixtureProcessor(fill: true, () =>
@@ -101,7 +101,7 @@ public sealed class MiniAudioDeviceTests
     {
         using var device = new MiniAudioDevice(new MiniAudioDeviceOptions { noDevice = true, channels = 1 });
         IAudioDevice backend = device;
-        AudioBusHandle master = backend.CreateBus(new AudioBusID(AudioBusID.MASTER_ID));
+        AudioBusHandle master = backend.CreateBus(AudioBusID.master);
         List<SampleCursor> opened = [];
         var descriptor = new AudioClipDescriptor(new AudioCodecID("fixture/pcm"), AudioClipLoadMode.Stream, 1, 48_000, 1024, 1024);
         AudioClipHandle clip = device.CreateStreamClip(descriptor, () =>
@@ -111,8 +111,8 @@ public sealed class MiniAudioDeviceTests
             return cursor;
         });
         Assert.Equal(256, Assert.Single(opened).position);
-        AudioDeviceVoiceHandle first = backend.Play(clip, master, new AudioPlayOptions());
-        AudioDeviceVoiceHandle second = backend.Play(clip, master, new AudioPlayOptions());
+        AudioDeviceVoiceHandle first = backend.Play(clip, master, AudioPlayOptions.defaultValue);
+        AudioDeviceVoiceHandle second = backend.Play(clip, master, AudioPlayOptions.defaultValue);
         Assert.True(first.isValid && second.isValid);
         Assert.Equal(2, opened.Count);
         Assert.True(backend.Pause(second));
@@ -153,7 +153,7 @@ public sealed class MiniAudioDeviceTests
             });
             IAudioDevice backend = device;
             var descriptor = new AudioClipDescriptor(
-                new AudioCodecID(AudioCodecID.WAV_ID),
+                AudioCodecID.wav,
                 AudioClipLoadMode.Decode,
                 1,
                 48_000,
@@ -163,16 +163,16 @@ public sealed class MiniAudioDeviceTests
             var source = new EncodedAudioTestSource(File.ReadAllBytes(path));
             AudioClipHandle clip = backend.CreateClip(descriptor, source);
             WaitForClip(backend, clip);
-            AudioBusHandle master = backend.CreateBus(new AudioBusID(AudioBusID.MASTER_ID));
+            AudioBusHandle master = backend.CreateBus(AudioBusID.master);
             Assert.False(backend.CreateClip(descriptor, source).isValid);
             Assert.False(backend.CreateBus(new AudioBusID("extra"), master).isValid);
             for (int iteration = 0; iteration < 32; iteration++)
             {
                 AudioDeviceVoiceHandle voice = backend.Play(clip, master, new AudioPlayOptions(loop: true));
                 Assert.True(voice.isValid);
-                Assert.False(backend.Play(clip, master, new AudioPlayOptions()).isValid);
+                Assert.False(backend.Play(clip, master, AudioPlayOptions.defaultValue).isValid);
                 Assert.True(backend.Stop(voice));
-                Assert.False(backend.Play(clip, master, new AudioPlayOptions()).isValid);
+                Assert.False(backend.Play(clip, master, AudioPlayOptions.defaultValue).isValid);
                 Assert.True(backend.TryDequeueCompletion(out AudioDeviceCompletion completion));
                 Assert.Equal(voice, completion.voice);
             }
@@ -191,10 +191,10 @@ public sealed class MiniAudioDeviceTests
         {
             using var device = new MiniAudioDevice(new MiniAudioDeviceOptions { noDevice = true });
             IAudioDevice backend = device;
-            AudioBusHandle master = backend.CreateBus(new AudioBusID(AudioBusID.MASTER_ID));
+            AudioBusHandle master = backend.CreateBus(AudioBusID.master);
             AudioClipHandle clip = backend.CreateClip(
                 new AudioClipDescriptor(
-                    new AudioCodecID(AudioCodecID.WAV_ID),
+                    AudioCodecID.wav,
                     AudioClipLoadMode.Decode,
                     1,
                     48_000,
@@ -207,7 +207,7 @@ public sealed class MiniAudioDeviceTests
             Assert.False(backend.Play(clip, master, default).isValid);
             foreach (double invalid in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, -1d })
             {
-                Assert.False(backend.Play(clip, master, new AudioPlayOptions(), invalid).isValid);
+                Assert.False(backend.Play(clip, master, AudioPlayOptions.defaultValue, invalid).isValid);
             }
             foreach (float invalid in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
             {
@@ -246,10 +246,10 @@ public sealed class MiniAudioDeviceTests
                 listenerCount = 2
             });
             IAudioDevice backend = device;
-            AudioBusHandle master = backend.CreateBus(new AudioBusID(AudioBusID.MASTER_ID));
+            AudioBusHandle master = backend.CreateBus(AudioBusID.master);
             AudioClipHandle clip = backend.CreateClip(
                 new AudioClipDescriptor(
-                    new AudioCodecID(AudioCodecID.WAV_ID),
+                    AudioCodecID.wav,
                     AudioClipLoadMode.Decode,
                     1,
                     48_000,
@@ -260,13 +260,13 @@ public sealed class MiniAudioDeviceTests
             );
             WaitForClip(backend, clip);
             AudioListenerHandle listener = backend.CreateListener(
-                new AudioListenerState(default(Vector3), new Vector3(0, 0, 1), new Vector3(0, 1, 0), default(Vector3))
+                new AudioListenerState(Vector3.ZERO, Vector3.FORWARD, Vector3.UP, Vector3.ZERO)
             );
             AudioDeviceVoiceHandle voice = backend.Play(
                 clip,
                 master,
                 new AudioPlayOptions(
-                    spatial: new AudioSpatialOptions(new Vector3(2f, 0f, 0f), new Vector3(0, 0, 1), default(Vector3))
+                    spatial: new AudioSpatialOptions(new Vector3(2f, 0f, 0f), Vector3.FORWARD, Vector3.ZERO)
                 ),
                 null
             );
@@ -278,7 +278,7 @@ public sealed class MiniAudioDeviceTests
             Assert.True(
                 backend.SetListener(
                     listener,
-                    new AudioListenerState(new Vector3(1f, 0f, 0f), new Vector3(0, 0, 1), new Vector3(0, 1, 0), default(Vector3))
+                    new AudioListenerState(new Vector3(1f, 0f, 0f), Vector3.FORWARD, Vector3.UP, Vector3.ZERO)
                 )
             );
 
@@ -308,7 +308,7 @@ public sealed class MiniAudioDeviceTests
         {
             using var device = new MiniAudioDevice(new MiniAudioDeviceOptions { noDevice = true });
             IAudioDevice backend = device;
-            AudioBusHandle master = backend.CreateBus(new AudioBusID(AudioBusID.MASTER_ID));
+            AudioBusHandle master = backend.CreateBus(AudioBusID.master);
             AudioBusHandle effects = backend.CreateBus(new AudioBusID("test.effects"), master);
             foreach (AudioProcessorID processorID in StandardProcessors())
             {
@@ -317,7 +317,7 @@ public sealed class MiniAudioDeviceTests
 
             AudioClipHandle clip = backend.CreateClip(
                 new AudioClipDescriptor(
-                    new AudioCodecID(AudioCodecID.WAV_ID),
+                    AudioCodecID.wav,
                     AudioClipLoadMode.Stream,
                     1,
                     48_000,
@@ -365,11 +365,11 @@ public sealed class MiniAudioDeviceTests
         {
             using var device = new MiniAudioDevice(new MiniAudioDeviceOptions { noDevice = true });
             IAudioDevice backend = device;
-            AudioBusHandle oldMaster = backend.CreateBus(new AudioBusID(AudioBusID.MASTER_ID));
+            AudioBusHandle oldMaster = backend.CreateBus(AudioBusID.master);
             AudioBusHandle oldMusic = backend.CreateBus(new AudioBusID("test.music"), oldMaster);
             AudioClipHandle clip = backend.CreateClip(
                 new AudioClipDescriptor(
-                    new AudioCodecID(AudioCodecID.WAV_ID),
+                    AudioCodecID.wav,
                     AudioClipLoadMode.Decode,
                     1,
                     48_000,
@@ -381,7 +381,7 @@ public sealed class MiniAudioDeviceTests
             WaitForClip(backend, clip);
             AudioDeviceVoiceHandle voice = backend.Play(clip, oldMusic, new AudioPlayOptions(loop: true), null);
 
-            AudioBusHandle newMaster = backend.CreateBus(new AudioBusID(AudioBusID.MASTER_ID));
+            AudioBusHandle newMaster = backend.CreateBus(AudioBusID.master);
             AudioBusHandle newMusic = backend.CreateBus(new AudioBusID("test.music"), newMaster);
 
             Assert.True(newMaster.isValid);
@@ -420,35 +420,35 @@ public sealed class MiniAudioDeviceTests
 
     private static IEnumerable<AudioProcessorID> StandardProcessors()
     {
-        yield return new AudioProcessorID(AudioProcessorID.LOW_PASS_ID);
-        yield return new AudioProcessorID(AudioProcessorID.HIGH_PASS_ID);
-        yield return new AudioProcessorID(AudioProcessorID.BAND_PASS_ID);
-        yield return new AudioProcessorID(AudioProcessorID.NOTCH_ID);
-        yield return new AudioProcessorID(AudioProcessorID.PEAK_ID);
-        yield return new AudioProcessorID(AudioProcessorID.LOW_SHELF_ID);
-        yield return new AudioProcessorID(AudioProcessorID.HIGH_SHELF_ID);
-        yield return new AudioProcessorID(AudioProcessorID.DELAY_ID);
+        yield return AudioProcessorID.lowPass;
+        yield return AudioProcessorID.highPass;
+        yield return AudioProcessorID.bandPass;
+        yield return AudioProcessorID.notch;
+        yield return AudioProcessorID.peak;
+        yield return AudioProcessorID.lowShelf;
+        yield return AudioProcessorID.highShelf;
+        yield return AudioProcessorID.delay;
     }
 
     private static AudioProcessorConfiguration CreateProcessor(AudioProcessorID id)
     {
-        if (id == new AudioProcessorID(AudioProcessorID.DELAY_ID))
+        if (id == AudioProcessorID.delay)
         {
             return new AudioProcessorConfiguration(
                 id,
                 [
-                    new AudioProcessorParameter(new AudioParameterID(AudioParameterID.DELAY_MILLISECONDS_ID), 5f),
-                    new AudioProcessorParameter(new AudioParameterID(AudioParameterID.DECAY_ID), 0.2f)
+                    new AudioProcessorParameter(AudioParameterID.delayMilliseconds, 5f),
+                    new AudioProcessorParameter(AudioParameterID.decay, 0.2f)
                 ]
             );
         }
         return new AudioProcessorConfiguration(
             id,
             [
-                new AudioProcessorParameter(new AudioParameterID(AudioParameterID.FREQUENCY_ID), 1000f),
-                new AudioProcessorParameter(new AudioParameterID(AudioParameterID.QUALITY_ID), 0.707f),
-                new AudioProcessorParameter(new AudioParameterID(AudioParameterID.GAIN_DECIBELS_ID), 2f),
-                new AudioProcessorParameter(new AudioParameterID(AudioParameterID.SHELF_SLOPE_ID), 1f)
+                new AudioProcessorParameter(AudioParameterID.frequency, 1000f),
+                new AudioProcessorParameter(AudioParameterID.quality, 0.707f),
+                new AudioProcessorParameter(AudioParameterID.gainDecibels, 2f),
+                new AudioProcessorParameter(AudioParameterID.shelfSlope, 1f)
             ]
         );
     }

@@ -53,35 +53,29 @@ public sealed record NativeBuildInput
     public string physicalPath { get; }
 
     /// <summary>
-    /// Resolves declared inputs against the supplied build root.
+    /// Declares a checkout-relative input, or an external SDK location whose path affects tool selection.
     /// </summary>
-    public sealed class Resolver
-    {
-        /// <summary>
-        /// Declares a checkout-relative input, or an external SDK location whose path affects tool selection.
-        /// </summary>
-        /// <param name="engineRoot">
-        /// The absolute checkout root assigned the logical prefix <c>engine/</c>.
-        /// </param>
-        /// <param name="path">
-        /// A checkout-relative input or an absolute SDK input.
-        /// </param>
-        /// <returns>
-        /// A normalized declaration preserving external SDK location identity.
-        /// </returns>
-        public NativeBuildInput FromPath(
-            string engineRoot,
-            string path
-        ) {
-            ArgumentException.ThrowIfNullOrWhiteSpace(engineRoot);
-            ArgumentException.ThrowIfNullOrWhiteSpace(path);
-            string physical = Path.GetFullPath(path, engineRoot);
-            string relative = Path.GetRelativePath(engineRoot, physical).Replace('\\', '/');
-            string logical = relative != ".." && !relative.StartsWith("../", StringComparison.Ordinal)
-                             && !Path.IsPathRooted(relative)
-                             ? "engine/" + relative
-                             : "external/" + physical.Replace('\\', '/').TrimStart('/');
-            return new NativeBuildInput(logical, physical);
-        }
+    /// <param name="engineRoot">
+    /// The absolute checkout root assigned the logical prefix <c>engine/</c>.
+    /// </param>
+    /// <param name="path">
+    /// A checkout-relative input or an absolute SDK input.
+    /// </param>
+    /// <returns>
+    /// A normalized declaration preserving external SDK location identity.
+    /// </returns>
+    public static NativeBuildInput FromPath(
+        string engineRoot,
+        string path
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(engineRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        string physical = Path.GetFullPath(path, engineRoot);
+        string relative = Path.GetRelativePath(engineRoot, physical).Replace('\\', '/');
+        string logical = relative != ".." && !relative.StartsWith("../", StringComparison.Ordinal)
+                         && !Path.IsPathRooted(relative)
+                         ? "engine/" + relative
+                         : "external/" + physical.Replace('\\', '/').TrimStart('/');
+        return new NativeBuildInput(logical, physical);
     }
 }

@@ -15,9 +15,9 @@ public sealed class BgfxSurfaceIntegrationTests
         var windows = new WindowsX64BgfxSurfaceIntegration();
         var macOS = new MacOSArm64BgfxSurfaceIntegration();
         var browser = new BrowserWasm32BgfxSurfaceIntegration();
-        var win32 = new PlatformNativeHandleID(PlatformNativeHandleID.WIN32);
-        var cocoa = new PlatformNativeHandleID(PlatformNativeHandleID.COCOA);
-        var canvas = new PlatformNativeHandleID(PlatformNativeHandleID.BROWSER_CANVAS);
+        PlatformNativeHandleID win32 = PlatformNativeHandleID.win32;
+        PlatformNativeHandleID cocoa = PlatformNativeHandleID.cocoa;
+        PlatformNativeHandleID canvas = PlatformNativeHandleID.browserCanvas;
         Assert.Equal(
             (nint)42,
             windows.Resolve(

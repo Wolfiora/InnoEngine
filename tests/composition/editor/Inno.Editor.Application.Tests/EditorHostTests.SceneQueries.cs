@@ -68,11 +68,11 @@ public sealed partial class EditorHostTests
         Assert.True(first.interactions.TryGetModule(out SceneQueries? queries));
         GameScene scene = first.scenes.LoadNewSceneAdditive();
         GameObject owner = scene.CreateObject("Captured");
-        var sceneReference = new EditorObjectReference(scene);
-        var ownerReference = new EditorObjectReference(owner);
+        EditorObjectReference sceneReference = EditorObjectReference.Capture(scene);
+        EditorObjectReference ownerReference = EditorObjectReference.Capture(owner);
         using InteractionFixture other = OpenInteractions(otherFixture.CreateOptions());
         SceneObjectSnapshot captured = Assert.Single(queries!.GetObjects(sceneReference));
-        var foreign = new EditorObjectReference(other.scenes.LoadNewSceneAdditive());
+        EditorObjectReference foreign = EditorObjectReference.Capture(other.scenes.LoadNewSceneAdditive());
         Assert.Throws<ArgumentException>(() => queries.GetObjects(foreign));
         Assert.Throws<ArgumentException>(() => queries.GetObjects(ownerReference));
         Assert.Throws<ArgumentException>(() => queries.GetComponents(sceneReference));

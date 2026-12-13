@@ -22,7 +22,7 @@ internal sealed class SetSceneTransformAction(SceneEdits edits) : EditorAction<T
             || value.scale is Vector3 scale && !IsFinite(scale)
             || value.rotation is Quaternion rotation && !IsUsable(rotation)
         ) {
-            return new EditorActionAvailability("The transform target or supplied channels are invalid.");
+            return EditorActionAvailability.Unavailable("The transform target or supplied channels are invalid.");
         }
         if (value.worldSpace && context.target.parent is Transform parent)
         {
@@ -32,10 +32,10 @@ internal sealed class SetSceneTransformAction(SceneEdits edits) : EditorAction<T
             }
             catch (InvalidOperationException exception)
             {
-                return new EditorActionAvailability(exception.Message);
+                return EditorActionAvailability.Unavailable(exception.Message);
             }
         }
-        return new EditorActionAvailability();
+        return EditorActionAvailability.available;
     }
 
     /// <inheritdoc/>
@@ -72,14 +72,14 @@ internal sealed class SetSceneTransformAction(SceneEdits edits) : EditorAction<T
                 target.localScale = scale;
             }
         }, "Change Transform", mergeKey);
-        return new EditorActionResult(new EditorObjectReference(target));
+        return EditorActionResult.Success(EditorObjectReference.Capture(target));
     }
 
-    private bool IsUsable(Quaternion value)
+    private static bool IsUsable(Quaternion value)
     {
         float squaredLength = value.x * value.x + value.y * value.y + value.z * value.z + value.w * value.w;
         return float.IsFinite(squaredLength) && squaredLength > 0;
     }
 
-    private bool IsFinite(Vector3 value) => float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
+    private static bool IsFinite(Vector3 value) => float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
 }

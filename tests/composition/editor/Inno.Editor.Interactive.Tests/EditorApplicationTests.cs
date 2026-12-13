@@ -84,7 +84,6 @@ public sealed class EditorApplicationTests
         int? frameLimit = null,
         bool keyboard = true
     ) {
-        var standardBuildDistributionFactory = new StandardBuildDistribution.Factory();
         string project = Path.Combine(Path.GetTempPath(), "InnoHostingContract", Guid.NewGuid().ToString("N"));
         var build = new BuildCompositionContext(
             "dotnet",
@@ -92,7 +91,7 @@ public sealed class EditorApplicationTests
             new BuildHostDescriptor("Windows", "x64"),
             new BuildTargetID("windows-x64")
         );
-        StandardBuildDistribution standard = standardBuildDistributionFactory.Create(build);
+        StandardBuildDistribution standard = StandardBuildDistribution.Create(build);
         var adapters = new DefaultAuthoringAdapterCatalog(
             new DefaultAdapterCatalogOptions
             {
@@ -115,7 +114,7 @@ public sealed class EditorApplicationTests
             adapterCatalog = adapters,
             shell = new ShellOptions
             {
-                adapters = selection ?? new StandardAdapterSelection().Create(new StorageBackendID(StorageBackendID.FILE_SYSTEM))
+                adapters = selection ?? new StandardAdapterSelection().Create(StorageBackendID.fileSystem)
             },
             presentation = PreflightPresentationProvider.BACKEND_ID,
             createPresentation = (

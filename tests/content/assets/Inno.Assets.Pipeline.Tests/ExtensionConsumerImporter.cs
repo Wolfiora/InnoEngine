@@ -28,7 +28,7 @@ internal sealed class ExtensionConsumerImporter : AssetImporter<ExtensionDepende
         }
         else
         {
-            _ = context.ResolveDependency<ExtensionDependentAsset>(new AssetPath(new AssetSourceID(), source));
+            _ = context.ResolveDependency<ExtensionDependentAsset>(AssetPath.Project(source));
         }
         output.SetAsset(new ExtensionDependentAsset());
         return output.WriteArtifactAsync("runtime", context.sourceBytes, cancellationToken: cancellationToken);

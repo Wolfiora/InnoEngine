@@ -72,7 +72,7 @@ public sealed class CoroutineScheduler : IDisposable
 
             long id = Interlocked.Increment(ref m_nextID);
             m_liveIDs[id] = 0;
-            m_commands.Enqueue(new Command(CommandKind.Start, id, owner, routine));
+            m_commands.Enqueue(Command.Start(id, owner, routine));
             return new CoroutineHandle(id, m_selfRef);
         }
     }
@@ -93,7 +93,7 @@ public sealed class CoroutineScheduler : IDisposable
             return false;
         }
 
-        m_commands.Enqueue(new Command(CommandKind.Stop, handle.id, null, null));
+        m_commands.Enqueue(Command.Stop(handle.id));
         return true;
     }
 
@@ -107,7 +107,7 @@ public sealed class CoroutineScheduler : IDisposable
             return;
         }
 
-        m_commands.Enqueue(new Command(CommandKind.StopAll, 0, null, null));
+        m_commands.Enqueue(Command.StopAll());
     }
 
     /// <summary>
@@ -133,7 +133,7 @@ public sealed class CoroutineScheduler : IDisposable
             m_operationDepth++;
             try
             {
-                m_commands.Enqueue(new Command(CommandKind.StopByOwner, 0, owner, null));
+                m_commands.Enqueue(Command.StopByOwner(owner));
                 ApplyPendingCommands();
             }
             finally
@@ -589,6 +589,57 @@ public sealed class CoroutineScheduler : IDisposable
         /// Gets the root enumerator advanced by this coroutine.
         /// </summary>
         public IEnumerator? routine { get; } = routine;
+
+        /// <summary>
+        /// Starts value processing after validating the current state.
+        /// </summary>
+        /// <param name="id">
+        /// The stable identity used to locate the requested value.
+        /// </param>
+        /// <param name="owner">
+        /// The object that owns the resulting lifetime and state.
+        /// </param>
+        /// <param name="routine">
+        /// The root enumerator owned by the scheduler after admission.
+        /// </param>
+        /// <returns>
+        /// The validated command that represents the completed operation.
+        /// </returns>
+        public static Command Start(
+            long id,
+            object? owner,
+            IEnumerator routine
+        ) => new(CommandKind.Start, id, owner, routine);
+
+        /// <summary>
+        /// Stops value processing and releases operation-scoped resources.
+        /// </summary>
+        /// <param name="id">
+        /// The stable identity used to locate the requested value.
+        /// </param>
+        /// <returns>
+        /// The validated command that represents the completed operation.
+        /// </returns>
+        public static Command Stop(long id) => new(CommandKind.Stop, id, null, null);
+
+        /// <summary>
+        /// Stops by owner processing and releases operation-scoped resources.
+        /// </summary>
+        /// <param name="owner">
+        /// The object that owns the resulting lifetime and state.
+        /// </param>
+        /// <returns>
+        /// The validated command that represents the completed operation.
+        /// </returns>
+        public static Command StopByOwner(object owner) => new(CommandKind.StopByOwner, 0, owner, null);
+
+        /// <summary>
+        /// Stops all processing and releases operation-scoped resources.
+        /// </summary>
+        /// <returns>
+        /// The validated command that represents the completed operation.
+        /// </returns>
+        public static Command StopAll() => new(CommandKind.StopAll, 0, null, null);
     }
 
     private sealed class CoroutineState(

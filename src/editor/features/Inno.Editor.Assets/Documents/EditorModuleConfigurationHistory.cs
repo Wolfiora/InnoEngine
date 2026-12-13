@@ -7,10 +7,8 @@ namespace Inno.Editor.Assets;
 [EditorHistoryHandler(EditorModuleConfiguration.HISTORY)]
 internal sealed class EditorModuleConfigurationHistory(EditorModuleConfiguration configuration) : EditorHistoryHandler
 {
-    private readonly DataAssetPolicy m_dataAssetPolicy = new();
-
     /// <inheritdoc/>
-    protected override void Validate(EditorHistoryChange change) => configuration.Read(change);
+    protected override void Validate(EditorHistoryChange change) => EditorModuleConfiguration.ChangeData.Read(change);
 
     /// <inheritdoc/>
     protected override EditorHistoryAvailability Query(
@@ -20,12 +18,12 @@ internal sealed class EditorModuleConfigurationHistory(EditorModuleConfiguration
     ) {
         try
         {
-            configuration.VerifyHistory(configuration.Read(change), direction);
-            return new EditorHistoryAvailability();
+            configuration.VerifyHistory(EditorModuleConfiguration.ChangeData.Read(change), direction);
+            return EditorHistoryAvailability.Available();
         }
-        catch (Exception error) when (m_dataAssetPolicy.Recoverable(error) || error is JsonException)
+        catch (Exception error) when (DataAssetDocuments.Recoverable(error) || error is JsonException)
         {
-            return new EditorHistoryAvailability(error.Message);
+            return EditorHistoryAvailability.Unavailable(error.Message);
         }
     }
 
@@ -37,18 +35,18 @@ internal sealed class EditorModuleConfigurationHistory(EditorModuleConfiguration
     ) {
         try
         {
-            EditorModuleConfiguration.ChangeData data = configuration.Read(change);
+            EditorModuleConfiguration.ChangeData data = EditorModuleConfiguration.ChangeData.Read(change);
             configuration.VerifyHistory(data, direction);
             configuration.ApplyHistory(data, direction);
-            return new EditorHistoryResult();
+            return EditorHistoryResult.Success();
         }
         catch (AggregateException error)
         {
             return StateIntegrityFailure(error.Message);
         }
-        catch (Exception error) when (m_dataAssetPolicy.Recoverable(error) || error is JsonException)
+        catch (Exception error) when (DataAssetDocuments.Recoverable(error) || error is JsonException)
         {
-            return new EditorHistoryResult(error.Message);
+            return EditorHistoryResult.Failure(error.Message);
         }
     }
 }

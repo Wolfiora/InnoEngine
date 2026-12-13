@@ -13,6 +13,91 @@ namespace Inno.Core.Mathematics;
 public struct Color : IEquatable<Color>
 {
     /// <summary>
+    /// The transparent value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color TRANSPARENT = new(0, 0, 0, 0);
+
+    /// <summary>
+    /// The white value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color WHITE = new(1, 1, 1, 1);
+
+    /// <summary>
+    /// The black value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color BLACK = new(0, 0, 0, 1);
+
+    /// <summary>
+    /// The red value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color RED = FromBytes(255, 0, 0);
+
+    /// <summary>
+    /// The green value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color GREEN = FromBytes(0, 255, 0);
+
+    /// <summary>
+    /// The blue value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color BLUE = FromBytes(0, 0, 255);
+
+    /// <summary>
+    /// The yellow value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color YELLOW = FromBytes(255, 255, 0);
+
+    /// <summary>
+    /// The magenta value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color MAGENTA = FromBytes(255, 0, 255);
+
+    /// <summary>
+    /// The cyan value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color CYAN = FromBytes(0, 255, 255);
+
+    /// <summary>
+    /// The gray value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color GRAY = FromBytes(128, 128, 128);
+
+    /// <summary>
+    /// The lightgray value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color LIGHTGRAY = FromBytes(211, 211, 211);
+
+    /// <summary>
+    /// The darkgray value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color DARKGRAY = FromBytes(64, 64, 64);
+
+    /// <summary>
+    /// The orange value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color ORANGE = FromBytes(255, 165, 0);
+
+    /// <summary>
+    /// The pink value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color PINK = FromBytes(255, 192, 203);
+
+    /// <summary>
+    /// The purple value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color PURPLE = FromBytes(128, 0, 128);
+
+    /// <summary>
+    /// The brown value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color BROWN = FromBytes(139, 69, 19);
+
+    /// <summary>
+    /// The cornflowerblue value used as part of this type's public representation.
+    /// </summary>
+    public static readonly Color CORNFLOWERBLUE = FromBytes(100, 149, 237);
+
+    /// <summary>
     /// The red color component.
     /// </summary>
     public float r;
@@ -133,6 +218,31 @@ public struct Color : IEquatable<Color>
     public override int GetHashCode() => HashCode.Combine(r, g, b, a);
 
     /// <summary>
+    /// Creates a normalized color from byte channel values.
+    /// </summary>
+    /// <param name="r">
+    /// The red byte channel.
+    /// </param>
+    /// <param name="g">
+    /// The green byte channel.
+    /// </param>
+    /// <param name="b">
+    /// The blue byte channel.
+    /// </param>
+    /// <param name="a">
+    /// The alpha byte channel; 255 is opaque.
+    /// </param>
+    /// <returns>
+    /// A color with each byte channel divided by 255.
+    /// </returns>
+    public static Color FromBytes(
+        byte r,
+        byte g,
+        byte b,
+        byte a = 255
+    ) => new Color(r / 255f, g / 255f, b / 255f, a / 255f);
+
+    /// <summary>
     /// Multiplies the supplied values according to their algebraic contract.
     /// </summary>
     /// <param name="c">
@@ -165,13 +275,10 @@ public struct Color : IEquatable<Color>
     public static bool operator ==(
         Color a,
         Color b
-    ) {
-        var scalars = new MathHelper();
-        return scalars.AlmostEquals(a.r, b.r)
-               && scalars.AlmostEquals(a.g, b.g)
-               && scalars.AlmostEquals(a.b, b.b)
-               && scalars.AlmostEquals(a.a, b.a);
-    }
+    ) => MathHelper.AlmostEquals(a.r, b.r)
+         && MathHelper.AlmostEquals(a.g, b.g)
+         && MathHelper.AlmostEquals(a.b, b.b)
+         && MathHelper.AlmostEquals(a.a, b.a);
 
     /// <summary>
     /// Determines whether the supplied values differ under the type's equality tolerance.

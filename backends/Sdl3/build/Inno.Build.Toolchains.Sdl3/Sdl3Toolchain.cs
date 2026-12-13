@@ -12,12 +12,15 @@ namespace Inno.Build.Toolchains.Sdl3;
 /// </summary>
 public sealed class Sdl3Toolchain
 {
-    private readonly string[] m_arguments = ["-DSDL_SHARED=ON", "-DSDL_STATIC=OFF", "-DSDL_TESTS=OFF", "-DSDL_EXAMPLES=OFF"];
+    private static readonly string[] ARGUMENTS = ["-DSDL_SHARED=ON", "-DSDL_STATIC=OFF", "-DSDL_TESTS=OFF", "-DSDL_EXAMPLES=OFF"];
+
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
 
     /// <summary>
     /// Gets the component's sole source, binding and intermediate owner.
     /// </summary>
-    public NativeComponentDescriptor componentDescriptor { get; } = new(
+    public static NativeComponentDescriptor componentDescriptor { get; } = new(
         "sdl3",
         "backends/Sdl3/native/Inno.Native.Sdl3/Inno.Native.Sdl3.csproj",
         "backends/Sdl3/build/Inno.Build.Toolchains.Sdl3/Inno.Build.Toolchains.Sdl3.csproj",
@@ -51,14 +54,11 @@ public sealed class Sdl3Toolchain
         NativeBuildContext context,
         CancellationToken cancellationToken = default
     ) {
-        var nativeArtifactPublisher = new NativeArtifactPublisher();
-        var nativeCMakeExecutor = new NativeCMakeExecutor();
-        var toolchainEnvironment = new ToolchainEnvironment();
         ArgumentNullException.ThrowIfNull(context);
         NativeToolchainSelection selection = context.RequireToolchain();
         string source = Path.Combine(context.engineRoot, "extern", "SDL");
         NativeBuildRecipe recipe = CreateRecipe(context);
-        return await nativeArtifactPublisher.PublishAsync(
+        return await m_nativeArtifactPublisher.PublishAsync(
             context,
             recipe,
             async (
@@ -67,16 +67,16 @@ public sealed class Sdl3Toolchain
                 token
             ) =>
             {
-                string build = await nativeCMakeExecutor.BuildAsync(
+                string build = await m_nativeCMakeExecutor.BuildAsync(
                     scoped,
                     componentDescriptor,
                     source,
                     "SDL3-shared",
-                    m_arguments,
+                    ARGUMENTS,
                     token
                 ).ConfigureAwait(false);
-                string library = nativeCMakeExecutor.FindOutput(scoped, build, "*SDL3" + selection.sharedLibraryExtension);
-                string name = toolchainEnvironment.NormalizeOutputName(Path.GetFileName(library), scoped.configuration);
+                string library = NativeCMakeExecutor.FindOutput(scoped, build, "*SDL3" + selection.sharedLibraryExtension);
+                string name = ToolchainEnvironment.NormalizeOutputName(Path.GetFileName(library), scoped.configuration);
                 File.Copy(library, Path.Combine(output, name));
             },
             describeOutputs: static (
@@ -116,9 +116,8 @@ public sealed class Sdl3Toolchain
     /// <exception cref="FileNotFoundException">
     /// The component's declared build project is absent from the checkout.
     /// </exception>
-    public NativeBuildRecipe CreateRecipe(NativeBuildContext context)
+    public static NativeBuildRecipe CreateRecipe(NativeBuildContext context)
     {
-        var nativeBuildRecipeFactory = new NativeBuildRecipe.Factory();
         ArgumentNullException.ThrowIfNull(context);
         NativeToolchainSelection selection = context.RequireToolchain();
         if (context.RequireComponentOptions(componentDescriptor).libraryKind != NativeLibraryKind.Shared)
@@ -128,13 +127,13 @@ public sealed class Sdl3Toolchain
             );
         }
         string implementation = componentDescriptor.GetToolchainRoot(context.engineRoot);
-        return nativeBuildRecipeFactory.CreateForComponent(
+        return NativeBuildRecipe.CreateForComponent(
             context,
             componentDescriptor,
             "sdl3",
             selection.targetID,
             [Path.Combine(context.engineRoot, "extern", "SDL")],
-            m_arguments,
+            ARGUMENTS,
             [Path.Combine(implementation, "Sdl3Toolchain.cs")]
         );
     }

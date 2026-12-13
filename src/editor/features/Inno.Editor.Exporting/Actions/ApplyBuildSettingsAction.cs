@@ -12,8 +12,8 @@ internal sealed class ApplyBuildSettingsAction(BuildSettingsEdits settings) : Ed
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionArgumentContext<BuildSettingsEdit> context)
         => context.argument.value is not null && context.argument.expectedDocument is { Length: > 0 }
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("Build defaults require a value and captured document.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Build defaults require a value and captured document.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<BuildSettingsEdit> context)

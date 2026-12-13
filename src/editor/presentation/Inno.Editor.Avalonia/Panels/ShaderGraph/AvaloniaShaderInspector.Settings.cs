@@ -36,7 +36,7 @@ internal sealed partial class AvaloniaShaderInspector
                 ShaderGraphLabels? labels = documents?.ReadLabels(graph, inspection);
                 AddInspectorText(content, "From · " + DescribeEndpoint(graph, connection.output, labels), secondary: true);
                 AddInspectorText(content, "To · " + DescribeEndpoint(graph, connection.input, labels), secondary: true);
-                GraphInspector.Children.Add(m_inspectorControls.CreateInspectorSection("Connection", content));
+                GraphInspector.Children.Add(AvaloniaInspectorControls.CreateInspectorSection("Connection", content));
             }
             else
             {
@@ -63,7 +63,7 @@ internal sealed partial class AvaloniaShaderInspector
             }
 
             var content = new StackPanel { Classes = { "inspector-fields" } };
-            string title = nodeLabels?.titles.GetValueOrDefault(node.id) ?? m_nodeLabels.NodeTitle(node.definitionID);
+            string title = nodeLabels?.titles.GetValueOrDefault(node.id) ?? AvaloniaShaderGraphPanel.NodeTitle(node.definitionID);
             if (nodes.Count == 1 && documents is not null && documents.TryGetSourceFunctionFile(node, out AssetFileEntry entry))
             {
                 AddSourceFunction(content, entry);
@@ -99,7 +99,7 @@ internal sealed partial class AvaloniaShaderInspector
                     }
                 }
             }
-            GraphInspector.Children.Add(m_inspectorControls.CreateInspectorSection(title, content));
+            GraphInspector.Children.Add(AvaloniaInspectorControls.CreateInspectorSection(title, content));
         }
     }
 
@@ -138,7 +138,7 @@ internal sealed partial class AvaloniaShaderInspector
             AddInspectorText(content, $"Binding · {binding.id} · {binding.kind} · {binding.type.id}{access}", secondary: true);
         }
         catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
-                                        && new RetirementFailure(failure).FindPending() is null)
+                                        && RetirementPendingException.Find(failure) is null)
         {
             AddInspectorText(content, failure.Message, secondary: true);
         }
@@ -149,7 +149,7 @@ internal sealed partial class AvaloniaShaderInspector
         AssetFileEntry entry
     ) {
         AddInspectorText(content, entry.assetPath.ToString(), secondary: true);
-        var reference = new EditorObjectReference(entry);
+        EditorObjectReference reference = EditorObjectReference.Capture(entry);
         var open = new Button { Content = "Open Source Code" };
         open.Click += (
             _,
@@ -161,10 +161,10 @@ internal sealed partial class AvaloniaShaderInspector
     private void AddGraphSettings(ShaderGraphSnapshot snapshot)
     {
         GraphDocument graph = snapshot.document;
-        bool nodeGraph = m_shaderGraphNodes.IsNodeGraph(graph);
+        bool nodeGraph = ShaderGraphNodes.IsNodeGraph(graph);
         var content = new StackPanel { Classes = { "inspector-fields" } };
         string title = nodeGraph ? "Reusable Shader Node" : "Graph Settings";
-        GraphInspector.Children.Add(m_inspectorControls.CreateInspectorSection(title, content));
+        GraphInspector.Children.Add(AvaloniaInspectorControls.CreateInspectorSection(title, content));
         string statistics = $"{graph.nodes.Count} nodes · {graph.edges.Count} connections";
         if (nodeGraph)
         {
@@ -185,7 +185,7 @@ internal sealed partial class AvaloniaShaderInspector
                 }
             }
             catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
-                                            && new RetirementFailure(failure).FindPending() is null)
+                                            && RetirementPendingException.Find(failure) is null)
             {
                 AddInspectorText(content, failure.Message, secondary: true);
             }
@@ -243,7 +243,7 @@ internal sealed partial class AvaloniaShaderInspector
             }
         };
         AutomationProperties.SetName(input, "Name");
-        content.Children.Add(m_inspectorControls.CreatePropertyRow("Name", input));
+        content.Children.Add(AvaloniaInspectorControls.CreatePropertyRow("Name", input));
         content.Children.Add(error);
 
         bool Commit()
@@ -307,21 +307,21 @@ internal sealed partial class AvaloniaShaderInspector
             }
         };
         AutomationProperties.SetName(choice, "Target");
-        content.Children.Add(m_inspectorControls.CreatePropertyRow("Target", choice));
+        content.Children.Add(AvaloniaInspectorControls.CreatePropertyRow("Target", choice));
     }
 
-    private string DescribeEndpoint(
+    private static string DescribeEndpoint(
         GraphDocument graph,
         GraphEndpoint endpoint,
         ShaderGraphLabels? labels
     ) {
         string port = labels?.ports.GetValueOrDefault(endpoint) ?? endpoint.portID.value;
         return graph.FindNode(endpoint.nodeID) is { } node
-               ? $"{labels?.titles.GetValueOrDefault(node.id) ?? m_nodeLabels.NodeTitle(node.definitionID)} · {port}"
+               ? $"{labels?.titles.GetValueOrDefault(node.id) ?? AvaloniaShaderGraphPanel.NodeTitle(node.definitionID)} · {port}"
                : port;
     }
 
-    private void AddInspectorText(
+    private static void AddInspectorText(
         StackPanel content,
         string text,
         bool secondary = false

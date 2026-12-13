@@ -26,7 +26,6 @@ public sealed class ShaderGraphArtifactTests : IDisposable
     private readonly ShaderGraphBindings m_shaderGraphBindings = new();
     private readonly ShaderDefinitionValidator m_shaderDefinitionValidator = new();
 
-    private readonly SerializationContext m_emptyContext = new();
     private readonly GraphDocumentCodec m_graphCodec = new();
 
     private readonly ModuleHost m_modules = new(
@@ -59,15 +58,15 @@ public sealed class ShaderGraphArtifactTests : IDisposable
     [Fact]
     public void SemanticFingerprintIgnoresLayoutButIncludesPropertiesAndFrozenDependencies()
     {
-        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(m_serialization, m_emptyContext);
+        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
         string Hash(Dictionary<GraphNodeID, byte[]> sources)
             => m_shaderGraphArtifact.GetSemanticHash(m_shaderGraphArtifact.Encode(graph, sources, m_serialization), m_serialization);
         string initial = Hash([]);
         graph.nodes[0].position = new(1000, -500);
-        graph.SetMetadata("inno.editor.groups", m_shaderGraphDocument.Encode("view-only", m_serialization, m_emptyContext));
+        graph.SetMetadata("inno.editor.groups", m_shaderGraphDocument.Encode("view-only", m_serialization, SerializationContext.empty));
         Assert.Equal(initial, Hash([]));
         Assert.NotEqual(initial, Hash(new Dictionary<GraphNodeID, byte[]>() { [new GraphNodeID("module")] = [1, 2, 3] }));
-        graph.nodes[0].SetValue("semantic-property", m_shaderGraphDocument.Encode(7f, m_serialization, m_emptyContext));
+        graph.nodes[0].SetValue("semantic-property", m_shaderGraphDocument.Encode(7f, m_serialization, SerializationContext.empty));
         Assert.NotEqual(initial, Hash([]));
     }
 
@@ -77,10 +76,10 @@ public sealed class ShaderGraphArtifactTests : IDisposable
         GraphDocument authored = m_shaderGraphDocument.Create(
             new ShaderDefinition("Surface", [], [], []),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
-        m_shaderGraphDocument.SetTarget(authored, "example.surface", m_serialization, m_emptyContext);
-        GraphDocument expanded = m_shaderGraphTemplates.CreateRaster(m_serialization, m_emptyContext);
+        m_shaderGraphDocument.SetTarget(authored, "example.surface", m_serialization, SerializationContext.empty);
+        GraphDocument expanded = m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
         byte[] bytes = m_shaderGraphArtifact.Encode(authored, new Dictionary<GraphNodeID, byte[]>(), m_serialization, expanded);
         using var nodes = new ShaderNodeCompilerRegistry(m_types);
         using var sources = new ShaderSourceFrontendRegistry(m_types);
@@ -90,7 +89,7 @@ public sealed class ShaderGraphArtifactTests : IDisposable
             nodes,
             sources,
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         Assert.True(result.succeeded);
         Assert.Equal(
@@ -100,7 +99,7 @@ public sealed class ShaderGraphArtifactTests : IDisposable
         string hash = m_shaderGraphArtifact.GetSemanticHash(bytes, m_serialization);
         expanded
             .FindNode(new GraphNodeID("color"))!
-            .SetValue("semantic-value", m_shaderGraphDocument.Encode(3f, m_serialization, m_emptyContext));
+            .SetValue("semantic-value", m_shaderGraphDocument.Encode(3f, m_serialization, SerializationContext.empty));
         Assert.NotEqual(
             hash,
             m_shaderGraphArtifact.GetSemanticHash(
@@ -113,20 +112,20 @@ public sealed class ShaderGraphArtifactTests : IDisposable
     [Fact]
     public void TemporarilyEmptyInputNameRetainsItsMaterialDefaultWhileTyping()
     {
-        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(m_serialization, m_emptyContext);
+        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
         GraphNodeRecord input = graph.FindNode(new GraphNodeID("color"))!;
         ShaderGraphInputSettings settings = m_shaderGraphDocument.Read(
             input,
             "settings",
             new ShaderGraphInputSettings(),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         settings.id = string.Empty;
-        graph = m_shaderGraphBindings.ChangeInput(graph, input.id, settings, m_serialization, m_emptyContext);
+        graph = m_shaderGraphBindings.ChangeInput(graph, input.id, settings, m_serialization, SerializationContext.empty);
         settings.id = "renamed-color";
-        graph = m_shaderGraphBindings.ChangeInput(graph, input.id, settings, m_serialization, m_emptyContext);
-        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, m_emptyContext);
+        graph = m_shaderGraphBindings.ChangeInput(graph, input.id, settings, m_serialization, SerializationContext.empty);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty);
         ShaderPropertyDefinition property = Assert.Single(definition.properties);
         Assert.Equal("renamed-color", property.id.value);
         Assert.Equal(1f, property.defaultValue.vector.x);
@@ -135,8 +134,8 @@ public sealed class ShaderGraphArtifactTests : IDisposable
     [Fact]
     public void GraphArtifactPreservesProviderOwnedContractAndRoleIdentifiers()
     {
-        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(m_serialization, m_emptyContext);
-        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, m_emptyContext);
+        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty);
         definition.techniques = [new ShaderTechniqueDefinition(
             new ShaderTechniqueID("default"),
             new ShaderContractID("tests.surface"),
@@ -145,7 +144,7 @@ public sealed class ShaderGraphArtifactTests : IDisposable
         SetDefinition(graph, definition);
         byte[] bytes = m_shaderGraphArtifact.Encode(graph, new Dictionary<GraphNodeID, byte[]>(), m_serialization);
         GraphDocument restored = m_shaderGraphArtifact.ReadDocument(bytes, m_serialization);
-        ShaderDefinition decoded = m_shaderGraphDocument.ReadDefinition(restored, m_serialization, m_emptyContext);
+        ShaderDefinition decoded = m_shaderGraphDocument.ReadDefinition(restored, m_serialization, SerializationContext.empty);
         Assert.DoesNotContain(m_shaderDefinitionValidator.Validate(decoded), static value => value.severity == DiagnosticSeverity.Error);
         Assert.Equal("tests.surface", Assert.Single(decoded.techniques).contract.value);
         Assert.Equal("tests.draw", Assert.Single(decoded.techniques[0].passes).role.value);
@@ -155,7 +154,7 @@ public sealed class ShaderGraphArtifactTests : IDisposable
     [Fact]
     public void GraphArtifactDetachesAuthoredDefinitionNodesAndConnections()
     {
-        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(m_serialization, m_emptyContext);
+        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
         byte[] committed = m_shaderGraphArtifact.Encode(graph, new Dictionary<GraphNodeID, byte[]>(), m_serialization);
         graph.RemoveNode(graph.nodes[0].id);
         GraphDocument restored = m_shaderGraphArtifact.ReadDocument(committed, m_serialization);
@@ -184,11 +183,11 @@ public sealed class ShaderGraphArtifactTests : IDisposable
             requiredFeatures: GraphicsCapability.Compute | GraphicsCapability.StorageTexture
         );
         var definition = new ShaderDefinition("Tests/Storage", [property], [], [pass]);
-        GraphDocument graph = m_shaderGraphDocument.Create(definition, m_serialization, m_emptyContext);
+        GraphDocument graph = m_shaderGraphDocument.Create(definition, m_serialization, SerializationContext.empty);
         ShaderDefinition restored = m_shaderGraphDocument.ReadDefinition(
             m_graphCodec.Decode(m_graphCodec.Encode(graph, m_serialization), m_serialization),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         Assert.DoesNotContain(m_shaderDefinitionValidator.Validate(restored), static value => value.severity == DiagnosticSeverity.Error);
         ShaderPropertyDefinition binding = Assert.Single(restored.properties);
@@ -210,6 +209,6 @@ public sealed class ShaderGraphArtifactTests : IDisposable
         ShaderDefinition definition
     ) => graph.SetMetadata(
         ShaderGraphDocument.DEFINITION_KEY,
-        m_shaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, m_emptyContext)
+        m_shaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
     );
 }

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -6,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Threading;
 
 namespace Inno.Editor.Avalonia;
@@ -15,7 +17,8 @@ internal sealed partial class App(
     bool showTemplateStatusIcon
 ) : Application
 {
-    private readonly EditorBranding m_branding = new();
+    private static readonly Uri LOGO = new("avares://Inno.Editor.Avalonia/Branding/logo.png");
+
     private Window? m_aboutWindow;
 
     /// <inheritdoc/>
@@ -50,7 +53,7 @@ internal sealed partial class App(
             menu.Add(showEditor);
             var statusIcon = new TrayIcon
             {
-                Icon = m_branding.LoadIcon(),
+                Icon = LoadIcon(),
                 Menu = menu,
                 ToolTipText = "InnoEngine Editor",
                 IsVisible = true
@@ -59,6 +62,12 @@ internal sealed partial class App(
             TrayIcon.SetIcons(this, new TrayIcons { statusIcon });
         }
         Dispatcher.UIThread.Post(async () => await start());
+    }
+
+    internal static WindowIcon LoadIcon()
+    {
+        using Stream image = AssetLoader.Open(LOGO);
+        return new WindowIcon(image);
     }
 
     private void ShowAbout(
@@ -79,7 +88,7 @@ internal sealed partial class App(
         var about = new Window
         {
             Title = "About InnoEngine Editor",
-            Icon = m_branding.LoadIcon(),
+            Icon = LoadIcon(),
             Width = 320,
             SizeToContent = SizeToContent.Height,
             CanResize = false,

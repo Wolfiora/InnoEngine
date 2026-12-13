@@ -21,8 +21,7 @@ internal sealed partial class ShaderSourceTextLanguage(
     IEditorInteractionHost interactions
 ) : IEditorTextLanguage
 {
-    private readonly EditorTextStyles m_editorTextStyles = new();
-    private readonly UTF8Encoding m_utf8 = new(false, true);
+    private static readonly UTF8Encoding UTF8 = new(false, true);
 
     /// <inheritdoc/>
     public long inputRevision => assets.revision;
@@ -38,35 +37,35 @@ internal sealed partial class ShaderSourceTextLanguage(
         foreach (Match match in SourceTokens().Matches(snapshot.text))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            EditorTextStyle style = m_editorTextStyles.stringStyle;
+            EditorTextStyle style = EditorTextStyle.STRING;
             if (match.Groups["comment"].Success)
             {
-                style = m_editorTextStyles.commentStyle;
+                style = EditorTextStyle.COMMENT;
             }
             else if (match.Groups["number"].Success)
             {
-                style = m_editorTextStyles.numberStyle;
+                style = EditorTextStyle.NUMBER;
             }
             else if (match.Groups["delimiter"].Success)
             {
-                style = m_editorTextStyles.delimiterStyle;
+                style = EditorTextStyle.DELIMITER;
             }
             if (match.Groups["keyword"].Success)
             {
-                style = m_editorTextStyles.keywordStyle;
+                style = EditorTextStyle.KEYWORD;
                 symbols.TryAdd(match.Value, new EditorTextSymbol(match.Value, "Shader source keyword"));
             }
             spans.Add(new EditorTextSpan(new EditorTextRange(match.Index, match.Length), style));
         }
 
-        var path = new AssetPath(snapshot.assetPath);
+        AssetPath path = AssetPath.Parse(snapshot.assetPath);
         if (interactions.TryGetModule(out ShaderGraphDefinitions? definitions)
             && definitions is not null
             && assets.GetImportSettings(path).value is ShaderSourceImportSettings settings
         ) {
             bool hasPreamble = snapshot.text.StartsWith('\uFEFF');
             var source = new ShaderSourceFile(snapshot.assetPath, hasPreamble ? snapshot.text[1..] : snapshot.text);
-            var resolver = new IncludeResolver(assets.CreateSourceStore(), assets.sourceMounts, path, m_utf8);
+            var resolver = new IncludeResolver(assets.CreateSourceStore(), assets.sourceMounts, path, UTF8);
             foreach (string export in settings.exports ?? [])
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -112,7 +111,7 @@ internal sealed partial class ShaderSourceTextLanguage(
         return new(spans, symbols.Values.ToArray(), diagnostics.Distinct().ToArray());
     }
 
-    private int FindOffset(
+    private static int FindOffset(
         string text,
         ShaderSourcePosition location
     ) {
@@ -131,7 +130,7 @@ internal sealed partial class ShaderSourceTextLanguage(
         """(?<comment>//[^\r\n]*|/\*[\s\S]*?(?:\*/|$))|"(?:\\.|[^"\\\r\n])*"|(?<number>(?<!\w)(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fFuU]?\b)|(?<keyword>\b(?:return|void|if|else|for|while|in|out|inout|float[2-4]?|int[2-4]?|bool[2-4]?|vec[2-4]|true|false)\b)|(?<delimiter>[{}()\[\]])""",
         RegexOptions.CultureInvariant
     )]
-    private partial Regex SourceTokens();
+    private static partial Regex SourceTokens();
 
     private sealed class IncludeResolver(
         AssetSourceStore sources,
@@ -145,17 +144,17 @@ internal sealed partial class ShaderSourceTextLanguage(
             string includingFile,
             string include
         ) {
-            var owner = new AssetPath(includingFile);
+            AssetPath owner = AssetPath.Parse(includingFile);
             string normalized = include.Replace('\\', '/');
             string? directory = Path.GetDirectoryName(owner.localPath);
             AssetPath path = normalized.Contains("::", StringComparison.Ordinal)
-                             ? new AssetPath(normalized)
+                             ? AssetPath.Parse(normalized)
                              : new AssetPath(owner.source, string.IsNullOrEmpty(directory) ? normalized : $"{directory}/{normalized}");
             AssetSourceMount? origin = mounts.FirstOrDefault(mount => mount.id == root.source);
             AssetSourceMount? mount = mounts.FirstOrDefault(candidate => candidate.id == path.source);
             if (mount is null || origin is null
-                || (root.source != path.source && root.source != new AssetSourceID()
-                    && (path.source == new AssetSourceID() || !origin.dependencySourceIDs.Contains(path.source)))
+                || (root.source != path.source && root.source != AssetSourceID.project
+                    && (path.source == AssetSourceID.project || !origin.dependencySourceIDs.Contains(path.source)))
             ) {
                 throw new IOException($"Shader include '{path}' is outside the source's declared mounts.");
             }

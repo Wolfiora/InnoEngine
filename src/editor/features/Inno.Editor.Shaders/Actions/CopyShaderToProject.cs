@@ -39,15 +39,15 @@ internal sealed class CopyShaderToProject(
         {
             return failure;
         }
-        AssetSourceMount mount = assets.sourceMounts.Single(value => value.id == new AssetSourceID());
+        AssetSourceMount mount = assets.sourceMounts.Single(value => value.id == AssetSourceID.project);
         string name = Path.GetFileNameWithoutExtension(source.path.localPath) + " Copy";
-        var destination = new AssetPath(new AssetSourceID(), name + ".ishader");
+        AssetPath destination = AssetPath.Project(name + ".ishader");
         for (int index = 2; File.Exists(mount.Resolve(destination.localPath))
                             || File.Exists(mount.Resolve(destination.localPath) + ".imeta"); index++
         ) {
-            destination = new AssetPath(new AssetSourceID(), name + " " + index + ".ishader");
+            destination = AssetPath.Project(name + " " + index + ".ishader");
         }
         AssetFileEntry entry = browser.CreateSource(destination, m_graphCodec.Encode(snapshot.document, serialization));
-        return new EditorActionResult(new EditorObjectReference(entry));
+        return EditorActionResult.Success(EditorObjectReference.Capture(entry));
     }
 }

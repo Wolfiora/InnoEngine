@@ -57,7 +57,7 @@ public sealed class AudioClipImporter : AssetImporter<AudioClipAsset>
         await output.WriteArtifactAsync("audio-data", context.sourceBytes, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
-    private AudioClipMetadata ReadWav(ReadOnlySpan<byte> bytes)
+    private static AudioClipMetadata ReadWav(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 12 || !bytes[..4].SequenceEqual("RIFF"u8) || !bytes[8..12].SequenceEqual("WAVE"u8))
         {
@@ -112,16 +112,10 @@ public sealed class AudioClipImporter : AssetImporter<AudioClipAsset>
         {
             throw new InvalidDataException("The WAV source is missing valid format or data chunks.");
         }
-        return new AudioClipMetadata(
-            new AudioCodecID(AudioCodecID.WAV_ID),
-            channels,
-            sampleRate,
-            dataLength / blockAlignment,
-            bytes.Length
-        );
+        return new AudioClipMetadata(AudioCodecID.wav, channels, sampleRate, dataLength / blockAlignment, bytes.Length);
     }
 
-    private AudioClipMetadata ReadFlac(ReadOnlySpan<byte> bytes)
+    private static AudioClipMetadata ReadFlac(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 42 || !bytes[..4].SequenceEqual("fLaC"u8))
         {
@@ -166,10 +160,10 @@ public sealed class AudioClipImporter : AssetImporter<AudioClipAsset>
         {
             throw new InvalidDataException("The FLAC source is missing valid STREAMINFO metadata.");
         }
-        return new AudioClipMetadata(new AudioCodecID(AudioCodecID.FLAC_ID), channels, sampleRate, frameCount, bytes.Length);
+        return new AudioClipMetadata(AudioCodecID.flac, channels, sampleRate, frameCount, bytes.Length);
     }
 
-    private AudioClipMetadata ReadMp3(ReadOnlySpan<byte> bytes)
+    private static AudioClipMetadata ReadMp3(ReadOnlySpan<byte> bytes)
     {
         int offset = SkipID3(bytes);
         int channels = 0;
@@ -202,10 +196,10 @@ public sealed class AudioClipImporter : AssetImporter<AudioClipAsset>
         {
             throw new InvalidDataException("The MP3 source contains no valid Layer III frame.");
         }
-        return new AudioClipMetadata(new AudioCodecID(AudioCodecID.MP3_ID), channels, sampleRate, frameCount, bytes.Length);
+        return new AudioClipMetadata(AudioCodecID.mp3, channels, sampleRate, frameCount, bytes.Length);
     }
 
-    private int SkipID3(ReadOnlySpan<byte> bytes)
+    private static int SkipID3(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 10 || !bytes[..3].SequenceEqual("ID3"u8))
         {
@@ -227,7 +221,7 @@ public sealed class AudioClipImporter : AssetImporter<AudioClipAsset>
         return offset;
     }
 
-    private bool TryReadMp3Frame(
+    private static bool TryReadMp3Frame(
         uint header,
         out int frameLength,
         out int sampleRate,

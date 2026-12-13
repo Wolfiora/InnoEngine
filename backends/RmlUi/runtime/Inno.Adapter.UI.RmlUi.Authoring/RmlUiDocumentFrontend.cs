@@ -16,42 +16,42 @@ namespace Inno.Adapter.UI.RmlUi.Authoring;
 /// </summary>
 public sealed class RmlUiDocumentFrontend : IUIDocumentFrontend
 {
-    private readonly Regex m_fontFace = new(
+    private static readonly Regex FONT_FACE = new(
         @"@font-face\s*\{(?<body>[^{}]*)\}",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     );
 
-    private readonly Regex m_property = new(
+    private static readonly Regex PROPERTY = new(
         @"(?<name>[a-z-]+)\s*:\s*(?<value>[^;]+);?",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     );
 
-    private readonly Regex m_family = new(
+    private static readonly Regex FAMILY = new(
         @"(?im)(font-family\s*:\s*)(?<value>[^;}]+)",
         RegexOptions.Compiled | RegexOptions.CultureInvariant
     );
 
-    private readonly Regex m_url = new(
+    private static readonly Regex URL = new(
         @"^url\(\s*['""]?(?<path>[^)'""]+)['""]?\s*\)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     );
 
-    private readonly Regex m_link = new(
+    private static readonly Regex LINK = new(
         @"<link\b[^>]*>",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     );
 
-    private readonly Regex m_href = new(
+    private static readonly Regex HREF = new(
         @"\bhref\s*=\s*['""](?<path>[^'""]+)['""]",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     );
 
-    private readonly Regex m_import = new(
+    private static readonly Regex IMPORT = new(
         @"@import\s+(?:url\(\s*)?['""](?<path>[^'""]+)['""]\s*\)?\s*;",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     );
 
-    private readonly Regex m_fontSource = new(
+    private static readonly Regex FONT_SOURCE = new(
         @"(?<prefix>\bsrc\s*:\s*url\(\s*['""]?)(?<path>[^)'""]+)(?<suffix>['""]?\s*\))",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     );
@@ -59,7 +59,7 @@ public sealed class RmlUiDocumentFrontend : IUIDocumentFrontend
     /// <summary>
     /// Gets the RML source language identifier accepted by this frontend.
     /// </summary>
-    public UIDocumentLanguageID languageID { get; } = new(RmlUiBackend.DOCUMENT_LANGUAGE);
+    public UIDocumentLanguageID languageID => RmlUiBackend.documentLanguage;
 
     /// <summary>
     /// Analyzes source text and returns validated output with diagnostics.
@@ -84,7 +84,7 @@ public sealed class RmlUiDocumentFrontend : IUIDocumentFrontend
         List<UIDocumentDiagnostic> diagnostics = [];
         List<UIDocumentFontDeclaration> fonts = [];
         var families = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var documentPath = new AssetPath(source.assetPath);
+        AssetPath documentPath = AssetPath.Parse(source.assetPath);
         string expanded;
         try
         {
@@ -94,15 +94,15 @@ public sealed class RmlUiDocumentFrontend : IUIDocumentFrontend
         {
             return new(null, [new UIDocumentDiagnostic("RML_STYLESHEET_UNAVAILABLE", exception.Message, 1, 1)]);
         }
-        string withoutFaces = m_fontFace.Replace(expanded, match =>
+        string withoutFaces = FONT_FACE.Replace(expanded, match =>
         {
             var properties = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (Match property in m_property.Matches(match.Groups["body"].Value))
+            foreach (Match property in PROPERTY.Matches(match.Groups["body"].Value))
             {
                 properties[property.Groups["name"].Value] = property.Groups["value"].Value.Trim();
             }
             properties.TryGetValue("src", out string? sourceValue);
-            Match url = m_url.Match(sourceValue ?? string.Empty);
+            Match url = URL.Match(sourceValue ?? string.Empty);
             if (!properties.TryGetValue("font-family", out string? logical)
                 || !url.Success
             ) {
@@ -126,7 +126,7 @@ public sealed class RmlUiDocumentFrontend : IUIDocumentFrontend
             try
             {
                 AssetPath fontPath = path.Contains("::", StringComparison.Ordinal)
-                                     ? new AssetPath(path)
+                                     ? AssetPath.Parse(path)
                                      : new AssetPath(
                                          documentPath.source,
                                          Path.Combine(Path.GetDirectoryName(documentPath.localPath) ?? string.Empty, path)
@@ -157,7 +157,7 @@ public sealed class RmlUiDocumentFrontend : IUIDocumentFrontend
             }
             return string.Empty;
         });
-        string canonical = m_family.Replace(withoutFaces, match =>
+        string canonical = FAMILY.Replace(withoutFaces, match =>
         {
             string[] requested = match.Groups["value"].Value.Split(',', StringSplitOptions.TrimEntries);
             for (int index = 0; index < requested.Length; index++)
@@ -172,7 +172,7 @@ public sealed class RmlUiDocumentFrontend : IUIDocumentFrontend
         return diagnostics.Count == 0 ? new UIDocumentAnalysis(canonical, diagnostics, fonts) : new UIDocumentAnalysis(null, diagnostics);
     }
 
-    private string PrivateFamily(
+    private static string PrivateFamily(
         string source,
         string logical
     ) {
@@ -180,13 +180,13 @@ public sealed class RmlUiDocumentFrontend : IUIDocumentFrontend
         return "__inno_ui_" + Convert.ToHexStringLower(digest.AsSpan(0, 12));
     }
 
-    private string ExpandStyles(
+    private static string ExpandStyles(
         UIDocumentSourceFile source,
         AssetPath documentPath,
         HashSet<AssetPath> active
-    ) => m_link.Replace(source.text, match =>
+    ) => LINK.Replace(source.text, match =>
     {
-        Match href = m_href.Match(match.Value);
+        Match href = HREF.Match(match.Value);
         if (!href.Success || !href.Groups["path"].Value.EndsWith(".rcss", StringComparison.OrdinalIgnoreCase))
         {
             return match.Value;
@@ -199,7 +199,7 @@ public sealed class RmlUiDocumentFrontend : IUIDocumentFrontend
         return "<style>" + ExpandSheet(source.readSource, sheetPath, active) + "</style>";
     });
 
-    private string ExpandSheet(
+    private static string ExpandSheet(
         Func<AssetPath, string> readSource,
         AssetPath path,
         HashSet<AssetPath> active
@@ -211,9 +211,9 @@ public sealed class RmlUiDocumentFrontend : IUIDocumentFrontend
         try
         {
             string text = readSource(path);
-            text = m_import.Replace(text, match =>
+            text = IMPORT.Replace(text, match =>
                 ExpandSheet(readSource, ResolvePath(path, match.Groups["path"].Value), active));
-            return m_fontFace.Replace(text, match => m_fontSource.Replace(match.Value, font => (
+            return FONT_FACE.Replace(text, match => FONT_SOURCE.Replace(match.Value, font => (
                 font.Groups["prefix"].Value
                 + FormatExplicitPath(ResolvePath(path, font.Groups["path"].Value.Trim()))
                 + font.Groups["suffix"].Value
@@ -225,13 +225,13 @@ public sealed class RmlUiDocumentFrontend : IUIDocumentFrontend
         }
     }
 
-    private AssetPath ResolvePath(
+    private static AssetPath ResolvePath(
         AssetPath owner,
         string relative
     ) {
         if (relative.Contains("::", StringComparison.Ordinal))
         {
-            return new AssetPath(relative);
+            return AssetPath.Parse(relative);
         }
         if (Path.IsPathRooted(relative))
         {
@@ -261,5 +261,5 @@ public sealed class RmlUiDocumentFrontend : IUIDocumentFrontend
         return new AssetPath(owner.source, string.Join('/', segments));
     }
 
-    private string FormatExplicitPath(AssetPath path) => $"{path.source}::{path.localPath}";
+    private static string FormatExplicitPath(AssetPath path) => $"{path.source}::{path.localPath}";
 }

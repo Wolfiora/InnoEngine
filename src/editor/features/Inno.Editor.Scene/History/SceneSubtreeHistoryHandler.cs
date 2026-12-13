@@ -30,7 +30,7 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
     /// <param name="change">
     /// The borrowed history payload.
     /// </param>
-    protected override void Validate(EditorHistoryChange change) => _ = Decode(change.payload.ReadBytes());
+    protected override void Validate(EditorHistoryChange change) => _ = SceneSubtreeHistoryData.Decode(change.payload.ReadBytes());
 
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -54,11 +54,11 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
     ) {
         try
         {
-            SceneSubtreeHistoryData data = Decode(change.payload.ReadBytes());
+            SceneSubtreeHistoryData data = SceneSubtreeHistoryData.Decode(change.payload.ReadBytes());
             GameScene? scene = m_workspace.Find<GameScene>(data.sceneID);
             if (scene is not { isLoaded: true, isDestroyed: false })
             {
-                return new EditorHistoryAvailability($"Scene '{data.sceneID}' is no longer loaded.");
+                return EditorHistoryAvailability.Unavailable($"Scene '{data.sceneID}' is no longer loaded.");
             }
             bool shouldExist = direction == EditorHistoryDirection.Undo
                                ? data.existsBefore
@@ -67,23 +67,23 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
             if (!shouldExist)
             {
                 return current is { isRuntimeValid: true }
-                       ? new EditorHistoryAvailability()
-                       : new EditorHistoryAvailability($"GameObject '{data.rootID}' is no longer available.");
+                       ? EditorHistoryAvailability.Available()
+                       : EditorHistoryAvailability.Unavailable($"GameObject '{data.rootID}' is no longer available.");
             }
             if (current is { isRuntimeValid: true })
             {
-                return new EditorHistoryAvailability();
+                return EditorHistoryAvailability.Available();
             }
             if (data.parentID is Guid parentID
                 && m_workspace.Find<GameObject>(parentID) is not { isRuntimeValid: true }
             ) {
-                return new EditorHistoryAvailability($"Parent GameObject '{parentID}' is no longer available.");
+                return EditorHistoryAvailability.Unavailable($"Parent GameObject '{parentID}' is no longer available.");
             }
-            return new EditorHistoryAvailability();
+            return EditorHistoryAvailability.Available();
         }
         catch (Exception exception)
         {
-            return new EditorHistoryAvailability($"Scene subtree history payload is invalid: {exception.Message}");
+            return EditorHistoryAvailability.Unavailable($"Scene subtree history payload is invalid: {exception.Message}");
         }
     }
 
@@ -109,11 +109,11 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
     ) {
         try
         {
-            SceneSubtreeHistoryData data = Decode(change.payload.ReadBytes());
+            SceneSubtreeHistoryData data = SceneSubtreeHistoryData.Decode(change.payload.ReadBytes());
             GameScene? scene = m_workspace.Find<GameScene>(data.sceneID);
             if (scene is not { isLoaded: true, isDestroyed: false })
             {
-                return new EditorHistoryResult($"Scene '{data.sceneID}' is no longer loaded.");
+                return EditorHistoryResult.Failure($"Scene '{data.sceneID}' is no longer loaded.");
             }
             bool shouldExist = direction == EditorHistoryDirection.Undo
                                ? data.existsBefore
@@ -147,7 +147,7 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
                         $"Partial scene subtree '{data.rootID}'"
                     );
                     return cleanup.statePreserved
-                           ? new EditorHistoryResult(JoinFailures(exception.Message, cleanup.message))
+                           ? EditorHistoryResult.Failure(JoinFailures(exception.Message, cleanup.message))
                            : StateIntegrityFailure(JoinFailures(exception.Message, cleanup.message));
                 }
                 SceneReferenceRestoreResult referenceResult = m_workspace.references.RestoreIncoming(data.incomingReferences);
@@ -160,7 +160,7 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
                     );
                     string failure = JoinFailures(referenceResult.message, cleanup.message);
                     return referenceResult.statePreserved && cleanup.statePreserved
-                           ? new EditorHistoryResult(failure)
+                           ? EditorHistoryResult.Failure(failure)
                            : StateIntegrityFailure(failure);
                 }
             }
@@ -170,14 +170,14 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
                 {
                     if (!scene.DestroyObject(root))
                     {
-                        return new EditorHistoryResult($"GameObject '{data.rootID}' could not be removed.");
+                        return EditorHistoryResult.Failure($"GameObject '{data.rootID}' could not be removed.");
                     }
                 }
                 catch (Exception exception)
                 {
                     if (root.isRuntimeValid)
                     {
-                        return new EditorHistoryResult(exception.Message);
+                        return EditorHistoryResult.Failure(exception.Message);
                     }
                     try
                     {
@@ -205,7 +205,7 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
                             + $"Rollback failed: {rollbackException.Message}"
                         );
                     }
-                    return new EditorHistoryResult(exception.Message);
+                    return EditorHistoryResult.Failure(exception.Message);
                 }
                 root = null;
             }
@@ -220,44 +220,16 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
             {
                 m_log.Write(LogLevel.Error, "Scene subtree selection notification failed: {0}", [exception]);
             }
-            return new EditorHistoryResult();
+            return EditorHistoryResult.Success();
         }
         catch (Exception exception)
         {
-            return new EditorHistoryResult(exception.Message);
+            return EditorHistoryResult.Failure(exception.Message);
         }
     }
 
-    private string JoinFailures(
+    private static string JoinFailures(
         string failure,
         string cleanup
     ) => string.IsNullOrWhiteSpace(cleanup) ? failure : $"{failure} {cleanup}";
-
-    private SceneSubtreeHistoryData Decode(byte[] bytes)
-    {
-        using var reader = new SceneHistoryReader(bytes, "subtree");
-        var sceneID = new Guid(reader.ReadBytes(16));
-        var rootID = new Guid(reader.ReadBytes(16));
-        Guid? parentID = reader.ReadOptionalGuid();
-        int siblingIndex = reader.ReadInt32();
-        bool existsBefore = reader.ReadBoolean();
-        bool existsAfter = reader.ReadBoolean();
-        byte[] subtree = reader.ReadPayload("subtree");
-        SceneIncomingReferenceState[] references = reader.ReadIncomingReferences();
-        Guid? selectedBefore = reader.ReadOptionalGuid();
-        Guid? selectedAfter = reader.ReadOptionalGuid();
-        reader.EnsureComplete();
-        return new SceneSubtreeHistoryData(
-            sceneID,
-            rootID,
-            parentID,
-            siblingIndex,
-            existsBefore,
-            existsAfter,
-            subtree,
-            references,
-            selectedBefore,
-            selectedAfter
-        );
-    }
 }

@@ -21,7 +21,7 @@ public sealed partial class EditorHostTests
         string originalTag = first.tag;
         int historyCount = host.interactions.GetHistory().undoCount;
         host.interactions.SetSelection(unrelated);
-        EditorObjectReference[] targets = [new EditorObjectReference(first), new EditorObjectReference(second)];
+        EditorObjectReference[] targets = [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)];
         using EditorActionClient client = host.interactions.CreateClient();
         Guid operation = client.BeginEdit("Configure selected objects").operationID;
         foreach ((string action, object value) in new (string, object)[]
@@ -69,7 +69,7 @@ public sealed partial class EditorHostTests
         ActionWorkflowComponent second = (ActionWorkflowComponent)edits.AddComponent(other, typeof(ActionWorkflowComponent));
         first.amount = 12;
         second.amount = 34;
-        EditorObjectReference[] targets = [new EditorObjectReference(first), new EditorObjectReference(second)];
+        EditorObjectReference[] targets = [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)];
         int historyCount = host.interactions.GetHistory().undoCount;
         EditorActionResult reset = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.RESET_COMPONENT, targets));
         Assert.True(reset.succeeded, reset.message);
@@ -105,7 +105,7 @@ public sealed partial class EditorHostTests
         EditorActionRequest reorder = host.interactions.CreateRequest(
             SceneActionIDs.SET_SYSTEM_INDEX,
             0,
-            [new EditorObjectReference(second)]
+            [EditorObjectReference.Capture(second)]
         );
         EditorActionResult result = host.interactions.Execute(reorder);
         Assert.True(result.succeeded, result.message);

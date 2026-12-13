@@ -159,6 +159,14 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         FormatButton.IsEnabled = Canvas.canEdit && m_snapshot?.document.nodes.Count > 1;
     }
 
+    internal static string NodeTitle(string definition)
+        => string.Join(
+            ' ',
+            definition.Split('.')[^1].Split('-').Select(static word => (
+                word.Length == 0 ? word : char.ToUpperInvariant(word[0]) + word[1..]
+            ))
+        );
+
     private void ShowDocument(
         Guid document,
         bool inspect
@@ -213,7 +221,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                                          or UnauthorizedAccessException
                                          or InvalidOperationException
                                          or FormatException)
-                                        && new RetirementFailure(failure).FindPending() is null)
+                                        && RetirementPendingException.Find(failure) is null)
         {
             m_restoreError = "Could not restore the Shader: " + failure.Message;
         }
@@ -234,7 +242,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         if (context?.isProviderAvailable != true
             || !m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
             || !m_interactions.TryGetModule(out ShaderDocuments? current) || current is null
-            || !assets.pipeline.TryGetFileSystemEntry(new AssetPath(context.assetPath), out entry)
+            || !assets.pipeline.TryGetFileSystemEntry(AssetPath.Parse(context.assetPath), out entry)
             || !current.TryGet(entry, out source)
         ) {
             return false;
@@ -371,10 +379,10 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
             }
             return new AvaloniaGraphCanvas.Node(
                 node,
-                labels.titles.GetValueOrDefault(node.id) ?? m_nodeLabels.NodeTitle(node.definitionID),
+                labels.titles.GetValueOrDefault(node.id) ?? NodeTitle(node.definitionID),
                 ports.Select(port => CreatePort(node.id, port, labels)).ToArray(),
                 fields.Children.Count == 0 ? null : fields,
-                m_palette.NodeAccent(node.definitionID)
+                AvaloniaGraphCanvas.NodeAccent(node.definitionID)
             );
         }
     }
@@ -426,7 +434,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         {
             if (TryResolve(document, out _, out _, out AssetFileEntry entry, out _))
             {
-                Execute(new EditorActionRequest(action, [new EditorObjectReference(entry)]));
+                Execute(new EditorActionRequest(action, [EditorObjectReference.Capture(entry)]));
             }
         });
     }
@@ -443,7 +451,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         {
             if (TryResolve(document, out _, out _, out AssetFileEntry entry, out _))
             {
-                Execute(m_interactions.CreateRequest(action, selection, [new EditorObjectReference(entry)]));
+                Execute(m_interactions.CreateRequest(action, selection, [EditorObjectReference.Capture(entry)]));
             }
         });
     }
@@ -526,7 +534,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
     {
         if (TryResolve(document, out _, out _, out AssetFileEntry entry, out _))
         {
-            Execute(m_interactions.CreateRequest(action, argument, [new EditorObjectReference(entry)]));
+            Execute(m_interactions.CreateRequest(action, argument, [EditorObjectReference.Capture(entry)]));
         }
     });
 
@@ -739,7 +747,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
                ?? string.Empty;
     }
 
-    private AvaloniaGraphCanvas.Port CreatePort(
+    private static AvaloniaGraphCanvas.Port CreatePort(
         GraphNodeID node,
         ShaderNodePort port,
         ShaderGraphLabels labels

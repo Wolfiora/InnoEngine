@@ -126,7 +126,7 @@ internal sealed class EditorExtensionStateStore
                 }
             }
         }
-        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
             owner.automaticRestoreFailure = exception;
         }
@@ -306,7 +306,7 @@ internal sealed class EditorExtensionStateStore
         }
     }
 
-    private string GetSectionName(EditorExtensionCatalog.StateRegistration registration)
+    private static string GetSectionName(EditorExtensionCatalog.StateRegistration registration)
     {
         string prefix = registration.kind switch
         {

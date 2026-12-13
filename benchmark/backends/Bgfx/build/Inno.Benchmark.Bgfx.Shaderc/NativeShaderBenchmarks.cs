@@ -28,14 +28,14 @@ public class NativeShaderBenchmarks
     {
         var builder = new ShaderIrBuilder();
         ShaderIrValue value = builder.Constant(0.25f);
-        ShaderIrValue color = builder.Construct(new ShaderSourceType("float4"), value, value, value, value);
+        ShaderIrValue color = builder.Construct(ShaderSourceType.Atomic("float4"), value, value, value, value);
         m_stage = new ShaderIrStage(
             ShaderStage.Fragment,
             builder.Build(new Dictionary<string, ShaderIrValue> { ["color"] = color }),
             [],
             [new ShaderIrStageOutput("color", ShaderIrOutputKind.Color)]
         );
-        GraphicsApi api = OperatingSystem.IsWindows() ? new GraphicsApi(GraphicsApi.DIRECT3D11_ID) : new GraphicsApi(GraphicsApi.METAL_ID);
+        GraphicsApi api = OperatingSystem.IsWindows() ? GraphicsApi.direct3D11 : GraphicsApi.metal;
         BgfxShaderTargetProfile profile = OperatingSystem.IsWindows()
                                           ? new WindowsX64BgfxShaderProfiles().target
                                           : new MacOSArm64BgfxShaderProfiles().target;

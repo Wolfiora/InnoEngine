@@ -10,8 +10,6 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaShaderInspector
 {
-    private readonly ShaderGraphNodes m_shaderGraphNodes = new();
-
     private readonly Guid m_checkOwner = Guid.NewGuid();
     private Guid m_checkedToken;
     private AvaloniaShaderCompilation? m_checkedCompiler;
@@ -20,7 +18,7 @@ internal sealed partial class AvaloniaShaderInspector
 
     private void BeginCheck()
     {
-        if (m_snapshot is not { isAvailable: true } snapshot || m_shaderGraphNodes.IsNodeGraph(snapshot.document)
+        if (m_snapshot is not { isAvailable: true } snapshot || ShaderGraphNodes.IsNodeGraph(snapshot.document)
             || m_checkedToken == snapshot.token && m_checkPending
             || !m_interactions.TryGetModule(out AvaloniaShaderCompilation? compiler) || compiler is null
         ) {
@@ -43,7 +41,7 @@ internal sealed partial class AvaloniaShaderInspector
             ClearCheck();
         }
         m_checkGraph.IsEnabled = snapshot?.isAvailable == true
-                                 && !m_shaderGraphNodes.IsNodeGraph(snapshot.document)
+                                 && !ShaderGraphNodes.IsNodeGraph(snapshot.document)
                                  && !m_checkPending
                                  && m_interactions.TryGetModule(out AvaloniaShaderCompilation? _);
         if (!m_checkPending || snapshot is null || m_checkedCompiler is not { } compiler)

@@ -27,7 +27,7 @@ internal sealed class Program
         {
             using IDisposable entry = JobResourceManager.instance.EnterEntry();
             using var resources = new LifetimeScope();
-            using var product = new EditorProductSession(CreateOptions(directory), resources);
+            using EditorProductSession product = EditorProductSession.Open(CreateOptions(directory), resources);
             using IDisposable scope = product.EnterExecutionScope();
             var fixture = new ScriptFixture(product.project, packages);
             fixture.Prepare();

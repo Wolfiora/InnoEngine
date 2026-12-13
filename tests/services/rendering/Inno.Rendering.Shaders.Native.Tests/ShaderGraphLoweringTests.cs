@@ -24,7 +24,6 @@ namespace Inno.Rendering.Shaders.Native.Tests;
 [Collection("Shader registry fault injection")]
 public sealed partial class ShaderGraphLoweringTests : IDisposable
 {
-    private readonly SerializationContext m_emptyContext = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoShaderGraphTests", Guid.NewGuid().ToString("N"));
     private readonly ModuleHost m_modules;
     private readonly TypeCatalog m_types;
@@ -59,7 +58,7 @@ public sealed partial class ShaderGraphLoweringTests : IDisposable
         );
         Set(constant, "value", 99f);
         extension.position = new(900, 1200);
-        ShaderGraphLoweringResult lowered = Catalog(new DoubleCompiler()).Lower(request, m_serialization, m_emptyContext);
+        ShaderGraphLoweringResult lowered = Catalog(new DoubleCompiler()).Lower(request, m_serialization, SerializationContext.empty);
         Assert.True(lowered.succeeded, Errors(lowered));
         Assert.Contains(lowered.block!.instructions, instruction => instruction.operation == ShaderIrOperation.SourceCall);
         Assert.Contains(lowered.block.instructions, instruction => instruction.operation == ShaderIrOperation.Multiply);
@@ -73,7 +72,7 @@ public sealed partial class ShaderGraphLoweringTests : IDisposable
         var profiles = new MacOSArm64BgfxShaderProfiles();
         var compiler = new ShaderCompiler(new BgfxShadercToolchain(profiles.target));
         var caps = new GraphicsCapabilities(
-            new GraphicsApi(GraphicsApi.METAL_ID),
+            GraphicsApi.metal,
             GraphicsCapability.None,
             new GraphicsLimits(256, 8, 8192, 16),
             Enum.GetValues<RenderTextureFormat>(),
@@ -105,7 +104,7 @@ public sealed partial class ShaderGraphLoweringTests : IDisposable
                 "metal",
                 new Dictionary<GraphNodeID, ShaderSourceModuleAnalysis> { [source.id] = module }
             );
-            ShaderGraphLoweringResult result = Catalog(new DoubleCompiler()).Lower(request, m_serialization, m_emptyContext);
+            ShaderGraphLoweringResult result = Catalog(new DoubleCompiler()).Lower(request, m_serialization, SerializationContext.empty);
             Assert.True(result.succeeded, Errors(result));
             return new ShaderIrStage(
                 ShaderStage.Fragment,
@@ -141,14 +140,14 @@ public sealed partial class ShaderGraphLoweringTests : IDisposable
         ShaderGraphLoweringResult missing = Catalog().Lower(
             Request(Source("float Shade(float value) { return value; }")),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         Assert.False(missing.succeeded);
         Assert.Contains(missing.diagnostics, diagnostic => diagnostic.code == "SHADER_NODE_COMPILER_MISSING");
         ShaderGraphLoweringResult renamed = Catalog(new DoubleCompiler()).Lower(
             Request(Source("float Shade(float renamed) { return renamed; }")),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         Assert.False(renamed.succeeded);
         Assert.Contains(
@@ -159,7 +158,7 @@ public sealed partial class ShaderGraphLoweringTests : IDisposable
         ShaderGraphLoweringResult restored = Catalog(new DoubleCompiler()).Lower(
             Request(Source("float Shade(float value) { return value; }")),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         Assert.True(restored.succeeded, Errors(restored));
     }
@@ -198,7 +197,7 @@ public sealed partial class ShaderGraphLoweringTests : IDisposable
         T value
     ) => node.SetValue(
         property,
-        new GraphSerializedValue(m_serialization.Encode(writer => writer.Write("value", value), m_emptyContext))
+        new GraphSerializedValue(m_serialization.Encode(writer => writer.Write("value", value), SerializationContext.empty))
     );
 
     private static ShaderNodeCompilerCatalog Catalog(params IShaderNodeCompiler[] extra)
@@ -267,8 +266,8 @@ public sealed partial class ShaderGraphLoweringTests : IDisposable
 
         public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context)
             => [
-                new ShaderNodePort("input", new ShaderSourceType("float"), GraphPortDirection.Input),
-                new ShaderNodePort("value", new ShaderSourceType("float"), GraphPortDirection.Output)
+                new ShaderNodePort("input", ShaderSourceType.Atomic("float"), GraphPortDirection.Input),
+                new ShaderNodePort("value", ShaderSourceType.Atomic("float"), GraphPortDirection.Output)
             ];
 
         public IReadOnlyDictionary<string, ShaderIrValue> Lower(ShaderNodeLoweringContext context)

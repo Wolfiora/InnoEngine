@@ -5,7 +5,7 @@ namespace Inno.Rendering;
 
 internal sealed partial class RenderGraphCompiler
 {
-    private int[] AllocateTextureSlots(
+    private static int[] AllocateTextureSlots(
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderPassRecord> passes,
         IReadOnlyDictionary<int, int> schedulePositions
@@ -21,7 +21,7 @@ internal sealed partial class RenderGraphCompiler
         schedulePositions
     );
 
-    private int[] AllocateBufferSlots(
+    private static int[] AllocateBufferSlots(
         IReadOnlyList<RenderBufferRecord> buffers,
         IReadOnlyList<RenderPassRecord> passes,
         IReadOnlyDictionary<int, int> schedulePositions
@@ -37,7 +37,7 @@ internal sealed partial class RenderGraphCompiler
         schedulePositions
     );
 
-    private int[] AllocateSlots(
+    private static int[] AllocateSlots(
         int resourceCount,
         Func<int, bool> isImported,
         Func<int, int, bool> descriptorsEqual,

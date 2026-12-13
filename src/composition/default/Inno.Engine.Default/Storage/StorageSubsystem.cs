@@ -6,5 +6,5 @@ namespace Inno.Engine.Default;
 internal sealed class StorageSubsystem
 {
     internal RuntimeSubsystemBinding Create(EngineSessionComposition context)
-        => new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(context.createStorage()));
+        => RuntimeSubsystemBinding.For(_ => new StorageRuntime(context.createStorage()));
 }

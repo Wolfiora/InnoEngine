@@ -95,7 +95,7 @@ public sealed class CompiledShaderArtifact
             targetKey,
             variant,
             shaderInterface,
-            passes.Select(pass => new RenderShaderPassArtifact(
+            passes.Select(static pass => new RenderShaderPassArtifact(
                 pass.definition.name,
                 pass.definition.programKind,
                 ConvertRasterState(pass.definition.renderState),
@@ -108,7 +108,7 @@ public sealed class CompiledShaderArtifact
             m_definitionData
         );
 
-    private RenderRasterState ConvertRasterState(ShaderRenderState source)
+    private static RenderRasterState ConvertRasterState(ShaderRenderState source)
         => new()
     {
         topology = source.topology,

@@ -57,67 +57,64 @@ public sealed record NativeArtifact
     /// </summary>
     public NativeArtifactRole role { get; }
 
+    internal static void Write(
+        string directory,
+        IReadOnlyList<NativeArtifact> artifacts
+    ) {
+        var paths = new PathBoundary();
+        string output = Path.Combine(directory, "Outputs");
+        if (artifacts.Count == 0
+            || artifacts.Select(static item => item.logicalID).Distinct(StringComparer.Ordinal).Count() != artifacts.Count
+        ) {
+            throw new InvalidDataException("A Native output inventory must contain unique logical identities.");
+        }
+        foreach (NativeArtifact artifact in artifacts)
+        {
+            paths.RequireUnlinkedPath(output, artifact.file);
+        }
+        if (!artifacts.Select(static artifact => artifact.file)
+            .ToHashSet(StringComparer.Ordinal)
+            .SetEquals(paths.EnumerateFiles(output))
+        ) {
+            throw new InvalidDataException("The declared Native output inventory must match every produced file exactly.");
+        }
+        Directory.CreateDirectory(Path.Combine(directory, "Metadata"));
+        File.WriteAllBytes(
+            Path.Combine(directory, "Metadata", "artifacts.json"),
+            JsonSerializer.SerializeToUtf8Bytes(
+                artifacts
+                    .Select(
+                        artifact => new Entry(
+                            artifact.logicalID,
+                            Path.GetRelativePath(output, artifact.file).Replace('\\', '/'),
+                            artifact.role
+                        )
+                    )
+                    .ToArray()
+            )
+        );
+    }
+
+    internal static IReadOnlyList<NativeArtifact> Read(string directory)
+    {
+        Entry[] entries = JsonSerializer.Deserialize<Entry[]>(File.ReadAllBytes(Path.Combine(directory, "Metadata", "artifacts.json")))
+                          ?? throw new InvalidDataException("The Native output inventory is absent.");
+        var paths = new PathBoundary();
+        string output = Path.Combine(directory, "Outputs");
+        return Array.AsReadOnly(
+            entries.Select(entry => new NativeArtifact(
+                entry.logicalId,
+                paths.Resolve(output, entry.path),
+                entry.role
+            )).ToArray()
+        );
+    }
+
     private sealed record Entry(
         string logicalId,
         string path,
         NativeArtifactRole role
     );
-
-    internal sealed class Manifest
-    {
-        private readonly PathBoundary m_paths = new();
-
-        internal void Write(
-            string directory,
-            IReadOnlyList<NativeArtifact> artifacts
-        ) {
-            string output = Path.Combine(directory, "Outputs");
-            if (artifacts.Count == 0
-                || artifacts.Select(static item => item.logicalID).Distinct(StringComparer.Ordinal).Count() != artifacts.Count
-            ) {
-                throw new InvalidDataException("A Native output inventory must contain unique logical identities.");
-            }
-            foreach (NativeArtifact artifact in artifacts)
-            {
-                m_paths.RequireUnlinkedPath(output, artifact.file);
-            }
-            if (!artifacts.Select(static artifact => artifact.file)
-                .ToHashSet(StringComparer.Ordinal)
-                .SetEquals(m_paths.EnumerateFiles(output))
-            ) {
-                throw new InvalidDataException("The declared Native output inventory must match every produced file exactly.");
-            }
-            Directory.CreateDirectory(Path.Combine(directory, "Metadata"));
-            File.WriteAllBytes(
-                Path.Combine(directory, "Metadata", "artifacts.json"),
-                JsonSerializer.SerializeToUtf8Bytes(
-                    artifacts
-                        .Select(
-                            artifact => new Entry(
-                                artifact.logicalID,
-                                Path.GetRelativePath(output, artifact.file).Replace('\\', '/'),
-                                artifact.role
-                            )
-                        )
-                        .ToArray()
-                )
-            );
-        }
-
-        internal IReadOnlyList<NativeArtifact> Read(string directory)
-        {
-            Entry[] entries = JsonSerializer.Deserialize<Entry[]>(File.ReadAllBytes(Path.Combine(directory, "Metadata", "artifacts.json")))
-                              ?? throw new InvalidDataException("The Native output inventory is absent.");
-            string output = Path.Combine(directory, "Outputs");
-            return Array.AsReadOnly(
-                entries.Select(entry => new NativeArtifact(
-                    entry.logicalId,
-                    m_paths.Resolve(output, entry.path),
-                    entry.role
-                )).ToArray()
-            );
-        }
-    }
 }
 
 /// <summary>

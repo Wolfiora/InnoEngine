@@ -15,20 +15,20 @@ internal sealed class ResumePlayModeAction(IEditorPlayMode playMode) : EditorAct
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext context)
         => context.area == PlayModeInteractionIDs.WORKSPACE_TOOLBAR_AREA && !playMode.isPaused
-           ? new EditorActionPresentation(false)
+           ? EditorActionPresentation.hidden
            : base.Describe(context);
 
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => playMode.isPaused
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("Play Mode is not paused.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Play Mode is not paused.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext context)
         => playMode.Resume()
-           ? new EditorActionResult()
-           : new EditorActionResult(
+           ? EditorActionResult.Success()
+           : EditorActionResult.Failure(
                EditorActionStatus.Unavailable,
                "The Play Mode request was rejected in state " + playMode.state + "."
            );

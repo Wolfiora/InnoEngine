@@ -44,8 +44,8 @@ internal sealed class SceneStateDiagnosticPublisher
             RELOAD,
             diagnostics.Select(static diagnostic => diagnostic.severity switch
             {
-                DiagnosticSeverity.Warning => new Diagnostic(DiagnosticSeverity.Warning, diagnostic.code, diagnostic.message),
-                _ => new Diagnostic(DiagnosticSeverity.Error, diagnostic.code, diagnostic.message)
+                DiagnosticSeverity.Warning => Diagnostic.Warning(diagnostic.code, diagnostic.message),
+                _ => Diagnostic.Error(diagnostic.code, diagnostic.message)
             })
         );
     }
@@ -56,7 +56,7 @@ internal sealed class SceneStateDiagnosticPublisher
         Diagnostics.Clear(m_sourceID, RELOAD);
     }
 
-    private Diagnostic CreateMissingDiagnostic(
+    private static Diagnostic CreateMissingDiagnostic(
         GameScene scene,
         Guid elementID,
         string missingTypeName

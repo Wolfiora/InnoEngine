@@ -26,7 +26,6 @@ namespace Inno.Plugins.Authoring.Tests;
 [Collection("Plugin source serialization")]
 public sealed class PluginSourceServiceTests : IDisposable
 {
-    private readonly SerializationContext m_emptyContext = new();
     private readonly ModuleHost m_modules;
     private readonly TypeCatalog m_types;
     private readonly SerializationRegistry m_serialization;
@@ -62,7 +61,7 @@ public sealed class PluginSourceServiceTests : IDisposable
             m_types,
             m_serialization,
             new ProjectID("tests.plugins"),
-            m_emptyContext
+            SerializationContext.empty
         );
     }
 
@@ -153,7 +152,7 @@ public sealed class PluginSourceServiceTests : IDisposable
         PluginCandidate candidate = Assert.Single(scan.candidates);
         Assert.True(candidate.containsCode);
         Assert.Empty(scan.diagnostics);
-        PluginCandidate active = Assert.Single(scan.candidates);
+        PluginCandidate active = Assert.Single(PluginSourceService.GetActivatableCandidates(scan));
         Assert.True(active.sourceMount.isReadOnly);
         Assert.Equal("tests.code", active.sourceMount.id.value);
         Assert.True(File.Exists(Path.Combine(active.sourceMount.rootPath, "Plugin.cs")));
@@ -214,7 +213,7 @@ public sealed class PluginSourceServiceTests : IDisposable
         m_environment.CommitPending();
 
         Assert.Empty(m_environment.activePlugins);
-        Assert.Collection(m_assets.sourceMounts, mount => Assert.Equal(new AssetSourceID(), mount.id));
+        Assert.Collection(m_assets.sourceMounts, mount => Assert.Equal(AssetSourceID.project, mount.id));
     }
 
     [Fact]
@@ -251,7 +250,7 @@ public sealed class PluginSourceServiceTests : IDisposable
         m_environment.CommitPending();
 
         Assert.Empty(m_environment.activePlugins);
-        Assert.Collection(m_assets.sourceMounts, mount => Assert.Equal(new AssetSourceID(), mount.id));
+        Assert.Collection(m_assets.sourceMounts, mount => Assert.Equal(AssetSourceID.project, mount.id));
     }
 
     [Fact]
@@ -295,7 +294,7 @@ public sealed class PluginSourceServiceTests : IDisposable
         m_environment.CommitPending();
 
         Assert.Empty(m_environment.activePlugins);
-        Assert.Collection(m_assets.sourceMounts, mount => Assert.Equal(new AssetSourceID(), mount.id));
+        Assert.Collection(m_assets.sourceMounts, mount => Assert.Equal(AssetSourceID.project, mount.id));
     }
 
     [Fact]
@@ -612,7 +611,7 @@ public sealed class PluginSourceServiceTests : IDisposable
         Assert.Single(m_environment!.discovery.candidates);
         Assert.Contains(m_environment!.discovery.diagnostics, diagnostic =>
             diagnostic.message.Contains("candidate activation failed", StringComparison.OrdinalIgnoreCase));
-        Assert.Collection(m_assets!.sourceMounts, mount => Assert.Equal(new AssetSourceID(), mount.id));
+        Assert.Collection(m_assets!.sourceMounts, mount => Assert.Equal(AssetSourceID.project, mount.id));
     }
 
     [Fact]
@@ -641,7 +640,7 @@ public sealed class PluginSourceServiceTests : IDisposable
 
         Assert.Equal("tests.settings", Assert.Single(m_environment!.activePlugins).manifest.pluginId);
         Assert.Equal(
-            [new AssetSourceID(), new AssetSourceID("tests.settings")],
+            [AssetSourceID.project, new AssetSourceID("tests.settings")],
             m_assets!.sourceMounts.Select(static mount => mount.id)
         );
         Assert.Equal(42, m_settings.Get<PluginDefaultTestSetting>(PluginDefaultTestSetting.id).value);
@@ -663,7 +662,7 @@ public sealed class PluginSourceServiceTests : IDisposable
 
         Assert.True(m_environment!.hasPendingActivation);
         Assert.Empty(m_environment!.activePlugins);
-        Assert.Collection(m_assets!.sourceMounts, mount => Assert.Equal(new AssetSourceID(), mount.id));
+        Assert.Collection(m_assets!.sourceMounts, mount => Assert.Equal(AssetSourceID.project, mount.id));
         Assert.Equal("tests.staged-code", Assert.Single(m_environment!.compilationPlugins).manifest.pluginId);
         Assert.Contains(
             m_environment!.compilationAssets!.GetFileSystemEntries(includeDirectories: false),
@@ -674,7 +673,7 @@ public sealed class PluginSourceServiceTests : IDisposable
 
         Assert.False(m_environment!.hasPendingActivation);
         Assert.Empty(m_environment!.activePlugins);
-        Assert.Collection(m_assets!.sourceMounts, mount => Assert.Equal(new AssetSourceID(), mount.id));
+        Assert.Collection(m_assets!.sourceMounts, mount => Assert.Equal(AssetSourceID.project, mount.id));
     }
 
     [Theory]
@@ -781,7 +780,7 @@ public sealed class PluginSourceServiceTests : IDisposable
         InitializeProjectAssets();
         var service = new PluginSourceService(m_serialization, m_plugins, m_library);
         StartEnvironment(service.Scan());
-        Assert.True(m_assets!.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), string.Empty), out AssetFileEntry activeEntry));
+        Assert.True(m_assets!.TryGetFileSystemEntry(AssetPath.Project(string.Empty), out AssetFileEntry activeEntry));
         Assert.NotNull(activeEntry.identity.runtimeIdentity);
 
         WritePlugin(FILE_NAME, Manifest("tests.identity-handoff"), new Dictionary<string, byte[]>
@@ -796,7 +795,7 @@ public sealed class PluginSourceServiceTests : IDisposable
         );
         AssetFileEntry candidateEntry = Assert.Single(
             candidate.GetFileSystemEntries(),
-            static entry => entry.assetPath == new AssetPath(new AssetSourceID(), string.Empty)
+            static entry => entry.assetPath == AssetPath.Project(string.Empty)
         );
         Assert.Equal(activeEntry.identity.persistentID, candidateEntry.identity.persistentID);
         Assert.NotNull(activeEntry.identity.runtimeIdentity);
@@ -805,7 +804,7 @@ public sealed class PluginSourceServiceTests : IDisposable
         m_environment.ActivatePending();
 
         Assert.Null(activeEntry.identity.runtimeIdentity);
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), string.Empty), out AssetFileEntry activatedEntry));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project(string.Empty), out AssetFileEntry activatedEntry));
         Assert.Equal(activeEntry.identity.persistentID, activatedEntry.identity.persistentID);
         Assert.NotNull(activatedEntry.identity.runtimeIdentity);
 
@@ -813,7 +812,7 @@ public sealed class PluginSourceServiceTests : IDisposable
 
         Assert.NotNull(activeEntry.identity.runtimeIdentity);
         Assert.Null(activatedEntry.identity.runtimeIdentity);
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), string.Empty), out AssetFileEntry restoredEntry));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project(string.Empty), out AssetFileEntry restoredEntry));
         Assert.Same(activeEntry, restoredEntry);
     }
 
@@ -838,7 +837,7 @@ public sealed class PluginSourceServiceTests : IDisposable
 
         Assert.Equal("tests.watched", Assert.Single(m_environment.activePlugins).manifest.pluginId);
         Assert.Equal(
-            [new AssetSourceID(), new AssetSourceID("tests.watched")],
+            [AssetSourceID.project, new AssetSourceID("tests.watched")],
             m_assets!.sourceMounts.Select(static mount => mount.id)
         );
     }
@@ -911,7 +910,7 @@ public sealed class PluginSourceServiceTests : IDisposable
         string assets = Path.Combine(m_root, "RuntimeProject", "Assets");
         string library = Path.Combine(m_root, "RuntimeProject", "Library");
         Directory.CreateDirectory(assets);
-        var defaults = new AssetPipelineOptions(assets, library);
+        AssetPipelineOptions defaults = AssetPipelineOptions.Create(assets, library);
         m_assets = new AssetPipeline(
             m_modules,
             m_types,

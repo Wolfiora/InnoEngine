@@ -26,7 +26,7 @@ public sealed class NativeSurfaceLifetimeTests
         });
         INativeWindowSurface surface = window;
         Assert.Equal(
-            new PlatformNativeHandleID(OperatingSystem.IsWindows() ? PlatformNativeHandleID.WIN32 : PlatformNativeHandleID.COCOA),
+            OperatingSystem.IsWindows() ? PlatformNativeHandleID.win32 : PlatformNativeHandleID.cocoa,
             surface.nativeHandles.handleKind
         );
         Assert.NotEqual(nint.Zero, surface.nativeHandles.windowHandle);

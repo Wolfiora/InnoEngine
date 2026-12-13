@@ -34,54 +34,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
     private volatile bool m_retiring;
     private bool m_disposed;
 
-    /// <summary>
-    /// Opens shared authoring services after acquiring exclusive project write ownership.
-    /// </summary>
-    /// <param name="projectDirectory">
-    /// The project root containing Assets, Plugins and Library.
-    /// </param>
-    /// <param name="engineHost">
-    /// The borrowed metadata-configured engine, which must outlive this project.
-    /// </param>
-    /// <param name="dotnetHost">
-    /// The explicit SDK executable used by formal script compilation.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels before acquiring project ownership.
-    /// </param>
-    /// <exception cref="TimeoutException">
-    /// Another editor process already owns this project's write lease.
-    /// </exception>
-    /// <exception cref="OperationCanceledException">
-    /// Startup was canceled before ownership transfer.
-    /// </exception>
-    public EditorProject(
-        string projectDirectory,
-        EngineHost engineHost,
-        string dotnetHost,
-        CancellationToken cancellationToken = default
-    ) : this(projectDirectory, engineHost, dotnetHost, null, cancellationToken) {}
-
-    /// <summary>
-    /// Opens an editor project with the host's compiler for interactive presentation scripts.
-    /// </summary>
-    /// <param name="projectDirectory">
-    /// The project root containing Assets, Plugins and Library.
-    /// </param>
-    /// <param name="engineHost">
-    /// The borrowed metadata-configured engine, which must outlive this project.
-    /// </param>
-    /// <param name="dotnetHost">
-    /// The explicit SDK executable used by formal script compilation.
-    /// </param>
-    /// <param name="presentationCompiler">
-    /// The optional host compiler for marked Editor presentation assemblies.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels before acquiring project ownership.
-    /// </param>
-    /// <seealso cref="EditorProject(string, EngineHost, string, CancellationToken)"/>
-    public EditorProject(
+    private EditorProject(
         string projectDirectory,
         EngineHost engineHost,
         string dotnetHost,
@@ -89,8 +42,6 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         CancellationToken cancellationToken
     ) {
         var assetSerializationContext = new AssetSerializationContext();
-        var leases = new FileLeaseSource();
-        var projectNames = new ProjectName();
         ArgumentException.ThrowIfNullOrWhiteSpace(projectDirectory);
         ArgumentNullException.ThrowIfNull(engineHost);
         ArgumentException.ThrowIfNullOrWhiteSpace(dotnetHost);
@@ -106,7 +57,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         try
         {
             _ = resources.Own(
-                leases.AcquireAsync(
+                FileLease.AcquireAsync(
                     Path.Combine(libraryRoot, "Editor", "project.lock"),
                     TimeSpan.Zero,
                     cancellationToken
@@ -116,9 +67,9 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
             Directory.CreateDirectory(pluginRoot);
             var pluginSources = new PluginSourceService(engineHost.serialization, pluginRoot, libraryRoot);
             PluginScanResult pluginScan = pluginSources.Scan();
-            var defaultOptions = new AssetPipelineOptions(assetRoot, libraryRoot);
+            AssetPipelineOptions defaultOptions = AssetPipelineOptions.Create(assetRoot, libraryRoot);
             AssetSourceMount projectMount = defaultOptions.sourceMounts!.Single(
-                static mount => mount.id == new AssetSourceID()
+                static mount => mount.id == AssetSourceID.project
             );
             AssetPipeline assets = resources.Own(
                 new AssetPipeline(
@@ -134,7 +85,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
                         sourceMounts =
                         [
                             projectMount,
-                            .. pluginScan.mounts
+                            .. PluginSourceService.GetActivatableMounts(pluginScan)
                         ]
                     }
                 )
@@ -144,7 +95,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
                     new FileByteDocumentStore(Path.GetFullPath(Path.Combine(projectRoot, SettingsFileNames.PROJECT))),
                     engineHost.types,
                     engineHost.serialization,
-                    projectNames.Project(new DirectoryInfo(projectRoot).Name),
+                    ProjectID.FromName(new DirectoryInfo(projectRoot).Name),
                     assetSerializationContext.Create(assets)
                 )
             );
@@ -303,6 +254,67 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         }
         assets.Update();
     }
+
+    /// <summary>
+    /// Opens shared authoring services after acquiring exclusive project write ownership.
+    /// </summary>
+    /// <param name="projectDirectory">
+    /// The project root containing Assets, Plugins and Library.
+    /// </param>
+    /// <param name="engineHost">
+    /// The borrowed metadata-configured engine, which must outlive this project.
+    /// </param>
+    /// <param name="dotnetHost">
+    /// The explicit SDK executable used by formal script compilation.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before acquiring project ownership.
+    /// </param>
+    /// <returns>
+    /// The independently owned project. Dispose it after sessions and compilation have retired.
+    /// </returns>
+    /// <exception cref="TimeoutException">
+    /// Another editor process already owns this project's write lease.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// Startup was canceled before ownership transfer.
+    /// </exception>
+    public static EditorProject Open(
+        string projectDirectory,
+        EngineHost engineHost,
+        string dotnetHost,
+        CancellationToken cancellationToken = default
+    ) => Open(projectDirectory, engineHost, dotnetHost, null, cancellationToken);
+
+    /// <summary>
+    /// Opens an editor project with the host's compiler for interactive presentation scripts.
+    /// </summary>
+    /// <param name="projectDirectory">
+    /// The project root containing Assets, Plugins and Library.
+    /// </param>
+    /// <param name="engineHost">
+    /// The borrowed metadata-configured engine, which must outlive this project.
+    /// </param>
+    /// <param name="dotnetHost">
+    /// The explicit SDK executable used by formal script compilation.
+    /// </param>
+    /// <param name="presentationCompiler">
+    /// The optional host compiler for marked Editor presentation assemblies.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before acquiring project ownership.
+    /// </param>
+    /// <returns>
+    /// The project owner responsible for retiring the acquired services.
+    /// </returns>
+    /// <seealso cref="Open(string, EngineHost, string, CancellationToken)"/>
+    public static EditorProject Open(
+        string projectDirectory,
+        EngineHost engineHost,
+        string dotnetHost,
+        IScriptPresentationCompiler? presentationCompiler,
+        CancellationToken cancellationToken
+    ) => new(projectDirectory, engineHost, dotnetHost, presentationCompiler, cancellationToken);
 
     private T Borrow<T>(T resource)
     {

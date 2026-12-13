@@ -11,10 +11,8 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class BuildCacheRetirementFailureTests : IDisposable
 {
-    private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
     private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
-    private readonly ProcessDirectoryStore m_directories = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoCacheRetirementFailures", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -23,7 +21,7 @@ public sealed class BuildCacheRetirementFailureTests : IDisposable
         string invalidRoot = Path.Combine(m_root, "a-invalid");
         var invalid = new BuildCachePublisher(invalidRoot, BuildCacheArtifactRole.ProcessWorkingDirectory);
         using (await invalid.AcquireUseAsync())
-            using (await m_directories.CreateAsync(invalidRoot)) { }
+            using (await ProcessOwnedDirectory.CreateAsync(invalidRoot)) { }
         string claim = Assert.Single(Directory.GetFiles(invalidRoot, "*.work.json"));
         MarkOwnerExited(claim);
         string marker = claim + ".invalid.process";
@@ -40,7 +38,7 @@ public sealed class BuildCacheRetirementFailureTests : IDisposable
             healthy.Record(output, output + ".read.lock", [], null, null);
         }
 
-        BuildCacheCleanupPlan plan = m_buildCacheCleanupPlanPlanner.Create(
+        BuildCacheCleanupPlan plan = BuildCacheCleanupPlan.Create(
             m_root,
             [invalid.Describe("invalid"), healthy.Describe("healthy")],
             new BuildCachePolicy(0, 0),
@@ -65,7 +63,7 @@ public sealed class BuildCacheRetirementFailureTests : IDisposable
         var publisher = new BuildCachePublisher(cache, BuildCacheArtifactRole.ProcessWorkingDirectory);
         m_buildCacheOwnerCatalog.Register(m_root, cache, "fixture", BuildCacheArtifactRole.ProcessWorkingDirectory);
         using (await publisher.AcquireUseAsync())
-            using (await m_directories.CreateAsync(cache)) { }
+            using (await ProcessOwnedDirectory.CreateAsync(cache)) { }
         string claim = Directory.GetFiles(cache, "*.work.json").Single();
         MarkOwnerExited(claim);
         File.WriteAllText(claim + ".invalid.process", "unverifiable");

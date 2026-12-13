@@ -74,7 +74,7 @@ public sealed partial class ShaderDocuments
                         settings.outputs.Select(
                             static output => new ShaderNodePort(
                                 output.id,
-                                new ShaderSourceType(
+                                ShaderSourceType.Atomic(
                                     output.kind == ShaderIrOutputKind.Depth
                                     ? "float"
                                     : output.kind == ShaderIrOutputKind.Varying ? "any" : "float4"
@@ -90,7 +90,7 @@ public sealed partial class ShaderDocuments
                 }
             }
             catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
-                                            && new RetirementFailure(failure).FindPending() is null)
+                                            && RetirementPendingException.Find(failure) is null)
             {
                 draft.nodeErrors[node.id] = failure.Message;
             }
@@ -121,7 +121,7 @@ public sealed partial class ShaderDocuments
                     static port => new ShaderPortSnapshot
                     {
                         id = port.id,
-                        type = new ShaderGraphType(port.type),
+                        type = ShaderGraphType.Capture(port.type),
                         direction = port.direction,
                         required = port.required
                     }
@@ -136,7 +136,7 @@ public sealed partial class ShaderDocuments
                 {
                     return;
                 }
-                ports.Add(new ShaderNodePort(endpoint.portID.value, new ShaderSourceType("missing"), direction, false));
+                ports.Add(new ShaderNodePort(endpoint.portID.value, ShaderSourceType.Atomic("missing"), direction, false));
                 draft.missingPorts.Add(endpoint);
             }
         }

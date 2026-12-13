@@ -97,7 +97,7 @@ internal sealed class AvaloniaConsoleDetails : Grid
                             : CreateDetails(entry);
     }
 
-    private StackPanel CreateDetails(EditorConsoleOccurrence entry)
+    private static StackPanel CreateDetails(EditorConsoleOccurrence entry)
     {
         var details = new StackPanel { Spacing = 8 };
         var message = new SelectableTextBlock
@@ -134,7 +134,7 @@ internal sealed class AvaloniaConsoleDetails : Grid
         return details;
     }
 
-    private void AddField(
+    private static void AddField(
         Grid grid,
         string label,
         string value
@@ -154,7 +154,7 @@ internal sealed class AvaloniaConsoleDetails : Grid
         grid.Children.Add(content);
     }
 
-    private string FormatLocation(EditorConsoleOccurrence entry)
+    private static string FormatLocation(EditorConsoleOccurrence entry)
     {
         if (string.IsNullOrWhiteSpace(entry.file) || entry.line <= 0)
         {

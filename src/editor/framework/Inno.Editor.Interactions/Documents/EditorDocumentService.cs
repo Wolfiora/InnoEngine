@@ -392,7 +392,7 @@ internal sealed class EditorDocumentService : IEditorDocumentService
         => m_providers.Values.OrderBy(static candidate => candidate.id, StringComparer.Ordinal)
             .FirstOrDefault(candidate => candidate.CanOpen(normalizedPath));
 
-    private string NormalizePath(string assetPath)
+    private static string NormalizePath(string assetPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(assetPath);
         string normalized = assetPath.Replace('\\', '/').Trim();

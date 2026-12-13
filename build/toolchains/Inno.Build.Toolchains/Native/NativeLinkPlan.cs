@@ -117,7 +117,7 @@ public sealed class NativeLinkPlan
         "staticSuffix=" + staticLibraryExtension
     }.Concat(cmakeArguments);
 
-    private string Validate(string value)
+    private static string Validate(string value)
     {
         if (string.IsNullOrWhiteSpace(value) || !value.StartsWith('.') || value.IndexOfAny(['/', '\\', ':']) >= 0)
         {

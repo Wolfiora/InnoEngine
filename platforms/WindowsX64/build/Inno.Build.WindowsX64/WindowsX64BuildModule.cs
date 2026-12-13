@@ -11,15 +11,10 @@ namespace Inno.Build.WindowsX64;
 public sealed class WindowsX64BuildModule
 {
     /// <summary>
-    /// Identifies this platform in target, shader and native binding declarations.
-    /// </summary>
-    public const string TARGET_ID = "windows-x64";
-
-    /// <summary>
     /// Gets the explicit implemented product target, independent of the tool execution host.
     /// </summary>
-    public PlatformTargetDescriptor target { get; } = new(
-        new BuildTargetID(TARGET_ID),
+    public static PlatformTargetDescriptor target { get; } = new(
+        new BuildTargetID("windows-x64"),
         "Windows",
         "x64",
         "msvc-x64",
@@ -70,7 +65,7 @@ public sealed class WindowsX64BuildModule
             "platforms/WindowsX64/editor/Inno.Editor.WindowsX64/Inno.Editor.WindowsX64.csproj",
             [nativePlan, editorNativePlan, shaderToolsPlan],
             bindingGenerator,
-            [new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR), new ManagedDeploymentID(ManagedDeploymentID.NATIVE_AOT)]
+            [ManagedDeploymentID.coreClr, ManagedDeploymentID.nativeAot]
         );
     }
 }

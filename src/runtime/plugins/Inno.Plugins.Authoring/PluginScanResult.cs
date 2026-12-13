@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Inno.Assets.Pipeline;
 
 namespace Inno.Plugins.Authoring;
 
@@ -15,7 +14,6 @@ public sealed class PluginScanResult
         IReadOnlyList<PluginDiagnostic> diagnostics
     ) {
         this.candidates = Array.AsReadOnly(candidates.ToArray());
-        this.mounts = Array.AsReadOnly(this.candidates.Select(static candidate => candidate.sourceMount).ToArray());
         this.diagnostics = Array.AsReadOnly(diagnostics.ToArray());
     }
 
@@ -23,11 +21,6 @@ public sealed class PluginScanResult
     /// Gets dependency-ordered valid candidates.
     /// </summary>
     public IReadOnlyList<PluginCandidate> candidates { get; }
-
-    /// <summary>
-    /// Gets read-only mounting points in candidate dependency order.
-    /// </summary>
-    public IReadOnlyList<AssetSourceMount> mounts { get; }
 
     /// <summary>
     /// Gets isolated diagnostics for rejected candidates.

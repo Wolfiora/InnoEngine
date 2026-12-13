@@ -22,7 +22,6 @@ namespace Inno.Editor.Application.Tests;
 
 public sealed partial class EditorHostTests : IDisposable
 {
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly string m_project = Path.Combine(Path.GetTempPath(), "InnoEditorHostTests", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -53,16 +52,16 @@ public sealed partial class EditorHostTests : IDisposable
         using var firstResources = new LifetimeScope();
         using var rejectedResources = new LifetimeScope();
         EditorProject retired;
-        using (var first = new EditorProductSession(CreateOptions(), firstResources))
+        using (EditorProductSession first = EditorProductSession.Open(CreateOptions(), firstResources))
         {
-            Assert.Throws<TimeoutException>(() => new EditorProductSession(CreateOptions(), rejectedResources));
+            Assert.Throws<TimeoutException>(() => EditorProductSession.Open(CreateOptions(), rejectedResources));
             retired = first.project;
             Assert.Equal(m_project, retired.projectDirectory);
         }
         Assert.Throws<ObjectDisposedException>(() => retired.Update());
         Assert.Throws<ObjectDisposedException>(() => retired.assets);
         using var reopenedResources = new LifetimeScope();
-        using var reopened = new EditorProductSession(CreateOptions(), reopenedResources);
+        using EditorProductSession reopened = EditorProductSession.Open(CreateOptions(), reopenedResources);
         Assert.Equal(m_project, reopened.project.projectDirectory);
         Assert.NotSame(retired, reopened.project);
         Assert.Throws<ObjectDisposedException>(() => retired.settings);
@@ -74,7 +73,7 @@ public sealed partial class EditorHostTests : IDisposable
     {
         using var resources = new LifetimeScope();
         Assert.Throws<OperationCanceledException>(
-            () => new EditorProductSession(CreateOptions(), resources, new CancellationToken(true))
+            () => EditorProductSession.Open(CreateOptions(), resources, new CancellationToken(true))
         );
         Assert.False(Directory.Exists(m_project));
     }
@@ -95,7 +94,7 @@ public sealed partial class EditorHostTests : IDisposable
     ) => new()
     {
         projectDirectory = projectDirectory ?? m_project,
-        dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet"),
+        dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet"),
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
         deferReloadsToFrameBoundary = deferReloadsToFrameBoundary,
         composeServices = owner =>
@@ -129,7 +128,7 @@ public sealed partial class EditorHostTests : IDisposable
         EditorProductSession product;
         try
         {
-            product = resources.Own(new EditorProductSession(options, productResources));
+            product = resources.Own(EditorProductSession.Open(options, productResources));
         }
         catch
         {

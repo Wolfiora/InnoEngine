@@ -21,8 +21,8 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaViewport : Border
 {
     internal const string SCENE_VIEW_ID = "scene-view";
-    private readonly EditorViewportKindID m_game = new("inno.editor.viewport.game");
-    private readonly EngineColor m_background = new(0.026f, 0.03f, 0.037f, 1f);
+    private static readonly EditorViewportKindID GAME = new("inno.editor.viewport.game");
+    private static readonly EngineColor BACKGROUND = new(0.026f, 0.03f, 0.037f, 1f);
     private readonly IEditorInteractionHost m_interactions;
     private readonly AvaloniaPresentationContext m_presentation;
     private readonly string m_viewportID;
@@ -137,7 +137,7 @@ internal sealed partial class AvaloniaViewport : Border
             m_presentation.DetachGame();
         }
         EditorSceneViewPlan? plan = null;
-        EditorViewportKindID kind = m_game;
+        EditorViewportKindID kind = GAME;
         ContentReadScope content = scenes.Capture();
         if (m_viewportID == SCENE_VIEW_ID)
         {
@@ -151,7 +151,7 @@ internal sealed partial class AvaloniaViewport : Border
                 throw;
             }
         }
-        rendering.SetPresentation(m_viewportID, new EditorViewportPresentation(m_background, (float)scale));
+        rendering.SetPresentation(m_viewportID, new EditorViewportPresentation(BACKGROUND, (float)scale));
         rendering.SetContentScope(m_viewportID, content);
         if (m_viewportID == SCENE_VIEW_ID)
         {

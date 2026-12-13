@@ -15,17 +15,17 @@ internal sealed class OverwritePrefabAssetAction(IEditorSceneWorkspace workspace
     {
         if (!workspace.canPersist || context.targets.Count != 1 || !context.target.isRuntimeValid)
         {
-            return new EditorActionAvailability("Select exactly one object in a scene that can be persisted.");
+            return EditorActionAvailability.Unavailable("Select exactly one object in a scene that can be persisted.");
         }
         return workspace.CanOverwritePrefab(context.argument)
-               ? new EditorActionAvailability()
-               : new EditorActionAvailability("The destination must be an existing writable prefab asset.");
+               ? EditorActionAvailability.available
+               : EditorActionAvailability.Unavailable("The destination must be an existing writable prefab asset.");
     }
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameObject, string> context)
     {
         string path = workspace.OverwritePrefab(context.target, context.argument);
-        return new EditorActionResult(new Dictionary<string, string> { [SceneActionIDs.PATH_VALUE] = path });
+        return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { [SceneActionIDs.PATH_VALUE] = path });
     }
 }

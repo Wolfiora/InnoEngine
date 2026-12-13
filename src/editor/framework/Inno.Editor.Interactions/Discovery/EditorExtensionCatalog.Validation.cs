@@ -64,10 +64,10 @@ internal sealed partial class EditorExtensionCatalog
 
     private HotKeyGesture CreateShortcutGesture(EditorShortcutAttribute shortcut)
         => shortcut.primary
-           ? new HotKeyGesture(shortcut.key, m_context.keyboard, shortcut.modifiers)
+           ? HotKeyGesture.Primary(shortcut.key, m_context.keyboard, shortcut.modifiers)
            : new HotKeyGesture(shortcut.key, shortcut.modifiers, m_context.keyboard.superModifierLabel);
 
-    private void ValidateActions(ActionRegistration[] actions)
+    private static void ValidateActions(ActionRegistration[] actions)
     {
         foreach (IGrouping<ActionKey, ActionRegistration> group in actions.GroupBy(static value => new ActionKey(
             value.attribute.action,
@@ -91,7 +91,7 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private bool MayHaveEqualTargetSpecificity(
+    private static bool MayHaveEqualTargetSpecificity(
         Type? left,
         Type? right
     ) {
@@ -106,7 +106,7 @@ internal sealed partial class EditorExtensionCatalog
         return left.IsInterface || right.IsInterface;
     }
 
-    private void ValidateToolbars(
+    private static void ValidateToolbars(
         IReadOnlyList<ActionRegistration> actions,
         IReadOnlyList<EditorToolbarItemAttribute> toolbars
     ) {
@@ -150,7 +150,7 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private void ValidateDrops(DropRegistration[] drops)
+    private static void ValidateDrops(DropRegistration[] drops)
     {
         foreach (IGrouping<(Type source, Type target, string area, int priority), DropRegistration> group in drops.GroupBy(
             static value => (value.sourceType, value.targetType, value.area, value.priority)
@@ -162,7 +162,7 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private void ValidatePanels(PanelRegistration[] panels)
+    private static void ValidatePanels(PanelRegistration[] panels)
     {
         string? duplicate = panels
             .GroupBy(static value => value.attribute.id, StringComparer.Ordinal)
@@ -173,7 +173,7 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private void ValidateModals(ModalRegistration[] modals)
+    private static void ValidateModals(ModalRegistration[] modals)
     {
         string? duplicate = modals
             .GroupBy(static value => value.attribute.id, StringComparer.Ordinal)
@@ -184,7 +184,7 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private void ValidateHistoryHandlers(HistoryHandlerRegistration[] handlers)
+    private static void ValidateHistoryHandlers(HistoryHandlerRegistration[] handlers)
     {
         string? duplicate = handlers
             .GroupBy(static value => value.attribute.kind, StringComparer.Ordinal)
@@ -195,8 +195,9 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private IReadOnlyDictionary<string, EditorHistoryHandler> CreateHistoryHandlerMap(IReadOnlyList<HistoryHandlerRegistration> handlers)
-    {
+    private static IReadOnlyDictionary<string, EditorHistoryHandler> CreateHistoryHandlerMap(
+        IReadOnlyList<HistoryHandlerRegistration> handlers
+    ) {
         var result = new Dictionary<string, EditorHistoryHandler>(handlers.Count, StringComparer.Ordinal);
         for (int i = 0; i < handlers.Count; i++)
         {
@@ -205,7 +206,7 @@ internal sealed partial class EditorExtensionCatalog
         return result;
     }
 
-    private void ValidateExtensionIDs(
+    private static void ValidateExtensionIDs(
         IReadOnlyList<ModuleRegistration> modules,
         IReadOnlyList<PanelRegistration> panels
     ) {
@@ -220,7 +221,7 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private StateRegistration[] CreateStateRegistrations(
+    private static StateRegistration[] CreateStateRegistrations(
         IReadOnlyList<ModuleRegistration> modules,
         IReadOnlyList<PanelRegistration> panels
     ) {
@@ -260,7 +261,7 @@ internal sealed partial class EditorExtensionCatalog
         return result.OrderBy(static value => value.id, StringComparer.Ordinal).ToArray();
     }
 
-    private StateRegistration? CreateStateRegistration(
+    private static StateRegistration? CreateStateRegistration(
         string id,
         StateOwnerKind kind,
         Type type,

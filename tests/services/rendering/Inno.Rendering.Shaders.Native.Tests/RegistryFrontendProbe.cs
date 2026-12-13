@@ -21,7 +21,7 @@ internal sealed class RegistryFrontendProbe : IShaderSourceFrontend, IDisposable
         => new(
             new ShaderSourceFunction(
                 request.entryPoint,
-                new ShaderSourceType("float"),
+                ShaderSourceType.Atomic("float"),
                 [],
                 new ShaderSourcePosition(request.source.assetPath, 1, 1)
             ),

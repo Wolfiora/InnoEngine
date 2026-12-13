@@ -83,7 +83,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
     public RuntimeSubsystemBinding BindRuntimeSubsystem(RuntimeSession session)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        return new RuntimeSubsystemBinding<AudioRuntime>(context =>
+        return RuntimeSubsystemBinding.For(context =>
         {
             AudioRuntime runtime = CreateRuntime(session, context);
             context.resources.Own(new SessionAudioRegistration(this, session, runtime));
@@ -128,7 +128,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
         {
             throw new ArgumentException("Audio previews require an Edit Mode runtime session.", nameof(session));
         }
-        return GetRuntime(session).Play(clip, options ?? new AudioPlayOptions());
+        return GetRuntime(session).Play(clip, options ?? AudioPlayOptions.defaultValue);
     }
 
     /// <summary>
@@ -250,7 +250,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
             {
                 throw new InvalidOperationException("The configured default Editor audio mixer could not be activated.");
             }
-            if (!runtime.SetBusVolume(new AudioBusID(AudioBusID.MASTER_ID), settings.masterVolume))
+            if (!runtime.SetBusVolume(AudioBusID.master, settings.masterVolume))
             {
                 throw new InvalidOperationException("The configured Editor master audio volume could not be applied.");
             }
@@ -346,7 +346,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
         {
             if (session.options.kind == RuntimeSessionKind.Edit)
             {
-                _ = runtime.SetBusPaused(new AudioBusID(AudioBusID.MASTER_ID), paused);
+                _ = runtime.SetBusPaused(AudioBusID.master, paused);
             }
         }
     }

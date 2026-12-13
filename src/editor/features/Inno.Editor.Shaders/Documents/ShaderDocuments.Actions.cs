@@ -94,11 +94,11 @@ public sealed partial class ShaderDocuments
         AssetDraftAssignment assignment = edit.assignment;
         if (string.IsNullOrWhiteSpace(edit.name) || edit.name.Length > 256 || assignment.data is null || assignment.data.Length == 0)
         {
-            return new EditorActionResult(EditorActionStatus.InvalidArguments, "A Shader edit requires graph data and a concise name.");
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "A Shader edit requires graph data and a concise name.");
         }
         if (!m_drafts.TryGetValue(assignment.assetID, out ShaderDocument? source) || source.documentID != assignment.documentID)
         {
-            return new EditorActionResult(
+            return EditorActionResult.Failure(
                 EditorActionStatus.TargetUnavailable,
                 "The Shader source is no longer open in this workspace."
             );
@@ -106,20 +106,20 @@ public sealed partial class ShaderDocuments
         GraphDocumentController controller = Controller(source);
         if (source.readOnly || !controller.isAvailable)
         {
-            return new EditorActionResult(EditorActionStatus.Unavailable, "The Shader source is unavailable or read-only.");
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The Shader source is unavailable or read-only.");
         }
         if (Revision(source, controller) != assignment.revision)
         {
-            return new EditorActionResult(EditorActionStatus.Conflict, "The Shader graph changed after this candidate was captured.");
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The Shader graph changed after this candidate was captured.");
         }
         GraphDocument candidate = m_graphCodec.Decode(assignment.data, m_serialization);
         cancellationToken.ThrowIfCancellationRequested();
         controller.ReplaceDocument(candidate, edit.name, operationID == Guid.Empty ? null : operationID.ToString("N"));
         Observe(source);
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 
-    private Guid Revision(
+    private static Guid Revision(
         ShaderDocument source,
         GraphDocumentController controller
     ) {

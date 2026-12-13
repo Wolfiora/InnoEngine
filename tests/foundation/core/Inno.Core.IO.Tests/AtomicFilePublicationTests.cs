@@ -31,8 +31,8 @@ public sealed class AtomicFilePublicationTests : IDisposable
         string name,
         bool expected
     ) {
-        Assert.Equal(expected, m_atomicFile.IsCandidatePath(name));
-        Assert.Equal(expected, m_atomicFile.IsCandidatePath(Path.Combine(m_root, name)));
+        Assert.Equal(expected, AtomicFile.IsCandidatePath(name));
+        Assert.Equal(expected, AtomicFile.IsCandidatePath(Path.Combine(m_root, name)));
     }
 
     [Theory]

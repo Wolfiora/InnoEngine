@@ -45,7 +45,7 @@ internal sealed record ScriptSourceSet(
         }
     }
 
-    internal void ValidateManagedReferenceOwners()
+    internal static void ValidateManagedReferenceOwners(IReadOnlyList<ScriptAssemblyInput> assemblies)
     {
         HashSet<string> scriptNames = assemblies.Select(static assembly => assembly.name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var owners = new Dictionary<string, (AssemblyDomain domain, string owner, string fingerprint)>(StringComparer.OrdinalIgnoreCase);

@@ -15,10 +15,12 @@ namespace Inno.Scene.Assets.Importers;
 [AssetImporter("inno.engine.prefab")]
 internal sealed class PrefabAssetImporter : AssetImporter<PrefabAsset>
 {
+    private static readonly IReadOnlyList<string> EXTENSIONS = new[] { ".iprefab" };
+
     /// <summary>
     /// Gets the normalized source extensions accepted by this importer.
     /// </summary>
-    public override IReadOnlyList<string> supportedExtensions { get; } = [".iprefab"];
+    public override IReadOnlyList<string> supportedExtensions => EXTENSIONS;
 
     /// <summary>
     /// Imports source content into a validated runtime asset and artifact set.
@@ -45,7 +47,7 @@ internal sealed class PrefabAssetImporter : AssetImporter<PrefabAsset>
         );
         envelope.Validate(EngineResourceEnvelope.PREFAB_KIND);
         AssetDependency[] dependencies = envelope.dependencies;
-        var asset = new PrefabAsset(envelope.payload, dependencies);
+        PrefabAsset asset = PrefabAsset.CreateImported(envelope.payload, dependencies);
         for (int i = 0; i < dependencies.Length; i++)
         {
             output.DependsOnAsset(dependencies[i]);

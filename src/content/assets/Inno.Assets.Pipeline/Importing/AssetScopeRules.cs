@@ -49,7 +49,7 @@ public readonly struct AssetScopeRules
     /// <returns>
     /// True when the target is available wherever the owner may execute.
     /// </returns>
-    public bool CanReference(
+    public static bool CanReference(
         AssetDeploymentScope owner,
         AssetDeploymentScope target
     ) => owner switch

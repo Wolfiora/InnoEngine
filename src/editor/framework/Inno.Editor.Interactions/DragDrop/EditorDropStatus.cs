@@ -31,4 +31,20 @@ public readonly record struct EditorDropStatus
     /// Gets the standard target visual.
     /// </summary>
     public EditorDropVisual visual { get; }
+
+    /// <summary>
+    /// Gets an incompatible drop status.
+    /// </summary>
+    public static EditorDropStatus rejected => new(false, EditorDropVisual.None);
+
+    /// <summary>
+    /// Creates an accepted drop status with the requested standard target visual.
+    /// </summary>
+    /// <param name="visual">
+    /// The standard visual drawn while the compatible source hovers the target.
+    /// </param>
+    /// <returns>
+    /// An accepted drop status.
+    /// </returns>
+    public static EditorDropStatus Accept(EditorDropVisual visual = EditorDropVisual.Highlight) => new(true, visual);
 }

@@ -27,7 +27,6 @@ internal sealed class BuildWorkspace : IDisposable
 {
     private readonly BuildComposition m_buildComposition = new();
     private readonly AssetSample m_assetSample = new();
-    private readonly ProcessDirectoryStore m_directories = new();
     private readonly AtomicDirectory m_atomicDirectory = new();
     private readonly EngineHost m_engine;
     private readonly ProjectSettingsStore m_settings;
@@ -151,7 +150,7 @@ internal sealed class BuildWorkspace : IDisposable
             .ToArray();
         string destination = Path.GetFullPath(outputDirectory);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        using ProcessOwnedDirectory stagingOwner = m_directories.CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken)
+        using ProcessOwnedDirectory stagingOwner = ProcessOwnedDirectory.CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -197,7 +196,7 @@ internal sealed class BuildWorkspace : IDisposable
             return profile;
         }
 
-        var defaults = new BuildSettings(
+        BuildSettings defaults = BuildSettings.CreateDefault(
             Path.GetFileName(Path.TrimEndingDirectorySeparator(m_projectDirectory)),
             FindDefaultStartupScene(),
             defaultTarget
@@ -210,10 +209,117 @@ internal sealed class BuildWorkspace : IDisposable
         return settings.Load().CreateGameProfile(projectID);
     }
 
+    internal static BuildWorkspace Open(
+        string projectDirectory,
+        string dotnetHost,
+        CancellationToken cancellationToken
+    ) {
+        cancellationToken.ThrowIfCancellationRequested();
+        string projectRoot = Path.GetFullPath(projectDirectory);
+        string assetsRoot = Path.Combine(projectRoot, "Assets");
+        string pluginsRoot = Path.Combine(projectRoot, "Plugins");
+        string libraryRoot = Path.Combine(projectRoot, "Library");
+        if (!Directory.Exists(assetsRoot))
+        {
+            throw new DirectoryNotFoundException($"Project Assets directory '{assetsRoot}' does not exist.");
+        }
+        Directory.CreateDirectory(pluginsRoot);
+        Directory.CreateDirectory(libraryRoot);
+
+        EngineHost? engine = null;
+        ProjectSettingsStore? settings = null;
+        AssetPipeline? assets = null;
+        PluginEnvironment? plugins = null;
+        try
+        {
+            engine = new EngineHostBuilder()
+                .UseMetadataSources(
+                    new DotNetAssemblyCatalogSource(typeof(BuildWorkspace).Assembly),
+                    new ReflectionTypeCatalogSource(),
+                    new ReflectionSerializationMetadataSource()
+                )
+                .Build();
+            var sources = new PluginSourceService(engine.serialization, pluginsRoot, libraryRoot);
+            PluginScanResult scan = sources.Scan();
+            AssetPipelineOptions options = AssetPipelineOptions.Create(assetsRoot, libraryRoot);
+            AssetSourceMount projectMount = options.sourceMounts!.Single(static mount => (
+                mount.id == AssetSourceID.project
+            ));
+            assets = new AssetPipeline(
+                engine.modules,
+                engine.types,
+                engine.serialization,
+                new IdentityAllocator(),
+                engine.diagnostics,
+                engine.logs,
+                options with
+                {
+                    enableFileSystemWatcher = false,
+                    deferUnavailableExtensions = true,
+                    sourceMounts =
+                    [
+                        projectMount,
+                        .. PluginSourceService.GetActivatableMounts(scan)
+                    ]
+                }
+            );
+            settings = new ProjectSettingsStore(
+                new FileByteDocumentStore(Path.GetFullPath(Path.Combine(projectRoot, SettingsFileNames.PROJECT))),
+                engine.types,
+                engine.serialization,
+                ProjectID.FromName(new DirectoryInfo(projectRoot).Name),
+                new AssetSerializationContext().Create(assets)
+            );
+            plugins = new PluginEnvironment(
+                assets,
+                settings,
+                engine.serialization,
+                pluginsRoot,
+                libraryRoot,
+                scan,
+                engine.modules.generations
+            );
+            if (plugins.discovery.diagnostics.Count != 0
+                || plugins.activePlugins.Count != scan.candidates.Count
+            ) {
+                throw new InvalidOperationException(
+                    "Installed Plugin activation failed:" + Environment.NewLine
+                    + string.Join(
+                        Environment.NewLine,
+                        plugins.discovery.diagnostics.Select(static diagnostic =>
+                            $"{diagnostic.sourcePath}: {diagnostic.message}")
+                    )
+                );
+            }
+            var compiler = new ScriptCompiler(
+                new ScriptCompilerOptions
+                {
+                    projectRootDirectory = projectRoot,
+                    compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot)
+                },
+                assets,
+                plugins
+            );
+            ActivateAuthoring(engine, plugins, compiler, Path.Combine(libraryRoot, "Build", "Metadata"), cancellationToken);
+            engine.generations.Wait();
+            assets.CompleteExtensionDiscovery();
+            assets.Rescan();
+            return new BuildWorkspace(engine, settings, assets, plugins, compiler, projectRoot);
+        }
+        catch
+        {
+            plugins?.Dispose();
+            assets?.Dispose();
+            settings?.Dispose();
+            engine?.Dispose();
+            throw;
+        }
+    }
+
     private string FindDefaultStartupScene()
     {
         foreach (AssetFileEntry entry in m_assets.GetFileSystemEntries(includeDirectories: false)
-            .Where(static entry => entry.source == new AssetSourceID())
+            .Where(static entry => entry.source == AssetSourceID.project)
             .Where(entry => !m_assetSample.IsRuntimeExcluded(entry.assetPath, isDirectory: false))
             .OrderBy(static entry => entry.assetPath.localPath, StringComparer.Ordinal)
         ) {
@@ -225,156 +331,46 @@ internal sealed class BuildWorkspace : IDisposable
         return string.Empty;
     }
 
-    internal sealed class Factory
+    private static IModuleSource CreateScriptModuleSource(
+        ScriptModuleDeployment deployment,
+        string artifactRootDirectory
+    ) => new DotNetModuleSource
     {
-        internal BuildWorkspace Open(
-            string projectDirectory,
-            string dotnetHost,
-            CancellationToken cancellationToken
-        ) {
-            cancellationToken.ThrowIfCancellationRequested();
-            string projectRoot = Path.GetFullPath(projectDirectory);
-            string assetsRoot = Path.Combine(projectRoot, "Assets");
-            string pluginsRoot = Path.Combine(projectRoot, "Plugins");
-            string libraryRoot = Path.Combine(projectRoot, "Library");
-            if (!Directory.Exists(assetsRoot))
-            {
-                throw new DirectoryNotFoundException($"Project Assets directory '{assetsRoot}' does not exist.");
-            }
-            Directory.CreateDirectory(pluginsRoot);
-            Directory.CreateDirectory(libraryRoot);
+        artifactRootDirectory = artifactRootDirectory,
+        moduleName = deployment.moduleName,
+        mainAssemblyPath = deployment.mainAssemblyPath,
+        domain = deployment.domain,
+        scope = deployment.scope,
+        preloadAssemblyPaths = deployment.preloadAssemblyPaths,
+        managedDependencyNames = deployment.managedDependencyNames,
+        upstreamModuleNames = deployment.upstreamModuleNames,
+        assemblyScopes = deployment.assemblyScopes,
+        collectible = true
+    };
 
-            EngineHost? engine = null;
-            ProjectSettingsStore? settings = null;
-            AssetPipeline? assets = null;
-            PluginEnvironment? plugins = null;
-            try
-            {
-                engine = new EngineHostBuilder()
-                    .UseMetadataSources(
-                        new DotNetAssemblyCatalogSource(typeof(BuildWorkspace).Assembly),
-                        new ReflectionTypeCatalogSource(),
-                        new ReflectionSerializationMetadataSource()
-                    )
-                    .Build();
-                var sources = new PluginSourceService(engine.serialization, pluginsRoot, libraryRoot);
-                PluginScanResult scan = sources.Scan();
-                var options = new AssetPipelineOptions(assetsRoot, libraryRoot);
-                AssetSourceMount projectMount = options.sourceMounts!.Single(static mount => (
-                    mount.id == new AssetSourceID()
-                ));
-                assets = new AssetPipeline(
-                    engine.modules,
-                    engine.types,
-                    engine.serialization,
-                    new IdentityAllocator(),
-                    engine.diagnostics,
-                    engine.logs,
-                    options with
-                    {
-                        enableFileSystemWatcher = false,
-                        deferUnavailableExtensions = true,
-                        sourceMounts =
-                        [
-                            projectMount,
-                            .. scan.mounts
-                        ]
-                    }
-                );
-                settings = new ProjectSettingsStore(
-                    new FileByteDocumentStore(Path.GetFullPath(Path.Combine(projectRoot, SettingsFileNames.PROJECT))),
-                    engine.types,
-                    engine.serialization,
-                    new ProjectName().Project(new DirectoryInfo(projectRoot).Name),
-                    new AssetSerializationContext().Create(assets)
-                );
-                plugins = new PluginEnvironment(
-                    assets,
-                    settings,
-                    engine.serialization,
-                    pluginsRoot,
-                    libraryRoot,
-                    scan,
-                    engine.modules.generations
-                );
-                if (plugins.discovery.diagnostics.Count != 0
-                    || plugins.activePlugins.Count != scan.candidates.Count
-                ) {
-                    throw new InvalidOperationException(
-                        "Installed Plugin activation failed:" + Environment.NewLine
-                        + string.Join(
-                            Environment.NewLine,
-                            plugins.discovery.diagnostics.Select(static diagnostic =>
-                                $"{diagnostic.sourcePath}: {diagnostic.message}")
-                        )
-                    );
-                }
-                var compiler = new ScriptCompiler(
-                    new ScriptCompilerOptions
-                    {
-                        projectRootDirectory = projectRoot,
-                        compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot)
-                    },
-                    assets,
-                    plugins
-                );
-                ActivateAuthoring(engine, plugins, compiler, Path.Combine(libraryRoot, "Build", "Metadata"), cancellationToken);
-                engine.generations.Wait();
-                assets.CompleteExtensionDiscovery();
-                assets.Rescan();
-                return new BuildWorkspace(engine, settings, assets, plugins, compiler, projectRoot);
-            }
-            catch
-            {
-                plugins?.Dispose();
-                assets?.Dispose();
-                settings?.Dispose();
-                engine?.Dispose();
-                throw;
-            }
-        }
-
-        private IModuleSource CreateScriptModuleSource(
-            ScriptModuleDeployment deployment,
-            string artifactRootDirectory
-        ) => new DotNetModuleSource
+    private static void ActivateAuthoring(
+        EngineHost engine,
+        PluginEnvironment plugins,
+        ScriptCompiler compiler,
+        string artifactRootDirectory,
+        CancellationToken cancellationToken
+    ) {
+        // Asset importers and graph extensions belong to the authoring generation, including in a
+        // headless build. Compiling only Player scripts would export unresolved/last-good asset state.
+        ScriptCompilationResult result = compiler
+            .CompileAuthoringGenerationAsync(cancellationToken: cancellationToken)
+            .GetAwaiter()
+            .GetResult();
+        if (!result.success)
         {
-            artifactRootDirectory = artifactRootDirectory,
-            moduleName = deployment.moduleName,
-            mainAssemblyPath = deployment.mainAssemblyPath,
-            domain = deployment.domain,
-            scope = deployment.scope,
-            preloadAssemblyPaths = deployment.preloadAssemblyPaths,
-            managedDependencyNames = deployment.managedDependencyNames,
-            upstreamModuleNames = deployment.upstreamModuleNames,
-            assemblyScopes = deployment.assemblyScopes,
-            collectible = true
-        };
-
-        private void ActivateAuthoring(
-            EngineHost engine,
-            PluginEnvironment plugins,
-            ScriptCompiler compiler,
-            string artifactRootDirectory,
-            CancellationToken cancellationToken
-        ) {
-            // Asset importers and graph extensions belong to the authoring generation, including in a
-            // headless build. Compiling only Player scripts would export unresolved/last-good asset state.
-            ScriptCompilationResult result = compiler
-                .CompileAuthoringGenerationAsync(cancellationToken: cancellationToken)
-                .GetAwaiter()
-                .GetResult();
-            if (!result.success)
-            {
-                throw new InvalidOperationException(
-                    "Build authoring compilation failed:" + Environment.NewLine
-                    + string.Join(Environment.NewLine, result.diagnostics.Select(static diagnostic => diagnostic.message))
-                );
-            }
-            using AssemblyReloadSession reload = engine.modules.BeginReload(
-                result.moduleDeployments.Select(deployment => CreateScriptModuleSource(deployment, artifactRootDirectory)).ToArray()
+            throw new InvalidOperationException(
+                "Build authoring compilation failed:" + Environment.NewLine
+                + string.Join(Environment.NewLine, result.diagnostics.Select(static diagnostic => diagnostic.message))
             );
-            _ = engine.generations.Execute("Build authoring generation", reload, [plugins.CreateReloadChange()]);
         }
+        using AssemblyReloadSession reload = engine.modules.BeginReload(
+            result.moduleDeployments.Select(deployment => CreateScriptModuleSource(deployment, artifactRootDirectory)).ToArray()
+        );
+        _ = engine.generations.Execute("Build authoring generation", reload, [plugins.CreateReloadChange()]);
     }
 }

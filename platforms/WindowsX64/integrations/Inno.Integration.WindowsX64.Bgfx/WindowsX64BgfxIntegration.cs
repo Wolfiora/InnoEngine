@@ -16,7 +16,7 @@ public sealed class WindowsX64BgfxIntegration
     /// <summary>
     /// Gets the immutable SDK invocation for this platform and backend pairing.
     /// </summary>
-    public BgfxNativeBuildProfile nativeProfile { get; } = new WindowsX64BgfxBuildProfile();
+    public static BgfxNativeBuildProfile nativeProfile { get; } = new WindowsX64BgfxBuildProfile();
 
     /// <summary>
     /// Gets the explicit shader configuration used by this integration.
@@ -48,10 +48,10 @@ public sealed class WindowsX64BgfxIntegration
             types,
             shaderProfile,
             [
-                new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
-                new GraphicsApi(GraphicsApi.DIRECT3D12_ID),
-                new GraphicsApi(GraphicsApi.VULKAN_ID),
-                new GraphicsApi(GraphicsApi.OPEN_GL_ID)
+                GraphicsApi.direct3D11,
+                GraphicsApi.direct3D12,
+                GraphicsApi.vulkan,
+                GraphicsApi.openGL
             ],
             tools
         );

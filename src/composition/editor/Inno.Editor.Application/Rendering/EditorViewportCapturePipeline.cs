@@ -11,13 +11,13 @@ namespace Inno.Editor.Application;
 internal sealed class EditorViewportCapturePipeline : RenderPipeline
 {
     internal const string ID = "inno.editor.viewport-capture";
-    private readonly RenderDataChannelID m_channel = new(ID);
-    private readonly RenderPhaseID m_phase = new(ID);
+    internal static readonly RenderDataChannelID CHANNEL = new("inno.editor.viewport-capture");
+    private static readonly RenderPhaseID PHASE = new("inno.editor.viewport-capture");
 
     /// <inheritdoc/>
     public override void Build(RenderPipelineContext context)
     {
-        if (!context.request.data.TryGet(m_channel, out EditorViewportCapture? capture)
+        if (!context.request.data.TryGet(CHANNEL, out EditorViewportCapture? capture)
             || capture?.descriptor is not RenderTextureDescriptor descriptor
             || !context.outputTexture.isValid
         ) {
@@ -29,7 +29,7 @@ internal sealed class EditorViewportCapturePipeline : RenderPipeline
         context.graph
             .AddCopyPass(
                 "Viewport Capture",
-                m_phase,
+                PHASE,
                 (source, destination, capture, frame),
                 static (
                     textures,

@@ -32,6 +32,11 @@ public readonly struct GameLayer : IEquatable<GameLayer>, IComparable<GameLayer>
     }
 
     /// <summary>
+    /// Gets the built-in default layer stored in slot zero.
+    /// </summary>
+    public static GameLayer defaultLayer { get; } = new(0);
+
+    /// <summary>
     /// Gets the zero-based layer index.
     /// </summary>
     public int index { get; }

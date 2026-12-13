@@ -18,14 +18,7 @@ namespace InnoEngine.Editor;
 
 internal sealed class EditorExecutionEntry
 {
-    private readonly DesktopComposition m_desktop = new();
-
-    internal EditorExecutionEntry()
-    {
-        this.launch = new EditorExecutionWorkerLaunch(typeof(Program).Module.ModuleVersionId, CreateStartInfo);
-    }
-
-    internal EditorExecutionWorkerLaunch launch { get; }
+    internal static EditorExecutionWorkerLaunch launch { get; } = new(typeof(Program).Module.ModuleVersionId, CreateStartInfo);
 
     internal int Run(
         string projectDirectory,
@@ -35,9 +28,9 @@ internal sealed class EditorExecutionEntry
         new EditorScriptExecution().Run(
             launch.productBuildID,
             projectDirectory,
-            m_desktop.CreateEngineHost,
+            DesktopComposition.CreateEngineHost,
             CreateModuleSource,
-            m_desktop.CreateExecutionRendering,
+            DesktopComposition.CreateExecutionRendering,
             (
                 identity,
                 size
@@ -47,7 +40,7 @@ internal sealed class EditorExecutionEntry
         return 0;
     }
 
-    private ProcessStartInfo CreateStartInfo(string projectDirectory)
+    private static ProcessStartInfo CreateStartInfo(string projectDirectory)
     {
         string executable = Environment.ProcessPath ?? throw new InvalidOperationException("The Editor executable path is unavailable.");
         var start = new ProcessStartInfo(executable) { CreateNoWindow = true };
@@ -60,7 +53,7 @@ internal sealed class EditorExecutionEntry
         return start;
     }
 
-    private IModuleSource CreateModuleSource(
+    private static IModuleSource CreateModuleSource(
         ScriptExecutionModule module,
         string directory
     ) => new DotNetModuleSource
@@ -77,7 +70,7 @@ internal sealed class EditorExecutionEntry
             static entry => entry.Value ? AssemblyScope.Editor : AssemblyScope.Runtime,
             StringComparer.OrdinalIgnoreCase
         ),
-        editorSharedAssemblies = m_desktop.editorSharedAssemblies,
+        editorSharedAssemblies = DesktopComposition.editorSharedAssemblies,
         managedDependencyNames = module.managedDependencies
     };
 }

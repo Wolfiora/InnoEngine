@@ -53,7 +53,7 @@ public sealed class AssetHistoryTests : IDisposable
         string pluginRoot = Path.Combine(m_projectRoot, "Plugins");
         var pluginSources = new PluginSourceService(m_serialization, pluginRoot, libraryRoot);
         PluginScanResult pluginScan = pluginSources.Scan();
-        var options = new AssetPipelineOptions(assetRoot, libraryRoot);
+        AssetPipelineOptions options = AssetPipelineOptions.Create(assetRoot, libraryRoot);
         options = options with
         {
             enableFileSystemWatcher = false
@@ -104,7 +104,7 @@ public sealed class AssetHistoryTests : IDisposable
     [Fact]
     public void FallbackInspectionReadsCatalogAndVisibleSerializedPropertiesWithoutEditing()
     {
-        var path = new AssetPath(new AssetSourceID(), "Readme.txt");
+        AssetPath path = AssetPath.Project("Readme.txt");
         Assert.True(m_assets.Save(path, new TextAsset("Hello")));
         Assert.True(m_assets.TryGetInfo(path, out AssetInfo? info));
         Assert.True(m_runtime.interactions.TryGetModule(out AssetFallbackInspection? inspection));
@@ -128,7 +128,7 @@ public sealed class AssetHistoryTests : IDisposable
     [Fact]
     public void FallbackInspectionKeepsCatalogRowsWhenSettingsAreUnreadable()
     {
-        var path = new AssetPath(new AssetSourceID(), "Readme.txt");
+        AssetPath path = AssetPath.Project("Readme.txt");
         Assert.True(m_assets.Save(path, new TextAsset("Hello")));
         File.WriteAllText(Path.Combine(m_projectRoot, "Assets", "Readme.txt.imeta"), "invalid metadata");
         Assert.Throws<InvalidDataException>(() => m_assets.GetImportSettings(path));
@@ -143,19 +143,19 @@ public sealed class AssetHistoryTests : IDisposable
     [Fact]
     public void MultiSelectionDeleteUsesOneAtomicHistoryEntry()
     {
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "First"));
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "First/Child"));
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "Second"));
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "First"), out AssetFileEntry first));
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "First/Child"), out AssetFileEntry child));
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "Second"), out AssetFileEntry second));
+        m_assets.CreateDirectory(AssetPath.Project("First"));
+        m_assets.CreateDirectory(AssetPath.Project("First/Child"));
+        m_assets.CreateDirectory(AssetPath.Project("Second"));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("First"), out AssetFileEntry first));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("First/Child"), out AssetFileEntry child));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("Second"), out AssetFileEntry second));
         m_runtime.interactions.SetSelection([child, first, second], child);
         Assert.True(m_runtime.interactions.ForSelection("panel/asset.file-browser", second).Execute("file-browser/delete").accepted);
-        Assert.False(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "First"), out _));
-        Assert.False(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "Second"), out _));
+        Assert.False(m_assets.TryGetFileSystemEntry(AssetPath.Project("First"), out _));
+        Assert.False(m_assets.TryGetFileSystemEntry(AssetPath.Project("Second"), out _));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "First/Child"), out _));
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "Second"), out _));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("First/Child"), out _));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("Second"), out _));
     }
 
     [Fact]
@@ -163,77 +163,77 @@ public sealed class AssetHistoryTests : IDisposable
     {
         EditorInteraction interaction = m_runtime.interactions.For("panel/asset.file-browser", string.Empty);
         Assert.True(interaction.Execute("file-browser/create-folder", string.Empty).accepted);
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "New Folder"), out AssetFileEntry created));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("New Folder"), out AssetFileEntry created));
         Assert.True(created.isDirectory);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.False(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "New Folder"), out _));
+        Assert.False(m_assets.TryGetFileSystemEntry(AssetPath.Project("New Folder"), out _));
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "New Folder"), out _));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("New Folder"), out _));
     }
 
     [Fact]
     public void DeleteFolderUndoRestoresIdentityMetadataAndEmptyDescendants()
     {
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "Folder"));
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "Folder/Empty"));
-        Assert.True(m_assets.TryGetPersistentID(new AssetPath(new AssetSourceID(), "Folder"), out Guid folderID));
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "Folder"), out AssetFileEntry folder));
+        m_assets.CreateDirectory(AssetPath.Project("Folder"));
+        m_assets.CreateDirectory(AssetPath.Project("Folder/Empty"));
+        Assert.True(m_assets.TryGetPersistentID(AssetPath.Project("Folder"), out Guid folderID));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("Folder"), out AssetFileEntry folder));
         Assert.True(m_runtime.interactions.For("panel/asset.file-browser", folder).Execute("file-browser/delete").accepted);
-        Assert.False(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "Folder"), out _));
+        Assert.False(m_assets.TryGetFileSystemEntry(AssetPath.Project("Folder"), out _));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "Folder/Empty"), out AssetFileEntry restoredEmpty));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("Folder/Empty"), out AssetFileEntry restoredEmpty));
         Assert.True(restoredEmpty.isDirectory);
-        Assert.True(m_assets.TryGetPersistentID(new AssetPath(new AssetSourceID(), "Folder"), out Guid restoredID));
+        Assert.True(m_assets.TryGetPersistentID(AssetPath.Project("Folder"), out Guid restoredID));
         Assert.Equal(folderID, restoredID);
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
-        Assert.False(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "Folder"), out _));
+        Assert.False(m_assets.TryGetFileSystemEntry(AssetPath.Project("Folder"), out _));
     }
 
     [Fact]
     public void AssetDeleteHistorySurvivesATypeCatalogRefresh()
     {
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "ReloadSafe"));
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "ReloadSafe"), out AssetFileEntry folder));
+        m_assets.CreateDirectory(AssetPath.Project("ReloadSafe"));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("ReloadSafe"), out AssetFileEntry folder));
         Assert.True(m_runtime.interactions.For("panel/asset.file-browser", folder).Execute("file-browser/delete").accepted);
         m_types.Rebuild();
         _ = m_runtime.panelCount;
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "ReloadSafe"), out _));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("ReloadSafe"), out _));
     }
 
     [Fact]
     public void AssetMoveMovesFilesAndFoldersWithUndoRedo()
     {
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "From"));
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "From/Folder"));
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "From/Folder/Child"));
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "To"));
-        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "From/Value.txt"), new TextAsset("value")));
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "From/Value.txt"), out AssetFileEntry file));
+        m_assets.CreateDirectory(AssetPath.Project("From"));
+        m_assets.CreateDirectory(AssetPath.Project("From/Folder"));
+        m_assets.CreateDirectory(AssetPath.Project("From/Folder/Child"));
+        m_assets.CreateDirectory(AssetPath.Project("To"));
+        Assert.True(m_assets.Save(AssetPath.Project("From/Value.txt"), new TextAsset("value")));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("From/Value.txt"), out AssetFileEntry file));
         EditorInteraction moveFile = m_runtime.interactions.For("panel/asset.file-browser", file);
         Assert.True(moveFile.Execute(AssetActionIDs.MOVE, "To").accepted);
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "To/Value.txt"), out _));
-        Assert.False(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "From/Value.txt"), out _));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("To/Value.txt"), out _));
+        Assert.False(m_assets.TryGetFileSystemEntry(AssetPath.Project("From/Value.txt"), out _));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "From/Value.txt"), out _));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("From/Value.txt"), out _));
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "To/Value.txt"), out _));
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "From/Folder"), out AssetFileEntry folder));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("To/Value.txt"), out _));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("From/Folder"), out AssetFileEntry folder));
         EditorInteraction moveFolder = m_runtime.interactions.For("panel/asset.file-browser", folder);
         Assert.True(moveFolder.Execute(AssetActionIDs.MOVE, "To").accepted);
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "To/Folder/Child"), out _));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("To/Folder/Child"), out _));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "From/Folder/Child"), out _));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("From/Folder/Child"), out _));
     }
 
     [Fact]
     public void FileBrowserDropRejectsAFolderOwnDescendantAndNameCollisions()
     {
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "Source"));
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "Source/Child"));
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "Target"));
-        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "Target/Source"));
-        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "Source"), out AssetFileEntry source));
+        m_assets.CreateDirectory(AssetPath.Project("Source"));
+        m_assets.CreateDirectory(AssetPath.Project("Source/Child"));
+        m_assets.CreateDirectory(AssetPath.Project("Target"));
+        m_assets.CreateDirectory(AssetPath.Project("Target/Source"));
+        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("Source"), out AssetFileEntry source));
         EditorInteraction move = m_runtime.interactions.For("panel/asset.file-browser", source);
         Assert.False(move.Execute(AssetActionIDs.MOVE, "Source/Child").accepted);
         Assert.False(move.Execute(AssetActionIDs.MOVE, "Target").accepted);

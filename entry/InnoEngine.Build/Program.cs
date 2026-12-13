@@ -44,7 +44,7 @@ internal sealed class Program
         }
     }
 
-    private string[] CreateArguments(string[] arguments)
+    private static string[] CreateArguments(string[] arguments)
     {
         if (arguments.Length > 0 && arguments[0] is "help" or "--help" or "-h")
         {
@@ -70,7 +70,7 @@ internal sealed class Program
         return result.ToArray();
     }
 
-    private string ReadDevelopmentTarget()
+    private static string ReadDevelopmentTarget()
     {
         foreach (AssemblyMetadataAttribute metadata in typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
         {
@@ -82,7 +82,7 @@ internal sealed class Program
         throw new PlatformNotSupportedException("No build host is registered for the selected SDK.");
     }
 
-    private void AddDefault(
+    private static void AddDefault(
         List<string> arguments,
         string name,
         string value

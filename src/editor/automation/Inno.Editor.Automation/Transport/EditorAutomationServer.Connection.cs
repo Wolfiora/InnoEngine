@@ -27,9 +27,11 @@ public sealed partial class EditorAutomationServer
     {
         private const int MAX_ACTIVE_REQUESTS = 32;
         private const int MAX_REPLIES = 16;
+
+        private static readonly TimeSpan REPLY_LIFETIME = TimeSpan.FromSeconds(5);
+
         private readonly EditorAutomationFrames m_editorAutomationFrames = new();
         private readonly EditorAutomationProtocol m_editorAutomationProtocol = new();
-        private readonly TimeSpan m_replyLifetime = TimeSpan.FromSeconds(5);
         private readonly NamedPipeServerStream m_pipe;
         private readonly EditorAutomationSession m_session;
         private readonly ChannelWriter<PendingRequest> m_pending;
@@ -229,7 +231,7 @@ public sealed partial class EditorAutomationServer
                         requestID = request.requestID,
                         sessionID = m_session.sessionID,
                         status = "Succeeded",
-                        data = m_editorAutomationProtocol.Capture(m_session)
+                        data = EditorAutomationProtocol.Capture(m_session)
                     };
                 }
                 else
@@ -270,7 +272,7 @@ public sealed partial class EditorAutomationServer
                 {
                     try
                     {
-                        TimeSpan remaining = m_replyLifetime - TimeProvider.System.GetElapsedTime(reply.queuedAt);
+                        TimeSpan remaining = REPLY_LIFETIME - TimeProvider.System.GetElapsedTime(reply.queuedAt);
                         if (remaining <= TimeSpan.Zero)
                         {
                             return;
@@ -285,7 +287,7 @@ public sealed partial class EditorAutomationServer
                                 byte[] expired = m_editorAutomationProtocol.WriteResponse(
                                     receipt with
                                     {
-                                        artifact = m_editorAutomationProtocol.Omit(
+                                        artifact = EditorAutomationProtocol.Omit(
                                             receipt.artifact!,
                                             EditorAutomationArtifactOmissionReason.Expired
                                         )

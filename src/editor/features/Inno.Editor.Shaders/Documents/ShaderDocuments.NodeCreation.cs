@@ -21,17 +21,17 @@ public sealed partial class ShaderDocuments
     ) {
         if (!TryGet(entry, out ShaderDocument source) || source.readOnly)
         {
-            return new EditorActionAvailability("The Shader source is not open or is read-only.");
+            return EditorActionAvailability.Unavailable("The Shader source is not open or is read-only.");
         }
         try
         {
             _ = PrepareNodeCreation(Read(source).document, creation);
-            return new EditorActionAvailability();
+            return EditorActionAvailability.available;
         }
         catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or IOException or FormatException)
-                                        && new RetirementFailure(failure).FindPending() is null)
+                                        && RetirementPendingException.Find(failure) is null)
         {
-            return new EditorActionAvailability(failure.Message);
+            return EditorActionAvailability.Unavailable(failure.Message);
         }
     }
 
@@ -42,7 +42,7 @@ public sealed partial class ShaderDocuments
         ShaderGraphSnapshot snapshot = Read(source);
         if (source.documentID != creation.documentID || snapshot.token != creation.revision)
         {
-            return new EditorActionResult(EditorActionStatus.Conflict, "The Shader document changed after node creation was prepared.");
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The Shader document changed after node creation was prepared.");
         }
         GraphDocument graph = PrepareNodeCreation(snapshot.document, creation);
         var edit = new ShaderGraphEdit
@@ -52,9 +52,9 @@ public sealed partial class ShaderDocuments
         };
         EditorActionResult result = ApplyEdit(edit, action.operationID, action.cancellationToken);
         return result.succeeded
-               ? new EditorActionResult(
+               ? EditorActionResult.SuccessWithValues(
                    new Dictionary<string, string> { ["nodeID"] = creation.nodeID },
-                   new EditorObjectReference(action.target)
+                   EditorObjectReference.Capture(action.target)
                )
                : result;
     }
@@ -103,7 +103,7 @@ public sealed partial class ShaderDocuments
         }
         graph.AddNode(node);
         if (node.definitionID is ShaderGraphNodes.INPUT_DEFINITION_ID or ShaderGraphNodes.OUTPUT_DEFINITION_ID
-            && !m_shaderGraphNodes.IsNodeGraph(graph)
+            && !ShaderGraphNodes.IsNodeGraph(graph)
         ) {
             m_shaderGraphNodes.WriteSettings(graph, new ShaderGraphNodeSettings(), m_serialization, context);
         }
@@ -184,7 +184,7 @@ public sealed partial class ShaderDocuments
             node.SetValue("type", m_shaderGraphDocument.Encode(port.type.id, m_serialization, context));
             if (creation.definitionID == "inno.shader.reroute")
             {
-                node.SetValue("valueType", m_shaderGraphDocument.Encode(new ShaderGraphType(port.type), m_serialization, context));
+                node.SetValue("valueType", m_shaderGraphDocument.Encode(ShaderGraphType.Capture(port.type), m_serialization, context));
             }
         }
         if (creation.sourceID != Guid.Empty)
@@ -211,7 +211,7 @@ public sealed partial class ShaderDocuments
         return node;
     }
 
-    private GraphEndpoint? Output(ShaderNodeCreation creation)
+    private static GraphEndpoint? Output(ShaderNodeCreation creation)
     {
         if ((creation.outputNodeID.Length == 0) != (creation.outputPortID.Length == 0))
         {

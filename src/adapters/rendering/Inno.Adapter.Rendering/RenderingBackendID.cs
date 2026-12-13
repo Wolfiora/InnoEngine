@@ -8,11 +8,6 @@ namespace Inno.Adapter.Rendering;
 public readonly record struct RenderingBackendID
 {
     /// <summary>
-    /// Identifies the bundled BGFX implementation.
-    /// </summary>
-    public const string BGFX = "inno.rendering.bgfx";
-
-    /// <summary>
     /// Creates an ordinal, case-sensitive backend identifier.
     /// </summary>
     /// <param name="value">
@@ -33,6 +28,11 @@ public readonly record struct RenderingBackendID
         }
         this.value = value;
     }
+
+    /// <summary>
+    /// Gets the identifier of the bundled BGFX implementation, not a whitelist of supported backends.
+    /// </summary>
+    public static RenderingBackendID bgfx { get; } = new("inno.rendering.bgfx");
 
     /// <summary>
     /// Gets the stable implementation identifier; the default value is unassigned.

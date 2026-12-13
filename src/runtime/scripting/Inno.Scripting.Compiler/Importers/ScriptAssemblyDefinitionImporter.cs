@@ -84,7 +84,7 @@ internal sealed class ScriptAssemblyDefinitionImporter : AssetImporter<ScriptAss
         );
     }
 
-    private void Validate(ScriptAssemblyDefinitionAsset asset)
+    private static void Validate(ScriptAssemblyDefinitionAsset asset)
     {
         if (string.IsNullOrWhiteSpace(asset.assemblyName))
         {

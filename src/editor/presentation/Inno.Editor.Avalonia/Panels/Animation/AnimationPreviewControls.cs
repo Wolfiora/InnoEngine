@@ -10,32 +10,10 @@ using Inno.Editor.Animation;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed class AnimationPreviewControls
+internal sealed class AnimationPreviewControls(IEnumerable<AnimationTrackEditor> editors)
 {
-    private readonly AvaloniaInspectorControls m_inspectorControls = new();
-
-    internal Control CreateSection(
-        Control? transport,
-        Control? preview,
-        Control? options = null
-    ) {
-        var frame = new Border
-        {
-            Classes = { "document-inspector-preview" },
-            MinHeight = 136,
-            Child = preview ?? EmptyPreview()
-        };
-        var body = new StackPanel { Classes = { "document-inspector-section" }, Children = { frame } };
-        if (options is not null)
-        {
-            body.Children.Add(options);
-        }
-        return m_inspectorControls.CreateInspectorSection("Preview", body, headerAction: transport);
-    }
-
     internal Control CreateTracks(
         IEnumerable<AnimationMotion> motions,
-        IEnumerable<AnimationTrackEditor> editors,
         Func<AnimationTrackEditor, Control> create
     ) {
         HashSet<string> bindings = motions.SelectMany(static motion => motion.extensionTracks)
@@ -52,7 +30,26 @@ internal sealed class AnimationPreviewControls
         return surface.Children.Count > 0 ? surface : EmptyPreview();
     }
 
-    internal Button PlaybackToggle(
+    internal static Control CreateSection(
+        Control? transport,
+        Control? preview,
+        Control? options = null
+    ) {
+        var frame = new Border
+        {
+            Classes = { "document-inspector-preview" },
+            MinHeight = 136,
+            Child = preview ?? EmptyPreview()
+        };
+        var body = new StackPanel { Classes = { "document-inspector-section" }, Children = { frame } };
+        if (options is not null)
+        {
+            body.Children.Add(options);
+        }
+        return AvaloniaInspectorControls.CreateInspectorSection("Preview", body, headerAction: transport);
+    }
+
+    internal static Button PlaybackToggle(
         Func<bool> isPlaying,
         Action play,
         Action stop
@@ -77,7 +74,7 @@ internal sealed class AnimationPreviewControls
         return button;
     }
 
-    internal void UpdatePlaybackToggle(
+    internal static void UpdatePlaybackToggle(
         Button button,
         bool isPlaying
     ) {
@@ -88,7 +85,7 @@ internal sealed class AnimationPreviewControls
         }
     }
 
-    private Control EmptyPreview()
+    private static Control EmptyPreview()
         => new Border
     {
         Padding = new Thickness(12),

@@ -18,8 +18,6 @@ public sealed class ContentRenderTargetArtifactProviderTests : IDisposable
 {
     private readonly RenderTargetArtifactPath m_renderTargetArtifactPath = new();
 
-    private readonly SerializationContext m_emptyContext = new();
-
     private readonly string m_root = Path.Combine(
         Path.GetTempPath(),
         "InnoRenderTargetArtifactProviderTests",
@@ -54,7 +52,7 @@ public sealed class ContentRenderTargetArtifactProviderTests : IDisposable
         byte[] expected = [0xAB, 0x4B, 0x54, 0x58];
         File.WriteAllBytes(artifactPath, expected);
         using ContentTestStore content = ContentTestStore.FromDirectory(m_root);
-        var provider = new ContentRenderTargetArtifactProvider(content, m_serialization, m_emptyContext);
+        var provider = new ContentRenderTargetArtifactProvider(content, m_serialization, SerializationContext.empty);
 
         RenderTargetArtifactStatus status = provider.GetTextureArtifact(reference, out ReadOnlyMemory<byte> artifact);
 
@@ -72,7 +70,7 @@ public sealed class ContentRenderTargetArtifactProviderTests : IDisposable
         identities.InitializePersistentIdentity(texture, Guid.NewGuid());
         RenderTextureArtifactReference reference = texture.GetTextureArtifactReference();
         using ContentTestStore content = ContentTestStore.FromDirectory(m_root);
-        var provider = new ContentRenderTargetArtifactProvider(content, m_serialization, m_emptyContext);
+        var provider = new ContentRenderTargetArtifactProvider(content, m_serialization, SerializationContext.empty);
 
         RenderTargetArtifactStatus status = provider.GetTextureArtifact(reference, out ReadOnlyMemory<byte> artifact);
 
@@ -102,7 +100,7 @@ public sealed class ContentRenderTargetArtifactProviderTests : IDisposable
         File.WriteAllBytes(firstPath, [0x01]);
         File.WriteAllBytes(secondPath, [0x02]);
         using ContentTestStore content = ContentTestStore.FromDirectory(m_root);
-        var provider = new ContentRenderTargetArtifactProvider(content, m_serialization, m_emptyContext);
+        var provider = new ContentRenderTargetArtifactProvider(content, m_serialization, SerializationContext.empty);
 
         Assert.Equal(RenderTargetArtifactStatus.Ready, provider.GetTextureArtifact(first, out ReadOnlyMemory<byte> firstBytes));
         Assert.Equal(RenderTargetArtifactStatus.Ready, provider.GetTextureArtifact(second, out ReadOnlyMemory<byte> secondBytes));

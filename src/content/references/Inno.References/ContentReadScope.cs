@@ -52,6 +52,11 @@ public sealed class ContentReadScope : IDisposable
     }
 
     /// <summary>
+    /// Gets a new empty operation scope owned by the caller.
+    /// </summary>
+    public static ContentReadScope empty => new([]);
+
+    /// <summary>
     /// Gets the ordered weak identity snapshots; no live root object is retained.
     /// </summary>
     public IReadOnlyList<Identity> contents => m_contents;

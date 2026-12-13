@@ -173,7 +173,7 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
                         }
                         catch (Exception failure) when (
                             failure is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException
-                            && new RetirementFailure(failure).FindPending() is null)
+                            && RetirementPendingException.Find(failure) is null)
                         {
                             throw new BgfxSourceSyntaxException(
                                 $"Cannot resolve include '{include}': {failure.Message}",
@@ -472,7 +472,7 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
         return Paste(substituted, invocation);
     }
 
-    private List<BgfxSourceToken> Paste(
+    private static List<BgfxSourceToken> Paste(
         List<BgfxSourceToken> substituted,
         BgfxSourceToken invocation
     ) {
@@ -489,7 +489,7 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
                 Fail("Token pasting requires two nonempty operands.", invocation);
             }
             string combined = output[^1].text + substituted[++i].text;
-            List<BgfxSourceToken> joined = m_lexer.Tokenize(new ShaderSourceFile(invocation.position.assetPath, combined));
+            List<BgfxSourceToken> joined = new BgfxSourceLexer().Tokenize(new ShaderSourceFile(invocation.position.assetPath, combined));
             if (combined.Length > 0 && joined.Count != 1)
             {
                 Fail("Token pasting did not produce one preprocessing token.", invocation);
@@ -500,12 +500,12 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
         return output;
     }
 
-    private bool SameParameters(
+    private static bool SameParameters(
         string[]? first,
         string[]? second
     ) => first is null ? second is null : second is not null && first.SequenceEqual(second);
 
-    private void Fail(
+    private static void Fail(
         string message,
         BgfxSourceToken token
     ) => throw new BgfxSourceSyntaxException(message, token.position);

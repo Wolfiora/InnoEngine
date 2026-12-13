@@ -47,7 +47,7 @@ internal sealed class RuntimeTypeCatalogGenerator
                 }
                 if (model.GetSymbolInfo(syntax, output.CancellationToken).Symbol is IMethodSymbol method)
                 {
-                    foreach (ITypeSymbol argument in method.TypeArguments.Where(argument => !ContainsParameters(argument)))
+                    foreach (ITypeSymbol argument in method.TypeArguments.Where(static argument => !ContainsParameters(argument)))
                     {
                         AddValueClosure(argument, values);
                     }
@@ -60,8 +60,8 @@ internal sealed class RuntimeTypeCatalogGenerator
                     assembly.GetTypeByMetadataName(assembly.Name + ".Generated.RuntimeModuleCatalog") is not null
                 ))
             )
-            .SelectMany(assembly => EnumerateTypes(assembly.GlobalNamespace))
-            .Where(type => type.IsGenericType && type.TypeParameters.Length != 0 && GetConverterPattern(type) is not null)
+            .SelectMany(static assembly => EnumerateTypes(assembly.GlobalNamespace))
+            .Where(static type => type.IsGenericType && type.TypeParameters.Length != 0 && GetConverterPattern(type) is not null)
             .ToArray();
         var factories = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         List<(INamedTypeSymbol definition, ITypeSymbol[] arguments)> rejected = [];
@@ -112,7 +112,7 @@ internal sealed class RuntimeTypeCatalogGenerator
                 .ToArray());
     }
 
-    private void AddValueClosure(
+    private static void AddValueClosure(
         ITypeSymbol type,
         HashSet<ITypeSymbol> values
     ) {
@@ -148,7 +148,7 @@ internal sealed class RuntimeTypeCatalogGenerator
         }
     }
 
-    private bool IsAvailable(
+    private static bool IsAvailable(
         INamedTypeSymbol type,
         Compilation compilation
     ) {
@@ -173,7 +173,7 @@ internal sealed class RuntimeTypeCatalogGenerator
         return type.TypeArguments.All(argument => argument is not INamedTypeSymbol named || IsArgumentAccessible(named, compilation));
     }
 
-    private bool IsArgumentAccessible(
+    private static bool IsArgumentAccessible(
         INamedTypeSymbol type,
         Compilation compilation
     ) {
@@ -189,7 +189,7 @@ internal sealed class RuntimeTypeCatalogGenerator
         return type.TypeArguments.All(argument => argument is not INamedTypeSymbol named || IsArgumentAccessible(named, compilation));
     }
 
-    private ITypeSymbol? GetConverterPattern(INamedTypeSymbol type)
+    private static ITypeSymbol? GetConverterPattern(INamedTypeSymbol type)
     {
         for (INamedTypeSymbol? current = type.BaseType; current is not null; current = current.BaseType)
         {
@@ -201,7 +201,7 @@ internal sealed class RuntimeTypeCatalogGenerator
         return null;
     }
 
-    private bool Unify(
+    private static bool Unify(
         ITypeSymbol pattern,
         ITypeSymbol value,
         Dictionary<ITypeParameterSymbol, ITypeSymbol> bindings
@@ -235,7 +235,7 @@ internal sealed class RuntimeTypeCatalogGenerator
         return SymbolEqualityComparer.Default.Equals(pattern, value);
     }
 
-    private bool SatisfiesConstraints(
+    private static bool SatisfiesConstraints(
         INamedTypeSymbol definition,
         Dictionary<ITypeParameterSymbol, ITypeSymbol> bindings,
         Compilation compilation
@@ -267,7 +267,7 @@ internal sealed class RuntimeTypeCatalogGenerator
         return true;
     }
 
-    private ITypeSymbol Substitute(
+    private static ITypeSymbol Substitute(
         ITypeSymbol type,
         Dictionary<ITypeParameterSymbol, ITypeSymbol> bindings,
         Compilation compilation
@@ -283,13 +283,13 @@ internal sealed class RuntimeTypeCatalogGenerator
         _ => type
     };
 
-    private bool ContainsParameters(ITypeSymbol type)
+    private static bool ContainsParameters(ITypeSymbol type)
         => type is ITypeParameterSymbol || type is INamedTypeSymbol named
                                            && (named.IsUnboundGenericType || named.TypeArguments.Any(ContainsParameters)
                                                || named.ContainingType is not null && ContainsParameters(named.ContainingType))
            || type is IArrayTypeSymbol array && ContainsParameters(array.ElementType);
 
-    private IEnumerable<INamedTypeSymbol> EnumerateTypes(INamespaceOrTypeSymbol scope)
+    private static IEnumerable<INamedTypeSymbol> EnumerateTypes(INamespaceOrTypeSymbol scope)
     {
         foreach (ISymbol member in scope.GetMembers())
         {

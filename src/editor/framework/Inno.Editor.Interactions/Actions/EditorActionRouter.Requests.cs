@@ -73,7 +73,7 @@ internal sealed partial class EditorActionRouter
         context = null;
         if (request.expectedGeneration != Guid.Empty && request.expectedGeneration != catalog.extensions.generation)
         {
-            return new EditorActionResult(EditorActionStatus.Conflict, "The action catalog changed after this request was prepared.");
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The action catalog changed after this request was prepared.");
         }
         EditorActionResult? targetFailure = ResolveTargets(request, out IReadOnlyList<object> targets);
         if (targetFailure is not null)
@@ -85,22 +85,22 @@ internal sealed partial class EditorActionRouter
         if (resolved is null)
         {
             return index.TryGetValue(request.action, out EditorExtensionCatalog.ActionRegistration[]? declared)
-                   ? new EditorActionResult(
+                   ? EditorActionResult.Failure(
                        EditorActionStatus.InvalidArguments,
                        DescribeMismatch(request, targets, declared)
                    )
-                   : new EditorActionResult(EditorActionStatus.NotFound, $"No action is declared as '{request.action}'.");
+                   : EditorActionResult.Failure(EditorActionStatus.NotFound, $"No action is declared as '{request.action}'.");
         }
         if (resolved.Value.conflict is string conflict)
         {
-            return new EditorActionResult(EditorActionStatus.Conflict, conflict);
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, conflict);
         }
         object? argument = null;
         if (resolved.Value.registration.argumentType is Type argumentType)
         {
             if (serialization is null)
             {
-                return new EditorActionResult(
+                return EditorActionResult.Failure(
                     EditorActionStatus.Unavailable,
                     "This Editor host has no argument serialization service."
                 );
@@ -118,7 +118,7 @@ internal sealed partial class EditorActionRouter
                 argument = DecodeArgument(argumentType, structured is null ? request.argumentBytes : structured, serialization);
                 if (argument is null || !argumentType.IsInstanceOfType(argument))
                 {
-                    return new EditorActionResult(
+                    return EditorActionResult.Failure(
                         EditorActionStatus.InvalidArguments,
                         "The decoded argument does not satisfy its declaration."
                     );
@@ -126,11 +126,11 @@ internal sealed partial class EditorActionRouter
             }
             catch (OperationCanceledException)
             {
-                return new EditorActionResult(EditorActionStatus.Canceled, "The action argument capture was canceled.");
+                return EditorActionResult.Failure(EditorActionStatus.Canceled, "The action argument capture was canceled.");
             }
             catch (Exception exception)
             {
-                return new EditorActionResult(
+                return EditorActionResult.Failure(
                     EditorActionStatus.InvalidArguments,
                     $"The action argument could not be decoded: {exception.Message}"
                 );
@@ -178,7 +178,7 @@ internal sealed partial class EditorActionRouter
         }
     }
 
-    internal string ContractName(Type? type)
+    internal static string ContractName(Type? type)
         => type is null ? string.Empty : $"{type.Assembly.GetName().Name}/{type.FullName ?? type.Name}";
 
     private EditorActionResult? ResolveTargets(
@@ -193,7 +193,7 @@ internal sealed partial class EditorActionRouter
             if (!interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? target)
                 || target is null || target.identity.persistentID != reference.persistentID
             ) {
-                return new EditorActionResult(
+                return EditorActionResult.Failure(
                     EditorActionStatus.TargetUnavailable,
                     "An explicit target is no longer owned by this Editor session."
                 );
@@ -203,14 +203,14 @@ internal sealed partial class EditorActionRouter
         return null;
     }
 
-    private string DescribeMismatch(
+    private static string DescribeMismatch(
         EditorActionRequest request,
         IReadOnlyList<object> targets,
         IReadOnlyList<EditorExtensionCatalog.ActionRegistration> declared
     ) {
         string received = targets.Count == 0 ? "none" : string.Join(", ", targets.Select(static target => target.GetType().Name));
         IEnumerable<string> expected = declared.Select(
-            registration => (
+            static registration => (
                 $"target {registration.targetType?.Name ?? "none"}, area {registration.area ?? "any"}, "
                 + $"argument {(registration.argumentType is null ? "none" : ContractName(registration.argumentType))}"
             )

@@ -31,7 +31,6 @@ public sealed partial class RuntimeSession : IDisposable
     private readonly CancellationTokenSource m_bindingLifetime = new();
     private readonly EngineHost m_host;
     private readonly Logger m_animationPropertyLog;
-    private readonly AnimationPropertyCatalog m_animationProperties = new();
     private readonly IdentityAllocator m_identities;
     private readonly CoroutineScheduler m_coroutines = new();
     private readonly SessionCoroutineRegistry m_coroutineGenerations;
@@ -44,7 +43,7 @@ public sealed partial class RuntimeSession : IDisposable
     private SessionLogSink? m_sessionLog;
     private AssetDatabase? m_assets;
     private IAssetReferenceResolver? m_snapshotAssets;
-    private ReferenceCatalog m_references = new();
+    private ReferenceCatalog m_references = ReferenceCatalog.empty;
     private List<Exception>? m_retirementFailures;
     private float m_fixedAccumulator;
     private RuntimeScenePreparation? m_scenePreparation;
@@ -58,7 +57,7 @@ public sealed partial class RuntimeSession : IDisposable
         m_host = host;
         m_animationPropertyLog = host.logs.CreateLogger<PropertyAnimator>();
         this.options = Validate(options);
-        this.sessionID = new LogSessionID();
+        this.sessionID = LogSessionID.Create();
         m_random = new RuntimeRandom(
             this.options.randomSeed ?? System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MinValue, int.MaxValue)
         );
@@ -373,8 +372,8 @@ public sealed partial class RuntimeSession : IDisposable
             scenes.ConfigurePrefabInstantiation(m_host.serialization, prefabAssets);
         }
         m_references = referenceResolvers.Length == 0
-                       ? new ReferenceCatalog()
-                       : new ReferenceCatalog(1, referenceResolvers);
+                       ? ReferenceCatalog.empty
+                       : ReferenceCatalog.Create(1, referenceResolvers);
         var context = new RuntimeSubsystemContext(
             events,
             m_host.diagnostics,
@@ -386,7 +385,7 @@ public sealed partial class RuntimeSession : IDisposable
         );
         m_subsystems = new RuntimeSubsystemPipeline(context, m_host.retirementTimeout, m_host.generations);
         m_subsystems.Start([
-            new RuntimeSubsystemBinding<SceneRuntimeSubsystem>(_ => new SceneRuntimeSubsystem(scenes, options.kind)),
+            RuntimeSubsystemBinding.For<SceneRuntimeSubsystem>(_ => new SceneRuntimeSubsystem(scenes, options.kind)),
             .. options.createSubsystems(this)
         ]);
     }
@@ -407,12 +406,12 @@ public sealed partial class RuntimeSession : IDisposable
                 throw new RetirementPendingException($"Runtime session {sessionID} is still draining owned work.");
             }
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is RetirementTimeoutException)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is RetirementTimeoutException)
         {
             m_host.generations.Fault(failure);
             throw;
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }
@@ -452,7 +451,7 @@ public sealed partial class RuntimeSession : IDisposable
                 DisposeStage(scenes, ref m_retirementFailures);
             }
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             m_jobs?.DrainMainThreadQueue();
             throw;
@@ -491,7 +490,7 @@ public sealed partial class RuntimeSession : IDisposable
         }
     }
 
-    private RuntimeSessionOptions Validate(RuntimeSessionOptions options)
+    private static RuntimeSessionOptions Validate(RuntimeSessionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.applicationID);
@@ -542,7 +541,7 @@ public sealed partial class RuntimeSession : IDisposable
         };
     }
 
-    private void DisposeStage(
+    private static void DisposeStage(
         IDisposable stage,
         ref List<Exception>? failures
     ) {
@@ -550,7 +549,7 @@ public sealed partial class RuntimeSession : IDisposable
         {
             stage.Dispose();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }

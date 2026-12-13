@@ -41,7 +41,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
                 enableFileSystemWatcher = false
             }
         );
-        var path = new AssetPath(new AssetSourceID(), "parent.txt");
+        AssetPath path = AssetPath.Project("parent.txt");
         TextAsset parent = pipeline.Load<TextAsset>(path);
         Guid parentID = parent.identity.persistentID;
         ScopedAssetLookup authoring = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
@@ -80,7 +80,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
     public void CookedChildrenResolveByIDWithoutReplacingThePrimaryPath()
     {
         using var workspace = new TestWorkspace();
-        var path = new AssetPath(new AssetSourceID(), "sample.childasset");
+        AssetPath path = AssetPath.Project("sample.childasset");
         workspace.WriteText("sample.childasset", "runtime");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         MutableAsset primary = Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset)));
@@ -114,7 +114,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
             }
         );
         var value = new MutableAsset { value = "draft" };
-        var path = new AssetPath(new AssetSourceID(), "draft.mutableasset");
+        AssetPath path = AssetPath.Project("draft.mutableasset");
         using (m_assetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.Runtime)))
         {
             Assert.Throws<InvalidOperationException>(() => EditorAssets.EncodeNative(value));
@@ -152,7 +152,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
                 enableFileSystemWatcher = false
             }
         );
-        var path = new AssetPath(new AssetSourceID(), "source.mutableasset");
+        AssetPath path = AssetPath.Project("source.mutableasset");
         MutableAsset asset = pipeline.Load<MutableAsset>(path);
         Guid persistentID = asset.identity.persistentID;
         using IDisposable scope = m_assetExecutionContext.EnterScope(pipeline.ForScope(AssetDeploymentScope.AuthoringOnly));
@@ -204,8 +204,8 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
                 enableFileSystemWatcher = false
             }
         );
-        var toolsPath = new AssetPath(new AssetSourceID(), "tools.Editor.mixedscope");
-        var fixturePath = new AssetPath(new AssetSourceID(), "fixture.tests.mixedscope");
+        AssetPath toolsPath = AssetPath.Project("tools.Editor.mixedscope");
+        AssetPath fixturePath = AssetPath.Project("fixture.tests.mixedscope");
         DependencyAsset tools = pipeline.Load<DependencyAsset>(toolsPath);
         DependencyAsset fixture = pipeline.Load<DependencyAsset>(fixturePath);
         Guid toolsID = tools.identity.persistentID;
@@ -214,7 +214,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         IAssetLookup editor = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
         IAssetLookup tests = pipeline.ForScope(AssetDeploymentScope.Tests);
 
-        Assert.True(((IAssetLookup)runtime).TryLoad<DependencyAsset>(new AssetPath(new AssetSourceID(), "shared.mixedscope"), out _));
+        Assert.True(((IAssetLookup)runtime).TryLoad<DependencyAsset>(AssetPath.Project("shared.mixedscope"), out _));
         Assert.False(((IAssetLookup)runtime).TryLoad<DependencyAsset>(toolsPath, out _));
         Assert.False(((IAssetLookup)runtime).TryLoad<DependencyAsset>(toolsID, out _));
         Assert.Throws<InvalidOperationException>(() => ((IAssetLookup)runtime).Load<DependencyAsset>(fixtureID));
@@ -229,7 +229,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         Assert.Same(tools, editor.Load<DependencyAsset>(toolsID));
         Assert.False(editor.TryLoad<DependencyAsset>(fixturePath, out _));
         Assert.Same(fixture, tests.Load<DependencyAsset>(fixtureID));
-        var renamedPath = new AssetPath(new AssetSourceID(), "tools.mixedscope");
+        AssetPath renamedPath = AssetPath.Project("tools.mixedscope");
         pipeline.Move(toolsPath, renamedPath);
         Assert.Equal(toolsID, ((IAssetLookup)runtime).Load<DependencyAsset>(renamedPath).identity.persistentID);
         string contentRoot = Path.Combine(workspace.libraryRoot, "ScopedRuntime");
@@ -267,7 +267,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
                 workspace.libraryRoot
             );
             loader.Rescan();
-            var parent = new AssetPath(new AssetSourceID(), "parent.depgraph");
+            AssetPath parent = AssetPath.Project("parent.depgraph");
             Assert.True(loader.TryGetInfo(parent, out AssetInfo? failed));
             Assert.Equal(AssetImportStatus.Failed, failed!.status);
             Guid identity = failed.persistentID;
@@ -295,7 +295,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
             Assert.True(loader.TryGetInfo(parent, out AssetInfo? recovered));
             Assert.Equal(AssetImportStatus.Imported, recovered!.status);
             Assert.Equal(identity, recovered.persistentID);
-            Assert.True(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "child.deferredasset"), out AssetInfo? child));
+            Assert.True(loader.TryGetInfo(AssetPath.Project("child.deferredasset"), out AssetInfo? child));
             Assert.Equal(AssetImportStatus.Imported, child!.status);
         }
         finally
@@ -312,16 +312,16 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         workspace.WriteText("node.mixedscope", "authoring");
         workspace.WriteText("shader.mixedscope", "runtime");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        Assert.NotNull(loader.Load(new AssetPath(new AssetSourceID(), "node.mixedscope"), typeof(DependencyAsset)));
-        Assert.NotNull(loader.Load(new AssetPath(new AssetSourceID(), "shader.mixedscope"), typeof(DependencyAsset)));
+        Assert.NotNull(loader.Load(AssetPath.Project("node.mixedscope"), typeof(DependencyAsset)));
+        Assert.NotNull(loader.Load(AssetPath.Project("shader.mixedscope"), typeof(DependencyAsset)));
         string contentRoot = Path.Combine(workspace.libraryRoot, "Runtime");
         loader.ExportRuntimeArtifacts(contentRoot);
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
         using ContentTestStore contentStore = ContentTestStore.FromDirectory(contentRoot);
         using var database = new AssetDatabase(contentStore, serialization, m_types.current, new IdentityAllocator());
-        Assert.True(database.TryLoad(new AssetPath(new AssetSourceID(), "shader.mixedscope"), out DependencyAsset? shader));
+        Assert.True(database.TryLoad(AssetPath.Project("shader.mixedscope"), out DependencyAsset? shader));
         Assert.NotNull(shader);
-        Assert.False(database.TryLoad(new AssetPath(new AssetSourceID(), "node.mixedscope"), out DependencyAsset? node));
+        Assert.False(database.TryLoad(AssetPath.Project("node.mixedscope"), out DependencyAsset? node));
         Assert.Null(node);
     }
 
@@ -331,7 +331,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("value.hookasset", "leased payload");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        Assert.NotNull(loader.Load(new AssetPath(new AssetSourceID(), "value.hookasset"), typeof(HookAsset)));
+        Assert.NotNull(loader.Load(AssetPath.Project("value.hookasset"), typeof(HookAsset)));
         string contentRoot = Path.Combine(workspace.libraryRoot, "Runtime");
         loader.ExportRuntimeArtifacts(contentRoot);
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
@@ -345,7 +345,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
             residencyBudgetBytes: 0
         );
         Task<AssetLease<HookAsset>> pending = database.AcquireAsync<HookAsset>(
-            new AssetPath(new AssetSourceID(), "value.hookasset")
+            AssetPath.Project("value.hookasset")
         ).AsTask();
         Assert.True(
             SpinWait.SpinUntil(() =>
@@ -385,7 +385,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
 
         DependencyAsset root = Assert.IsType<DependencyAsset>(
-            loader.Load(new AssetPath(new AssetSourceID(), "Graphs/a.depgraph"), typeof(DependencyAsset))
+            loader.Load(AssetPath.Project("Graphs/a.depgraph"), typeof(DependencyAsset))
         );
         IReadOnlyList<AssetDependency> direct = loader.GetDependencies(root);
         IReadOnlyList<AssetDependency> recursive = loader.GetDependencies(root, recursive: true);
@@ -419,9 +419,9 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
                 enableFileSystemWatcher = false
             }
         );
-        DependencyAsset leaf = pipeline.Load<DependencyAsset>(new AssetPath(new AssetSourceID(), "leaf.buildinput"));
+        DependencyAsset leaf = pipeline.Load<DependencyAsset>(AssetPath.Project("leaf.buildinput"));
         workspace.WriteText("root.buildconsumer", leaf.identity.persistentID.ToString());
-        _ = pipeline.Load<DependencyAsset>(new AssetPath(new AssetSourceID(), "root.buildconsumer"));
+        _ = pipeline.Load<DependencyAsset>(AssetPath.Project("root.buildconsumer"));
         if (outcome is "invalid" or "stale-retained")
         {
             workspace.WriteText("leaf.buildinput", "changed input");
@@ -457,23 +457,23 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("leaf.buildinput", "original");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        Assert.True(loader.Import(new AssetPath(new AssetSourceID(), "leaf.buildinput")));
+        Assert.True(loader.Import(AssetPath.Project("leaf.buildinput")));
         AssetObject leaf = Assert.IsType<DependencyAsset>(
-            loader.Load(new AssetPath(new AssetSourceID(), "leaf.buildinput"), typeof(DependencyAsset))
+            loader.Load(AssetPath.Project("leaf.buildinput"), typeof(DependencyAsset))
         );
         workspace.WriteText("middle.buildinput", leaf.identity.persistentID.ToString());
-        Assert.True(loader.Import(new AssetPath(new AssetSourceID(), "middle.buildinput")));
+        Assert.True(loader.Import(AssetPath.Project("middle.buildinput")));
         AssetObject middle = Assert.IsType<DependencyAsset>(
-            loader.Load(new AssetPath(new AssetSourceID(), "middle.buildinput"), typeof(DependencyAsset))
+            loader.Load(AssetPath.Project("middle.buildinput"), typeof(DependencyAsset))
         );
         workspace.WriteText("root.buildconsumer", middle.identity.persistentID.ToString());
-        Assert.True(loader.Import(new AssetPath(new AssetSourceID(), "root.buildconsumer")));
+        Assert.True(loader.Import(AssetPath.Project("root.buildconsumer")));
         loader.ExportRuntimeArtifacts(Path.Combine(workspace.libraryRoot, "ValidRuntime"));
 
         workspace.WriteText("leaf.buildinput", change);
         if (importChange)
         {
-            Assert.False(loader.Import(new AssetPath(new AssetSourceID(), "leaf.buildinput")));
+            Assert.False(loader.Import(AssetPath.Project("leaf.buildinput")));
         }
         using (ArtifactLease lastGood = loader.AcquireArtifact(leaf.identity.persistentID, "authoring"))
         {
@@ -485,11 +485,11 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         Assert.False(Directory.Exists(invalidDestination));
 
         workspace.WriteText("leaf.buildinput", "original");
-        Assert.True(loader.Import(new AssetPath(new AssetSourceID(), "leaf.buildinput")));
+        Assert.True(loader.Import(AssetPath.Project("leaf.buildinput")));
         loader.ExportRuntimeArtifacts(Path.Combine(workspace.libraryRoot, "RestoredRuntime"));
 
         workspace.WriteText("root.buildconsumer", "not a valid dependency identity");
-        Assert.False(loader.Import(new AssetPath(new AssetSourceID(), "root.buildconsumer")));
+        Assert.False(loader.Import(AssetPath.Project("root.buildconsumer")));
         error = Assert.Throws<InvalidOperationException>(() =>
             loader.ExportRuntimeArtifacts(Path.Combine(workspace.libraryRoot, "FailedRootRuntime")));
         Assert.Contains("root.buildconsumer", error.Message);
@@ -505,8 +505,8 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         workspace.WriteText("A.depgraph", "Shared.txt");
         workspace.WriteText("B.depgraph", "Shared.txt");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        Assert.NotNull(loader.Load(new AssetPath(new AssetSourceID(), "A.depgraph"), typeof(DependencyAsset)));
-        Assert.NotNull(loader.Load(new AssetPath(new AssetSourceID(), "B.depgraph"), typeof(DependencyAsset)));
+        Assert.NotNull(loader.Load(AssetPath.Project("A.depgraph"), typeof(DependencyAsset)));
+        Assert.NotNull(loader.Load(AssetPath.Project("B.depgraph"), typeof(DependencyAsset)));
         string contentRoot = Path.Combine(workspace.libraryRoot, "Runtime");
         loader.ExportRuntimeArtifacts(contentRoot);
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
@@ -523,12 +523,12 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         {
             using var cancellation = new CancellationTokenSource();
             Task<AssetLease<DependencyAsset>> first = database.AcquireAsync<DependencyAsset>(
-                new AssetPath(new AssetSourceID(), "A.depgraph"),
+                AssetPath.Project("A.depgraph"),
                 cancellation.Token
             ).AsTask();
             long firstBytes = database.preparingBytes;
             Task<AssetLease<DependencyAsset>> second = database.AcquireAsync<DependencyAsset>(
-                new AssetPath(new AssetSourceID(), "B.depgraph")
+                AssetPath.Project("B.depgraph")
             ).AsTask();
             Assert.Equal(3, database.preparationStatistics.pendingPayloads);
             Assert.True(database.preparingBytes < firstBytes * 2);
@@ -571,15 +571,15 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("Shared.txt", "value");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        Assert.NotNull(loader.Load(new AssetPath(new AssetSourceID(), "Shared.txt"), typeof(TextAsset)));
+        Assert.NotNull(loader.Load(AssetPath.Project("Shared.txt"), typeof(TextAsset)));
         string contentRoot = Path.Combine(workspace.libraryRoot, "Runtime");
         loader.ExportRuntimeArtifacts(contentRoot);
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
         using ContentTestStore contentStore = ContentTestStore.FromDirectory(contentRoot);
         using var database = new AssetDatabase(contentStore, serialization, m_types.current, new IdentityAllocator());
         Task<AssetLease<TextAsset>>[] requests = Enumerable.Range(0, 32).Select(_ =>
-            database.AcquireAsync<TextAsset>(new AssetPath(new AssetSourceID(), "Shared.txt")).AsTask()).ToArray();
-        Assert.Throws<InvalidOperationException>(() => database.AcquireAsync<TextAsset>(new AssetPath(new AssetSourceID(), "Shared.txt")));
+            database.AcquireAsync<TextAsset>(AssetPath.Project("Shared.txt")).AsTask()).ToArray();
+        Assert.Throws<InvalidOperationException>(() => database.AcquireAsync<TextAsset>(AssetPath.Project("Shared.txt")));
         Assert.Equal(32, database.preparationStatistics.pendingRequests);
         Assert.Equal(32, database.preparationStatistics.peakPendingRequests);
         Assert.Equal(1, database.preparationStatistics.rejectedRequests);
@@ -599,9 +599,9 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         workspace.WriteText("A.depgraph", "Shared.txt");
         workspace.WriteText("B.depgraph", "Shared.txt");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        Assert.NotNull(loader.Load(new AssetPath(new AssetSourceID(), "A.depgraph"), typeof(DependencyAsset)));
-        Assert.NotNull(loader.Load(new AssetPath(new AssetSourceID(), "B.depgraph"), typeof(DependencyAsset)));
-        AssetObject shared = Assert.IsType<TextAsset>(loader.Load(new AssetPath(new AssetSourceID(), "Shared.txt"), typeof(TextAsset)));
+        Assert.NotNull(loader.Load(AssetPath.Project("A.depgraph"), typeof(DependencyAsset)));
+        Assert.NotNull(loader.Load(AssetPath.Project("B.depgraph"), typeof(DependencyAsset)));
+        AssetObject shared = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("Shared.txt"), typeof(TextAsset)));
         string contentRoot = Path.Combine(workspace.libraryRoot, "Runtime");
         loader.ExportRuntimeArtifacts(contentRoot);
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
@@ -621,10 +621,10 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
             contentStore.CorruptPayload(key, bytes);
         }
         Task<AssetLease<DependencyAsset>> first = database
-            .AcquireAsync<DependencyAsset>(new AssetPath(new AssetSourceID(), "A.depgraph"))
+            .AcquireAsync<DependencyAsset>(AssetPath.Project("A.depgraph"))
             .AsTask();
         Task<AssetLease<DependencyAsset>> second = database
-            .AcquireAsync<DependencyAsset>(new AssetPath(new AssetSourceID(), "B.depgraph"))
+            .AcquireAsync<DependencyAsset>(AssetPath.Project("B.depgraph"))
             .AsTask();
         Assert.True(
             SpinWait.SpinUntil(() =>
@@ -650,7 +650,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         workspace.WriteText("Graphs/root.depgraph", "Text/dependency.txt");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         DependencyAsset root = Assert.IsType<DependencyAsset>(
-            loader.Load(new AssetPath(new AssetSourceID(), "Graphs/root.depgraph"), typeof(DependencyAsset))
+            loader.Load(AssetPath.Project("Graphs/root.depgraph"), typeof(DependencyAsset))
         );
 
         Assert.Equal(0, loader.UnloadUnusedAssets());
@@ -691,7 +691,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (WeakReference first, WeakReference second) LoadCycleWithoutEscaping(AssetLoader loader)
     {
-        AssetObject first = loader.Load(new AssetPath(new AssetSourceID(), "Graphs/a.depgraph"), typeof(DependencyAsset))!;
+        AssetObject first = loader.Load(AssetPath.Project("Graphs/a.depgraph"), typeof(DependencyAsset))!;
         AssetDependency secondDescriptor = Assert.Single(loader.GetDependencies(first));
         AssetObject second = loader.Load(secondDescriptor.persistentID, typeof(DependencyAsset))!;
         return (new WeakReference(first), new WeakReference(second));
@@ -700,7 +700,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference LoadAndInspectWithoutEscaping(AssetLoader loader)
     {
-        AssetObject root = loader.Load(new AssetPath(new AssetSourceID(), "Graphs/root.depgraph"), typeof(DependencyAsset))!;
+        AssetObject root = loader.Load(AssetPath.Project("Graphs/root.depgraph"), typeof(DependencyAsset))!;
         AssetDependency descriptor = Assert.Single(loader.GetDependencies(root));
         AssetObject dependency = loader.Load(descriptor.persistentID, typeof(TextAsset))!;
         AssetReferenceInfo info = loader.GetReferenceInfo(dependency);

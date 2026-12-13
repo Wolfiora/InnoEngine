@@ -69,7 +69,7 @@ public sealed class AssemblyReloadSession : IDisposable, IGenerationPublication<
         {
             return m_owner.Complete(m_state!);
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
         {
             m_retirementFailure = failure;
             throw;
@@ -102,7 +102,7 @@ public sealed class AssemblyReloadSession : IDisposable, IGenerationPublication<
         {
             m_owner.Rollback(m_state!);
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
         {
             m_retirementFailure = failure;
             throw;

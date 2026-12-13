@@ -18,7 +18,6 @@ namespace Inno.Core.Logging;
 public sealed class LogRouter : IDisposable
 {
     private const string DEFAULT_CATEGORY = "Unknown";
-    private readonly LogSessionContext m_logContext = new();
     private readonly AssemblyClassifier m_classifier = new();
     private readonly List<ILogSink> m_sinks = [];
     private readonly Lock m_sinksLock = new();
@@ -259,7 +258,7 @@ public sealed class LogRouter : IDisposable
             {
                 return false;
             }
-            Enqueue(new WorkItem(entry, null));
+            Enqueue(WorkItem.ForEntry(entry));
         }
         if (m_worker is null)
         {
@@ -289,7 +288,7 @@ public sealed class LogRouter : IDisposable
             {
                 throw new InvalidOperationException("The log queue is full; retry the flush after the worker drains pending entries.");
             }
-            Enqueue(new WorkItem(default, completion));
+            Enqueue(WorkItem.ForBarrier(completion));
         }
         if (m_worker is null)
         {
@@ -359,21 +358,9 @@ public sealed class LogRouter : IDisposable
                 string.IsNullOrWhiteSpace(filePath) ? DEFAULT_CATEGORY : filePath,
                 lineNumber,
                 new StackTrace(2, true).ToString(),
-                m_logContext.current
+                LogSessionContext.current
             )
         );
-    }
-
-    private string GetCategory(string filePath)
-    {
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            return DEFAULT_CATEGORY;
-        }
-
-        // Compiler source paths belong to the authoring host, which can differ from the runtime host.
-        int fileNameStart = Math.Max(filePath.LastIndexOf('/'), filePath.LastIndexOf('\\')) + 1;
-        return Path.GetFileNameWithoutExtension(filePath.AsSpan(fileNameStart)).ToString();
     }
 
     private void DisposeCore()
@@ -547,7 +534,19 @@ public sealed class LogRouter : IDisposable
         }
     }
 
-    private void ReportFailureToConsole(string message)
+    private static string GetCategory(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return DEFAULT_CATEGORY;
+        }
+
+        // Compiler source paths belong to the authoring host, which can differ from the runtime host.
+        int fileNameStart = Math.Max(filePath.LastIndexOf('/'), filePath.LastIndexOf('\\')) + 1;
+        return Path.GetFileNameWithoutExtension(filePath.AsSpan(fileNameStart)).ToString();
+    }
+
+    private static void ReportFailureToConsole(string message)
     {
         try
         {
@@ -562,7 +561,11 @@ public sealed class LogRouter : IDisposable
     private readonly record struct WorkItem(
         LogEntry entry,
         ManualResetEventSlim? completion
-    );
+    ) {
+        internal static WorkItem ForEntry(LogEntry entry) => new(entry, null);
+
+        internal static WorkItem ForBarrier(ManualResetEventSlim completion) => new(default, completion);
+    }
 
     private sealed class BindingKey;
 }

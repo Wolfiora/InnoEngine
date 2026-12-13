@@ -84,7 +84,7 @@ internal sealed class ModuleLoadContext : AssemblyLoadContext
         m_sharedAssemblies = FrozenDictionary<string, Assembly>.Empty;
     }
 
-    private void ValidateSharedIdentity(
+    private static void ValidateSharedIdentity(
         AssemblyName requested,
         AssemblyName shared
     ) {

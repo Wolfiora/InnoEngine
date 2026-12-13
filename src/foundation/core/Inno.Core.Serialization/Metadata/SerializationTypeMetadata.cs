@@ -115,10 +115,9 @@ public sealed class SerializationTypeMetadata
     /// </exception>
     public SerializationTypeMetadata WithPureFieldAccess()
     {
-        var values = new ValuePipeline();
         if (!type.IsValueType || requiresConverter || collection is not null
             || members.Any(
-                member => (member.visibility & PropertyVisibility.Serialize) != 0 && !values.IsPrimitive(member.type)
+                static member => (member.visibility & PropertyVisibility.Serialize) != 0 && !ValuePipeline.IsPrimitive(member.type)
             )
         ) {
             throw new InvalidOperationException(

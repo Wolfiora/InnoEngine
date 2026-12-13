@@ -41,12 +41,12 @@ public sealed partial class AssetImportSettingsEdits
     ) {
         if (entry.isReadOnly || request.data is null || request.data.Length == 0 || request.fingerprint is null)
         {
-            return new EditorActionAvailability("Import settings require a writable source and encoded properties.");
+            return EditorActionAvailability.Unavailable("Import settings require a writable source and encoded properties.");
         }
         AssetImportSettingsSnapshot current = m_assets.GetImportSettings(entry.assetPath);
         return current.value is not null && m_types.GetTypeRef(current.value.GetType()).stableID == request.typeID
-               ? new EditorActionAvailability()
-               : new EditorActionAvailability("The importer settings type is unavailable or has changed.");
+               ? EditorActionAvailability.available
+               : EditorActionAvailability.Unavailable("The importer settings type is unavailable or has changed.");
     }
 
     internal EditorActionResult ApplyRequest(EditorActionContext<AssetFileEntry, AssetImportSettingsRequest> action)
@@ -56,7 +56,7 @@ public sealed partial class AssetImportSettingsEdits
         AssetImportSettingsSnapshot current = m_assets.GetImportSettings(action.target.assetPath);
         if (current.fingerprint != request.fingerprint)
         {
-            return new EditorActionResult(EditorActionStatus.Conflict, "Import settings changed externally. Reload before applying.");
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, "Import settings changed externally. Reload before applying.");
         }
         ISerializable candidate = current.value!;
         m_serialization.Decode(request.data, reader =>
@@ -66,9 +66,9 @@ public sealed partial class AssetImportSettingsEdits
         }, m_assetSerializationContext.Create(m_assets));
         action.cancellationToken.ThrowIfCancellationRequested();
         bool imported = Apply(action.target.assetPath, candidate, request.fingerprint);
-        return new EditorActionResult(
+        return EditorActionResult.SuccessWithValues(
             new Dictionary<string, string> { ["imported"] = imported ? "true" : "false" },
-            new EditorObjectReference(action.target)
+            EditorObjectReference.Capture(action.target)
         );
     }
 }

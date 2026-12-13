@@ -27,9 +27,8 @@ public sealed class AssetSerializationContext
         IAssetReferenceResolver references,
         AssetDependencyCollection? dependencies = null
     ) {
-        var emptyContext = new SerializationContext();
         ArgumentNullException.ThrowIfNull(references);
-        SerializationContext context = emptyContext
+        SerializationContext context = SerializationContext.empty
             .With<IAssetReferenceResolver>(references);
         return dependencies is null ? context : context.With(dependencies);
     }

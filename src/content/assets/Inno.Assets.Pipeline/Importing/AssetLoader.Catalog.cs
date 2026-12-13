@@ -194,7 +194,7 @@ public sealed partial class AssetLoader
     public IReadOnlyList<AssetPath> GetLoadedPaths()
         => Execute(() => m_recordsByPath.Values
             .Where(static record => record.asset is not null)
-            .Select(static record => new AssetPath(record.relativePath))
+            .Select(static record => AssetPath.Parse(record.relativePath))
             .OrderBy(static path => path.source.value, StringComparer.Ordinal)
             .ThenBy(static path => path.localPath, StringComparer.Ordinal)
             .ToArray());
@@ -551,7 +551,7 @@ public sealed partial class AssetLoader
         }
         return new AssetInfo(
             record.persistentID,
-            new AssetPath(record.relativePath),
+            AssetPath.Parse(record.relativePath),
             record.meta.isDirectory ? AssetSourceKind.Directory : AssetSourceKind.File,
             Enum.IsDefined(typeof(AssetImportStatus), record.meta.importStatus)
             ? (AssetImportStatus)record.meta.importStatus

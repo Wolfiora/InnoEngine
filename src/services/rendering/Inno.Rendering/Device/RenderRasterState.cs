@@ -58,6 +58,11 @@ public sealed class RenderRasterState
     }
 
     /// <summary>
+    /// Gets the default opaque raster state.
+    /// </summary>
+    public static RenderRasterState opaque { get; } = new();
+
+    /// <summary>
     /// Gets the face culling mode.
     /// </summary>
     public RenderCullMode cull { get; init; } = RenderCullMode.Back;
@@ -80,7 +85,7 @@ public sealed class RenderRasterState
     /// <summary>
     /// Gets independent RGB and alpha blending.
     /// </summary>
-    public RenderBlendState blend { get; init; } = new(RenderBlendMode.Opaque);
+    public RenderBlendState blend { get; init; } = RenderBlendState.opaque;
 
     /// <summary>
     /// Gets the four-bit RGBA write mask.

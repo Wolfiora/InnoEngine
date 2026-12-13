@@ -125,7 +125,7 @@ public sealed class RandomStream
         return result;
     }
 
-    private ulong SplitMix64(ref ulong state)
+    private static ulong SplitMix64(ref ulong state)
     {
         ulong value = state += 0x9E37_79B9_7F4A_7C15UL;
         value = (value ^ (value >> 30)) * 0xBF58_476D_1CE4_E5B9UL;

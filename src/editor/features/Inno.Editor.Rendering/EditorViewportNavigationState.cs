@@ -13,7 +13,7 @@ public sealed class EditorViewportNavigationState
     private const float MAXIMUM_FIELD_OF_VIEW = 179f;
 
     private Vector3 m_position;
-    private Quaternion m_rotation = new(0, 0, 0, 1);
+    private Quaternion m_rotation = Quaternion.identity;
     private Vector3 m_pivot;
     private EditorViewportProjection m_projection = EditorViewportProjection.Orthographic;
     private EditorViewportNavigationMode m_mode = EditorViewportNavigationMode.Planar;
@@ -291,7 +291,7 @@ public sealed class EditorViewportNavigationState
         isInitialized = true;
     }
 
-    private void ValidateFinite(
+    private static void ValidateFinite(
         Vector3 value,
         string parameterName
     ) {
@@ -301,7 +301,7 @@ public sealed class EditorViewportNavigationState
         }
     }
 
-    private void ValidateFinite(
+    private static void ValidateFinite(
         Quaternion value,
         string parameterName
     ) {
@@ -314,7 +314,7 @@ public sealed class EditorViewportNavigationState
         }
     }
 
-    private void ValidateRotation(
+    private static void ValidateRotation(
         Quaternion value,
         string parameterName
     ) {

@@ -17,7 +17,7 @@ public sealed partial class EditorHostTests
     public void ProductExposesProjectBindingsOnlyDuringExecution()
     {
         using var resources = new LifetimeScope();
-        using var product = new EditorProductSession(CreateOptions(), resources);
+        using EditorProductSession product = EditorProductSession.Open(CreateOptions(), resources);
         Assert.Throws<InvalidOperationException>(() => AssetExecutionContext.current);
         Assert.Throws<InvalidOperationException>(() => ProjectSettingsExecutionContext.current);
         using (product.EnterExecutionScope())
@@ -58,7 +58,7 @@ public sealed partial class EditorHostTests
         };
         using var resources = new LifetimeScope();
         ScriptExecutionSupervisor supervisor;
-        using (var product = new EditorProductSession(options, resources))
+        using (EditorProductSession product = EditorProductSession.Open(options, resources))
         {
             supervisor = Assert.IsType<ScriptExecutionSupervisor>(product.execution);
             Assert.Same(supervisor, composed);
@@ -82,7 +82,7 @@ public sealed partial class EditorHostTests
     public void ReloadActivationFollowsTheProductFrameBoundaryPolicy(bool deferReloads)
     {
         using var resources = new LifetimeScope();
-        using var product = new EditorProductSession(
+        using EditorProductSession product = EditorProductSession.Open(
             CreateOptions(deferReloadsToFrameBoundary: deferReloads),
             resources
         );
@@ -97,7 +97,7 @@ public sealed partial class EditorHostTests
     public void ProductWithoutAudioRejectsAudioScopeEntry()
     {
         var resources = new LifetimeScope();
-        using var product = new EditorProductSession(CreateOptions(), resources);
+        using EditorProductSession product = EditorProductSession.Open(CreateOptions(), resources);
 
         InvalidOperationException failure = Assert.Throws<InvalidOperationException>(
             () => product.EnterAudioExecutionScope()
@@ -127,7 +127,7 @@ public sealed partial class EditorHostTests
                 return [];
             }
         };
-        Assert.Throws<OperationCanceledException>(() => new EditorProductSession(options, resources, cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() => EditorProductSession.Open(options, resources, cancellation.Token));
         Assert.Throws<RetirementPendingException>(resources.Dispose);
         resources.Dispose();
         Assert.Equal(2, resource.disposeAttempts);
@@ -155,7 +155,7 @@ public sealed partial class EditorHostTests
 
         Assert.Same(
             startupFailure,
-            Assert.Throws<InvalidOperationException>(() => new EditorProductSession(options, resources))
+            Assert.Throws<InvalidOperationException>(() => EditorProductSession.Open(options, resources))
         );
         Assert.Throws<RetirementPendingException>(resources.Dispose);
         resources.Dispose();
@@ -180,10 +180,10 @@ public sealed partial class EditorHostTests
                 return [];
             }
         };
-        Assert.Throws<OperationCanceledException>(() => new EditorProductSession(options, resources, cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() => EditorProductSession.Open(options, resources, cancellation.Token));
         resources.Dispose();
         using var reopenedResources = new LifetimeScope();
-        using var reopened = new EditorProductSession(CreateOptions(), reopenedResources);
+        using EditorProductSession reopened = EditorProductSession.Open(CreateOptions(), reopenedResources);
     }
 
     private sealed class FailingResource : IDisposable

@@ -15,8 +15,15 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class EditorIconFonts(Logger log) : IDisposable
 {
+    private const string CODE_FONT_FAMILY = "avares://Inno.Editor.Avalonia/Fonts#JetBrains Mono";
+
     private readonly Dictionary<string, IconFont?> m_fonts = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_used = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Gets the shared font family for source text and code signatures.
+    /// </summary>
+    public static FontFamily code { get; } = new(CODE_FONT_FAMILY);
 
     /// <inheritdoc/>
     public void Dispose()
@@ -91,7 +98,7 @@ internal sealed class EditorIconFonts(Logger log) : IDisposable
         return null;
     }
 
-    private IconFont? Load(ArtifactLease artifact)
+    private static IconFont? Load(ArtifactLease artifact)
     {
         using Stream stream = artifact.OpenRead();
         var key = new Uri($"fonts:inno-icon-{Guid.NewGuid():N}");

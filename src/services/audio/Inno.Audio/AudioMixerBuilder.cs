@@ -11,7 +11,7 @@ public sealed class AudioMixerBuilder
 {
     private readonly Dictionary<AudioBusID, AudioBusDefinition> m_buses = new()
     {
-        [new AudioBusID(AudioBusID.MASTER_ID)] = new(new AudioBusID(AudioBusID.MASTER_ID), null, 1f, false)
+        [AudioBusID.master] = new(AudioBusID.master, null, 1f, false)
     };
 
     /// <summary>
@@ -38,7 +38,7 @@ public sealed class AudioMixerBuilder
         float volume = 1f,
         bool muted = false
     ) {
-        if (!id.isValid || id == new AudioBusID(AudioBusID.MASTER_ID))
+        if (!id.isValid || id == AudioBusID.master)
         {
             throw new ArgumentException("A valid non-master bus identifier is required.", nameof(id));
         }
@@ -93,7 +93,7 @@ public sealed class AudioMixerBuilder
         var order = new List<AudioBusDefinition>(m_buses.Count);
         var visiting = new HashSet<AudioBusID>();
         var visited = new HashSet<AudioBusID>();
-        Visit(new AudioBusID(AudioBusID.MASTER_ID), order, visiting, visited);
+        Visit(AudioBusID.master, order, visiting, visited);
         foreach (AudioBusID id in m_buses.Keys.OrderBy(static id => id.value, StringComparer.Ordinal))
         {
             Visit(id, order, visiting, visited);

@@ -7,32 +7,6 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public readonly record struct EditorHistoryResult
 {
-    /// <summary>
-    /// Creates a successful history result.
-    /// </summary>
-    public EditorHistoryResult()
-        : this(true, true, string.Empty) {}
-
-    /// <summary>
-    /// Creates a failed history result without changing the owning history stack.
-    /// </summary>
-    /// <param name="message">
-    /// The non-empty diagnostic explaining why the transition could not complete.
-    /// </param>
-    /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="message"/> is empty.
-    /// </exception>
-    public EditorHistoryResult(string message)
-        : this(message, statePreserved: true) {}
-
-    internal EditorHistoryResult(
-        string message,
-        bool statePreserved
-    ) : this(false, statePreserved, message)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(message);
-    }
-
     private EditorHistoryResult(
         bool succeeded,
         bool statePreserved,
@@ -61,4 +35,36 @@ public readonly record struct EditorHistoryResult
     /// Gets the diagnostic message associated with a failed transition, or an empty string after success.
     /// </summary>
     public string message { get; }
+
+    /// <summary>
+    /// Creates a successful history result.
+    /// </summary>
+    /// <returns>
+    /// A result representing a completed transition.
+    /// </returns>
+    public static EditorHistoryResult Success() => new(true, true, string.Empty);
+
+    /// <summary>
+    /// Creates a failed history result without changing the owning history stack.
+    /// </summary>
+    /// <param name="message">
+    /// The non-empty diagnostic explaining why the transition could not complete.
+    /// </param>
+    /// <returns>
+    /// A result representing a rejected or failed transition.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="message"/> is empty.
+    /// </exception>
+    public static EditorHistoryResult Failure(string message)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        return new EditorHistoryResult(false, true, message);
+    }
+
+    internal static EditorHistoryResult StateIntegrityLost(string message)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        return new EditorHistoryResult(false, false, message);
+    }
 }

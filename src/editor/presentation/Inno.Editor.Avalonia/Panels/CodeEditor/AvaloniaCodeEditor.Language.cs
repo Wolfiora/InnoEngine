@@ -170,7 +170,7 @@ internal sealed partial class AvaloniaCodeEditor
         for (int i = 0; i < analysis.spans.Count; i++)
         {
             EditorTextSpan span = analysis.spans[i];
-            if (span.style.key != m_editorTextStyles.delimiterStyle.key) continue;
+            if (span.style.key != EditorTextStyle.DELIMITER.key) continue;
             if (span.range.offset == caret - 1) index = i;
             if (span.range.offset == caret)
             {
@@ -199,7 +199,7 @@ internal sealed partial class AvaloniaCodeEditor
         for (int i = index + direction; i >= 0 && i < analysis.spans.Count; i += direction)
         {
             EditorTextSpan span = analysis.spans[i];
-            if (span.style.key != m_editorTextStyles.delimiterStyle.key || (uint)span.range.offset >= (uint)m_buffer.TextLength)
+            if (span.style.key != EditorTextStyle.DELIMITER.key || (uint)span.range.offset >= (uint)m_buffer.TextLength)
             {
                 continue;
             }
@@ -315,7 +315,7 @@ internal sealed partial class AvaloniaCodeEditor
         }
     }
 
-    private Control? CreateCodeDocumentation(string description) => m_documentationCard.Create(description, FindBrush);
+    private Control? CreateCodeDocumentation(string description) => m_documentationCard.Create(description);
 
     private string? FindSymbol(
         EditorTextAnalysis analysis,
@@ -349,5 +349,5 @@ internal sealed partial class AvaloniaCodeEditor
     private IBrush? FindBrush(string key)
         => this.TryFindResource(key, ActualThemeVariant, out object? value) && value is IBrush brush ? brush : null;
 
-    private bool IsIdentifier(char character) => char.IsLetterOrDigit(character) || character == '_';
+    private static bool IsIdentifier(char character) => char.IsLetterOrDigit(character) || character == '_';
 }

@@ -11,8 +11,6 @@ namespace Inno.Build.Bindings;
 
 internal sealed class BindingGenerationConfiguration
 {
-    private readonly BindingHostFactory m_bindingHostFactory = new();
-
     internal BindingGenerationConfiguration(
         NativeComponentDescriptor component,
         string definition,
@@ -41,7 +39,7 @@ internal sealed class BindingGenerationConfiguration
         {
             throw new InvalidOperationException("The selected SDK does not match the binding target.");
         }
-        using HostServices host = m_bindingHostFactory.CreateHostServices(context.engineRoot);
+        using HostServices host = BindingHostFactory.CreateHostServices(context.engineRoot);
         GenerationRequest captured = GenerationRequest.FromFile(configPath)
             .MaterializeAsync(host.paths, cancellationToken)
             .AsTask()

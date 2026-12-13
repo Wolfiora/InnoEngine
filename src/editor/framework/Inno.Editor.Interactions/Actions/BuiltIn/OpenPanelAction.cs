@@ -14,6 +14,6 @@ internal sealed class OpenPanelAction : EditorArgumentAction<string>
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<string> context)
         => context.interactions.OpenPanel(context.argument)
-           ? new EditorActionResult()
-           : new EditorActionResult(EditorActionStatus.Unavailable, "The panel is unavailable in this generation.");
+           ? EditorActionResult.Success()
+           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The panel is unavailable in this generation.");
 }

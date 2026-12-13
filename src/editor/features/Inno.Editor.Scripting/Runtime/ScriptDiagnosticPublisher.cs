@@ -40,21 +40,21 @@ internal sealed class ScriptDiagnosticPublisher
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        m_hub.Set(m_reload, [new Diagnostic("INNO-RELOAD", exception.ToString(), DiagnosticSeverity.Error)]);
+        m_hub.Set(m_reload, [Diagnostic.Error("INNO-RELOAD", exception.ToString())]);
     }
 
     internal void PublishIdeProjectionFailure(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        m_hub.Set(m_projection, [new Diagnostic("INNO-IDE-PROJECTION", exception.ToString(), DiagnosticSeverity.Warning)]);
+        m_hub.Set(m_projection, [Diagnostic.Warning("INNO-IDE-PROJECTION", exception.ToString())]);
     }
 
     internal void PublishUnloadFailure(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        m_hub.Set(m_unload, [new Diagnostic("INNO-ALC-UNLOAD", exception.Message, DiagnosticSeverity.Error)]);
+        m_hub.Set(m_unload, [Diagnostic.Error("INNO-ALC-UNLOAD", exception.Message)]);
     }
 
     internal void ClearReload() => m_hub.Clear(m_reload);
@@ -71,11 +71,17 @@ internal sealed class ScriptDiagnosticPublisher
 
     private DiagnosticSource CreateSource(string group) => new($"Inno.Editor.Scripting/{group}/{m_moduleID:N}", group);
 
-    private Diagnostic CreateCompilationDiagnostic(ScriptDiagnostic diagnostic)
+    private static Diagnostic CreateCompilationDiagnostic(ScriptDiagnostic diagnostic)
     {
         DiagnosticLocation? location = string.IsNullOrWhiteSpace(diagnostic.filePath)
                                        ? null
                                        : new DiagnosticLocation(diagnostic.filePath, diagnostic.line, diagnostic.column);
-        return new(diagnostic.id, diagnostic.message, diagnostic.severity, location: location);
+        return diagnostic.severity switch
+        {
+            DiagnosticSeverity.Info => Diagnostic.Info(diagnostic.id, diagnostic.message, location),
+            DiagnosticSeverity.Warning => Diagnostic.Warning(diagnostic.id, diagnostic.message, location),
+            DiagnosticSeverity.Error => Diagnostic.Error(diagnostic.id, diagnostic.message, location),
+            _ => Diagnostic.Error(diagnostic.id, diagnostic.message, location)
+        };
     }
 }

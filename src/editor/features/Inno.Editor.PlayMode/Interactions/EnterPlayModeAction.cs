@@ -11,14 +11,14 @@ internal sealed class EnterPlayModeAction(IEditorPlayMode playMode) : EditorActi
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => playMode.state is EditorPlayModeState.Editing or EditorPlayModeState.Failed
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("Play Mode is already " + playMode.state + ".");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("Play Mode is already " + playMode.state + ".");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext context)
         => playMode.EnterPlayMode()
-           ? new EditorActionResult()
-           : new EditorActionResult(
+           ? EditorActionResult.Success()
+           : EditorActionResult.Failure(
                EditorActionStatus.Unavailable,
                "The Play Mode request was rejected in state " + playMode.state + "."
            );

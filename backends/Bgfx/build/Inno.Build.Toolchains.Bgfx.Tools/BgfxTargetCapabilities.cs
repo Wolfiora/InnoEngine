@@ -9,9 +9,9 @@ namespace Inno.Build.Toolchains.Bgfx.Tools;
 /// </summary>
 public sealed class BgfxTargetCapabilities
 {
-    private readonly RenderTextureFormat[] m_formats = Enum.GetValues<RenderTextureFormat>();
+    private static readonly RenderTextureFormat[] FORMATS = Enum.GetValues<RenderTextureFormat>();
 
-    private readonly GraphicsCapability m_features = Enum.GetValues<GraphicsCapability>()
+    private static readonly GraphicsCapability FEATURES = Enum.GetValues<GraphicsCapability>()
         .Aggregate(GraphicsCapability.None, static (
             current,
             value
@@ -29,16 +29,16 @@ public sealed class BgfxTargetCapabilities
     public GraphicsCapabilities Create(GraphicsApi backend)
         => new(
             backend,
-            m_features,
+            FEATURES,
             new GraphicsLimits(256, 8, 16_384, 16),
-            m_formats,
-            m_formats,
-            m_formats,
-            m_formats,
-            originBottomLeft: backend == new GraphicsApi(GraphicsApi.OPEN_GL_ID) || backend == new GraphicsApi(GraphicsApi.OPEN_GLES_ID),
-            homogeneousDepth: backend == new GraphicsApi(GraphicsApi.OPEN_GL_ID) || backend == new GraphicsApi(GraphicsApi.OPEN_GLES_ID),
-            m_formats,
-            m_formats,
-            m_formats
+            FORMATS,
+            FORMATS,
+            FORMATS,
+            FORMATS,
+            originBottomLeft: backend == GraphicsApi.openGL || backend == GraphicsApi.openGLES,
+            homogeneousDepth: backend == GraphicsApi.openGL || backend == GraphicsApi.openGLES,
+            FORMATS,
+            FORMATS,
+            FORMATS
         );
 }

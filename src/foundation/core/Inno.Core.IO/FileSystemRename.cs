@@ -32,7 +32,7 @@ internal readonly struct FileSystemRename
         posix.Install(source, destination);
     }
 
-    private void Execute(
+    private static void Execute(
         Action rename,
         CancellationToken cancellationToken
     ) {
@@ -70,7 +70,7 @@ internal readonly struct FileSystemRename
         }
     }
 
-    private bool IsTemporarilyBlocked(Exception exception)
+    private static bool IsTemporarilyBlocked(Exception exception)
         => OperatingSystem.IsWindows()
            && exception is IOException or UnauthorizedAccessException
            && exception.HResult is unchecked((int)0x8007_0005)

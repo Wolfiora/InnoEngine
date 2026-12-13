@@ -58,7 +58,7 @@ public sealed partial class AutomationTests : IDisposable
         using var first = new EditorAutomationDispatcher(m_session, host.interactions);
         using var other = new EditorAutomationDispatcher(m_session, host.interactions);
         GameScene scene = product.scenes.LoadNewSceneAdditive();
-        var address = new EditorAutomationTarget(new EditorObjectReference(scene), m_session);
+        EditorAutomationTarget address = EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session);
         Guid operation = first.Dispatch(Request("begin", name: "Disconnect rollback")).data!.Value.GetProperty("operationID").GetGuid();
         var update = new EditorAutomationRequest
         {
@@ -137,7 +137,7 @@ public sealed partial class AutomationTests : IDisposable
                     operation = "execute",
                     name = "created",
                     action = SceneActionIDs.CREATE_GAME_OBJECT,
-                    targets = [new EditorAutomationTarget(new EditorObjectReference(scene), m_session)]
+                    targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
                 },
                 new EditorAutomationRequest
                 {
@@ -188,7 +188,7 @@ public sealed partial class AutomationTests : IDisposable
                     operation = "execute",
                     name = "created",
                     action = SceneActionIDs.CREATE_GAME_OBJECT,
-                    targets = [new EditorAutomationTarget(new EditorObjectReference(scene), m_session)]
+                    targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
                 },
                 new EditorAutomationRequest
                 {
@@ -222,7 +222,7 @@ public sealed partial class AutomationTests : IDisposable
             operation = "execute",
             operationID = operation,
             action = SceneActionIDs.CREATE_GAME_OBJECT,
-            targets = [new EditorAutomationTarget(new EditorObjectReference(scene), m_session)]
+            targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
         };
         Assert.Equal("Succeeded", dispatcher.Dispatch(create).status);
         Assert.Single(scene.GetObjects());
@@ -267,7 +267,10 @@ public sealed partial class AutomationTests : IDisposable
         EditorInteractionRuntime host = OpenInteractions(resources, out EditorProductSession product);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         GameScene scene = product.scenes.LoadNewSceneAdditive();
-        var foreignAddress = new EditorAutomationTarget(new EditorObjectReference(scene), Guid.NewGuid());
+        EditorAutomationTarget foreignAddress = EditorAutomationTarget.Capture(
+            EditorObjectReference.Capture(scene),
+            Guid.NewGuid()
+        );
 
         EditorAutomationResponse response = dispatcher.Dispatch(
             Request("execute") with
@@ -317,7 +320,7 @@ public sealed partial class AutomationTests : IDisposable
         var productResources = new LifetimeScope();
         _ = resources.Own(productResources);
         EditorProductSession product = resources.Own(
-            new EditorProductSession(
+            EditorProductSession.Open(
                 new EditorHostOptions
                 {
                     projectDirectory = m_project,

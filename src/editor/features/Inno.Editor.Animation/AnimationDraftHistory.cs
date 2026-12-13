@@ -18,11 +18,11 @@ internal sealed class AnimationDraftHistory(AnimationDocuments documents) : Edit
         try
         {
             documents.drafts.ValidateHistory(change, direction);
-            return new EditorHistoryAvailability();
+            return EditorHistoryAvailability.Available();
         }
-        catch (Exception error) when (documents.IsRecoverable(error))
+        catch (Exception error) when (AnimationDocuments.IsRecoverable(error))
         {
-            return new EditorHistoryAvailability(error.Message);
+            return EditorHistoryAvailability.Unavailable(error.Message);
         }
     }
 
@@ -35,11 +35,11 @@ internal sealed class AnimationDraftHistory(AnimationDocuments documents) : Edit
         try
         {
             documents.drafts.ApplyHistory(change, direction);
-            return new EditorHistoryResult();
+            return EditorHistoryResult.Success();
         }
-        catch (Exception error) when (documents.IsRecoverable(error))
+        catch (Exception error) when (AnimationDocuments.IsRecoverable(error))
         {
-            return new EditorHistoryResult(error.Message);
+            return EditorHistoryResult.Failure(error.Message);
         }
     }
 }

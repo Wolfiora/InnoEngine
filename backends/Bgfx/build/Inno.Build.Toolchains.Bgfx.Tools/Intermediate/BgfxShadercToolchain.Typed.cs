@@ -23,11 +23,13 @@ public sealed partial class BgfxShadercToolchain
     private const byte SHADER_BINARY_VERSION = 11;
     private const int SHADER_BINARY_HEADER_SIZE = 12;
     private const int SHADER_UNIFORM_METADATA_SIZE = 10;
+    private static readonly UTF8Encoding GLSL_ENCODING = new(false, true);
+    private static readonly IReadOnlyList<string> LANGUAGES = Array.AsReadOnly(["inno.shader-language.bgfx-sc"]);
 
     /// <summary>
     /// Gets shader source languages accepted by this toolchain.
     /// </summary>
-    public IReadOnlyList<string> supportedSourceLanguages { get; } = Array.AsReadOnly(["inno.shader-language.bgfx-sc"]);
+    public IReadOnlyList<string> supportedSourceLanguages => LANGUAGES;
 
     /// <summary>
     /// Gets the implementation id text used by the current instance.
@@ -108,8 +110,8 @@ public sealed partial class BgfxShadercToolchain
                 ShaderIrStageInput input = request.stage.inputs.Single(value => value.id == binding.id);
                 return input.kind == ShaderIrInputKind.Storage || reflectedNames.Contains(binding.nativeName);
             }).ToArray();
-            if (request.target.capabilities.backend == new GraphicsApi(GraphicsApi.OPEN_GL_ID)
-                || request.target.capabilities.backend == new GraphicsApi(GraphicsApi.OPEN_GLES_ID)
+            if (request.target.capabilities.backend == GraphicsApi.openGL
+                || request.target.capabilities.backend == GraphicsApi.openGLES
             ) {
                 native = native with { bytes = NormalizeGlslUniformTable(native.bytes, request.stage, reflectedBindings) };
             }
@@ -129,7 +131,7 @@ public sealed partial class BgfxShadercToolchain
         return new(native.bytes, reflectedBindings, diagnostics);
     }
 
-    private HashSet<string> ReadReflectedUniformNames(
+    private static HashSet<string> ReadReflectedUniformNames(
         ReadOnlySpan<byte> binary,
         GraphicsApi backend
     ) {
@@ -165,7 +167,7 @@ public sealed partial class BgfxShadercToolchain
             }
             offset += nameLength + SHADER_UNIFORM_METADATA_SIZE;
         }
-        if (backend == new GraphicsApi(GraphicsApi.OPEN_GL_ID) || backend == new GraphicsApi(GraphicsApi.OPEN_GLES_ID))
+        if (backend == GraphicsApi.openGL || backend == GraphicsApi.openGLES)
         {
             result.Clear();
             ReadCompiledGlslUniformNames(binary[offset..], result);
@@ -173,7 +175,7 @@ public sealed partial class BgfxShadercToolchain
         return result;
     }
 
-    private void ReadCompiledGlslUniformNames(
+    private static void ReadCompiledGlslUniformNames(
         ReadOnlySpan<byte> payload,
         HashSet<string> names
     ) {
@@ -192,8 +194,8 @@ public sealed partial class BgfxShadercToolchain
         List<BgfxSourceToken> tokens;
         try
         {
-            string source = m_glslEncoding.GetString(payload.Slice(sizeof(uint), (int)length));
-            tokens = m_lexer.Tokenize(new ShaderSourceFile("bgfx-compiled-stage", source))
+            string source = GLSL_ENCODING.GetString(payload.Slice(sizeof(uint), (int)length));
+            tokens = new BgfxSourceLexer().Tokenize(new ShaderSourceFile("bgfx-compiled-stage", source))
                 .Where(static token => token.text != "\n")
                 .ToList();
         }
@@ -234,7 +236,7 @@ public sealed partial class BgfxShadercToolchain
         }
     }
 
-    private void RequireBinaryRange(
+    private static void RequireBinaryRange(
         ReadOnlySpan<byte> binary,
         int offset,
         int length
@@ -245,7 +247,7 @@ public sealed partial class BgfxShadercToolchain
         }
     }
 
-    private List<ShaderSourceDiagnostic> ParseDiagnostics(
+    private static List<ShaderSourceDiagnostic> ParseDiagnostics(
         BgfxShadercResult native,
         IReadOnlyList<ShaderSourcePosition> sourcePositions,
         ShaderSourcePosition fallback
@@ -299,7 +301,7 @@ public sealed partial class BgfxShadercToolchain
         return diagnostics;
     }
 
-    private void ValidateCapabilities(
+    private static void ValidateCapabilities(
         ShaderIrStage stage,
         GraphicsCapabilities capabilities
     ) {
@@ -390,14 +392,14 @@ public sealed partial class BgfxShadercToolchain
     }
 
     [GeneratedRegex(@"(?:(?<path>[^\s()]+)(?:\(|:)|\()(?<line>\d+)(?:[, :](?<column>\d+))?[):]")]
-    private partial Regex SourceDiagnosticPattern();
+    private static partial Regex SourceDiagnosticPattern();
 
     [GeneratedRegex(@"^(?:>>>\s*)?(?<line>\d+):.*?/\*inno_source_(?<marker>\d+)\*/")]
-    private partial Regex SourceExcerptPattern();
+    private static partial Regex SourceExcerptPattern();
 
     [GeneratedRegex(@"(?:^ERROR:|^error:|\):\s*error|:\s+error(?:\s+[A-Z]+\d+)?:)", RegexOptions.IgnoreCase)]
-    private partial Regex ErrorSeverityPattern();
+    private static partial Regex ErrorSeverityPattern();
 
     [GeneratedRegex(@"(?:^WARNING:|^warning:|\):\s*warning|:\s+warning(?:\s+[A-Z]+\d+)?:)", RegexOptions.IgnoreCase)]
-    private partial Regex WarningSeverityPattern();
+    private static partial Regex WarningSeverityPattern();
 }

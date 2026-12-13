@@ -69,7 +69,7 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
         {
             m_processor?.Dispose();
         }
-        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
             ReleaseNodes();
             throw;
@@ -136,7 +136,7 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
                 {
                     m_processor!.Process(samples, m_channels, m_sampleRate, m_configuration);
                 }
-                catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
+                catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
                 {
                     samples.Clear();
                     lastFailure = $"Processor '{m_configuration.id}' silenced its block: {failure.Message}";
@@ -168,7 +168,7 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
         m_output = null;
     }
 
-    private void Check(MaResult result)
+    private static void Check(MaResult result)
     {
         if (result != MaResult.MA_SUCCESS)
         {

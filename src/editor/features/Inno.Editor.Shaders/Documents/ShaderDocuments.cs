@@ -154,7 +154,7 @@ public sealed partial class ShaderDocuments : EditorModule
                                              or UnauthorizedAccessException
                                              or InvalidOperationException
                                              or FormatException)
-                                            && new RetirementFailure(failure).FindPending() is null)
+                                            && RetirementPendingException.Find(failure) is null)
             {
                 foreach (ShaderDocument draft in m_drafts.Values.Where(draft => draft.path == path))
                 {
@@ -249,7 +249,7 @@ public sealed partial class ShaderDocuments : EditorModule
                           : string.Empty;
         }
         catch (Exception failure) when ((failure is IOException or UnauthorizedAccessException or InvalidOperationException)
-                                        && new RetirementFailure(failure).FindPending() is null)
+                                        && RetirementPendingException.Find(failure) is null)
         {
             draft.error = "Recovery could not be written: " + failure.Message;
         }
@@ -285,7 +285,7 @@ public sealed partial class ShaderDocuments : EditorModule
             return true;
         }
         catch (Exception failure) when ((failure is IOException or UnauthorizedAccessException or InvalidOperationException)
-                                        && new RetirementFailure(failure).FindPending() is null)
+                                        && RetirementPendingException.Find(failure) is null)
         {
             draft.error = failure.Message;
             draft.status = "Not saved · recovery retained";
@@ -315,7 +315,7 @@ public sealed partial class ShaderDocuments : EditorModule
             return true;
         }
         catch (Exception failure) when ((failure is IOException or UnauthorizedAccessException or InvalidOperationException)
-                                        && new RetirementFailure(failure).FindPending() is null)
+                                        && RetirementPendingException.Find(failure) is null)
         {
             draft.error = failure.Message;
             return false;
@@ -328,7 +328,7 @@ public sealed partial class ShaderDocuments : EditorModule
         {
             return;
         }
-        var path = new AssetPath(document.assetPath);
+        AssetPath path = AssetPath.Parse(document.assetPath);
         string recoveryPath = RecoveryPath(document.assetID);
         RecoveryData? recovery = null;
         if (File.Exists(recoveryPath))
@@ -354,7 +354,7 @@ public sealed partial class ShaderDocuments : EditorModule
         }
         catch (Exception failure) when ((recovery is not null
                                          && failure is IOException or InvalidOperationException or FormatException)
-                                        && new RetirementFailure(failure).FindPending() is null)
+                                        && RetirementPendingException.Find(failure) is null)
         {
             missing = failure.Message;
         }
@@ -514,19 +514,19 @@ public sealed partial class ShaderDocuments : EditorModule
                                              or UnauthorizedAccessException
                                              or InvalidOperationException
                                              or FormatException)
-                                            && new RetirementFailure(failure).FindPending() is null)
+                                            && RetirementPendingException.Find(failure) is null)
             {
                 draft.error = failure.Message;
             }
         }
     }
 
-    private bool IsDirty(
+    private static bool IsDirty(
         ShaderDocument draft,
         GraphDocumentController controller
     ) => controller.isDirty || draft.hasSourceConflict;
 
-    private string ArchiveStaleRecovery(
+    private static string ArchiveStaleRecovery(
         Guid id,
         string recoveryPath
     ) {
@@ -537,7 +537,7 @@ public sealed partial class ShaderDocuments : EditorModule
         return archive;
     }
 
-    private void ClearNodeDiagnostics(ShaderDocument draft) => Diagnostics.Clear(draft.id, NODE_DIAGNOSTIC_GROUP);
+    private static void ClearNodeDiagnostics(ShaderDocument draft) => Diagnostics.Clear(draft.id, NODE_DIAGNOSTIC_GROUP);
 
     private sealed class Provider(ShaderDocuments owner) : EditorDocumentProvider
     {
@@ -608,7 +608,7 @@ public sealed partial class ShaderDocuments : EditorModule
             {
                 File.Delete(recovery);
             }
-            owner.ClearNodeDiagnostics(draft);
+            ClearNodeDiagnostics(draft);
             owner.m_graphs.CloseDocument(draft.id);
             owner.m_drafts.Remove(draft.id);
         }

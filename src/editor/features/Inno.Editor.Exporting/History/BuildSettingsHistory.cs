@@ -9,17 +9,6 @@ internal sealed class BuildSettingsHistory
 {
     internal const string KIND = "build.settings.apply";
 
-    internal EditorHistoryChange CreateChange(
-        ReadOnlySpan<byte> before,
-        ReadOnlySpan<byte> after
-    ) {
-        var payload = new byte[sizeof(int) + before.Length + after.Length];
-        BinaryPrimitives.WriteInt32LittleEndian(payload, before.Length);
-        before.CopyTo(payload.AsSpan(sizeof(int), before.Length));
-        after.CopyTo(payload.AsSpan(sizeof(int) + before.Length));
-        return new EditorHistoryChange(KIND, new EditorHistoryPayload(payload));
-    }
-
     internal (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) Read(EditorHistoryChange change)
     {
         byte[] payload = change.payload.ReadBytes();
@@ -35,5 +24,16 @@ internal sealed class BuildSettingsHistory
         return (
             payload.AsMemory(sizeof(int), beforeLength),
             payload.AsMemory(sizeof(int) + beforeLength));
+    }
+
+    internal static EditorHistoryChange CreateChange(
+        ReadOnlySpan<byte> before,
+        ReadOnlySpan<byte> after
+    ) {
+        var payload = new byte[sizeof(int) + before.Length + after.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(payload, before.Length);
+        before.CopyTo(payload.AsSpan(sizeof(int), before.Length));
+        after.CopyTo(payload.AsSpan(sizeof(int) + before.Length));
+        return new EditorHistoryChange(KIND, EditorHistoryPayload.FromBytes(payload));
     }
 }

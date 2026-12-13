@@ -46,13 +46,13 @@ public sealed class AssetFileSystemTests
         {
             File.WriteAllText(Path.Combine(root, "value.txt"), "value");
             using var fileSystem = new AssetFileSystem(root, autoStart: false);
-            Assert.True(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "value.txt"), out AssetFileEntry previous));
+            Assert.True(fileSystem.TryGetEntry(AssetPath.Project("value.txt"), out AssetFileEntry previous));
             RuntimeIdentity? identity = previous.identity.runtimeIdentity;
             Directory.Move(root, moved);
             try
             {
                 Assert.Throws<DirectoryNotFoundException>(() => fileSystem.Refresh());
-                Assert.True(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "value.txt"), out AssetFileEntry retained));
+                Assert.True(fileSystem.TryGetEntry(AssetPath.Project("value.txt"), out AssetFileEntry retained));
                 Assert.Same(previous, retained);
                 Assert.Equal(identity, retained.identity.runtimeIdentity);
             }
@@ -61,7 +61,7 @@ public sealed class AssetFileSystemTests
                 Directory.Move(moved, root);
             }
             fileSystem.Refresh();
-            Assert.True(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "value.txt"), out AssetFileEntry restored));
+            Assert.True(fileSystem.TryGetEntry(AssetPath.Project("value.txt"), out AssetFileEntry restored));
             Assert.Same(previous, restored);
         }
         finally
@@ -79,16 +79,16 @@ public sealed class AssetFileSystemTests
             File.WriteAllText(Path.Combine(root, "keep.txt"), "keep");
             File.WriteAllText(Path.Combine(root, "remove.txt"), "remove");
             using var fileSystem = new AssetFileSystem(root, autoStart: false);
-            Assert.True(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "keep.txt"), out AssetFileEntry keep));
-            Assert.True(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "remove.txt"), out AssetFileEntry removed));
+            Assert.True(fileSystem.TryGetEntry(AssetPath.Project("keep.txt"), out AssetFileEntry keep));
+            Assert.True(fileSystem.TryGetEntry(AssetPath.Project("remove.txt"), out AssetFileEntry removed));
             File.Delete(Path.Combine(root, "remove.txt"));
             File.WriteAllText(Path.Combine(root, "added.txt"), "added");
             fileSystem.Refresh();
-            Assert.True(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "keep.txt"), out AssetFileEntry retained));
+            Assert.True(fileSystem.TryGetEntry(AssetPath.Project("keep.txt"), out AssetFileEntry retained));
             Assert.Same(keep, retained);
-            Assert.False(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "remove.txt"), out _));
+            Assert.False(fileSystem.TryGetEntry(AssetPath.Project("remove.txt"), out _));
             Assert.Null(removed.identity.runtimeIdentity);
-            Assert.True(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "added.txt"), out AssetFileEntry added));
+            Assert.True(fileSystem.TryGetEntry(AssetPath.Project("added.txt"), out AssetFileEntry added));
             Assert.NotNull(added.identity.runtimeIdentity);
         }
         finally
@@ -105,9 +105,9 @@ public sealed class AssetFileSystemTests
         {
             using var fileSystem = new AssetFileSystem(root, autoStart: false);
 
-            Assert.Throws<ArgumentException>(() => new AssetPath(new AssetSourceID(), "../outside.txt"));
-            Assert.Throws<ArgumentException>(() => new AssetPath(new AssetSourceID(), "A/../../outside"));
-            Assert.Throws<ArgumentException>(() => new AssetPath(new AssetSourceID(), Path.GetFullPath(root)));
+            Assert.Throws<ArgumentException>(() => AssetPath.Project("../outside.txt"));
+            Assert.Throws<ArgumentException>(() => AssetPath.Project("A/../../outside"));
+            Assert.Throws<ArgumentException>(() => AssetPath.Project(Path.GetFullPath(root)));
         }
         finally
         {
@@ -128,15 +128,15 @@ public sealed class AssetFileSystemTests
             using var fs = new AssetFileSystem(root, autoStart: false);
             IReadOnlyList<AssetFileEntry> entries = fs.GetEntries(includeDirectories: true);
 
-            Assert.Contains(entries, static x => x.assetPath == new AssetPath(new AssetSourceID(), string.Empty) && x.isDirectory);
-            Assert.Contains(entries, static x => x.assetPath == new AssetPath(new AssetSourceID(), "Config") && x.isDirectory);
-            Assert.Contains(entries, static x => x.assetPath == new AssetPath(new AssetSourceID(), "Config/a.json") && !x.isDirectory);
-            Assert.Contains(entries, static x => x.assetPath == new AssetPath(new AssetSourceID(), "readme.txt") && !x.isDirectory);
+            Assert.Contains(entries, static x => x.assetPath == AssetPath.Project(string.Empty) && x.isDirectory);
+            Assert.Contains(entries, static x => x.assetPath == AssetPath.Project("Config") && x.isDirectory);
+            Assert.Contains(entries, static x => x.assetPath == AssetPath.Project("Config/a.json") && !x.isDirectory);
+            Assert.Contains(entries, static x => x.assetPath == AssetPath.Project("readme.txt") && !x.isDirectory);
 
-            IReadOnlyList<AssetFileEntry> rootChildren = fs.GetChildren(new AssetPath(new AssetSourceID(), string.Empty));
+            IReadOnlyList<AssetFileEntry> rootChildren = fs.GetChildren(AssetPath.Project(string.Empty));
             Assert.Equal(2, rootChildren.Count);
-            Assert.Equal(new AssetPath(new AssetSourceID(), "Config"), rootChildren[0].assetPath);
-            Assert.Equal(new AssetPath(new AssetSourceID(), "readme.txt"), rootChildren[1].assetPath);
+            Assert.Equal(AssetPath.Project("Config"), rootChildren[0].assetPath);
+            Assert.Equal(AssetPath.Project("readme.txt"), rootChildren[1].assetPath);
         }
         finally
         {
@@ -159,7 +159,7 @@ public sealed class AssetFileSystemTests
             IReadOnlyList<AssetChangedEvent> batch = fs.WaitForIdle();
 
             Assert.Contains(batch, static x => x.relativePath == "Config/watch.txt");
-            Assert.True(fs.Exists(new AssetPath(new AssetSourceID(), "Config/watch.txt")));
+            Assert.True(fs.Exists(AssetPath.Project("Config/watch.txt")));
         }
         finally
         {
@@ -204,15 +204,15 @@ public sealed class AssetFileSystemTests
 
             using var fileSystem = new AssetFileSystem(root, autoStart: false);
 
-            Assert.True(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "~Starter"), out AssetFileEntry tildeRoot));
+            Assert.True(fileSystem.TryGetEntry(AssetPath.Project("~Starter"), out AssetFileEntry tildeRoot));
             Assert.False(tildeRoot.isSample);
             Assert.False(tildeRoot.isSampleContent);
             Assert.True(
-                fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "~Starter/Scenes/Game.cs"), out AssetFileEntry tildeContent)
+                fileSystem.TryGetEntry(AssetPath.Project("~Starter/Scenes/Game.cs"), out AssetFileEntry tildeContent)
             );
             Assert.False(tildeContent.isSample);
             Assert.False(tildeContent.isSampleContent);
-            Assert.True(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "~Standalone.cs"), out AssetFileEntry ordinaryFile));
+            Assert.True(fileSystem.TryGetEntry(AssetPath.Project("~Standalone.cs"), out AssetFileEntry ordinaryFile));
             Assert.False(ordinaryFile.isSample);
             Assert.False(ordinaryFile.isSampleContent);
         }
@@ -237,15 +237,15 @@ public sealed class AssetFileSystemTests
             var pluginID = new AssetSourceID("tests.mount");
             using var fileSystem = new AssetFileSystem(
                 [
-                    new AssetSourceMount(new AssetSourceID(), project, isReadOnly: false),
+                    new AssetSourceMount(AssetSourceID.project, project, isReadOnly: false),
                     new AssetSourceMount(pluginID, plugin, isReadOnly: true)
                 ],
                 autoStart: false
             );
 
-            Assert.True(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "same.txt"), out AssetFileEntry projectEntry));
+            Assert.True(fileSystem.TryGetEntry(AssetPath.Project("same.txt"), out AssetFileEntry projectEntry));
             Assert.True(fileSystem.TryGetEntry(new AssetPath(pluginID, "same.txt"), out AssetFileEntry pluginEntry));
-            Assert.True(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), string.Empty), out AssetFileEntry projectRoot));
+            Assert.True(fileSystem.TryGetEntry(AssetPath.Project(string.Empty), out AssetFileEntry projectRoot));
             Assert.True(fileSystem.TryGetEntry(new AssetPath(pluginID, string.Empty), out AssetFileEntry pluginRoot));
             Assert.Equal("same.txt", projectEntry.name);
             Assert.Equal("same.txt", pluginEntry.name);
@@ -253,14 +253,14 @@ public sealed class AssetFileSystemTests
             Assert.Equal("tests.mount", pluginRoot.name);
             Assert.False(projectEntry.isReadOnly);
             Assert.True(pluginEntry.isReadOnly);
-            Assert.Equal(new AssetSourceID(), projectEntry.source);
+            Assert.Equal(AssetSourceID.project, projectEntry.source);
             Assert.Equal(pluginID, pluginEntry.source);
             Assert.Contains(
-                fileSystem.GetChildren(new AssetPath(new AssetSourceID(), string.Empty)),
-                entry => entry.source == new AssetSourceID()
+                fileSystem.GetChildren(AssetPath.Project(string.Empty)),
+                entry => entry.source == AssetSourceID.project
             );
             Assert.Contains(
-                fileSystem.GetChildren(new AssetPath(new AssetSourceID(), string.Empty)),
+                fileSystem.GetChildren(AssetPath.Project(string.Empty)),
                 entry => entry.assetPath == new AssetPath(pluginID, string.Empty)
             );
             Assert.Contains(

@@ -15,7 +15,7 @@ public sealed class BrowserWasm32BgfxShaderProfiles
     public BrowserWasm32BgfxShaderProfiles()
     {
         this.target = new BgfxShaderTargetProfile(
-            BrowserWasm32BuildModule.TARGET_ID,
+            BrowserWasm32BuildModule.target.id.value,
             [
                 new BgfxShaderCompilerProfile(CreateCapabilities(), "asm.js", "300_es", "300_es", string.Empty)
             ]
@@ -27,7 +27,7 @@ public sealed class BrowserWasm32BgfxShaderProfiles
     /// </summary>
     public BgfxShaderTargetProfile target { get; }
 
-    private GraphicsCapabilities CreateCapabilities()
+    private static GraphicsCapabilities CreateCapabilities()
     {
         RenderTextureFormat[] color =
         [
@@ -39,7 +39,7 @@ public sealed class BrowserWasm32BgfxShaderProfiles
         ];
         RenderTextureFormat[] sampled = [.. color, RenderTextureFormat.Depth24Stencil8];
         return new(
-            new GraphicsApi(GraphicsApi.OPEN_GLES_ID),
+            GraphicsApi.openGLES,
             GraphicsCapability.Index32 | GraphicsCapability.Instancing
             | GraphicsCapability.Texture2DArray | GraphicsCapability.Texture3D | GraphicsCapability.FragmentDepth,
             new GraphicsLimits(256, 4, 2048, 0),

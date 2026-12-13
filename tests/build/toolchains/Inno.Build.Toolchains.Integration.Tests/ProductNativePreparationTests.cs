@@ -12,9 +12,7 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class ProductNativePreparationTests : IDisposable
 {
-    private readonly BuildArtifactWriteLease.Source m_buildArtifactWriteLeaseSource = new();
     private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
-    private readonly NativeBuildInput.Resolver m_nativeBuildInputResolver = new();
     private readonly ProductNativePreparation m_productNativePreparation = new();
 
     private readonly string m_root = Path.Combine(
@@ -77,7 +75,7 @@ public sealed class ProductNativePreparationTests : IDisposable
             plan,
             CancellationToken.None
         );
-        string[][] rows = Assert.IsType<string[][]>(m_productNativePreparation.Capture(producer, plan, built, identity));
+        string[][] rows = Assert.IsType<string[][]>(ProductNativePreparation.Capture(producer, plan, built, identity));
         NativeBuildContext consumer = Context();
         using ProductNativeBuildResult reading = Assert.IsType<ProductNativeBuildResult>(
             await m_productNativePreparation.TryAcquireAsync(consumer, plan, rows, identity)
@@ -93,7 +91,7 @@ public sealed class ProductNativePreparationTests : IDisposable
         Assert.Equal("result", File.ReadAllText(reading[0].files.Single()));
         Assert.Equal(1, m_productions);
         using var cancellation = new CancellationTokenSource();
-        Task<BuildArtifactWriteLease> waiting = m_buildArtifactWriteLeaseSource.AcquireAsync(
+        Task<BuildArtifactWriteLease> waiting = BuildArtifactWriteLease.AcquireAsync(
             reading[0].directory,
             Path.Combine(m_root, "artifacts", "native"),
             cancellation.Token
@@ -153,7 +151,7 @@ public sealed class ProductNativePreparationTests : IDisposable
             plan,
             CancellationToken.None
         );
-        string[][] rows = m_productNativePreparation.Capture(producer, plan, built, identity)!;
+        string[][] rows = ProductNativePreparation.Capture(producer, plan, built, identity)!;
         built.Dispose();
         if (changed is "source" or "sdk")
         {
@@ -188,10 +186,10 @@ public sealed class ProductNativePreparationTests : IDisposable
             plan,
             CancellationToken.None
         );
-        string[][] rows = m_productNativePreparation.Capture(producer, plan, built, identity)!;
+        string[][] rows = ProductNativePreparation.Capture(producer, plan, built, identity)!;
         string directory = built[0].directory;
         built.Dispose();
-        using BuildArtifactWriteLease writer = await m_buildArtifactWriteLeaseSource.AcquireAsync(
+        using BuildArtifactWriteLease writer = await BuildArtifactWriteLease.AcquireAsync(
             directory,
             Path.Combine(m_root, "artifacts", "native")
         );
@@ -224,12 +222,12 @@ public sealed class ProductNativePreparationTests : IDisposable
             plan,
             CancellationToken.None
         );
-        string[][] rows = m_productNativePreparation.Capture(producer, plan, built, identity)!;
+        string[][] rows = ProductNativePreparation.Capture(producer, plan, built, identity)!;
         string directory = built[0].directory;
         built.Dispose();
         NativeBuildContext consumer = Context();
         Assert.Equal(identity, await m_productNativePreparation.FreezeAsync(consumer, plan));
-        using BuildArtifactWriteLease writer = await m_buildArtifactWriteLeaseSource.AcquireAsync(
+        using BuildArtifactWriteLease writer = await BuildArtifactWriteLease.AcquireAsync(
             directory,
             Path.Combine(m_root, "artifacts", "native")
         );
@@ -251,7 +249,7 @@ public sealed class ProductNativePreparationTests : IDisposable
             plan,
             CancellationToken.None
         );
-        string[][] rows = m_productNativePreparation.Capture(producer, plan, built, identity)!;
+        string[][] rows = ProductNativePreparation.Capture(producer, plan, built, identity)!;
         string output = built[0].files.Single();
         built.Dispose();
         File.WriteAllText(output, "broken");
@@ -326,7 +324,7 @@ public sealed class ProductNativePreparationTests : IDisposable
             context.toolchain!.targetID,
             new[] { Path.Combine(m_root, "Source") }
                 .Concat(context.toolchain.inputPaths)
-                .Select(path => m_nativeBuildInputResolver.FromPath(m_root, path)),
+                .Select(path => NativeBuildInput.FromPath(m_root, path)),
             new[] { context.configuration }.Concat(context.toolchain.declarations)
         );
 }

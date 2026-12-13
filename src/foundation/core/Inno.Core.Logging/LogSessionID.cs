@@ -9,14 +9,15 @@ public readonly record struct LogSessionID
 {
     private readonly Guid m_value;
 
-    /// <summary>
-    /// Creates a unique identifier for a new isolated runtime session.
-    /// The default value represents process-level work.
-    /// </summary>
-    public LogSessionID()
+    private LogSessionID(Guid value)
     {
-        m_value = Guid.NewGuid();
+        m_value = value;
     }
+
+    /// <summary>
+    /// Gets an identifier that represents process-level work outside an isolated runtime session.
+    /// </summary>
+    public static LogSessionID none => default;
 
     /// <summary>
     /// Gets whether this identifier names an isolated runtime session.
@@ -30,4 +31,12 @@ public readonly record struct LogSessionID
     /// The lowercase hexadecimal identifier, or an empty string for process-level work.
     /// </returns>
     public override string ToString() => m_value == Guid.Empty ? string.Empty : m_value.ToString("N");
+
+    /// <summary>
+    /// Creates a unique identifier for a new isolated runtime session.
+    /// </summary>
+    /// <returns>
+    /// A newly allocated non-empty session identifier.
+    /// </returns>
+    public static LogSessionID Create() => new(Guid.NewGuid());
 }

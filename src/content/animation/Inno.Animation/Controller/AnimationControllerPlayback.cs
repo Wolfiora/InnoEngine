@@ -9,7 +9,6 @@ namespace Inno.Animation;
 /// </summary>
 public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
 {
-    private readonly AnimationSampling m_animationSampling = new();
     private readonly AnimationAsset m_controller;
     private readonly Dictionary<Guid, bool> m_parameters = new();
     private readonly Dictionary<Guid, float> m_floats = new();
@@ -295,7 +294,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             value = default;
             return false;
         }
-        value = m_animationSampling.CompleteWeighted(value, 1f / total);
+        value = AnimationSampling.CompleteWeighted(value, 1f / total);
         return true;
     }
 
@@ -444,7 +443,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         return true;
     }
 
-    private bool AccumulateTrack(
+    private static bool AccumulateTrack(
         AnimationMotion? motion,
         double elapsed,
         double duration,
@@ -463,19 +462,19 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             return false;
         }
         value = total > 0f
-                ? m_animationSampling.AddWeighted(value, sample, weight)
+                ? AnimationSampling.AddWeighted(value, sample, weight)
                 : new AnimationValue(sample.kind, sample.x * weight, sample.y * weight, sample.z * weight, sample.w * weight);
         total += weight;
         return true;
     }
 
-    private double TimeAtPhase(
+    private static double TimeAtPhase(
         AnimationMotion motion,
         double elapsed,
         double duration
     ) => Math.Min(double.MaxValue, elapsed * (motion.duration / duration));
 
-    private double AdvanceMotion(
+    private static double AdvanceMotion(
         double elapsed,
         double seconds,
         float speed

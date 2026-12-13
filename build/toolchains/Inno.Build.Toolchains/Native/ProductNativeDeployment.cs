@@ -14,8 +14,6 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class ProductNativeDeployment
 {
-    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
-
     /// <summary>
     /// Validates the application's native tree and atomically replaces it when its exact contents differ.
     /// </summary>
@@ -93,7 +91,7 @@ public sealed class ProductNativeDeployment
         CancellationToken cancellationToken = default
     ) => MaterializeAsync(products, plan, applicationDirectory, true, cancellationToken);
 
-    private async ValueTask MaterializeAsync(
+    private static async ValueTask MaterializeAsync(
         IReadOnlyList<NativeBuildProduct> products,
         ProductNativeBuildPlan plan,
         string applicationDirectory,
@@ -101,8 +99,6 @@ public sealed class ProductNativeDeployment
         CancellationToken cancellationToken
     ) {
         var pathsService = new PathBoundary();
-        var leases = new FileLeaseSource();
-        var directories = new ProcessDirectoryStore();
         var atomicDirectory = new AtomicDirectory();
         ArgumentNullException.ThrowIfNull(products);
         ArgumentNullException.ThrowIfNull(plan);
@@ -130,7 +126,7 @@ public sealed class ProductNativeDeployment
                 throw new IOException("Native staging requires a candidate without a native subtree.");
             }
         }
-        using FileLease? ownership = ownedCandidate ? null : await leases.AcquireAsync(
+        using FileLease? ownership = ownedCandidate ? null : await FileLease.AcquireAsync(
             destination + ".lock",
             Timeout.InfiniteTimeSpan,
             cancellationToken
@@ -165,7 +161,7 @@ public sealed class ProductNativeDeployment
         }
         using ProcessOwnedDirectory? stagingOwner = ownedCandidate
             ? null
-            : await directories.CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken).ConfigureAwait(false);
+            : await ProcessOwnedDirectory.CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken).ConfigureAwait(false);
         string staging = stagingOwner?.directory ?? destination;
         if (ownedCandidate)
         {
@@ -214,21 +210,21 @@ public sealed class ProductNativeDeployment
         }
     }
 
-    private void ValidateProducts(
+    private static void ValidateProducts(
         IReadOnlyList<NativeBuildProduct> products,
         CancellationToken cancellationToken
     ) {
         foreach (NativeBuildProduct product in products)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!m_buildArtifactManifest.IsComplete(product.directory, product.fingerprint, ["Outputs", "Metadata"]))
+            if (!BuildArtifactManifest.IsComplete(product.directory, product.fingerprint, ["Outputs", "Metadata"]))
             {
                 throw new InvalidDataException($"Native product '{product.component}' changed after publication.");
             }
         }
     }
 
-    private bool HasSameFiles(
+    private static bool HasSameFiles(
         string directory,
         IReadOnlyDictionary<string, string> files,
         IReadOnlyDictionary<string, byte[]> metadata,

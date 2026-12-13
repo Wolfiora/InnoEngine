@@ -23,27 +23,6 @@ public sealed partial class EditorCliApplication
         return response.status is "Succeeded" or "Running" ? 0 : 1;
     }
 
-    private async Task<EditorAutomationResponse> ExchangeAsync(
-        EditorAutomationRequest request,
-        EditorAutomationClient client,
-        TimeSpan timeout,
-        CancellationTokenSource? requestCancellation,
-        CancellationToken cancellationToken
-    ) {
-        if (request.sessionID != Guid.Empty && request.sessionID != client.session.sessionID)
-        {
-            throw new ArgumentException("The request addresses a different Editor session.");
-        }
-        request = request with
-        {
-            sessionID = client.session.sessionID,
-            requestID = request.requestID == Guid.Empty ? Guid.NewGuid() : request.requestID
-        };
-        using CancellationTokenSource operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        operation.CancelAfter(timeout);
-        return await client.SendCancelableAsync(request, requestCancellation, operation.Token);
-    }
-
     private async Task<int> ListSessionsAsync(
         EditorCliOptions options,
         TextWriter output,
@@ -71,44 +50,6 @@ public sealed partial class EditorCliApplication
         return 0;
     }
 
-    private async Task<(EditorAutomationResponse? response, string? failure)> ProbeSessionAsync(
-        EditorAutomationSession session,
-        CancellationToken cancellationToken
-    ) {
-        if (!IsProcessRunning(session.processID))
-        {
-            return (null, $"Editor process {session.processID} is not running.");
-        }
-        using CancellationTokenSource probe = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        probe.CancelAfter(TimeSpan.FromSeconds(3));
-        try
-        {
-            var (client, handshake) = await m_editorAutomationSessions.ConnectWithHandshakeAsync(session, probe.Token);
-            using (client)
-            {
-                return (handshake, null);
-            }
-        }
-        catch (Exception exception) when (exception is IOException or TimeoutException
-                                          || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            return (null, $"Session handshake: {exception.Message}");
-        }
-    }
-
-    private bool IsProcessRunning(int processID)
-    {
-        try
-        {
-            using Process process = Process.GetProcessById(processID);
-            return !process.HasExited;
-        }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
-        {
-            return false;
-        }
-    }
-
     private EditorAutomationRequest ReadFile(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -127,5 +68,64 @@ public sealed partial class EditorCliApplication
     ) {
         await output.WriteLineAsync(Encoding.UTF8.GetString(m_editorAutomationProtocol.WriteResponse(response)));
         await output.FlushAsync();
+    }
+
+    private static async Task<EditorAutomationResponse> ExchangeAsync(
+        EditorAutomationRequest request,
+        EditorAutomationClient client,
+        TimeSpan timeout,
+        CancellationTokenSource? requestCancellation,
+        CancellationToken cancellationToken
+    ) {
+        if (request.sessionID != Guid.Empty && request.sessionID != client.session.sessionID)
+        {
+            throw new ArgumentException("The request addresses a different Editor session.");
+        }
+        request = request with
+        {
+            sessionID = client.session.sessionID,
+            requestID = request.requestID == Guid.Empty ? Guid.NewGuid() : request.requestID
+        };
+        using CancellationTokenSource operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        operation.CancelAfter(timeout);
+        return await client.SendCancelableAsync(request, requestCancellation, operation.Token);
+    }
+
+    private static async Task<(EditorAutomationResponse? response, string? failure)> ProbeSessionAsync(
+        EditorAutomationSession session,
+        CancellationToken cancellationToken
+    ) {
+        if (!IsProcessRunning(session.processID))
+        {
+            return (null, $"Editor process {session.processID} is not running.");
+        }
+        using CancellationTokenSource probe = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        probe.CancelAfter(TimeSpan.FromSeconds(3));
+        try
+        {
+            var (client, handshake) = await EditorAutomationClient.ConnectWithHandshakeAsync(session, probe.Token);
+            using (client)
+            {
+                return (handshake, null);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or TimeoutException
+                                          || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return (null, $"Session handshake: {exception.Message}");
+        }
+    }
+
+    private static bool IsProcessRunning(int processID)
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(processID);
+            return !process.HasExited;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            return false;
+        }
     }
 }

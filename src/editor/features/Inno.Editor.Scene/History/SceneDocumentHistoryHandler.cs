@@ -27,7 +27,8 @@ internal sealed class SceneDocumentHistoryHandler : EditorHistoryHandler
     /// <param name="change">
     /// The borrowed history payload.
     /// </param>
-    protected override void Validate(EditorHistoryChange change) => _ = Decode(change.payload.ReadBytes());
+    protected override void Validate(EditorHistoryChange change)
+        => _ = SceneDocumentHistoryData.Decode(change.payload.ReadBytes());
 
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -51,7 +52,7 @@ internal sealed class SceneDocumentHistoryHandler : EditorHistoryHandler
     ) {
         try
         {
-            SceneDocumentHistoryData data = Decode(change.payload.ReadBytes());
+            SceneDocumentHistoryData data = SceneDocumentHistoryData.Decode(change.payload.ReadBytes());
             bool shouldExist = direction == EditorHistoryDirection.Undo
                                ? data.existsBefore
                                : data.existsAfter;
@@ -59,20 +60,22 @@ internal sealed class SceneDocumentHistoryHandler : EditorHistoryHandler
             if (shouldExist)
             {
                 return current is null || current is { isLoaded: true, isDestroyed: false }
-                       ? new EditorHistoryAvailability()
-                       : new EditorHistoryAvailability(
+                       ? EditorHistoryAvailability.Available()
+                       : EditorHistoryAvailability.Unavailable(
                            $"Scene '{data.snapshot.sceneID}' exists but is not a live loaded scene."
                        );
             }
             if (current is not { isLoaded: true, isDestroyed: false })
             {
-                return new EditorHistoryAvailability($"Scene '{data.snapshot.sceneID}' is no longer loaded.");
+                return EditorHistoryAvailability.Unavailable($"Scene '{data.snapshot.sceneID}' is no longer loaded.");
             }
-            return new EditorHistoryAvailability();
+            return EditorHistoryAvailability.Available();
         }
         catch (Exception exception)
         {
-            return new EditorHistoryAvailability($"Scene document history payload is invalid: {exception.Message}");
+            return EditorHistoryAvailability.Unavailable(
+                $"Scene document history payload is invalid: {exception.Message}"
+            );
         }
     }
 
@@ -99,11 +102,11 @@ internal sealed class SceneDocumentHistoryHandler : EditorHistoryHandler
         SceneDocumentHistoryData data;
         try
         {
-            data = Decode(change.payload.ReadBytes());
+            data = SceneDocumentHistoryData.Decode(change.payload.ReadBytes());
         }
         catch (Exception exception)
         {
-            return new EditorHistoryResult(exception.Message);
+            return EditorHistoryResult.Failure(exception.Message);
         }
 
         bool shouldExist = direction == EditorHistoryDirection.Undo
@@ -134,7 +137,7 @@ internal sealed class SceneDocumentHistoryHandler : EditorHistoryHandler
                 }
                 else if (current is not { isLoaded: true, isDestroyed: false })
                 {
-                    return new EditorHistoryResult(
+                    return EditorHistoryResult.Failure(
                         $"Scene '{data.snapshot.sceneID}' cannot be restored over an invalid live object."
                     );
                 }
@@ -143,7 +146,7 @@ internal sealed class SceneDocumentHistoryHandler : EditorHistoryHandler
             {
                 if (!m_workspace.CloseDocumentForHistory(current))
                 {
-                    return new EditorHistoryResult($"Scene '{data.snapshot.sceneID}' could not be closed.");
+                    return EditorHistoryResult.Failure($"Scene '{data.snapshot.sceneID}' could not be closed.");
                 }
                 mutation = DocumentMutation.Closed;
             }
@@ -154,7 +157,7 @@ internal sealed class SceneDocumentHistoryHandler : EditorHistoryHandler
         {
             try
             {
-                RollbackDocument(data.snapshot.sceneID, mutation, original);
+                RollbackDocument(m_workspace, data.snapshot.sceneID, mutation, original);
                 m_workspace.RestoreActiveScene(originalActive);
             }
             catch (Exception rollbackException)
@@ -164,7 +167,7 @@ internal sealed class SceneDocumentHistoryHandler : EditorHistoryHandler
                     + $"Rollback failed: {rollbackException.Message}"
                 );
             }
-            return new EditorHistoryResult(exception.Message);
+            return EditorHistoryResult.Failure(exception.Message);
         }
 
         try
@@ -175,71 +178,30 @@ internal sealed class SceneDocumentHistoryHandler : EditorHistoryHandler
         {
             m_log.Write(LogLevel.Error, "Scene document selection notification failed: {0}", [exception]);
         }
-        return new EditorHistoryResult();
+        return EditorHistoryResult.Success();
     }
 
-    private void RollbackDocument(
+    private static void RollbackDocument(
+        EditorSceneWorkspace workspace,
         Guid sceneID,
         DocumentMutation mutation,
         EditorSceneWorkspace.SceneDocumentSnapshot? original
     ) {
         if (mutation == DocumentMutation.Restored)
         {
-            GameScene? restored = m_workspace.Find<GameScene>(sceneID);
+            GameScene? restored = workspace.Find<GameScene>(sceneID);
             if (restored is { isLoaded: true, isDestroyed: false }
-                && !m_workspace.CloseDocumentForHistory(restored)
+                && !workspace.CloseDocumentForHistory(restored)
             ) {
                 throw new InvalidOperationException($"Restored scene '{sceneID}' could not be removed.");
             }
         }
         else if (mutation == DocumentMutation.Closed)
         {
-            _ = m_workspace.RestoreDocumentSnapshot(
+            _ = workspace.RestoreDocumentSnapshot(
                 original ?? throw new InvalidOperationException("The original scene document snapshot is missing.")
             );
         }
-    }
-
-    private SceneDocumentHistoryData Decode(byte[] bytes)
-    {
-        using var reader = new SceneHistoryReader(bytes, "document");
-        bool existsBefore = reader.ReadBoolean();
-        bool existsAfter = reader.ReadBoolean();
-        Guid? activeBefore = reader.ReadOptionalGuid();
-        Guid? activeAfter = reader.ReadOptionalGuid();
-        Guid? selectedBefore = reader.ReadOptionalGuid();
-        Guid? selectedAfter = reader.ReadOptionalGuid();
-        EditorSceneWorkspace.SceneDocumentSnapshot snapshot = ReadSnapshot(reader);
-        reader.EnsureComplete();
-        return new SceneDocumentHistoryData(
-            existsBefore,
-            existsAfter,
-            snapshot,
-            activeBefore,
-            activeAfter,
-            selectedBefore,
-            selectedAfter
-        );
-    }
-
-    private EditorSceneWorkspace.SceneDocumentSnapshot ReadSnapshot(SceneHistoryReader reader)
-    {
-        var sceneID = new Guid(reader.ReadBytes(16));
-        byte[] payload = reader.ReadPayload("scene");
-        string sourcePath = reader.ReadString();
-        var sourceAssetID = new Guid(reader.ReadBytes(16));
-        byte[] savedHash = reader.ReadPayload("saved hash");
-        bool isDirty = reader.ReadBoolean();
-        int sceneIndex = reader.ReadInt32();
-        return new EditorSceneWorkspace.SceneDocumentSnapshot(
-            sceneID,
-            payload,
-            sourcePath,
-            sourceAssetID,
-            savedHash,
-            isDirty,
-            sceneIndex
-        );
     }
 
     private enum DocumentMutation

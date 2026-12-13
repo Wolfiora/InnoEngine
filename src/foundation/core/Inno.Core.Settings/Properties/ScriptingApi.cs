@@ -4,7 +4,6 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiNamespace("InnoEngine.Settings", "Inno.Core.Settings", ScriptingApiScope.Runtime)]
 
 [assembly: ScriptingApiExport(typeof(ProjectSettingID), ScriptingApiScope.Runtime)]
-[assembly: ScriptingApiExport(typeof(ProjectName), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(ProjectID), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(ProjectLocalID), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(ProjectScopedID), ScriptingApiScope.Runtime)]

@@ -81,4 +81,40 @@ public sealed class GameCodeDeployment
             }
         }
     }
+
+    /// <summary>
+    /// Freezes validated manifest declarations without retaining their mutable arrays or entries.
+    /// </summary>
+    /// <param name="modules">
+    /// Current-format runtime manifest declarations.
+    /// </param>
+    /// <returns>
+    /// An immutable logical deployment; invalid declarations fail before activation.
+    /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// A declaration or its ownership and dependencies are invalid.
+    /// </exception>
+    public static GameCodeDeployment FromManifest(IReadOnlyList<GameRuntimeModule> modules)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        return new GameCodeDeployment(
+            modules.Select(static module =>
+            {
+                if (module is null)
+                {
+                    throw new InvalidDataException("A code deployment contains a null module declaration.");
+                }
+                module.Validate();
+                return new GameCodeModule(
+                    module.name,
+                    module.domain,
+                    module.assemblies.Select(static assembly => new GameCodeAssembly(
+                        assembly.name,
+                        assembly.contentFingerprint
+                    )).ToArray(),
+                    module.dependencies
+                );
+            }).ToArray()
+        );
+    }
 }

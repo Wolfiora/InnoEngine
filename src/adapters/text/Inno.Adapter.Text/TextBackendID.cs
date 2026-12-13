@@ -8,11 +8,6 @@ namespace Inno.Adapter.Text;
 public readonly record struct TextBackendID
 {
     /// <summary>
-    /// Identifies the bundled FreeType and HarfBuzz implementation.
-    /// </summary>
-    public const string FREE_TYPE_HARF_BUZZ = "inno.text.free-type-harf-buzz";
-
-    /// <summary>
     /// Creates an ordinal, case-sensitive implementation identifier.
     /// </summary>
     /// <param name="value">
@@ -33,6 +28,11 @@ public readonly record struct TextBackendID
         }
         this.value = value;
     }
+
+    /// <summary>
+    /// Gets the identifier of the bundled freeTypeHarfBuzz implementation.
+    /// </summary>
+    public static TextBackendID freeTypeHarfBuzz { get; } = new("inno.text.free-type-harf-buzz");
 
     /// <summary>
     /// Gets the stable identifier; a default value is unassigned.

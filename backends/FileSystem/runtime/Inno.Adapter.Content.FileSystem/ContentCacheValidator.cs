@@ -91,7 +91,7 @@ internal sealed class ContentCacheValidator
         return true;
     }
 
-    internal string Resolve(
+    internal static string Resolve(
         string root,
         ContentKey key
     ) {
@@ -99,7 +99,7 @@ internal sealed class ContentCacheValidator
         return paths.Resolve(root, key.value!);
     }
 
-    private string ComputeHash(
+    private static string ComputeHash(
         Stream input,
         CancellationToken cancellationToken
     ) {

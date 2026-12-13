@@ -416,7 +416,7 @@ public sealed class DotNetModuleSource : IModuleSource
         }
     }
 
-    private void ValidateOwnedDependencyGraph(IReadOnlyDictionary<string, Assembly> assemblies)
+    private static void ValidateOwnedDependencyGraph(IReadOnlyDictionary<string, Assembly> assemblies)
     {
         var graph = new DependencyGraph<string>(StringComparer.OrdinalIgnoreCase, StringComparer.Ordinal);
         foreach (string name in assemblies.Keys)
@@ -439,7 +439,7 @@ public sealed class DotNetModuleSource : IModuleSource
         }
     }
 
-    private string CopyAssemblyArtifacts(
+    private static string CopyAssemblyArtifacts(
         string sourcePath,
         string destinationDirectory,
         string assemblyName
@@ -464,7 +464,7 @@ public sealed class DotNetModuleSource : IModuleSource
         return destinationPath;
     }
 
-    private string SanitizePathSegment(string value)
+    private static string SanitizePathSegment(string value)
     {
         char[] invalid = Path.GetInvalidFileNameChars();
         return new string(value.Select(character => invalid.Contains(character) ? '_' : character).ToArray());

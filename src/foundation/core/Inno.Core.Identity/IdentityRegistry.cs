@@ -388,8 +388,8 @@ internal sealed class IdentityRegistry
         int runtimeID,
         out int denseIndex
     ) {
-        int slot = m_codec.UnpackSlot(runtimeID);
-        int generation = m_codec.UnpackGeneration(runtimeID);
+        int slot = RuntimeIDCodec.UnpackSlot(runtimeID);
+        int generation = RuntimeIDCodec.UnpackGeneration(runtimeID);
         if ((uint)slot >= (uint)m_generations.Count)
         {
             denseIndex = -1;

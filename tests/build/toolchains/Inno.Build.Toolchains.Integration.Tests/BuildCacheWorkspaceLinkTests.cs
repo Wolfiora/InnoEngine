@@ -12,24 +12,20 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class BuildCacheWorkspaceLinkTests
 {
-    private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
-
-    private readonly ProcessDirectoryStore m_directories = new();
-    private readonly FileLeaseSource m_leases = new();
 
     [UnixFileLinksFact]
     [SupportedOSPlatform("macos")]
     [SupportedOSPlatform("linux")]
     public async Task WorkspaceLibraryAliasesAreCountedOnceAndRetiredWithoutFollowingLinks()
     {
-        using ProcessOwnedDirectory owner = await m_directories.CreateAsync(Path.Combine(Path.GetTempPath(), "InnoCacheLinks"));
+        using ProcessOwnedDirectory owner = await ProcessOwnedDirectory.CreateAsync(Path.Combine(Path.GetTempPath(), "InnoCacheLinks"));
         string root = owner.directory;
         var publisher = new BuildCachePublisher(Path.Combine(root, "cache"), BuildCacheArtifactRole.ReusableWorkspace);
         string workspace = Path.Combine(root, "cache", "workspace");
         string producer = workspace + ".lock";
         using (FileLease activity = await publisher.AcquireUseAsync())
-        using (FileLease writing = await m_leases.AcquireAsync(producer, TimeSpan.FromSeconds(5)))
+        using (FileLease writing = await FileLease.AcquireAsync(producer, TimeSpan.FromSeconds(5)))
         {
             publisher.BeginWorkingDirectory(workspace, producer, "macos-arm64");
             string library = Path.Combine(workspace, "libsample.1.0.dylib");
@@ -40,7 +36,7 @@ public sealed class BuildCacheWorkspaceLinkTests
                 .Where(path => new FileInfo(path).LinkTarget is null)
                 .Sum(path => new FileInfo(path).Length);
             publisher.Record(workspace, producer, [], null, "macos-arm64");
-            BuildCacheCleanupPlan measured = m_buildCacheCleanupPlanPlanner.Create(
+            BuildCacheCleanupPlan measured = BuildCacheCleanupPlan.Create(
                 root,
                 [publisher.Describe("fixture")],
                 new BuildCachePolicy(0, 0),
@@ -48,7 +44,7 @@ public sealed class BuildCacheWorkspaceLinkTests
             );
             Assert.Equal(bytes, measured.totalBytes);
         }
-        BuildCacheCleanupPlan plan = m_buildCacheCleanupPlanPlanner.Create(
+        BuildCacheCleanupPlan plan = BuildCacheCleanupPlan.Create(
             root,
             [publisher.Describe("fixture")],
             new BuildCachePolicy(0, 0),
@@ -67,7 +63,7 @@ public sealed class BuildCacheWorkspaceLinkTests
     [SupportedOSPlatform("linux")]
     public async Task FileAliasesCannotEscapeCycleDangleOrEnterImmutableArtifacts()
     {
-        using ProcessOwnedDirectory owner = await m_directories.CreateAsync(
+        using ProcessOwnedDirectory owner = await ProcessOwnedDirectory.CreateAsync(
             Path.Combine(Path.GetTempPath(), "InnoCacheLinkBoundary")
         );
         string root = owner.directory;
@@ -94,7 +90,7 @@ public sealed class BuildCacheWorkspaceLinkTests
     [Fact]
     public async Task WorkspacesRejectDirectoryLinksEvenWhenTheTargetIsOwned()
     {
-        using ProcessOwnedDirectory owner = await m_directories.CreateAsync(
+        using ProcessOwnedDirectory owner = await ProcessOwnedDirectory.CreateAsync(
             Path.Combine(Path.GetTempPath(), "InnoCacheDirectoryLinks")
         );
         string root = owner.directory;

@@ -17,12 +17,12 @@ internal sealed class RenameAssetAction(AssetEditingModule edits) : EditorAction
             || !edits.TryCreateContext(context.target.assetPath.ToString(), out AssetEditorContext? asset)
             || asset is null
         ) {
-            return new EditorActionAvailability("The asset is unavailable or read-only.");
+            return EditorActionAvailability.Unavailable("The asset is unavailable or read-only.");
         }
         EditorValidationResult validation = edits.ValidateRename(asset, context.argument);
         return validation.isValid
-               ? new EditorActionAvailability()
-               : new EditorActionAvailability(validation.message);
+               ? EditorActionAvailability.available
+               : EditorActionAvailability.Unavailable(validation.message);
     }
 
     /// <inheritdoc/>
@@ -31,9 +31,9 @@ internal sealed class RenameAssetAction(AssetEditingModule edits) : EditorAction
         context.cancellationToken.ThrowIfCancellationRequested();
         if (!edits.TryCreateContext(context.target.assetPath.ToString(), out AssetEditorContext? asset) || asset is null)
         {
-            return new EditorActionResult(EditorActionStatus.TargetUnavailable, "The asset is no longer available.");
+            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The asset is no longer available.");
         }
         edits.Rename(asset, context.argument);
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

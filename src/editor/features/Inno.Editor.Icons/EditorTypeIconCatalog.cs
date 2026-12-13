@@ -214,7 +214,7 @@ public sealed partial class EditorTypeIconCatalog : EditorModule, IEditorIconMod
         }
     }
 
-    private Dictionary<Guid, string> ReadTypeIcons(TypeCacheSnapshot snapshot)
+    private static Dictionary<Guid, string> ReadTypeIcons(TypeCacheSnapshot snapshot)
     {
         Dictionary<Guid, string> icons = [];
         AddBuiltIn<SceneAsset>(IconIDs.SCENE);

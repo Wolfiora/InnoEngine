@@ -73,7 +73,7 @@ public sealed partial class AutomationTests
 
         long successCursor = host.interactions.eventJournal.latestCursor;
         EditorActionResult pending = BeginDeferredAction(host);
-        Task.Run(() => AutomationDeferredCompletionAction.Complete(new EditorActionResult())).GetAwaiter().GetResult();
+        Task.Run(() => AutomationDeferredCompletionAction.Complete(EditorActionResult.Success())).GetAwaiter().GetResult();
         Assert.True(pending.completion!.GetAwaiter().GetResult().succeeded);
         Assert.Equal(0, observed);
         host.Update(default);
@@ -91,7 +91,7 @@ public sealed partial class AutomationTests
         long failedCursor = host.interactions.eventJournal.latestCursor;
         EditorActionResult failed = BeginDeferredAction(host);
         AutomationDeferredCompletionAction.Complete(
-            new EditorActionResult(EditorActionStatus.Failed, "Deferred failure.")
+            EditorActionResult.Failure(EditorActionStatus.Failed, "Deferred failure.")
         );
         Assert.Equal(EditorActionStatus.Failed, failed.completion!.GetAwaiter().GetResult().status);
         host.Update(default);
@@ -101,7 +101,7 @@ public sealed partial class AutomationTests
         long canceledCursor = host.interactions.eventJournal.latestCursor;
         EditorActionResult canceled = BeginDeferredAction(host);
         AutomationDeferredCompletionAction.Complete(
-            new EditorActionResult(EditorActionStatus.Canceled, "Deferred cancellation.")
+            EditorActionResult.Failure(EditorActionStatus.Canceled, "Deferred cancellation.")
         );
         Assert.Equal(EditorActionStatus.Canceled, canceled.completion!.GetAwaiter().GetResult().status);
         host.Update(default);

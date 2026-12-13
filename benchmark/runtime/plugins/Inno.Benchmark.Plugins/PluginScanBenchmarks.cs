@@ -46,8 +46,8 @@ public class PluginScanBenchmarks
     [Benchmark(Description = "Catalog: activatable candidates + mounts")]
     public int Catalog()
     {
-        IReadOnlyList<PluginCandidate> candidates = m_result.candidates;
-        IReadOnlyList<AssetSourceMount> mounts = m_result.mounts;
+        IReadOnlyList<PluginCandidate> candidates = PluginSourceService.GetActivatableCandidates(m_result);
+        IReadOnlyList<AssetSourceMount> mounts = PluginSourceService.GetActivatableMounts(m_result);
         return candidates.Count + mounts.Count;
     }
 }

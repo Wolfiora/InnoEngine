@@ -130,12 +130,12 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
             return m_assets.TryGetInfo(id, out AssetInfo? info) && info?.status == AssetImportStatus.Imported;
         }
         bool imported = m_assets.SaveImportSettings(path, settings, expectedFingerprint);
-        var change = new EditorHistoryChange(HISTORY, new EditorHistoryPayload(m_serialization.Serialize(data)));
+        var change = new EditorHistoryChange(HISTORY, EditorHistoryPayload.FromBytes(m_serialization.Serialize(data)));
         try
         {
             m_interactions.history.RecordApplied("Change Import Settings", change);
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
         {
             change.Dispose();
             try

@@ -20,8 +20,6 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class TaskRuntimeBuildTests : IDisposable
 {
-    private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
-    private readonly FileLeaseSource m_leases = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoTaskRuntime", Guid.NewGuid().ToString("N"));
     private readonly string m_project;
 
@@ -95,8 +93,7 @@ public sealed class TaskRuntimeBuildTests : IDisposable
             new BuildCachePublisher(Path.Combine(m_root, "hosts"), BuildCacheArtifactRole.ImmutableArtifact).Describe("hosts"),
             new BuildCachePublisher(Path.Combine(m_root, "loads"), BuildCacheArtifactRole.ProcessWorkingDirectory).Describe("loads")
         ];
-        BuildCacheCleanupResult maintained = await m_buildCacheCleanupPlanPlanner
-            .Create(m_root, owners, new BuildCachePolicy(), retireAll: true)
+        BuildCacheCleanupResult maintained = await BuildCacheCleanupPlan.Create(m_root, owners, new BuildCachePolicy(), retireAll: true)
             .ExecuteAsync();
         Assert.Empty(maintained.failures);
         Assert.True(File.Exists(assets));
@@ -161,7 +158,7 @@ public sealed class TaskRuntimeBuildTests : IDisposable
     {
         var engine = new RecordingEngine(() => true);
         BuildTaskRuntimeTask canceled = CreateTask(engine);
-        using (FileLease lease = await m_leases.AcquireAsync(
+        using (FileLease lease = await FileLease.AcquireAsync(
             Path.Combine(m_root, "bootstrap") + ".lock",
             TimeSpan.FromSeconds(10)
         )) {

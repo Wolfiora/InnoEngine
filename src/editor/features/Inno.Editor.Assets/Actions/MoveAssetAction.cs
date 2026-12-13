@@ -15,17 +15,17 @@ internal sealed class MoveAssetAction(AssetEditingModule edits) : EditorAction<A
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry, string> context)
         => edits.CanMoveSelection(Targets(context), context.argument)
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("The selected sources cannot move to this destination.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The selected sources cannot move to this destination.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry, string> context)
     {
         context.cancellationToken.ThrowIfCancellationRequested();
         edits.MoveSelection(Targets(context), context.argument);
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 
-    private IReadOnlyList<AssetFileEntry> Targets(EditorActionContext<AssetFileEntry, string> context)
+    private static IReadOnlyList<AssetFileEntry> Targets(EditorActionContext<AssetFileEntry, string> context)
         => context.targets.All(static target => target is AssetFileEntry) ? context.targets.Cast<AssetFileEntry>().ToArray() : [];
 }

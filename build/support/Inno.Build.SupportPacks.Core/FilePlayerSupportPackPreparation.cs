@@ -17,10 +17,8 @@ public sealed class FilePlayerSupportPackPreparation
 {
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
-    private readonly NativeBindingGenerationDescriptor.Store m_nativeBindingGenerationDescriptorStore = new();
     private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
     private readonly PlayerSupportPackFiles m_playerSupportPackFiles = new();
-    private readonly PlayerSupportPackPreparationIdentity.Reader m_playerSupportPackPreparationIdentityReader = new();
     private readonly ProductNativeDeployment m_productNativeDeployment = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
     private readonly PathBoundary m_paths = new();
@@ -197,7 +195,7 @@ public sealed class FilePlayerSupportPackPreparation
         {
             properties["InnoNativeDependencyManifest"] = context.nativeDependencies;
         }
-        PlayerSupportPackPreparationIdentity identity = await m_playerSupportPackPreparationIdentityReader.CaptureAsync(
+        PlayerSupportPackPreparationIdentity identity = await PlayerSupportPackPreparationIdentity.CaptureAsync(
             native,
             m_nativePlan,
             sdk,
@@ -238,7 +236,7 @@ public sealed class FilePlayerSupportPackPreparation
         context = new PlayerSupportPackBuildContext(execution.engineRoot, context.stagingDirectory, context.sdk);
         project = execution.project;
         string bindingSelection = Path.Combine(Path.GetDirectoryName(execution.project)!, "obj", "support-pack", "BindingSelection.props");
-        m_nativeBindingGenerationDescriptorStore.WriteSelection(
+        NativeBindingGenerationDescriptor.WriteSelection(
             bindingSelection,
             m_nativePlan.steps
                 .Select((
@@ -294,7 +292,7 @@ public sealed class FilePlayerSupportPackPreparation
             m_dotNetSdkEnvironment.Create(context.sdk.hostPath),
             cancellationToken
         ).ConfigureAwait(false)).Trim();
-        m_playerSupportPackFiles.CopyReferences(
+        PlayerSupportPackFiles.CopyReferences(
             buildOutput,
             Path.Combine(context.stagingDirectory, "References"),
             Path.GetFileNameWithoutExtension(project)
@@ -355,7 +353,7 @@ public sealed class FilePlayerSupportPackPreparation
         await m_productNativeDeployment.StageAsync(products, m_nativePlan, staging, cancellationToken).ConfigureAwait(false);
     }
 
-    private async ValueTask CopyNativeToTemplateAsync(
+    private static async ValueTask CopyNativeToTemplateAsync(
         string staging,
         string playerDirectory,
         CancellationToken cancellationToken

@@ -59,7 +59,7 @@ internal sealed partial class AvaloniaFileBrowser
         const string ROOT_LABEL = @"\~";
         bool editing = m_location.IsFocused;
         string suffix = m_directory is { } path ? FormatLocation(path, editing) : string.Empty;
-        m_locationPrefix.Text = m_directory?.source == new AssetSourceID() ? @"Assets:\" : @"Plugins:\";
+        m_locationPrefix.Text = m_directory?.source == AssetSourceID.project ? @"Assets:\" : @"Plugins:\";
         m_location.PlaceholderText = suffix.Length == 0 ? ROOT_LABEL : null;
         m_location.Text = suffix.Length == 0 && !editing ? ROOT_LABEL : suffix;
         SetLocationError(null);
@@ -91,7 +91,7 @@ internal sealed partial class AvaloniaFileBrowser
             SetLocationError("Enter a folder path within the selected source.");
             return;
         }
-        bool project = m_directory?.source == new AssetSourceID();
+        bool project = m_directory?.source == AssetSourceID.project;
         if (!project && segments.Length == 0)
         {
             Navigate(null);
@@ -116,8 +116,8 @@ internal sealed partial class AvaloniaFileBrowser
         directory = default;
         try
         {
-            AssetSourceID source = project ? new AssetSourceID() : new AssetSourceID(segments[0]);
-            if ((!project && source == new AssetSourceID())
+            AssetSourceID source = project ? AssetSourceID.project : new AssetSourceID(segments[0]);
+            if ((!project && source == AssetSourceID.project)
                 || !m_fileMounts.TryGetValue(source, out AssetSourceMount? mount)
             ) {
                 return false;
@@ -144,20 +144,20 @@ internal sealed partial class AvaloniaFileBrowser
         m_locationError.IsVisible = message is not null;
     }
 
-    private string FormatLocation(
+    private static string FormatLocation(
         AssetPath path,
         bool editing
     ) {
         string localPath = path.localPath;
         if (localPath.Length == 0)
         {
-            return path.source == new AssetSourceID() ? string.Empty : path.source.value;
+            return path.source == AssetSourceID.project ? string.Empty : path.source.value;
         }
         if (!editing)
         {
             return localPath[(localPath.LastIndexOf('/') + 1)..];
         }
         string relative = localPath.Replace('/', '\\');
-        return path.source == new AssetSourceID() ? relative : path.source.value + @"\" + relative;
+        return path.source == AssetSourceID.project ? relative : path.source.value + @"\" + relative;
     }
 }

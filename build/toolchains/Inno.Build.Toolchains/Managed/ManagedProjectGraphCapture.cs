@@ -122,25 +122,6 @@ public sealed class ManagedProjectGraphCapture
         return await EvaluateAsync(engineRoot, sdk, projects, properties, resolveReferences, cancellationToken).ConfigureAwait(false);
     }
 
-    private void ValidateProjects(
-        IReadOnlyList<string> projects,
-        IReadOnlyDictionary<string, string> properties
-    ) {
-        ArgumentNullException.ThrowIfNull(projects);
-        ArgumentNullException.ThrowIfNull(properties);
-        if (projects.Count == 0 || projects.Any(static project => !Path.IsPathFullyQualified(project)))
-        {
-            throw new ArgumentException("SDK capture requires nonempty absolute project paths.", nameof(projects));
-        }
-        foreach (string project in projects)
-        {
-            if (!File.Exists(project))
-            {
-                throw new FileNotFoundException("The SDK project input is missing.", project);
-            }
-        }
-    }
-
     private async Task<string> EvaluateAsync(
         string engineRoot,
         DotNetSdkDescriptor sdk,
@@ -149,7 +130,6 @@ public sealed class ManagedProjectGraphCapture
         bool resolveReferences,
         CancellationToken cancellationToken
     ) {
-        var directories = new ProcessDirectoryStore();
         var context = new NativeBuildContext(engineRoot, "debug");
         using ManagedInputEvaluatorPreparation.Result evaluator = await m_managedInputEvaluatorPreparation.PrepareAsync(
             context,
@@ -164,7 +144,7 @@ public sealed class ManagedProjectGraphCapture
             BuildCacheArtifactRole.ProcessWorkingDirectory,
             cancellationToken
         );
-        using ProcessOwnedDirectory request = await directories.CreateAsync(requests, cancellationToken).ConfigureAwait(false);
+        using ProcessOwnedDirectory request = await ProcessOwnedDirectory.CreateAsync(requests, cancellationToken).ConfigureAwait(false);
         string output = Path.Combine(request.directory, "Graph.json");
         string entry = Path.Combine(request.directory, "Graph.proj");
         string compilerTargets = Path.Combine(request.directory, "RepositoryReferences.targets");
@@ -245,5 +225,24 @@ public sealed class ManagedProjectGraphCapture
             cancellationToken
         ).ConfigureAwait(false);
         return await File.ReadAllTextAsync(output, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void ValidateProjects(
+        IReadOnlyList<string> projects,
+        IReadOnlyDictionary<string, string> properties
+    ) {
+        ArgumentNullException.ThrowIfNull(projects);
+        ArgumentNullException.ThrowIfNull(properties);
+        if (projects.Count == 0 || projects.Any(static project => !Path.IsPathFullyQualified(project)))
+        {
+            throw new ArgumentException("SDK capture requires nonempty absolute project paths.", nameof(projects));
+        }
+        foreach (string project in projects)
+        {
+            if (!File.Exists(project))
+            {
+                throw new FileNotFoundException("The SDK project input is missing.", project);
+            }
+        }
     }
 }

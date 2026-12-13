@@ -26,7 +26,7 @@ internal sealed class ActivationService
         Recompute(gameObject, parentActive);
     }
 
-    private void Recompute(
+    private static void Recompute(
         GameObject gameObject,
         bool parentActive
     ) {

@@ -254,7 +254,7 @@ public sealed partial class EditorHostTests
                 host.interactions.CreateRequest(
                     EditorPreviewActionIDs.START,
                     new EditorPreviewStart { initializer = Guid.NewGuid() },
-                    [new EditorObjectReference(source)]
+                    [EditorObjectReference.Capture(source)]
                 )
             ).status
         );
@@ -278,7 +278,7 @@ public sealed partial class EditorHostTests
         EditorActionRequest request = host.interactions.CreateRequest(
             EditorPreviewActionIDs.START,
             new EditorPreviewStart(),
-            [new EditorObjectReference(source)]
+            [EditorObjectReference.Capture(source)]
         );
         Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(request).status);
         using EditorActionClient client = host.interactions.CreateClient();
@@ -312,7 +312,7 @@ public sealed partial class EditorHostTests
             initialState = [initial],
             frameRate = frameRate,
             paused = true
-        }, [new EditorObjectReference(source)])
+        }, [EditorObjectReference.Capture(source)])
     );
 
     private static GameScene ResolvePreview(
@@ -344,8 +344,8 @@ public sealed partial class EditorHostTests
             created?.Invoke(input);
             return
             [
-                new RuntimeSubsystemBinding<InputRuntime>(_ => new InputRuntime(input.CreateBackend(), session.identities, session.events)),
-                new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
+                RuntimeSubsystemBinding.For<InputRuntime>(_ => new InputRuntime(input.CreateBackend(), session.identities, session.events)),
+                RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
             ];
         }
     };

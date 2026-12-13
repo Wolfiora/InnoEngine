@@ -35,7 +35,7 @@ public sealed partial class RenderRuntime
             }
             return viewport;
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }
@@ -58,7 +58,7 @@ public sealed partial class RenderRuntime
         if (m_primaryPresentationSize is not RenderPresentationSize physicalSize
             || m_primaryPresentationViewport is not RenderViewport viewport
         ) {
-            return m_suspendedInput;
+            return RenderOutputInput.suspended;
         }
         return CreateOutputInput(input, physicalSize, viewport);
     }
@@ -74,7 +74,7 @@ public sealed partial class RenderRuntime
             RenderPresentationSize? inputSize = m_primaryInputSurfaceSizeProvider();
             if (inputSize is not RenderPresentationSize logicalSize)
             {
-                return m_suspendedInput;
+                return RenderOutputInput.suspended;
             }
             if (!logicalSize.isValid)
             {
@@ -108,14 +108,14 @@ public sealed partial class RenderRuntime
         graph
             .AddRasterPass(
                 "Primary Presentation Background",
-                m_presentationBackgroundPhase,
+                PRESENTATION_BACKGROUND_PHASE,
                 0,
                 static (
                     _,
                     _
                 ) => {}
             )
-            .ClearPresentationTarget(m_presentationBackgroundColor)
+            .ClearPresentationTarget(PRESENTATION_BACKGROUND_COLOR)
             .HasSideEffect();
     }
 
@@ -185,7 +185,7 @@ public sealed partial class RenderRuntime
             mutation.Commit();
             return true;
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }

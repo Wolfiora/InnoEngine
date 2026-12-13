@@ -16,12 +16,12 @@ namespace Inno.Build.Toolchains.Bgfx.Tools;
 /// </summary>
 public sealed partial class BgfxShadercToolchain
 {
-    private byte[] NormalizeGlslUniformTable(
+    private static byte[] NormalizeGlslUniformTable(
         byte[] binary,
         ShaderIrStage stage,
         IReadOnlyList<ShaderStageBinding> bindings
     ) {
-        HashSet<string> activeNames = ReadReflectedUniformNames(binary, new GraphicsApi(GraphicsApi.OPEN_GL_ID));
+        HashSet<string> activeNames = ReadReflectedUniformNames(binary, GraphicsApi.openGL);
         ushort count = BinaryPrimitives.ReadUInt16LittleEndian(binary.AsSpan(SHADER_BINARY_HEADER_SIZE));
         int offset = SHADER_BINARY_HEADER_SIZE + sizeof(ushort);
         var records = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -65,7 +65,7 @@ public sealed partial class BgfxShadercToolchain
         return output.ToArray();
     }
 
-    private byte[] EncodeGlslUniform(
+    private static byte[] EncodeGlslUniform(
         ShaderIrStageInput input,
         string nativeName
     ) {

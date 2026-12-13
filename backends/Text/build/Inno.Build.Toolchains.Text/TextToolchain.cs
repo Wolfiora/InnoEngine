@@ -12,10 +12,13 @@ namespace Inno.Build.Toolchains.Text;
 /// </summary>
 public sealed class TextToolchain
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
+
     /// <summary>
     /// Gets the component's sole source, binding and intermediate owner.
     /// </summary>
-    public NativeComponentDescriptor componentDescriptor { get; } = new(
+    public static NativeComponentDescriptor componentDescriptor { get; } = new(
         "text",
         "backends/Text/native/Inno.Native.Text/Inno.Native.Text.csproj",
         "backends/Text/build/Inno.Build.Toolchains.Text/Inno.Build.Toolchains.Text.csproj",
@@ -56,14 +59,11 @@ public sealed class TextToolchain
         NativeBuildContext context,
         CancellationToken cancellationToken = default
     ) {
-        var nativeArtifactPublisher = new NativeArtifactPublisher();
-        var nativeCMakeExecutor = new NativeCMakeExecutor();
-        var toolchainEnvironment = new ToolchainEnvironment();
         ArgumentNullException.ThrowIfNull(context);
         NativeToolchainSelection selection = context.RequireToolchain();
         string source = Path.Combine(componentDescriptor.GetNativeRoot(context.engineRoot), "Native");
         NativeBuildRecipe recipe = CreateRecipe(context);
-        return await nativeArtifactPublisher.PublishAsync(
+        return await m_nativeArtifactPublisher.PublishAsync(
             context,
             recipe,
             async (
@@ -72,7 +72,7 @@ public sealed class TextToolchain
                 token
             ) =>
             {
-                string build = await nativeCMakeExecutor.BuildAsync(
+                string build = await m_nativeCMakeExecutor.BuildAsync(
                     scoped,
                     componentDescriptor,
                     source,
@@ -80,8 +80,8 @@ public sealed class TextToolchain
                     [],
                     token
                 ).ConfigureAwait(false);
-                string library = nativeCMakeExecutor.FindOutput(scoped, build, "*inno-text" + selection.sharedLibraryExtension);
-                string name = toolchainEnvironment.NormalizeOutputName(Path.GetFileName(library), scoped.configuration);
+                string library = NativeCMakeExecutor.FindOutput(scoped, build, "*inno-text" + selection.sharedLibraryExtension);
+                string name = ToolchainEnvironment.NormalizeOutputName(Path.GetFileName(library), scoped.configuration);
                 File.Copy(library, Path.Combine(output, name));
             },
             describeOutputs: static (
@@ -121,9 +121,8 @@ public sealed class TextToolchain
     /// <exception cref="FileNotFoundException">
     /// The declared build project is absent from the checkout.
     /// </exception>
-    public NativeBuildRecipe CreateRecipe(NativeBuildContext context)
+    public static NativeBuildRecipe CreateRecipe(NativeBuildContext context)
     {
-        var nativeBuildRecipeFactory = new NativeBuildRecipe.Factory();
         ArgumentNullException.ThrowIfNull(context);
         NativeToolchainSelection selection = context.RequireToolchain();
         if (context.RequireComponentOptions(componentDescriptor).libraryKind != NativeLibraryKind.Shared)
@@ -132,7 +131,7 @@ public sealed class TextToolchain
                 "This standalone producer requires shared linkage; static products use the declared aggregate recipe."
             );
         }
-        return nativeBuildRecipeFactory.CreateForComponent(
+        return NativeBuildRecipe.CreateForComponent(
             context,
             componentDescriptor,
             "text",

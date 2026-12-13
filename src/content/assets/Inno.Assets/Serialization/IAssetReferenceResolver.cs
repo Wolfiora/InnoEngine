@@ -116,7 +116,7 @@ public interface IAssetReferenceResolver : IReferenceResolver
             }
             return new ReferenceResolution(descriptor, ReferenceResolutionState.Resolved, runtimeIdentity);
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }

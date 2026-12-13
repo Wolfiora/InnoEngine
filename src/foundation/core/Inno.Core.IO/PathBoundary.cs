@@ -106,6 +106,16 @@ public readonly struct PathBoundary
             }
         }
         return candidate;
+
+        static void Inspect(string entry)
+        {
+            try
+            {
+                RequireRegularEntry(entry);
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+        }
     }
 
     /// <summary>
@@ -152,17 +162,7 @@ public readonly struct PathBoundary
         }
     }
 
-    private void Inspect(string entry)
-    {
-        try
-        {
-            RequireRegularEntry(entry);
-        }
-        catch (FileNotFoundException) { }
-        catch (DirectoryNotFoundException) { }
-    }
-
-    private FileAttributes RequireRegularEntry(string path)
+    private static FileAttributes RequireRegularEntry(string path)
     {
         FileAttributes attributes = File.GetAttributes(path);
         if ((attributes & FileAttributes.ReparsePoint) != 0)
@@ -172,7 +172,7 @@ public readonly struct PathBoundary
         return attributes;
     }
 
-    private void EnsureContains(
+    private static void EnsureContains(
         string root,
         string candidate
     ) {

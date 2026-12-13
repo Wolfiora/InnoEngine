@@ -18,7 +18,8 @@ internal sealed class TypeIdentityRegistry
     private const string GENERATED_STABLE_TYPE_METADATA_KEY = "Inno.StableTypeId";
 
     // RFC 4122 DNS namespace UUID, used to build deterministic UUIDv5 for auto stable ids.
-    private readonly Guid m_stableNamespaceID = new(0x6BA7_B810, 0x9DAD, 0x11D1, 0x80, 0xB4, 0x00, 0xC0, 0x4F, 0xD4, 0x30, 0xC8);
+    private static readonly Guid STABLE_NAMESPACE_GUID = Guid.Parse("6ba7b810-9dad-11d1-80b4-00c04fd430c8");
+
     private readonly StrongBox<int> m_runtimeSequence;
     private readonly Lock m_sync = new();
     private Dictionary<Type, Guid> m_stableByType = [];
@@ -422,7 +423,7 @@ internal sealed class TypeIdentityRegistry
     /// <returns>
     /// The validated text representation owned by the caller.
     /// </returns>
-    private string GetTypeLockKey(Type type)
+    public static string GetTypeLockKey(Type type)
     {
         string assemblyName = type.Assembly.GetName().Name ?? "UnknownAssembly";
         string typeName = type.FullName ?? type.Name;
@@ -441,13 +442,13 @@ internal sealed class TypeIdentityRegistry
         }
     }
 
-    private Guid CreateDeterministicStableID(Type type)
+    private static Guid CreateDeterministicStableID(Type type)
     {
         string key = GetTypeLockKey(type);
-        return CreateGuidV5(m_stableNamespaceID, key);
+        return CreateGuidV5(STABLE_NAMESPACE_GUID, key);
     }
 
-    private IReadOnlyDictionary<Assembly, IReadOnlyDictionary<string, GeneratedStableTypeMapping>>
+    private static IReadOnlyDictionary<Assembly, IReadOnlyDictionary<string, GeneratedStableTypeMapping>>
         BuildGeneratedMappings(IReadOnlyList<Type> sourceTypes)
     {
         var result = new Dictionary<Assembly, IReadOnlyDictionary<string, GeneratedStableTypeMapping>>();
@@ -497,7 +498,7 @@ internal sealed class TypeIdentityRegistry
         return result;
     }
 
-    private GeneratedStableTypeMapping ParseGeneratedMapping(
+    private static GeneratedStableTypeMapping ParseGeneratedMapping(
         string assemblyName,
         string? value
     ) {
@@ -511,7 +512,7 @@ internal sealed class TypeIdentityRegistry
         return new GeneratedStableTypeMapping(parts[1], parts[0]);
     }
 
-    private Guid CreateGuidV5(
+    private static Guid CreateGuidV5(
         Guid namespaceID,
         string name
     ) {
@@ -535,7 +536,7 @@ internal sealed class TypeIdentityRegistry
         return new Guid(guidBytes);
     }
 
-    private void SwapGuidByteOrder(byte[] guidBytes)
+    private static void SwapGuidByteOrder(byte[] guidBytes)
     {
         (guidBytes[0], guidBytes[3]) = (guidBytes[3], guidBytes[0]);
         (guidBytes[1], guidBytes[2]) = (guidBytes[2], guidBytes[1]);

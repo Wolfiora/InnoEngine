@@ -88,7 +88,7 @@ public sealed class EditorActionClient : IDisposable
         EnsureActive();
         if (operationID == Guid.Empty)
         {
-            return new EditorActionResult(EditorActionStatus.InvalidArguments, "An update requires a pending edit identity.");
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "An update requires a pending edit identity.");
         }
         return m_owner.ExecuteClientAction(id, operationID, request, cancellationToken);
     }

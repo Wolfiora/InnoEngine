@@ -14,7 +14,6 @@ namespace Inno.Scene;
 /// </summary>
 public sealed class SceneElementSerialization
 {
-    private readonly ScenePropertySerialization m_scenePropertySerialization = new();
     private readonly AssetSerializationContext m_assetSerializationContext = new();
 
     /// <summary>
@@ -46,7 +45,7 @@ public sealed class SceneElementSerialization
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(assets);
-        GameScene scene = m_scenePropertySerialization.ResolveScene(target);
+        GameScene scene = ScenePropertySerialization.ResolveScene(target);
         var state = new SceneElementState();
         if (target is MissingGameComponent component)
         {
@@ -73,7 +72,7 @@ public sealed class SceneElementSerialization
             state.typeId = scene.typeCatalog.GetTypeRef(target.GetType()).stableID;
             state.typeName = target.GetType().FullName ?? target.GetType().Name;
             var dependencies = new AssetDependencyCollection();
-            using (m_scenePropertySerialization.CreateReferences(scene).Enter())
+            using (ScenePropertySerialization.CreateReferences(scene).Enter())
             {
                 state.properties = serialization.CapturePropertiesData(
                     (ISerializable)target,
@@ -114,7 +113,7 @@ public sealed class SceneElementSerialization
     ) {
         ArgumentNullException.ThrowIfNull(target);
         SceneElementState state = ReadState(stateData, serialization, assets);
-        GameScene scene = m_scenePropertySerialization.ResolveScene(target);
+        GameScene scene = ScenePropertySerialization.ResolveScene(target);
         Guid logicalType = target switch
         {
             MissingGameComponent missing => missing.missingType.stableID,
@@ -132,7 +131,7 @@ public sealed class SceneElementSerialization
         }
         else
         {
-            using (m_scenePropertySerialization.CreateReferences(scene, state.GetAliases()).Enter())
+            using (ScenePropertySerialization.CreateReferences(scene, state.GetAliases()).Enter())
             {
                 RequireComplete(
                     serialization.RestorePropertiesData(
@@ -290,7 +289,7 @@ public sealed class SceneElementSerialization
         }
     }
 
-    internal void RethrowAfterCleanup(
+    internal static void RethrowAfterCleanup(
         Exception restoreFailure,
         EngineObject element,
         Func<bool> remove,
@@ -330,7 +329,20 @@ public sealed class SceneElementSerialization
         );
     }
 
-    private void RequireComplete(
+    private SceneElementState ReadState(
+        ReadOnlySpan<byte> bytes,
+        SerializationRegistry serialization,
+        IAssetReferenceResolver assets
+    ) {
+        ArgumentNullException.ThrowIfNull(serialization);
+        ArgumentNullException.ThrowIfNull(assets);
+        SceneElementState state = serialization.Deserialize<SceneElementState>(bytes, m_assetSerializationContext.Create(assets))
+                                  ?? throw new InvalidDataException("Scene element state is null.");
+        state.Validate();
+        return state;
+    }
+
+    private static void RequireComplete(
         SerializationPropertyRestoreResult result,
         string kind
     ) {
@@ -345,20 +357,7 @@ public sealed class SceneElementSerialization
         );
     }
 
-    private SceneElementState ReadState(
-        ReadOnlySpan<byte> bytes,
-        SerializationRegistry serialization,
-        IAssetReferenceResolver assets
-    ) {
-        ArgumentNullException.ThrowIfNull(serialization);
-        ArgumentNullException.ThrowIfNull(assets);
-        SceneElementState state = serialization.Deserialize<SceneElementState>(bytes, m_assetSerializationContext.Create(assets))
-                                  ?? throw new InvalidDataException("Scene element state is null.");
-        state.Validate();
-        return state;
-    }
-
-    private void RequireType(
+    private static void RequireType(
         SceneElementState state,
         Guid typeID
     ) {
@@ -368,7 +367,7 @@ public sealed class SceneElementSerialization
         }
     }
 
-    private Type? ResolveType<TElement>(
+    private static Type? ResolveType<TElement>(
         SceneTypeCatalog types,
         TypeRef typeRef,
         string kind

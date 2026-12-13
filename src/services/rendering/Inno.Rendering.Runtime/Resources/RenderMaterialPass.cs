@@ -36,7 +36,7 @@ public sealed class RenderMaterialPass
         this.computePipeline = computePipeline;
         m_declaredBindings = declaredBindings.ToDictionary(
             static property => new RenderBindingID(property.id.value),
-            property => ToRenderBindingKind(property.bindingKind)
+            static property => ToRenderBindingKind(property.bindingKind)
         );
         m_activeBindings = activeInterface.bindings
             .Select(static binding => new RenderBindingID(binding.id.value))
@@ -151,7 +151,7 @@ public sealed class RenderMaterialPass
         }
     }
 
-    private RenderShaderBindingKind ToRenderBindingKind(ShaderPropertyBindingKind kind)
+    private static RenderShaderBindingKind ToRenderBindingKind(ShaderPropertyBindingKind kind)
         => kind switch
     {
         ShaderPropertyBindingKind.Uniform => RenderShaderBindingKind.Uniform,

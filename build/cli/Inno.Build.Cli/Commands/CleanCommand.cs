@@ -13,7 +13,6 @@ internal sealed class CleanCommand
 {
     private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
     private readonly ProductCleanExecutor m_productCleanExecutor = new();
-    private readonly ProductCleanPlan.Planner m_productCleanPlanPlanner = new();
     private readonly StandardBuildCaches m_standardBuildCaches = new();
 
     internal async Task RunAsync(
@@ -32,8 +31,8 @@ internal sealed class CleanCommand
             throw new ArgumentException($"Unsupported cleanup scope '{scope}'.");
         }
         string project = await context.PreflightEditorAsync(cancellationToken).ConfigureAwait(false);
-        using FileLease ownership = await m_productCleanExecutor.AcquireAsync(context, cancellationToken).ConfigureAwait(false);
-        ProductCleanPlan plan = await m_productCleanPlanPlanner.CreateAsync(context, project, cancellationToken).ConfigureAwait(false);
+        using FileLease ownership = await ProductCleanExecutor.AcquireAsync(context, cancellationToken).ConfigureAwait(false);
+        ProductCleanPlan plan = await ProductCleanPlan.CreateAsync(context, project, cancellationToken).ConfigureAwait(false);
         m_productCleanExecutor.Execute(plan, options.Has("dry-run"), cancellationToken);
     }
 

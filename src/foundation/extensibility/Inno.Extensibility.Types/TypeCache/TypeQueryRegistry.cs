@@ -117,7 +117,7 @@ internal sealed class TypeQueryRegistry
                                    ? set
                                    : [];
 
-    private void AddToIndex(
+    private static void AddToIndex(
         Dictionary<int, HashSet<Type>> index,
         Type keyType,
         Type valueType,
@@ -133,7 +133,7 @@ internal sealed class TypeQueryRegistry
         set.Add(valueType);
     }
 
-    private Dictionary<int, IReadOnlyList<TypeRef>> FreezeIndex(
+    private static Dictionary<int, IReadOnlyList<TypeRef>> FreezeIndex(
         Dictionary<int, HashSet<Type>> index,
         TypeIdentityRegistry typeIdentityRegistry
     ) {

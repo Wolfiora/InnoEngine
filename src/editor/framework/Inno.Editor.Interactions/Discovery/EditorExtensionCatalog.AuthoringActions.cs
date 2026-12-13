@@ -85,7 +85,7 @@ internal sealed partial class EditorExtensionCatalog
                 (context.argument as LabelArgument)?.label
             );
             string reason = session.InvokeAsync(revision, declaration.id, input).GetAwaiter().GetResult();
-            return reason.Length == 0 ? new EditorActionResult() : new EditorActionResult(EditorActionStatus.Unavailable, reason);
+            return reason.Length == 0 ? EditorActionResult.Success() : EditorActionResult.Failure(EditorActionStatus.Unavailable, reason);
         }
     }
 

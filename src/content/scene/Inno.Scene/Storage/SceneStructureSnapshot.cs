@@ -48,7 +48,7 @@ internal sealed class SceneStructureSnapshot
         return frozen;
     }
 
-    private bool HasCurrentIdentities(Dictionary<EngineObject, Guid> sourceIDs)
+    private static bool HasCurrentIdentities(Dictionary<EngineObject, Guid> sourceIDs)
     {
         // Core registry rebinding can replace an identity without changing the structural snapshot.
         foreach ((EngineObject value, Guid persistentID) in sourceIDs)

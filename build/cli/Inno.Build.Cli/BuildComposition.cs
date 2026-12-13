@@ -23,7 +23,6 @@ internal sealed class BuildComposition
 #endif
     private readonly BuildPipelineFactory m_buildPipelineFactory = new();
     private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
-    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
 
     internal async Task<ProductNativeBuildResult> PrepareNativeAsync(
         BuildCompositionContext context,
@@ -31,7 +30,7 @@ internal sealed class BuildComposition
         string? nativeDependencies = null,
         CancellationToken cancellationToken = default
     ) {
-        BuildDistribution distribution = m_standardBuildDistributionFactory.Create(context).build;
+        BuildDistribution distribution = StandardBuildDistribution.Create(context).build;
         NativeProductContribution contribution = distribution.ResolveNativeProduct(context.toolsTarget.value, "shader-tools");
         if (nativeDependencies is not null)
         {
@@ -45,9 +44,9 @@ internal sealed class BuildComposition
             ).ConfigureAwait(false);
         }
         NativeBuildContext nativeContext = new NativeBuildContext(engineRoot, HOST_CONFIGURATION).WithBindingGenerator(
-            m_standardBuildDistributionFactory.Create(context).build.ResolveBindingGenerator(context.toolsTarget.value)
+            StandardBuildDistribution.Create(context).build.ResolveBindingGenerator(context.toolsTarget.value)
         );
-        INativeToolchainProvider provider = m_standardBuildDistributionFactory.Create(context).build
+        INativeToolchainProvider provider = StandardBuildDistribution.Create(context).build
             .ResolveNativeToolchain(context.toolsTarget.value);
         nativeContext = nativeContext.WithToolchain(
             await provider.ResolveAsync(
@@ -71,7 +70,7 @@ internal sealed class BuildComposition
         ToolRunner tools
     ) => m_buildPipelineFactory.Create(
         context,
-        m_standardBuildDistributionFactory.Create(context, tools).build,
+        StandardBuildDistribution.Create(context, tools).build,
         engine,
         assets,
         plugins,

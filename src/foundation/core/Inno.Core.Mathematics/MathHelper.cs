@@ -14,34 +14,6 @@ public readonly struct MathHelper
   public const float TOLERANCE = 1e-6f;
 
     /// <summary>
-    /// Determines whether two floating-point numbers are approximately equal,
-    /// using a relative tolerance based on the magnitude of the numbers.
-    /// This is useful for comparing floats where rounding errors may occur.
-    /// </summary>
-    /// <param name="a">
-    /// The first float value to compare.
-    /// </param>
-    /// <param name="b">
-    /// The second float value to compare.
-    /// </param>
-    /// <param name="relTolerance">
-    /// The relative tolerance allowed between <paramref name="a"/> and <paramref name="b"/>.
-    /// Default is 1e-6. The comparison checks if the difference is within
-    /// <c>relTolerance * max(|a|, |b|)</c>.
-    /// </param>
-    /// <returns>
-    /// <c>true</c> if the absolute difference between <paramref name="a"/> and <paramref name="b"/>
-    /// is less than or equal to the relative tolerance multiplied by the larger magnitude of the two values;
-    /// otherwise, <c>false</c>.
-    /// </returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool AlmostEquals(
-        float a,
-        float b,
-        float relTolerance = TOLERANCE
-    ) => MathF.Abs(a - b) <= relTolerance * MathF.Max(MathF.Abs(a), MathF.Abs(b));
-
-    /// <summary>
     /// Returns the Cartesian coordinate for one axis of a point that is defined by a given triangle and two normalized barycentric (areal) coordinates.
     /// </summary>
     /// <param name="value1">
@@ -110,24 +82,6 @@ public readonly struct MathHelper
                        + (2.0 * (double) value1 - 5.0 * (double) value2 + 4.0 * (double) value3 - (double) value4) * num1
                        + (3.0 * (double) value2 - (double) value1 - 3.0 * (double) value3 + (double) value4) * num2));
   }
-
-  /// <summary>
-  /// Calculates the absolute value of the difference of two values.
-  /// </summary>
-  /// <param name="value1">
-  /// Source value.
-  /// </param>
-  /// <param name="value2">
-  /// The value2 consumed by distance; ownership remains with the caller unless explicitly stated otherwise.
-  /// </param>
-  /// <returns>
-  /// Distance between the two values.
-  /// </returns>
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float Distance(
-      float value1,
-      float value2
-  ) => MathF.Abs(value1 - value2);
 
   /// <summary>
   /// Performs a Hermite spline interpolation.
@@ -286,6 +240,52 @@ public readonly struct MathHelper
     return Hermite(value1, 0f, value2, 0f, amount1);
   }
 
+    /// <summary>
+    /// Determines whether two floating-point numbers are approximately equal,
+    /// using a relative tolerance based on the magnitude of the numbers.
+    /// This is useful for comparing floats where rounding errors may occur.
+    /// </summary>
+    /// <param name="a">
+    /// The first float value to compare.
+    /// </param>
+    /// <param name="b">
+    /// The second float value to compare.
+    /// </param>
+    /// <param name="relTolerance">
+    /// The relative tolerance allowed between <paramref name="a"/> and <paramref name="b"/>.
+    /// Default is 1e-6. The comparison checks if the difference is within
+    /// <c>relTolerance * max(|a|, |b|)</c>.
+    /// </param>
+    /// <returns>
+    /// <c>true</c> if the absolute difference between <paramref name="a"/> and <paramref name="b"/>
+    /// is less than or equal to the relative tolerance multiplied by the larger magnitude of the two values;
+    /// otherwise, <c>false</c>.
+    /// </returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool AlmostEquals(
+        float a,
+        float b,
+        float relTolerance = TOLERANCE
+    ) => MathF.Abs(a - b) <= relTolerance * MathF.Max(MathF.Abs(a), MathF.Abs(b));
+
+  /// <summary>
+  /// Calculates the absolute value of the difference of two values.
+  /// </summary>
+  /// <param name="value1">
+  /// Source value.
+  /// </param>
+  /// <param name="value2">
+  /// The value2 consumed by distance; ownership remains with the caller unless explicitly stated otherwise.
+  /// </param>
+  /// <returns>
+  /// Distance between the two values.
+  /// </returns>
+  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  public static float Distance(
+      float value1,
+      float value2
+  ) => MathF.Abs(value1 - value2);
+
   /// <summary>
   /// Converts radians to degrees.
   /// </summary>
@@ -301,7 +301,7 @@ public readonly struct MathHelper
   /// Factor = 180 / pi
   /// </remarks>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float ToDegrees(float radians) => radians * 57.29578f;
+  public static float ToDegrees(float radians) => radians * 57.29578f;
 
   /// <summary>
   /// Converts degrees to radians.
@@ -318,7 +318,7 @@ public readonly struct MathHelper
   /// Factor = pi / 180
   /// </remarks>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float ToRadians(float degrees) => degrees * ((float) MathF.PI / 180f);
+  public static float ToRadians(float degrees) => degrees * ((float) MathF.PI / 180f);
 
   /// <summary>
   /// Clamps a value to the inclusive range [min, max].
@@ -336,7 +336,7 @@ public readonly struct MathHelper
   /// The scalar result calculated from the supplied inputs.
   /// </returns>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float Clamp(
+  public static float Clamp(
       float value,
       float min,
       float max
@@ -352,7 +352,7 @@ public readonly struct MathHelper
   /// The scalar result calculated from the supplied inputs.
   /// </returns>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float Saturate(float value) => Math.Clamp(value, 0f, 1f);
+  public static float Saturate(float value) => Math.Clamp(value, 0f, 1f);
 
   /// <summary>
   /// Returns true if the value is finite (not NaN or infinity).
@@ -364,7 +364,7 @@ public readonly struct MathHelper
   /// <see langword="true"/> when the operation succeeds or its condition is satisfied; otherwise, <see langword="false"/>.
   /// </returns>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+  public static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
   /// <summary>
   /// Reduces a given angle to a value between π and -π.
@@ -376,7 +376,7 @@ public readonly struct MathHelper
   /// The new angle, in radians.
   /// </returns>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public float WrapAngle(float angle)
+  public static float WrapAngle(float angle)
   {
     if ((double) angle > -3.1415927410125732 && (double) angle <= 3.1415927410125732)
     {
@@ -400,5 +400,5 @@ public readonly struct MathHelper
   /// <see langword="true"/> if <c>value</c> is powered by two; otherwise <see langword="false"/>.
   /// </returns>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public bool IsPowerOfTwo(int value) => value > 0 && (value & value - 1) == 0;
+  public static bool IsPowerOfTwo(int value) => value > 0 && (value & value - 1) == 0;
 }

@@ -29,7 +29,7 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
         BgfxDevice device,
         RenderTextureDescriptor source
     ) {
-        if (device.capabilities.backend != new GraphicsApi(GraphicsApi.METAL_ID)
+        if (device.capabilities.backend != GraphicsApi.metal
             || source.dimension != RenderTextureDimension.Texture2D
             || source.format is not (RenderTextureFormat.RGBA8 or RenderTextureFormat.RGBA8Srgb)
         ) {
@@ -164,7 +164,7 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
         }
     }
 
-    private unsafe nint CreateSurface(
+    private static unsafe nint CreateSurface(
         int width,
         int height
     ) {

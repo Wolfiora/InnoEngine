@@ -19,7 +19,7 @@ public sealed class GraphicsProgramArtifactTests
             RenderFrontFace.CounterClockwise,
             RenderDepthCompare.Always,
             false,
-            new RenderBlendState(RenderBlendMode.Premultiplied),
+            RenderBlendState.premultiplied,
             0xF,
             true,
             RenderPrimitiveTopology.TriangleList

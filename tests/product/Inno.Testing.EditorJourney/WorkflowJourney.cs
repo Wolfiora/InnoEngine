@@ -13,9 +13,9 @@ namespace Inno.Testing.EditorJourney;
 /// </summary>
 internal sealed class WorkflowJourney(EditorSession session)
 {
+    private static readonly Guid TYPE_ID = new("e669c627-771a-4d3c-a09d-307dcd6b457e");
     private readonly List<string> m_verified = [];
     private readonly SceneDocument m_document = new(session);
-    private readonly Guid m_typeID = new("e669c627-771a-4d3c-a09d-307dcd6b457e");
     private Target m_component = null!;
     private Target m_duplicate = null!;
 
@@ -51,8 +51,8 @@ internal sealed class WorkflowJourney(EditorSession session)
         {
             types = await session.QueryAsync<ComponentType[]>("scene/types", arguments: "Component");
         }
-        while (!types.Any(type => type.typeID == m_typeID));
-        Require(types.Single(type => type.typeID == m_typeID).name == "WorkflowState", "The declared script type changed.");
+        while (!types.Any(static type => type.typeID == TYPE_ID));
+        Require(types.Single(static type => type.typeID == TYPE_ID).name == "WorkflowState", "The declared script type changed.");
         Target baseline = await session.CreateAsync("scene/create-scene");
         await session.ExecuteAsync("scene/rename", "UI Workflow Baseline", baseline);
         await session.ExecuteAsync("editor/save");
@@ -64,8 +64,8 @@ internal sealed class WorkflowJourney(EditorSession session)
             position.Assign(first, new Vector(0, 2, 3)),
             position.Assign(second, new Vector(0, 5, 6))
         ]);
-        m_component = await session.CreateAsync("inspector/add-component", m_typeID, m_document.first);
-        m_duplicate = await session.CreateAsync("inspector/add-component", m_typeID, m_document.first);
+        m_component = await session.CreateAsync("inspector/add-component", TYPE_ID, m_document.first);
+        m_duplicate = await session.CreateAsync("inspector/add-component", TYPE_ID, m_document.first);
         await CheckComponentsAsync();
         await SelectAsync(m_document.first, m_document.second);
         Selection selection = await session.QueryAsync<Selection>("editor/selection");
@@ -256,7 +256,7 @@ internal sealed class WorkflowJourney(EditorSession session)
     {
         SceneItem[] items = await ComponentsAsync(m_document.first);
         Require(
-            items.Count(item => item.typeID == m_typeID && !item.isMissing) == 2
+            items.Count(item => item.typeID == TYPE_ID && !item.isMissing) == 2
             && items[1].reference.persistentID == m_component.persistentID
             && items[2].reference.persistentID == m_duplicate.persistentID,
             "Component identity, type or order changed."
@@ -327,7 +327,7 @@ internal sealed class WorkflowJourney(EditorSession session)
         m_verified.Add(stage);
     }
 
-    private void Require(
+    private static void Require(
         bool condition,
         string message
     ) {

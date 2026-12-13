@@ -479,7 +479,7 @@ public sealed unsafe partial class BgfxDevice
         m_persistentTextureDescriptors.Remove(id);
         RemoveCachedFrameBuffersReferencing(nativeTexture.idx);
 
-        EnqueueDestroy(new DeferredResource(nativeTexture) with { completion = completion });
+        EnqueueDestroy(DeferredResource.ForTexture(nativeTexture) with { completion = completion });
     }
 
     private bgfx.TextureHandle CreateNativeTexture(
@@ -613,7 +613,7 @@ public sealed unsafe partial class BgfxDevice
                 checked((ushort)descriptor.height),
                 descriptor.mipCount > 1 ? (byte)1 : (byte)0,
                 checked((ushort)descriptor.arrayLayers),
-                capabilityMapper.ToNativeFormat(descriptor.format),
+                BgfxCapabilityMapper.ToNativeFormat(descriptor.format),
                 (ulong)flags,
                 null,
                 externalTexture
@@ -623,7 +623,7 @@ public sealed unsafe partial class BgfxDevice
                 checked((ushort)descriptor.height),
                 checked((ushort)descriptor.depth),
                 descriptor.mipCount > 1 ? (byte)1 : (byte)0,
-                capabilityMapper.ToNativeFormat(descriptor.format),
+                BgfxCapabilityMapper.ToNativeFormat(descriptor.format),
                 (ulong)flags,
                 null,
                 0
@@ -632,7 +632,7 @@ public sealed unsafe partial class BgfxDevice
                 checked((ushort)descriptor.width),
                 descriptor.mipCount > 1 ? (byte)1 : (byte)0,
                 checked((ushort)descriptor.arrayLayers),
-                capabilityMapper.ToNativeFormat(descriptor.format),
+                BgfxCapabilityMapper.ToNativeFormat(descriptor.format),
                 (ulong)flags,
                 null,
                 0
@@ -641,7 +641,7 @@ public sealed unsafe partial class BgfxDevice
         };
     }
 
-    private int BytesPerPixel(RenderTextureFormat format)
+    private static int BytesPerPixel(RenderTextureFormat format)
         => format switch
     {
         RenderTextureFormat.R8 => 1,

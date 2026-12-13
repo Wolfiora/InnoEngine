@@ -62,7 +62,7 @@ public sealed class EditorPlayExecutionTests
                 """);
             WriteScript("1");
             using var resources = new LifetimeScope();
-            using var product = new EditorProductSession(CreateOptions(project), resources);
+            using EditorProductSession product = EditorProductSession.Open(CreateOptions(project), resources);
             using IDisposable scope = product.EnterExecutionScope();
             using var input = new EventInputSource(0);
             using var routing = new EditorViewportInputs(static _ => null);
@@ -103,7 +103,7 @@ public sealed class EditorPlayExecutionTests
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
                     lifetime.Own(routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
-                    return [new RuntimeSubsystemBinding<InputRuntime>(
+                    return [RuntimeSubsystemBinding.For<InputRuntime>(
                         _ => new InputRuntime(source.CreateBackend(), session.identities, session.events)
                     )];
                 }
@@ -137,7 +137,7 @@ public sealed class EditorPlayExecutionTests
                 actions.CreateRequest(
                     SceneActionIDs.ADD_COMPONENT,
                     new TypeRef(new Guid("bb636cb1-0401-43ec-8772-a8b86948667e")),
-                    new[] { new EditorObjectReference(owner) }
+                    new[] { EditorObjectReference.Capture(owner) }
                 )
             );
             Assert.True(added.succeeded, added.message);
@@ -152,7 +152,7 @@ public sealed class EditorPlayExecutionTests
             var idle = new AnimationState();
             var run = new AnimationState { speed = 2f };
             var blend = new AnimationTransition { from = idle.id, to = run.id, durationSeconds = 1000f };
-            var path = new AssetPath(new AssetSourceID(), "Movement.ianimation");
+            AssetPath path = AssetPath.Project("Movement.ianimation");
             var controller = new AnimationAsset
             {
                 parameters = [speed, running],
@@ -183,7 +183,7 @@ public sealed class EditorPlayExecutionTests
             Execute("pause");
             Assert.True(actions.TryGetModule(out SceneQueries? playQueries));
             EditorObjectReference playing = Assert.Single(State().scenes);
-            Assert.NotEqual(new EditorObjectReference(scene), playing);
+            Assert.NotEqual(EditorObjectReference.Capture(scene), playing);
             EditorObjectReference player = Assert.Single(playQueries!.GetObjects(playing)).reference;
             EditorObjectReference counter = playQueries.GetComponents(player)
                 .Single(item => item.reference.persistentID == editCounter.persistentID)
@@ -420,7 +420,7 @@ public sealed class EditorPlayExecutionTests
             {
                 GameComponent live = Assert.IsType<PropertyAnimator>(edits.AccessPlayComponent(animatorID));
                 EditorActionResult change = actions.Execute(
-                    actions.CreateRequest("animation/set-playback-parameter", parameter, [new EditorObjectReference(live)])
+                    actions.CreateRequest("animation/set-playback-parameter", parameter, [EditorObjectReference.Capture(live)])
                 );
                 Assert.True(change.succeeded, change.message);
             }
@@ -433,7 +433,7 @@ public sealed class EditorPlayExecutionTests
                     actions.CreateRequest(
                         EditorPreviewActionIDs.START,
                         new EditorPreviewStart { paused = true, randomSeed = 123, initializer = initializer, initialState = [42] },
-                        [new EditorObjectReference(scene)]
+                        [EditorObjectReference.Capture(scene)]
                     )
                 );
                 Assert.NotNull(opened.completion);
@@ -450,7 +450,7 @@ public sealed class EditorPlayExecutionTests
                     actions.CreateRequest(
                         EditorPreviewActionIDs.START,
                         new EditorPreviewStart { initializer = initializer },
-                        [new EditorObjectReference(scene)]
+                        [EditorObjectReference.Capture(scene)]
                     )
                 );
                 Assert.NotNull(rejected.completion);
@@ -483,7 +483,7 @@ public sealed class EditorPlayExecutionTests
                     actions.CreateRequest(
                         EditorPreviewActionIDs.START,
                         new EditorPreviewStart { paused = true },
-                        [new EditorObjectReference(scene)]
+                        [EditorObjectReference.Capture(scene)]
                     )
                 );
                 Assert.NotNull(pending.completion);

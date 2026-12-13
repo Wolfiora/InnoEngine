@@ -24,7 +24,7 @@ internal sealed class HostDependencyManifest
 
     [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification =
         "Bundled assemblies have no sidecar manifest; empty locations are skipped and CLR references remain available.")]
-    private IReadOnlyList<string> GetDependencyFiles(IReadOnlyList<Assembly> rootAssemblies)
+    private static IReadOnlyList<string> GetDependencyFiles(IReadOnlyList<Assembly> rootAssemblies)
     {
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (Assembly rootAssembly in rootAssemblies)
@@ -43,7 +43,7 @@ internal sealed class HostDependencyManifest
         return paths.ToArray();
     }
 
-    private void ReadRuntimeAssemblyNames(
+    private static void ReadRuntimeAssemblyNames(
         string dependencyFile,
         IDictionary<string, string> names
     ) {

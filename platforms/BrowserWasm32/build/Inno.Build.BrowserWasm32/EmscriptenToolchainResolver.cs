@@ -56,7 +56,7 @@ public sealed class EmscriptenToolchainResolver
         var toolchainEnvironment = new ToolchainEnvironment();
         ArgumentException.ThrowIfNullOrWhiteSpace(dotnetHost);
         ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
-        string host = toolchainEnvironment.ResolveExecutable(dotnetHost);
+        string host = ToolchainEnvironment.ResolveExecutable(dotnetHost);
         host = File.ResolveLinkTarget(host, returnFinalTarget: true)?.FullName ?? host;
         string project = Path.GetFullPath(projectPath);
         if (!File.Exists(project))
@@ -88,7 +88,7 @@ public sealed class EmscriptenToolchainResolver
         );
         string python = OperatingSystem.IsWindows()
                         ? Path.Combine(ReadToolPath(properties, "EmscriptenPythonToolsPath"), "python.exe")
-                        : toolchainEnvironment.ResolveExecutable("python3");
+                        : ToolchainEnvironment.ResolveExecutable("python3");
         string clang = Path.Combine(sdk, "bin", OperatingSystem.IsWindows() ? "clang.exe" : "clang");
         string clangCpp = Path.Combine(sdk, "bin", OperatingSystem.IsWindows() ? "clang++.exe" : "clang++");
         foreach (string file in new[] { host, node, python, clang, clangCpp })
@@ -116,7 +116,7 @@ public sealed class EmscriptenToolchainResolver
         };
     }
 
-    private string ReadToolPath(
+    private static string ReadToolPath(
         JsonElement properties,
         string name
     ) {

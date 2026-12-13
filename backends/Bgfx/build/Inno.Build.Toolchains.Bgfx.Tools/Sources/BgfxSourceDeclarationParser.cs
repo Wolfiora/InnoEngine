@@ -209,7 +209,7 @@ internal sealed class BgfxSourceDeclarationParser(
         {
             Fail("A structure requires at least one field.", name);
         }
-        if (!m_types.TryAdd(name.text, new ShaderSourceType("struct:" + name.text, fields)))
+        if (!m_types.TryAdd(name.text, ShaderSourceType.Structure("struct:" + name.text, fields)))
         {
             Fail($"Type '{name.text}' is already declared.", name);
         }
@@ -251,7 +251,7 @@ internal sealed class BgfxSourceDeclarationParser(
         {
             Fail($"Unsupported or undeclared source type '{token.text}'.", token);
         }
-        return new ShaderSourceType(canonical!);
+        return ShaderSourceType.Atomic(canonical!);
     }
 
     private ShaderSourceType ReadArray(ShaderSourceType element)
@@ -278,7 +278,7 @@ internal sealed class BgfxSourceDeclarationParser(
         }
         for (int i = lengths.Count - 1; i >= 0; i--)
         {
-            element = new ShaderSourceType(element, lengths[i]);
+            element = ShaderSourceType.ArrayOf(element, lengths[i]);
         }
         return element;
     }
@@ -441,7 +441,7 @@ internal sealed class BgfxSourceDeclarationParser(
         }
     }
 
-    private bool IsImplicitStageName(string name)
+    private static bool IsImplicitStageName(string name)
         => name.StartsWith("gl_", StringComparison.Ordinal) || name.StartsWith("inno_", StringComparison.Ordinal)
            || name.StartsWith("u_inno_", StringComparison.Ordinal) || name.StartsWith("s_inno_", StringComparison.Ordinal)
            || name.StartsWith("v_texcoord", StringComparison.Ordinal) || name.StartsWith("v_color", StringComparison.Ordinal)
@@ -451,9 +451,9 @@ internal sealed class BgfxSourceDeclarationParser(
               or "u_viewRect" or "u_viewTexel" or "u_view" or "u_invView" or "u_proj" or "u_invProj" or "u_viewProj"
               or "u_invViewProj" or "u_model" or "u_modelView" or "u_invModelView" or "u_modelViewProj" or "u_alphaRef4";
 
-    private bool IsQualifier(string value) => value is "const" or "static" or "inline" or "highp" or "mediump" or "lowp";
+    private static bool IsQualifier(string value) => value is "const" or "static" or "inline" or "highp" or "mediump" or "lowp";
 
-    private void Fail(
+    private static void Fail(
         string message,
         BgfxSourceToken token
     ) => throw new BgfxSourceSyntaxException(message, token.position);

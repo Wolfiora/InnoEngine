@@ -257,7 +257,6 @@ public sealed class ScenePropertySerialization
         SerializationRegistry serialization,
         IAssetReferenceResolver? assets
     ) {
-        var emptyContext = new SerializationContext();
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(serialization);
         if (target is not ISerializable serializable)
@@ -265,7 +264,7 @@ public sealed class ScenePropertySerialization
             throw new ArgumentException($"Scene object '{target.GetType().FullName}' is not serializable.", nameof(target));
         }
         ScenePropertyReferenceScope references = CreateReferences(ResolveScene(target));
-        SerializationContext context = assets is null ? emptyContext : m_assetSerializationContext.Create(assets);
+        SerializationContext context = assets is null ? SerializationContext.empty : m_assetSerializationContext.Create(assets);
         using (references.Enter())
         {
             return serialization.CapturePropertiesData(serializable, context);
@@ -341,7 +340,6 @@ public sealed class ScenePropertySerialization
         IAssetReferenceResolver? assets,
         SerializationPropertyRestoreMode mode = SerializationPropertyRestoreMode.Strict
     ) {
-        var emptyContext = new SerializationContext();
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(serialization);
         if (target is not ISerializable serializable)
@@ -349,19 +347,19 @@ public sealed class ScenePropertySerialization
             throw new ArgumentException($"Scene object '{target.GetType().FullName}' is not serializable.", nameof(target));
         }
         ScenePropertyReferenceScope references = CreateReferences(ResolveScene(target));
-        SerializationContext context = assets is null ? emptyContext : m_assetSerializationContext.Create(assets);
+        SerializationContext context = assets is null ? SerializationContext.empty : m_assetSerializationContext.Create(assets);
         using (references.Enter())
         {
             return serialization.RestorePropertiesData(serializable, data, mode, context);
         }
     }
 
-    internal ScenePropertyReferenceScope CreateReferences(
+    internal static ScenePropertyReferenceScope CreateReferences(
         GameScene scene,
         IReadOnlyDictionary<Guid, Guid>? aliases = null
     ) => new(scene, aliases);
 
-    internal GameScene ResolveScene(EngineObject target)
+    internal static GameScene ResolveScene(EngineObject target)
     {
         if (target.isDestroyed)
         {

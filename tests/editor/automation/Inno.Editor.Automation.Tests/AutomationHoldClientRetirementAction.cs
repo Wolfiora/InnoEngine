@@ -10,6 +10,6 @@ public sealed class AutomationHoldClientRetirementAction : EditorAction
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         AutomationClientRetirementProbe.Hold(context.clientID);
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

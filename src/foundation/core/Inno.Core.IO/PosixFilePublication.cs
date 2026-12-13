@@ -47,7 +47,7 @@ internal readonly partial struct PosixFilePublication
         }
     }
 
-    private IOException CleanupFailure(
+    private static IOException CleanupFailure(
         string source,
         string destination,
         Exception exception

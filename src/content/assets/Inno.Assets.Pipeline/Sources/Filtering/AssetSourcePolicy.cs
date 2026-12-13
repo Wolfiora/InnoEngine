@@ -10,7 +10,34 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 public sealed class AssetSourcePolicy
 {
-    private readonly AtomicFile m_atomicFile = new();
+    private static readonly string[] DEFAULT_FILE_NAMES =
+    [
+        ".DS_Store",
+        ".directory",
+        "Desktop.ini",
+        "ehthumbs.db",
+        "Icon\r",
+        "Thumbs.db"
+    ];
+
+    private static readonly string[] DEFAULT_DIRECTORY_NAMES =
+    [
+        ".git",
+        ".hg",
+        ".idea",
+        ".svn",
+        ".vs",
+        ".vscode",
+        "__MACOSX",
+        "bin",
+        "obj"
+    ];
+
+    private static readonly string[] DEFAULT_PREFIXES = [".#", "._", "~$"];
+
+    private static readonly string[] DEFAULT_SUFFIXES =
+        [".bak", ".deps.json", ".orig", ".pdb", ".swo", ".swp", ".temp", ".tmp", "~"];
+
     private readonly HashSet<string> m_fileNames;
     private readonly HashSet<string> m_directoryNames;
     private readonly string[] m_prefixes;
@@ -43,32 +70,18 @@ public sealed class AssetSourcePolicy
         IEnumerable<string>? ignoredPrefixes,
         IEnumerable<string>? ignoredSuffixes
     ) {
-        m_fileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ".DS_Store",
-            ".directory",
-            "Desktop.ini",
-            "ehthumbs.db",
-            "Icon\r",
-            "Thumbs.db"
-        };
-        m_directoryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ".git",
-            ".hg",
-            ".idea",
-            ".svn",
-            ".vs",
-            ".vscode",
-            "__MACOSX",
-            "bin",
-            "obj"
-        };
+        m_fileNames = new HashSet<string>(DEFAULT_FILE_NAMES, StringComparer.OrdinalIgnoreCase);
+        m_directoryNames = new HashSet<string>(DEFAULT_DIRECTORY_NAMES, StringComparer.OrdinalIgnoreCase);
         AddNonEmpty(m_fileNames, ignoredFileNames);
         AddNonEmpty(m_directoryNames, ignoredDirectoryNames);
-        m_prefixes = Combine([".#", "._", "~$"], ignoredPrefixes);
-        m_suffixes = Combine([".bak", ".deps.json", ".orig", ".pdb", ".swo", ".swp", ".temp", ".tmp", "~"], ignoredSuffixes);
+        m_prefixes = Combine(DEFAULT_PREFIXES, ignoredPrefixes);
+        m_suffixes = Combine(DEFAULT_SUFFIXES, ignoredSuffixes);
     }
+
+    /// <summary>
+    /// Gets the default source policy.
+    /// </summary>
+    public static AssetSourcePolicy defaultPolicy { get; } = new();
 
     /// <summary>
     /// Determines whether an entry is excluded from the source database.
@@ -95,7 +108,7 @@ public sealed class AssetSourcePolicy
         {
             return true;
         }
-        if (!isDirectory && (m_fileNames.Contains(name) || IsGeneratedPath(name) || m_atomicFile.IsCandidatePath(name)))
+        if (!isDirectory && (m_fileNames.Contains(name) || IsGeneratedPath(name) || AtomicFile.IsCandidatePath(name)))
         {
             return true;
         }
@@ -125,11 +138,11 @@ public sealed class AssetSourcePolicy
     /// <returns>
     /// <see langword="true"/> when the operation succeeds or its condition is satisfied; otherwise, <see langword="false"/>.
     /// </returns>
-    public bool IsGeneratedPath(string relativePath)
+    public static bool IsGeneratedPath(string relativePath)
         => relativePath.EndsWith(".imeta", StringComparison.OrdinalIgnoreCase)
            || relativePath.EndsWith(".abin", StringComparison.OrdinalIgnoreCase);
 
-    private void AddNonEmpty(
+    private static void AddNonEmpty(
         HashSet<string> target,
         IEnumerable<string>? values
     ) {
@@ -146,7 +159,7 @@ public sealed class AssetSourcePolicy
         }
     }
 
-    private string[] Combine(
+    private static string[] Combine(
         string[] defaults,
         IEnumerable<string>? additional
     ) {

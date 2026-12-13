@@ -11,7 +11,7 @@ namespace Inno.Runtime;
 /// </summary>
 public sealed class RuntimeManifestEnvelope
 {
-    private readonly UTF8Encoding m_utf8 = new(false, true);
+    private static readonly UTF8Encoding UTF8 = new(false, true);
 
     /// <summary>
     /// Encodes a validated runtime manifest into the strict deployment envelope.
@@ -140,7 +140,7 @@ public sealed class RuntimeManifestEnvelope
         return manifest;
     }
 
-    internal void ValidatePersistentDataPath(string persistentDataPath)
+    internal static void ValidatePersistentDataPath(string persistentDataPath)
     {
         if (persistentDataPath is null)
         {
@@ -164,9 +164,9 @@ public sealed class RuntimeManifestEnvelope
         }
     }
 
-    private ReadOnlySpan<byte> magic => "INNORTM\0"u8;
+    private static ReadOnlySpan<byte> magic => "INNORTM\0"u8;
 
-    private void Parse(
+    private static void Parse(
         ReadOnlySpan<byte> data,
         out string applicationID,
         out string persistentDataPath,
@@ -186,7 +186,7 @@ public sealed class RuntimeManifestEnvelope
         }
         try
         {
-            applicationID = m_utf8.GetString(data.Slice(offset, applicationIDLength));
+            applicationID = UTF8.GetString(data.Slice(offset, applicationIDLength));
         }
         catch (DecoderFallbackException exception)
         {
@@ -202,7 +202,7 @@ public sealed class RuntimeManifestEnvelope
         }
         try
         {
-            persistentDataPath = m_utf8.GetString(data.Slice(offset, persistentDataPathLength));
+            persistentDataPath = UTF8.GetString(data.Slice(offset, persistentDataPathLength));
         }
         catch (DecoderFallbackException exception)
         {
@@ -218,7 +218,7 @@ public sealed class RuntimeManifestEnvelope
         payload = data[offset..];
     }
 
-    private void ValidateApplicationID(string applicationID)
+    private static void ValidateApplicationID(string applicationID)
     {
         if (string.IsNullOrWhiteSpace(applicationID))
         {

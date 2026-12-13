@@ -21,7 +21,7 @@ public sealed class NuGetBindingDependencyTests
     public async Task RuntimeConsumptionUsesAnExactPackageWithoutARepositorySourceReference(string project)
     {
         string root = TestRepository.GetRoot(typeof(NuGetBindingDependencyTests).Assembly);
-        string host = m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string host = ToolchainEnvironment.ResolveExecutable("dotnet");
         string output = await m_toolchainEnvironment.CaptureOutputAsync(
             host,
             [
@@ -59,7 +59,7 @@ public sealed class NuGetBindingDependencyTests
     public async Task RestoredRuntimePackageMatchesItsDeclaredVersionAndNuGetContentIdentity()
     {
         string root = TestRepository.GetRoot(typeof(NuGetBindingDependencyTests).Assembly);
-        string host = m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string host = ToolchainEnvironment.ResolveExecutable("dotnet");
         string workspace = Path.Combine(Path.GetTempPath(), "InnoNuGetIdentity", Guid.NewGuid().ToString("N"));
         try
         {

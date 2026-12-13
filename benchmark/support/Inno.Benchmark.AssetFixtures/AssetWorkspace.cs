@@ -25,7 +25,7 @@ public sealed class AssetWorkspace : IDisposable
             Directory.CreateDirectory(Path.Combine(assetRoot, folder));
             string local = $"{folder}/note{index:D5}.txt";
             File.WriteAllText(Path.Combine(assetRoot, local), $"asset {index} " + new string('a', 512));
-            paths[index] = new AssetPath(new AssetSourceID(), local);
+            paths[index] = AssetPath.Project(local);
         }
     }
 
@@ -43,7 +43,7 @@ public sealed class AssetWorkspace : IDisposable
             services.identities,
             services.diagnostics,
             services.logs,
-            new AssetPipelineOptions(assetRoot, libraryRoot) with { enableFileSystemWatcher = false }
+            AssetPipelineOptions.Create(assetRoot, libraryRoot) with { enableFileSystemWatcher = false }
         );
 
     public void ClearLibrary() => BenchmarkPaths.Delete(libraryRoot);

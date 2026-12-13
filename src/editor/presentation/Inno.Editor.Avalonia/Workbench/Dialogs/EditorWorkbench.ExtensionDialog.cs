@@ -85,7 +85,7 @@ internal sealed partial class EditorWorkbench
             dialog.Height = policy.initialSize.Y;
         }
 
-        StackPanel items = m_contentControls.Create(content, m_interactions, m_fileBrowser.ResolveDraggedAsset);
+        StackPanel items = m_contentControls.Create(content, m_fileBrowser.ResolveDraggedAsset);
         Control body = policy.allowScrolling ? new ScrollViewer { Content = items } : items;
         body.Classes.Add("dialog-body");
         var close = new Button { Content = "Close", IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
@@ -127,6 +127,6 @@ internal sealed partial class EditorWorkbench
         }
     }
 
-    private Vector2 ContentBounds(Control control)
+    private static Vector2 ContentBounds(Control control)
         => new((float)Math.Max(1, control.Bounds.Width), (float)Math.Max(1, control.Bounds.Height));
 }

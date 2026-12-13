@@ -18,7 +18,7 @@ public sealed class TypeCatalog : IDisposable
     private readonly TypeCacheCatalogParticipant m_participant;
     private readonly IDisposable m_participantRegistration;
 
-    private TypeCacheSnapshot m_current = new();
+    private TypeCacheSnapshot m_current = TypeCacheSnapshot.empty;
     private long m_nextVersion;
     private bool m_disposed;
     private Exception? m_retirementFailure;
@@ -125,7 +125,7 @@ public sealed class TypeCatalog : IDisposable
                     return;
                 }
                 m_disposed = true;
-                var empty = new TypeCacheSnapshot();
+                TypeCacheSnapshot empty = TypeCacheSnapshot.empty;
                 registries = m_registries.Prepare(empty);
                 m_current = empty;
                 m_nextVersion = 0;
@@ -133,7 +133,7 @@ public sealed class TypeCatalog : IDisposable
             registries.Activate();
             registries.Complete();
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
         {
             RetainFailedRetirement(failure, (object?)registries ?? m_registries);
             throw;
@@ -314,9 +314,10 @@ public sealed class TypeCatalog : IDisposable
             {
                 previous = owner.m_current;
             }
-            TypeCacheSnapshot candidate = previous.BuildNext(
+            TypeCacheSnapshot candidate = TypeCacheSnapshot.Build(
                 catalog,
                 owner.m_source,
+                previous,
                 Interlocked.Increment(ref owner.m_nextVersion)
             );
             TypeRegistryRefreshSet registries = owner.m_registries.Prepare(candidate);
@@ -356,7 +357,7 @@ public sealed class TypeCatalog : IDisposable
                 registries.Activate();
                 m_activated = true;
             }
-            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
             {
                 owner.RetainFailedRetirement(failure, this);
                 throw;
@@ -390,7 +391,7 @@ public sealed class TypeCatalog : IDisposable
             {
                 registries.Complete();
             }
-            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
             {
                 owner.RetainFailedRetirement(failure, this);
                 throw;
@@ -426,7 +427,7 @@ public sealed class TypeCatalog : IDisposable
             {
                 registries.Rollback();
             }
-            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
             {
                 owner.RetainFailedRetirement(failure, this);
                 throw;

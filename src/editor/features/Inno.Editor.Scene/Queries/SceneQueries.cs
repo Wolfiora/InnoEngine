@@ -285,9 +285,9 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
             _ => target.GetType().FullName ?? target.GetType().Name
         };
         return new SceneObjectSnapshot(
-            new EditorObjectReference(target),
-            new EditorObjectReference(scene),
-            parent is null ? null : new EditorObjectReference(parent),
+            EditorObjectReference.Capture(target),
+            EditorObjectReference.Capture(scene),
+            parent is null ? null : EditorObjectReference.Capture(parent),
             kind,
             type.stableID,
             typeName,

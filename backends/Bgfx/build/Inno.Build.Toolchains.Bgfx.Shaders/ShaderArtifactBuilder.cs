@@ -220,7 +220,7 @@ public sealed class ShaderArtifactBuilder
             logs,
             new AssetPipelineOptions() { assetRoot = Path.GetFullPath(assetRoot), libraryRoot = Path.Combine(scratch, "Library") }
         );
-        var path = new AssetPath(new AssetSourceID(), shaderPath);
+        AssetPath path = AssetPath.Project(shaderPath);
         // A fresh source import must succeed. An earlier build artifact never masks current source errors.
         if (!assets.Import(path))
         {
@@ -233,7 +233,7 @@ public sealed class ShaderArtifactBuilder
         ShaderCompilationResult result = compiler.CompileGraphAsync(
             shader,
             target,
-            new RenderShaderVariant(),
+            RenderShaderVariant.empty,
             types,
             serialization,
             new AssetSerializationContext().Create(assets),

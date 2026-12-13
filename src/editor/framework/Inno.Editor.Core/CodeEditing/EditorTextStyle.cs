@@ -9,8 +9,68 @@ namespace Inno.Editor.Core;
 /// Language providers can declare their own immutable styles with a namespace-qualified key.
 /// Presentations can look up that key, then walk its fallback chain, before using the default text appearance.
 /// </remarks>
-public sealed record EditorTextStyle
+public sealed class EditorTextStyle
 {
+    /// <summary>
+    /// A reserved language keyword.
+    /// </summary>
+    public static readonly EditorTextStyle KEYWORD = new("keyword");
+
+    /// <summary>
+    /// A source comment.
+    /// </summary>
+    public static readonly EditorTextStyle COMMENT = new("comment");
+
+    /// <summary>
+    /// A string or character literal.
+    /// </summary>
+    public static readonly EditorTextStyle STRING = new("string");
+
+    /// <summary>
+    /// A literal value.
+    /// </summary>
+    public static readonly EditorTextStyle LITERAL = new("literal", STRING);
+
+    /// <summary>
+    /// A numeric literal.
+    /// </summary>
+    public static readonly EditorTextStyle NUMBER = new("number");
+
+    /// <summary>
+    /// A documentation comment.
+    /// </summary>
+    public static readonly EditorTextStyle DOCUMENTATION = new("documentation");
+
+    /// <summary>
+    /// A method declaration name.
+    /// </summary>
+    public static readonly EditorTextStyle METHOD = new("method");
+
+    /// <summary>
+    /// A field declaration name.
+    /// </summary>
+    public static readonly EditorTextStyle FIELD = new("field");
+
+    /// <summary>
+    /// A brace, bracket, or parenthesis outside comments and literals.
+    /// </summary>
+    public static readonly EditorTextStyle DELIMITER = new("delimiter");
+
+    /// <summary>
+    /// A type name.
+    /// </summary>
+    public static readonly EditorTextStyle TYPE = new("type");
+
+    /// <summary>
+    /// A parameter name.
+    /// </summary>
+    public static readonly EditorTextStyle PARAMETER = new("parameter");
+
+    /// <summary>
+    /// A local variable name.
+    /// </summary>
+    public static readonly EditorTextStyle LOCAL = new("local");
+
     /// <summary>
     /// Declares a syntax role and its optional fallback.
     /// </summary>

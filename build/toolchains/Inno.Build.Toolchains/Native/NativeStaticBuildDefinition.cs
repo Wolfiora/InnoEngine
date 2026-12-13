@@ -79,7 +79,7 @@ public sealed class NativeStaticBuildDefinition
     /// </summary>
     public IReadOnlyList<string> logicalOutputs { get; }
 
-    private string ValidatePath(string path)
+    private static string ValidatePath(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         string portable = path.Replace('\\', '/');

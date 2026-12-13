@@ -66,7 +66,7 @@ internal sealed class EditorDropRouter(
         if (!TryResolve(identity, context, out EditorExtensionCatalog.DropRegistration? registration)
             || registration is null
         ) {
-            return new EditorDropStatus(false, EditorDropVisual.None);
+            return EditorDropStatus.rejected;
         }
         try
         {
@@ -82,7 +82,7 @@ internal sealed class EditorDropRouter(
             {
                 log.Write(LogLevel.Error, "Editor drop query failed: {0}", [exception]);
             }
-            return new EditorDropStatus(false, EditorDropVisual.None);
+            return EditorDropStatus.rejected;
         }
     }
 
@@ -93,13 +93,13 @@ internal sealed class EditorDropRouter(
         if (!TryResolve(identity, context, out EditorExtensionCatalog.DropRegistration? registration)
             || registration is null
         ) {
-            return new EditorDropResult(false);
+            return EditorDropResult.rejected;
         }
         try
         {
             if (!registration.drop.Query(context).canDrop)
             {
-                return new EditorDropResult(false);
+                return EditorDropResult.rejected;
             }
             EditorDropResult result = registration.drop.Drop(context);
             if (result.accepted)
@@ -111,7 +111,7 @@ internal sealed class EditorDropRouter(
         catch (Exception exception)
         {
             log.Write(LogLevel.Error, "Editor drop failed: {0}", [exception]);
-            return new EditorDropResult(false);
+            return EditorDropResult.rejected;
         }
     }
 

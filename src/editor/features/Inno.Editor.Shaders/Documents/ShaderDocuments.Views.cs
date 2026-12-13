@@ -25,7 +25,7 @@ public sealed partial class ShaderDocuments
     public IReadOnlyList<ShaderGraphView> ReadViews(GraphDocument graph)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        if (m_shaderGraphNodes.IsNodeGraph(graph))
+        if (ShaderGraphNodes.IsNodeGraph(graph))
         {
             return [];
         }

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.IO.Pipes;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -24,7 +25,7 @@ public sealed class EditorAutomationClient : IDisposable
     private int m_activeExchanges;
     private int m_disposed;
 
-    internal EditorAutomationClient(
+    private EditorAutomationClient(
         EditorAutomationSession session,
         NamedPipeClientStream pipe
     ) {
@@ -70,6 +71,26 @@ public sealed class EditorAutomationClient : IDisposable
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Connects to the selected current-user endpoint and verifies the exact live session before returning ownership.
+    /// </summary>
+    /// <param name="session">
+    /// Explicit discovery record. Its project, process and startup identity must also match the live endpoint.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels connection or handshake and releases the partially opened transport.
+    /// </param>
+    /// <returns>
+    /// An owned connected client. The caller must dispose it when finished or disconnected.
+    /// </returns>
+    public static async Task<EditorAutomationClient> ConnectAsync(
+        EditorAutomationSession session,
+        CancellationToken cancellationToken = default
+    ) {
+        var (client, _) = await ConnectWithHandshakeAsync(session, cancellationToken).ConfigureAwait(false);
+        return client;
     }
 
     internal async Task<EditorAutomationResponse> SendCancelableAsync(
@@ -142,7 +163,7 @@ public sealed class EditorAutomationClient : IDisposable
             }
             if (response.artifact is { disposition: EditorAutomationArtifactDisposition.InlineAvailable } artifact)
             {
-                if (artifact.base64 is not null || !m_editorAutomationProtocol.FitsInlineResponse(responseBytes.Length, artifact.byteCount))
+                if (artifact.base64 is not null || !EditorAutomationProtocol.FitsInlineResponse(responseBytes.Length, artifact.byteCount))
                 {
                     throw new InvalidDataException("The Editor advertised an invalid artifact continuation.");
                 }
@@ -171,6 +192,49 @@ public sealed class EditorAutomationClient : IDisposable
                     m_exchange.Dispose();
                 }
             }
+        }
+    }
+
+    internal static async Task<(EditorAutomationClient client, EditorAutomationResponse handshake)> ConnectWithHandshakeAsync(
+        EditorAutomationSession session,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(session);
+        if (session.sessionID == Guid.Empty || session.protocolVersion != EditorAutomationProtocol.PROTOCOL_VERSION
+            || session.pipeName != EditorAutomationSessions.PipeName(session.sessionID)
+        ) {
+            throw new ArgumentException("The discovery record does not identify a current Editor endpoint.", nameof(session));
+        }
+        var pipe = new NamedPipeClientStream(
+            ".",
+            session.pipeName,
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+        var client = new EditorAutomationClient(session, pipe);
+        try
+        {
+            await pipe.ConnectAsync(2000, cancellationToken).ConfigureAwait(false);
+            EditorAutomationResponse response = await client.SendAsync(new EditorAutomationRequest
+            {
+                sessionID = session.sessionID,
+                requestID = Guid.NewGuid(),
+                operation = "hello"
+            }, cancellationToken).ConfigureAwait(false);
+            if (response.status != "Succeeded")
+            {
+                throw new IOException("The Editor rejected this session handshake: " + response.message);
+            }
+            if (response.data is not { } identity || !JsonElement.DeepEquals(identity, EditorAutomationProtocol.Capture(session)))
+            {
+                throw new InvalidDataException("The live Editor identity differs from its project discovery record.");
+            }
+            return (client, response);
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
         }
     }
 }

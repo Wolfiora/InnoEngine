@@ -17,10 +17,9 @@ internal sealed class HierarchyObjectDrop : EditorDrop<GameObject, EngineObject>
         EditorActionRequest? request = CreateRequest(context);
         if (request is null || !context.interactions.Query(request).canExecute)
         {
-            return new EditorDropStatus(false, EditorDropVisual.None);
+            return EditorDropStatus.rejected;
         }
-        return new EditorDropStatus(
-            true,
+        return EditorDropStatus.Accept(
             context.placement switch
             {
                 EditorDropPlacement.Before => EditorDropVisual.InsertBefore,
@@ -35,11 +34,11 @@ internal sealed class HierarchyObjectDrop : EditorDrop<GameObject, EngineObject>
     {
         EditorActionRequest? request = CreateRequest(context);
         return request is not null && context.interactions.Execute(request).succeeded
-               ? new EditorDropResult(true)
-               : new EditorDropResult(false);
+               ? EditorDropResult.Accepted()
+               : EditorDropResult.rejected;
     }
 
-    private EditorActionRequest? CreateRequest(EditorDropContext<GameObject, EngineObject> context)
+    private static EditorActionRequest? CreateRequest(EditorDropContext<GameObject, EngineObject> context)
     {
         GameObject? destination = context.target as GameObject;
         GameScene? scene = destination?.scene ?? context.target as GameScene;
@@ -50,12 +49,12 @@ internal sealed class HierarchyObjectDrop : EditorDrop<GameObject, EngineObject>
         IReadOnlyList<EditorObjectReference> targets = context.untyped.data.targets;
         if (targets.Count == 0)
         {
-            targets = [new EditorObjectReference(context.source)];
+            targets = [EditorObjectReference.Capture(context.source)];
         }
         var move = new SceneObjectMove { scene = scene.identity.persistentID };
         if (context.placement is EditorDropPlacement.Before or EditorDropPlacement.After)
         {
-            if (destination is null || targets.Contains(new EditorObjectReference(destination)))
+            if (destination is null || targets.Contains(EditorObjectReference.Capture(destination)))
             {
                 return null;
             }

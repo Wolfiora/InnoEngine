@@ -16,7 +16,7 @@ public sealed class EventHub : IDisposable
 {
     private readonly WeakReference<EventDispatcher> m_dispatcherRef;
     private readonly object m_gate = new();
-    private HubState m_state = new([]);
+    private HubState m_state = HubState.EMPTY;
     private long m_nextListenerOrder;
     private int m_disposed;
     private int m_attached = 1;
@@ -175,7 +175,7 @@ public sealed class EventHub : IDisposable
 
         lock (m_gate)
         {
-            Volatile.Write(ref m_state, new HubState([]));
+            Volatile.Write(ref m_state, HubState.EMPTY);
         }
 
         if (m_dispatcherRef.TryGetTarget(out EventDispatcher? dispatcher))
@@ -289,7 +289,7 @@ public sealed class EventHub : IDisposable
     /// <returns>
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
-    private Listener[] InsertSorted(
+    private static Listener[] InsertSorted(
         Listener[] source,
         Listener listener
     ) {
@@ -338,7 +338,7 @@ public sealed class EventHub : IDisposable
     /// <returns>
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
-    private Listener[] RemoveByOrder(
+    private static Listener[] RemoveByOrder(
         Listener[] source,
         long listenerOrder
     ) {
@@ -497,6 +497,11 @@ public sealed class EventHub : IDisposable
 
     private sealed class HubState(Dictionary<Type, Listener[]> buckets)
     {
+        /// <summary>
+        /// Gets the empty dispatch snapshot.
+        /// </summary>
+        public static readonly HubState EMPTY = new([]);
+
         /// <summary>
         /// Gets the immutable listener buckets captured for one dispatch operation.
         /// </summary>

@@ -181,7 +181,7 @@ public readonly struct AtomicDirectory
         }
     }
 
-    private bool IsContained(string relativePath)
+    private static bool IsContained(string relativePath)
         => !Path.IsPathRooted(relativePath)
            && relativePath != ".."
            && !relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);

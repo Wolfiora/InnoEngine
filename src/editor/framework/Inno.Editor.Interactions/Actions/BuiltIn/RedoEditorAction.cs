@@ -23,8 +23,8 @@ internal sealed class RedoEditorAction : EditorAction
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => context.history.canRedo
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability(context.history.redoUnavailableReason ?? "There is no change to redo.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable(context.history.redoUnavailableReason ?? "There is no change to redo.");
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext context)
@@ -40,5 +40,5 @@ internal sealed class RedoEditorAction : EditorAction
     /// The operation outcome and any produced identities.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext context)
-        => new EditorActionResult(context.history.Redo());
+        => EditorActionResult.FromHistory(context.history.Redo());
 }

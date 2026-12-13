@@ -20,11 +20,11 @@ internal sealed class AutomationTransportProbe : IdentityObject
         EditorActionContext context,
         byte counter
     ) {
-        var change = new EditorHistoryChange(HISTORY, new EditorHistoryPayload([counter]));
+        var change = new EditorHistoryChange(HISTORY, EditorHistoryPayload.FromBytes([counter]));
         EditorHistoryResult applied = context.history.Execute("Advance transport probe", change);
         return applied.succeeded
-               ? new EditorActionResult(new EditorObjectReference(this))
-               : new EditorActionResult(EditorActionStatus.Failed, applied.message);
+               ? EditorActionResult.Success(EditorObjectReference.Capture(this))
+               : EditorActionResult.Failure(EditorActionStatus.Failed, applied.message);
     }
 
     [EditorAction(CREATE, transactional = true, description = "Records a probe creation and returns its wire target.")]
@@ -52,7 +52,7 @@ internal sealed class AutomationTransportProbe : IdentityObject
             {
                 return probe.m_creations;
             }
-            return context.target == new EditorObjectReference(probe)
+            return context.target == EditorObjectReference.Capture(probe)
                    ? probe.m_value
                    : throw new ArgumentException("Unknown transport probe target.");
         }
@@ -76,7 +76,7 @@ internal sealed class AutomationTransportProbe : IdentityObject
             EditorHistoryContext context,
             EditorHistoryChange change,
             EditorHistoryDirection direction
-        ) => new EditorHistoryAvailability();
+        ) => EditorHistoryAvailability.Available();
 
         /// <inheritdoc/>
         protected override EditorHistoryResult Apply(
@@ -93,7 +93,7 @@ internal sealed class AutomationTransportProbe : IdentityObject
             {
                 probe.m_value += delta;
             }
-            return new EditorHistoryResult();
+            return EditorHistoryResult.Success();
         }
     }
 }

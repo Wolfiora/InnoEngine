@@ -15,57 +15,7 @@ namespace Inno.Scene;
 [StableTypeID("56815f6e-87bb-421b-af5f-c43b9171ce84")]
 public sealed class SceneAsset : AssetObject
 {
-    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private byte[] m_pendingPayload = [];
-
-    /// <summary>
-    /// Creates an empty asset for deserialization.
-    /// </summary>
-    public SceneAsset() {}
-
-    /// <summary>
-    /// Creates an imported scene asset from validated runtime content produced by the scene asset pipeline.
-    /// </summary>
-    /// <param name="payload">
-    /// The complete serialized runtime scene graph.
-    /// </param>
-    /// <param name="dependencies">
-    /// The direct persistent asset dependencies captured with the scene graph.
-    /// </param>
-    [ScriptingApiIgnore]
-    public SceneAsset(
-        ReadOnlySpan<byte> payload,
-        IReadOnlyList<AssetDependency> dependencies
-    ) {
-        ArgumentNullException.ThrowIfNull(dependencies);
-        if (payload.IsEmpty)
-        {
-            throw new ArgumentException("Imported scene content cannot be empty.", nameof(payload));
-        }
-        m_pendingPayload = payload.ToArray();
-        this.sourceDependencies = dependencies.ToArray();
-    }
-
-    /// <summary>
-    /// Captures a runtime scene into a new unsaved scene asset.
-    /// </summary>
-    /// <param name="scene">
-    /// Scene to capture.
-    /// </param>
-    /// <param name="serialization">
-    /// The serialization registry that owns the active scene converter generation.
-    /// </param>
-    /// <param name="assets">
-    /// The asset database generation used to resolve references while collecting dependencies.
-    /// </param>
-    [ScriptingApiIgnore]
-    public SceneAsset(
-        GameScene scene,
-        SerializationRegistry serialization,
-        IAssetReferenceResolver assets
-    ) {
-        CaptureFrom(scene, serialization, assets);
-    }
 
     /// <summary>
     /// Replaces the pending source content with a fresh capture while preserving this asset identity.
@@ -89,7 +39,7 @@ public sealed class SceneAsset : AssetObject
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(assets);
         var dependencyCollection = new AssetDependencyCollection();
-        SerializationContext context = m_assetSerializationContext.Create(assets, dependencyCollection);
+        SerializationContext context = new AssetSerializationContext().Create(assets, dependencyCollection);
         m_pendingPayload = serialization.Serialize(scene, context);
         sourceDependencies = dependencyCollection.dependencies.ToArray();
     }
@@ -113,7 +63,7 @@ public sealed class SceneAsset : AssetObject
     ) {
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(assets);
-        SerializationContext context = m_assetSerializationContext.Create(assets)
+        SerializationContext context = new AssetSerializationContext().Create(assets)
             .With<AssetObject>(this);
         GameScene scene = serialization.Deserialize<GameScene>(GetPayload(), context);
         if (!string.IsNullOrWhiteSpace(assetPath.localPath))
@@ -147,7 +97,7 @@ public sealed class SceneAsset : AssetObject
     ) {
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(assets);
-        SerializationContext context = m_assetSerializationContext.Create(assets);
+        SerializationContext context = new AssetSerializationContext().Create(assets);
         GameScene scene = serialization.Deserialize<GameScene>(GetPayload(), context);
         scene.SetSourceAsset(this);
         if (!string.IsNullOrWhiteSpace(assetPath.localPath))
@@ -165,6 +115,61 @@ public sealed class SceneAsset : AssetObject
     /// </returns>
     [ScriptingApiIgnore]
     public EngineAssetContent CaptureContent() => new(GetPayload(), sourceDependencies);
+
+    /// <summary>
+    /// Captures a runtime scene into a new unsaved scene asset.
+    /// </summary>
+    /// <param name="scene">
+    /// Scene to capture.
+    /// </param>
+    /// <param name="serialization">
+    /// The serialization registry that owns the active scene converter generation.
+    /// </param>
+    /// <param name="assets">
+    /// The asset database generation used to resolve references while collecting dependencies.
+    /// </param>
+    /// <returns>
+    /// A detached scene asset that an authoring asset database can save.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public static SceneAsset Capture(
+        GameScene scene,
+        SerializationRegistry serialization,
+        IAssetReferenceResolver assets
+    ) {
+        var asset = new SceneAsset();
+        asset.CaptureFrom(scene, serialization, assets);
+        return asset;
+    }
+
+    /// <summary>
+    /// Creates an imported scene asset from validated runtime content produced by the scene asset pipeline.
+    /// </summary>
+    /// <param name="payload">
+    /// The complete serialized runtime scene graph.
+    /// </param>
+    /// <param name="dependencies">
+    /// The direct persistent asset dependencies captured with the scene graph.
+    /// </param>
+    /// <returns>
+    /// A scene asset ready for an asset import writer to commit.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public static SceneAsset CreateImported(
+        ReadOnlySpan<byte> payload,
+        IReadOnlyList<AssetDependency> dependencies
+    ) {
+        ArgumentNullException.ThrowIfNull(dependencies);
+        if (payload.IsEmpty)
+        {
+            throw new ArgumentException("Imported scene content cannot be empty.", nameof(payload));
+        }
+        return new SceneAsset
+        {
+            m_pendingPayload = payload.ToArray(),
+            sourceDependencies = dependencies.ToArray()
+        };
+    }
 
     [SerializableProperty]
     internal AssetDependency[] sourceDependencies { get; set; } = [];

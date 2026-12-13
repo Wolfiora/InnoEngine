@@ -11,8 +11,8 @@ internal sealed class AvaloniaLightThemeAction(AvaloniaTheme theme) : EditorActi
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => theme.available
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability("The desktop presentation is unavailable.");
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable("The desktop presentation is unavailable.");
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext context) => new(isChecked: theme.isLight);
@@ -22,6 +22,6 @@ internal sealed class AvaloniaLightThemeAction(AvaloniaTheme theme) : EditorActi
     {
         context.cancellationToken.ThrowIfCancellationRequested();
         theme.isLight = !theme.isLight;
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

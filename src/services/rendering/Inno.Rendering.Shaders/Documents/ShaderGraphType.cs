@@ -10,43 +10,6 @@ namespace Inno.Rendering.Shaders;
 public sealed class ShaderGraphType : ISerializable
 {
     /// <summary>
-    /// Creates the default serializable descriptor.
-    /// </summary>
-    public ShaderGraphType() {}
-
-    /// <summary>
-    /// Captures a full immutable source type as reload-safe authoring data.
-    /// </summary>
-    /// <param name="type">
-    /// Atomic, aggregate or storage type to capture.
-    /// </param>
-    public ShaderGraphType(ShaderSourceType type)
-    {
-        ArgumentNullException.ThrowIfNull(type);
-        this.id = type.id;
-        this.element = type.elementType is null ? null : new ShaderGraphType(type.elementType);
-        this.length = type.elementCount;
-        this.fieldNames = type.fields.Select(static field => field.name).ToArray();
-        this.fieldTypes = type.fields.Select(static field => new ShaderGraphType(field.type)).ToArray();
-        if (type.storage is ShaderStorageType storage)
-        {
-            this.isStorage = true;
-            this.isImage = storage.isImage;
-            this.access = storage.access;
-            this.dimension = storage.dimension;
-            this.isArray = storage.array;
-            if (storage.isImage)
-            {
-                this.format = storage.format!.Value;
-            }
-            else
-            {
-                this.storageElement = new ShaderGraphType(storage.valueType);
-            }
-        }
-    }
-
-    /// <summary>
     /// Gets or sets the atomic or nominal structure type identity.
     /// </summary>
     [SerializableProperty]
@@ -136,10 +99,10 @@ public sealed class ShaderGraphType : ISerializable
             {
                 throw new InvalidOperationException("A storage type cannot also be an array or structure.");
             }
-            return new ShaderSourceType(
+            return ShaderSourceType.Storage(
                 isImage
-                ? new ShaderStorageType(format, access, dimension, isArray)
-                : new ShaderStorageType(
+                ? ShaderStorageType.Image(format, access, dimension, isArray)
+                : ShaderStorageType.Buffer(
                     (storageElement ?? throw new InvalidOperationException("A storage buffer requires its element type.")).CreateType(),
                     access
                 )
@@ -151,20 +114,59 @@ public sealed class ShaderGraphType : ISerializable
             {
                 throw new InvalidOperationException("An array cannot also declare structure fields.");
             }
-            return new ShaderSourceType(element.CreateType(), length);
+            return ShaderSourceType.ArrayOf(element.CreateType(), length);
         }
         if (length != 0 || storageElement is not null)
         {
             throw new InvalidOperationException("A non-array value contains an unexpected element descriptor.");
         }
         return fieldNames.Length == 0
-               ? new ShaderSourceType(id)
-               : new ShaderSourceType(
+               ? ShaderSourceType.Atomic(id)
+               : ShaderSourceType.Structure(
                    id,
                    fieldNames.Select((
                        name,
                        index
                    ) => new ShaderSourceField(name, fieldTypes[index].CreateType())).ToArray()
                );
+    }
+
+    /// <summary>
+    /// Captures a full immutable source type as reload-safe authoring data.
+    /// </summary>
+    /// <param name="type">
+    /// Atomic, aggregate or storage type to capture.
+    /// </param>
+    /// <returns>
+    /// A detached descriptor whose reconstructed type has the same complete interface.
+    /// </returns>
+    public static ShaderGraphType Capture(ShaderSourceType type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        var result = new ShaderGraphType
+        {
+            id = type.id,
+            element = type.elementType is null ? null : Capture(type.elementType),
+            length = type.elementCount,
+            fieldNames = type.fields.Select(static field => field.name).ToArray(),
+            fieldTypes = type.fields.Select(static field => Capture(field.type)).ToArray()
+        };
+        if (type.storage is ShaderStorageType storage)
+        {
+            result.isStorage = true;
+            result.isImage = storage.isImage;
+            result.access = storage.access;
+            result.dimension = storage.dimension;
+            result.isArray = storage.array;
+            if (storage.isImage)
+            {
+                result.format = storage.format!.Value;
+            }
+            else
+            {
+                result.storageElement = Capture(storage.valueType);
+            }
+        }
+        return result;
     }
 }

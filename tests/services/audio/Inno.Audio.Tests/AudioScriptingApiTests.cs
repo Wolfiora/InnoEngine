@@ -57,7 +57,10 @@ public sealed class AudioScriptingApiTests
                 identities,
                 host.diagnostics,
                 host.logs,
-                new AssetPipelineOptions(Path.Combine(projectRoot, "Assets"), Path.Combine(projectRoot, "Library")) with
+                AssetPipelineOptions.Create(
+                    Path.Combine(projectRoot, "Assets"),
+                    Path.Combine(projectRoot, "Library")
+                ) with
                 {
                     enableFileSystemWatcher = false
                 }
@@ -107,7 +110,7 @@ public sealed class AudioScriptingApiTests
                         AudioMixerBuilder builder,
                         SerializedAudioExtensionState state)
                     {
-                        builder.AddBus(new AudioBusID("tests.audio.bus"), new AudioBusID(AudioBusID.MASTER_ID));
+                        builder.AddBus(new AudioBusID("tests.audio.bus"), AudioBusID.master);
                     }
                 }
 

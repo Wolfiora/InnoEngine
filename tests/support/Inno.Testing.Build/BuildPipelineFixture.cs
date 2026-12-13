@@ -83,7 +83,7 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
             m_identities,
             m_engine.diagnostics,
             m_engine.logs,
-            new AssetPipelineOptions(assetRoot, libraryRoot) with
+            AssetPipelineOptions.Create(assetRoot, libraryRoot) with
             {
                 enableFileSystemWatcher = false
             }
@@ -139,8 +139,8 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
         scene.CreateObject("Player");
         Assert.True(
             m_assets.Save(
-                new AssetPath(new AssetSourceID(), "Scenes/Startup.iscene"),
-                new SceneAsset(scene, m_engine.serialization, m_assets)
+                AssetPath.Project("Scenes/Startup.iscene"),
+                SceneAsset.Capture(scene, m_engine.serialization, m_assets)
             )
         );
     }
@@ -164,7 +164,7 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
                     m_engine.serialization,
                     m_engine.types,
                     m_macShaders.target,
-                    [new GraphicsApi(GraphicsApi.METAL_ID)],
+                    [GraphicsApi.metal],
                     new ToolRunner()
                 )
             ),
@@ -176,10 +176,10 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
                     m_engine.types,
                     m_windowsShaders.target,
                     [
-                        new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
-                        new GraphicsApi(GraphicsApi.DIRECT3D12_ID),
-                        new GraphicsApi(GraphicsApi.VULKAN_ID),
-                        new GraphicsApi(GraphicsApi.OPEN_GL_ID)
+                        GraphicsApi.direct3D11,
+                        GraphicsApi.direct3D12,
+                        GraphicsApi.vulkan,
+                        GraphicsApi.openGL
                     ],
                     new ToolRunner()
                 )
@@ -235,7 +235,7 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
             );
         }
 
-        public ManagedDeploymentID id => new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR);
+        public ManagedDeploymentID id => ManagedDeploymentID.coreClr;
 
         public ManagedDeploymentCapabilities capabilities { get; }
 
@@ -329,7 +329,7 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
         public BuildTargetID id => new BuildTargetID("macos-arm64");
         public BuildTargetID target => id;
 
-        public ManagedDeploymentID defaultManagedDeployment => new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR);
+        public ManagedDeploymentID defaultManagedDeployment => ManagedDeploymentID.coreClr;
 
         public string runtimeIdentifier => "osx-arm64";
 

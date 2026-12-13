@@ -116,7 +116,7 @@ internal sealed class RenderResourceCache<TKey, TEntry>(
                     throw new RetirementPendingException("A retired GPU resource still owns unfinished work.");
                 }
             }
-            catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
             {
                 if (failures.Count != 0)
                 {

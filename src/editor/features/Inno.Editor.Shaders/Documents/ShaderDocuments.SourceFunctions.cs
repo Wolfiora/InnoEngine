@@ -38,7 +38,7 @@ public sealed partial class ShaderDocuments
             sourceID = ReadNodeValue(node, "sourceId", Guid.Empty);
         }
         catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
-                                        && new RetirementFailure(failure).FindPending() is null)
+                                        && RetirementPendingException.Find(failure) is null)
         {
             return false;
         }

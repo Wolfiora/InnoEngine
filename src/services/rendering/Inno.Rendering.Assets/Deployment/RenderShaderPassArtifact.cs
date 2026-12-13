@@ -56,7 +56,7 @@ public sealed class RenderShaderPassArtifact
         this.name = name;
         this.programKind = programKind;
         this.rasterState = CloneRasterState(rasterState);
-        this.shaderInterface = shaderInterface.Copy();
+        this.shaderInterface = CloneInterface(shaderInterface);
         m_stages = Array.AsReadOnly(stageSnapshot);
     }
 
@@ -85,7 +85,21 @@ public sealed class RenderShaderPassArtifact
     /// </summary>
     public IReadOnlyList<RenderShaderStageArtifact> stages => m_stages;
 
-    internal RenderRasterState CloneRasterState(RenderRasterState source)
+    internal static ShaderInterface CloneInterface(ShaderInterface source)
+        => new(
+            source.bindings.Select(static binding => new ShaderInterfaceBinding(
+                binding.id,
+                binding.type,
+                binding.stages,
+                binding.arrayCount,
+                binding.bindingKind,
+                binding.storageAccess,
+                binding.nativeName,
+                binding.location
+            )).ToArray()
+        );
+
+    internal static RenderRasterState CloneRasterState(RenderRasterState source)
         => new()
     {
         topology = source.topology,
@@ -98,7 +112,7 @@ public sealed class RenderShaderPassArtifact
         multisampling = source.multisampling
     };
 
-    private void ValidateStages(
+    private static void ValidateStages(
         ShaderProgramKind programKind,
         IReadOnlyCollection<RenderShaderStageArtifact> stages
     ) {

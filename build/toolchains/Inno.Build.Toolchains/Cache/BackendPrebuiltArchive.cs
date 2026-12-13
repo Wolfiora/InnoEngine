@@ -18,7 +18,7 @@ public sealed class BackendPrebuiltArchive
 {
     private const string MANIFEST = "manifest.json";
     private const long MAX_BYTES = 8L * 1024 * 1024 * 1024;
-    private readonly DateTimeOffset m_epoch = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset EPOCH = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>
     /// Creates a fresh platform ZIP from an explicit inventory and an owned staging directory.
@@ -78,7 +78,7 @@ public sealed class BackendPrebuiltArchive
                         path,
                         path.EndsWith(".zip", StringComparison.Ordinal) ? CompressionLevel.NoCompression : CompressionLevel.Fastest
                     );
-                    entry.LastWriteTime = m_epoch;
+                    entry.LastWriteTime = EPOCH;
                     entry.ExternalAttributes = 0;
                     return entry;
                 }
@@ -121,7 +121,6 @@ public sealed class BackendPrebuiltArchive
         string destination,
         CancellationToken cancellationToken = default
     ) {
-        var directories = new ProcessDirectoryStore();
         var paths = new PathBoundary();
         var atomicFile = new AtomicFile();
         var atomicDirectory = new AtomicDirectory();
@@ -149,7 +148,7 @@ public sealed class BackendPrebuiltArchive
         {
             throw new InvalidDataException("Backend target or inventory does not match the request.");
         }
-        using ProcessOwnedDirectory staging = await directories.CreateAsync(parent, cancellationToken).ConfigureAwait(false);
+        using ProcessOwnedDirectory staging = await ProcessOwnedDirectory.CreateAsync(parent, cancellationToken).ConfigureAwait(false);
         string payload = Path.Combine(staging.directory, "payload");
         Directory.CreateDirectory(payload);
         Dictionary<string, FileRecord> expected = inventory.files.ToDictionary(static file => file.path, StringComparer.Ordinal);
@@ -190,7 +189,7 @@ public sealed class BackendPrebuiltArchive
         atomicDirectory.Publish(payload, output, cancellationToken);
     }
 
-    private Inventory Read(Stream input)
+    private static Inventory Read(Stream input)
     {
         Inventory inventory = JsonSerializer.Deserialize<Inventory>(input) ?? throw new InvalidDataException("Missing backend inventory.");
         if (inventory.version != 1 || string.IsNullOrWhiteSpace(inventory.target) || inventory.files is not { Length: > 0 and <= 50_000 })
@@ -209,7 +208,7 @@ public sealed class BackendPrebuiltArchive
                 || !paths.Add(file.path)
                 || file.path.Equals(MANIFEST, StringComparison.OrdinalIgnoreCase)
                 || file.path.Equals("receipt.json", StringComparison.OrdinalIgnoreCase)
-                || file.path.Split('/').Any(part => (
+                || file.path.Split('/').Any(static part => (
                     part is "" or "." or ".." || part.EndsWith('.') || part.EndsWith(' ')
                     || part.Any(static c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-'))
                     || IsReservedName(part)
@@ -221,17 +220,17 @@ public sealed class BackendPrebuiltArchive
         return inventory with { files = inventory.files.OrderBy(static file => file.path, StringComparer.Ordinal).ToArray() };
     }
 
-    private bool IsReservedName(string part)
+    private static bool IsReservedName(string part)
     {
         string name = part.Split('.')[0].ToUpperInvariant();
         return name is "CON" or "PRN" or "AUX" or "NUL"
                || name.Length == 4 && name[..3] is ("LPT" or "COM") && name[3] is >= '1' and <= '9';
     }
 
-    private bool IsDigest(string? value)
+    private static bool IsDigest(string? value)
         => value is { Length: 64 } && value.All(static c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f');
 
-    private void CopyVerified(
+    private static void CopyVerified(
         Stream input,
         Stream output,
         string digest,

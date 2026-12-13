@@ -89,7 +89,7 @@ public sealed class DotNetSdkResolver
         {
             throw new DirectoryNotFoundException($"The managed SDK source owner is absent: '{directory}'.");
         }
-        hostPath = m_toolchainEnvironment.ResolveExecutable(hostPath);
+        hostPath = ToolchainEnvironment.ResolveExecutable(hostPath);
         string information = await m_toolchainEnvironment.CaptureOutputAsync(
             hostPath,
             ["--info"],

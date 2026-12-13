@@ -49,7 +49,7 @@ public sealed unsafe partial class MiniAudioDevice
                     voice.startPending = false;
                 }
             }
-            catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
+            catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
             {
                 CompleteVoice(id, voice, AudioCompletionReason.DecodeFailed);
             }
@@ -62,7 +62,7 @@ public sealed unsafe partial class MiniAudioDevice
         {
             decoder.Dispose();
         }
-        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
         {
             m_retiringDecoders.Add(decoder);
         }
@@ -76,7 +76,7 @@ public sealed unsafe partial class MiniAudioDevice
             {
                 m_retiringDecoders[index].Dispose();
             }
-            catch (Exception pending) when (!requireCompletion && new RetirementFailure(pending).FindPending() is not null)
+            catch (Exception pending) when (!requireCompletion && RetirementPendingException.Find(pending) is not null)
             {
                 continue;
             }

@@ -157,5 +157,5 @@ public sealed partial class AssetSourceStore
         }
     }
 
-    private string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+    private static string Hash(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 }

@@ -15,7 +15,6 @@ namespace Inno.Build.BrowserWasm32.Product.Tests;
 [SupportedOSPlatform("windows")]
 public sealed class BrowserDependencyConsumptionTests
 {
-    private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
 
     [Fact]
@@ -25,14 +24,14 @@ public sealed class BrowserDependencyConsumptionTests
         string manifest = Environment.GetEnvironmentVariable("INNO_TESTING_NATIVE_DEPENDENCIES")
             ?? throw new InvalidOperationException("Browser product acceptance requires an explicit consume-only native selection.");
         Assert.True(File.Exists(manifest), "The selected immutable native dependency manifest must exist.");
-        string dotnet = m_standardBuildEnvironment.ResolveManagedHost();
+        string dotnet = StandardBuildEnvironment.ResolveManagedHost();
         BuildCompositionContext context = m_standardBuildEnvironment.Capture(
             AppContext.BaseDirectory,
             new BuildTargetID("windows-x64"),
             dotnet,
             manifest
         );
-        BuildDistribution distribution = m_standardBuildDistributionFactory.Create(context).build;
+        BuildDistribution distribution = StandardBuildDistribution.Create(context).build;
         var target = new BuildTargetID("browser-wasm");
         string output = Path.Combine(root, "artifacts", "validation", "browser-support-pack");
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(20));

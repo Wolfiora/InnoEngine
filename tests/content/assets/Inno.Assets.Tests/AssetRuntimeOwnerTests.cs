@@ -14,9 +14,9 @@ public sealed class AssetRuntimeOwnerTests
         var first = new AssetRuntimeOwner();
         var foreign = new AssetRuntimeOwner();
         var asset = new TestAsset();
-        first.Initialize(asset, new AssetPath(new AssetSourceID(), "one.bin"), "one", new byte[] { 1 }, false, 1);
+        first.Initialize(asset, AssetPath.Project("one.bin"), "one", new byte[] { 1 }, false, 1);
         Assert.Throws<InvalidOperationException>(() => foreign.Release(asset));
-        Assert.Throws<InvalidOperationException>(() => foreign.UpdateAssetPath(asset, new AssetPath(new AssetSourceID(), "two.bin")));
+        Assert.Throws<InvalidOperationException>(() => foreign.UpdateAssetPath(asset, AssetPath.Project("two.bin")));
         Assert.Equal(1, asset.runtimePayload.Span[0]);
         first.Release(asset);
         first.Release(asset);
@@ -28,10 +28,10 @@ public sealed class AssetRuntimeOwnerTests
     {
         var owner = new AssetRuntimeOwner();
         var asset = new TestAsset();
-        owner.Initialize(asset, new AssetPath(new AssetSourceID(), "one.bin"), "one", new byte[] { 1 }, false, 1);
+        owner.Initialize(asset, AssetPath.Project("one.bin"), "one", new byte[] { 1 }, false, 1);
         asset.fail = true;
         Assert.Throws<InvalidOperationException>(
-            () => owner.Initialize(asset, new AssetPath(new AssetSourceID(), "two.bin"), "two", new byte[] { 2 }, true, 2)
+            () => owner.Initialize(asset, AssetPath.Project("two.bin"), "two", new byte[] { 2 }, true, 2)
         );
         Assert.Equal(1, asset.contentVersion);
         Assert.False(asset.isMissing);

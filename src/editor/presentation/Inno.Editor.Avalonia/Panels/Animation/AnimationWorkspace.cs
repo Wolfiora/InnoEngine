@@ -17,14 +17,8 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
 {
-    private const double INSET = AvaloniaContentControls.PANEL_CONTENT_INSET;
-
-    private readonly AnimationSelection m_animationSelection = new();
-    private readonly AnimationPreviewControls m_previewControls = new();
-    private readonly AvaloniaInspectorControls m_inspectorControls = new();
-    private readonly GraphNodePalette m_palette = new();
-    private readonly InspectorColorText m_colorText = new();
-    private readonly AnimationParameterControls m_parameterControls = new();
+    private static readonly Thickness INSET = AvaloniaContentControls.PANEL_CONTENT_INSET;
+    private static readonly string[] VIEWS = ["Clip Timeline", "State Machine"];
     private readonly EditorContext m_context;
     private readonly IEditorInteractionHost m_interactions;
     private readonly Func<DragEventArgs, Guid?> m_resolveDrag;
@@ -32,9 +26,9 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
     private readonly Action<Window, Window> m_showModal;
     private readonly Queue<Action> m_commands = new();
     private readonly ComboBox m_sources = new() { MinWidth = 120, MaxWidth = 235 };
-    private readonly ComboBox m_views = new() { ItemsSource = new[] { "Clip Timeline", "State Machine" }, SelectedIndex = 0 };
+    private readonly ComboBox m_views = new() { ItemsSource = VIEWS, SelectedIndex = 0 };
     private readonly EditorDocumentStatus m_status = new() { IsVisible = false, MaxWidth = 160 };
-    private readonly TextBlock m_diagnostic = new() { IsVisible = false, Margin = new Thickness(INSET), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock m_diagnostic = new() { IsVisible = false, Margin = INSET, TextWrapping = TextWrapping.Wrap };
     private readonly ContentControl m_body = new();
     private EditorDocumentContext? m_document;
     private AnimationDocuments? m_documents;
@@ -63,7 +57,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             Children = { Row(m_sources, m_views), m_status }
         };
         Grid.SetColumn(m_status, 1);
-        var header = new Border { Classes = { "editor-panel" }, Padding = new Thickness(INSET, 4), Child = tools };
+        var header = new Border { Classes = { "editor-panel" }, Padding = new Thickness(INSET.Left, 4), Child = tools };
         SetDock(header, DockEdge.Top);
         SetDock(m_diagnostic, DockEdge.Bottom);
         Children.Add(header);
@@ -307,7 +301,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             SetInspection(null, null, false);
         }
         m_status.IsVisible = false;
-        m_body.Content = new TextBlock { Text = message, Margin = new Thickness(INSET), TextWrapping = TextWrapping.Wrap };
+        m_body.Content = new TextBlock { Text = message, Margin = INSET, TextWrapping = TextWrapping.Wrap };
     }
 
     private void ReleaseDraftPresentation()
@@ -343,7 +337,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         m_diagnostic.IsVisible = !string.IsNullOrWhiteSpace(message);
     }
 
-    private WrapPanel Row(params Control[] controls)
+    private static WrapPanel Row(params Control[] controls)
     {
         var row = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
         foreach (Control control in controls)
@@ -353,7 +347,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         return row;
     }
 
-    private StackPanel Column(params Control[] controls)
+    private static StackPanel Column(params Control[] controls)
     {
         var column = new StackPanel { Spacing = 8 };
         foreach (Control control in controls)
@@ -363,7 +357,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         return column;
     }
 
-    private WrapPanel CanvasToolbar(params Control[] controls)
+    private static WrapPanel CanvasToolbar(params Control[] controls)
     {
         WrapPanel tools = Row(controls);
         tools.HorizontalAlignment = HorizontalAlignment.Left;
@@ -373,12 +367,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         return tools;
     }
 
-    private Control ReadOnlyField(
-        string label,
-        string value
-    ) => Field(label, m_inspectorControls.CreatePropertyLabel(value, value));
-
-    private Button Button(
+    private static Button Button(
         string title,
         Action clicked
     ) {
@@ -390,7 +379,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         return button;
     }
 
-    private ComboBox Picker<T>(
+    private static ComboBox Picker<T>(
         IEnumerable<Choice<T>> values,
         T active
     ) {
@@ -403,10 +392,15 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         };
     }
 
-    private Control Field(
+    private static Control Field(
         string label,
         Control editor
-    ) => m_inspectorControls.CreatePropertyRow(label, editor);
+    ) => AvaloniaInspectorControls.CreatePropertyRow(label, editor);
+
+    private static Control ReadOnlyField(
+        string label,
+        string value
+    ) => Field(label, AvaloniaInspectorControls.CreatePropertyLabel(value, value));
 
     private sealed record Choice<T>(
         T id,

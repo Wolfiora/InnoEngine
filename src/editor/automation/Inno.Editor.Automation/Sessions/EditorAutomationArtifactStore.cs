@@ -9,7 +9,7 @@ internal sealed class EditorAutomationArtifactStore
     private const int CONNECTION_RETAINED_BYTES = EditorAutomationProtocol.MAX_ARTIFACT_BYTES;
     private const int HOST_RETAINED_BYTES = 4 * CONNECTION_RETAINED_BYTES;
     private const int HOST_TRANSFERS = HOST_RETAINED_BYTES / CONNECTION_RETAINED_BYTES;
-    private const int LIFETIME_SECONDS = 60;
+    private static readonly TimeSpan LIFETIME = TimeSpan.FromSeconds(60);
     private readonly Dictionary<Guid, Artifact> m_artifacts = [];
     private readonly Dictionary<Guid, ArtifactOmission> m_omissions = [];
     private readonly Dictionary<Guid, int> m_connectionBytes = [];
@@ -197,7 +197,7 @@ internal sealed class EditorAutomationArtifactStore
     ) {
         internal Guid connectionID { get; } = connectionID;
         internal EditorActionArtifact payload { get; } = payload;
-        internal TimeSpan remainingLifetime => TimeSpan.FromSeconds(LIFETIME_SECONDS) - TimeProvider.System.GetElapsedTime(retainedAt);
+        internal TimeSpan remainingLifetime => LIFETIME - TimeProvider.System.GetElapsedTime(retainedAt);
         internal bool isRetained { get; set; } = true;
         internal bool isTransferring { get; set; }
     }

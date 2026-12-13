@@ -25,7 +25,7 @@ public sealed class ToolchainWorkingDirectoryBuildTests
         Directory.CreateDirectory(root);
         try
         {
-            string dotnet = m_toolchainEnvironment.ResolveExecutable("dotnet");
+            string dotnet = ToolchainEnvironment.ResolveExecutable("dotnet");
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             string cmake = OperatingSystem.IsWindows()
                            ? (await new WindowsX64NativeToolchainProvider(dotnet).ResolveAsync(
@@ -35,7 +35,7 @@ public sealed class ToolchainWorkingDirectoryBuildTests
                                "windows-x64",
                                timeout.Token
                            )).ResolveExecutable("cmake")
-                           : m_toolchainEnvironment.ResolveExecutable("cmake");
+                           : ToolchainEnvironment.ResolveExecutable("cmake");
             string project = Path.Combine(root, "Runner.csproj");
             await File.WriteAllTextAsync(project, $$"""
                 <Project Sdk="Microsoft.NET.Sdk">
@@ -78,11 +78,10 @@ public sealed class ToolchainWorkingDirectoryBuildTests
                     new Dictionary<string, string> { ["cmake"] = args[1] }, new Dictionary<string, string>(), [], [], new NativeLinkPlan(".native"), false);
                 var context = new NativeBuildContext(args[0], "release").WithToolchain(tools)
                     .WithComponentOptions(owner, new(NativeLibraryKind.Shared));
-                var inputs = new NativeBuildInput.Resolver();
                 var publisher = new NativeArtifactPublisher();
                 var executor = new NativeCMakeExecutor();
                 var recipe = new NativeBuildRecipe(owner, "fixture", "fixture-x64",
-                    new[] { inputs.FromPath(args[0], source) }, new[] { "fixture" });
+                    new[] { NativeBuildInput.FromPath(args[0], source) }, new[] { "fixture" });
                 string? execution = null;
                 using NativeBuildProduct product = await publisher.PublishAsync(context, recipe,
                     async (

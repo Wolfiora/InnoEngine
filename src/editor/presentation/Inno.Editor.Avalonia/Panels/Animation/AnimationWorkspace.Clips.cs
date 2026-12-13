@@ -83,7 +83,7 @@ internal sealed partial class AnimationWorkspace
                 null,
                 null,
                 null,
-                m_inspectorControls.CreateInspectorSection(
+                AvaloniaInspectorControls.CreateInspectorSection(
                     "Clip",
                     new TextBlock { Text = "Create a clip from the Timeline context menu.", Classes = { "secondary" } }
                 )
@@ -113,7 +113,7 @@ internal sealed partial class AnimationWorkspace
         var toolbar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { tools, m_frameLabel } };
         Grid.SetColumn(m_frameLabel, 1);
         view.Children.Add(toolbar);
-        Button play = m_previewControls.PlaybackToggle(
+        Button play = AnimationPreviewControls.PlaybackToggle(
             () => m_playing,
             () =>
             {
@@ -206,7 +206,7 @@ internal sealed partial class AnimationWorkspace
             AnimationTrackEditor? editor = FindTrackEditor(active.binding.id);
             details = ExtensionProperties(asset, motion, active, editor, timeline, tools, menu, canEdit, edits);
         }
-        Control settings = m_inspectorControls.CreateInspectorSection(
+        Control settings = AvaloniaInspectorControls.CreateInspectorSection(
             "Clip Settings",
             ClipProperties(asset, motion, canEdit, edits),
             menu: canEdit ? new MenuFlyout { Items = { remove } } : null
@@ -677,7 +677,7 @@ internal sealed partial class AnimationWorkspace
         var keyLabel = new TextBlock { Classes = { "secondary" } };
         Guid previousKey = Guid.Empty;
         int previousFrame = -1;
-        var segment = new AnimationSegmentEditor(this, [new Choice<string?>("curve", "Curve")]);
+        var segment = new AnimationSegmentEditor([new Choice<string?>("curve", "Curve")]);
         edits.fields.Add(edit =>
         {
             int index = Array.FindIndex(keys, key => key.id == selectedKey());
@@ -900,23 +900,11 @@ internal sealed partial class AnimationWorkspace
         }
         if (m_clipPlayButton is not null)
         {
-            m_previewControls.UpdatePlaybackToggle(m_clipPlayButton, m_playing);
+            AnimationPreviewControls.UpdatePlaybackToggle(m_clipPlayButton, m_playing);
         }
     }
 
-    private void AddKeyCommands(
-        ContextMenu menu,
-        Action add,
-        Action delete,
-        bool canAdd,
-        bool canDelete
-    ) {
-        menu.Items.Add(new Separator());
-        menu.Items.Add(AnimationMenuItem("Add Key", add, canAdd));
-        menu.Items.Add(AnimationMenuItem("Delete Key", delete, canDelete));
-    }
-
-    private AnimationMotion WithNumericTrack(
+    private static AnimationMotion WithNumericTrack(
         AnimationMotion motion,
         string binding,
         AnimationKeyframe[] keys
@@ -934,7 +922,7 @@ internal sealed partial class AnimationWorkspace
         return changed;
     }
 
-    private void SetEditedMotion(
+    private static void SetEditedMotion(
         AnimationEdit edit,
         AnimationAsset asset,
         AnimationMotion changed
@@ -944,7 +932,19 @@ internal sealed partial class AnimationWorkspace
         edit.motions[index] = changed;
     }
 
-    private EditorTimelineKey[] BuildTimelineKeys(
+    private static void AddKeyCommands(
+        ContextMenu menu,
+        Action add,
+        Action delete,
+        bool canAdd,
+        bool canDelete
+    ) {
+        menu.Items.Add(new Separator());
+        menu.Items.Add(AnimationMenuItem("Add Key", add, canAdd));
+        menu.Items.Add(AnimationMenuItem("Delete Key", delete, canDelete));
+    }
+
+    private static EditorTimelineKey[] BuildTimelineKeys(
         AnimationMotion motion,
         AnimationExtensionTrack? extensionTrack,
         AnimationTrack? numberTrack
@@ -981,12 +981,12 @@ internal sealed partial class AnimationWorkspace
         return keys;
     }
 
-    private Guid NumericKeyID(
+    private static Guid NumericKeyID(
         float time,
         int occurrence
     ) => new(BitConverter.SingleToInt32Bits(time == 0f ? 0f : time), 0, 0, BitConverter.GetBytes((long)occurrence + 1));
 
-    private AnimationMotion Copy(AnimationMotion motion)
+    private static AnimationMotion Copy(AnimationMotion motion)
         => new()
     {
         id = motion.id,

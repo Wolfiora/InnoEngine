@@ -55,7 +55,7 @@ public sealed class ViewContentContext
         this.view = view;
         this.frameIndex = frameIndex;
         this.deltaTime = deltaTime;
-        this.input = input ?? new RenderOutputInput();
+        this.input = input ?? RenderOutputInput.empty;
         this.views = views ?? [view];
         this.sourceIDs = sourceIDs;
     }

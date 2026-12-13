@@ -18,6 +18,7 @@ public readonly struct RenderShaderArtifactCodec
     private const int MAX_PASSES = 1024;
     private const int MAX_STAGE_BYTES = 128 * 1024 * 1024;
     private const int MAX_STRING_BYTES = 1024 * 1024;
+    private static readonly byte[] MAGIC = "INNOSHDR"u8.ToArray();
 
     /// <summary>
     /// Encodes a validated shader artifact into its deterministic runtime deployment representation.
@@ -33,7 +34,7 @@ public readonly struct RenderShaderArtifactCodec
         ArgumentNullException.ThrowIfNull(artifact);
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
-        writer.Write("INNOSHDR"u8);
+        writer.Write(MAGIC);
         WriteString(writer, artifact.shaderName);
         WriteString(writer, artifact.targetKey);
         WriteString(writer, artifact.variant.value);
@@ -87,7 +88,7 @@ public readonly struct RenderShaderArtifactCodec
         {
             using var stream = new MemoryStream(bytes.ToArray(), writable: false);
             using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
-            if (!reader.ReadBytes("INNOSHDR"u8.Length).AsSpan().SequenceEqual("INNOSHDR"u8))
+            if (!reader.ReadBytes(MAGIC.Length).AsSpan().SequenceEqual(MAGIC))
             {
                 throw new InvalidDataException("Shader artifact magic is invalid.");
             }
@@ -99,7 +100,7 @@ public readonly struct RenderShaderArtifactCodec
                 );
             }
             string targetKey = ReadString(reader);
-            var variant = new RenderShaderVariant(ReadString(reader));
+            RenderShaderVariant variant = RenderShaderVariant.Parse(ReadString(reader));
             if (variant != expectedVariant)
             {
                 throw new InvalidDataException(
@@ -159,7 +160,7 @@ public readonly struct RenderShaderArtifactCodec
         }
     }
 
-    private void WriteInterface(
+    private static void WriteInterface(
         BinaryWriter writer,
         ShaderInterface shaderInterface
     ) {
@@ -181,7 +182,7 @@ public readonly struct RenderShaderArtifactCodec
         }
     }
 
-    private ShaderInterface ReadInterface(BinaryReader reader)
+    private static ShaderInterface ReadInterface(BinaryReader reader)
     {
         int bindingCount = ReadCount(reader, MAX_BINDINGS, "shader binding");
         var bindings = new ShaderInterfaceBinding[bindingCount];
@@ -219,7 +220,7 @@ public readonly struct RenderShaderArtifactCodec
         return new ShaderInterface(bindings);
     }
 
-    private void WriteRasterState(
+    private static void WriteRasterState(
         BinaryWriter writer,
         RenderRasterState state
     ) {
@@ -241,7 +242,7 @@ public readonly struct RenderShaderArtifactCodec
         writer.Write(state.blend.alphaToCoverage);
     }
 
-    private RenderRasterState ReadRasterState(BinaryReader reader)
+    private static RenderRasterState ReadRasterState(BinaryReader reader)
         => new()
     {
         topology = ReadEnum<RenderPrimitiveTopology>(reader),
@@ -265,7 +266,7 @@ public readonly struct RenderShaderArtifactCodec
         }
     };
 
-    private void WriteString(
+    private static void WriteString(
         BinaryWriter writer,
         string value
     ) {
@@ -279,13 +280,13 @@ public readonly struct RenderShaderArtifactCodec
         writer.Write(bytes);
     }
 
-    private string ReadString(BinaryReader reader)
+    private static string ReadString(BinaryReader reader)
     {
         int length = ReadCount(reader, MAX_STRING_BYTES, "string byte");
         return Encoding.UTF8.GetString(ReadBytes(reader, length));
     }
 
-    private int ReadCount(
+    private static int ReadCount(
         BinaryReader reader,
         int maximum,
         string subject
@@ -298,7 +299,7 @@ public readonly struct RenderShaderArtifactCodec
         return value;
     }
 
-    private byte[] ReadBytes(
+    private static byte[] ReadBytes(
         BinaryReader reader,
         int count
     ) {
@@ -310,7 +311,7 @@ public readonly struct RenderShaderArtifactCodec
         return bytes;
     }
 
-    private TEnum ReadEnum<TEnum>(BinaryReader reader)
+    private static TEnum ReadEnum<TEnum>(BinaryReader reader)
         where TEnum : struct, Enum
     {
         int value = reader.ReadInt32();

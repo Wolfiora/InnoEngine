@@ -10,8 +10,6 @@ namespace Inno.Build.Toolchains;
 
 internal sealed class NativeBindingCMake
 {
-    private readonly NativeBindingCompilation.Reader m_nativeBindingCompilationReader = new();
-
     internal void Write(
         NativeBuildContext context,
         NativeCMakeSource sources,
@@ -32,7 +30,7 @@ internal sealed class NativeBindingCMake
             {
                 continue;
             }
-            NativeBindingCompilation compilation = m_nativeBindingCompilationReader.Load(generation.nativeDirectory);
+            NativeBindingCompilation compilation = NativeBindingCompilation.Load(generation.nativeDirectory);
             string ResolveRoot(string id)
                 => sources.ResolvePath(compilation.ResolveRoot(context.engineRoot, generation.nativeDirectory, id));
             compilation.VerifyInputs(ResolveRoot, cancellationToken);
@@ -113,7 +111,7 @@ internal sealed class NativeBindingCMake
         atomicFile.WriteAllBytes(path, Encoding.UTF8.GetBytes(text.ToString()));
     }
 
-    private string Literal(string value)
+    private static string Literal(string value)
     {
         if (value.Contains(';') || value.AsSpan().IndexOfAnyInRange('\0', '\x1f') >= 0)
         {

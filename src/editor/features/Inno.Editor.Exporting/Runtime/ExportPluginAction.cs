@@ -27,6 +27,6 @@ internal sealed class ExportPluginAction(ExportWindowModule window) : EditorActi
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         window.OpenPlugin();
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

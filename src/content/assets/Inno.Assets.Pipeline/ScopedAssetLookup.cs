@@ -102,7 +102,7 @@ public sealed class ScopedAssetLookup : IAssetLookup, IAssetReferenceResolver, I
         Type expectedType,
         string propertyPath
     ) {
-        RequireVisible(persistentID, new AssetPath(lastKnownPath));
+        RequireVisible(persistentID, AssetPath.Parse(lastKnownPath));
         AssetObject asset = ((IAssetReferenceResolver)m_pipeline).Resolve(
             persistentID,
             stableTypeID,

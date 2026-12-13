@@ -93,12 +93,11 @@ public sealed partial class SceneQueries
     /// Whether the property is visible in the serialized rows.
     /// </returns>
     [ScriptingApiIgnore]
-    public bool IsInspectorPropertyRowVisible(
+    public static bool IsInspectorPropertyRowVisible(
         SceneObjectKind kind,
         bool hasActivationControl,
         InspectionPropertyState inspection
     ) {
-        EnsureActive();
         string name = inspection.name;
         return inspection.isVisible
                && !(kind is SceneObjectKind.Scene or SceneObjectKind.Object && name.Equals("name", StringComparison.OrdinalIgnoreCase))
@@ -239,7 +238,7 @@ public sealed partial class SceneQueries
             );
             return new ScenePropertySnapshot(inspection, contracts, captured.json, string.Empty, captured);
         }
-        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
             return new ScenePropertySnapshot(inspection, contracts, null, exception.Message);
         }

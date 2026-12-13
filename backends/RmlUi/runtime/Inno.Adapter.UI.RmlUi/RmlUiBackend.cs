@@ -24,12 +24,17 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
     /// <summary>
     /// Identifies the RML source language shared by the importer and runtime.
     /// </summary>
-    public const string DOCUMENT_LANGUAGE = "inno.ui-language.rml";
+    public static UIDocumentLanguageID documentLanguage { get; } = new("inno.ui-language.rml");
 
     private readonly int m_ownerThreadID = Environment.CurrentManagedThreadId;
     private readonly ulong m_generation = (ulong)IdentityDomainManager.instance.Allocate().value << 32;
 
-    private readonly Regex m_fontFamily = new(
+    private static readonly UIBackendCapabilities CAPABILITIES = new(
+        [documentLanguage],
+        supportsFontCollectionFaces: false
+    );
+
+    private static readonly Regex FONT_FAMILY = new(
         @"(?im)(font-family\s*:\s*)([^;}]+)",
         RegexOptions.Compiled | RegexOptions.CultureInvariant
     );
@@ -64,15 +69,12 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
     /// <summary>
     /// Gets the implementation id text used by the current instance.
     /// </summary>
-    public string implementationID => UIBackendID.RML_UI;
+    public string implementationID => UIBackendID.rmlUI.value;
 
     /// <summary>
     /// Gets the immutable feature and limit set reported by the active graphics backend.
     /// </summary>
-    public UIBackendCapabilities capabilities { get; } = new(
-        [new UIDocumentLanguageID(DOCUMENT_LANGUAGE)],
-        supportsFontCollectionFaces: false
-    );
+    public UIBackendCapabilities capabilities => CAPABILITIES;
 
     /// <summary>
     /// Creates a context using this implementation's validated inputs.
@@ -718,7 +720,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
     }
 
     private string RewriteFontFamilies(string source)
-        => m_fontFamily.Replace(source, match =>
+        => FONT_FAMILY.Replace(source, match =>
         {
             string[] requested = match.Groups[2].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             var resolved = new List<string>(requested.Length);
@@ -744,9 +746,9 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         }
     }
 
-    private void EnsureRml(UIDocumentLanguageID language)
+    private static void EnsureRml(UIDocumentLanguageID language)
     {
-        if (!capabilities.Supports(language))
+        if (!CAPABILITIES.Supports(language))
         {
             throw new NotSupportedException($"RmlUi adapter cannot decode UI language '{language}'.");
         }
@@ -772,7 +774,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         return value & uint.MaxValue;
     }
 
-    private void ThrowIfFailed(
+    private static void ThrowIfFailed(
         Result result,
         string operation
     ) {
@@ -782,7 +784,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend
         }
     }
 
-    private InvalidOperationException CreateNativeException(
+    private static InvalidOperationException CreateNativeException(
         string operation,
         Result result
     ) {

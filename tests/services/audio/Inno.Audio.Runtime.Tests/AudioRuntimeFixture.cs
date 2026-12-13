@@ -71,11 +71,11 @@ public abstract class AudioRuntimeFixture : IDisposable
     {
         var clip = new AudioClipAsset();
         byte[] payload = m_audioClipMetadataCodec.Encode(
-            new AudioClipMetadata(new AudioCodecID(AudioCodecID.WAV_ID), 2, 48_000, frameCount, 256)
+            new AudioClipMetadata(AudioCodecID.wav, 2, 48_000, frameCount, 256)
         );
         new AssetRuntimeOwner().Initialize(
             clip,
-            new AssetPath(new AssetSourceID(), $"Audio/{clip.identity.persistentID:N}.wav"),
+            AssetPath.Project($"Audio/{clip.identity.persistentID:N}.wav"),
             "TEST",
             payload,
             isMissing: false,
@@ -186,10 +186,10 @@ public abstract class AudioRuntimeFixture : IDisposable
             AudioMixerBuilder builder,
             SerializedAudioExtensionState state
         ) {
-            builder.AddBus(new AudioBusID("tests.audio.bus.music"), new AudioBusID(AudioBusID.MASTER_ID));
+            builder.AddBus(new AudioBusID("tests.audio.bus.music"), AudioBusID.master);
             builder.AddProcessor(
                 new AudioBusID("tests.audio.bus.music"),
-                new AudioProcessorConfiguration(new AudioProcessorID(AudioProcessorID.LOW_PASS_ID))
+                new AudioProcessorConfiguration(AudioProcessorID.lowPass)
             );
         }
     }
@@ -456,7 +456,7 @@ public abstract class AudioRuntimeFixture : IDisposable
         internal bool GetBusPaused(AudioBusID id) => m_busPaused[id];
 
         internal IReadOnlyList<bool> GetMasterPauses()
-            => m_pausedHandles.Where(pair => m_busIDs[pair.Key] == new AudioBusID(AudioBusID.MASTER_ID))
+            => m_pausedHandles.Where(pair => m_busIDs[pair.Key] == AudioBusID.master)
                 .Select(pair => pair.Value)
                 .ToArray();
     }

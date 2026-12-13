@@ -8,14 +8,16 @@ namespace Inno.Animation;
 public struct AnimationPlayOptions
 {
     /// <summary>
-    /// Creates the default playback options.
+    /// Gets the default playback options.
     /// </summary>
-    public AnimationPlayOptions()
+    public static AnimationPlayOptions defaultValue
+        => new()
     {
-        this.speed = 1f;
-        this.weight = 1f;
-        this.clock = AnimationClock.Scaled;
-    }
+        speed = 1f,
+        weight = 1f,
+        layer = 0,
+        clock = AnimationClock.Scaled
+    };
 
     /// <summary>
     /// Gets or sets the non-negative playback speed multiplier.

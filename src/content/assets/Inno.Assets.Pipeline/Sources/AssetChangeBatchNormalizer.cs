@@ -24,7 +24,6 @@ internal sealed class AssetChangeBatchNormalizer
         string rootPath,
         IReadOnlyList<AssetChangedEvent> rawBatch
     ) {
-        var atomicFile = new AtomicFile();
         if (rawBatch.Count == 0)
         {
             return [];
@@ -39,9 +38,9 @@ internal sealed class AssetChangeBatchNormalizer
             string path = NormalizeRelativePath(e.relativePath);
             string oldPath = NormalizeRelativePath(e.oldRelativePath);
             WatcherChangeTypes type = e.changeType;
-            if (atomicFile.IsCandidatePath(path))
+            if (AtomicFile.IsCandidatePath(path))
             {
-                if (string.IsNullOrWhiteSpace(oldPath) || atomicFile.IsCandidatePath(oldPath))
+                if (string.IsNullOrWhiteSpace(oldPath) || AtomicFile.IsCandidatePath(oldPath))
                 {
                     continue;
                 }
@@ -51,7 +50,7 @@ internal sealed class AssetChangeBatchNormalizer
                 oldPath = string.Empty;
                 type = ExistsAt(rootPath, path) ? WatcherChangeTypes.Changed : WatcherChangeTypes.Deleted;
             }
-            else if (atomicFile.IsCandidatePath(oldPath))
+            else if (AtomicFile.IsCandidatePath(oldPath))
             {
                 oldPath = string.Empty;
                 type = (type & ~WatcherChangeTypes.Renamed) | WatcherChangeTypes.Changed;
@@ -113,7 +112,7 @@ internal sealed class AssetChangeBatchNormalizer
             .ToArray();
     }
 
-    private bool TryBuildNormalized(
+    private static bool TryBuildNormalized(
         string rootPath,
         in Accumulator acc,
         out AssetChangedEvent normalized
@@ -172,7 +171,7 @@ internal sealed class AssetChangeBatchNormalizer
         return true;
     }
 
-    private bool ExistsAt(
+    private static bool ExistsAt(
         string rootPath,
         string relativePath
     ) {
@@ -180,7 +179,7 @@ internal sealed class AssetChangeBatchNormalizer
         return File.Exists(full) || Directory.Exists(full);
     }
 
-    private string NormalizeRelativePath(string relativePath)
+    private static string NormalizeRelativePath(string relativePath)
     {
         if (string.IsNullOrWhiteSpace(relativePath))
         {

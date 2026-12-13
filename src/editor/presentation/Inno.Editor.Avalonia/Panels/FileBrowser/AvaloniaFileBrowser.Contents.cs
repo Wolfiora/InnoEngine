@@ -90,7 +90,7 @@ internal sealed partial class AvaloniaFileBrowser
     private StackPanel CreateEntryTile(EntryRow entry)
     {
         var tile = new StackPanel { Spacing = 4 };
-        TextBlock icon = m_icons.Create(entry.icon);
+        TextBlock icon = EditorIcon.Create(entry.icon);
         icon.Classes.Add("asset-tile-icon");
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.Bind(TextBlock.FontSizeProperty, new ReflectionBinding(nameof(Slider.Value))
@@ -105,7 +105,7 @@ internal sealed partial class AvaloniaFileBrowser
             TextAlignment = TextAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
         };
-        var editable = new InlineEditableCaption(caption, m_rename);
+        var editable = new InlineEditableCaption(caption);
         tile.Children.Add(editable);
         m_itemActions.BindRename(
             editable,

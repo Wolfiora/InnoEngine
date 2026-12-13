@@ -106,7 +106,7 @@ internal sealed class ProjectTestAssets(
         try
         {
             serialization.RestorePropertiesData(asset, data.properties, context: m_serializationContext.Create(this));
-            m_owner.Initialize(asset, new AssetPath(data.path), string.Empty, data.payload, false, data.version);
+            m_owner.Initialize(asset, AssetPath.Parse(data.path), string.Empty, data.payload, false, data.version);
             return asset;
         }
         catch

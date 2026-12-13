@@ -28,7 +28,7 @@ public sealed partial class AssetEditingModule
         ArgumentNullException.ThrowIfNull(targets);
         if (targets.Count == 0)
         {
-            return new AssetOperationValidation("The selection contains unavailable entries.");
+            return AssetOperationValidation.Invalid("The selection contains unavailable entries.");
         }
         foreach (AssetFileEntry target in targets)
         {
@@ -37,7 +37,7 @@ public sealed partial class AssetEditingModule
                 || !TryCreateContext(target.assetPath.ToString(), out AssetEditorContext? context)
                 || context is null
             ) {
-                return new AssetOperationValidation("Every selected source must be available and writable.");
+                return AssetOperationValidation.Invalid("Every selected source must be available and writable.");
             }
             AssetOperationValidation validation = m_editors.Resolve(context.assetType).ValidateDelete(context);
             if (!validation.isValid)
@@ -46,7 +46,7 @@ public sealed partial class AssetEditingModule
             }
         }
 
-        return new AssetOperationValidation(true, string.Empty);
+        return AssetOperationValidation.valid;
     }
 
     /// <summary>
@@ -144,7 +144,7 @@ public sealed partial class AssetEditingModule
         transaction.Commit();
     }
 
-    private string[] SelectedRoots(IReadOnlyList<AssetFileEntry> targets)
+    private static string[] SelectedRoots(IReadOnlyList<AssetFileEntry> targets)
     {
         string[] paths = targets.Select(value => value.assetPath.ToString()).Distinct(StringComparer.Ordinal).ToArray();
         return paths

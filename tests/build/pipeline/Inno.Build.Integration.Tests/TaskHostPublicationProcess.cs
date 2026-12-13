@@ -136,7 +136,7 @@ internal sealed class TaskHostPublicationProcess : IAsyncDisposable
         );
         string path = Path.Combine(worker, "Publication.proj");
         project.Save(path);
-        string dotnet = toolchainEnvironment.ResolveExecutable(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet");
+        string dotnet = ToolchainEnvironment.ResolveExecutable(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet");
         var budget = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         Task running = toolchainEnvironment.RunAsync(
             dotnet,

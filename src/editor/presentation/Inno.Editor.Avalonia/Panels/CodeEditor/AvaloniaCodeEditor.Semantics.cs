@@ -44,7 +44,7 @@ internal sealed partial class AvaloniaCodeEditor
         m_semantic = request;
         RefreshLanguageStatus();
         _ = m_interactions.TryGetModule(out EditorSettings? settings);
-        _ = AnalyzeSemanticAsync(request, m_codeAnalysisDelaySetting.Get(settings));
+        _ = AnalyzeSemanticAsync(request, CodeAnalysisDelaySetting.Get(settings));
     }
 
     private async Task AnalyzeSemanticAsync(
@@ -267,7 +267,7 @@ internal sealed partial class AvaloniaCodeEditor
         request.Cancel();
     }
 
-    private void StopQuery(ref CancellationTokenSource? source)
+    private static void StopQuery(ref CancellationTokenSource? source)
     {
         source?.Cancel();
         source?.Dispose();

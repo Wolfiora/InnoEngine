@@ -39,4 +39,30 @@ public sealed record ScriptExecutionTextInput(
         BinaryPrimitives.WriteSingleLittleEndian(bytes[12..], width);
         BinaryPrimitives.WriteSingleLittleEndian(bytes[16..], height);
     }
+
+    internal static ScriptExecutionTextInput? Read(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.IsEmpty)
+        {
+            return null;
+        }
+        if (bytes.Length != SIZE)
+        {
+            throw new InvalidDataException("Invalid text input payload length.");
+        }
+        var request = new ScriptExecutionTextInput(
+            BinaryPrimitives.ReadInt32LittleEndian(bytes),
+            BinaryPrimitives.ReadSingleLittleEndian(bytes[4..]),
+            BinaryPrimitives.ReadSingleLittleEndian(bytes[8..]),
+            BinaryPrimitives.ReadSingleLittleEndian(bytes[12..]),
+            BinaryPrimitives.ReadSingleLittleEndian(bytes[16..])
+        );
+        if (request.control <= 0 || !float.IsFinite(request.x) || !float.IsFinite(request.y)
+            || !float.IsFinite(request.width) || !float.IsFinite(request.height)
+            || request.width <= 0 || request.height <= 0
+        ) {
+            throw new InvalidDataException("Invalid text control or caret rectangle.");
+        }
+        return request;
+    }
 }

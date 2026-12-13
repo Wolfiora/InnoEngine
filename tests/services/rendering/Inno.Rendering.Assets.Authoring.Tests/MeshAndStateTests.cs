@@ -14,8 +14,6 @@ public sealed class MeshAndStateTests : IDisposable
 {
     private readonly MaterialPassResolver m_materialPassResolver = new();
 
-    private readonly MatrixFactory m_matrices = new();
-    private readonly SerializationContext m_emptyContext = new();
     private readonly ModuleHost m_modules;
     private readonly TypeCatalog m_types;
     private readonly SerializationRegistry m_serialization;
@@ -41,8 +39,8 @@ public sealed class MeshAndStateTests : IDisposable
     public void MaterialAndPipelineStateRoundTripsThroughAssetSerialization()
     {
         var material = new MaterialAsset { techniqueId = new ShaderTechniqueID("high-quality") };
-        material.Set(new ShaderPropertyID("roughness"), new MaterialValue(0.4f));
-        material.Set(new ShaderPropertyID("transform"), new MaterialValue(m_matrices.identity));
+        material.Set(new ShaderPropertyID("roughness"), MaterialValue.FromFloat(0.4f));
+        material.Set(new ShaderPropertyID("transform"), MaterialValue.FromMatrix(Matrix.identity));
         material.Set(
             new ShaderPropertyID("albedo"),
             new MaterialValue
@@ -134,7 +132,7 @@ public sealed class MeshAndStateTests : IDisposable
                 ]
             ),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         var material = new MaterialAsset { shader = shader };
         GraphicsCapabilities basicCapabilities = CreateCapabilities(GraphicsCapability.None);
@@ -174,7 +172,7 @@ public sealed class MeshAndStateTests : IDisposable
     [Fact]
     public void ShaderRasterStateRoundTripsWithoutLosingProviderChoices()
     {
-        var sourceState = new ShaderRenderState(new RenderBlendState(RenderBlendMode.Opaque));
+        ShaderRenderState sourceState = ShaderRenderState.opaque;
         sourceState.topology = RenderPrimitiveTopology.LineStrip;
         sourceState.cull = ShaderCullMode.Front;
         sourceState.frontFace = RenderFrontFace.Clockwise;
@@ -190,7 +188,7 @@ public sealed class MeshAndStateTests : IDisposable
                 ]
             ),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
 
         byte[] state = m_serialization.Encode(writer => writer.WriteProperties(source));
@@ -230,7 +228,7 @@ public sealed class MeshAndStateTests : IDisposable
 
     private static GraphicsCapabilities CreateCapabilities(GraphicsCapability features)
         => new(
-            new GraphicsApi(GraphicsApi.NOOP_ID),
+            GraphicsApi.noop,
             features,
             new GraphicsLimits(64, 4, 4096, 8),
             Enum.GetValues<RenderTextureFormat>(),

@@ -13,7 +13,6 @@ internal sealed class ContentCacheRetirement
         string current
     ) {
         var paths = new PathBoundary();
-        var leasesService = new FileLeaseSource();
         List<string> failures = [];
         string root = Path.Combine(cache, "generations");
         foreach (string directory in Directory.EnumerateDirectories(root))
@@ -35,7 +34,7 @@ internal sealed class ContentCacheRetirement
                 {
                     throw new IOException("The generation lease is missing; existing reader ownership cannot be proven.");
                 }
-                using FileLease lease = await leasesService.AcquireAsync(lockPath, TimeSpan.Zero).ConfigureAwait(false);
+                using FileLease lease = await FileLease.AcquireAsync(lockPath, TimeSpan.Zero).ConfigureAwait(false);
                 foreach (string file in paths.EnumerateFiles(directory))
                 {
                     _ = file;

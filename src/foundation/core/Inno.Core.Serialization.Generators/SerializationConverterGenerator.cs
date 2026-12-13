@@ -21,7 +21,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
 
     private const string SERIALIZABLE_INTERFACE = "Inno.Core.Serialization.ISerializable";
 
-    private readonly DiagnosticDescriptor m_invalidType = new(
+    private static readonly DiagnosticDescriptor INVALID_TYPE = new(
         "INNOSER001",
         "Invalid generated serialization type",
         "Type '{0}' must be a non-abstract, non-generic class implementing ISerializable",
@@ -30,7 +30,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
         isEnabledByDefault: true
     );
 
-    private readonly DiagnosticDescriptor m_missingConstructor = new(
+    private static readonly DiagnosticDescriptor MISSING_CONSTRUCTOR = new(
         "INNOSER002",
         "Generated serialization type requires a constructor",
         "Type '{0}' must expose a parameterless constructor accessible to generated code",
@@ -39,7 +39,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
         isEnabledByDefault: true
     );
 
-    private readonly DiagnosticDescriptor m_invalidMember = new(
+    private static readonly DiagnosticDescriptor INVALID_MEMBER = new(
         "INNOSER003",
         "Invalid generated serialization member",
         "Member '{0}' cannot participate in generated {1}",
@@ -48,7 +48,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
         isEnabledByDefault: true
     );
 
-    private readonly DiagnosticDescriptor m_duplicateKey = new(
+    private static readonly DiagnosticDescriptor DUPLICATE_KEY = new(
         "INNOSER004",
         "Duplicate generated serialization key",
         "Type '{0}' declares serialization key '{1}' more than once across its inheritance chain",
@@ -78,18 +78,18 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
                 ) => (INamedTypeSymbol)attributeContext.TargetSymbol
             );
 
-        context.RegisterSourceOutput(types, (
+        context.RegisterSourceOutput(types, static (
             productionContext,
             type
         ) =>
             Generate(productionContext, type));
-        context.RegisterSourceOutput(context.CompilationProvider.Combine(types.Collect()), (
+        context.RegisterSourceOutput(context.CompilationProvider.Combine(types.Collect()), static (
             output,
             input
         ) => GenerateCatalog(output, input.Left, input.Right));
     }
 
-    private void GenerateCatalog(
+    private static void GenerateCatalog(
         SourceProductionContext output,
         Compilation compilation,
         ImmutableArray<INamedTypeSymbol> types
@@ -129,7 +129,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
         output.AddSource("Registration/RuntimeSerialization.g.cs", source.ToString());
     }
 
-    private void Generate(
+    private static void Generate(
         SourceProductionContext context,
         INamedTypeSymbol type
     ) {
@@ -140,13 +140,13 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
             || !ImplementsSerializable(type)
             || !IsTypeAccessible(type)
         ) {
-            context.ReportDiagnostic(Diagnostic.Create(m_invalidType, location, type.ToDisplayString()));
+            context.ReportDiagnostic(Diagnostic.Create(INVALID_TYPE, location, type.ToDisplayString()));
             return;
         }
 
         if (!HasAccessibleParameterlessConstructor(type))
         {
-            context.ReportDiagnostic(Diagnostic.Create(m_missingConstructor, location, type.ToDisplayString()));
+            context.ReportDiagnostic(Diagnostic.Create(MISSING_CONSTRUCTOR, location, type.ToDisplayString()));
             return;
         }
 
@@ -157,7 +157,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
             .Where(static group => group.Count() > 1)
         ) {
             context.ReportDiagnostic(
-                Diagnostic.Create(m_duplicateKey, duplicate.First().location, type.ToDisplayString(), duplicate.Key)
+                Diagnostic.Create(DUPLICATE_KEY, duplicate.First().location, type.ToDisplayString(), duplicate.Key)
             );
             failed = true;
         }
@@ -168,7 +168,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
             {
                 context.ReportDiagnostic(
                     Diagnostic.Create(
-                        m_invalidMember,
+                        INVALID_MEMBER,
                         member.location,
                         member.displayName,
                         "serialization because it is not readable by generated code"
@@ -180,7 +180,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
             {
                 context.ReportDiagnostic(
                     Diagnostic.Create(
-                        m_invalidMember,
+                        INVALID_MEMBER,
                         member.location,
                         member.displayName,
                         "deserialization because it is not writable by generated code"
@@ -199,7 +199,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
         context.AddSource(GetGeneratedName(type) + ".g.cs", SourceText.From(source, Encoding.UTF8));
     }
 
-    private ImmutableArray<SerializableMember> CollectMembers(INamedTypeSymbol type)
+    private static ImmutableArray<SerializableMember> CollectMembers(INamedTypeSymbol type)
     {
         var hierarchy = new Stack<INamedTypeSymbol>();
         for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
@@ -262,7 +262,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
         return members.ToImmutable();
     }
 
-    private string GetMemberTypeName(ITypeSymbol type)
+    private static string GetMemberTypeName(ITypeSymbol type)
         => type.ToDisplayString(
             SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(
                 SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions
@@ -270,7 +270,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
             )
         );
 
-    private string BuildSource(
+    private static string BuildSource(
         INamedTypeSymbol type,
         ImmutableArray<SerializableMember> members
     ) {
@@ -339,7 +339,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
         return source.ToString();
     }
 
-    private void AppendAssignments(
+    private static void AppendAssignments(
         StringBuilder source,
         ImmutableArray<SerializableMember> members
     ) {
@@ -355,15 +355,15 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
         }
     }
 
-    private bool ImplementsSerializable(INamedTypeSymbol type)
+    private static bool ImplementsSerializable(INamedTypeSymbol type)
         => type.AllInterfaces.Any(static contract => contract.ToDisplayString() == SERIALIZABLE_INTERFACE);
 
-    private bool HasAccessibleParameterlessConstructor(INamedTypeSymbol type)
-        => type.InstanceConstructors.Any(constructor => (
+    private static bool HasAccessibleParameterlessConstructor(INamedTypeSymbol type)
+        => type.InstanceConstructors.Any(static constructor => (
             constructor.Parameters.Length == 0 && IsAccessible(constructor)
         ));
 
-    private bool IsTypeAccessible(INamedTypeSymbol type)
+    private static bool IsTypeAccessible(INamedTypeSymbol type)
     {
         for (INamedTypeSymbol? current = type; current is not null; current = current.ContainingType)
         {
@@ -377,20 +377,20 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
         return true;
     }
 
-    private bool IsAccessible(ISymbol? symbol)
+    private static bool IsAccessible(ISymbol? symbol)
         => symbol?.DeclaredAccessibility is Accessibility.Public
            or Accessibility.Internal
            or Accessibility.ProtectedOrInternal;
 
-    private int GetSourceOrder(ISymbol symbol)
+    private static int GetSourceOrder(ISymbol symbol)
         => symbol.Locations.FirstOrDefault(static location => location.IsInSource)?.SourceSpan.Start ?? int.MaxValue;
 
-    private string GetNamespace(INamedTypeSymbol type)
+    private static string GetNamespace(INamedTypeSymbol type)
         => type.ContainingNamespace.IsGlobalNamespace
            ? "InnoGeneratedSerialization"
            : type.ContainingNamespace.ToDisplayString();
 
-    private string GetGeneratedName(INamedTypeSymbol type)
+    private static string GetGeneratedName(INamedTypeSymbol type)
     {
         string name = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var result = new StringBuilder(name.Length);
@@ -401,7 +401,7 @@ public sealed class SerializationConverterGenerator : IIncrementalGenerator
         return result.ToString();
     }
 
-    private string Escape(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
+    private static string Escape(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
     private sealed class SerializableMember
     {

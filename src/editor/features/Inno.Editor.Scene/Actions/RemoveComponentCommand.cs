@@ -25,8 +25,8 @@ internal sealed class RemoveComponentCommand(SceneEdits edits) : EditorAction<Ga
     protected override EditorActionAvailability Query(EditorActionContext<GameComponent> context)
         => context.targets.Count > 0
            && context.targets.All(target => target is GameComponent component && component is not Transform && edits.CanEdit(component))
-           ? new EditorActionAvailability()
-           : new EditorActionAvailability(
+           ? EditorActionAvailability.available
+           : EditorActionAvailability.Unavailable(
                "Every target must be a removable component in an editable scene; Transform cannot be removed."
            );
 
@@ -47,10 +47,10 @@ internal sealed class RemoveComponentCommand(SceneEdits edits) : EditorAction<Ga
             context.cancellationToken.ThrowIfCancellationRequested();
             if (!edits.RemoveComponent(component))
             {
-                return new EditorActionResult(EditorActionStatus.Unavailable, "A selected component could not be removed.");
+                return EditorActionResult.Failure(EditorActionStatus.Unavailable, "A selected component could not be removed.");
             }
         }
         transaction.Commit();
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

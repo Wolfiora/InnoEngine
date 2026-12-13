@@ -41,7 +41,7 @@ public abstract class AssetEditor
     public virtual AssetOperationValidation ValidateRename(
         AssetEditorContext context,
         string targetPath
-    ) => new AssetOperationValidation(true, string.Empty);
+    ) => AssetOperationValidation.valid;
 
     /// <summary>
     /// Runs after an asset move transaction commits successfully.
@@ -70,7 +70,7 @@ public abstract class AssetEditor
     /// <returns>
     /// A valid result when the transaction may proceed, or a diagnostic describing the rejection.
     /// </returns>
-    public virtual AssetOperationValidation ValidateDelete(AssetEditorContext context) => new AssetOperationValidation(true, string.Empty);
+    public virtual AssetOperationValidation ValidateDelete(AssetEditorContext context) => AssetOperationValidation.valid;
 
     /// <summary>
     /// Runs after an asset deletion transaction commits successfully.

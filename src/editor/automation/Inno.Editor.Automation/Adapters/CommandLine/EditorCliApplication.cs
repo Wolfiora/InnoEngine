@@ -13,7 +13,6 @@ namespace Inno.Editor.Automation;
 /// </summary>
 public sealed partial class EditorCliApplication
 {
-    private readonly EditorCliParser m_editorCliParser = new();
     private readonly EditorAutomationSessions m_editorAutomationSessions = new();
     private readonly EditorAutomationProtocol m_editorAutomationProtocol = new();
     private readonly EditorAutomationOperations m_editorAutomationOperations = new();
@@ -57,7 +56,7 @@ public sealed partial class EditorCliApplication
         ArgumentNullException.ThrowIfNull(error);
         try
         {
-            EditorCliOptions options = m_editorCliParser.Parse(arguments);
+            EditorCliOptions options = EditorCliOptions.Parse(arguments);
             return await ExecuteAsync(options, input, output, error, cancellationToken);
         }
         catch (OperationCanceledException)
@@ -120,13 +119,13 @@ public sealed partial class EditorCliApplication
         }
     }
 
-    private async Task<EditorAutomationClient> ConnectAsync(
+    private static async Task<EditorAutomationClient> ConnectAsync(
         EditorAutomationSession session,
         TimeSpan timeout,
         CancellationToken cancellationToken
     ) {
         using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         startup.CancelAfter(timeout);
-        return await m_editorAutomationSessions.ConnectAsync(session, startup.Token);
+        return await EditorAutomationClient.ConnectAsync(session, startup.Token);
     }
 }

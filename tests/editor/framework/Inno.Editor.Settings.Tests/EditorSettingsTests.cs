@@ -393,7 +393,7 @@ public sealed class EditorSettingsTests : IDisposable
         public EditorPlayModeState state { get; private set; } = EditorPlayModeState.Editing;
         public bool isPlaying => state == EditorPlayModeState.Playing;
         public string? lastFailure => null;
-        public LogSessionID activeSessionID => default(LogSessionID);
+        public LogSessionID activeSessionID => LogSessionID.none;
 
         public bool isPaused => false;
 

@@ -54,7 +54,7 @@ public sealed record TextComposition
     /// </summary>
     public int selectionLength { get; }
 
-    private bool SplitsSurrogate(
+    private static bool SplitsSurrogate(
         string text,
         int offset
     ) => offset > 0 && offset < text.Length && char.IsHighSurrogate(text[offset - 1]) && char.IsLowSurrogate(text[offset]);

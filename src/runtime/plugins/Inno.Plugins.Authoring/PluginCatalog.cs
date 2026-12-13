@@ -13,7 +13,7 @@ namespace Inno.Plugins.Authoring;
 internal sealed class PluginCatalog
 {
     private readonly object m_sync = new();
-    private Snapshot m_current = new();
+    private Snapshot m_current = Snapshot.empty;
     private PluginScanResult m_discovery = new([], []);
     private long m_revision;
 
@@ -95,7 +95,7 @@ internal sealed class PluginCatalog
     public void Activate(PluginScanResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        PluginCandidate[] ordered = result.candidates.ToArray();
+        PluginCandidate[] ordered = PluginSourceService.GetActivatableCandidates(result).ToArray();
         FrozenDictionary<AssetSourceID, PluginCandidate> bySource = ordered.ToFrozenDictionary(
             static candidate => candidate.sourceMount.id,
             static candidate => candidate
@@ -136,14 +136,14 @@ internal sealed class PluginCatalog
     {
         lock (m_sync)
         {
-            m_current = new Snapshot();
+            m_current = Snapshot.empty;
             m_discovery = new PluginScanResult([], []);
             m_revision++;
             changed = null;
         }
     }
 
-    private void InvokeObservers(Action? handlers)
+    private static void InvokeObservers(Action? handlers)
     {
         if (handlers is null)
         {
@@ -156,7 +156,7 @@ internal sealed class PluginCatalog
             {
                 ((Action)handler)();
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 if (failures is not null)
                 {
@@ -183,7 +183,9 @@ internal sealed class PluginCatalog
         IReadOnlyList<PluginCandidate> ordered,
         FrozenDictionary<AssetSourceID, PluginCandidate> bySource
     ) {
-        internal Snapshot()
-            : this([], FrozenDictionary<AssetSourceID, PluginCandidate>.Empty) {}
+        internal static Snapshot empty { get; } = new(
+            [],
+            new Dictionary<AssetSourceID, PluginCandidate>().ToFrozenDictionary()
+        );
     }
 }

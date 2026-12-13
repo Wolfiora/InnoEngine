@@ -150,7 +150,7 @@ public sealed class EditorSelectionState
         {
             return;
         }
-        var entry = new EditorTargetReference(target);
+        EditorTargetReference entry = EditorTargetReference.Capture(target);
         m_targets = [entry];
         m_anchor = entry;
         Changed();
@@ -166,14 +166,14 @@ public sealed class EditorSelectionState
         foreach (IdentityObject target in targets)
         {
             ArgumentNullException.ThrowIfNull(target);
-            var entry = new EditorTargetReference(target);
+            EditorTargetReference entry = EditorTargetReference.Capture(target);
             if (seen.Add(entry.runtimeIdentity!.Value))
             {
                 entries.Add(entry);
             }
         }
 
-        EditorTargetReference? nextAnchor = anchor is null ? entries.Count == 0 ? null : entries[0] : new EditorTargetReference(anchor);
+        EditorTargetReference? nextAnchor = anchor is null ? entries.Count == 0 ? null : entries[0] : EditorTargetReference.Capture(anchor);
         bool equal = entries.Count == m_targets.Length && nextAnchor?.runtimeIdentity == m_anchor?.runtimeIdentity;
         for (int i = 0; equal && i < entries.Count; i++)
         {

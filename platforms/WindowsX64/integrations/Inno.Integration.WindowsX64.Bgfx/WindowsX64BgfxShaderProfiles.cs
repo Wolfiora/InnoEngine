@@ -16,30 +16,30 @@ public sealed class WindowsX64BgfxShaderProfiles
     {
         var capabilities = new BgfxTargetCapabilities();
         this.target = new BgfxShaderTargetProfile(
-            WindowsX64BuildModule.TARGET_ID,
+            WindowsX64BuildModule.target.id.value,
             [
                 new BgfxShaderCompilerProfile(
-                    capabilities.Create(new GraphicsApi(GraphicsApi.DIRECT3D11_ID)),
+                    capabilities.Create(GraphicsApi.direct3D11),
                     "windows",
                     "s_5_0",
                     "s_5_0",
                     "s_5_0"
                 ),
                 new BgfxShaderCompilerProfile(
-                    capabilities.Create(new GraphicsApi(GraphicsApi.DIRECT3D12_ID)),
+                    capabilities.Create(GraphicsApi.direct3D12),
                     "windows",
                     "s_5_0",
                     "s_5_0",
                     "s_5_0"
                 ),
                 new BgfxShaderCompilerProfile(
-                    capabilities.Create(new GraphicsApi(GraphicsApi.VULKAN_ID)),
+                    capabilities.Create(GraphicsApi.vulkan),
                     "windows",
                     "spirv",
                     "spirv",
                     "spirv"
                 ),
-                new BgfxShaderCompilerProfile(capabilities.Create(new GraphicsApi(GraphicsApi.OPEN_GL_ID)), "windows", "430", "430", "430")
+                new BgfxShaderCompilerProfile(capabilities.Create(GraphicsApi.openGL), "windows", "430", "430", "430")
             ]
         );
     }

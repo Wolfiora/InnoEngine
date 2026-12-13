@@ -78,7 +78,7 @@ public sealed class PlayerContentSourceTests
         var source = new PreparedSource(metadata, failure, cancellation);
         var modules = new DotNetAssemblyCatalogSource(typeof(PlayerContentSourceTests).Assembly);
         var activator = new StaticPlayerModuleActivator(
-            manifest.CreateDeployment(),
+            GameCodeDeployment.FromManifest(manifest.modules),
             new Dictionary<string, IReadOnlyList<Assembly>>
             {
                 ["Game"] = [typeof(PlayerContentSourceTests).Assembly]

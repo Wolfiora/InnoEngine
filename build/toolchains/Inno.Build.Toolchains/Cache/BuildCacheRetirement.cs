@@ -12,9 +12,7 @@ namespace Inno.Build.Toolchains;
 
 internal sealed class BuildCacheRetirement
 {
-    private readonly BuildCachePaths m_cachePaths = new();
     private readonly BuildCacheFileInventory m_buildCacheFileInventory = new();
-    private readonly BuildCacheInventory.Reader m_buildCacheInventoryReader = new();
 
     internal async ValueTask<BuildCacheCleanupResult> ExecuteAsync(
         string workspace,
@@ -23,15 +21,14 @@ internal sealed class BuildCacheRetirement
         IReadOnlyList<BuildCacheArtifactDescriptor> candidates,
         CancellationToken cancellationToken
     ) {
-        var leases = new FileLeaseSource();
         List<string> retired = [];
-        var skipped = new HashSet<string>(m_cachePaths.comparer);
-        var failures = new Dictionary<string, string>(m_cachePaths.comparer);
+        var skipped = new HashSet<string>(BuildCacheInventory.PATH_COMPARER);
+        var failures = new Dictionary<string, string>(BuildCacheInventory.PATH_COMPARER);
         List<FileLease> ownerLeases = [];
-        var artifactLeases = new Dictionary<string, FileLease>(m_cachePaths.comparer);
+        var artifactLeases = new Dictionary<string, FileLease>(BuildCacheInventory.PATH_COMPARER);
         Dictionary<string, BuildCacheArtifactDescriptor> proposed = candidates.ToDictionary(
             static entry => entry.directory,
-            m_cachePaths.comparer
+            BuildCacheInventory.PATH_COMPARER
         );
         long reclaimed = 0;
         Stopwatch elapsed = Stopwatch.StartNew();
@@ -49,9 +46,9 @@ internal sealed class BuildCacheRetirement
                 }
                 try
                 {
-                    m_cachePaths.RequireChild(owner.directory, owner.coordinationPath);
+                    BuildCacheCleanupPlan.RequireChild(owner.directory, owner.coordinationPath);
                     ownerLeases.Add(
-                        await leases.AcquireAsync(owner.coordinationPath, TimeSpan.Zero, cancellationToken).ConfigureAwait(false)
+                        await FileLease.AcquireAsync(owner.coordinationPath, TimeSpan.Zero, cancellationToken).ConfigureAwait(false)
                     );
                 }
                 catch (TimeoutException)
@@ -60,9 +57,9 @@ internal sealed class BuildCacheRetirement
                     return new([], proposed.Keys, failures, 0, false);
                 }
             }
-            BuildCacheInventory fresh = m_buildCacheInventoryReader.Read(workspace, owners, bounded.Token);
+            BuildCacheInventory fresh = BuildCacheInventory.Read(workspace, owners, bounded.Token);
             HashSet<string> protectedPaths = fresh.Protect(fresh.roots);
-            protectedPaths.UnionWith(fresh.Protect(fresh.artifacts.Keys.Except(proposed.Keys, m_cachePaths.comparer)));
+            protectedPaths.UnionWith(fresh.Protect(fresh.artifacts.Keys.Except(proposed.Keys, BuildCacheInventory.PATH_COMPARER)));
             List<string> active = [];
             foreach (string path in fresh.artifacts.Keys
                 .Where(path => proposed.ContainsKey(path) && !protectedPaths.Contains(path))
@@ -75,10 +72,10 @@ internal sealed class BuildCacheRetirement
                 }
                 try
                 {
-                    m_cachePaths.RequireChild(fresh.artifacts[path].owner.directory, path);
+                    BuildCacheCleanupPlan.RequireChild(fresh.artifacts[path].owner.directory, path);
                     artifactLeases.Add(
                         path,
-                        await leases.AcquireAsync(
+                        await FileLease.AcquireAsync(
                             fresh.artifacts[path].artifact.leasePath,
                             TimeSpan.Zero,
                             cancellationToken
@@ -117,16 +114,16 @@ internal sealed class BuildCacheRetirement
                 if (protectedPaths.Contains(path) || !artifactLeases.ContainsKey(path)
                     || original.bytes != current.artifact.bytes || original.lastUseUtc != current.artifact.lastUseUtc
                     || original.targetID != current.artifact.targetID || original.role != current.artifact.role
-                    || !m_cachePaths.comparer.Equals(original.leasePath, current.artifact.leasePath)
-                    || !original.dependencies.SequenceEqual(current.artifact.dependencies, m_cachePaths.comparer)
+                    || !BuildCacheInventory.PATH_COMPARER.Equals(original.leasePath, current.artifact.leasePath)
+                    || !original.dependencies.SequenceEqual(current.artifact.dependencies, BuildCacheInventory.PATH_COMPARER)
                 ) {
                     skipped.Add(path);
                     continue;
                 }
                 try
                 {
-                    m_cachePaths.RequireChild(workspace, current.owner.directory);
-                    m_cachePaths.RequireChild(current.owner.directory, path);
+                    BuildCacheCleanupPlan.RequireChild(workspace, current.owner.directory);
+                    BuildCacheCleanupPlan.RequireChild(current.owner.directory, path);
                     if (!Directory.Exists(path))
                     {
                         skipped.Add(path);
@@ -167,20 +164,19 @@ internal sealed class BuildCacheRetirement
             }
             try
             {
-                var progress = new BuildCacheInventoryProgress(workspace, readOnly: false);
-                progress.PruneRetired(owners, bounded.Token);
+                BuildCacheInventoryProgress.PruneRetired(workspace, owners, bounded.Token);
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or TimeoutException
                                             or InvalidDataException or JsonException)
             {
                 failures[Path.Combine(workspace, "artifacts", "cache-owners", "inventory")] = failure.Message;
             }
-            skipped.UnionWith(proposed.Keys.Except(retired, m_cachePaths.comparer));
+            skipped.UnionWith(proposed.Keys.Except(retired, BuildCacheInventory.PATH_COMPARER));
             return new(retired, skipped, failures, reclaimed, limited);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new(retired, proposed.Keys.Except(retired, m_cachePaths.comparer), failures, reclaimed, true);
+            return new(retired, proposed.Keys.Except(retired, BuildCacheInventory.PATH_COMPARER), failures, reclaimed, true);
         }
         finally
         {

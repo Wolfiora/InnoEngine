@@ -13,7 +13,6 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class BuildMaintenanceApplication
 {
-    private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
 
     /// <summary>
@@ -176,7 +175,7 @@ public sealed class BuildMaintenanceApplication
             throw new TimeoutException("Cache owner discovery exhausted its operation budget; no artifact was retired.");
         }
         var remainingPolicy = new BuildCachePolicy(policy.maximumBytes, policy.minimumFreeBytes, remaining);
-        BuildCacheCleanupPlan plan = m_buildCacheCleanupPlanPlanner.Create(
+        BuildCacheCleanupPlan plan = BuildCacheCleanupPlan.Create(
             engineRoot,
             owners,
             remainingPolicy,

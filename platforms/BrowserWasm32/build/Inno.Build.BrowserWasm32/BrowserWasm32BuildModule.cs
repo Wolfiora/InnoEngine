@@ -11,15 +11,10 @@ namespace Inno.Build.BrowserWasm32;
 public sealed class BrowserWasm32BuildModule
 {
     /// <summary>
-    /// Identifies this platform in target, shader and native binding declarations.
-    /// </summary>
-    public const string TARGET_ID = "browser-wasm";
-
-    /// <summary>
     /// Gets the explicit implemented product target, independent of the tool execution host.
     /// </summary>
-    public PlatformTargetDescriptor target { get; } = new(
-        new BuildTargetID(TARGET_ID),
+    public static PlatformTargetDescriptor target { get; } = new(
+        new BuildTargetID("browser-wasm"),
         "Browser",
         "wasm32",
         "emscripten-wasm32",
@@ -62,7 +57,6 @@ public sealed class BrowserWasm32BuildModule
                 context.host,
                 context.toolsTarget,
                 nativeProduct,
-                executor.componentDescriptor,
                 bindingGenerator,
                 supportPackValidator
             ),
@@ -70,8 +64,8 @@ public sealed class BrowserWasm32BuildModule
             nativeProducts: [nativeProduct],
             bindingGenerator: bindingGenerator,
             managedDeployments: [
-                new ManagedDeploymentID(ManagedDeploymentID.MONO_WASM),
-                new ManagedDeploymentID(ManagedDeploymentID.MONO_WASM_AOT)
+                ManagedDeploymentID.monoWasm,
+                ManagedDeploymentID.monoWasmAot
             ]
         );
     }

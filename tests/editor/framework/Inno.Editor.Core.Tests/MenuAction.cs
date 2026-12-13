@@ -8,5 +8,5 @@ public sealed class MenuAction : EditorAction
     /// <returns>
     /// The operation outcome and any produced identities.
     /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext context) => new EditorActionResult();
+    protected override EditorActionResult Execute(EditorActionContext context) => EditorActionResult.Success();
 }

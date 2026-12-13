@@ -179,7 +179,7 @@ public sealed class AssetSampleImportModule : EditorModule
                             archive
                         );
                         cancellationToken.ThrowIfCancellationRequested();
-                        return new EditorHistoryPayload(data.Encode());
+                        return EditorHistoryPayload.FromBytes(data.Encode());
                     }, cancellationToken).ConfigureAwait(false);
                 });
                 return;
@@ -203,7 +203,7 @@ public sealed class AssetSampleImportModule : EditorModule
             m_assets.SelectPath(import.target.ToString());
             ClearImport();
         }
-        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
         {
             if (m_import?.isFaulted == true)
             {

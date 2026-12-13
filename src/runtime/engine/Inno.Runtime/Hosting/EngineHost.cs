@@ -196,12 +196,12 @@ public sealed class EngineHost : IDisposable
                 throw new RetirementPendingException("EngineHost is still draining owned sessions or pipelines.");
             }
         }
-        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is RetirementTimeoutException)
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is RetirementTimeoutException)
         {
             generations.Fault(failure);
             throw;
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }
@@ -240,7 +240,7 @@ public sealed class EngineHost : IDisposable
             {
                 sessions[index].DisposeFromHost();
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }
@@ -255,7 +255,7 @@ public sealed class EngineHost : IDisposable
             {
                 m_hostPipelines[index].Dispose();
             }
-            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
                 throw;
             }
@@ -330,7 +330,7 @@ public sealed class EngineHost : IDisposable
         {
             var failure = new AggregateException("Runtime startup and retirement failed.", startupFailure, cleanupFailure);
             generations.Fault(failure);
-            if (new RetirementFailure(cleanupFailure).FindPending() is not null)
+            if (RetirementPendingException.Find(cleanupFailure) is not null)
             {
                 throw;
             }

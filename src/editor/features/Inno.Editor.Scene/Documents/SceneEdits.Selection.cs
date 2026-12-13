@@ -267,7 +267,7 @@ public sealed partial class SceneEdits
         string propertyName
     ) => m_workspace.serialization.GetProperties((ISerializable)target).Single(value => value.name == propertyName);
 
-    private void ValidateComponent(
+    private static void ValidateComponent(
         Type type,
         string componentName
     ) {
@@ -283,12 +283,11 @@ public sealed partial class SceneEdits
         }
     }
 
-    private object CopyComponent(
+    private static object CopyComponent(
         object primary,
         object current,
         string componentName
     ) {
-        var rotations = new RotationFactory();
         if (primary is Quaternion edited && current is Quaternion existing && componentName.StartsWith("euler.", StringComparison.Ordinal))
         {
             Vector3 next = edited.ToEulerAnglesXYZDegrees();
@@ -305,7 +304,7 @@ public sealed partial class SceneEdits
                     value.z = next.z;
                     break;
             }
-            return rotations.FromEulerAnglesXYZDegrees(value).normalized;
+            return Quaternion.FromEulerAnglesXYZDegrees(value).normalized;
         }
         // Only the current public value is boxed and edited; no private state or plugin metadata is retained.
         FieldInfo field = primary.GetType().GetField(componentName, BindingFlags.Instance | BindingFlags.Public)!;
@@ -313,7 +312,7 @@ public sealed partial class SceneEdits
         return current;
     }
 
-    private bool HasSelectedAncestor(
+    private static bool HasSelectedAncestor(
         GameObject target,
         ISet<Guid> selected
     ) {

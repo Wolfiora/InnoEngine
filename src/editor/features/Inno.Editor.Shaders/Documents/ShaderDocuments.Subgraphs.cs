@@ -69,7 +69,7 @@ public sealed partial class ShaderDocuments
                 )
             )
         ) {
-            return new EditorActionAvailability("Stage inputs, outputs, and function boundaries cannot be collapsed.");
+            return EditorActionAvailability.Unavailable("Stage inputs, outputs, and function boundaries cannot be collapsed.");
         }
         string[] stages = selected
             .Select(
@@ -85,12 +85,12 @@ public sealed partial class ShaderDocuments
             .ToArray();
         if (stages.Length != 1 || stages[0].Length == 0)
         {
-            return new EditorActionAvailability("The selected nodes must belong to exactly one Shader stage.");
+            return EditorActionAvailability.Unavailable("The selected nodes must belong to exactly one Shader stage.");
         }
         HashSet<GraphNodeID> ids = selected.Select(static node => node.id).ToHashSet();
         return graph.edges.Any(edge => ids.Contains(edge.input.nodeID) != ids.Contains(edge.output.nodeID))
-               ? new EditorActionAvailability()
-               : new EditorActionAvailability("The selection has no edges crossing its boundary.");
+               ? EditorActionAvailability.available
+               : EditorActionAvailability.Unavailable("The selection has no edges crossing its boundary.");
     }
 
     internal EditorActionResult CollapseSelection(
@@ -360,18 +360,18 @@ public sealed partial class ShaderDocuments
         return path;
     }
 
-    private ShaderGraphNodePortDefinition Port(
+    private static ShaderGraphNodePortDefinition Port(
         string id,
         ShaderSourceType type,
         bool required
     ) => new()
     {
         id = id,
-        type = new ShaderGraphType(type),
+        type = ShaderGraphType.Capture(type),
         required = required
     };
 
-    private string Unique(
+    private static string Unique(
         string candidate,
         string fallback,
         HashSet<string> used

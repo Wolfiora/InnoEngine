@@ -40,7 +40,7 @@ public sealed class NuGetLoadedIdentityTests
         try
         {
             string repository = TestRepository.GetRoot(typeof(NuGetLoadedIdentityTests).Assembly);
-            string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? toolchainEnvironment.ResolveExecutable("dotnet");
+            string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             string version = (await toolchainEnvironment.CaptureOutputAsync(
                 sdk,

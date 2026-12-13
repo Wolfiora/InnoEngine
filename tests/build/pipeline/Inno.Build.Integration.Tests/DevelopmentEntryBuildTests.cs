@@ -25,7 +25,7 @@ public sealed class DevelopmentEntryBuildTests
         bool designTime
     ) {
         string root = TestRepository.GetRoot(typeof(DevelopmentEntryBuildTests).Assembly);
-        string dotnet = m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string dotnet = ToolchainEnvironment.ResolveExecutable("dotnet");
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         string output = await m_toolchainEnvironment.CaptureOutputAsync(
             dotnet,
@@ -84,7 +84,7 @@ public sealed class DevelopmentEntryBuildTests
     public async Task EditorPublicationRejectsAnAuthoringRoleFromAnotherBuild()
     {
         string root = TestRepository.GetRoot(typeof(DevelopmentEntryBuildTests).Assembly);
-        string dotnet = m_toolchainEnvironment.ResolveExecutable("dotnet");
+        string dotnet = ToolchainEnvironment.ResolveExecutable("dotnet");
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         string staging = Directory.CreateTempSubdirectory("InnoEditorRoles").FullName;
         try
@@ -136,9 +136,9 @@ public sealed class DevelopmentEntryBuildTests
         }
     }
 
-    private string[] GetRoleNames(JsonElement[] references)
+    private static string[] GetRoleNames(JsonElement[] references)
         => references
-            .Where(reference => reference.TryGetProperty("InnoEditorRole", out JsonElement role) && role.GetString() == "true")
-            .Select(reference => reference.GetProperty("Filename").GetString()!)
+            .Where(static reference => reference.TryGetProperty("InnoEditorRole", out JsonElement role) && role.GetString() == "true")
+            .Select(static reference => reference.GetProperty("Filename").GetString()!)
             .ToArray();
 }

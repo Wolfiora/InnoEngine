@@ -8,7 +8,7 @@ internal sealed class OpenSettingsAction(SettingsWindowModule window) : EditorAc
 {
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext context)
-        => window.canOpen ? new EditorActionAvailability() : new EditorActionAvailability(window.unavailableReason!);
+        => window.canOpen ? EditorActionAvailability.available : EditorActionAvailability.Unavailable(window.unavailableReason!);
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.
@@ -22,6 +22,6 @@ internal sealed class OpenSettingsAction(SettingsWindowModule window) : EditorAc
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         window.Open();
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

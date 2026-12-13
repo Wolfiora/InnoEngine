@@ -30,7 +30,7 @@ internal sealed class BgfxBindingProject(
             request.bindingCmakeArguments,
             cancellationToken
         ).ConfigureAwait(false);
-        string archive = nativeCMakeExecutor.FindOutput(
+        string archive = NativeCMakeExecutor.FindOutput(
             context,
             build,
             "inno_bgfx_binding" + context.RequireToolchain().linkPlan.GetFileExtension(NativeLibraryKind.Static)
@@ -45,7 +45,7 @@ internal sealed class BgfxBindingProject(
         return script;
     }
 
-    private string Literal(string value)
+    private static string Literal(string value)
     {
         if (value.AsSpan().IndexOfAnyInRange('\0', '\x1f') >= 0)
         {

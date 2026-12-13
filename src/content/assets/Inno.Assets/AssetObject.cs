@@ -24,7 +24,7 @@ public abstract class AssetObject : IdentityObject, ISerializable
     /// Gets the isolated source path associated with this asset.
     /// </summary>
     [SerializableProperty(PropertyVisibility.Hide)]
-    public AssetPath assetPath { get; private set; } = new(new AssetSourceID(), string.Empty);
+    public AssetPath assetPath { get; private set; } = AssetPath.Project(string.Empty);
 
     /// <summary>
     /// Gets a display name derived from the source-local path.
@@ -169,7 +169,7 @@ public abstract class AssetObject : IdentityObject, ISerializable
         {
             OnUnloading();
         }
-        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             throw;
         }

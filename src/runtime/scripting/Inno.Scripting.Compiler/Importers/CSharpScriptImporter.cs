@@ -92,7 +92,7 @@ internal sealed class CSharpScriptImporter : AssetImporter<ScriptSourceAsset>
         ).ConfigureAwait(false);
     }
 
-    private ScriptSourceTypeDeclaration CreateTypeDeclaration(BaseTypeDeclarationSyntax declaration)
+    private static ScriptSourceTypeDeclaration CreateTypeDeclaration(BaseTypeDeclarationSyntax declaration)
     {
         FileLinePositionSpan span = declaration.Identifier.GetLocation().GetLineSpan();
         return new ScriptSourceTypeDeclaration(
@@ -104,7 +104,7 @@ internal sealed class CSharpScriptImporter : AssetImporter<ScriptSourceAsset>
         );
     }
 
-    private string GetDeclaredTypeName(BaseTypeDeclarationSyntax declaration)
+    private static string GetDeclaredTypeName(BaseTypeDeclarationSyntax declaration)
     {
         string[] containingTypes = declaration.Ancestors()
             .OfType<BaseTypeDeclarationSyntax>()

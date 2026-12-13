@@ -136,11 +136,11 @@ public sealed class EditorAudioHostTests : IDisposable
     {
         var clip = new AudioClipAsset();
         byte[] payload = m_audioClipMetadataCodec.Encode(
-            new AudioClipMetadata(new AudioCodecID(AudioCodecID.WAV_ID), 1, 48_000, 480_000, 128)
+            new AudioClipMetadata(AudioCodecID.wav, 1, 48_000, 480_000, 128)
         );
         new AssetRuntimeOwner().Initialize(
             clip,
-            new AssetPath(new AssetSourceID(), "Audio/Preview.wav"),
+            AssetPath.Project("Audio/Preview.wav"),
             "TEST",
             payload,
             isMissing: false,

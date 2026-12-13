@@ -18,7 +18,6 @@ internal sealed class AvaloniaPresentationContext(
     bool raiseSettingsDuringAssetDrag
 ) : IPresentationContext
 {
-    private readonly AvaloniaLayoutReader m_layoutReader = new();
     private readonly Dictionary<PresentationTextureHandle, PersistentTextureHandle> m_textures = [];
     private readonly List<PresentationViewportInput> m_inputs = new(2);
     private readonly HashSet<AvaloniaPreviewControl> m_previews = [];
@@ -50,7 +49,7 @@ internal sealed class AvaloniaPresentationContext(
     /// <inheritdoc/>
     public void LoadLayout(string? settings)
     {
-        m_restoredLayout = m_layoutReader.Read(settings);
+        m_restoredLayout = AvaloniaWorkbenchLayout.Read(settings);
         if (m_restoredLayout is not { } layout)
         {
             return;

@@ -336,8 +336,8 @@ public sealed class ScriptAuthoringWorker
                         new FileByteDocumentStore(Path.Combine(directory, SettingsFileNames.PROJECT)),
                         catalog,
                         serialization,
-                        new ProjectName().Project(new DirectoryInfo(directory).Name),
-                        new SerializationContext()
+                        ProjectID.FromName(new DirectoryInfo(directory).Name),
+                        SerializationContext.empty
                     );
                     m_owners.Push(settings);
                 }

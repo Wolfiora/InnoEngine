@@ -55,13 +55,13 @@ public sealed class ToolchainWorkingDirectoryTests : IDisposable
         File.WriteAllText(Path.Combine(outputs, "tool.bin"), "immutable");
         var fingerprint = new string('c', 64);
         m_buildArtifactManifest.Write(artifact, fingerprint, ["Outputs"]);
-        Assert.True(m_buildArtifactManifest.IsComplete(artifact, fingerprint, ["Outputs"]));
+        Assert.True(BuildArtifactManifest.IsComplete(artifact, fingerprint, ["Outputs"]));
         using (ToolchainWorkingDirectory owner = await CreateProvider().OpenAsync(outputs))
         {
             Assert.Equal("immutable", File.ReadAllText(Path.Combine(owner.toolPath, "tool.bin")));
-            Assert.True(m_buildArtifactManifest.IsComplete(artifact, fingerprint, ["Outputs"]));
+            Assert.True(BuildArtifactManifest.IsComplete(artifact, fingerprint, ["Outputs"]));
         }
-        Assert.True(m_buildArtifactManifest.IsComplete(artifact, fingerprint, ["Outputs"]));
+        Assert.True(BuildArtifactManifest.IsComplete(artifact, fingerprint, ["Outputs"]));
     }
 
     [Fact]

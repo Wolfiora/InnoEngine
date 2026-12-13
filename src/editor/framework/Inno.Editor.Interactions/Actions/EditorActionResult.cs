@@ -13,114 +13,6 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public sealed class EditorActionResult
 {
-    /// <summary>
-    /// Reports successful completion with independently copied output references.
-    /// </summary>
-    /// <param name="objects">
-    /// Live references created or selected by this operation.
-    /// </param>
-    public EditorActionResult(params EditorObjectReference[] objects)
-        : this(EditorActionStatus.Succeeded, string.Empty, null, objects) {}
-
-    /// <summary>
-    /// Preserves the shared history outcome when an action performs Undo, Redo or rollback.
-    /// </summary>
-    /// <param name="result">
-    /// The completed history transition.
-    /// </param>
-    public EditorActionResult(EditorHistoryResult result)
-        : this(result.succeeded ? EditorActionStatus.Succeeded : EditorActionStatus.Failed, result.message, null, [])
-    {
-        if (!result.succeeded)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(result.message);
-        }
-    }
-
-    /// <summary>
-    /// Reports an accepted action whose outcome is produced on a later Editor frame.
-    /// </summary>
-    /// <param name="completion">
-    /// The owner-thread task producing the final result; it must not produce another running result.
-    /// </param>
-    public EditorActionResult(Task<EditorActionResult> completion)
-        : this(EditorActionStatus.Running, string.Empty, null, [], completion: completion)
-    {
-        ArgumentNullException.ThrowIfNull(completion);
-    }
-
-    internal EditorActionResult(Guid operationID)
-        : this(EditorActionStatus.Running, string.Empty, null, [], operationID) {}
-
-    /// <summary>
-    /// Reports successful completion with independently owned named values and object references.
-    /// </summary>
-    /// <param name="values">
-    /// Named text values; keys must be nonempty and values must not be null. The dictionary is copied synchronously.
-    /// </param>
-    /// <param name="objects">
-    /// Objects owning or produced by the operation; references are copied without retaining instances.
-    /// </param>
-    public EditorActionResult(
-        IReadOnlyDictionary<string, string> values,
-        params EditorObjectReference[] objects
-    ) : this(values, null, objects) {}
-
-    /// <summary>
-    /// Reports successful completion with a neutral artifact and independently copied values.
-    /// </summary>
-    /// <param name="values">
-    /// Named text values; keys must be nonempty and values must not be null.
-    /// </param>
-    /// <param name="artifact">
-    /// The immutable output, or null if the action produced none.
-    /// </param>
-    /// <param name="objects">
-    /// Live references produced by this action.
-    /// </param>
-    [ScriptingApiIgnore]
-    public EditorActionResult(
-        IReadOnlyDictionary<string, string> values,
-        EditorActionArtifact? artifact,
-        params EditorObjectReference[] objects
-    ) : this(EditorActionStatus.Succeeded, string.Empty, null, objects, values: values, artifact: artifact)
-    {
-        ArgumentNullException.ThrowIfNull(values);
-        foreach ((string key, string value) in values)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(key);
-            ArgumentNullException.ThrowIfNull(value);
-        }
-    }
-
-    /// <summary>
-    /// Reports a rejection or failure without retaining an exception or plugin instance.
-    /// </summary>
-    /// <param name="status">
-    /// A status other than success or running.
-    /// </param>
-    /// <param name="message">
-    /// The user-facing explanation.
-    /// </param>
-    /// <param name="diagnostic">
-    /// Optional neutral detail shared with Diagnostics.
-    /// </param>
-    /// <exception cref="ArgumentException">
-    /// The status describes success or the explanation is empty.
-    /// </exception>
-    public EditorActionResult(
-        EditorActionStatus status,
-        string message,
-        Diagnostic? diagnostic = null
-    ) : this(status, message, diagnostic, [])
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(message);
-        if (!Enum.IsDefined(status) || status is EditorActionStatus.Succeeded or EditorActionStatus.Running)
-        {
-            throw new ArgumentException("A failure result requires a failure status.", nameof(status));
-        }
-    }
-
     private EditorActionResult(
         EditorActionStatus status,
         string message,
@@ -131,7 +23,6 @@ public sealed class EditorActionResult
         Task<EditorActionResult>? completion = null,
         EditorActionArtifact? artifact = null
     ) {
-        ArgumentNullException.ThrowIfNull(objects);
         this.status = status;
         this.message = message;
         this.diagnostic = diagnostic;
@@ -203,4 +94,128 @@ public sealed class EditorActionResult
     /// </remarks>
     [JsonIgnore]
     public Task<EditorActionResult>? completion { get; }
+
+    /// <summary>
+    /// Reports successful completion with independently owned named values and object references.
+    /// </summary>
+    /// <param name="values">
+    /// Named text values; keys must be nonempty and values must not be null. The dictionary is copied synchronously.
+    /// </param>
+    /// <param name="objects">
+    /// Objects owning or produced by the operation; references are copied without retaining instances.
+    /// </param>
+    /// <returns>
+    /// An immutable completed result readable after plugin retirement.
+    /// </returns>
+    public static EditorActionResult SuccessWithValues(
+        IReadOnlyDictionary<string, string> values,
+        params EditorObjectReference[] objects
+    ) => SuccessWithArtifact(values, null, objects);
+
+    /// <summary>
+    /// Reports successful completion with a neutral artifact and independently copied values.
+    /// </summary>
+    /// <param name="values">
+    /// Named text values; keys must be nonempty and values must not be null.
+    /// </param>
+    /// <param name="artifact">
+    /// The immutable output, or null if the action produced none.
+    /// </param>
+    /// <param name="objects">
+    /// Live references produced by this action.
+    /// </param>
+    /// <returns>
+    /// An independently readable successful result.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public static EditorActionResult SuccessWithArtifact(
+        IReadOnlyDictionary<string, string> values,
+        EditorActionArtifact? artifact,
+        params EditorObjectReference[] objects
+    ) {
+        ArgumentNullException.ThrowIfNull(values);
+        ArgumentNullException.ThrowIfNull(objects);
+        foreach ((string key, string value) in values)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(key);
+            ArgumentNullException.ThrowIfNull(value);
+        }
+        return new EditorActionResult(EditorActionStatus.Succeeded, string.Empty, null, objects, values: values, artifact: artifact);
+    }
+
+    /// <summary>
+    /// Reports successful completion with independently copied output references.
+    /// </summary>
+    /// <param name="objects">
+    /// Live references created or selected by this operation.
+    /// </param>
+    /// <returns>
+    /// An immutable completed result.
+    /// </returns>
+    public static EditorActionResult Success(params EditorObjectReference[] objects)
+    {
+        ArgumentNullException.ThrowIfNull(objects);
+        return new EditorActionResult(EditorActionStatus.Succeeded, string.Empty, null, objects);
+    }
+
+    /// <summary>
+    /// Reports a rejection or failure without retaining an exception or plugin instance.
+    /// </summary>
+    /// <param name="status">
+    /// A status other than success or running.
+    /// </param>
+    /// <param name="message">
+    /// The user-facing explanation.
+    /// </param>
+    /// <param name="diagnostic">
+    /// Optional neutral detail shared with Diagnostics.
+    /// </param>
+    /// <returns>
+    /// An immutable failure result.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The status describes success or the explanation is empty.
+    /// </exception>
+    public static EditorActionResult Failure(
+        EditorActionStatus status,
+        string message,
+        Diagnostic? diagnostic = null
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        if (!Enum.IsDefined(status) || status is EditorActionStatus.Succeeded or EditorActionStatus.Running)
+        {
+            throw new ArgumentException("A failure result requires a failure status.", nameof(status));
+        }
+        return new EditorActionResult(status, message, diagnostic, []);
+    }
+
+    /// <summary>
+    /// Preserves the shared history outcome when an action performs Undo, Redo or rollback.
+    /// </summary>
+    /// <param name="result">
+    /// The completed history transition.
+    /// </param>
+    /// <returns>
+    /// Success or a failure containing the original history explanation.
+    /// </returns>
+    public static EditorActionResult FromHistory(EditorHistoryResult result)
+        => result.succeeded ? Success() : Failure(EditorActionStatus.Failed, result.message);
+
+    /// <summary>
+    /// Reports an accepted action whose outcome is produced on a later Editor frame.
+    /// </summary>
+    /// <param name="completion">
+    /// The owner-thread task producing the final result; it must not produce another running result.
+    /// </param>
+    /// <returns>
+    /// A running result that transports wait on until <paramref name="completion"/> finishes.
+    /// </returns>
+    public static EditorActionResult Pending(Task<EditorActionResult> completion)
+    {
+        ArgumentNullException.ThrowIfNull(completion);
+        return new EditorActionResult(EditorActionStatus.Running, string.Empty, null, [], completion: completion);
+    }
+
+    internal static EditorActionResult PendingEdit(Guid operationID)
+        => new(EditorActionStatus.Running, string.Empty, null, [], operationID);
 }

@@ -601,7 +601,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
         }
     }
 
-    private int ToUtf16Offset(
+    private static int ToUtf16Offset(
         string text,
         int characters
     ) {
@@ -614,7 +614,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
         return offset;
     }
 
-    private KeyModifier TranslateModifiers(SDLKeymod modifiers)
+    private static KeyModifier TranslateModifiers(SDLKeymod modifiers)
     {
         uint sdlModifiers = (uint)modifiers;
         KeyModifier result = KeyModifier.None;
@@ -642,7 +642,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
         return result;
     }
 
-    private bool TryTranslateMouseButton(
+    private static bool TryTranslateMouseButton(
         byte sdlButton,
         out MouseButton button
     ) {
@@ -669,7 +669,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
         }
     }
 
-    private KeyCode TranslateKey(uint sdlKey)
+    private static KeyCode TranslateKey(uint sdlKey)
         => sdlKey switch
     {
         SDL.Constants.SDLK_A => KeyCode.A,
@@ -780,7 +780,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
         _ => KeyCode.Unknown
     };
 
-    private bool TryCreatePendingEventCoalesceKey(
+    private static bool TryCreatePendingEventCoalesceKey(
         Event evnt,
         out PendingEventCoalesceKey key
     ) {

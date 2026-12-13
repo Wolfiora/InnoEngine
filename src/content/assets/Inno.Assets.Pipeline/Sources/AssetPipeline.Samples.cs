@@ -55,7 +55,7 @@ public sealed partial class AssetPipeline
         {
             throw new ArgumentException($"Asset source '{source}' is not an installed Plugin sample directory.", nameof(source));
         }
-        var target = new AssetPath(new AssetSourceID(), m_assetSample.GetImportName(source));
+        AssetPath target = AssetPath.Project(m_assetSample.GetImportName(source));
         RequireSampleDestination(target);
         AssetSourceMount sourceMount = sourceMounts.Single(mount => mount.id == source.source);
         string transactionRoot = Path.Combine(libraryRoot, "AssetDatabase", "Transactions", Guid.NewGuid().ToString("N"));
@@ -84,7 +84,7 @@ public sealed partial class AssetPipeline
                 target,
                 sourceMount.Resolve(source.localPath),
                 transactionRoot,
-                m_options.sourcePolicy ?? new AssetSourcePolicy(),
+                m_options.sourcePolicy ?? AssetSourcePolicy.defaultPolicy,
                 generation,
                 serialization,
                 rewriters.ToArray()
@@ -158,7 +158,7 @@ public sealed partial class AssetPipeline
                 foreach (string localPath in transaction.entries)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var candidate = new AssetPath(new AssetSourceID(), localPath);
+                    AssetPath candidate = AssetPath.Project(localPath);
                     if (!loader.TryGetAssetType(candidate, out Type? assetType) || assetType is null)
                     {
                         continue;

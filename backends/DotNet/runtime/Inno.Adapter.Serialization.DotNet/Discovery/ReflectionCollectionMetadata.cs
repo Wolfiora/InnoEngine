@@ -13,89 +13,6 @@ namespace Inno.Adapter.Serialization.DotNet;
 /// </summary>
 internal sealed class ReflectionCollectionMetadata
 {
-    internal bool TryGetSequenceElementType(
-        Type type,
-        out Type elementType
-    ) {
-        Type normalizedType = Nullable.GetUnderlyingType(type) ?? type;
-        if (normalizedType == typeof(string))
-        {
-            elementType = null!;
-            return false;
-        }
-
-        if (normalizedType.IsArray)
-        {
-            elementType = normalizedType.GetElementType()!;
-            return normalizedType.GetArrayRank() == 1;
-        }
-
-        foreach (Type candidate in EnumerateSelfAndInterfaces(normalizedType))
-        {
-            if (!candidate.IsGenericType || candidate.GetGenericTypeDefinition() != typeof(IEnumerable<>))
-            {
-                continue;
-            }
-
-            Type candidateElementType = candidate.GetGenericArguments()[0];
-            if (candidateElementType.IsGenericType
-                && candidateElementType.GetGenericTypeDefinition() == typeof(KeyValuePair<,>)
-            ) {
-                continue;
-            }
-
-            elementType = candidateElementType;
-            return true;
-        }
-
-        elementType = null!;
-        return false;
-    }
-
-    internal bool TryGetMapTypes(
-        Type type,
-        out Type keyType,
-        out Type valueType
-    ) {
-        Type normalizedType = Nullable.GetUnderlyingType(type) ?? type;
-        foreach (Type candidate in EnumerateSelfAndInterfaces(normalizedType))
-        {
-            if (!candidate.IsGenericType)
-            {
-                continue;
-            }
-
-            Type definition = candidate.GetGenericTypeDefinition();
-            if (definition == typeof(IDictionary<,>) || definition == typeof(IReadOnlyDictionary<,>))
-            {
-                Type[] arguments = candidate.GetGenericArguments();
-                keyType = arguments[0];
-                valueType = arguments[1];
-                return true;
-            }
-
-            if (definition != typeof(IEnumerable<>))
-            {
-                continue;
-            }
-
-            Type entryType = candidate.GetGenericArguments()[0];
-            if (!entryType.IsGenericType || entryType.GetGenericTypeDefinition() != typeof(KeyValuePair<,>))
-            {
-                continue;
-            }
-
-            Type[] entryArguments = entryType.GetGenericArguments();
-            keyType = entryArguments[0];
-            valueType = entryArguments[1];
-            return true;
-        }
-
-        keyType = null!;
-        valueType = null!;
-        return false;
-    }
-
     internal bool TryEnumerateMap(
         object? map,
         Type mapType,
@@ -269,7 +186,90 @@ internal sealed class ReflectionCollectionMetadata
         );
     }
 
-    private object BuildTypedList(
+    internal static bool TryGetSequenceElementType(
+        Type type,
+        out Type elementType
+    ) {
+        Type normalizedType = Nullable.GetUnderlyingType(type) ?? type;
+        if (normalizedType == typeof(string))
+        {
+            elementType = null!;
+            return false;
+        }
+
+        if (normalizedType.IsArray)
+        {
+            elementType = normalizedType.GetElementType()!;
+            return normalizedType.GetArrayRank() == 1;
+        }
+
+        foreach (Type candidate in EnumerateSelfAndInterfaces(normalizedType))
+        {
+            if (!candidate.IsGenericType || candidate.GetGenericTypeDefinition() != typeof(IEnumerable<>))
+            {
+                continue;
+            }
+
+            Type candidateElementType = candidate.GetGenericArguments()[0];
+            if (candidateElementType.IsGenericType
+                && candidateElementType.GetGenericTypeDefinition() == typeof(KeyValuePair<,>)
+            ) {
+                continue;
+            }
+
+            elementType = candidateElementType;
+            return true;
+        }
+
+        elementType = null!;
+        return false;
+    }
+
+    internal static bool TryGetMapTypes(
+        Type type,
+        out Type keyType,
+        out Type valueType
+    ) {
+        Type normalizedType = Nullable.GetUnderlyingType(type) ?? type;
+        foreach (Type candidate in EnumerateSelfAndInterfaces(normalizedType))
+        {
+            if (!candidate.IsGenericType)
+            {
+                continue;
+            }
+
+            Type definition = candidate.GetGenericTypeDefinition();
+            if (definition == typeof(IDictionary<,>) || definition == typeof(IReadOnlyDictionary<,>))
+            {
+                Type[] arguments = candidate.GetGenericArguments();
+                keyType = arguments[0];
+                valueType = arguments[1];
+                return true;
+            }
+
+            if (definition != typeof(IEnumerable<>))
+            {
+                continue;
+            }
+
+            Type entryType = candidate.GetGenericArguments()[0];
+            if (!entryType.IsGenericType || entryType.GetGenericTypeDefinition() != typeof(KeyValuePair<,>))
+            {
+                continue;
+            }
+
+            Type[] entryArguments = entryType.GetGenericArguments();
+            keyType = entryArguments[0];
+            valueType = entryArguments[1];
+            return true;
+        }
+
+        keyType = null!;
+        valueType = null!;
+        return false;
+    }
+
+    private static object BuildTypedList(
         Type elementType,
         IReadOnlyList<object?> values
     ) {
@@ -283,7 +283,7 @@ internal sealed class ReflectionCollectionMetadata
         return list;
     }
 
-    private object BuildTypedDictionary(
+    private static object BuildTypedDictionary(
         Type dictionaryType,
         IReadOnlyList<KeyValuePair<object?, object?>> entries
     ) {
@@ -297,7 +297,7 @@ internal sealed class ReflectionCollectionMetadata
         return dictionary;
     }
 
-    private object BuildTypedKeyValueList(
+    private static object BuildTypedKeyValueList(
         Type pairType,
         IReadOnlyList<KeyValuePair<object?, object?>> entries
     ) {
@@ -312,7 +312,7 @@ internal sealed class ReflectionCollectionMetadata
         return list;
     }
 
-    private ConstructorInfo? FindSingleArgumentConstructor(
+    private static ConstructorInfo? FindSingleArgumentConstructor(
         Type targetType,
         params Type[] candidateArgumentTypes
     ) {
@@ -339,7 +339,7 @@ internal sealed class ReflectionCollectionMetadata
         return null;
     }
 
-    private MethodInfo? FindFactory(
+    private static MethodInfo? FindFactory(
         Type targetType,
         Type argumentType
     ) => targetType
@@ -351,7 +351,7 @@ internal sealed class ReflectionCollectionMetadata
             && method.GetParameters()[0].ParameterType.IsAssignableFrom(argumentType)
         ));
 
-    private MethodInfo? ResolveSequenceAddMethod(
+    private static MethodInfo? ResolveSequenceAddMethod(
         Type targetType,
         Type elementType
     ) {
@@ -373,7 +373,7 @@ internal sealed class ReflectionCollectionMetadata
                : null;
     }
 
-    private MethodInfo? ResolveMapAddMethod(
+    private static MethodInfo? ResolveMapAddMethod(
         Type targetType,
         Type keyType,
         Type valueType
@@ -396,7 +396,7 @@ internal sealed class ReflectionCollectionMetadata
                : null;
     }
 
-    private IEnumerable<Type> EnumerateSelfAndInterfaces(Type type)
+    private static IEnumerable<Type> EnumerateSelfAndInterfaces(Type type)
     {
         yield return type;
         Type[] interfaces = type.GetInterfaces();

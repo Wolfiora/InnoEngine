@@ -130,7 +130,7 @@ public sealed class ContentPackReader
         }
     }
 
-    private Dictionary<ContentKey, ZipArchiveEntry> ReadInventory(
+    private static Dictionary<ContentKey, ZipArchiveEntry> ReadInventory(
         ZipArchive archive,
         ContentReadLimits limits
     ) {
@@ -164,7 +164,7 @@ public sealed class ContentPackReader
         return entries;
     }
 
-    private string Hash(
+    private static string Hash(
         Stream input,
         long expectedLength,
         CancellationToken cancellationToken

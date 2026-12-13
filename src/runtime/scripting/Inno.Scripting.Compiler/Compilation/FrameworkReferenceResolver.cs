@@ -48,7 +48,7 @@ internal sealed class FrameworkReferenceResolver
         }
     }
 
-    private ScriptCompilationEnvironment Capture(
+    private static ScriptCompilationEnvironment Capture(
         ScriptCompilationInputs inputs,
         ScriptCompilationManifest manifest,
         CancellationToken cancellationToken

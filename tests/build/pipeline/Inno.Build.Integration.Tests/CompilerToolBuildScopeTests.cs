@@ -66,7 +66,7 @@ public sealed class CompilerToolBuildScopeTests
                   </ItemGroup>
                 </Project>
                 """);
-            string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
+            string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             for (int run = 0; run < 3; run++)
             {

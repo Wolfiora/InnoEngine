@@ -8,31 +8,16 @@ internal sealed class EditorTargetReference
     private readonly object? m_value;
     private readonly WeakReference<object>? m_target;
 
-    internal EditorTargetReference(object? value)
-    {
-        if (value is IdentityObject target)
-        {
-            RuntimeIdentity runtime = target.identity.runtimeIdentity
-                ?? throw new InvalidOperationException("An editor interaction target must belong to a live identity domain.");
-            this.runtimeIdentity = runtime;
-            this.persistentID = target.identity.persistentID;
-            return;
-        }
-
-        if (value is null or string or decimal or Guid or DateTime or DateTimeOffset
-            or DateOnly or TimeOnly or TimeSpan or Half or Int128 or UInt128
-        ) {
-            m_value = value;
-            return;
-        }
-        Type type = value.GetType();
-        if (type.IsPrimitive || type.IsEnum && !type.IsCollectible)
-        {
-            m_value = value;
-            return;
-        }
-        // A host-defined struct can still contain extension objects; boxing does not make it neutral.
-        m_target = new WeakReference<object>(value);
+    private EditorTargetReference(
+        RuntimeIdentity? runtimeIdentity,
+        Guid persistentID,
+        object? value,
+        WeakReference<object>? target
+    ) {
+        this.runtimeIdentity = runtimeIdentity;
+        this.persistentID = persistentID;
+        m_value = value;
+        m_target = target;
     }
 
     internal RuntimeIdentity? runtimeIdentity { get; }
@@ -55,7 +40,7 @@ internal sealed class EditorTargetReference
         }
         if (interactions.TryResolveIdentity(runtime.domainID, persistentID, out IdentityObject? replacement) && replacement is not null)
         {
-            return new EditorTargetReference(replacement);
+            return Capture(replacement);
         }
 
         return this;
@@ -70,5 +55,28 @@ internal sealed class EditorTargetReference
             return identity.identity.runtimeIdentity == runtime;
         }
         return Equals(Resolve(interactions), target);
+    }
+
+    internal static EditorTargetReference Capture(object? value)
+    {
+        if (value is IdentityObject target)
+        {
+            RuntimeIdentity runtime = target.identity.runtimeIdentity
+                ?? throw new InvalidOperationException("An editor interaction target must belong to a live identity domain.");
+            return new EditorTargetReference(runtime, target.identity.persistentID, null, null);
+        }
+
+        if (value is null or string or decimal or Guid or DateTime or DateTimeOffset
+            or DateOnly or TimeOnly or TimeSpan or Half or Int128 or UInt128
+        ) {
+            return new EditorTargetReference(null, Guid.Empty, value, null);
+        }
+        Type type = value.GetType();
+        if (type.IsPrimitive || type.IsEnum && !type.IsCollectible)
+        {
+            return new EditorTargetReference(null, Guid.Empty, value, null);
+        }
+        // A host-defined struct can still contain extension objects; boxing does not make it neutral.
+        return new EditorTargetReference(null, Guid.Empty, null, new WeakReference<object>(value));
     }
 }

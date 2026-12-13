@@ -9,7 +9,7 @@ internal sealed class WindowsX64BindingProfile
 {
     internal NativeBindingProfile Create()
         => new(
-            WindowsX64BuildModule.TARGET_ID,
+            WindowsX64BuildModule.target.id.value,
             new TargetConfiguration { id = "windows-x64-msvc" },
             new ManagedRuntimeId("dotnet.coreclr"),
             ["platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Build/Bindings/WindowsX64BindingProfile.cs"]

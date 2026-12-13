@@ -9,8 +9,6 @@ namespace Inno.Scene.Tests;
 [Collection(SceneTestsCollection.NAME)]
 public sealed class TransformTests : IDisposable
 {
-    private readonly RotationFactory m_rotations = new();
-    private readonly MatrixFactory m_matrices = new();
     private readonly IDisposable m_sceneScope;
 
     public TransformTests(SceneTestsFixture fixture)
@@ -32,11 +30,11 @@ public sealed class TransformTests : IDisposable
         Transform child = scene.CreateObject("Child").GetComponent<Transform>();
 
         parent.localPosition = new Vector3(2, 3, 4);
-        parent.localRotation = new Quaternion(0, 0, 0, 1);
+        parent.localRotation = Quaternion.identity;
         parent.localScale = new Vector3(2f, 3f, 4f);
 
         child.localPosition = new Vector3(1f, 2f, 3f);
-        child.localRotation = m_rotations.CreateFromAxisAngle(new Vector3(0, 1, 0), 0.35f);
+        child.localRotation = Quaternion.CreateFromAxisAngle(new Vector3(0, 1, 0), 0.35f);
         child.localScale = new Vector3(2f, 2f, 2f);
 
         Vector3 worldPosition = child.worldPosition;
@@ -68,11 +66,11 @@ public sealed class TransformTests : IDisposable
         Transform child = scene.CreateObject("Child").GetComponent<Transform>();
 
         parent.localPosition = new Vector3(3, 0, 0);
-        parent.localRotation = m_rotations.CreateFromAxisAngle(new Vector3(0, 0, 1), MathF.PI / 2f);
-        parent.localScale = new Vector3(1, 1, 1);
+        parent.localRotation = Quaternion.CreateFromAxisAngle(new Vector3(0, 0, 1), MathF.PI / 2f);
+        parent.localScale = Vector3.ONE;
 
         child.localPosition = new Vector3(1, 0, 0);
-        child.localRotation = m_rotations.CreateFromAxisAngle(new Vector3(0, 1, 0), 0.2f);
+        child.localRotation = Quaternion.CreateFromAxisAngle(new Vector3(0, 1, 0), 0.2f);
         child.localScale = new Vector3(1, 1, 1);
 
         Vector3 worldPosition = child.worldPosition;
@@ -82,12 +80,12 @@ public sealed class TransformTests : IDisposable
         child.SetParent(parent);
 
         var expectedLocalPosition = new Vector3(0f, 2f, 0f);
-        Quaternion expectedLocalRotation = parent.localRotation.Inverse() * worldRotation;
+        Quaternion expectedLocalRotation = Quaternion.Inverse(parent.localRotation) * worldRotation;
         Quaternion normalizedExpectedRotation = expectedLocalRotation.normalized;
 
         AssertEqualWithTolerance(worldPosition, child.worldPosition, 1e-5f);
         AssertEqualWithTolerance(worldScale, child.worldScale, 1e-5f);
-        Assert.Equal(new Vector3(1, 1, 1), child.localScale);
+        Assert.Equal(Vector3.ONE, child.localScale);
         AssertEqualWithTolerance(expectedLocalPosition, child.localPosition, 1e-5f);
         AssertEqualWithTolerance(normalizedExpectedRotation, child.localRotation.normalized, 1e-5f);
     }
@@ -100,11 +98,11 @@ public sealed class TransformTests : IDisposable
         Transform child = scene.CreateObject("Child").GetComponent<Transform>();
 
         parent.localPosition = new Vector3(5, 6, 7);
-        parent.localRotation = m_rotations.CreateFromAxisAngle(new Vector3(1, 0, 0), 0.4f);
+        parent.localRotation = Quaternion.CreateFromAxisAngle(new Vector3(1, 0, 0), 0.4f);
         parent.localScale = new Vector3(2f, 3f, 4f);
 
         child.localPosition = new Vector3(1f, 1f, 1f);
-        child.localRotation = m_rotations.CreateFromAxisAngle(new Vector3(0, 0, 1), 0.1f);
+        child.localRotation = Quaternion.CreateFromAxisAngle(new Vector3(0, 0, 1), 0.1f);
         child.localScale = new Vector3(0.5f, 0.5f, 0.5f);
 
         child.SetParent(parent);
@@ -148,19 +146,20 @@ public sealed class TransformTests : IDisposable
         Transform parent = scene.CreateObject("Parent").GetComponent<Transform>();
         Transform child = scene.CreateObject("Child").GetComponent<Transform>();
         parent.localPosition = new Vector3(3f, -2f, 0f);
-        parent.localRotation = m_rotations.CreateFromAxisAngle(new Vector3(0, 0, 1), 0.7f);
+        parent.localRotation = Quaternion.CreateFromAxisAngle(Vector3.FORWARD, 0.7f);
         parent.localScale = new Vector3(3f, 0.5f, 1f);
         child.SetParent(parent);
         child.localPosition = new Vector3(1f, 2f, 0f);
-        child.localRotation = m_rotations.CreateFromAxisAngle(new Vector3(0, 0, 1), -0.4f);
+        child.localRotation = Quaternion.CreateFromAxisAngle(Vector3.FORWARD, -0.4f);
         child.localScale = new Vector3(2f, 1.5f, 1f);
         var localPoint = new Vector3(0.3f, -0.6f, 0f);
 
-        Vector3 expected = localPoint.Transform(
+        Vector3 expected = Vector3.Transform(
+            localPoint,
             parent.localToWorldMatrix
-            * m_matrices.CreateTranslation(child.localPosition)
-            * m_matrices.CreateFromQuaternion(child.localRotation)
-            * m_matrices.CreateScale(child.localScale)
+            * Matrix.CreateTranslation(child.localPosition)
+            * Matrix.CreateFromQuaternion(child.localRotation)
+            * Matrix.CreateScale(child.localScale)
         );
         Vector3 actual = child.TransformPoint(localPoint);
 
@@ -175,10 +174,10 @@ public sealed class TransformTests : IDisposable
         Transform root = scene.CreateObject("Root").transform;
         Transform parent = scene.CreateObject("Parent").transform;
         Transform child = scene.CreateObject("Child").transform;
-        root.localRotation = m_rotations.CreateFromAxisAngle(new Vector3(0, 0, 1), 0.65f);
+        root.localRotation = Quaternion.CreateFromAxisAngle(Vector3.FORWARD, 0.65f);
         root.localScale = new Vector3(3f, 0.4f, 1f);
         parent.SetParent(root);
-        parent.localRotation = m_rotations.CreateFromAxisAngle(new Vector3(0, 0, 1), -0.35f);
+        parent.localRotation = Quaternion.CreateFromAxisAngle(Vector3.FORWARD, -0.35f);
         parent.localScale = new Vector3(0.8f, 2.1f, 1f);
         child.SetParent(parent);
         var requested = new Vector3(7f, -4f, 2f);
@@ -186,7 +185,7 @@ public sealed class TransformTests : IDisposable
         child.worldPosition = requested;
 
         AssertEqualWithTolerance(requested, child.worldPosition, 1e-4f);
-        AssertEqualWithTolerance(requested, child.TransformPoint(default(Vector3)), 1e-4f);
+        AssertEqualWithTolerance(requested, child.TransformPoint(Vector3.ZERO), 1e-4f);
     }
 
     [Fact]
@@ -196,7 +195,7 @@ public sealed class TransformTests : IDisposable
         Transform transform = scene.CreateObject("Zero Scale").transform;
         transform.localScale = new Vector3(1f, 0f, 1f);
 
-        Assert.Throws<InvalidOperationException>(() => transform.InverseTransformPoint(new Vector3(1, 1, 1)));
+        Assert.Throws<InvalidOperationException>(() => transform.InverseTransformPoint(Vector3.ONE));
     }
 
     private static void AssertEqualWithTolerance(

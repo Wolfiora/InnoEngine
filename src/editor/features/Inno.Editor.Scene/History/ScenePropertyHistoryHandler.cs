@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
@@ -28,7 +27,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
     /// <param name="change">
     /// The borrowed history payload.
     /// </param>
-    protected override void Validate(EditorHistoryChange change) => _ = Decode(change.payload.ReadBytes());
+    protected override void Validate(EditorHistoryChange change) => _ = ScenePropertyHistoryData.Decode(change.payload.ReadBytes());
 
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -53,15 +52,15 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         try
         {
             using IDisposable scope = m_workspace.EnterSceneExecutionScope();
-            ScenePropertyHistoryData data = Decode(change.payload.ReadBytes());
+            ScenePropertyHistoryData data = ScenePropertyHistoryData.Decode(change.payload.ReadBytes());
             EngineObject? target = m_workspace.Find<EngineObject>(data.targetID);
             if (target is null || target.isDestroyed)
             {
-                return new EditorHistoryAvailability($"Scene object '{data.targetID}' is no longer available.");
+                return EditorHistoryAvailability.Unavailable($"Scene object '{data.targetID}' is no longer available.");
             }
             if (target is not ISerializable serializable)
             {
-                return new EditorHistoryAvailability(
+                return EditorHistoryAvailability.Unavailable(
                     $"Scene object '{data.targetID}' is not serializable in the current generation."
                 );
             }
@@ -73,15 +72,15 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
                 .ToHashSet(StringComparer.Ordinal);
             bool propertiesExist = data.deltas.All(delta => currentProperties.Contains(delta.propertyName));
             return propertiesExist
-                   ? new EditorHistoryAvailability()
-                   : new EditorHistoryAvailability(
+                   ? EditorHistoryAvailability.Available()
+                   : EditorHistoryAvailability.Unavailable(
                        $"One or more properties affected by '{data.propertyName}' no longer exist on "
                        + $"scene object '{data.targetID}'."
                    );
         }
         catch (Exception exception)
         {
-            return new EditorHistoryAvailability($"Scene property history payload is invalid: {exception.Message}");
+            return EditorHistoryAvailability.Unavailable($"Scene property history payload is invalid: {exception.Message}");
         }
     }
 
@@ -110,16 +109,16 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         EngineObject? target;
         try
         {
-            data = Decode(change.payload.ReadBytes());
+            data = ScenePropertyHistoryData.Decode(change.payload.ReadBytes());
             target = m_workspace.Find<EngineObject>(data.targetID);
             if (target is null || target.isDestroyed)
             {
-                return new EditorHistoryResult($"Scene object '{data.targetID}' is no longer available.");
+                return EditorHistoryResult.Failure($"Scene object '{data.targetID}' is no longer available.");
             }
         }
         catch (Exception exception)
         {
-            return new EditorHistoryResult(exception.Message);
+            return EditorHistoryResult.Failure(exception.Message);
         }
 
         byte[][] rollback;
@@ -133,7 +132,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
                     ).Single(member => member.name == delta.propertyName))
                     .ToArray();
                 m_workspace.InspectDetached(target, m_workspace.serialization.EncodePropertySnapshots(properties));
-                return new EditorHistoryResult();
+                return EditorHistoryResult.Success();
             }
             m_workspace.RefreshPlayProperties(target);
             rollback = data.deltas
@@ -147,14 +146,14 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         }
         catch (Exception exception)
         {
-            return new EditorHistoryResult(exception.Message);
+            return EditorHistoryResult.Failure(exception.Message);
         }
 
         try
         {
             RestoreDeltas(target, data.deltas, direction == EditorHistoryDirection.Redo);
             m_workspace.PublishPlayProperties(target, data.deltas.Select(static delta => delta.propertyName));
-            return new EditorHistoryResult();
+            return EditorHistoryResult.Success();
         }
         catch (Exception exception)
         {
@@ -171,7 +170,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
                     $"Scene property restore failed: {exception.Message} Rollback failed: {rollbackException.Message}"
                 );
             }
-            return new EditorHistoryResult(exception.Message);
+            return EditorHistoryResult.Failure(exception.Message);
         }
     }
 
@@ -202,8 +201,8 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         }
         try
         {
-            ScenePropertyHistoryData previous = Decode(older.payload.ReadBytes());
-            ScenePropertyHistoryData current = Decode(newer.payload.ReadBytes());
+            ScenePropertyHistoryData previous = ScenePropertyHistoryData.Decode(older.payload.ReadBytes());
+            ScenePropertyHistoryData current = ScenePropertyHistoryData.Decode(newer.payload.ReadBytes());
             if (previous.targetID != current.targetID
                 || !string.Equals(previous.propertyName, current.propertyName, StringComparison.Ordinal)
                 || Stopwatch.GetElapsedTime(previous.timestamp, current.timestamp).TotalSeconds > MERGE_WINDOW_SECONDS
@@ -247,7 +246,7 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
             );
             merged = new EditorHistoryChange(
                 SceneHistoryKinds.PROPERTY,
-                new EditorHistoryPayload(data.Encode()),
+                EditorHistoryPayload.FromBytes(data.Encode()),
                 older.mergeKey
             );
             return true;
@@ -286,36 +285,6 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         }
     }
 
-    private bool IsComplete(SerializationPropertyRestoreResult result)
+    private static bool IsComplete(SerializationPropertyRestoreResult result)
         => result.success && result.ignoredCount == 0 && result.restoredCount > 0;
-
-    private ScenePropertyHistoryData Decode(byte[] bytes)
-    {
-        using var reader = new SceneHistoryReader(bytes, "property");
-        var targetID = new Guid(reader.ReadBytes(16));
-        string propertyName = reader.ReadString();
-        int count = reader.ReadCount(1 + 2 * sizeof(int));
-        if (count == 0)
-        {
-            throw new InvalidDataException("Scene property history delta count is invalid.");
-        }
-        var deltas = new ScenePropertyValueDelta[count];
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        for (int index = 0; index < count; index++)
-        {
-            string affectedProperty = reader.ReadString();
-            if (string.IsNullOrWhiteSpace(affectedProperty) || !names.Add(affectedProperty))
-            {
-                throw new InvalidDataException("Scene property history contains an invalid or duplicate property name.");
-            }
-            deltas[index] = new ScenePropertyValueDelta(
-                affectedProperty,
-                reader.ReadPayload($"{affectedProperty} before"),
-                reader.ReadPayload($"{affectedProperty} after")
-            );
-        }
-        long timestamp = reader.ReadInt64();
-        reader.EnsureComplete();
-        return new ScenePropertyHistoryData(targetID, propertyName, deltas, timestamp);
-    }
 }

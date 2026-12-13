@@ -29,7 +29,7 @@ public sealed class WindowSurfaceTests
         });
         Assert.Equal(host.ResolveNativeSurface(app.windowOperations, window.sdlWindowHandle), window.nativeHandles);
         Assert.Equal(
-            new PlatformNativeHandleID(OperatingSystem.IsWindows() ? PlatformNativeHandleID.WIN32 : PlatformNativeHandleID.COCOA),
+            OperatingSystem.IsWindows() ? PlatformNativeHandleID.win32 : PlatformNativeHandleID.cocoa,
             window.nativeHandles.handleKind
         );
         Assert.True(window.pixelWidth > 0);

@@ -68,7 +68,7 @@ public sealed partial class EditorAutomationServer : IDisposable
             projectDirectory = Path.GetFullPath(options.projectDirectory),
             processID = Environment.ProcessId,
             startedAt = DateTimeOffset.UtcNow,
-            pipeName = m_editorAutomationSessions.PipeName(identity)
+            pipeName = EditorAutomationSessions.PipeName(identity)
         };
         m_requests = new EditorAutomationRequestLedger(identity, options.maximumRememberedRequests, options.responseCacheBytes);
         m_pending = Channel.CreateBounded<PendingRequest>(new BoundedChannelOptions(options.queueCapacity)
@@ -257,7 +257,7 @@ public sealed partial class EditorAutomationServer : IDisposable
             }
             response = m_requests.Complete(reply, connection.isClosed ? null : connection.id);
         }
-        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is not null)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
         {
             _ = m_requests.Complete(
                 new EditorAutomationReply(Reply(request, "Indeterminate", "The admitted operation could not finish retirement.")),
@@ -351,7 +351,7 @@ public sealed partial class EditorAutomationServer : IDisposable
         }
     }
 
-    private async Task DiscardDeferredAsync(Task<EditorAutomationReply> completion)
+    private static async Task DiscardDeferredAsync(Task<EditorAutomationReply> completion)
     {
         try
         {
@@ -364,13 +364,13 @@ public sealed partial class EditorAutomationServer : IDisposable
         }
     }
 
-    private bool TryRetireDispatcher(Connection connection)
+    private static bool TryRetireDispatcher(Connection connection)
     {
         try
         {
             connection.dispatcher?.Dispose();
         }
-        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
         {
             // The dispatcher keeps its action client while that client's owners advance retirement; a later pump retries.
             return false;

@@ -28,7 +28,7 @@ internal sealed class ProjectWorkerHost
         };
     }
 
-    internal EditorExecutionWorkerLaunch CreateLaunch(string dotnetHost)
+    internal static EditorExecutionWorkerLaunch CreateLaunch(string dotnetHost)
         => new(typeof(ProjectWorkerHost).Module.ModuleVersionId, directory =>
         {
             var start = new ProcessStartInfo(dotnetHost);
@@ -61,13 +61,6 @@ internal sealed class ProjectWorkerHost
         return 0;
     }
 
-    private EngineHost CreateHost()
-        => new EngineHostBuilder().UseMetadataSources(
-            new DotNetAssemblyCatalogSource(typeof(EditorHostTests).Assembly),
-            new ReflectionTypeCatalogSource(),
-            new ReflectionSerializationMetadataSource()
-        ).Build();
-
     private int RunProjectTests(
         string directory,
         CancellationToken cancellationToken
@@ -78,7 +71,14 @@ internal sealed class ProjectWorkerHost
         return 0;
     }
 
-    private IModuleSource CreateModuleSource(
+    private static EngineHost CreateHost()
+        => new EngineHostBuilder().UseMetadataSources(
+            new DotNetAssemblyCatalogSource(typeof(EditorHostTests).Assembly),
+            new ReflectionTypeCatalogSource(),
+            new ReflectionSerializationMetadataSource()
+        ).Build();
+
+    private static IModuleSource CreateModuleSource(
         ScriptExecutionModule module,
         string directory
     ) => new DotNetModuleSource

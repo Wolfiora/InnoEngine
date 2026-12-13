@@ -72,7 +72,7 @@ internal sealed partial class EditorInteractions
         ) {
             return null;
         }
-        if (path.source != new AssetSourceID())
+        if (path.source != AssetSourceID.project)
         {
             var readOnlyTarget = new EditorInspectorTarget(assetPath: path, assetID: assetID);
             EditorPanelContent? readOnlyContent = catalog.OpenInspector(targetType, readOnlyTarget, isCurrent);

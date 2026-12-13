@@ -71,17 +71,4 @@ public struct ShaderTechniqueDefinition
     /// Gets or sets capabilities required by the complete technique.
     /// </summary>
     public GraphicsCapability requiredFeatures { get; set; }
-
-    /// <summary>
-    /// Copies this technique with independently owned pass storage.
-    /// </summary>
-    /// <returns>
-    /// A detached technique declaration.
-    /// </returns>
-    public ShaderTechniqueDefinition Copy()
-    {
-        ShaderTechniqueDefinition result = this;
-        result.passes = passes?.ToArray() ?? [];
-        return result;
-    }
 }

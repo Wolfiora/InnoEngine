@@ -45,7 +45,7 @@ internal sealed class SceneLifecycle
         }
     }
 
-    private bool PrepareActivation(
+    private static bool PrepareActivation(
         ISceneLifecycleObject target,
         GameScene scene
     ) {
@@ -72,7 +72,7 @@ internal sealed class SceneLifecycle
         return true;
     }
 
-    private void Disable(ISceneLifecycleObject target)
+    private static void Disable(ISceneLifecycleObject target)
     {
         if (!target.lifecycleWasEnabled)
         {

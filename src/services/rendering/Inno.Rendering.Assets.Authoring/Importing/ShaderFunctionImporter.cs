@@ -120,7 +120,7 @@ internal sealed class ShaderFunctionImporter : AssetImporter<ShaderFunctionAsset
         ).ConfigureAwait(false);
     }
 
-    private string NormalizeCatalogPath(string? value)
+    private static string NormalizeCatalogPath(string? value)
         => string.Join(
             '/',
             (value ?? string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -144,10 +144,10 @@ public ShaderSourceFile ReadInclude(
     string includingFile,
     string include
 ) {
-            var owner = new AssetPath(includingFile);
+            AssetPath owner = AssetPath.Parse(includingFile);
             string normalized = include.Replace('\\', '/');
             AssetPath path = normalized.Contains("::", StringComparison.Ordinal)
-                             ? new AssetPath(normalized)
+                             ? AssetPath.Parse(normalized)
                              : new AssetPath(
                                  owner.source,
                                  (Path.GetDirectoryName(owner.localPath)?.Replace('\\', '/') is { Length: > 0 } directory

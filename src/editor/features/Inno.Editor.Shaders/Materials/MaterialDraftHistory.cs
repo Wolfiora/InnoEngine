@@ -37,11 +37,11 @@ internal sealed class MaterialDraftHistory(MaterialDocuments documents) : Editor
         try
         {
             documents.ValidateHistory(change, direction);
-            return new EditorHistoryAvailability();
+            return EditorHistoryAvailability.Available();
         }
-        catch (Exception error) when (documents.Recoverable(error))
+        catch (Exception error) when (MaterialDocuments.Recoverable(error))
         {
-            return new EditorHistoryAvailability(error.Message);
+            return EditorHistoryAvailability.Unavailable(error.Message);
         }
     }
 
@@ -68,11 +68,11 @@ internal sealed class MaterialDraftHistory(MaterialDocuments documents) : Editor
         try
         {
             documents.ApplyHistory(change, direction);
-            return new EditorHistoryResult();
+            return EditorHistoryResult.Success();
         }
-        catch (Exception error) when (documents.Recoverable(error))
+        catch (Exception error) when (MaterialDocuments.Recoverable(error))
         {
-            return new EditorHistoryResult(error.Message);
+            return EditorHistoryResult.Failure(error.Message);
         }
     }
 

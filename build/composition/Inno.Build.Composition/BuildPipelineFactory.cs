@@ -14,8 +14,6 @@ namespace Inno.Build.Composition;
 /// </summary>
 public sealed class BuildPipelineFactory
 {
-    private readonly SourcePlayerSupportPackProvisioner.Factory m_sourcePlayerSupportPackProvisionerFactory = new();
-
     /// <summary>
     /// Validates and binds the distribution to one authoring host without starting a build.
     /// </summary>
@@ -70,7 +68,7 @@ public sealed class BuildPipelineFactory
             supportPackRoot,
             distribution.CreateBindings(assets, engine.serialization, engine.types),
             distribution.managedDeployments,
-            m_sourcePlayerSupportPackProvisionerFactory.TryCreateForHost(
+            SourcePlayerSupportPackProvisioner.TryCreateForHost(
                 context.applicationDirectory,
                 distribution.supportPacks,
                 context.dotnetHost,

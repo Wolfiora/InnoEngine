@@ -75,53 +75,50 @@ public sealed class BuildResult
     /// </summary>
     public IReadOnlyList<BuildDiagnostic> diagnostics { get; }
 
-    internal sealed class Factory
-    {
-        internal BuildResult Success(
-            string outputPath,
-            BuildTargetID? target,
-            string contentHash,
-            int assetCount,
-            int artifactBundleCount,
-            int runtimeAssemblyCount,
-            int embeddedPluginCount,
-            IReadOnlyList<BuildDiagnostic>? diagnostics = null
-        ) {
-            ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
-            ArgumentException.ThrowIfNullOrWhiteSpace(contentHash);
-            return new BuildResult(
-                true,
-                outputPath,
-                target,
-                contentHash,
-                assetCount,
-                artifactBundleCount,
-                runtimeAssemblyCount,
-                embeddedPluginCount,
-                diagnostics
-            );
-        }
+    internal static BuildResult Success(
+        string outputPath,
+        BuildTargetID? target,
+        string contentHash,
+        int assetCount,
+        int artifactBundleCount,
+        int runtimeAssemblyCount,
+        int embeddedPluginCount,
+        IReadOnlyList<BuildDiagnostic>? diagnostics = null
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentHash);
+        return new BuildResult(
+            true,
+            outputPath,
+            target,
+            contentHash,
+            assetCount,
+            artifactBundleCount,
+            runtimeAssemblyCount,
+            embeddedPluginCount,
+            diagnostics
+        );
+    }
 
-        internal BuildResult Failure(
-            BuildTargetID? target,
-            IReadOnlyList<BuildDiagnostic> diagnostics
-        ) {
-            ArgumentNullException.ThrowIfNull(diagnostics);
-            if (diagnostics.Count == 0)
-            {
-                throw new ArgumentException("A failed build requires at least one diagnostic.", nameof(diagnostics));
-            }
-            return new BuildResult(
-                false,
-                outputPath: null,
-                target,
-                contentHash: null,
-                assetCount: 0,
-                artifactBundleCount: 0,
-                runtimeAssemblyCount: 0,
-                embeddedPluginCount: 0,
-                diagnostics
-            );
+    internal static BuildResult Failure(
+        BuildTargetID? target,
+        IReadOnlyList<BuildDiagnostic> diagnostics
+    ) {
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        if (diagnostics.Count == 0)
+        {
+            throw new ArgumentException("A failed build requires at least one diagnostic.", nameof(diagnostics));
         }
+        return new BuildResult(
+            false,
+            outputPath: null,
+            target,
+            contentHash: null,
+            assetCount: 0,
+            artifactBundleCount: 0,
+            runtimeAssemblyCount: 0,
+            embeddedPluginCount: 0,
+            diagnostics
+        );
     }
 }

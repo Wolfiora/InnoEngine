@@ -16,8 +16,6 @@ namespace Inno.Build.Bindings;
 
 internal sealed class BindingNativeCompilation
 {
-    private readonly NativeBindingCompilation.Reader m_nativeBindingCompilationReader = new();
-
     internal void Write(
         NativeSourceManifest manifest,
         GenerationResult result,
@@ -102,11 +100,11 @@ internal sealed class BindingNativeCompilation
             staticExportNames = table?.exportNames.ToArray() ?? []
         };
         File.WriteAllBytes(Path.Combine(nativeOutput, "compilation.json"), JsonSerializer.SerializeToUtf8Bytes(compilation));
-        NativeBindingCompilation verified = m_nativeBindingCompilationReader.Load(nativeOutput);
+        NativeBindingCompilation verified = NativeBindingCompilation.Load(nativeOutput);
         verified.VerifyInputs(id => verified.ResolveRoot(engineRoot, nativeOutput, id), cancellationToken);
     }
 
-    private int ParseStandard(
+    private static int ParseStandard(
         string standard,
         string prefix
     ) {

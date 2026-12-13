@@ -238,7 +238,7 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
         pending.Enqueue(assembly);
     }
 
-    private HashSet<string> GetTrustedPlatformAssemblyNames()
+    private static HashSet<string> GetTrustedPlatformAssemblyNames()
     {
         string paths = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ?? string.Empty;
         return paths.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
@@ -247,7 +247,7 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
-    private bool IsTrustedFrameworkAssembly(Assembly assembly)
+    private static bool IsTrustedFrameworkAssembly(Assembly assembly)
     {
         if (AssemblyLoadContext.GetLoadContext(assembly) != AssemblyLoadContext.Default)
         {

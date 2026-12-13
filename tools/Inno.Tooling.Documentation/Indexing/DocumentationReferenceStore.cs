@@ -22,7 +22,6 @@ internal static class DocumentationReferenceStore
         CancellationToken cancellationToken
     ) {
         var paths = new PathBoundary();
-        var leasesService = new FileLeaseSource();
         var atomicFile = new AtomicFile();
         var inputs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         List<DocumentationReferenceInfo> references = [];
@@ -110,7 +109,7 @@ internal static class DocumentationReferenceStore
                 output,
                 Path.Combine(output, "leases", "reference-" + reference.identity + ".lock")
             );
-            using FileLease writing = await leasesService.AcquireAsync(
+            using FileLease writing = await FileLease.AcquireAsync(
                 lease,
                 Timeout.InfiniteTimeSpan,
                 cancellationToken

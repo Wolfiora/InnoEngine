@@ -14,21 +14,6 @@ public sealed class Gamepad
     public const string TYPE_ID = "inno.input.gamepad";
 
     /// <summary>
-    /// Gets a control's stable identifier in device snapshots and ordered changes.
-    /// </summary>
-    /// <param name="control">
-    /// The physical control.
-    /// </param>
-    /// <returns>
-    /// The case-sensitive protocol control name.
-    /// </returns>
-    public string GetControlID(GamepadControl control)
-    {
-        if (!Enum.IsDefined(control)) throw new ArgumentOutOfRangeException(nameof(control));
-        return control.ToString();
-    }
-
-    /// <summary>
     /// Reads a control, applying an explicit rescaled dead zone to axes and triggers.
     /// Raw snapshot values remain unchanged. Buttons do not repeat automatically; repeated navigation belongs to its consumer.
     /// </summary>
@@ -60,5 +45,20 @@ public sealed class Gamepad
         }
         double value = device.controls.TryGetValue(GetControlID(control), out double raw) ? raw : 0;
         return control >= GamepadControl.South ? value : Math.Sign(value) * Math.Max(0, (Math.Abs(value) - deadZone) / (1 - deadZone));
+    }
+
+    /// <summary>
+    /// Gets a control's stable identifier in device snapshots and ordered changes.
+    /// </summary>
+    /// <param name="control">
+    /// The physical control.
+    /// </param>
+    /// <returns>
+    /// The case-sensitive protocol control name.
+    /// </returns>
+    public static string GetControlID(GamepadControl control)
+    {
+        if (!Enum.IsDefined(control)) throw new ArgumentOutOfRangeException(nameof(control));
+        return control.ToString();
     }
 }

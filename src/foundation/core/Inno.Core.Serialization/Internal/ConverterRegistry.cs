@@ -44,15 +44,231 @@ internal sealed class ConverterRegistry : IDisposable
 
     internal ConverterRegistryLease Capture() => RequireRegistry().Capture();
 
+    internal static ConverterInvoker? ResolveSnapshot(
+        ConverterRegistrySnapshot snapshot,
+        Type valueType
+    ) {
+        List<ConverterCandidate> candidates = [];
+        for (int i = 0; i < snapshot.registrations.Count; i++)
+        {
+            if (TryCreateCandidate(snapshot, snapshot.registrations[i], valueType, out ConverterCandidate? candidate))
+            {
+                candidates.Add(candidate!);
+            }
+        }
+
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        int bestDistance = candidates.Min(static candidate => candidate.distance);
+        ConverterCandidate[] best = candidates
+            .Where(candidate => candidate.distance == bestDistance)
+            .OrderBy(static candidate => candidate.converterType.FullName, StringComparer.Ordinal)
+            .ToArray();
+        if (best.Length > 1)
+        {
+            throw new InvalidOperationException(
+                $"Serialization type '{valueType.FullName}' has ambiguous converters "
+                + $"'{best[0].converterType.FullName}' and '{best[1].converterType.FullName}' at distance {bestDistance}."
+            );
+        }
+
+        return best[0].invoker;
+    }
+
     private ConverterTypeRegistry RequireRegistry()
         => !m_disposed
            ? m_registry
            : throw new ObjectDisposedException(nameof(ConverterRegistry));
 
+    private static bool TryCreateCandidate(
+        ConverterRegistrySnapshot snapshot,
+        Type registeredType,
+        Type valueType,
+        out ConverterCandidate? candidate
+    ) {
+        candidate = null;
+        if (!TryGetConverterTargetPattern(registeredType, out Type targetPattern))
+        {
+            throw new InvalidOperationException(
+                $"Serialization extension '{registeredType.FullName}' must inherit SerializationConverter<T>."
+            );
+        }
+
+        Type closedConverterType = registeredType;
+        if (registeredType.ContainsGenericParameters)
+        {
+            if (!registeredType.IsGenericTypeDefinition)
+            {
+                return false;
+            }
+
+            var bindings = new Dictionary<Type, Type>();
+            if (!TryUnify(targetPattern, valueType, bindings))
+            {
+                return false;
+            }
+
+            Type[] parameters = registeredType.GetGenericArguments();
+            var arguments = new Type[parameters.Length];
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                if (!bindings.TryGetValue(parameters[i], out Type? argument))
+                {
+                    return false;
+                }
+                arguments[i] = argument;
+            }
+
+            Type? construction = snapshot.ConstructGenericType(registeredType, arguments);
+            if (construction is null)
+            {
+                return false;
+            }
+            closedConverterType = construction;
+        }
+
+        if (!TryGetConverterTargetPattern(closedConverterType, out Type targetType) || targetType.ContainsGenericParameters)
+        {
+            return false;
+        }
+        if (!targetType.IsAssignableFrom(valueType))
+        {
+            return false;
+        }
+
+        SerializationConverter converter = (SerializationConverter)GetOrCreateConverter(snapshot, closedConverterType);
+        ConverterInvoker invoker = converter.CreateInvoker();
+        candidate = new ConverterCandidate(closedConverterType, GetTypeDistance(valueType, targetType), invoker);
+        return true;
+    }
+
+    private static object GetOrCreateConverter(
+        ConverterRegistrySnapshot snapshot,
+        Type converterType
+    ) {
+        if (snapshot.converterInstances.TryGetValue(converterType, out object? converter))
+        {
+            return converter;
+        }
+
+        try
+        {
+            converter = snapshot.CreateInstance(converterType);
+        }
+        catch (Exception exception)
+        {
+            throw new InvalidOperationException(
+                $"Serialization converter '{converterType.FullName}' must have a parameterless constructor.",
+                exception
+            );
+        }
+
+        snapshot.converterInstances.Add(converterType, converter);
+        return converter;
+    }
+
+    private static bool TryGetConverterTargetPattern(
+        Type converterType,
+        out Type targetPattern
+    ) {
+        for (Type? current = converterType; current is not null; current = current.BaseType)
+        {
+            if (!current.IsGenericType || current.GetGenericTypeDefinition() != typeof(SerializationConverter<>))
+            {
+                continue;
+            }
+
+            targetPattern = current.GetGenericArguments()[0];
+            return true;
+        }
+
+        targetPattern = null!;
+        return false;
+    }
+
+    private static bool TryUnify(
+        Type pattern,
+        Type concrete,
+        Dictionary<Type, Type> bindings
+    ) {
+        if (pattern.IsGenericParameter)
+        {
+            if (bindings.TryGetValue(pattern, out Type? existing))
+            {
+                return existing == concrete;
+            }
+            bindings.Add(pattern, concrete);
+            return true;
+        }
+
+        if (pattern.IsArray)
+        {
+            return concrete.IsArray
+                   && pattern.GetArrayRank() == concrete.GetArrayRank()
+                   && TryUnify(pattern.GetElementType()!, concrete.GetElementType()!, bindings);
+        }
+
+        if (!pattern.IsGenericType)
+        {
+            return pattern == concrete;
+        }
+        if (!concrete.IsGenericType || pattern.GetGenericTypeDefinition() != concrete.GetGenericTypeDefinition())
+        {
+            return false;
+        }
+
+        Type[] patternArguments = pattern.GetGenericArguments();
+        Type[] concreteArguments = concrete.GetGenericArguments();
+        for (int i = 0; i < patternArguments.Length; i++)
+        {
+            if (!TryUnify(patternArguments[i], concreteArguments[i], bindings))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static int GetTypeDistance(
+        Type derivedType,
+        Type targetType
+    ) {
+        if (derivedType == targetType)
+        {
+            return 0;
+        }
+        // Assignability was validated by the caller. Implemented interfaces share one rank,
+        // including variant constructions; class inheritance retains its exact depth.
+        if (targetType.IsInterface)
+        {
+            return 1;
+        }
+
+        int distance = 1;
+        for (Type? current = derivedType.BaseType; current is not null; current = current.BaseType)
+        {
+            if (current == targetType)
+            {
+                return distance;
+            }
+            distance++;
+        }
+
+        return int.MaxValue;
+    }
+
+    private sealed record ConverterCandidate(
+        Type converterType,
+        int distance,
+        ConverterInvoker invoker
+    );
+
     private sealed class ConverterTypeRegistry : TypeRegistry<ConverterRegistrySnapshot>
     {
-        private readonly ConverterResolver m_resolver = new();
-
         internal ConverterTypeRegistry(TypeCatalog types)
             : base(types) {}
 
@@ -74,7 +290,7 @@ internal sealed class ConverterRegistry : IDisposable
                 .ToArray();
             for (int i = 0; i < registrations.Count; i++)
             {
-                if (!m_resolver.TryGetConverterTargetPattern(registrations[i], out _))
+                if (!TryGetConverterTargetPattern(registrations[i], out _))
                 {
                     throw new InvalidOperationException(
                         $"Serialization extension '{registrations[i].FullName}' must inherit SerializationConverter<T>."
@@ -110,7 +326,6 @@ internal sealed class ConverterRegistry : IDisposable
         IReadOnlyList<Type> registrations,
         TypeCacheSnapshot types
     ) {
-        internal readonly ConverterResolver resolver = new();
         internal readonly Guid captureIdentity = Guid.NewGuid();
         internal readonly Lock sync = new();
         internal readonly ConcurrentDictionary<Type, ConverterInvoker?> cache = new();

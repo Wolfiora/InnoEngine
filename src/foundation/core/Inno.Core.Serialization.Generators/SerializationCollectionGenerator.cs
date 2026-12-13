@@ -90,7 +90,7 @@ internal sealed class SerializationCollectionGenerator
                + ")value!); return " + result + "; }, null, null)";
     }
 
-    private string? Construct(
+    private static string? Construct(
         INamedTypeSymbol type,
         INamedTypeSymbol standard,
         ITypeSymbol[] addArguments,
@@ -208,14 +208,14 @@ internal sealed class SerializationCollectionGenerator
         return builder + "(result)";
     }
 
-    private bool IsAccessible(
+    private static bool IsAccessible(
         ISymbol symbol,
         Compilation compilation
     ) => symbol.DeclaredAccessibility == Accessibility.Public
          || symbol.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
             && SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, compilation.Assembly);
 
-    private IEnumerable<INamedTypeSymbol> Ancestors(INamedTypeSymbol type)
+    private static IEnumerable<INamedTypeSymbol> Ancestors(INamedTypeSymbol type)
     {
         for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
         {
@@ -223,7 +223,7 @@ internal sealed class SerializationCollectionGenerator
         }
     }
 
-    private string Name(ITypeSymbol type)
+    private static string Name(ITypeSymbol type)
         => type.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
             .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 }

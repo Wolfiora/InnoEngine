@@ -92,8 +92,8 @@ public sealed unsafe partial class BgfxDevice
     {
         _ = ResolveSurface(surface);
         return backbufferIsSrgb
-               && capabilities.backend != new GraphicsApi(GraphicsApi.DIRECT3D11_ID)
-               && capabilities.backend != new GraphicsApi(GraphicsApi.DIRECT3D12_ID);
+               && capabilities.backend != GraphicsApi.direct3D11
+               && capabilities.backend != GraphicsApi.direct3D12;
     }
 
     /// <summary>

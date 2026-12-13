@@ -24,7 +24,7 @@ public sealed class ShaderExtractNodeCompiler : IShaderNodeCompiler
     /// </returns>
     public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context)
     {
-        var type = new ShaderSourceType(context.Read("type", "float4"));
+        ShaderSourceType type = ShaderSourceType.Atomic(context.Read("type", "float4"));
         var builder = new ShaderIrBuilder();
         ShaderIrValue member = builder.Extract(builder.Input("input", type), context.Read("index", 0));
         return [

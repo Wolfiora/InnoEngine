@@ -64,6 +64,41 @@ public sealed class ScriptExecutionPreviewStart
     /// </summary>
     public ReadOnlyMemory<byte> initialState { get; }
 
+    /// <summary>
+    /// Reads the payload following an open command, checking the header before allocating state.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated worker channel.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange.
+    /// </param>
+    /// <returns>
+    /// The detached preview request.
+    /// </returns>
+    public static async ValueTask<ScriptExecutionPreviewStart> ReceiveAsync(
+        ScriptExecutionChannel channel,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(channel);
+        var header = new byte[HEADER_SIZE];
+        await channel.ReadFrameIntoAsync(header, cancellationToken).ConfigureAwait(false);
+        var initializer = new Guid(header.AsSpan(0, ID_SIZE));
+        int length = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(ID_SIZE));
+        if (length is < 0 or > ScriptExecutionChannel.FRAME_LIMIT || initializer == Guid.Empty && length != 0)
+        {
+            throw new InvalidDataException("Invalid preview initializer payload.");
+        }
+        var state = new byte[length];
+        if (length != 0)
+        {
+            await channel.ReadFrameIntoAsync(state, cancellationToken).ConfigureAwait(false);
+        }
+        ScriptExecutionSceneSet scene = await ScriptExecutionSceneSet.ReceiveAsync(channel, null, cancellationToken)
+            .ConfigureAwait(false) ?? throw new EndOfStreamException("The Editor closed during preview initialization.");
+        return new ScriptExecutionPreviewStart(scene, initializer, state);
+    }
+
     internal async ValueTask WriteAsync(
         ScriptExecutionChannel channel,
         CancellationToken cancellationToken
@@ -77,46 +112,5 @@ public sealed class ScriptExecutionPreviewStart
             await channel.WriteAsync(initialState, cancellationToken).ConfigureAwait(false);
         }
         await scene.WriteAsync(channel, null, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Reads a preview initialization request on the worker.
-    /// </summary>
-    public sealed class Receiver
-    {
-        /// <summary>
-        /// Reads the payload following an open command, checking the header before allocating state.
-        /// </summary>
-        /// <param name="channel">
-        /// The authenticated worker channel.
-        /// </param>
-        /// <param name="cancellationToken">
-        /// Cancels the exchange.
-        /// </param>
-        /// <returns>
-        /// The detached preview request.
-        /// </returns>
-        public async ValueTask<ScriptExecutionPreviewStart> ReceiveAsync(
-            ScriptExecutionChannel channel,
-            CancellationToken cancellationToken
-        ) {
-            ArgumentNullException.ThrowIfNull(channel);
-            var header = new byte[HEADER_SIZE];
-            await channel.ReadFrameIntoAsync(header, cancellationToken).ConfigureAwait(false);
-            var initializer = new Guid(header.AsSpan(0, ID_SIZE));
-            int length = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(ID_SIZE));
-            if (length is < 0 or > ScriptExecutionChannel.FRAME_LIMIT || initializer == Guid.Empty && length != 0)
-            {
-                throw new InvalidDataException("Invalid preview initializer payload.");
-            }
-            var state = new byte[length];
-            if (length != 0)
-            {
-                await channel.ReadFrameIntoAsync(state, cancellationToken).ConfigureAwait(false);
-            }
-            ScriptExecutionSceneSet scene = await new ScriptExecutionSceneSet.Receiver().ReceiveAsync(channel, null, cancellationToken)
-                .ConfigureAwait(false) ?? throw new EndOfStreamException("The Editor closed during preview initialization.");
-            return new ScriptExecutionPreviewStart(scene, initializer, state);
-        }
     }
 }

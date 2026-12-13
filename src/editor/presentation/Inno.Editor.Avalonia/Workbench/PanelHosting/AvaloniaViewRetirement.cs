@@ -13,7 +13,6 @@ namespace Inno.Editor.Avalonia;
 [EditorModule("avalonia.view-retirement")]
 internal sealed class AvaloniaViewRetirement : EditorModule
 {
-    private readonly ControlMetadata m_metadata = new();
     private bool m_running;
 
     /// <inheritdoc/>
@@ -32,65 +31,62 @@ internal sealed class AvaloniaViewRetirement : EditorModule
         {
             return;
         }
-        loadContext.Unloading -= m_metadata.RetirePresentation;
-        loadContext.Unloading += m_metadata.RetirePresentation;
+        loadContext.Unloading -= RetirePresentation;
+        loadContext.Unloading += RetirePresentation;
     }
 
     // Unload can follow editor shutdown. The load context owns only its metadata callback,
     // which cannot retain the module, its project, or its views.
-    private sealed class ControlMetadata
+    private static void RetirePresentation(AssemblyLoadContext loadContext)
     {
-        internal void RetirePresentation(AssemblyLoadContext loadContext)
+        loadContext.Unloading -= RetirePresentation;
+        List<Type> types = [];
+        foreach (Assembly assembly in loadContext.Assemblies)
         {
-            loadContext.Unloading -= RetirePresentation;
-            List<Type> types = [];
-            foreach (Assembly assembly in loadContext.Assemblies)
-            {
-                AssetLoader.InvalidateAssemblyCache(assembly.GetName().Name!);
-                types.AddRange(GetControlTypes(assembly));
-            }
-            if (types.Count == 0)
-            {
-                return;
-            }
-
-            ClearPropertyMetadata(types, loadContext.Name);
-
-            // Queued visual work can look up metadata again after synchronous detachment. Keep weak
-            // references so the dispatcher cannot hold a collectible generation during shutdown.
-            WeakReference<Type>[] retiredTypes = types.Select(static type => new WeakReference<Type>(type)).ToArray();
-            string? contextName = loadContext.Name;
-            Dispatcher.UIThread.Post(
-                () => ClearPropertyMetadata(
-                    retiredTypes.Select(static reference => reference.TryGetTarget(out Type? type) ? type : null).OfType<Type>(),
-                    contextName
-                ),
-                DispatcherPriority.Background
-            );
+            AssetLoader.InvalidateAssemblyCache(assembly.GetName().Name!);
+            types.AddRange(GetControlTypes(assembly));
         }
-
-        private void ClearPropertyMetadata(
-            IEnumerable<Type> types,
-            string? contextName
-        ) {
-            if (!AvaloniaPropertyRegistry.Instance.UnregisterByModule(types))
-            {
-                throw new InvalidOperationException($"Failed to retire Avalonia property metadata for '{contextName}'.");
-            }
-        }
-
-        private IEnumerable<Type> GetControlTypes(Assembly assembly)
+        if (types.Count == 0)
         {
-            Type?[] types;
-            try
-            {
-                types = assembly.GetTypes();
-            }
-            catch (ReflectionTypeLoadException exception)
-            {
-                types = exception.Types;
-            }
-            return types.OfType<Type>().Where(static type => type.IsSubclassOf(typeof(AvaloniaObject)));
+            return;
         }
+
+        ClearPropertyMetadata(types, loadContext.Name);
+
+        // Queued visual work can look up metadata again after synchronous detachment. Keep weak
+        // references so the dispatcher cannot hold a collectible generation during shutdown.
+        WeakReference<Type>[] retiredTypes = types.Select(static type => new WeakReference<Type>(type)).ToArray();
+        string? contextName = loadContext.Name;
+        Dispatcher.UIThread.Post(
+            () => ClearPropertyMetadata(
+                retiredTypes.Select(static reference => reference.TryGetTarget(out Type? type) ? type : null).OfType<Type>(),
+                contextName
+            ),
+            DispatcherPriority.Background
+        );
+    }
+
+    private static void ClearPropertyMetadata(
+        IEnumerable<Type> types,
+        string? contextName
+    ) {
+        if (!AvaloniaPropertyRegistry.Instance.UnregisterByModule(types))
+        {
+            throw new InvalidOperationException($"Failed to retire Avalonia property metadata for '{contextName}'.");
+        }
+    }
+
+    private static IEnumerable<Type> GetControlTypes(Assembly assembly)
+    {
+        Type?[] types;
+        try
+        {
+            types = assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException exception)
+        {
+            types = exception.Types;
+        }
+        return types.OfType<Type>().Where(static type => type.IsSubclassOf(typeof(AvaloniaObject)));
     }
 }

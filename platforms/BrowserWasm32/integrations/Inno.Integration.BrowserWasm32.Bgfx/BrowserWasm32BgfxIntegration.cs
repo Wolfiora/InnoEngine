@@ -17,7 +17,7 @@ public sealed class BrowserWasm32BgfxIntegration
     /// <summary>
     /// Gets WebGL 2 configuration and Emscripten header mappings for the shared static recipe.
     /// </summary>
-    public NativeComponentBuildOptions nativeOptions { get; } = new(
+    public static NativeComponentBuildOptions nativeOptions { get; } = new(
         NativeLibraryKind.Static,
         [
             "-DINNO_BGFX_RENDERER_DEFINITIONS=BGFX_CONFIG_RENDERER_OPENGLES=30",
@@ -51,6 +51,6 @@ public sealed class BrowserWasm32BgfxIntegration
             assets,
             serialization,
             types
-        ) => new BgfxGameContentCompiler(assets, serialization, types, shaderProfile, [new GraphicsApi(GraphicsApi.OPEN_GLES_ID)], tools);
+        ) => new BgfxGameContentCompiler(assets, serialization, types, shaderProfile, [GraphicsApi.openGLES], tools);
     }
 }

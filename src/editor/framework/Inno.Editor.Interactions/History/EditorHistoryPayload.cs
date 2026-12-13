@@ -13,20 +13,11 @@ public sealed class EditorHistoryPayload : IDisposable
     private string? m_path;
     private bool m_disposed;
 
-    private EditorHistoryPayload(byte[] ownedBytes)
+    private EditorHistoryPayload(byte[] bytes)
     {
-        m_inlineBytes = ownedBytes;
-        this.length = ownedBytes.LongLength;
+        m_inlineBytes = bytes;
+        this.length = bytes.LongLength;
     }
-
-    /// <summary>
-    /// Creates an immutable history payload by copying the supplied bytes.
-    /// </summary>
-    /// <param name="bytes">
-    /// The neutral bytes to retain for future Undo and Redo transitions.
-    /// </param>
-    public EditorHistoryPayload(ReadOnlySpan<byte> bytes)
-        : this(ownedBytes: bytes.ToArray()) {}
 
     private EditorHistoryPayload(
         EditorHistoryBlobStore store,
@@ -52,7 +43,7 @@ public sealed class EditorHistoryPayload : IDisposable
     /// Reads the complete immutable payload into a newly allocated byte array.
     /// </summary>
     /// <returns>
-    /// A caller-owned copy of the history bytes.
+    /// A copy of the payload bytes.
     /// </returns>
     /// <exception cref="ObjectDisposedException">
     /// Thrown after the payload has been disposed.
@@ -86,6 +77,17 @@ public sealed class EditorHistoryPayload : IDisposable
         m_path = null;
         GC.SuppressFinalize(this);
     }
+
+    /// <summary>
+    /// Creates an immutable history payload by copying the supplied bytes.
+    /// </summary>
+    /// <param name="bytes">
+    /// The neutral bytes to retain for future Undo and Redo transitions.
+    /// </param>
+    /// <returns>
+    /// A new independently owned payload.
+    /// </returns>
+    public static EditorHistoryPayload FromBytes(ReadOnlySpan<byte> bytes) => new(bytes.ToArray());
 
     internal long residentSize => m_inlineBytes?.LongLength ?? 0L;
 

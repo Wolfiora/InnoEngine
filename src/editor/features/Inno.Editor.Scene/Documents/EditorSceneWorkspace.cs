@@ -162,11 +162,11 @@ internal sealed partial class EditorSceneWorkspace :
                 return true;
             }
             return string.IsNullOrEmpty(snapshot.sourcePath)
-                   || new AssetPath(snapshot.sourcePath).source == new AssetSourceID();
+                   || AssetPath.Parse(snapshot.sourcePath).source == AssetSourceID.project;
         }
         return !m_documents.TryGetValue(scene.identity.persistentID, out SceneDocument? document)
                || string.IsNullOrEmpty(document.sourcePath)
-               || new AssetPath(document.sourcePath).source == new AssetSourceID();
+               || AssetPath.Parse(document.sourcePath).source == AssetSourceID.project;
     }
 
     /// <summary>
@@ -246,9 +246,7 @@ internal sealed partial class EditorSceneWorkspace :
     {
         get
         {
-            ProjectID current = m_settings.Get<ProjectIdentitySettings>(
-                new ProjectSettingID(ProjectIdentitySettings.SETTING_PROTOCOL_ID)
-            ).id;
+            ProjectID current = m_settings.Get<ProjectIdentitySettings>(ProjectIdentitySettings.settingID).id;
             return current.isValid
                    ? current
                    : throw new InvalidOperationException("The project identity setting is invalid; repair it in Project Settings.");

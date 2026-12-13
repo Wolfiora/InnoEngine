@@ -14,7 +14,6 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
 {
     private const double EXTENDED_TITLE_BAR_HEIGHT = 42;
     private const double STARTUP_FRAME_INSET = 12;
-    private readonly EditorBranding m_branding = new();
 
     private readonly IDisposable? m_surfaceOwner;
     private readonly Action<uint> m_redraw;
@@ -60,7 +59,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         };
         if (useWindowIcon)
         {
-            window.Icon = m_branding.LoadIcon();
+            window.Icon = App.LoadIcon();
         }
         try
         {
@@ -102,7 +101,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
                 _,
                 _
             ) => ReportResize();
-            this.input = new AvaloniaWindowInput(window, windowID, EnqueuePrimary);
+            _ = new AvaloniaWindowInput(window, windowID, EnqueuePrimary);
             (this.nativeHandles, m_surfaceOwner) = createSurface(window);
             if (options.visible)
             {
@@ -182,7 +181,6 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
     }
 
     internal Window window { get; }
-    internal AvaloniaWindowInput input { get; }
 
     internal (int width, int height) normalSize => (m_normalWidth, m_normalHeight);
 
@@ -366,8 +364,6 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         }
     }
 
-    private bool IsPresentable(Window host) => host.IsVisible && host.WindowState != WindowState.Minimized;
-
     private void EnqueuePrimary(Event evnt)
     {
         if (!m_disposed && (evnt is WindowEvent || IsPresentable(window)))
@@ -476,7 +472,9 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         }
     }
 
-    private int ToDimension(
+    private static bool IsPresentable(Window host) => host.IsVisible && host.WindowState != WindowState.Minimized;
+
+    private static int ToDimension(
         double current,
         double initial
     ) => checked((int)Math.Ceiling(current > 0 ? current : initial));

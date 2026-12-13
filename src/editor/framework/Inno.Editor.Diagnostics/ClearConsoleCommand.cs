@@ -17,6 +17,6 @@ internal sealed class ClearConsoleCommand(IEditorConsole console) : EditorAction
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         console.Clear();
-        return new EditorActionResult();
+        return EditorActionResult.Success();
     }
 }

@@ -16,8 +16,6 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaShaderInspector : UserControl
 {
-    private readonly AvaloniaInspectorControls m_inspectorControls = new();
-    private readonly ShaderNodeLabels m_nodeLabels = new();
     private readonly IEditorInteractionHost m_interactions;
     private readonly Action<Action> m_enqueue;
     private readonly Action<EditorObjectReference> m_openSource;
@@ -41,7 +39,7 @@ internal sealed partial class AvaloniaShaderInspector : UserControl
         m_openSource = openSource;
         InitializeComponent();
         PreviewSection.Content = null;
-        PreviewSection.Content = m_inspectorControls.CreateInspectorSection("Preview", DraftPreview, headerAction: m_checkGraph);
+        PreviewSection.Content = AvaloniaInspectorControls.CreateInspectorSection("Preview", DraftPreview, headerAction: m_checkGraph);
         m_preview = new AvaloniaViewport(interactions, presentation, $"shader-graph-preview/{m_checkOwner:N}") { Height = 160 };
         m_previewReporter = m_previewDiagnostics.CreateReporter(new DiagnosticSource("shader-graph-preview", "Shader Graph Preview"));
         PreviewSurface.Content = m_preview;
@@ -145,7 +143,7 @@ internal sealed partial class AvaloniaShaderInspector : UserControl
         m_assetRevision = assetRevision;
         m_definitionVersion = definitions.typeVersion;
         m_canEdit = canEdit;
-        PreviewSection.IsVisible = snapshot.isAvailable && !m_shaderGraphNodes.IsNodeGraph(snapshot.document);
+        PreviewSection.IsVisible = snapshot.isAvailable && !ShaderGraphNodes.IsNodeGraph(snapshot.document);
         RefreshInspector();
     }
 

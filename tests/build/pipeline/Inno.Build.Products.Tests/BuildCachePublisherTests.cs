@@ -12,8 +12,6 @@ namespace Inno.Build.Products.Tests;
 public sealed class BuildCachePublisherTests : IDisposable
 {
     private readonly BuildArtifactManifest m_buildArtifactManifest = new();
-    private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
-    private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
     private readonly StandardBuildCaches m_standardBuildCaches = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoCachePublisher", Guid.NewGuid().ToString("N"));
 
@@ -32,7 +30,7 @@ public sealed class BuildCachePublisherTests : IDisposable
             publisher.Record(old, old + ".read.lock", [], "editor", null);
             publisher.Record(current, current + ".read.lock", [], "editor", null);
         }
-        using (BuildArtifactReadLease reading = await m_buildArtifactReadLeaseSource.AcquireAsync(
+        using (BuildArtifactReadLease reading = await BuildArtifactReadLease.AcquireAsync(
             old,
             Path.Combine(m_root, "artifacts", "native"),
             "old",
@@ -146,7 +144,7 @@ public sealed class BuildCachePublisherTests : IDisposable
         long recorded = Plan().totalBytes;
         File.WriteAllText(Path.Combine(artifact, "Outputs", "payload"), "corrupted and larger");
         Assert.Equal(recorded, Plan().totalBytes);
-        Assert.False(m_buildArtifactManifest.IsComplete(artifact, "owned", ["Outputs"]));
+        Assert.False(BuildArtifactManifest.IsComplete(artifact, "owned", ["Outputs"]));
         using (await publisher.AcquireUseAsync())
         {
             publisher.Record(artifact, artifact + ".read.lock", [], null, null);
@@ -163,7 +161,7 @@ public sealed class BuildCachePublisherTests : IDisposable
     }
 
     private BuildCacheCleanupPlan Plan()
-        => m_buildCacheCleanupPlanPlanner.Create(
+        => BuildCacheCleanupPlan.Create(
             m_root,
             m_standardBuildCaches.CreateOwners(m_root, []),
             new BuildCachePolicy(0, 0),

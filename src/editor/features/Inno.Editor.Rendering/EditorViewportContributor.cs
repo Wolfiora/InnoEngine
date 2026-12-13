@@ -5,8 +5,6 @@ namespace Inno.Editor.Rendering;
 /// </summary>
 public abstract class EditorViewportContributor
 {
-    private readonly EditorViewportNavigationProfile m_disabledNavigation = new();
-
     /// <summary>
     /// Creates a parameterless reloadable viewport contributor.
     /// </summary>
@@ -33,7 +31,7 @@ public abstract class EditorViewportContributor
     /// The controller's current navigation capabilities and optional selection focus bound.
     /// </returns>
     public virtual EditorViewportNavigationProfile ConfigureNavigation(EditorViewportContext context)
-        => m_disabledNavigation;
+        => EditorViewportNavigationProfile.disabled;
 
     /// <summary>
     /// Builds one model-neutral render contribution for the current frame.

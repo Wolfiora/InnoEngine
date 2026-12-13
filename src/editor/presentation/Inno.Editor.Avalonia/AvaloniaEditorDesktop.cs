@@ -8,8 +8,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
-using Inno.Adapter.Presentation;
-using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
@@ -59,7 +57,7 @@ public sealed class AvaloniaEditorDesktop
     /// <returns>
     /// The Editor session's exit code.
     /// </returns>
-    public int Run(
+    public static int Run(
         string[] arguments,
         Func<string[], CancellationToken, Task<int>> runProject,
         bool showTemplateStatusIcon,
@@ -118,57 +116,7 @@ public sealed class AvaloniaEditorDesktop
         }
     }
 
-    /// <summary>
-    /// Creates and mounts the workbench for the current Editor window.
-    /// </summary>
-    /// <param name="presentation">
-    /// The platform-owned Avalonia presentation context.
-    /// </param>
-    /// <param name="createRuntime">
-    /// Creates the shared Editor interaction runtime with the presentation's services.
-    /// </param>
-    /// <param name="switchProject">
-    /// Opens a project independently and completes when ready. A null callback disables the project picker.
-    /// </param>
-    /// <returns>
-    /// The presentation runtime owned by the Editor session.
-    /// </returns>
-    public AvaloniaEditorRuntime CreateRuntime(
-        IPresentationContext presentation,
-        Func<IEnumerable<object>, EditorInteractionRuntime> createRuntime,
-        Func<string, CancellationToken, Task>? switchProject = null
-    ) {
-        ArgumentNullException.ThrowIfNull(createRuntime);
-        if (presentation is not AvaloniaPresentationContext context)
-        {
-            throw new ArgumentException("The workbench requires an Avalonia desktop presentation.", nameof(presentation));
-        }
-        var projects = new AvaloniaProjectPicker(context.window, PickProjectDirectoryAsync, switchProject);
-        EditorWorkbench? mounted = null;
-        EditorInteractionRuntime? runtime = null;
-        Func<EditorWorkbench> workbench = () => (
-            mounted
-            ?? throw new InvalidOperationException("The Avalonia workbench is not constructed.")
-        );
-        var previews = new AvaloniaPreviewControls(context, () => (
-            runtime?.interactions ?? throw new InvalidOperationException("The Avalonia workbench is not constructed.")
-        ));
-        runtime = createRuntime([projects, workbench, previews, context.theme]);
-        try
-        {
-            var editor = new AvaloniaEditorRuntime(runtime, context, projects);
-            mounted = editor.workbench;
-            context.Mount(mounted);
-            return editor;
-        }
-        catch
-        {
-            runtime.Dispose();
-            throw;
-        }
-    }
-
-    private async Task<string?> PickProjectDirectoryAsync(Window owner)
+    internal static async Task<string?> PickProjectDirectoryAsync(Window owner)
     {
         IReadOnlyList<IStorageFolder> folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
@@ -183,7 +131,7 @@ public sealed class AvaloniaEditorDesktop
         return folder.TryGetLocalPath() ?? throw new InvalidOperationException("The Editor requires a local project directory.");
     }
 
-    private async Task<int> StartProjectAsync(
+    private static async Task<int> StartProjectAsync(
         string[] arguments,
         Func<string[], CancellationToken, Task<int>> runProject,
         CancellationToken cancellationToken
@@ -202,7 +150,7 @@ public sealed class AvaloniaEditorDesktop
         return await runProject(arguments, cancellationToken);
     }
 
-    private async Task<string?> PromptForProjectAsync()
+    private static async Task<string?> PromptForProjectAsync()
     {
         var owner = new Window
         {

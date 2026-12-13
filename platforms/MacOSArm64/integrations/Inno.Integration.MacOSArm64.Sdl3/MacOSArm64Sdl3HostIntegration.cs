@@ -10,8 +10,6 @@ namespace Inno.Integration.MacOSArm64.Sdl3;
 /// </summary>
 public sealed class MacOSArm64Sdl3HostIntegration : ISdl3HostIntegration
 {
-    private readonly PlatformNativeHandleID m_handleKind = new(PlatformNativeHandleID.COCOA);
-
     /// <inheritdoc/>
     public Sdl3HostCapabilities capabilities { get; } = new(multipleWindows: true, liveResize: true);
 
@@ -34,7 +32,7 @@ public sealed class MacOSArm64Sdl3HostIntegration : ISdl3HostIntegration
         {
             throw new InvalidOperationException("SDL did not provide the required MacOS surface.");
         }
-        return new PlatformNativeHandles(surface, handleKind: m_handleKind);
+        return new PlatformNativeHandles(surface, handleKind: PlatformNativeHandleID.cocoa);
     }
 
     /// <inheritdoc/>

@@ -45,7 +45,7 @@ internal sealed class BuildCommand
 
     internal string? profilePath => m_values.GetValueOrDefault("profile");
 
-    internal AssetPath sampleSource => new AssetPath(Require(m_values, "source"));
+    internal AssetPath sampleSource => AssetPath.Parse(Require(m_values, "source"));
 
     internal string outputDirectory => Require(m_values, "output");
 
@@ -58,7 +58,7 @@ internal sealed class BuildCommand
         ArgumentNullException.ThrowIfNull(profile);
         if (m_values.TryGetValue("startup-scene", out string? scene))
         {
-            profile.startupScene = new AssetPath(scene).ToString();
+            profile.startupScene = AssetPath.Parse(scene).ToString();
         }
         if (m_values.TryGetValue("target", out string? target))
         {
@@ -87,82 +87,79 @@ internal sealed class BuildCommand
         includeDependencies = m_values.ContainsKey("include-dependencies")
     };
 
-    private string Require(
+    internal static BuildCommand Parse(IReadOnlyList<string> args)
+    {
+        if (args.Count == 0 || args[0] is "help" or "--help" or "-h")
+        {
+            throw new ArgumentException(Usage());
+        }
+        BuildCommandKind kind = args[0] switch
+        {
+            "game" => BuildCommandKind.Game,
+            "plugin" => BuildCommandKind.Plugin,
+            "import-sample" => BuildCommandKind.ImportSample,
+            "scripts" => BuildCommandKind.Scripts,
+            _ => throw new ArgumentException($"Unknown command '{args[0]}'.{Environment.NewLine}{Usage()}")
+        };
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (int index = 1; index < args.Count; index++)
+        {
+            string argument = args[index];
+            if (!argument.StartsWith("--", StringComparison.Ordinal))
+            {
+                throw new ArgumentException($"Unexpected argument '{argument}'.");
+            }
+            string key = argument[2..];
+            if (key is "include-dependencies" or "ide" or "include-plugin-assemblies")
+            {
+                values.Add(key, bool.TrueString);
+                continue;
+            }
+            if (++index >= args.Count || args[index].StartsWith("--", StringComparison.Ordinal))
+            {
+                throw new ArgumentException($"Argument '--{key}' requires a value.");
+            }
+            values.Add(key, args[index]);
+        }
+        string[] specific = kind switch
+        {
+            BuildCommandKind.Game => ["target", "profile", "deployment", "startup-scene"],
+            BuildCommandKind.Plugin => ["display-name", "dependencies", "include-dependencies"],
+            BuildCommandKind.ImportSample => ["source"],
+            BuildCommandKind.Scripts => ["ide", "include-plugin-assemblies"],
+            _ => []
+        };
+        string[] preparation = kind is BuildCommandKind.Game or BuildCommandKind.Plugin
+                               ? ["tools-target", "support-packs", "native-dependencies"]
+                               : [];
+        var allowed = new HashSet<string>(
+            ["engine-root", "dotnet", "project", "output", ..preparation, ..specific],
+            StringComparer.Ordinal
+        );
+        foreach (string key in values.Keys)
+        {
+            if (!allowed.Contains(key))
+            {
+                throw new ArgumentException($"Unknown argument '--{key}' for '{args[0]}'.");
+            }
+        }
+        return new BuildCommand(kind, values);
+    }
+
+    private static string Require(
         IReadOnlyDictionary<string, string> values,
         string key
     ) => values.TryGetValue(key, out string? value) && !string.IsNullOrWhiteSpace(value)
          ? value
          : throw new ArgumentException($"Required argument '--{key}' is missing.");
 
-    internal sealed class Parser
-    {
-        internal BuildCommand Parse(IReadOnlyList<string> args)
-        {
-            if (args.Count == 0 || args[0] is "help" or "--help" or "-h")
-            {
-                throw new ArgumentException(Usage());
-            }
-            BuildCommandKind kind = args[0] switch
-            {
-                "game" => BuildCommandKind.Game,
-                "plugin" => BuildCommandKind.Plugin,
-                "import-sample" => BuildCommandKind.ImportSample,
-                "scripts" => BuildCommandKind.Scripts,
-                _ => throw new ArgumentException($"Unknown command '{args[0]}'.{Environment.NewLine}{Usage()}")
-            };
-            var values = new Dictionary<string, string>(StringComparer.Ordinal);
-            for (int index = 1; index < args.Count; index++)
-            {
-                string argument = args[index];
-                if (!argument.StartsWith("--", StringComparison.Ordinal))
-                {
-                    throw new ArgumentException($"Unexpected argument '{argument}'.");
-                }
-                string key = argument[2..];
-                if (key is "include-dependencies" or "ide" or "include-plugin-assemblies")
-                {
-                    values.Add(key, bool.TrueString);
-                    continue;
-                }
-                if (++index >= args.Count || args[index].StartsWith("--", StringComparison.Ordinal))
-                {
-                    throw new ArgumentException($"Argument '--{key}' requires a value.");
-                }
-                values.Add(key, args[index]);
-            }
-            string[] specific = kind switch
-            {
-                BuildCommandKind.Game => ["target", "profile", "deployment", "startup-scene"],
-                BuildCommandKind.Plugin => ["display-name", "dependencies", "include-dependencies"],
-                BuildCommandKind.ImportSample => ["source"],
-                BuildCommandKind.Scripts => ["ide", "include-plugin-assemblies"],
-                _ => []
-            };
-            string[] preparation = kind is BuildCommandKind.Game or BuildCommandKind.Plugin
-                                   ? ["tools-target", "support-packs", "native-dependencies"]
-                                   : [];
-            var allowed = new HashSet<string>(
-                ["engine-root", "dotnet", "project", "output", ..preparation, ..specific],
-                StringComparer.Ordinal
-            );
-            foreach (string key in values.Keys)
-            {
-                if (!allowed.Contains(key))
-                {
-                    throw new ArgumentException($"Unknown argument '--{key}' for '{args[0]}'.");
-                }
-            }
-            return new BuildCommand(kind, values);
-        }
-
-        private string Usage()
-            => "Usage:\n"
-            + "  Project commands accept [--engine-root <checkout>] for an executable outside the source checkout.\n"
-            + "  InnoEngine.Build game --tools-target <native-target> --project <dir> --support-packs <dir> --output <dir> [--profile <BuildProfile.inno>] --target <target> [--deployment <provider-id>] [--startup-scene <scene>]\n"
-            + "  InnoEngine.Build plugin --tools-target <native-target> --project <dir> --output <package.iplugin> --display-name <name> [--dependencies <id,id>] [--include-dependencies]\n"
-            + "  InnoEngine.Build import-sample --project <dir> --source <plugin-id::~Sample> [--dotnet <SDK>]\n"
-            + "  InnoEngine.Build scripts --project <dir> --output <dir> [--dotnet <SDK>] [--ide] [--include-plugin-assemblies]";
-    }
+    private static string Usage()
+        => "Usage:\n"
+        + "  Project commands accept [--engine-root <checkout>] for an executable outside the source checkout.\n"
+        + "  InnoEngine.Build game --tools-target <native-target> --project <dir> --support-packs <dir> --output <dir> [--profile <BuildProfile.inno>] --target <target> [--deployment <provider-id>] [--startup-scene <scene>]\n"
+        + "  InnoEngine.Build plugin --tools-target <native-target> --project <dir> --output <package.iplugin> --display-name <name> [--dependencies <id,id>] [--include-dependencies]\n"
+        + "  InnoEngine.Build import-sample --project <dir> --source <plugin-id::~Sample> [--dotnet <SDK>]\n"
+        + "  InnoEngine.Build scripts --project <dir> --output <dir> [--dotnet <SDK>] [--ide] [--include-plugin-assemblies]";
 }
 
 internal enum BuildCommandKind

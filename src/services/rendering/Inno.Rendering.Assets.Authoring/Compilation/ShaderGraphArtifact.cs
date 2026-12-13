@@ -285,7 +285,7 @@ public sealed partial class ShaderGraphArtifact
         return new ShaderGraphProgramCompiler(nodes).Lower(graph, implementationID, sources, serialization, context);
     }
 
-    private GraphDocument MissingGraphResolver(
+    private static GraphDocument MissingGraphResolver(
         Guid id,
         string path
     ) => throw new InvalidOperationException(

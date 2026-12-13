@@ -23,10 +23,10 @@ public sealed partial class ShaderGraphLoweringTests
         Connect(graph, value, "value", b, "right");
         ShaderGraphLoweringRequest Request()
             => new(graph, new Dictionary<string, GraphEndpoint> { ["result"] = Endpoint(a, "value") }, "metal");
-        ShaderGraphLoweringResult cycle = Catalog().Lower(Request(), m_serialization, m_emptyContext);
+        ShaderGraphLoweringResult cycle = Catalog().Lower(Request(), m_serialization, SerializationContext.empty);
         Assert.Contains(cycle.diagnostics, diagnostic => diagnostic.code == "SHADER_GRAPH_CYCLE");
         Set(value, "type", "int");
-        ShaderGraphLoweringResult mismatch = Catalog().Lower(Request(), m_serialization, m_emptyContext);
+        ShaderGraphLoweringResult mismatch = Catalog().Lower(Request(), m_serialization, SerializationContext.empty);
         Assert.Contains(mismatch.diagnostics, diagnostic => diagnostic.code == "SHADER_GRAPH_TYPE");
         Assert.Null(mismatch.block);
     }
@@ -45,7 +45,7 @@ public sealed partial class ShaderGraphLoweringTests
         ShaderGraphLoweringResult result = Catalog().Lower(
             new ShaderGraphLoweringRequest(graph, new Dictionary<string, GraphEndpoint>(), "metal", modules),
             m_serialization,
-            m_emptyContext
+            SerializationContext.empty
         );
         Assert.True(result.succeeded, Errors(result));
         Assert.Equal(
@@ -76,7 +76,7 @@ public sealed partial class ShaderGraphLoweringTests
                 [input.id] = new("data", module.function!.parameters[0].type, ShaderIrInputKind.Uniform)
             }
         );
-        ShaderGraphLoweringResult result = Catalog().Lower(request, m_serialization, m_emptyContext);
+        ShaderGraphLoweringResult result = Catalog().Lower(request, m_serialization, SerializationContext.empty);
         Assert.False(result.succeeded);
         Assert.Contains(
             result.diagnostics,
@@ -90,7 +90,7 @@ public sealed partial class ShaderGraphLoweringTests
         Assert.Throws<ArgumentException>(() => Catalog(new DoubleCompiler(), new DoubleCompiler()));
         var request = new ShaderGraphLoweringRequest(new GraphDocument(), new Dictionary<string, GraphEndpoint>(), "metal");
         Assert.ThrowsAny<OperationCanceledException>(
-            () => Catalog().Lower(request, m_serialization, m_emptyContext, new CancellationToken(true))
+            () => Catalog().Lower(request, m_serialization, SerializationContext.empty, new CancellationToken(true))
         );
     }
 

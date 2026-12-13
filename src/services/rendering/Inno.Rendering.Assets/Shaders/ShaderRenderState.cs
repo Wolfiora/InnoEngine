@@ -9,22 +9,20 @@ namespace Inno.Rendering.Assets;
 public struct ShaderRenderState
 {
     /// <summary>
-    /// Creates the standard depth-tested triangle state with the requested blend factors.
+    /// Gets the default opaque raster state.
     /// </summary>
-    /// <param name="blend">
-    /// Color and alpha blend factors.
-    /// </param>
-    public ShaderRenderState(RenderBlendState blend)
+    public static ShaderRenderState opaque
+        => new()
     {
-        this.topology = RenderPrimitiveTopology.TriangleList;
-        this.cull = ShaderCullMode.Back;
-        this.frontFace = RenderFrontFace.CounterClockwise;
-        this.depthCompare = ShaderCompareFunction.LessEqual;
-        this.depthWrite = true;
-        this.blend = blend;
-        this.colorWriteMask = 0x0F;
-        this.multisampling = true;
-    }
+        topology = RenderPrimitiveTopology.TriangleList,
+        cull = ShaderCullMode.Back,
+        frontFace = RenderFrontFace.CounterClockwise,
+        depthCompare = ShaderCompareFunction.LessEqual,
+        depthWrite = true,
+        blend = RenderBlendState.opaque,
+        colorWriteMask = 0x0F,
+        multisampling = true
+    };
 
     /// <summary>
     /// Gets or sets the primitive assembly used by raster draws.
