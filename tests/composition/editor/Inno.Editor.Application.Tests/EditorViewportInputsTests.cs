@@ -78,6 +78,7 @@ public sealed class EditorViewportInputsTests
     [Fact]
     public void PhysicalGamepadCaptureAdmitsOneControlAndRestoresNormalRouting()
     {
+        var controls = new Gamepad();
         using var inputs = new EditorViewportInputs(_ => 7);
         using var endpoint = new Endpoint(inputs, "game");
         Focus(inputs, "game");
@@ -90,13 +91,13 @@ public sealed class EditorViewportInputsTests
         inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.East, 1));
         Assert.Equal([GamepadControl.South], captures);
         InputDeviceState device = Assert.Single(endpoint.Capture().devices);
-        Assert.Equal(0, Gamepad.GetValue(device, GamepadControl.South));
-        Assert.Equal(1, Gamepad.GetValue(device, GamepadControl.East));
+        Assert.Equal(0, controls.GetValue(device, GamepadControl.South));
+        Assert.Equal(1, controls.GetValue(device, GamepadControl.East));
 
         inputs.CaptureNextGamepadControl(captures.Add).Dispose();
         inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.South, 1));
         Assert.Equal([GamepadControl.South], captures);
-        Assert.Equal(1, Gamepad.GetValue(Assert.Single(endpoint.Capture().devices), GamepadControl.South));
+        Assert.Equal(1, controls.GetValue(Assert.Single(endpoint.Capture().devices), GamepadControl.South));
     }
 
     [Fact]
