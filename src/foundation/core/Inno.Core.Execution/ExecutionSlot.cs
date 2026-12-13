@@ -133,6 +133,7 @@ public sealed class ExecutionSlot<TValue>
             m_assigned = assigned;
         }
 
+        /// <inheritdoc/>
         public bool isAccessible
             => m_active && m_assigned && (m_threadID == 0 || m_threadID == Environment.CurrentManagedThreadId);
 
