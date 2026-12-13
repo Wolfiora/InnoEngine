@@ -322,9 +322,10 @@
     </ItemGroup>
   </Target>
 
-  <!-- RAR can find the host's private dependency beside any direct project reference.
-       ResolvedFrom identifies the staging directory for these indirect references.
-       Keep the exported original only for equal destinations and bytes. -->
+  <!-- RAR can find an indirect dependency beside any project reference. The host
+       itself can also export such a copy when the entry references the dependency
+       directly. Prefer direct references, then host exports, then indirect copies.
+       Only matching destinations and bytes can be reconciled. -->
   <Target Name="CollectInnoStagedHostCopies" AfterTargets="CollectInnoPublishingHosts"
           Condition="'@(_InnoPublishingHost)' != ''">
     <ItemGroup>
@@ -333,6 +334,13 @@
         Condition="'%(ResolvedFileToPublish.ReferenceSourceTarget)' == 'ProjectReference'
           and '%(ResolvedFileToPublish.ResolvedFrom)' != ''
           and '%(ResolvedFileToPublish.FullPath)' == $([MSBuild]::NormalizePath('%(ResolvedFileToPublish.ResolvedFrom)', '%(ResolvedFileToPublish.RelativePath)'))" />
+      <_InnoDirectReference Include="@(ResolvedFileToPublish)" Exclude="@(_InnoStagedCopy)"
+          Condition="'%(ResolvedFileToPublish.ReferenceSourceTarget)' == 'ProjectReference'" />
+      <_InnoHostContent Include="@(ResolvedFileToPublish)"
+          Condition="'%(ResolvedFileToPublish.TargetPath)' != '' and '%(ResolvedFileToPublish.ReferenceSourceTarget)' == ''" />
+      <_InnoUniqueContent Include="@(_InnoHostContent)" />
+      <_InnoUniqueContent Remove="@(_InnoDirectReference)" MatchOnMetadata="RelativePath" MatchOnMetadataOptions="PathLike" />
+      <_InnoStagedCopy Include="@(_InnoHostContent)" Exclude="@(_InnoUniqueContent)" />
     </ItemGroup>
   </Target>
 

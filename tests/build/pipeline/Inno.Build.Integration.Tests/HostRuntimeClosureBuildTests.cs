@@ -46,13 +46,33 @@ public sealed class HostRuntimeClosureBuildTests
                 $"<ItemGroup><ProjectReference Include=\"{Escape(referenced)}\" PrivateAssets=\"compile\" /></ItemGroup>",
                 "namespace Inno.Fixture.Sibling; public sealed class Marker { public object Create() => new Inno.Fixture.Referenced.Dependency(); }"
             );
+            string role = WriteProject(
+                root,
+                "Inno.Fixture.Role",
+                string.Empty,
+                "namespace Inno.Fixture.Role; public sealed class Worker { }"
+            );
+            string interactive = WriteProject(
+                root,
+                "Inno.Fixture.Interactive",
+                $"<ItemGroup><ProjectReference Include=\"{Escape(role)}\" PrivateAssets=\"compile\" /></ItemGroup>",
+                "namespace Inno.Fixture.Interactive; public sealed class Marker { public object Create() => new Inno.Fixture.Role.Worker(); }"
+            );
             string library = WriteProject(
                 root,
                 "Inno.Fixture.Host",
                 $"<PropertyGroup><InnoExposeRuntimeClosure>{exposeClosure.ToString().ToLowerInvariant()}</InnoExposeRuntimeClosure></PropertyGroup>"
                 + $"<ItemGroup><ProjectReference Include=\"{Escape(extension)}\" PrivateAssets=\"compile\" />"
+                + $"<ProjectReference Include=\"{Escape(interactive)}\" PrivateAssets=\"compile\" />"
                 + $"<ProjectReference Include=\"{Escape(referenced)}\" PrivateAssets=\"compile\" /></ItemGroup>",
-                "namespace Inno.Fixture.Host; public sealed class Marker { public object Create() => new Inno.Fixture.Referenced.Dependency(); }"
+                """
+                namespace Inno.Fixture.Host;
+                public sealed class Marker
+                {
+                    public object Create() => new Inno.Fixture.Referenced.Dependency();
+                    public object CreateWorker() => new Inno.Fixture.Interactive.Marker().Create();
+                }
+                """
             );
             string adapter = Path.Combine(
                 engine,
@@ -67,6 +87,7 @@ public sealed class HostRuntimeClosureBuildTests
                 "Host",
                 "<PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>"
                 + $"<ItemGroup><ProjectReference Include=\"{Escape(sibling)}\" />"
+                + $"<ProjectReference Include=\"{Escape(role)}\" PrivateAssets=\"compile\" />"
                 + $"<ProjectReference Include=\"{Escape(library)}\" />"
                 + $"<ProjectReference Include=\"{Escape(adapter)}\" /></ItemGroup>"
                 + "<ItemGroup Condition=\"'$(PublishConflictingAsset)' == 'true'\">"
@@ -81,6 +102,7 @@ public sealed class HostRuntimeClosureBuildTests
                     {
                         _ = new Inno.Fixture.Sibling.Marker().Create();
                         _ = new Inno.Fixture.Host.Marker().Create();
+                        if (new Inno.Fixture.Host.Marker().CreateWorker() is not Inno.Fixture.Role.Worker) return 14;
                         using var source = new DotNetAssemblyCatalogSource(typeof(Inno.Fixture.Host.Marker).Assembly);
                         return source.GetAssemblies().Any(assembly => assembly.GetName().Name == "Inno.Fixture.Extension") ? 0 : 13;
                     }
