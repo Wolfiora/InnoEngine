@@ -119,7 +119,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             {
                 catalog.SaveState();
             }
-            StateRegistration[] state = CreateStateRegistrations(modules[snapshot.hostModules.Length..], []);
+            StateRegistration[] state = catalog.CreateStateRegistrations(modules[snapshot.hostModules.Length..], []);
             snapshot.modules = modules;
             snapshot.state = [.. snapshot.hostState, .. state];
             for (int index = snapshot.hostModules.Length; index < modules.Length; index++)
