@@ -270,10 +270,15 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
             }
         }
         AvaloniaViewport? viewport = host is { IsActive: true } ? host.FocusManager?.GetFocusedElement() as AvaloniaViewport : null;
-        if (m_textInput?.viewport != viewport || m_textInput?.host != host)
+        if (m_textInput?.viewport != viewport || m_textInput?.host != host || m_textInput?.HasOwner(request) == false)
         {
             m_textInput?.Detach();
-            m_textInput = viewport is not null && host is not null ? new AvaloniaViewportTextInput(viewport, host) : null;
+            m_textInput = null;
+            if (viewport is not null && host is not null)
+            {
+                uint viewportID = m_viewports[host];
+                m_textInput = new AvaloniaViewportTextInput(viewport, host, evnt => m_events.Enqueue((viewportID, evnt)));
+            }
         }
         m_textInput?.Update(request);
     }

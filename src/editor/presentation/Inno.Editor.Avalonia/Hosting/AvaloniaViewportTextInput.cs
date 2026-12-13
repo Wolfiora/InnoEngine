@@ -1,7 +1,9 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.TextInput;
+using Inno.Core.Events;
 using Inno.Core.Input;
 using Inno.Platform;
 
@@ -9,22 +11,27 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaViewportTextInput : TextInputMethodClient
 {
+    private readonly Action<TextCompositionEvent> m_enqueue;
     private PlatformTextInputRequest? m_request;
+    private bool m_composing;
 
     internal AvaloniaViewportTextInput(
         AvaloniaViewport viewport,
-        Window host
+        Window host,
+        Action<TextCompositionEvent> enqueue
     ) {
         this.viewport = viewport;
         this.host = host;
+        m_enqueue = enqueue;
         viewport.TextInputMethodClientRequested += OnClientRequested;
+        viewport.TextInput += OnTextInput;
     }
 
     /// <inheritdoc/>
     public override Visual TextViewVisual => host;
 
     /// <inheritdoc/>
-    public override bool SupportsPreedit => false;
+    public override bool SupportsPreedit => true;
 
     /// <inheritdoc/>
     public override bool SupportsSurroundingText => false;
@@ -43,9 +50,42 @@ internal sealed class AvaloniaViewportTextInput : TextInputMethodClient
         set {}
     }
 
+    /// <inheritdoc/>
+    public override void SetPreeditText(string? text) => SetPreeditText(text, null);
+
+    /// <inheritdoc/>
+    public override void SetPreeditText(
+        string? text,
+        int? cursorPos
+    ) {
+        if (m_request is null)
+        {
+            return;
+        }
+        if (string.IsNullOrEmpty(text))
+        {
+            CancelComposition();
+            return;
+        }
+        if (!host.IsActive || !viewport.IsFocused)
+        {
+            return;
+        }
+        int offset = cursorPos ?? -1;
+        if (offset < -1 || offset > text.Length
+            || offset > 0 && offset < text.Length && char.IsSurrogatePair(text, offset - 1)
+        ) {
+            offset = -1;
+        }
+        m_composing = true;
+        m_enqueue(new TextCompositionEvent(m_request.windowID, new TextComposition(text, offset)));
+    }
+
     internal AvaloniaViewport viewport { get; }
 
     internal Window host { get; }
+
+    internal bool HasOwner(PlatformTextInputRequest? request) => m_request?.owner == request?.owner;
 
     internal void Update(PlatformTextInputRequest? request)
     {
@@ -56,6 +96,8 @@ internal sealed class AvaloniaViewportTextInput : TextInputMethodClient
         bool requery = m_request?.owner != request?.owner;
         if (requery && m_request is not null)
         {
+            CancelComposition();
+            m_request = null;
             RequestReset();
         }
         m_request = request;
@@ -73,6 +115,16 @@ internal sealed class AvaloniaViewportTextInput : TextInputMethodClient
     {
         Update(null);
         viewport.TextInputMethodClientRequested -= OnClientRequested;
+        viewport.TextInput -= OnTextInput;
+    }
+
+    private void CancelComposition()
+    {
+        if (m_composing && m_request is not null)
+        {
+            m_composing = false;
+            m_enqueue(new TextCompositionEvent(m_request.windowID, null));
+        }
     }
 
     private void OnClientRequested(
@@ -82,6 +134,17 @@ internal sealed class AvaloniaViewportTextInput : TextInputMethodClient
         if (m_request is not null)
         {
             args.Client = this;
+        }
+    }
+
+    private void OnTextInput(
+        object? sender,
+        TextInputEventArgs args
+    ) {
+        if (!args.Handled && !string.IsNullOrEmpty(args.Text))
+        {
+            // The window sends the commit, which also clears the input backend's composition.
+            m_composing = false;
         }
     }
 }
