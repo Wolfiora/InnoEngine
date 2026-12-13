@@ -19,6 +19,8 @@ namespace Inno.Editor.Automation;
 /// </remarks>
 public sealed class EditorAutomationDispatcher : IDisposable
 {
+    private readonly EditorAutomationOperations m_editorAutomationOperations = new();
+    private readonly EditorAutomationProtocol m_editorAutomationProtocol = new();
     private readonly Guid m_sessionID;
     private readonly IEditorInteractionHost m_interactions;
     private readonly EditorActionClient m_client;
@@ -175,7 +177,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
         try
         {
             ValidateShape(request);
-            EditorAutomationOperationDescriptor? operation = EditorAutomationOperations.Find(request.operation);
+            EditorAutomationOperationDescriptor? operation = m_editorAutomationOperations.Find(request.operation);
             if (cancellationToken.IsCancellationRequested && operation?.dispatchWhenCanceled != true)
             {
                 return Reply(request, "Canceled", "The request was canceled before dispatch.");
@@ -199,7 +201,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
         }
         catch (Exception exception) when (exception is ArgumentException or JsonException)
         {
-            if (EditorAutomationOperations.Find(request.operation)?.cancelRunningOperationOnArgumentFailure == true
+            if (m_editorAutomationOperations.Find(request.operation)?.cancelRunningOperationOnArgumentFailure == true
                 && request.operationID != Guid.Empty
                 && m_client.GetOperation(request.operationID).status == EditorActionStatus.Running
             ) {
@@ -228,7 +230,8 @@ public sealed class EditorAutomationDispatcher : IDisposable
                 ResolveTargets(request, null),
                 request.arguments?.GetRawText(),
                 request.offset,
-                request.count
+                request.count,
+                request.expectedGeneration == Guid.Empty ? null : request.expectedGeneration
             )
         );
         return result.succeeded
@@ -481,10 +484,10 @@ public sealed class EditorAutomationDispatcher : IDisposable
         }
     }
 
-    private static async Task<EditorAutomationResponse> ToResponseAsync(Task<EditorAutomationReply> completion)
+    private async Task<EditorAutomationResponse> ToResponseAsync(Task<EditorAutomationReply> completion)
     {
         EditorAutomationReply reply = await completion.ConfigureAwait(false);
-        return EditorAutomationProtocol.ToInlineResponse(reply);
+        return m_editorAutomationProtocol.ToInlineResponse(reply);
     }
 
     private static void ValidateShape(EditorAutomationRequest request)

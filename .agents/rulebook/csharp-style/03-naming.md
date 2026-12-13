@@ -32,9 +32,9 @@ A type name is a PascalCase noun or noun phrase. The suffix follows the role: `A
 ```csharp
 public sealed class InspectorMessageAttribute : Attribute;
 
-public static class PathExtensions
+public static class SceneExtensions
 {
-    public static string Normalize(this string path) => path.Replace('\\', '/');
+    public static int GetSceneIndex(this GameScene scene) => SceneWorld.current.GetSceneIndex(scene);
 }
 
 public abstract class EditorDrop;
@@ -45,9 +45,9 @@ Avoid:
 ```csharp
 public sealed class InspectorMessage : Attribute;
 
-public static class PathHelpers
+public static class SceneHelpers
 {
-    public static string Normalize(this string path) => path.Replace('\\', '/');
+    public static int GetSceneIndex(this GameScene scene) => SceneWorld.current.GetSceneIndex(scene);
 }
 
 public abstract class EditorDropBase;

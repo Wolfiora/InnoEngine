@@ -14,7 +14,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Transfers the certified files for one backend target. Each archive contains exactly one current inventory.
 /// </summary>
-public static class BackendPrebuiltArchive
+public sealed class BackendPrebuiltArchive
 {
     private const string MANIFEST = "manifest.json";
     private const long MAX_BYTES = 8L * 1024 * 1024 * 1024;
@@ -36,12 +36,14 @@ public static class BackendPrebuiltArchive
     /// <param name="cancellationToken">
     /// Cancels copying without replacing the previous destination.
     /// </param>
-    public static void Create(
+    public void Create(
         string staging,
         string inventoryPath,
         string archivePath,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         using FileStream manifest = File.OpenRead(inventoryPath);
         Inventory inventory = Read(manifest);
         string destination = Path.GetFullPath(archivePath);
@@ -59,7 +61,7 @@ public static class BackendPrebuiltArchive
                 long total = 0;
                 foreach (FileRecord file in inventory.files)
                 {
-                    string source = PathBoundary.RequireUnlinkedPath(staging, PathBoundary.Resolve(staging, file.path));
+                    string source = paths.RequireUnlinkedPath(staging, paths.Resolve(staging, file.path));
                     using FileStream input = File.OpenRead(source);
                     total = checked(total + input.Length);
                     if (total > MAX_BYTES)
@@ -82,7 +84,7 @@ public static class BackendPrebuiltArchive
                 }
             }
             cancellationToken.ThrowIfCancellationRequested();
-            AtomicFile.Install(candidate, destination);
+            atomicFile.Install(candidate, destination);
         }
         finally
         {
@@ -112,13 +114,16 @@ public static class BackendPrebuiltArchive
     /// <returns>
     /// A task that completes after the verified directory is installed.
     /// </returns>
-    public static async Task ExtractAsync(
+    public async Task ExtractAsync(
         string archivePath,
         string sha256,
         string target,
         string destination,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
+        var atomicDirectory = new AtomicDirectory();
         string output = Path.GetFullPath(destination);
         string parent = Path.GetDirectoryName(output)!;
         using FileStream stream = File.OpenRead(archivePath);
@@ -160,7 +165,7 @@ public static class BackendPrebuiltArchive
             ) {
                 throw new InvalidDataException("Unexpected, duplicate, linked or excessive backend ZIP entry: " + entry.FullName);
             }
-            string path = PathBoundary.Resolve(payload, entry.FullName);
+            string path = paths.Resolve(payload, entry.FullName);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using Stream input = entry.Open();
             using var targetFile = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -171,8 +176,8 @@ public static class BackendPrebuiltArchive
             throw new InvalidDataException("Missing backend ZIP entries.");
         }
         byte[] manifestBytes = JsonSerializer.SerializeToUtf8Bytes(inventory);
-        AtomicFile.WriteAllBytes(Path.Combine(payload, MANIFEST), manifestBytes);
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(Path.Combine(payload, MANIFEST), manifestBytes);
+        atomicFile.WriteAllBytes(
             Path.Combine(payload, "receipt.json"),
             JsonSerializer.SerializeToUtf8Bytes(new
             {
@@ -181,7 +186,7 @@ public static class BackendPrebuiltArchive
                 manifestSha256 = Convert.ToHexStringLower(SHA256.HashData(manifestBytes))
             })
         );
-        AtomicDirectory.Publish(payload, output, cancellationToken);
+        atomicDirectory.Publish(payload, output, cancellationToken);
     }
 
     private static Inventory Read(Stream input)

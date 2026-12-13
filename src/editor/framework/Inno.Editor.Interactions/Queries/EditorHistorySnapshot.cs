@@ -14,6 +14,8 @@ public sealed class EditorHistorySnapshot
         this.undoCount = undoCount;
         this.redoCount = redoCount;
         this.transactionDepth = transactionDepth;
+        this.residentBytes = history.residentBytes;
+        this.diskBytes = history.diskBytes;
         this.canUndo = history.canUndo;
         this.canRedo = history.canRedo;
         this.undoName = history.undoName;
@@ -38,6 +40,16 @@ public sealed class EditorHistorySnapshot
     /// Gets the number of currently open nested transactions.
     /// </summary>
     public int transactionDepth { get; }
+
+    /// <summary>
+    /// Gets the history storage retained in memory at capture time, in bytes.
+    /// </summary>
+    public long residentBytes { get; }
+
+    /// <summary>
+    /// Gets the history storage retained on disk at capture time, in bytes.
+    /// </summary>
+    public long diskBytes { get; }
 
     /// <summary>
     /// Gets whether Undo was available at capture time.

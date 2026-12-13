@@ -5,7 +5,7 @@ using Inno.Rendering;
 
 namespace Inno.Adapter.Rendering.Bgfx;
 
-internal static class BgfxCapabilityMapper
+internal readonly struct BgfxCapabilityMapper
 {
     /// <summary>
     /// Creates the target representation from the supplied native value.
@@ -16,7 +16,7 @@ internal static class BgfxCapabilityMapper
     /// <returns>
     /// The validated graphics capabilities that represents the completed operation.
     /// </returns>
-    public static unsafe GraphicsCapabilities FromNative(bgfx.Caps* caps)
+    public unsafe GraphicsCapabilities FromNative(bgfx.Caps* caps)
     {
         if (caps is null)
         {

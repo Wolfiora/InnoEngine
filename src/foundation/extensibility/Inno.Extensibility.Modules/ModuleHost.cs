@@ -15,6 +15,7 @@ namespace Inno.Extensibility.Modules;
 /// </summary>
 public sealed class ModuleHost : IDisposable
 {
+    private readonly AssemblyClassifier m_classifier = new();
     private readonly object m_sync = new();
     private readonly AssemblyCatalogCoordinator m_catalogs = new();
     private readonly Dictionary<AssemblyModuleHandle, AssemblyModuleEntry> m_modules = [];
@@ -242,9 +243,10 @@ public sealed class ModuleHost : IDisposable
             EnsureNoReloadInProgress();
             ValidateUniqueModuleName(moduleName);
 
-            if (!assemblies[0].TryGetInnoAssemblyClassification(out AssemblyDomain domain, out AssemblyScope scope)
+            if (!m_classifier.TryGetClassification(assemblies[0], out AssemblyDomain domain, out AssemblyScope scope)
                 || assemblies.Any(assembly => (
-                    !assembly.TryGetInnoAssemblyClassification(
+                    !m_classifier.TryGetClassification(
+                        assembly,
                         out AssemblyDomain candidateDomain,
                         out AssemblyScope candidateScope
                     )
@@ -1071,7 +1073,7 @@ public sealed class ModuleHost : IDisposable
             }
             foreach (Assembly assembly in contribution.assemblies)
             {
-                assembly.RegisterInnoAssemblyClassification(contribution.domain, contribution.assemblyScopes[assembly]);
+                m_classifier.Register(assembly, contribution.domain, contribution.assemblyScopes[assembly]);
             }
             return new AssemblyModuleEntry
             {

@@ -19,6 +19,10 @@ namespace Inno.Build.Toolchains.Bgfx.Tools;
 /// </summary>
 public sealed class BgfxGameContentCompiler : IGameContentCompiler
 {
+    private readonly RenderTargetArtifactPath m_renderTargetArtifactPath = new();
+    private readonly RenderShaderArtifactCodec m_renderShaderArtifactCodec = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly AssetPipeline m_assets;
     private readonly TypeCatalog m_types;
     private readonly BgfxShaderTargetProfile m_platform;
@@ -143,7 +147,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
                             variant,
                             m_types,
                             m_serialization,
-                            AssetSerializationContext.Create(m_assets),
+                            m_assetSerializationContext.Create(m_assets),
                             m_assets,
                             cancellationToken
                         )
@@ -161,13 +165,13 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
                     }
                     string destination = ResolveOutput(
                         outputRoot,
-                        RenderTargetArtifactPath.GetShaderPath(shader.asset.identity.persistentID, backend, variant)
+                        m_renderTargetArtifactPath.GetShaderPath(shader.asset.identity.persistentID, backend, variant)
                     );
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     await File
                         .WriteAllBytesAsync(
                             destination,
-                            RenderShaderArtifactCodec.Encode(result.artifact!.CreateRuntimeArtifact()),
+                            m_renderShaderArtifactCodec.Encode(result.artifact!.CreateRuntimeArtifact()),
                             cancellationToken
                         )
                         .ConfigureAwait(false);
@@ -189,7 +193,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
                     .CompileKtxAsync(encoded, texture.reference.slot.colorSpace, cancellationToken)
                     .ConfigureAwait(false);
             }
-            string destination = ResolveOutput(outputRoot, RenderTargetArtifactPath.GetTexturePath(texture.reference));
+            string destination = ResolveOutput(outputRoot, m_renderTargetArtifactPath.GetTexturePath(texture.reference));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             await File.WriteAllBytesAsync(destination, bytes, cancellationToken).ConfigureAwait(false);
         }

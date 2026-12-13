@@ -29,7 +29,7 @@ public sealed partial class ShaderDocuments
         GraphNodeRecord node,
         string key,
         T defaultValue
-    ) => ShaderGraphDocument.Read(node, key, defaultValue, m_serialization, context);
+    ) => m_shaderGraphDocument.Read(node, key, defaultValue, m_serialization, context);
 
     /// <summary>
     /// Sets a local node property on a caller-owned graph candidate without applying it to the source document.
@@ -51,5 +51,5 @@ public sealed partial class ShaderDocuments
         GraphNodeRecord node,
         string key,
         T value
-    ) => node.SetValue(key, ShaderGraphDocument.Encode(value, m_serialization, context));
+    ) => node.SetValue(key, m_shaderGraphDocument.Encode(value, m_serialization, context));
 }

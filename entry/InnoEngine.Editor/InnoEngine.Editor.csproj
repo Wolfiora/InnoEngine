@@ -25,13 +25,20 @@
       Include="$(InnoDevelopmentEditorProject)"
       Condition="'$(InnoDevelopmentEditorProject)' != ''"
       PrivateAssets="compile" />
+    <ProjectReference Include="../../src/runtime/scripting/Inno.Scripting.Compiler/Inno.Scripting.Compiler.csproj" PrivateAssets="compile" InnoEditorRole="true" />
+    <ProjectReference Include="../../src/runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" PrivateAssets="compile" InnoEditorRole="true" />
+    <ProjectReference Include="../../src/editor/features/Inno.Editor.ProjectTests/Inno.Editor.ProjectTests.csproj" PrivateAssets="compile" InnoEditorRole="true" />
+    <ProjectReference Include="../../src/editor/presentation/Inno.Editor.Avalonia/Inno.Editor.Avalonia.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../src/foundation/core/Inno.Core.IO/Inno.Core.IO.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../src/foundation/core/Inno.Core.Jobs/Inno.Core.Jobs.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../src/editor/automation/Inno.Editor.Automation/Inno.Editor.Automation.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../src/composition/editor/Inno.Editor.Application/Inno.Editor.Application.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../src/composition/editor/Inno.Editor.ScriptExecution/Inno.Editor.ScriptExecution.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../src/composition/editor/Inno.Editor.ScriptExecution/Inno.Editor.ScriptExecution.csproj" PrivateAssets="compile" InnoEditorRole="true" />
     <ProjectReference Include="../../src/services/rendering/Inno.Rendering/Inno.Rendering.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../src/adapters/input/Inno.Adapter.Input/Inno.Adapter.Input.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../backends/DotNet/runtime/Inno.Adapter.Modules.DotNet/Inno.Adapter.Modules.DotNet.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../backends/MiniAudio/runtime/Inno.Adapter.Audio.MiniAudio/Inno.Adapter.Audio.MiniAudio.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../backends/RmlUi/runtime/Inno.Adapter.UI.RmlUi/Inno.Adapter.UI.RmlUi.csproj" PrivateAssets="compile" />
   </ItemGroup>
 
   <ItemDefinitionGroup Condition="'$(DesignTimeBuild)' != 'true'">
@@ -40,11 +47,49 @@
     </ProjectReference>
   </ItemDefinitionGroup>
 
-  <ItemGroup>
-    <AssemblyMetadata
-      Include="Inno.Editor.ProductLock"
-      Value="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../artifacts/products/editor/$(InnoDevelopmentTarget)/$(Configuration)/product.lock'))" />
-  </ItemGroup>
+  <!-- Only the development output participates in the checkout's product clean protocol. -->
+  <Target Name="DeclareEditorDevelopmentLease" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(DesignTimeBuild)' != 'true'">
+    <WriteLinesToFile
+      File="$(TargetDir)$(AssemblyName).product"
+      Lines="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../artifacts/products/editor/$(InnoDevelopmentTarget)/$(Configuration)/product.lock'))"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(TargetDir)$(AssemblyName).product" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The installed apphost and all private roles share a read-only lease inside the bundle. -->
+  <Target Name="DeclareInstalledEditorLease" AfterTargets="ComputeResolvedFilesToPublishList">
+    <WriteLinesToFile
+      File="$(IntermediateOutputPath)$(AssemblyName).product"
+      Lines="installed"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)$(AssemblyName).product" />
+      <ResolvedFileToPublish
+        Include="$(IntermediateOutputPath)$(AssemblyName).product"
+        RelativePath="$(AssemblyName).product"
+        CopyToPublishDirectory="Always" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="VerifyPublishedEditorRoles" AfterTargets="CopyFilesToPublishDirectory">
+    <ItemGroup>
+      <_EditorRole Include="@(ProjectReference)" Condition="'%(ProjectReference.InnoEditorRole)' == 'true'" />
+    </ItemGroup>
+    <GetFileHash Files="@(_EditorRole->'$(TargetDir)%(Filename).dll')">
+      <Output TaskParameter="Items" ItemName="_BuiltEditorRole" />
+    </GetFileHash>
+    <GetFileHash Files="@(_EditorRole->'$(PublishDir)%(Filename).dll')">
+      <Output TaskParameter="Items" ItemName="_PublishedEditorRole" />
+    </GetFileHash>
+    <ItemGroup>
+      <_BuiltEditorRole Remove="@(_PublishedEditorRole)" MatchOnMetadata="Filename;FileHash" />
+    </ItemGroup>
+    <Error Condition="'@(_BuiltEditorRole)' != ''" Text="Published Editor roles differ from the built product: @(_BuiltEditorRole)" />
+  </Target>
 
   <Import Project="$(InnoDevelopmentEditorTargets)" Condition="'$(InnoDevelopmentEditorTargets)' != ''" />
 

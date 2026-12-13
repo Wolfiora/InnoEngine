@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Execution;
+using Inno.Core.Jobs;
 using Inno.Core.Logging;
 using Inno.Editor.Assets;
 using Inno.Editor.Core;
@@ -20,6 +21,7 @@ namespace Inno.Editor.Assets;
 [EditorModule("asset-sample-import", order: 110)]
 public sealed class AssetSampleImportModule : EditorModule
 {
+    private readonly AssetSourceArchive m_assetSourceArchive = new();
     private readonly object m_progressLock = new();
     private readonly AssetEditingModule m_assets;
     private readonly ScriptCompiler m_compiler;
@@ -166,9 +168,9 @@ public sealed class AssetSampleImportModule : EditorModule
                         );
                     }
                     SetProgress(0.85f, "Preparing sample history...", operation);
-                    m_historyPayload = await Task.Run(() =>
+                    m_historyPayload = await JobResourceManager.instance.RunAsync(() =>
                     {
-                        byte[] archive = AssetSourceArchive.CapturePhysical(physicalSource, isDirectory: true, cancellationToken);
+                        byte[] archive = m_assetSourceArchive.CapturePhysical(physicalSource, isDirectory: true, cancellationToken);
                         var data = new AssetHistoryData(
                             AssetHistoryOperationKind.CreateAsset,
                             targetPath,

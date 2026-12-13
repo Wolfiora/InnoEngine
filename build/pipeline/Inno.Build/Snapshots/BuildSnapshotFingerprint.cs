@@ -11,9 +11,9 @@ using Inno.Plugins.Authoring;
 
 namespace Inno.Build;
 
-internal static class BuildSnapshotFingerprint
+internal sealed class BuildSnapshotFingerprint
 {
-    internal static async ValueTask<string> ComputeAsync(
+    internal async ValueTask<string> ComputeAsync(
         long assetRevision,
         IReadOnlyList<string> runtimeAssemblies,
         IReadOnlyList<PluginCandidate> plugins,

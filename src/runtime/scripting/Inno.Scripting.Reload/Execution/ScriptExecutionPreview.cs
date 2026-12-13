@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload;
@@ -12,6 +13,7 @@ public sealed class ScriptExecutionPreview : IDisposable
     private readonly ScriptExecutionSupervisor m_supervisor;
     private readonly ScriptExecutionIdentity m_identity;
     private readonly Guid m_id = Guid.NewGuid();
+    private long m_lastImage;
     private bool m_disposed;
 
     internal ScriptExecutionPreview(
@@ -26,6 +28,11 @@ public sealed class ScriptExecutionPreview : IDisposable
             .GetAwaiter()
             .GetResult() ?? throw new InvalidOperationException("The worker rejected the preview scene or reached its preview limit.");
     }
+
+    /// <summary>
+    /// Gets the most recent frame's text control request, scoped to this world.
+    /// </summary>
+    public ScriptExecutionTextInput? textInput { get; private set; }
 
     /// <summary>
     /// Gets the initial seed and scene identities accepted by the worker.
@@ -98,18 +105,59 @@ public sealed class ScriptExecutionPreview : IDisposable
         ReadOnlyMemory<byte> input
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(input.Length, ScriptExecutionFrame.INPUT_BYTES_LIMIT);
-        if (!float.IsFinite(deltaTime) || deltaTime < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(deltaTime));
-        }
-        _ = m_supervisor.ExchangePreviewAsync(
+        (bool admitted, _, _, ScriptExecutionTextInput? request) = m_supervisor.AdvanceCoreAsync(
             m_identity,
+            deltaTime,
+            null,
+            input,
             m_id,
-            ScriptExecutionWorldCommand.Advance,
-            deltaTime: deltaTime,
-            input: input
+            default
         ).AsTask().GetAwaiter().GetResult();
+        if (!admitted)
+        {
+            throw new InvalidOperationException("The preview generation is no longer available.");
+        }
+        textInput = request;
+    }
+
+    /// <summary>
+    /// Renders the current scene without advancing the preview or changing text input ownership.
+    /// </summary>
+    /// <param name="width">
+    /// Physical width from one through 4096.
+    /// </param>
+    /// <param name="height">
+    /// Physical height from one through 4096.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels this request. An interrupted exchange retires the shared worker.
+    /// </param>
+    /// <returns>
+    /// A new image of this world or null if the renderer has no output.
+    /// </returns>
+    public ScriptExecutionRenderedFrame? Render(
+        int width,
+        int height,
+        CancellationToken cancellationToken = default
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (width is < 1 or > 4096 || height is < 1 or > 4096)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), "Preview dimensions must be between one and 4096.");
+        }
+        ScriptExecutionRenderedFrame? image = m_supervisor.RenderPreviewAsync(m_identity, m_id, (width, height), cancellationToken)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
+        if (image is not null)
+        {
+            if (image.frameNumber <= m_lastImage)
+            {
+                throw new InvalidOperationException("The preview renderer returned a stale image.");
+            }
+            m_lastImage = image.frameNumber;
+        }
+        return image;
     }
 
     /// <inheritdoc/>

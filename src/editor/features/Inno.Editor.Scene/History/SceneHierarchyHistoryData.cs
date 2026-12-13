@@ -21,16 +21,26 @@ internal sealed record SceneHierarchyHistoryData(
 
     internal static SceneHierarchyHistoryData Decode(ReadOnlySpan<byte> bytes)
     {
-        using var stream = new MemoryStream(bytes.ToArray(), writable: false);
-        using var reader = new BinaryReader(stream);
+        using var reader = new SceneHistoryReader(bytes.ToArray(), "hierarchy");
         var selectedID = new Guid(reader.ReadBytes(16));
         SceneObjectPlacement[] before = ReadPlacements(reader);
         SceneObjectPlacement[] after = ReadPlacements(reader);
-        if (stream.Position != stream.Length)
-        {
-            throw new InvalidDataException("Scene hierarchy history payload contains trailing data.");
-        }
+        reader.EnsureComplete();
         return new SceneHierarchyHistoryData(before, after, selectedID);
+    }
+
+    private static SceneObjectPlacement[] ReadPlacements(SceneHistoryReader reader)
+    {
+        int count = reader.ReadCount(2 * 16 + sizeof(bool) + sizeof(int));
+        var placements = new SceneObjectPlacement[count];
+        for (int i = 0; i < placements.Length; i++)
+        {
+            var sceneID = new Guid(reader.ReadBytes(16));
+            var objectID = new Guid(reader.ReadBytes(16));
+            Guid? parentID = reader.ReadOptionalGuid();
+            placements[i] = new SceneObjectPlacement(sceneID, objectID, parentID, reader.ReadInt32());
+        }
+        return placements;
     }
 
     private static void WritePlacements(
@@ -50,24 +60,6 @@ internal sealed record SceneHierarchyHistoryData(
             }
             writer.Write(placement.siblingIndex);
         }
-    }
-
-    private static SceneObjectPlacement[] ReadPlacements(BinaryReader reader)
-    {
-        int count = reader.ReadInt32();
-        if (count < 0)
-        {
-            throw new InvalidDataException("Scene hierarchy placement count cannot be negative.");
-        }
-        var placements = new SceneObjectPlacement[count];
-        for (int i = 0; i < placements.Length; i++)
-        {
-            var sceneID = new Guid(reader.ReadBytes(16));
-            var objectID = new Guid(reader.ReadBytes(16));
-            Guid? parentID = reader.ReadBoolean() ? new Guid(reader.ReadBytes(16)) : null;
-            placements[i] = new SceneObjectPlacement(sceneID, objectID, parentID, reader.ReadInt32());
-        }
-        return placements;
     }
 }
 

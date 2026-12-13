@@ -13,6 +13,8 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 public sealed class AssetSourceMount
 {
+    private readonly PathBoundary m_paths = new();
+
     /// <summary>
     /// Creates an asset source mount.
     /// </summary>
@@ -81,7 +83,7 @@ public sealed class AssetSourceMount
         var path = new AssetPath(id, localPath);
         try
         {
-            return PathBoundary.Resolve(rootPath, path.localPath);
+            return m_paths.Resolve(rootPath, path.localPath);
         }
         catch (IOException exception)
         {

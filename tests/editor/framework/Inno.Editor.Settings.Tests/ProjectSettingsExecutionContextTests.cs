@@ -12,6 +12,8 @@ public sealed class ProjectSettingsExecutionContextTests
 {
     private static readonly ProjectSettingID SETTING_ID = new("tests.execution-context");
 
+    private readonly ProjectSettingsExecutionContext m_settingsScope = new();
+
     [Fact]
     public void SettingsWithoutAnExecutionScopeFailsExplicitly()
     {
@@ -27,10 +29,10 @@ public sealed class ProjectSettingsExecutionContextTests
         var outer = new FixedSettingsLookup(11);
         var inner = new FixedSettingsLookup(22);
 
-        using (ProjectSettingsExecutionContext.EnterScope(outer))
+        using (m_settingsScope.EnterScope(outer))
         {
             Assert.Equal(11, RuntimeSettings.Get<TestSetting>(SETTING_ID).value);
-            using (ProjectSettingsExecutionContext.EnterScope(inner))
+            using (m_settingsScope.EnterScope(inner))
             {
                 Assert.Equal(22, RuntimeSettings.Get<TestSetting>(SETTING_ID).value);
             }
@@ -43,8 +45,8 @@ public sealed class ProjectSettingsExecutionContextTests
     {
         var outer = new FixedSettingsLookup(11);
         var inner = new FixedSettingsLookup(22);
-        IDisposable outerScope = ProjectSettingsExecutionContext.EnterScope(outer);
-        IDisposable innerScope = ProjectSettingsExecutionContext.EnterScope(inner);
+        IDisposable outerScope = m_settingsScope.EnterScope(outer);
+        IDisposable innerScope = m_settingsScope.EnterScope(inner);
 
         try
         {
@@ -70,7 +72,8 @@ public sealed class ProjectSettingsExecutionContextTests
 
     private static async Task<int> ResolveAsync(IProjectSettingsLookup lookup)
     {
-        using IDisposable scope = ProjectSettingsExecutionContext.EnterScope(lookup);
+        var settingsScope = new ProjectSettingsExecutionContext();
+        using IDisposable scope = settingsScope.EnterScope(lookup);
         await Task.Yield();
         return RuntimeSettings.Get<TestSetting>(SETTING_ID).value;
     }

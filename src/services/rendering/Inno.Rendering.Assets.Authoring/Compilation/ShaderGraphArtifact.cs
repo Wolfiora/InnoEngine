@@ -17,12 +17,16 @@ namespace Inno.Rendering.Assets.Authoring;
 /// Persists graph and frozen function inputs as an authoring artifact; Player export removes this payload.
 /// </summary>
 [StableTypeID("1bb0d88f-b8ca-5d43-a91c-8d6d4ac0f0c2")]
-public static partial class ShaderGraphArtifact
+public sealed partial class ShaderGraphArtifact
 {
     /// <summary>
     /// Identifies the authoring-only graph and frozen source output.
     /// </summary>
     public const string OUTPUT_NAME = "shader-graph";
+
+    private readonly ShaderGraphNodes m_shaderGraphNodes = new();
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderSourceBundle m_shaderSourceBundle = new();
 
     /// <summary>
     /// Freezes an authored graph and its target-expanded function dependencies without publishing an asset.
@@ -51,7 +55,7 @@ public static partial class ShaderGraphArtifact
     /// <returns>
     /// Native immutable authoring artifact bytes usable by import or isolated preview compilation.
     /// </returns>
-    public static byte[] Capture(
+    public byte[] Capture(
         GraphDocument graph,
         TypeCatalog types,
         SerializationRegistry serialization,
@@ -63,7 +67,7 @@ public static partial class ShaderGraphArtifact
         ArgumentNullException.ThrowIfNull(readSource);
         using IDisposable operation = types.AcquireOperation("Capture shader authoring candidate");
         using var targets = new ShaderTargetRegistry(types);
-        GraphDocument expanded = ShaderGraphNodes.Expand(graph, readGraph ?? MissingGraphResolver, serialization, context);
+        GraphDocument expanded = m_shaderGraphNodes.Expand(graph, readGraph ?? MissingGraphResolver, serialization, context);
         GraphDocument program = targets.Expand(expanded, serialization, context, cancellationToken);
         var sources = new Dictionary<GraphNodeID, byte[]>();
         foreach (GraphNodeRecord node in program.nodes)
@@ -73,12 +77,12 @@ public static partial class ShaderGraphArtifact
             {
                 continue;
             }
-            Guid id = ShaderGraphDocument.Read(node, "sourceId", Guid.Empty, serialization, context);
+            Guid id = m_shaderGraphDocument.Read(node, "sourceId", Guid.Empty, serialization, context);
             if (id == Guid.Empty)
             {
                 continue;
             }
-            string path = ShaderGraphDocument.Read(node, "sourcePath", string.Empty, serialization, context);
+            string path = m_shaderGraphDocument.Read(node, "sourcePath", string.Empty, serialization, context);
             sources.Add(node.id, readSource(id, path));
         }
         return Encode(graph, sources, serialization, program);
@@ -99,15 +103,18 @@ public static partial class ShaderGraphArtifact
     /// <returns>
     /// Detached definition paired with these exact graph programs.
     /// </returns>
-    public static ShaderDefinition ReadDefinition(
+    public ShaderDefinition ReadDefinition(
         ReadOnlySpan<byte> bytes,
         SerializationRegistry serialization,
         SerializationContext context
-    ) => ShaderGraphDocument.ReadDefinition(
-        GraphDocumentCodec.Decode(serialization.Deserialize<ArtifactData>(bytes).program, serialization),
-        serialization,
-        context
-    );
+    ) {
+        var graphCodec = new GraphDocumentCodec();
+        return m_shaderGraphDocument.ReadDefinition(
+            graphCodec.Decode(serialization.Deserialize<ArtifactData>(bytes).program, serialization),
+            serialization,
+            context
+        );
+    }
 
     /// <summary>
     /// Reads a retained immutable authoring snapshot through its explicit artifact owner.
@@ -121,7 +128,7 @@ public static partial class ShaderGraphArtifact
     /// <returns>
     /// Detached graph bytes; absent authoring data is an error, never a runtime fallback.
     /// </returns>
-    public static byte[] Read(
+    public byte[] Read(
         ShaderAsset shader,
         IAssetArtifactLookup artifacts
     ) {
@@ -143,12 +150,13 @@ public static partial class ShaderGraphArtifact
     /// <returns>
     /// A stable semantic identity; target, variant and extension generation remain separate compiler cache inputs.
     /// </returns>
-    public static string GetSemanticHash(
+    public string GetSemanticHash(
         ReadOnlySpan<byte> bytes,
         SerializationRegistry serialization
     ) {
+        var graphCodec = new GraphDocumentCodec();
         ArtifactData data = serialization.Deserialize<ArtifactData>(bytes);
-        GraphDocument graph = GraphDocumentCodec.Decode(data.program, serialization);
+        GraphDocument graph = graphCodec.Decode(data.program, serialization);
         foreach (GraphNodeRecord node in graph.nodes)
         {
             node.position = default;
@@ -162,7 +170,7 @@ public static partial class ShaderGraphArtifact
             graph.RemoveMetadata(key);
         }
         data.document = [];
-        data.program = GraphDocumentCodec.Encode(graph, serialization);
+        data.program = graphCodec.Encode(graph, serialization);
         return Convert.ToHexString(SHA256.HashData(serialization.Serialize(data)));
     }
 
@@ -184,19 +192,22 @@ public static partial class ShaderGraphArtifact
     /// <returns>
     /// Deterministic authoring artifact bytes without live objects.
     /// </returns>
-    public static byte[] Encode(
+    public byte[] Encode(
         GraphDocument graph,
         IReadOnlyDictionary<GraphNodeID, byte[]> sources,
         SerializationRegistry serialization,
         GraphDocument? program = null
-    ) => serialization.Serialize(new ArtifactData
-    {
-        document = GraphDocumentCodec.Encode(graph, serialization),
-        program = GraphDocumentCodec.Encode(program ?? graph, serialization),
-        sources = sources.OrderBy(static pair => pair.Key.value, StringComparer.Ordinal)
-            .Select(static pair => new SourceData { node = pair.Key.value, bundle = pair.Value.ToArray() })
-            .ToArray()
-    });
+    ) {
+        var graphCodec = new GraphDocumentCodec();
+        return serialization.Serialize(new ArtifactData
+        {
+            document = graphCodec.Encode(graph, serialization),
+            program = graphCodec.Encode(program ?? graph, serialization),
+            sources = sources.OrderBy(static pair => pair.Key.value, StringComparer.Ordinal)
+                .Select(static pair => new SourceData { node = pair.Key.value, bundle = pair.Value.ToArray() })
+                .ToArray()
+        });
+    }
 
     /// <summary>
     /// Restores the imported graph for authoring or source export.
@@ -210,10 +221,13 @@ public static partial class ShaderGraphArtifact
     /// <returns>
     /// A detached graph retaining all authored records.
     /// </returns>
-    public static GraphDocument ReadDocument(
+    public GraphDocument ReadDocument(
         ReadOnlySpan<byte> bytes,
         SerializationRegistry serialization
-    ) => GraphDocumentCodec.Decode(serialization.Deserialize<ArtifactData>(bytes).document, serialization);
+    ) {
+        var graphCodec = new GraphDocumentCodec();
+        return graphCodec.Decode(serialization.Deserialize<ArtifactData>(bytes).document, serialization);
+    }
 
     /// <summary>
     /// Analyzes frozen functions and lowers the graph in the owner's active generation.
@@ -242,7 +256,7 @@ public static partial class ShaderGraphArtifact
     /// <returns>
     /// Complete typed stages or graph diagnostics, never a partial candidate.
     /// </returns>
-    public static ShaderGraphProgramResult Lower(
+    public ShaderGraphProgramResult Lower(
         ReadOnlySpan<byte> bytes,
         string implementationID,
         ShaderNodeCompilerRegistry nodes,
@@ -251,20 +265,21 @@ public static partial class ShaderGraphArtifact
         SerializationContext context,
         IReadOnlyDictionary<string, string>? defines = null
     ) {
+        var graphCodec = new GraphDocumentCodec();
         ArtifactData data = serialization.Deserialize<ArtifactData>(bytes);
-        GraphDocument graph = GraphDocumentCodec.Decode(data.program, serialization);
+        GraphDocument graph = graphCodec.Decode(data.program, serialization);
         Dictionary<GraphNodeID, ShaderSourceModuleAnalysis> sources = data.sources.ToDictionary(
             static source => new GraphNodeID(source.node),
             source =>
             {
                 GraphNodeRecord node = graph.FindNode(new GraphNodeID(source.node))
                                        ?? throw new InvalidOperationException($"Captured source node '{source.node}' is unavailable.");
-                string function = ShaderGraphDocument.Read(node, "function", string.Empty, serialization, context);
+                string function = m_shaderGraphDocument.Read(node, "function", string.Empty, serialization, context);
                 if (string.IsNullOrWhiteSpace(function))
                 {
                     throw new InvalidOperationException($"Source node '{source.node}' has no exported function selection.");
                 }
-                return frontends.AnalyzeModule(ShaderSourceBundle.Decode(source.bundle, function, serialization, defines));
+                return frontends.AnalyzeModule(m_shaderSourceBundle.Decode(source.bundle, function, serialization, defines));
             }
         );
         return new ShaderGraphProgramCompiler(nodes).Lower(graph, implementationID, sources, serialization, context);

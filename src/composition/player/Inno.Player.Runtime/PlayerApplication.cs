@@ -7,7 +7,7 @@ namespace Inno.Player.Runtime;
 /// <summary>
 /// Owns the common Player startup, frame execution and verified resource retirement.
 /// </summary>
-public static class PlayerApplication
+public sealed class PlayerApplication
 {
     /// <summary>
     /// Runs a frozen game deployment using explicitly supplied host services.
@@ -37,7 +37,7 @@ public static class PlayerApplication
     /// Hosts must preserve their owner thread across asynchronous startup and frame callbacks using
     /// their synchronization context. A blocking host can use OwnerThreadExecution.Run.
     /// </remarks>
-    public static async Task<int> RunAsync(
+    public async Task<int> RunAsync(
         PlayerLaunchOptions options,
         CancellationToken cancellationToken = default
     ) {

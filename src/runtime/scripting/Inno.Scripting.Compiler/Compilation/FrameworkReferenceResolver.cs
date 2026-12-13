@@ -15,37 +15,45 @@ internal sealed class FrameworkReferenceResolver
 {
     private readonly object m_sync = new();
     private ScriptCompilationEnvironment? m_environment;
-    private FileStamp[]? m_stamps;
+    private IReadOnlyList<string>? m_hashes;
+    private string? m_target;
 
     internal ScriptCompilationEnvironment Resolve(
-        ScriptCompilationInputs inputs,
+        ScriptCompilationManifest manifest,
         CancellationToken cancellationToken = default
     ) {
         lock (m_sync)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            FileStamp[] stamps = inputs.frameworkReferences.Select(FileStamp.Read).ToArray();
-            if (m_environment is { } cached && ReferenceEquals(cached.inputs, inputs)
-                && m_stamps!.AsSpan().SequenceEqual(stamps)
+            ScriptCompilationInputs inputs = manifest.Capture(cancellationToken);
+            if (manifest.references.Count > 2048 || !manifest.references.SequenceEqual(inputs.frameworkReferences)
+                || manifest.hashes.Count != manifest.references.Count
+            ) {
+                throw new InvalidDataException("The framework manifest is incomplete, unordered or oversized.");
+            }
+            if (m_environment is { } cached && m_target == manifest.target
+                && cached.inputs.sdkIdentity == inputs.sdkIdentity
+                && cached.inputs.configurationIdentity == inputs.configurationIdentity
+                && cached.inputs.frameworkReferences.SequenceEqual(inputs.frameworkReferences)
+                && cached.inputs.predefinedSymbols.SequenceEqual(inputs.predefinedSymbols)
+                && m_hashes!.SequenceEqual(manifest.hashes)
             ) {
                 return cached;
             }
-            ScriptCompilationEnvironment environment = Capture(inputs, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!stamps.SequenceEqual(inputs.frameworkReferences.Select(FileStamp.Read)))
-            {
-                throw new IOException("The selected SDK reference files changed during script reference preparation.");
-            }
+            ScriptCompilationEnvironment environment = Capture(inputs, manifest, cancellationToken);
             m_environment = environment;
-            m_stamps = stamps;
+            m_target = manifest.target;
+            m_hashes = manifest.hashes;
             return environment;
         }
     }
 
     private static ScriptCompilationEnvironment Capture(
         ScriptCompilationInputs inputs,
+        ScriptCompilationManifest manifest,
         CancellationToken cancellationToken
     ) {
+        long total = 0;
         List<MetadataReference> references = [];
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -56,6 +64,8 @@ internal sealed class FrameworkReferenceResolver
                      typeof(CSharpCompilation).Module.ModuleVersionId.ToString("N"),
                      typeof(FrameworkReferenceResolver).Module.ModuleVersionId.ToString("N"),
                      inputs.sdkIdentity,
+                     manifest.target,
+                     inputs.configurationIdentity,
                      string.Join(";", inputs.predefinedSymbols)
                  }
         ) {
@@ -67,8 +77,18 @@ internal sealed class FrameworkReferenceResolver
             cancellationToken.ThrowIfCancellationRequested();
             hash.AppendData(Encoding.UTF8.GetBytes(Path.GetFileName(path)));
             hash.AppendData([0]);
+            total += new FileInfo(path).Length;
+            if (total > 512L * 1024 * 1024)
+            {
+                throw new InvalidDataException("Framework metadata exceeds the workspace budget.");
+            }
             byte[] image = File.ReadAllBytes(path);
-            hash.AppendData(SHA256.HashData(image));
+            byte[] digest = SHA256.HashData(image);
+            if (Convert.ToHexString(digest) != manifest.hashes[references.Count])
+            {
+                throw new IOException($"SDK reference '{path}' changed after selection.");
+            }
+            hash.AppendData(digest);
             references.Add(
                 MetadataReference.CreateFromImage(ImmutableCollectionsMarshal.AsImmutableArray(image), filePath: path)
             );
@@ -80,17 +100,5 @@ internal sealed class FrameworkReferenceResolver
             Convert.ToHexStringLower(hash.GetHashAndReset()),
             inputs
         );
-    }
-
-    private readonly record struct FileStamp(
-        long length,
-        DateTime modified,
-        DateTime created
-    ) {
-        internal static FileStamp Read(string path)
-        {
-            var file = new FileInfo(path);
-            return new(file.Length, file.LastWriteTimeUtc, file.CreationTimeUtc);
-        }
     }
 }

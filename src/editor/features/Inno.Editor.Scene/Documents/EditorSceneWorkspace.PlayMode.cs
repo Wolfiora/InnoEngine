@@ -26,11 +26,14 @@ namespace Inno.Editor.Scene;
 internal sealed partial class EditorSceneWorkspace
 
 {
+    private readonly ScenePropertySerialization m_scenePropertySerialization = new();
+
     (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) IEditorScenePlayMode.CaptureStartSceneSet(
         int maximumScenes,
         int maximumBytes,
         CancellationToken cancellationToken
     ) {
+        EnsureAvailable();
         if (m_isPreparingPlayMode || m_playModeSession is not null)
         {
             throw new InvalidOperationException("An editor Play Mode scene session is already active.");
@@ -54,6 +57,7 @@ internal sealed partial class EditorSceneWorkspace
         RuntimeSession runtimeSession,
         Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject
     ) {
+        EnsureAvailable();
         ArgumentNullException.ThrowIfNull(runtimeSession);
         if (runtimeSession.options.kind != RuntimeSessionKind.Play)
         {
@@ -140,7 +144,7 @@ internal sealed partial class EditorSceneWorkspace
         ) {
             throw new InvalidDataException("The Play hierarchy does not match the captured scene set.");
         }
-        SerializationContext context = AssetSerializationContext.Create(m_assets);
+        SerializationContext context = m_assetSerializationContext.Create(m_assets);
         foreach (GameScene scene in world.loadedScenes)
         {
             if (!retained.Contains(scene.identity.persistentID))
@@ -169,6 +173,25 @@ internal sealed partial class EditorSceneWorkspace
         }
     }
 
+    internal bool IsDetachedPlayTarget(EngineObject target)
+        => target is MissingGameComponent or MissingGameSystem
+           && m_playModeSession?.inspectObject is not null
+           && world.Find<EngineObject>(target.identity.persistentID) == target;
+
+    internal IReadOnlyList<SerializationPropertySnapshot> ReadDetachedPlayProperties(EngineObject target)
+        => m_serialization.DecodePropertySnapshots(InspectDetached(target, default).Span);
+
+    internal ReadOnlyMemory<byte> InspectDetached(
+        EngineObject target,
+        ReadOnlyMemory<byte> changes
+    ) {
+        if (!IsDetachedPlayTarget(target))
+        {
+            throw new InvalidOperationException("The detached target has left the current Play world.");
+        }
+        return m_playModeSession!.inspectObject!(target.identity.persistentID, changes);
+    }
+
     internal void RefreshPlayProperties(EngineObject target)
     {
         if (m_playModeSession?.inspectObject is not { } inspect
@@ -177,7 +200,17 @@ internal sealed partial class EditorSceneWorkspace
             return;
         }
         ReadOnlyMemory<byte> properties = inspect(target.identity.persistentID, default);
-        SerializationPropertyRestoreResult result = ScenePropertySerialization.RestoreProperties(
+        if (target is MissingGameComponent component)
+        {
+            component.ReplaceSerializedState(properties.Span);
+            return;
+        }
+        if (target is MissingGameSystem system)
+        {
+            system.ReplaceSerializedState(properties.Span);
+            return;
+        }
+        SerializationPropertyRestoreResult result = m_scenePropertySerialization.RestoreProperties(
             target,
             properties.Span,
             m_serialization,
@@ -200,7 +233,7 @@ internal sealed partial class EditorSceneWorkspace
             return;
         }
         HashSet<string> changed = names.ToHashSet(StringComparer.Ordinal);
-        snapshots ??= ScenePropertySerialization.CapturePropertySnapshots(target, m_serialization, m_assets);
+        snapshots ??= m_scenePropertySerialization.CapturePropertySnapshots(target, m_serialization, m_assets);
         SerializationPropertySnapshot[] values = snapshots
             .Where(snapshot => changed.Contains(snapshot.name))
             .ToArray();
@@ -247,7 +280,7 @@ internal sealed partial class EditorSceneWorkspace
             session.runtimeSession.RestoreSceneSet(
                 session.snapshots.Select(static snapshot => (ReadOnlyMemory<byte>)snapshot.payload).ToArray(),
                 session.activeSceneID,
-                AssetSerializationContext.Create(m_assets)
+                m_assetSerializationContext.Create(m_assets)
             );
         }
         catch (Exception exception)

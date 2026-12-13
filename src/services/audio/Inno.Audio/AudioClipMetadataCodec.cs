@@ -7,7 +7,7 @@ namespace Inno.Audio;
 /// <summary>
 /// Encodes the compact runtime header shared by audio importers and runtime asset loading.
 /// </summary>
-public static class AudioClipMetadataCodec
+public readonly struct AudioClipMetadataCodec
 {
     private const uint MAGIC = 0x4455_4149;
     private const int FIXED_SIZE = 32;
@@ -22,7 +22,7 @@ public static class AudioClipMetadataCodec
     /// <returns>
     /// Newly allocated runtime header bytes.
     /// </returns>
-    public static byte[] Encode(AudioClipMetadata metadata)
+    public byte[] Encode(AudioClipMetadata metadata)
     {
         byte[] codec = Encoding.UTF8.GetBytes(metadata.codec.value);
         if (codec.Length > byte.MaxValue)
@@ -53,7 +53,7 @@ public static class AudioClipMetadataCodec
     /// <exception cref="InvalidOperationException">
     /// Thrown when the header is truncated, corrupt, or semantically invalid.
     /// </exception>
-    public static AudioClipMetadata Decode(ReadOnlySpan<byte> payload)
+    public AudioClipMetadata Decode(ReadOnlySpan<byte> payload)
     {
         if (payload.Length < FIXED_SIZE || BinaryPrimitives.ReadUInt32LittleEndian(payload) != MAGIC)
         {

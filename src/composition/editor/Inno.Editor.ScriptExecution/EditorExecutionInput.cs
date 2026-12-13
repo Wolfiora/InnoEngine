@@ -13,7 +13,7 @@ namespace Inno.Editor.ScriptExecution;
 /// <summary>
 /// Encodes Editor keyboard, pointer and text input for one simulation frame.
 /// </summary>
-public static class EditorExecutionInput
+public sealed class EditorExecutionInput
 {
     private const int ITEM_LIMIT = 1024;
     private const KeyModifier MODIFIER_MASK = KeyModifier.Alt | KeyModifier.Control | KeyModifier.Shift | KeyModifier.Super;
@@ -31,7 +31,7 @@ public static class EditorExecutionInput
     /// <returns>
     /// The encoded input, bounded by the execution frame budget.
     /// </returns>
-    public static ReadOnlyMemory<byte> Encode(InputSnapshot snapshot)
+    public ReadOnlyMemory<byte> Encode(InputSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (snapshot.devices.Count != 0 || snapshot.deviceChanges.Count != 0)
@@ -58,13 +58,26 @@ public static class EditorExecutionInput
         return stream.ToArray();
     }
 
-    internal static InputSnapshot Decode(
+    internal InputSnapshot Decode(
         ReadOnlyMemory<byte> input,
-        long frameIndex
+        long frameIndex,
+        InputSnapshot? previous = null
     ) {
         if (input.IsEmpty)
         {
-            return new InputSnapshot(frameIndex);
+            // Autonomous ticks retain continuous state, never key edges, text commits or motion.
+            if (previous is null)
+            {
+                return new InputSnapshot(frameIndex);
+            }
+            return new InputSnapshot(
+                frameIndex,
+                keysDown: Array.FindAll(KEYS, previous.IsKeyDown),
+                mouseButtonsDown: Array.FindAll(BUTTONS, previous.IsMouseButtonDown),
+                mousePosition: previous.mousePosition,
+                modifiers: previous.modifiers,
+                composition: previous.composition
+            );
         }
 
         RequireBudget(input.Length);

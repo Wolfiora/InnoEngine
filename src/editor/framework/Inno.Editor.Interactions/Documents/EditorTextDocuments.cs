@@ -5,7 +5,7 @@ namespace Inno.Editor.Interactions;
 /// <summary>
 /// Resolves text document implementations from the active workspace generation.
 /// </summary>
-public static class EditorTextDocuments
+public sealed class EditorTextDocuments
 {
     /// <summary>
     /// Borrows the text adapter for an open document for the duration of the current owner-thread callback.
@@ -19,7 +19,7 @@ public static class EditorTextDocuments
     /// <returns>
     /// The active adapter, or null when this is not an available text document.
     /// </returns>
-    public static IEditorTextDocumentProvider? Find(
+    public IEditorTextDocumentProvider? Find(
         IEditorInteractionHost interactions,
         EditorDocumentContext document
     ) {

@@ -28,6 +28,8 @@ internal sealed class PluginPackageBuilder
         ".exe", ".dylib", ".so", ".a", ".lib", ".pdb"
     };
 
+    private readonly AtomicFile m_atomicFile = new();
+    private readonly PortableManagedLibrary m_managedLibrary = new();
     private readonly AssetPipeline m_assets;
     private readonly PluginEnvironment m_plugins;
     private readonly ProjectSettingsStore m_settings;
@@ -133,7 +135,7 @@ internal sealed class PluginPackageBuilder
             )) {
                 contentHash = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
             }
-            AtomicFile.Install(temporary, destination);
+            m_atomicFile.Install(temporary, destination);
             progress?.Report(new BuildProgress("commit", 1d, "Plugin package committed atomically."));
             return BuildResult.Success(
                 destination,
@@ -271,7 +273,7 @@ internal sealed class PluginPackageBuilder
                 using var reader = new PEReader(stream);
                 try
                 {
-                    _ = PortableManagedLibrary.ReadName(reader, relative, Path.GetFileNameWithoutExtension(relative));
+                    _ = m_managedLibrary.ReadName(reader, relative, Path.GetFileNameWithoutExtension(relative));
                 }
                 catch (BadImageFormatException exception)
                 {

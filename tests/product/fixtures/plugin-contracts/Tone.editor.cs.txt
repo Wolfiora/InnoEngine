@@ -1,41 +1,34 @@
+using System;
 using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
 using InnoEditor.Assets;
+using InnoEditor.Authoring;
 using InnoEngine.Audio;
 
-[AssetImporter("fixture.unsigned-pcm")]
-public sealed class ToneImporter : AssetImporter<AudioClipAsset>
+public sealed class ToneImporter : IAuthoringAssetImporter
 {
-    public override IReadOnlyList<string> supportedExtensions { get; } = [".knobpcm"];
+    private readonly AudioClipMetadataCodec m_metadataCodec = new();
 
-    protected override async ValueTask ImportAsync(
-        AssetImportContext context,
-        AssetImportWriter<AudioClipAsset> output,
-        CancellationToken cancellationToken
-    ) {
-        var metadata = new AudioClipMetadata(new AudioCodecID("fixture/unsigned-pcm"), 1, 48000, context.sourceBytes.Length, context.sourceBytes.Length)
+    public AuthoringImporter importer => new("fixture.unsigned-pcm", [".knobpcm"], Guid.Parse("c64bbcb2-f7ee-48f2-85df-4506dc7b86d5"));
+
+    public AuthoringAssetProduct Import(AuthoringSource source)
+    {
+        var metadata = new AudioClipMetadata(new AudioCodecID("fixture/unsigned-pcm"), 1, 48000, source.content.Length, source.content.Length)
         {
             requiresStreamDecoder = true
         };
-        output.SetAsset(new AudioClipAsset());
-        await output.WriteArtifactAsync("runtime", AudioClipMetadataCodec.Encode(metadata), cancellationToken: cancellationToken);
-        await output.WriteArtifactAsync("audio-data", context.sourceBytes, cancellationToken: cancellationToken);
+        var outputs = new Dictionary<string, byte[]>
+        {
+            ["runtime"] = m_metadataCodec.Encode(metadata),
+            ["audio-data"] = source.content
+        };
+        return new AuthoringAssetProduct(new AudioClipAsset(), outputs);
     }
 }
 
-[AssetImporter("fixture.controller-mixer")]
-public sealed class ControllerMixerImporter : AssetImporter<AudioMixerAsset>
+public sealed class ControllerMixerImporter : IAuthoringAssetImporter
 {
-    public override IReadOnlyList<string> supportedExtensions { get; } = [".knobmix"];
+    public AuthoringImporter importer => new("fixture.controller-mixer", [".knobmix"], Guid.Parse("6e167326-d078-45e9-ad33-993300ee5fed"));
 
-    protected override ValueTask ImportAsync(
-        AssetImportContext context,
-        AssetImportWriter<AudioMixerAsset> output,
-        CancellationToken cancellationToken
-    ) {
-        cancellationToken.ThrowIfCancellationRequested();
-        output.SetAsset(new AudioMixerAsset { mixerTypeId = "fixture.mixer" });
-        return output.WriteArtifactAsync("runtime", context.sourceBytes, cancellationToken: cancellationToken);
-    }
+    public AuthoringAssetProduct Import(AuthoringSource source)
+        => new(new AudioMixerAsset { mixerTypeId = "fixture.mixer" }, new Dictionary<string, byte[]> { ["runtime"] = source.content });
 }

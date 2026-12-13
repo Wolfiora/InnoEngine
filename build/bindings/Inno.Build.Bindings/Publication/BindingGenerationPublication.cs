@@ -60,7 +60,7 @@ internal sealed class BindingGenerationPublication : IDisposable
         {
             try
             {
-                AtomicDirectory.Install(targetCandidate, managedDestination);
+                new AtomicDirectory().Install(targetCandidate, managedDestination);
             }
             catch (DirectoryCleanupException committedCleanup)
             {

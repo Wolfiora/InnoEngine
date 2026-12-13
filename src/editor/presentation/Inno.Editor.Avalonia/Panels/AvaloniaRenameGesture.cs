@@ -8,17 +8,13 @@ using Avalonia.VisualTree;
 
 namespace Inno.Editor.Avalonia;
 
-internal static class AvaloniaRenameGesture
+internal sealed class AvaloniaRenameGesture(Control caption)
 {
     internal const Key KEY = Key.F2;
     private static readonly TimeSpan RENAME_WINDOW = TimeSpan.FromSeconds(1.5);
 
-    internal static bool Matches(KeyEventArgs args) => args.Key == KEY && args.KeyModifiers == KeyModifiers.None;
-
-    internal static void Bind(
-        Control caption,
-        Action rename
-    ) {
+    internal void Bind(Action rename)
+    {
         long previous = 0;
         Point? press = null;
         Point lastClick = default;
@@ -71,6 +67,8 @@ internal static class AvaloniaRenameGesture
             previous = 0;
         };
     }
+
+    internal static bool Matches(KeyEventArgs args) => args.Key == KEY && args.KeyModifiers == KeyModifiers.None;
 
     private static bool Near(
         Point left,

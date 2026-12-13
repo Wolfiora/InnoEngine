@@ -13,6 +13,9 @@ namespace Inno.Runtime.Generators;
 [Generator]
 public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
 {
+    private readonly RuntimeRegistrationDiagnostics m_diagnostics = new();
+    private readonly RuntimeTypeCatalogGenerator m_types = new();
+
     /// <summary>
     /// Registers deterministic catalog generation from the current assembly's declared symbols.
     /// </summary>
@@ -20,12 +23,12 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
     /// The compiler's incremental registration boundary.
     /// </param>
     public void Initialize(IncrementalGeneratorInitializationContext context)
-        => context.RegisterSourceOutput(context.CompilationProvider, static (
+        => context.RegisterSourceOutput(context.CompilationProvider, (
             output,
             compilation
         ) => Generate(output, compilation));
 
-    private static void Generate(
+    private void Generate(
         SourceProductionContext output,
         Compilation compilation
     ) {
@@ -96,7 +99,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         (
             IReadOnlyList<INamedTypeSymbol> factories,
             IReadOnlyList<(INamedTypeSymbol definition, ITypeSymbol[] arguments)> rejected
-        ) constructions = RuntimeTypeCatalogGenerator.Analyze(compilation, output);
+        ) constructions = m_types.Analyze(compilation, output);
         foreach (INamedTypeSymbol type in constructions.factories.Where(static type => (
             !CanConstruct(type)
             && GetBaseTypes(type).Any(static parent => (
@@ -105,7 +108,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
             ))
         ))
         ) {
-            RuntimeRegistrationDiagnostics.ReportUnavailable(
+            m_diagnostics.ReportUnavailable(
                 output,
                 type,
                 "a nonabstract converter with a parameterless constructor is required"

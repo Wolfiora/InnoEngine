@@ -14,6 +14,13 @@ namespace Inno.Build.BrowserWasm32;
 /// </summary>
 public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeBindingPreparation m_nativeBindingPreparation = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
+    private readonly BrowserWasm32LinkerSettings m_linker = new();
+
     /// <summary>
     /// Gets the sole owner of Browser aggregation, ABI constraints and SDK link support.
     /// </summary>
@@ -68,7 +75,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
             }
         }
 
-        NativeBindingGenerationResult generations = await NativeBindingPreparation.PrepareAsync(
+        NativeBindingGenerationResult generations = await m_nativeBindingPreparation.PrepareAsync(
             context,
             plan.steps.Select(static step => step.component).ToArray(),
             plan.steps.ToDictionary(static step => step.component.nativeProject, static step => step.options, StringComparer.Ordinal),
@@ -102,7 +109,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
             string[] declarations = plan.steps.Select(step => step.id + "=" + step.component.staticBuild!.cmakeFile)
                 .Concat(
                     plan.steps.SelectMany(step => step.component.staticBuild!.logicalOutputs
-                        .Select(BrowserWasm32LinkerSettings.Create().GetStaticFileName)
+                        .Select(m_linker.plan.GetStaticFileName)
                         .Select(name => step.id + ":archive=" + name))
                 )
                 .Concat(
@@ -128,7 +135,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
                 declarations,
                 [Path.Combine(owner, "Native", "BrowserWasm32NativeProductExecutor.cs")]
             );
-            NativeBuildProduct product = await NativeArtifactPublisher.PublishAsync(
+            NativeBuildProduct product = await m_nativeArtifactPublisher.PublishAsync(
                 context,
                 recipe,
                 async (
@@ -146,7 +153,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
                         token
                     ).ConfigureAwait(false);
                     WriteComponentSelection(selection, scoped.engineRoot, sources, plan, generations);
-                    string build = await NativeCMakeExecutor.BuildAsync(
+                    string build = await m_nativeCMakeExecutor.BuildAsync(
                         scoped,
                         componentDescriptor,
                         Path.Combine(owner, "Native"),
@@ -158,7 +165,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
                         ],
                         token
                     ).ConfigureAwait(false);
-                    await ToolchainEnvironment.RunAsync(
+                    await m_toolchainEnvironment.RunAsync(
                         scoped,
                         tools.ResolveExecutable("cmake"),
                         ["--install", build, "--component", "Inno"],
@@ -199,6 +206,31 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
         }
     }
 
+    private void ValidateNativeOutputs(
+        string directory,
+        string targetID,
+        ProductNativeBuildPlan plan
+    ) {
+        var expected = new HashSet<string>(StringComparer.Ordinal);
+        foreach (ProductNativeBuildStep step in plan.steps)
+        {
+            foreach (string archive in step.component.staticBuild!.logicalOutputs.Select(
+                m_linker.plan.GetStaticFileName
+            )) {
+                string path = Path.Combine(directory, step.id, targetID, archive);
+                if (!File.Exists(path) || new FileInfo(path).Length == 0)
+                {
+                    throw new InvalidDataException($"Component '{step.id}' did not produce its required archive '{archive}'.");
+                }
+                expected.Add(path);
+            }
+        }
+        if (!expected.SetEquals(Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)))
+        {
+            throw new InvalidDataException("The static candidate contains outputs outside its frozen component closure.");
+        }
+    }
+
     private static void WriteComponentSelection(
         string path,
         string engineRoot,
@@ -234,31 +266,6 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
             text.AppendLine(scope + "()");
         }
         File.WriteAllText(path, text.ToString());
-    }
-
-    private static void ValidateNativeOutputs(
-        string directory,
-        string targetID,
-        ProductNativeBuildPlan plan
-    ) {
-        var expected = new HashSet<string>(StringComparer.Ordinal);
-        foreach (ProductNativeBuildStep step in plan.steps)
-        {
-            foreach (string archive in step.component.staticBuild!.logicalOutputs.Select(
-                BrowserWasm32LinkerSettings.Create().GetStaticFileName
-            )) {
-                string path = Path.Combine(directory, step.id, targetID, archive);
-                if (!File.Exists(path) || new FileInfo(path).Length == 0)
-                {
-                    throw new InvalidDataException($"Component '{step.id}' did not produce its required archive '{archive}'.");
-                }
-                expected.Add(path);
-            }
-        }
-        if (!expected.SetEquals(Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)))
-        {
-            throw new InvalidDataException("The static candidate contains outputs outside its frozen component closure.");
-        }
     }
 
     private static string CMakeLiteral(string value)

@@ -3,9 +3,9 @@ using System.IO;
 
 namespace Inno.Integration.WindowsX64.Build;
 
-internal static class WindowsX64NativeLayout
+internal sealed class WindowsX64NativeLayout
 {
-    internal static string? Map(
+    internal string? Map(
         string component,
         string relative,
         string target

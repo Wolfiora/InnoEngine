@@ -3,8 +3,10 @@ using System.IO;
 
 namespace Inno.Benchmark.Runner;
 
-public static class BenchmarkPaths
+public sealed class BenchmarkPaths
 {
+    private BenchmarkPaths() {}
+
     public static string CreateRoot(string name)
     {
         string root = Path.Combine(Path.GetTempPath(), "InnoBenchmarks", name, Guid.NewGuid().ToString("N"));

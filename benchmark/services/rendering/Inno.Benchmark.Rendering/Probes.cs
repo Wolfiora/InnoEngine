@@ -3,8 +3,10 @@ using Inno.Benchmark.Runner;
 
 namespace Inno.Benchmark.Rendering;
 
-internal static class Probes
+internal sealed class Probes
 {
+    private Probes() {}
+
     internal static void Render(ProbeReport report)
     {
         var bench = new RenderResourceBenchmarks();

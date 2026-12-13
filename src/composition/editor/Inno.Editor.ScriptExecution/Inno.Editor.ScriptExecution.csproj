@@ -13,6 +13,9 @@
     <ProjectReference Include="../../../editor/framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/features/Inno.Editor.Audio/Inno.Editor.Audio.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../editor/features/Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../content/references/Inno.References/Inno.References.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Types/Inno.Extensibility.Types.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/assets/Inno.Assets/Inno.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/scene/Inno.Scene/Inno.Scene.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj" PrivateAssets="compile" />
@@ -26,6 +29,7 @@
     <ProjectReference Include="../../../adapters/storage/Inno.Adapter.Storage/Inno.Adapter.Storage.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../services/storage/Inno.Storage.Runtime/Inno.Storage.Runtime.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../services/rendering/Inno.Rendering.Runtime/Inno.Rendering.Runtime.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../content/animation/Inno.Animation/Inno.Animation.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/animation/Inno.Animation.Runtime/Inno.Animation.Runtime.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/deployment/Inno.Content/Inno.Content.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" PrivateAssets="compile" />

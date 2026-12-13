@@ -4,7 +4,6 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiNamespace("InnoEditor.Rendering", "Inno.Editor.Rendering", ScriptingApiScope.Editor)]
 
 [assembly: ScriptingApiExport(typeof(EditorViewportKindID), ScriptingApiScope.Editor)]
-[assembly: ScriptingApiExport(typeof(PipelineDocuments), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(PipelineActionIDs), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorViewportContributorExtensionAttribute), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorViewportContext), ScriptingApiScope.Editor)]

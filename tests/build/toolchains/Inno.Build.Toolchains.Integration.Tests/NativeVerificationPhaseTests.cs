@@ -10,6 +10,9 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class NativeVerificationPhaseTests
 {
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public async Task DifferentDirectoryAliasesKeepLogicalMappingsButShareOnePhysicalRead()
     {
@@ -24,7 +27,7 @@ public sealed class NativeVerificationPhaseTests
             File.WriteAllText(Path.Combine(physical, "input.h"), "bytes");
             if (OperatingSystem.IsWindows())
             {
-                await ToolchainEnvironment.RunAsync(
+                await m_toolchainEnvironment.RunAsync(
                     "cmd.exe",
                     ["/d", "/c", "mklink", "/J", alias, physical],
                     root,
@@ -36,7 +39,7 @@ public sealed class NativeVerificationPhaseTests
                 Directory.CreateSymbolicLink(alias, physical);
             }
             var context = new NativeBuildContext(root, "release");
-            _ = NativeBuildFingerprint.Create(
+            _ = m_nativeBuildFingerprint.Create(
                 context,
                 [],
                 [new NativeBuildInput("physical", physical), new NativeBuildInput("alias", alias)],
@@ -68,15 +71,15 @@ public sealed class NativeVerificationPhaseTests
             File.WriteAllText(file, "first");
             var context = new NativeBuildContext(root, "release");
             NativeBuildInput[] inputs = [new NativeBuildInput("first-owner", file), new NativeBuildInput("second-owner", file)];
-            string initial = NativeBuildFingerprint.Create(context, ["recipe"], inputs, CancellationToken.None);
+            string initial = m_nativeBuildFingerprint.Create(context, ["recipe"], inputs, CancellationToken.None);
             Assert.Equal(1, context.statistics.hashedFiles);
             DateTime timestamp = File.GetLastWriteTimeUtc(file);
             File.WriteAllText(file, "other");
             File.SetLastWriteTimeUtc(file, timestamp);
             NativeBuildContext verification = context.BeginInputVerification("after-lock");
-            string verified = NativeBuildFingerprint.Create(verification, ["recipe"], inputs, CancellationToken.None);
+            string verified = m_nativeBuildFingerprint.Create(verification, ["recipe"], inputs, CancellationToken.None);
             Assert.NotEqual(initial, verified);
-            Assert.Equal(verified, NativeBuildFingerprint.Create(verification, ["recipe"], inputs, CancellationToken.None));
+            Assert.Equal(verified, m_nativeBuildFingerprint.Create(verification, ["recipe"], inputs, CancellationToken.None));
             NativeBuildPhaseStatistics phase = context.statistics.phases.Single(phase => phase.phase == "after-lock");
             Assert.Equal(1, phase.files);
             Assert.Equal(5, phase.bytes);

@@ -69,7 +69,8 @@ public sealed partial class AssetLoader
                     mounts,
                     libraryRoot,
                     candidateLibraryRoot,
-                    sourcePolicy ?? m_sourcePolicy
+                    sourcePolicy ?? m_sourcePolicy,
+                    authoring: m_importers.authoring
                 );
                 candidateLoader.m_identitiesActive = false;
                 candidateLoader.m_deferUnavailableExtensions = true;
@@ -105,16 +106,7 @@ public sealed partial class AssetLoader
     public bool TryGetInfo(
         AssetPath path,
         out AssetInfo? info
-    ) {
-        if (!TryNormalizeCatalogPath(path, out string normalized))
-        {
-            info = null;
-            return false;
-        }
-        AssetInfo? result = Execute(() => CreateInfo(FindRecordLocked(normalized)));
-        info = result;
-        return result is not null;
-    }
+    ) => TryGetInfo(path, out info, reconcileMetadata: true);
 
     /// <summary>
     /// Tries to get a catalog snapshot by persistent identity.
@@ -206,6 +198,22 @@ public sealed partial class AssetLoader
             .OrderBy(static path => path.source.value, StringComparer.Ordinal)
             .ThenBy(static path => path.localPath, StringComparer.Ordinal)
             .ToArray());
+
+    internal bool TryGetInfo(
+        AssetPath path,
+        out AssetInfo? info,
+        bool reconcileMetadata
+    ) {
+        if (!TryNormalizeCatalogPath(path, out string normalized))
+        {
+            info = null;
+            return false;
+        }
+        info = Execute(() => CreateInfo(
+            reconcileMetadata ? FindRecordLocked(normalized) : m_recordsByPath.GetValueOrDefault(normalized)
+        ));
+        return info is not null;
+    }
 
     internal void PromoteCatalogTo(string destinationLibraryRoot)
         => Execute(() =>
@@ -307,15 +315,17 @@ public sealed partial class AssetLoader
     {
         m_recordsByPath.TryGetValue(relativePath, out AssetRecord? record);
         string metaPath = GetMetaPath(relativePath);
-        if (!TryReadSourceMeta(metaPath, out AssetSourceMeta sourceMeta))
+        byte[]? metadata = ReadMetadata(metaPath);
+        if (metadata is null)
         {
+            if (record is not null)
+            {
+                record.scannedMetadataHash = null;
+                record.settingsStamp = default;
+            }
             return record;
         }
-        if (sourceMeta.persistentId == Guid.Empty)
-        {
-            return record;
-        }
-        if (record is not null && record.persistentID == sourceMeta.persistentId)
+        if (MatchesMetadataLocked(record, metadata, out AssetSourceMeta? sourceMeta) || sourceMeta is null)
         {
             return record;
         }
@@ -374,6 +384,39 @@ public sealed partial class AssetLoader
         }
         AddOrReplaceRecordLocked(record);
         return record;
+    }
+
+    // A matching digest proves both the sidecar identity and the settings bytes are unchanged.
+    // A different identity must be reconciled by FindRecordLocked before the record can be reused.
+    private bool MatchesMetadataLocked(
+        AssetRecord? record,
+        byte[] bytes,
+        out AssetSourceMeta? replacement
+    ) {
+        replacement = null;
+        string hash = ComputeSha256Hex(bytes);
+        if (record is not null)
+        {
+            if (record.scannedMetadataID == record.persistentID
+                && string.Equals(record.scannedMetadataHash, hash, StringComparison.Ordinal)
+            ) {
+                return true;
+            }
+            record.scannedMetadataHash = null;
+            record.settingsStamp = default;
+        }
+        if (!TryDecodeSourceMeta(bytes, out AssetSourceMeta metadata))
+        {
+            return false;
+        }
+        if (record is null || metadata.persistentId != record.persistentID)
+        {
+            replacement = metadata;
+            return false;
+        }
+        record.scannedMetadataHash = hash;
+        record.scannedMetadataID = record.persistentID;
+        return true;
     }
 
     private void AddOrReplaceRecordLocked(AssetRecord record)
@@ -440,6 +483,24 @@ public sealed partial class AssetLoader
         if (record is null)
         {
             return null;
+        }
+        if (record.meta.importerId == "inno.assets.data" && record.meta.parentPersistentId == Guid.Empty
+            && m_importers.authoring.active.source?.dataTypes.Any(item => item.id == record.stableTypeID) == true
+        ) {
+            return typeof(AuthoringImportTable.DetachedAsset);
+        }
+        if (record.meta.parentPersistentId != Guid.Empty
+            && m_importers.authoring.active.source?.contributors.Any(
+                item => item.id == record.meta.childProducerId && item.childTypeID == record.stableTypeID
+            ) == true && !m_types.TryResolve(new TypeRef(record.stableTypeID), out _)
+        ) {
+            return typeof(AuthoringImportTable.DetachedAsset);
+        }
+        if (record.asset is AuthoringImportTable.DetachedAsset)
+        {
+            return m_importers.FindByID(record.meta.importerId) is AuthoringImportTable.Proxy proxy && proxy.typeID == record.stableTypeID
+                   ? typeof(AuthoringImportTable.DetachedAsset)
+                   : null;
         }
         if (record.asset is not null)
         {
@@ -588,6 +649,8 @@ public sealed partial class AssetLoader
         record.persistentID = meta.persistentId;
         record.stableTypeID = meta.stableAssetTypeId;
         record.meta = meta;
+        record.scannedMetadataHash = null;
+        record.settingsStamp = default;
         record.payload = m_artifacts.Read(new AssetArtifactKey(meta.artifactKey), "runtime");
         record.importerGeneration = m_importers.GetGeneration(meta.importerId);
         AddOrReplaceRecordLocked(record);
@@ -612,5 +675,7 @@ public sealed partial class AssetLoader
         internal long importerGeneration;
         internal long failedTypeGeneration;
         internal AssetSourceFileStamp settingsStamp;
+        internal string? scannedMetadataHash;
+        internal Guid scannedMetadataID;
     }
 }

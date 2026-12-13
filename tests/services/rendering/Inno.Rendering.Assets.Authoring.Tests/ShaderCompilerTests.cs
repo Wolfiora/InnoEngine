@@ -22,6 +22,10 @@ namespace Inno.Rendering.Assets.Authoring.Tests;
 [Collection("Rendering assets serialization")]
 public sealed class ShaderCompilerTests : IDisposable
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderGraphPrograms m_shaderGraphPrograms = new();
+    private readonly ShaderGraphTemplates m_shaderGraphTemplates = new();
+
     private readonly ModuleHost m_modules = new(
         new ModuleHostOptions() { catalogSource = new DotNetAssemblyCatalogSource(typeof(ShaderCompilerTests).Assembly)}
     );
@@ -107,21 +111,21 @@ public sealed class ShaderCompilerTests : IDisposable
             }
             if (node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
             {
-                ShaderGraphStageSettings settings = ShaderGraphDocument.Read<ShaderGraphStageSettings>(
+                ShaderGraphStageSettings settings = m_shaderGraphDocument.Read<ShaderGraphStageSettings>(
                     node,
                     "settings",
                     null!,
                     m_serialization,
                     SerializationContext.empty
                 );
-                node.SetValue("settings", ShaderGraphDocument.Encode(settings, m_serialization, SerializationContext.empty));
+                node.SetValue("settings", m_shaderGraphDocument.Encode(settings, m_serialization, SerializationContext.empty));
             }
             else
             {
                 node.SetValue(
                     "stage",
-                    ShaderGraphDocument.Encode(
-                        "alternate." + ShaderGraphDocument.Read(node, "stage", string.Empty, m_serialization, SerializationContext.empty),
+                    m_shaderGraphDocument.Encode(
+                        "alternate." + m_shaderGraphDocument.Read(node, "stage", string.Empty, m_serialization, SerializationContext.empty),
                         m_serialization,
                         SerializationContext.empty
                     )
@@ -150,9 +154,9 @@ public sealed class ShaderCompilerTests : IDisposable
         ];
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
+            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
         );
-        graph = ShaderGraphPrograms.Bind(
+        graph = m_shaderGraphPrograms.Bind(
             graph,
             "Clustered",
             [new GraphNodeID("alternate.vertex"), new GraphNodeID("alternate.fragment")],
@@ -193,10 +197,10 @@ public sealed class ShaderCompilerTests : IDisposable
         m_modules.Dispose();
     }
 
-    private GraphDocument Template() => ShaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
+    private GraphDocument Template() => m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
 
     private ShaderDefinition Definition(GraphDocument graph)
-        => ShaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty);
+        => m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty);
 
     private ValueTask<ShaderCompilationResult> CompileAsync(
         ShaderCompiler compiler,

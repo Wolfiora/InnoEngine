@@ -21,7 +21,10 @@ internal sealed class EditorExecutionContent(
     SerializationRegistry serialization
 ) : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly PathBoundary m_paths = new();
     private readonly string m_root = Path.Combine(projectDirectory, "Library", "Artifacts", "ExecutionContent");
+    private readonly ContentPackWriter m_writer = new();
     private string? m_directory;
     private string? m_identity;
     private string? m_audioSettingsHash;
@@ -59,15 +62,19 @@ internal sealed class EditorExecutionContent(
             // Capture the authoring generation on the caller's owner thread before yielding.
             string directory = m_directory ??= CreateStorage(cancellationToken);
             using SerializationGeneration generation = serialization.CaptureGeneration();
-            AudioProjectSettings audioSettings = settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID);
-            byte[] audioSettingsBytes = generation.Serialize(audioSettings, AssetSerializationContext.Create(assets));
-            string audioSettingsHash = Convert.ToHexString(SHA256.HashData(audioSettingsBytes));
-            string raw = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
-            string packed = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
+            byte[]? audioSettingsBytes = settings.TryGet(AudioProjectSettings.settingID, out AudioProjectSettings? audioSettings)
+                                         && audioSettings is not null
+                                         ? generation.Serialize(audioSettings, m_assetSerializationContext.Create(assets))
+                                         : null;
+            string? audioSettingsHash = audioSettingsBytes is null
+                                        ? null
+                                        : Convert.ToHexString(SHA256.HashData(audioSettingsBytes));
+            string raw = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
+            string packed = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
             DeleteRaw(raw);
             if (Directory.Exists(packed))
             {
-                foreach (string file in PathBoundary.EnumerateFiles(packed))
+                foreach (string file in m_paths.EnumerateFiles(packed))
                 {
                     if (!string.Equals(file, m_pack, StringComparison.Ordinal))
                     {
@@ -82,12 +89,15 @@ internal sealed class EditorExecutionContent(
                     .ConfigureAwait(false);
                 if (!string.Equals(identity, retained, StringComparison.Ordinal))
                 {
-                    await File.WriteAllBytesAsync(
-                        Path.Combine(raw, AudioProjectSettings.SETTING_PROTOCOL_ID + ".inno"),
-                        audioSettingsBytes,
-                        cancellationToken
-                    ).ConfigureAwait(false);
-                    (string path, _) = await ContentPackWriter.WriteAsync(raw, packed, generation, cancellationToken)
+                    if (audioSettingsBytes is not null)
+                    {
+                        await File.WriteAllBytesAsync(
+                            Path.Combine(raw, AudioProjectSettings.SETTING_PROTOCOL_ID + ".inno"),
+                            audioSettingsBytes,
+                            cancellationToken
+                        ).ConfigureAwait(false);
+                    }
+                    (string path, _) = await m_writer.WriteAsync(raw, packed, generation, cancellationToken)
                         .ConfigureAwait(false);
                     if (m_pack is string previous && !string.Equals(path, previous, StringComparison.Ordinal))
                     {

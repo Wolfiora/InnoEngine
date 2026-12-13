@@ -29,14 +29,14 @@ public sealed unsafe partial class BgfxDevice
             BgfxWindowSurfaceResource surface = ResolveSurface(pass.surface);
             width = surface.width;
             height = surface.height;
-            bgfx.set_view_frame_buffer(viewID, surface.frameBuffer);
+            nativeContext.set_view_frame_buffer(viewID, surface.frameBuffer);
         }
         else if (pass.attachments.Count != 0)
         {
             bgfx.FrameBufferHandle cachedFrameBuffer = FindCachedFrameBuffer(pass);
             if (cachedFrameBuffer.Valid)
             {
-                bgfx.set_view_frame_buffer(viewID, cachedFrameBuffer);
+                nativeContext.set_view_frame_buffer(viewID, cachedFrameBuffer);
             }
             else
             {
@@ -54,7 +54,7 @@ public sealed unsafe partial class BgfxDevice
                         attachment.mipLevel,
                         attachment.arrayLayer
                     );
-                    BgfxNativeCalls.AttachmentInit(
+                    AttachmentInit(
                         &attachments[index],
                         nativeTexture,
                         bgfx.Access.Write,
@@ -65,7 +65,7 @@ public sealed unsafe partial class BgfxDevice
                     );
                 }
 
-                bgfx.FrameBufferHandle frameBuffer = BgfxNativeCalls.CreateFrameBufferFromAttachment(
+                bgfx.FrameBufferHandle frameBuffer = CreateFrameBufferFromAttachment(
                     checked((byte)pass.attachments.Count),
                     attachments,
                     0
@@ -80,7 +80,7 @@ public sealed unsafe partial class BgfxDevice
                     new CachedGraphFrameBuffer(frameBuffer, pass.name, signature, m_submissionSequence)
                 );
                 m_graphFrameBuffers.Add(frameBuffer);
-                bgfx.set_view_frame_buffer(viewID, frameBuffer);
+                nativeContext.set_view_frame_buffer(viewID, frameBuffer);
             }
 
             ApplyAttachmentState(
@@ -95,7 +95,7 @@ public sealed unsafe partial class BgfxDevice
         }
         else
         {
-            bgfx.set_view_frame_buffer(viewID, new bgfx.FrameBufferHandle { idx = ushort.MaxValue });
+            nativeContext.set_view_frame_buffer(viewID, new bgfx.FrameBufferHandle { idx = ushort.MaxValue });
         }
 
         if (pass.clearsPresentationTarget)
@@ -104,8 +104,8 @@ public sealed unsafe partial class BgfxDevice
             clearColor = PackColor(pass.presentationClearColor);
         }
 
-        bgfx.set_view_rect(viewID, 0, 0, checked((ushort)width), checked((ushort)height));
-        bgfx.set_view_clear(viewID, (ushort)clearFlags, clearColor, clearDepth, clearStencil);
+        nativeContext.set_view_rect(viewID, 0, 0, checked((ushort)width), checked((ushort)height));
+        nativeContext.set_view_clear(viewID, (ushort)clearFlags, clearColor, clearDepth, clearStencil);
     }
 
     private bgfx.FrameBufferHandle FindCachedFrameBuffer(CompiledRenderPass pass)
@@ -160,7 +160,7 @@ public sealed unsafe partial class BgfxDevice
 
             // BGFX owns the native command retirement and releases handles after frame
             // advancement. Avoid adding our persistent-resource delay to obsolete bindings.
-            bgfx.destroy_frame_buffer(cached.handle);
+            nativeContext.destroy_frame_buffer(cached.handle);
             m_graphFrameBufferCache.RemoveAt(index);
         }
     }

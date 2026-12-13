@@ -7,7 +7,7 @@ namespace Inno.Editor.Interactions;
 
 internal sealed partial class EditorExtensionCatalog
 {
-    private static QueryRegistration[] CreateQueryRegistrations(
+    private QueryRegistration[] CreateQueryRegistrations(
         TypeCacheSnapshot types,
         EditorExtensionActivator activator
     ) {
@@ -18,7 +18,7 @@ internal sealed partial class EditorExtensionCatalog
             .Select(type => (type, attribute: type.GetCustomAttribute<EditorQueryAttribute>(false)!))
             .Select(value => new QueryRegistration(
                 value.attribute.query,
-                EditorXmlDocumentation.Describe(value.type, value.attribute.description),
+                m_editorXmlDocumentation.Describe(value.type, value.attribute.description),
                 value.type,
                 activator.CreateExtension<EditorQuery>(value.type)
             ))

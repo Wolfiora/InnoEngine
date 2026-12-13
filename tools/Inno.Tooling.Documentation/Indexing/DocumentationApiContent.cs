@@ -9,11 +9,13 @@ using YamlDotNet.RepresentationModel;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationApiContent
+internal sealed class DocumentationApiContent
 {
     internal const string REGISTRY = "reference/api/content.json";
 
-    internal static DocumentationApiPlan Plan(
+    private readonly DocumentationApiLinks m_links = new();
+
+    internal DocumentationApiPlan Plan(
         string root,
         DocumentationBinding binding
     ) {
@@ -206,7 +208,7 @@ internal static class DocumentationApiContent
                 );
             }
         }
-        IReadOnlyDictionary<string, string> navigation = DocumentationApiNavigation.Create(
+        IReadOnlyDictionary<string, string> navigation = new DocumentationApiNavigation().Create(
             entries,
             facts,
             DocumentationApiPresentation.ProjectDescriptions(root)
@@ -245,7 +247,7 @@ internal static class DocumentationApiContent
                                ? edit.text
                                : File.ReadAllText(DocumentationApiFacts.Resolve(root, path));
                 if (text is null) continue;
-                string rewritten = DocumentationApiLinks.Rewrite(root, reverse.GetValueOrDefault(path) ?? path, path, text, moves, anchors);
+                string rewritten = m_links.Rewrite(root, reverse.GetValueOrDefault(path) ?? path, path, text, moves, anchors);
                 if (text == rewritten) continue;
                 string absolute = DocumentationApiFacts.Resolve(root, path);
                 string? before = File.Exists(absolute) ? DocumentationMarkdown.Hash(File.ReadAllText(absolute)) : null;
@@ -263,7 +265,7 @@ internal static class DocumentationApiContent
                 new JsonSerializerOptions { WriteIndented = true, NewLine = "\n" }
             ) + "\n"
         );
-        DocumentationApiPlan guides = DocumentationProjectGuides.Plan(root, binding, facts);
+        DocumentationApiPlan guides = new DocumentationProjectGuides().Plan(root, binding, facts);
         foreach (DocumentationApiEdit edit in guides.edits)
         {
             edits[edit.path] = edit;

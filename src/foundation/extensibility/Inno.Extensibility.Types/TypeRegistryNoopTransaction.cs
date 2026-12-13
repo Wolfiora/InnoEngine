@@ -16,6 +16,4 @@ internal sealed class TypeRegistryNoopTransaction : ITypeRegistryTransaction
     /// Restores the state captured before the current transaction began.
     /// </summary>
     public void Rollback() {}
-
-    internal static TypeRegistryNoopTransaction instance { get; } = new();
 }

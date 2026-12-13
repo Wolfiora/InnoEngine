@@ -69,7 +69,7 @@ internal sealed partial class AvaloniaInspector
         if (count > 1)
         {
             m_inspectorHeader.Content = CreateInspectorTitleHeader(
-                EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)),
+                EditorIcon.Create(EditorIcon.Resolve(IconIDs.FILE)),
                 $"{count} selected"
             );
             return true;
@@ -77,7 +77,7 @@ internal sealed partial class AvaloniaInspector
 
         if (selected is AssetFileEntry { isDirectory: true } folder)
         {
-            m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.FOLDER), folder.name, "Folder");
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcon.Create(EditorIcon.FOLDER), folder.name, "Folder");
             return true;
         }
 
@@ -89,7 +89,7 @@ internal sealed partial class AvaloniaInspector
         var (kind, rows, diagnostics) = inspection.Inspect(path, selected as AssetObject);
         m_inspectorHeader.Content = path.isValid
                                     ? CreateInspectorAssetHeader(path, kind)
-                                    : CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)), kind);
+                                    : CreateInspectorTitleHeader(EditorIcon.Create(EditorIcon.Resolve(IconIDs.FILE)), kind);
         if (!TryAddDocumentInspector(path, selected))
         {
             AddFallbackRows(rows, diagnostics);

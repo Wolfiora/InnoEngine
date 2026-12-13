@@ -154,7 +154,7 @@ public sealed partial class CliWorkflowTests
         bool expectError
     ) {
         JsonElement result = reply.GetProperty("result");
-        Assert.Equal(expectError, result.GetProperty("isError").GetBoolean());
+        Assert.True(expectError == result.GetProperty("isError").GetBoolean(), result.GetRawText());
         using JsonDocument document = JsonDocument.Parse(result.GetProperty("content")[0].GetProperty("text").GetString()!);
         return document.RootElement.Clone();
     }

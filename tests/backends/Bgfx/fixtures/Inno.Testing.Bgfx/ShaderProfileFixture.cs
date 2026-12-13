@@ -7,38 +7,60 @@ namespace Inno.Testing.Bgfx;
 /// <summary>
 /// Defines explicit shader target fixtures shared by metadata and real compiler tests.
 /// </summary>
-public static class ShaderProfileFixture
+public sealed class ShaderProfileFixture
 {
+    /// <summary>
+    /// Creates independent desktop target profiles for one test.
+    /// </summary>
+    public ShaderProfileFixture()
+    {
+        var capabilities = new BgfxTargetCapabilities();
+        this.windows = new BgfxShaderTargetProfile(
+            "fixture-windows",
+            [
+                new BgfxShaderCompilerProfile(
+                    capabilities.Create(GraphicsApi.direct3D11),
+                    "windows",
+                    "s_5_0",
+                    "s_5_0",
+                    "s_5_0"
+                ),
+                new BgfxShaderCompilerProfile(capabilities.Create(GraphicsApi.openGL), "windows", "430", "430", "430"),
+                new BgfxShaderCompilerProfile(
+                    capabilities.Create(GraphicsApi.vulkan),
+                    "windows",
+                    "spirv",
+                    "spirv",
+                    "spirv"
+                )
+            ]
+        );
+        this.mac = new BgfxShaderTargetProfile(
+            "fixture-mac",
+            [
+                new BgfxShaderCompilerProfile(capabilities.Create(GraphicsApi.metal), "osx", "metal", "metal", "metal"),
+                new BgfxShaderCompilerProfile(capabilities.Create(GraphicsApi.openGL), "osx", "430", "430", "430"),
+                new BgfxShaderCompilerProfile(
+                    capabilities.Create(GraphicsApi.vulkan),
+                    "osx",
+                    "spirv",
+                    "spirv",
+                    "spirv",
+                    ["BGFX_SHADER_LANGUAGE_SPIRV=1"]
+                )
+            ]
+        );
+    }
+
     /// <summary>
     /// Gets the explicit windows shader profile used by the tests.
     /// </summary>
-    public static BgfxShaderTargetProfile windows { get; } = new(
-        "fixture-windows",
-        [
-            new BgfxShaderCompilerProfile(BgfxTargetCapabilities.Create(GraphicsApi.direct3D11), "windows", "s_5_0", "s_5_0", "s_5_0"),
-            new BgfxShaderCompilerProfile(BgfxTargetCapabilities.Create(GraphicsApi.openGL), "windows", "430", "430", "430"),
-            new BgfxShaderCompilerProfile(BgfxTargetCapabilities.Create(GraphicsApi.vulkan), "windows", "spirv", "spirv", "spirv")
-        ]
-    );
+    public BgfxShaderTargetProfile windows { get; }
 
     /// <summary>
     /// Gets the explicit mac shader profile used by the tests.
     /// </summary>
-    public static BgfxShaderTargetProfile mac { get; } = new(
-        "fixture-mac",
-        [
-            new BgfxShaderCompilerProfile(BgfxTargetCapabilities.Create(GraphicsApi.metal), "osx", "metal", "metal", "metal"),
-            new BgfxShaderCompilerProfile(BgfxTargetCapabilities.Create(GraphicsApi.openGL), "osx", "430", "430", "430"),
-            new BgfxShaderCompilerProfile(
-                BgfxTargetCapabilities.Create(GraphicsApi.vulkan),
-                "osx",
-                "spirv",
-                "spirv",
-                "spirv",
-                ["BGFX_SHADER_LANGUAGE_SPIRV=1"]
-            )
-        ]
-    );
+    public BgfxShaderTargetProfile mac { get; }
 
     /// <summary>
     /// Gets the explicit browser shader profile used by the tests.
@@ -76,7 +98,6 @@ public static class ShaderProfileFixture
     /// <returns>
     /// The immutable capability description.
     /// </returns>
-
     public static GraphicsCapabilities CreateCapabilities(
         GraphicsApi backend,
         GraphicsCapability features

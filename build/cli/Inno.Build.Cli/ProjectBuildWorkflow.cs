@@ -12,9 +12,13 @@ using Inno.Build.Toolchains.Bgfx.Tools;
 
 namespace Inno.Build.Cli;
 
-internal static class ProjectBuildWorkflow
+internal sealed class ProjectBuildWorkflow
 {
-    internal static async Task<int> RunAsync(
+    private readonly BuildComposition m_buildComposition = new();
+    private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
+    private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
+
+    internal async Task<int> RunAsync(
         string[] arguments,
         CancellationToken cancellationToken
     ) {
@@ -25,7 +29,7 @@ internal static class ProjectBuildWorkflow
         {
             try
             {
-                await BuildMaintenanceApplication.CleanAsync(
+                await m_buildMaintenanceApplication.CleanAsync(
                     engineRoot,
                     new BuildCachePolicy(),
                     false,
@@ -42,7 +46,7 @@ internal static class ProjectBuildWorkflow
         return exitCode;
     }
 
-    private static async Task<int> ExecuteAsync(
+    private async Task<int> ExecuteAsync(
         BuildCommand command,
         string engineRoot,
         CancellationToken cancellationToken
@@ -64,13 +68,13 @@ internal static class ProjectBuildWorkflow
             return 0;
         }
         string application = Path.GetDirectoryName(typeof(BuildApplication).Assembly.Location)!;
-        BuildCompositionContext context = StandardBuildEnvironment.Capture(
+        BuildCompositionContext context = m_standardBuildEnvironment.Capture(
             application,
             command.toolsTarget,
             command.dotnetHost,
             string.IsNullOrWhiteSpace(command.nativeDependencies) ? null : Path.GetFullPath(command.nativeDependencies, engineRoot)
         );
-        using ProductNativeBuildResult products = await BuildComposition.PrepareNativeAsync(
+        using ProductNativeBuildResult products = await m_buildComposition.PrepareNativeAsync(
             context,
             engineRoot,
             command.nativeDependencies,

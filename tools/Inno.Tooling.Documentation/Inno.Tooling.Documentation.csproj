@@ -15,6 +15,7 @@
     </EmbeddedResource>
     <PackageReference Include="Markdig" Version="1.5.1" />
     <PackageReference Include="YamlDotNet" Version="16.3.0" />
+    <ProjectReference Include="../../src/foundation/core/Inno.Core.Jobs/Inno.Core.Jobs.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../src/foundation/core/Inno.Core.IO/Inno.Core.IO.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../build/toolchains/Inno.Build.Toolchains/Inno.Build.Toolchains.csproj" PrivateAssets="compile" />
   </ItemGroup>

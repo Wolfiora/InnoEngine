@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Inno.Rendering;
 
-internal static partial class RenderGraphCompiler
+internal sealed partial class RenderGraphCompiler
 {
     private static int[] AllocateTextureSlots(
         IReadOnlyList<RenderTextureRecord> textures,

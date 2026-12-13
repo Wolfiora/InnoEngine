@@ -9,6 +9,8 @@ namespace Inno.Integration.WindowsX64.Bgfx;
 
 internal sealed class WindowsX64BgfxBuildProfile : BgfxNativeBuildProfile
 {
+    private readonly WindowsX64BgfxToolContribution m_tools = new();
+
     /// <inheritdoc/>
     public override string targetID => WindowsX64BuildModule.target.id.value;
 
@@ -26,7 +28,7 @@ internal sealed class WindowsX64BgfxBuildProfile : BgfxNativeBuildProfile
     public override NativeToolchainSelection SelectTools(
         NativeBuildContext context,
         bool includeTools
-    ) => WindowsX64BgfxToolContribution.Select(context, includeTools);
+    ) => m_tools.Select(context, includeTools);
 
     /// <inheritdoc/>
     public override (string reference, IReadOnlyList<string> arguments) CreateBindingLinkSettings(string archivePath)

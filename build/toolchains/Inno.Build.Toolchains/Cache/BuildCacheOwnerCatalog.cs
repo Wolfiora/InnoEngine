@@ -13,7 +13,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Persists explicit publisher registrations for maintenance without loading the production distribution.
 /// </summary>
-public static class BuildCacheOwnerCatalog
+public sealed class BuildCacheOwnerCatalog
 {
     /// <summary>
     /// Registers a publisher root; this never adopts unrecorded artifacts inside that root.
@@ -42,20 +42,22 @@ public static class BuildCacheOwnerCatalog
     /// <exception cref="OperationCanceledException">
     /// Cancellation precedes commit.
     /// </exception>
-    public static void Register(
+    public void Register(
         string engineRoot,
         string directory,
         string id,
         BuildCacheArtifactRole role,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (!Enum.IsDefined(role))
         {
             throw new ArgumentOutOfRangeException(nameof(role));
         }
         string root = Path.GetFullPath(engineRoot);
-        string owned = PathBoundary.RequireUnlinkedPath(root, directory);
+        string owned = paths.RequireUnlinkedPath(root, directory);
         if (owned == root)
         {
             throw new ArgumentException("The checkout cannot be registered as a cache.");
@@ -75,7 +77,7 @@ public static class BuildCacheOwnerCatalog
             throw new InvalidDataException("A cache root cannot change its registered owner or lifetime.");
         }
         cancellationToken.ThrowIfCancellationRequested();
-        AtomicFile.WriteAllBytes(file, JsonSerializer.SerializeToUtf8Bytes(registration));
+        atomicFile.WriteAllBytes(file, JsonSerializer.SerializeToUtf8Bytes(registration));
     }
 
     /// <summary>
@@ -96,16 +98,17 @@ public static class BuildCacheOwnerCatalog
     /// <exception cref="IOException">
     /// A registered path crosses a link or leaves the checkout.
     /// </exception>
-    public static IReadOnlyList<BuildCacheOwnerDescriptor> ReadOwners(
+    public IReadOnlyList<BuildCacheOwnerDescriptor> ReadOwners(
         string engineRoot,
         CancellationToken cancellationToken = default
     ) => ReadOwners(engineRoot, null, cancellationToken);
 
-    internal static IReadOnlyList<BuildCacheOwnerDescriptor> ReadOwners(
+    internal IReadOnlyList<BuildCacheOwnerDescriptor> ReadOwners(
         string engineRoot,
         BuildCacheInventoryProgress? progress,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
         string root = Path.GetFullPath(engineRoot);
         string catalog = CatalogRoot(root);
         if (!Directory.Exists(catalog))
@@ -119,7 +122,7 @@ public static class BuildCacheOwnerCatalog
         ).AsTask().GetAwaiter().GetResult();
         List<BuildCacheOwnerDescriptor> result = [];
         var identities = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string file in PathBoundary.EnumerateFiles(catalog).Where(static file => file.EndsWith(".json", StringComparison.Ordinal)))
+        foreach (string file in paths.EnumerateFiles(catalog).Where(static file => file.EndsWith(".json", StringComparison.Ordinal)))
         {
             cancellationToken.ThrowIfCancellationRequested();
             Registration value = Read(file);
@@ -127,7 +130,7 @@ public static class BuildCacheOwnerCatalog
             {
                 throw new InvalidDataException("Cache registration identities must be unique.");
             }
-            string owned = PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(root, value.directory));
+            string owned = paths.RequireUnlinkedPath(root, paths.Resolve(root, value.directory));
             result.Add(
                 (progress is null
                  ? new BuildCachePublisher(owned, value.role)
@@ -138,7 +141,10 @@ public static class BuildCacheOwnerCatalog
     }
 
     private static string CatalogRoot(string root)
-        => PathBoundary.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", "cache-owners"));
+{
+        var paths = new PathBoundary();
+        return paths.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", "cache-owners"));
+    }
 
     private static Registration Read(string path)
     {

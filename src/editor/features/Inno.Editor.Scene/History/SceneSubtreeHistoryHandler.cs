@@ -10,6 +10,7 @@ namespace Inno.Editor.Scene;
 [EditorHistoryHandler(SceneHistoryKinds.SUBTREE)]
 internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
 {
+    private readonly SceneSubtreeSerialization m_sceneSubtreeSerialization = new();
     private readonly EditorSceneWorkspace m_workspace;
     private readonly Logger m_log;
 
@@ -29,8 +30,7 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
     /// <param name="change">
     /// The borrowed history payload.
     /// </param>
-    protected override void Validate(EditorHistoryChange change)
-        => _ = SceneSubtreeHistoryData.Decode(change.payload.ReadBytes());
+    protected override void Validate(EditorHistoryChange change) => _ = SceneSubtreeHistoryData.Decode(change.payload.ReadBytes());
 
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -130,7 +130,7 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
                                     : null;
                 try
                 {
-                    root = SceneSubtreeSerialization.Restore(
+                    root = m_sceneSubtreeSerialization.Restore(
                         scene,
                         data.subtree,
                         m_workspace.serialization,
@@ -141,24 +141,22 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
                 }
                 catch (Exception exception)
                 {
-                    SceneHistoryCompensationResult cleanup = SceneHistoryCompensation.RemoveCreatedObjects(
+                    SceneHistoryCompensationResult cleanup = m_workspace.compensation.RemoveCreatedObjects(
                         scene,
                         existing,
-                        $"Partial scene subtree '{data.rootID}'",
-                        m_workspace
+                        $"Partial scene subtree '{data.rootID}'"
                     );
                     return cleanup.statePreserved
                            ? EditorHistoryResult.Failure(JoinFailures(exception.Message, cleanup.message))
                            : StateIntegrityFailure(JoinFailures(exception.Message, cleanup.message));
                 }
-                SceneReferenceRestoreResult referenceResult = SceneReferenceIndex.RestoreIncoming(data.incomingReferences, m_workspace);
+                SceneReferenceRestoreResult referenceResult = m_workspace.references.RestoreIncoming(data.incomingReferences);
                 if (!referenceResult.succeeded)
                 {
-                    SceneHistoryCompensationResult cleanup = SceneHistoryCompensation.Remove(
+                    SceneHistoryCompensationResult cleanup = m_workspace.compensation.Remove(
                         root,
                         () => scene.DestroyObject(root),
-                        $"Restored scene subtree '{data.rootID}'",
-                        m_workspace
+                        $"Restored scene subtree '{data.rootID}'"
                     );
                     string failure = JoinFailures(referenceResult.message, cleanup.message);
                     return referenceResult.statePreserved && cleanup.statePreserved
@@ -186,7 +184,7 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
                         Transform? parent = data.parentID is Guid parentID
                                             ? m_workspace.Find<GameObject>(parentID)?.transform
                                             : null;
-                        _ = SceneSubtreeSerialization.Restore(
+                        _ = m_sceneSubtreeSerialization.Restore(
                             scene,
                             data.subtree,
                             m_workspace.serialization,
@@ -194,10 +192,7 @@ internal sealed class SceneSubtreeHistoryHandler : EditorHistoryHandler
                             parent,
                             data.siblingIndex
                         );
-                        SceneReferenceRestoreResult referenceRollback = SceneReferenceIndex.RestoreIncoming(
-                            data.incomingReferences,
-                            m_workspace
-                        );
+                        SceneReferenceRestoreResult referenceRollback = m_workspace.references.RestoreIncoming(data.incomingReferences);
                         if (!referenceRollback.succeeded)
                         {
                             throw new InvalidOperationException(referenceRollback.message);

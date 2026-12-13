@@ -31,9 +31,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
 {
     internal const string META_POSTFIX = ".imeta";
     private const string REJECTED_SOURCE_REFERENCE = "REJECTED_SOURCE_REFERENCE:";
-
-    [ThreadStatic]
-    private static AssetLoader? s_activeLoader;
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
 
     private readonly AssetRuntimeOwner m_runtimeOwner;
     private readonly ArtifactRetention m_artifactRetention = new();
@@ -78,6 +76,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
     private bool m_disposed;
     private bool m_disposeRequested;
     private int m_admittedOperations;
+    private volatile int m_operationThreadID;
     private bool m_retirementActive;
     private bool m_identitiesActive = true;
     private bool m_deferUnavailableExtensions;
@@ -86,6 +85,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
     private AssetSourceMetadataStage? m_sourceMetadataStage;
     private long m_importerRegistryVersion = -1;
     private long m_buildProcessorRegistryVersion = -1;
+    private string? m_scannedCatalogHash;
 
     /// <summary>
     /// Creates an asset loader for one source and Library root pair.
@@ -197,7 +197,8 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
         string libraryRoot,
         string catalogLibraryRoot,
         AssetSourcePolicy? sourcePolicy,
-        bool runtimeArtifactsOnly = false
+        bool runtimeArtifactsOnly = false,
+        AuthoringImportTable? authoring = null
     ) {
         m_runtimeOwner = new(this);
         ArgumentNullException.ThrowIfNull(types);
@@ -236,13 +237,13 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
 
         m_types = types;
         m_serialization = serialization;
-        m_serializationContext = AssetSerializationContext.Create(this);
+        m_serializationContext = m_assetSerializationContext.Create(this);
         m_identities = identities;
         m_diagnosticHub = diagnostics;
         m_diagnostics = new AssetDiagnosticPublisher(diagnostics);
         m_logs = logs;
         m_log = logs.CreateLogger<AssetLoader>();
-        m_importers = new AssetImporterRegistry(types);
+        m_importers = new AssetImporterRegistry(types, authoring ?? new AuthoringImportTable());
         m_buildProcessors = new AssetBuildProcessorRegistry(types);
         m_childContributors = new AssetChildContributorRegistry(types);
         m_mounts = byID;
@@ -342,6 +343,8 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
             RescanLocked();
             return true;
         });
+
+    internal AssetImporterRegistry importerRegistry => m_importers;
 
     internal void DeferUnavailableExtensions()
         => Execute(() =>

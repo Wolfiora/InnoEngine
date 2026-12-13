@@ -11,16 +11,18 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class BuildCacheMetadataRetirementTests : IDisposable
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoCacheMetadata", Guid.NewGuid().ToString("N"));
 
     [Fact]
     public async Task OwnerCatalogWaitParticipatesInTheCompleteMaintenanceBudget()
     {
-        BuildCacheOwnerCatalog.Register(m_root, Path.Combine(m_root, "cache"), "fixture", BuildCacheArtifactRole.ImmutableArtifact);
+        m_buildCacheOwnerCatalog.Register(m_root, Path.Combine(m_root, "cache"), "fixture", BuildCacheArtifactRole.ImmutableArtifact);
         string coordination = Path.Combine(m_root, "artifacts", "cache-owners", "owner.lock");
         using FileLease writer = await FileLease.AcquireAsync(coordination, TimeSpan.FromSeconds(5));
         Stopwatch elapsed = Stopwatch.StartNew();
-        await Assert.ThrowsAsync<TimeoutException>(() => BuildMaintenanceApplication.CleanAsync(
+        await Assert.ThrowsAsync<TimeoutException>(() => m_buildMaintenanceApplication.CleanAsync(
             m_root,
             new BuildCachePolicy(timeBudget: TimeSpan.FromMilliseconds(100)),
             false,
@@ -73,7 +75,8 @@ public sealed class BuildCacheMetadataRetirementTests : IDisposable
         Assert.Empty(Directory.GetFiles(cache, "*.work.json"));
         Assert.Empty(Directory.GetFiles(cache, "*.work.lock"));
 
-        BuildCacheCleanupPlan Plan() => BuildCacheCleanupPlan.Create(m_root, [publisher.Describe("fixture")], new BuildCachePolicy());
+        BuildCacheCleanupPlan Plan()
+            => BuildCacheCleanupPlan.Create(m_root, [publisher.Describe("fixture")], new BuildCachePolicy());
     }
 
     [Fact]
@@ -95,7 +98,9 @@ public sealed class BuildCacheMetadataRetirementTests : IDisposable
             Assert.Equal(stamp, File.GetLastWriteTimeUtc(pointer));
             File.WriteAllText(pointer, "../escaped");
         }
-        Assert.ThrowsAny<IOException>(() => BuildCacheCleanupPlan.Create(m_root, [publisher.Describe("fixture")], new BuildCachePolicy()));
+        Assert.ThrowsAny<IOException>(
+            () => BuildCacheCleanupPlan.Create(m_root, [publisher.Describe("fixture")], new BuildCachePolicy())
+        );
         Assert.True(Directory.Exists(output));
     }
 

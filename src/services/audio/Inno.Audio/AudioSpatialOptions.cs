@@ -60,9 +60,10 @@ public readonly record struct AudioSpatialOptions
         float coneOuterGain = 1f,
         float dopplerFactor = 1f
     ) {
-        AudioValueValidation.RequireFinite(position, nameof(position));
-        AudioValueValidation.RequireFinite(direction, nameof(direction));
-        AudioValueValidation.RequireFinite(velocity, nameof(velocity));
+        var validation = new AudioValueValidation();
+        validation.RequireFinite(position, nameof(position));
+        validation.RequireFinite(direction, nameof(direction));
+        validation.RequireFinite(velocity, nameof(velocity));
         if (!Enum.IsDefined(distanceModel))
         {
             throw new ArgumentOutOfRangeException(nameof(distanceModel));

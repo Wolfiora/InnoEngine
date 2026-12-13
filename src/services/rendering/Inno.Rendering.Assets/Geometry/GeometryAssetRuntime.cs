@@ -11,8 +11,10 @@ namespace Inno.Rendering.Assets;
 /// Decodes normalized CPU geometry committed by mesh importers.
 /// </summary>
 [StableTypeID("81298da5-7d85-5964-8cb9-6f70a1e0564f")]
-public static class GeometryAssetRuntime
+public sealed class GeometryAssetRuntime
 {
+    private readonly GeometryArtifact m_geometryArtifact = new();
+
     /// <summary>
     /// Decodes the current committed mesh payload.
     /// </summary>
@@ -25,9 +27,9 @@ public static class GeometryAssetRuntime
     /// <exception cref="InvalidDataException">
     /// Thrown when the payload is missing or corrupt.
     /// </exception>
-    public static GeometryData GetGeometryData(GeometryAsset geometry)
+    public GeometryData GetGeometryData(GeometryAsset geometry)
     {
         ArgumentNullException.ThrowIfNull(geometry);
-        return GeometryArtifact.Decode(geometry.runtimePayload.Span);
+        return m_geometryArtifact.Decode(geometry.runtimePayload.Span);
     }
 }

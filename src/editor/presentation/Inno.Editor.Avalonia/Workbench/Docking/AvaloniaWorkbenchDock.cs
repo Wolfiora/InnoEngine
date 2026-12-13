@@ -34,19 +34,16 @@ internal sealed class AvaloniaWorkbenchDock
     private const double FLOATING_FRAME_WIDTH_ALLOWANCE = 24;
     private const double FLOATING_FRAME_HEIGHT_ALLOWANCE = 48;
 
-    private static readonly AttachedProperty<IDataTemplate?> BODY_TEMPLATE_PROPERTY = AvaloniaProperty
-        .RegisterAttached<AvaloniaWorkbenchDock, DeferredContentControl, IDataTemplate?>("BodyTemplate");
-
     private static readonly AttachedProperty<EditorIcon> PANEL_ICON_PROPERTY = AvaloniaProperty
         .RegisterAttached<AvaloniaWorkbenchDock, ContentControl, EditorIcon>(
             "PanelIcon",
-            EditorIcons.Resolve(IconIDs.INNO)
+            EditorIcon.Resolve(IconIDs.INNO)
         );
 
     private static readonly FuncDataTemplate<EditorIcon> PANEL_ICON_TEMPLATE = new((
         icon,
         _
-    ) => EditorIcons.Create(icon));
+    ) => EditorIcon.Create(icon));
 
     private readonly WorkbenchFactory m_factory = new();
     private readonly DockSerializer m_serializer = new();
@@ -61,24 +58,6 @@ internal sealed class AvaloniaWorkbenchDock
     private Document? m_dragSource;
     private Region? m_previewRail;
     private Border? m_railMarker;
-
-    static AvaloniaWorkbenchDock()
-    {
-        BODY_TEMPLATE_PROPERTY.Changed.AddClassHandler<DeferredContentControl>((
-            presenter,
-            change
-        ) =>
-        {
-            if (change.OldValue is IDataTemplate previous)
-            {
-                presenter.DataTemplates.Remove(previous);
-            }
-            if (change.NewValue is IDataTemplate current)
-            {
-                presenter.DataTemplates.Add(current);
-            }
-        });
-    }
 
     internal AvaloniaWorkbenchDock(
         AvaloniaPlatformWindow window,
@@ -508,24 +487,19 @@ internal sealed class AvaloniaWorkbenchDock
         m_previewRail = null;
     }
 
-    private void AddPanelStyles(StyledElement owner)
+    private void AddPanelStyles(Control owner)
     {
+        // Dock binds its deferred presenter's ContentTemplate locally. Register the
+        // document body in the owning dock's template lookup, including floating hosts.
         var content = new FuncDataTemplate<Document>((
             document,
             _
-        ) => document is null ? null : GetSlot(document.Id));
+        ) => document is null || m_retiring ? null : new PanelBody(GetSlot(document.Id)));
+        owner.DataTemplates.Add(content);
         var icon = new FuncDataTemplate<Document>((
             document,
             _
         ) => document is null ? null : CreateIcon(document.Id));
-        owner.Styles.Add(new Style(selector => selector
-            .OfType<DocumentControl>()
-            .Template()
-            .OfType<DeferredContentControl>()
-            .Name("PART_ContentPresenter"))
-        {
-            Setters = { new Setter(BODY_TEMPLATE_PROPERTY, content) }
-        });
         owner.Styles.Add(new Style(selector => selector.OfType<DocumentControl>())
         {
             Setters = { new Setter(DocumentControl.IconTemplateProperty, icon) }
@@ -669,6 +643,33 @@ internal sealed class AvaloniaWorkbenchDock
             IDock child => Documents(child),
             _ => []
         });
+
+    // Dock also resolves the document template for tab chrome during teardown. Give each
+    // presenter its own visual and transfer the live panel only between document bodies.
+    private sealed class PanelBody(ContentControl slot) : Decorator
+    {
+        /// <inheritdoc/>
+        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs args)
+        {
+            base.OnAttachedToVisualTree(args);
+            if (this.GetVisualParent() is not DeferredContentPresenter)
+            {
+                return;
+            }
+            if (slot.Parent is PanelBody previous)
+            {
+                previous.Child = null;
+            }
+            Child = slot;
+        }
+
+        /// <inheritdoc/>
+        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs args)
+        {
+            Child = null;
+            base.OnDetachedFromVisualTree(args);
+        }
+    }
 
     private sealed class WorkbenchFactory : Factory, IDockDragSourcePreviewProvider
     {

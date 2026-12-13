@@ -5,8 +5,10 @@ using System.Threading;
 
 namespace Inno.Tooling.Architecture.Integration.Tests;
 
-internal static class ArchitectureCommandFixture
+internal sealed class ArchitectureCommandFixture
 {
+    private ArchitectureCommandFixture() {}
+
     internal static (int exitCode, string output) Run(
         string root,
         params string[] arguments

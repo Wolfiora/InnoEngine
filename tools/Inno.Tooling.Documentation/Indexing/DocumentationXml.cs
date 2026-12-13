@@ -7,8 +7,10 @@ using System.Xml.Linq;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationXml
+internal sealed class DocumentationXml
 {
+    private DocumentationXml() {}
+
     internal static DocumentationXmlContent Read(string xml)
     {
         if (string.IsNullOrWhiteSpace(xml)) return new(["No XML description is available."], string.Empty);

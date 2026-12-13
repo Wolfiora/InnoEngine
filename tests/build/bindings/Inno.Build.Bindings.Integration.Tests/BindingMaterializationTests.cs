@@ -13,6 +13,7 @@ namespace Inno.Build.Bindings.Integration.Tests;
 
 public sealed class BindingMaterializationTests : IDisposable
 {
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoBindingConsumption", Guid.NewGuid().ToString("N"));
     private readonly RecordingBuildEngine m_engine = new();
 
@@ -21,7 +22,7 @@ public sealed class BindingMaterializationTests : IDisposable
         Directory.CreateDirectory(Path.Combine(m_root, "artifact", "Generated"));
         Directory.CreateDirectory(Path.Combine(m_root, "artifact", "Native"));
         File.WriteAllText(Path.Combine(m_root, "artifact", "Generated", "Bindings.cs"), "public static class Binding { }");
-        BuildArtifactManifest.Write(Path.Combine(m_root, "artifact"), "selected", ["Native", "Generated"]);
+        m_buildArtifactManifest.Write(Path.Combine(m_root, "artifact"), "selected", ["Native", "Generated"]);
     }
 
     public void Dispose() => Directory.Delete(m_root, recursive: true);

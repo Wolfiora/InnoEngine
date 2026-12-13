@@ -195,7 +195,7 @@ public sealed partial class BgfxShadercToolchain
         try
         {
             string source = GLSL_ENCODING.GetString(payload.Slice(sizeof(uint), (int)length));
-            tokens = BgfxSourceLexer.Tokenize(new ShaderSourceFile("bgfx-compiled-stage", source))
+            tokens = new BgfxSourceLexer().Tokenize(new ShaderSourceFile("bgfx-compiled-stage", source))
                 .Where(static token => token.text != "\n")
                 .ToList();
         }
@@ -396,9 +396,6 @@ public sealed partial class BgfxShadercToolchain
 
     [GeneratedRegex(@"^(?:>>>\s*)?(?<line>\d+):.*?/\*inno_source_(?<marker>\d+)\*/")]
     private static partial Regex SourceExcerptPattern();
-
-    [GeneratedRegex(@"^(?:>>>\s*)?\d+:")]
-    private static partial Regex CodeExcerptPattern();
 
     [GeneratedRegex(@"(?:^ERROR:|^error:|\):\s*error|:\s+error(?:\s+[A-Z]+\d+)?:)", RegexOptions.IgnoreCase)]
     private static partial Regex ErrorSeverityPattern();

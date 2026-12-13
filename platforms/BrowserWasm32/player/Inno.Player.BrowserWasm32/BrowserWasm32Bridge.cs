@@ -3,10 +3,15 @@ using System.Threading.Tasks;
 
 namespace Inno.Player.BrowserWasm32;
 
-internal static partial class BrowserWasm32Bridge
+internal sealed partial class BrowserWasm32Bridge
 {
+    private BrowserWasm32Bridge() {}
+
     [JSImport("host.baseUrl", "browser-player.js")]
     internal static partial string GetBaseUrl();
+
+    [JSImport("host.canStartPlayback", "browser-player.js")]
+    internal static partial bool CanStartPlayback();
 
     [JSImport("host.nextFrame", "browser-player.js")]
     internal static partial Task WaitForFrame();

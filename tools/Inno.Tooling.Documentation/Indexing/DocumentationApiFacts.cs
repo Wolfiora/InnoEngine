@@ -7,8 +7,10 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationApiFacts
+internal sealed class DocumentationApiFacts
 {
+    private DocumentationApiFacts() {}
+
     internal static IReadOnlyDictionary<string, DocumentationApiFact[]> Read(
         string root,
         DocumentationBinding binding
@@ -195,7 +197,10 @@ internal static class DocumentationApiFacts
     internal static string Resolve(
         string root,
         string relative
-    ) => PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(root, relative));
+    ) {
+        var paths = new PathBoundary();
+        return paths.RequireUnlinkedPath(root, paths.Resolve(root, relative));
+    }
 
     private static string? String(
         JsonElement value,

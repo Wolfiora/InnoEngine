@@ -12,8 +12,13 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Publishes complete native products by source and toolchain identity under process-shared ownership.
 /// </summary>
-public static class NativeArtifactPublisher
+public sealed class NativeArtifactPublisher
 {
+    private readonly BuildArtifactManifest m_buildArtifactManifest = new();
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly NativeWorkspaceIdentity m_nativeWorkspaceIdentity = new();
+
     /// <summary>
     /// Reuses a validated product or builds an isolated candidate and publishes it after input stability checks.
     /// </summary>
@@ -48,13 +53,16 @@ public static class NativeArtifactPublisher
     /// <exception cref="OperationCanceledException">
     /// Ownership acquisition or preparation is canceled; previous products remain installed.
     /// </exception>
-    public static async Task<NativeBuildProduct> PublishAsync(
+    public async Task<NativeBuildProduct> PublishAsync(
         NativeBuildContext context,
         NativeBuildRecipe recipe,
         Func<NativeBuildContext, string, CancellationToken, Task> build,
         Func<NativeBuildContext, string, IReadOnlyList<NativeArtifact>>? describeOutputs = null,
         CancellationToken cancellationToken = default
     ) {
+        var atomicFile = new AtomicFile();
+        var paths = new PathBoundary();
+        var atomicDirectory = new AtomicDirectory();
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(recipe);
         ArgumentNullException.ThrowIfNull(build);
@@ -71,7 +79,7 @@ public static class NativeArtifactPublisher
         string targetID = recipe.targetID;
         NativeInputSnapshot snapshot = context.inputState.CaptureInitial(recipe.inputs, cancellationToken);
         string fingerprint = NativeBuildFingerprint.Create(recipe.declarations, snapshot);
-        string workspaceIdentity = NativeWorkspaceIdentity.Create(context, recipe, snapshot);
+        string workspaceIdentity = m_nativeWorkspaceIdentity.Create(context, recipe, snapshot);
         NativeBuildContext scoped = context.WithIdentity(owner, targetID, workspaceIdentity);
         string intermediate = scoped.GetNativeBuildRoot(owner);
         string destination = Path.Combine(context.engineRoot, "artifacts", "native", component, targetID, fingerprint);
@@ -79,7 +87,7 @@ public static class NativeArtifactPublisher
             Path.Combine(context.engineRoot, "artifacts", "native"),
             BuildCacheArtifactRole.ImmutableArtifact
         );
-        BuildCacheOwnerCatalog.Register(
+        m_buildCacheOwnerCatalog.Register(
             context.engineRoot,
             Path.Combine(context.engineRoot, "artifacts", "native"),
             "native",
@@ -91,7 +99,7 @@ public static class NativeArtifactPublisher
             Path.Combine(owner.GetToolchainRoot(context.engineRoot), "obj", "native"),
             BuildCacheArtifactRole.ReusableWorkspace
         );
-        BuildCacheOwnerCatalog.Register(
+        m_buildCacheOwnerCatalog.Register(
             context.engineRoot,
             Path.Combine(owner.GetToolchainRoot(context.engineRoot), "obj", "native"),
             "workspace:" + owner.toolchainProject,
@@ -105,7 +113,7 @@ public static class NativeArtifactPublisher
             cancellationToken
         ).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        if (NativeBuildFingerprint.Create(
+        if (m_nativeBuildFingerprint.Create(
             context.BeginInputVerification("native-lock:" + component),
             recipe.declarations,
             recipe.inputs,
@@ -115,7 +123,7 @@ public static class NativeArtifactPublisher
             throw new InvalidOperationException($"Native inputs for '{component}' changed while waiting for ownership.");
         }
         workspaces.BeginWorkingDirectory(intermediate, intermediate + ".lock", targetID, cancellationToken);
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             Path.Combine(intermediate, "recipe.json"),
             JsonSerializer.SerializeToUtf8Bytes(new
             {
@@ -204,11 +212,11 @@ public static class NativeArtifactPublisher
                 ).ConfigureAwait(false);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            if (!PathBoundary.EnumerateFiles(output).Any())
+            if (!paths.EnumerateFiles(output).Any())
             {
                 throw new InvalidOperationException($"Native component '{component}' produced no output files.");
             }
-            if (NativeBuildFingerprint.Create(
+            if (m_nativeBuildFingerprint.Create(
                 context.BeginInputVerification("native-build:" + component),
                 recipe.declarations,
                 recipe.inputs,
@@ -231,11 +239,11 @@ public static class NativeArtifactPublisher
             NativeArtifact.Write(
                 staging,
                 describeOutputs?.Invoke(scoped, output)
-                ?? PathBoundary.EnumerateFiles(output)
+                ?? paths.EnumerateFiles(output)
                     .Select(file => new NativeArtifact(Path.GetRelativePath(output, file), file, NativeArtifactRole.SupportFile))
                     .ToArray()
             );
-            BuildArtifactManifest.Write(staging, fingerprint, ["Outputs", "Metadata"], context);
+            m_buildArtifactManifest.Write(staging, fingerprint, ["Outputs", "Metadata"], context);
             cancellationToken.ThrowIfCancellationRequested();
             using (BuildArtifactWriteLease publication = await BuildArtifactWriteLease.AcquireAsync(
                 destination,
@@ -245,7 +253,7 @@ public static class NativeArtifactPublisher
             ) {
                 try
                 {
-                    AtomicDirectory.Install(staging, destination);
+                    atomicDirectory.Install(staging, destination);
                 }
                 catch (DirectoryCleanupException cleanupFailure)
                 {

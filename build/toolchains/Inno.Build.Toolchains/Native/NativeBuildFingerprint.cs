@@ -10,7 +10,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Derives recipe identities from ordered declarations, logical input names and complete source bytes.
 /// </summary>
-public static class NativeBuildFingerprint
+public sealed class NativeBuildFingerprint
 {
     /// <summary>
     /// Hashes a complete declared input closure independently of checkout location and file timestamps.
@@ -36,7 +36,7 @@ public static class NativeBuildFingerprint
     /// <exception cref="OperationCanceledException">
     /// Content hashing was canceled.
     /// </exception>
-    public static string Create(
+    public string Create(
         IEnumerable<string> declarations,
         IEnumerable<NativeBuildInput> inputs,
         CancellationToken cancellationToken = default
@@ -65,7 +65,7 @@ public static class NativeBuildFingerprint
     /// <returns>
     /// The SHA-256 identity; repeated physical reads within this phase are reused.
     /// </returns>
-    public static string Create(
+    public string Create(
         NativeBuildContext context,
         IEnumerable<string> declarations,
         IEnumerable<NativeBuildInput> inputs,

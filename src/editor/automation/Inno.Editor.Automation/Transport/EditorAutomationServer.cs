@@ -22,6 +22,7 @@ namespace Inno.Editor.Automation;
 /// </remarks>
 public sealed partial class EditorAutomationServer : IDisposable
 {
+    private readonly EditorAutomationSessions m_editorAutomationSessions = new();
     private readonly EditorAutomationServerOptions m_options;
     private readonly IEditorInteractionHost m_interactions;
     private readonly EditorAutomationRequestLedger m_requests;
@@ -76,7 +77,7 @@ public sealed partial class EditorAutomationServer : IDisposable
             SingleWriter = false,
             FullMode = BoundedChannelFullMode.Wait
         });
-        m_manifest = EditorAutomationSessions.Publish(options.discoveryDirectory, session);
+        m_manifest = m_editorAutomationSessions.Publish(options.discoveryDirectory, session);
         using (ExecutionContext.SuppressFlow())
         {
             m_listener = ListenAsync();

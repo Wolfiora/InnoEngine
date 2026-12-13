@@ -8,9 +8,9 @@ using System.Text.Json;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class DocumentationExportInputs
+internal sealed class DocumentationExportInputs
 {
-    internal static IReadOnlyDictionary<string, string> Capture(
+    internal IReadOnlyDictionary<string, string> Capture(
         string root,
         IReadOnlyDictionary<string, JsonElement> nodes
     ) {

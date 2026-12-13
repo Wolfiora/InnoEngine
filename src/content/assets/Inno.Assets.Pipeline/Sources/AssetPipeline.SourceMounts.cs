@@ -85,9 +85,7 @@ public sealed partial class AssetPipeline
             m_loader = transaction.candidateLoader;
             m_fileSystem = transaction.candidateFileSystem;
             sourceMounts = transaction.sourceMounts;
-            AssetSourceMount project = transaction.sourceMounts.Single(
-                static mount => mount.id == AssetSourceID.project
-            );
+            AssetSourceMount project = transaction.sourceMounts.Single(static mount => mount.id == AssetSourceID.project);
             assetRoot = project.rootPath;
             m_options = m_options with { assetRoot = assetRoot, sourceMounts = transaction.sourceMounts };
             m_revision++;
@@ -134,7 +132,7 @@ public sealed partial class AssetPipeline
                 transaction.retirement.Own(transaction.previousFileSystem);
             }
             RetireSourceMounts(transaction);
-            changed = sourceMountsChanged;
+            changed = m_sourceMountsChanged;
         }
         InvokeObservers(changed);
     }

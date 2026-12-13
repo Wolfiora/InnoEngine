@@ -9,7 +9,7 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class MSBuildProjectGraphValidator
+internal sealed class MSBuildProjectGraphValidator
 {
     private static readonly HashSet<string> EXECUTABLE_PRODUCTS = new(StringComparer.Ordinal)
     {
@@ -34,7 +34,7 @@ internal static class MSBuildProjectGraphValidator
         ["Inno.Editor.Panels"] = "tests/editor/panels"
     };
 
-    internal static async Task<IReadOnlyDictionary<string, string>> ValidateAsync(
+    internal async Task<IReadOnlyDictionary<string, string>> ValidateAsync(
         string root,
         string configuration,
         string dotnetHost,
@@ -45,6 +45,7 @@ internal static class MSBuildProjectGraphValidator
         IReadOnlySet<string>? selectedOwners = null,
         CancellationToken cancellationToken = default
     ) {
+        var managedProjectGraphCapture = new ManagedProjectGraphCapture();
         if (!Path.IsPathFullyQualified(dotnetHost) || !File.Exists(dotnetHost))
         {
             throw new ArgumentException("Architecture SDK evaluation requires an existing absolute dotnet executable.", nameof(dotnetHost));
@@ -74,7 +75,7 @@ internal static class MSBuildProjectGraphValidator
             properties.Add("ArtifactsPath", artifactsPath);
         }
         string graph = capturedGraph
-                       ?? await ManagedProjectGraphCapture.CaptureAsync(
+                       ?? await managedProjectGraphCapture.CaptureAsync(
                            root,
                            dotnetHost,
                            projects,

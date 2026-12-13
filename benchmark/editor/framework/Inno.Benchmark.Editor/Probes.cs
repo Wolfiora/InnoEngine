@@ -2,8 +2,10 @@ using Inno.Benchmark.Runner;
 
 namespace Inno.Benchmark.Editor;
 
-internal static class Probes
+internal sealed class Probes
 {
+    private Probes() {}
+
     internal static void EditorGraph(ProbeReport report)
     {
         long baseline = ProbeReport.Settle();

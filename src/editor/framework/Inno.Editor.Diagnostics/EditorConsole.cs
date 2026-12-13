@@ -12,6 +12,7 @@ namespace Inno.Editor.Diagnostics;
 /// </summary>
 public sealed class EditorConsole : IEditorConsole, ILogSink, IDiagnosticSink, IDisposable
 {
+    private readonly ConsoleFingerprint m_consoleFingerprint = new();
     private readonly Queue<EditorConsoleOccurrence> m_logs = new();
     private readonly Dictionary<string, EditorConsoleOccurrence[]> m_diagnostics = new(StringComparer.Ordinal);
     private readonly DiagnosticHub m_diagnosticHub;
@@ -189,7 +190,7 @@ public sealed class EditorConsole : IEditorConsole, ILogSink, IDiagnosticSink, I
                 .OrderBy(static occurrence => occurrence.sequence)
                 .ToArray();
             EditorConsoleGroup[] groups = occurrences
-                .GroupBy(ConsoleFingerprint.Create, StringComparer.Ordinal)
+                .GroupBy(m_consoleFingerprint.Create, StringComparer.Ordinal)
                 .Select(static group => new EditorConsoleGroup(group.Key, group.ToArray()))
                 .OrderBy(static group => group.latest.sequence)
                 .ToArray();

@@ -4,11 +4,11 @@ using System.Text;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptTypeIdentity
+internal sealed class ScriptTypeIdentity
 {
     private static readonly Guid SCRIPT_SOURCE_NAMESPACE = Guid.Parse("6ca29f90-69d4-4f27-b42b-fdad7cc10e6a");
 
-    internal static Guid CreateCanonical(Guid sourcePersistentID)
+    internal Guid CreateCanonical(Guid sourcePersistentID)
     {
         if (sourcePersistentID == Guid.Empty)
         {

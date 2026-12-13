@@ -119,11 +119,12 @@ public sealed class EditorViewportNavigationProfile
     /// <summary>
     /// Gets a disabled fallback profile used when no provider navigation contract exists.
     /// </summary>
-    public static EditorViewportNavigationProfile disabled { get; } = new(
-        new EditorViewportNavigationProfileID("inno.editor.navigation.disabled"),
-        EditorViewportNavigationCapabilities.None,
-        EditorViewportNavigationMode.Planar
-    );
+    public static EditorViewportNavigationProfile disabled
+        => new(
+            new EditorViewportNavigationProfileID("inno.editor.navigation.disabled"),
+            EditorViewportNavigationCapabilities.None,
+            EditorViewportNavigationMode.Planar
+        );
 
     /// <summary>
     /// Determines whether this profile supports the requested camera mode.

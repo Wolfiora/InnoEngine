@@ -6,6 +6,7 @@ namespace Inno.Core.IO.Tests;
 
 public sealed class PhysicalPathResolverTests : IDisposable
 {
+    private readonly PathBoundary m_paths = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoPhysicalPaths", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -25,7 +26,7 @@ public sealed class PhysicalPathResolverTests : IDisposable
             Assert.False(File.GetAttributes(entry).HasFlag(FileAttributes.ReparsePoint), entry);
         }
         string owner = Path.Combine(Path.GetDirectoryName(resolved)!, "Owned");
-        Assert.Throws<IOException>(() => PathBoundary.RequireContained(owner, resolved));
+        Assert.Throws<IOException>(() => m_paths.RequireContained(owner, resolved));
         Assert.False(Directory.Exists(owner));
         string missing = Path.Combine(m_root, "missing.bin");
         Assert.Throws<FileNotFoundException>(() => resolver.Resolve(missing));

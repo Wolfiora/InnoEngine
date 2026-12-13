@@ -19,8 +19,17 @@ public sealed class BgfxCompositionProgramProviderTests
             return;
         }
         GraphicsApi[] apis = OperatingSystem.IsMacOS()
-                             ? [GraphicsApi.metal, GraphicsApi.vulkan, GraphicsApi.openGL]
-                             : [GraphicsApi.direct3D11, GraphicsApi.direct3D12, GraphicsApi.vulkan, GraphicsApi.openGL];
+                             ? [
+                                 GraphicsApi.metal,
+                                 GraphicsApi.vulkan,
+                                 GraphicsApi.openGL
+                             ]
+                             : [
+                                 GraphicsApi.direct3D11,
+                                 GraphicsApi.direct3D12,
+                                 GraphicsApi.vulkan,
+                                 GraphicsApi.openGL
+                             ];
         var layout = new RenderVertexLayout(
             [
                 new RenderVertexAttribute(RenderVertexSemantic.Position, RenderVertexFormat.Float2),

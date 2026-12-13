@@ -2,11 +2,11 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Integration.MacOSArm64.Build;
 
-internal static class MacOSArm64NativeProducts
+internal sealed class MacOSArm64NativeProducts
 {
     private const string INPUT = "platforms/MacOSArm64/integrations/Inno.Integration.MacOSArm64.Build/Products/MacOSArm64NativeProducts.cs";
 
-    internal static NativeComponentBuildOptions Options(string component)
+    internal NativeComponentBuildOptions Options(string component)
         => new(
             NativeLibraryKind.Shared,
             inputPaths: [INPUT],

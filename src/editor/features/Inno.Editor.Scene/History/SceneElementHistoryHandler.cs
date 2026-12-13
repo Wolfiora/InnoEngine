@@ -10,6 +10,7 @@ namespace Inno.Editor.Scene;
 [EditorHistoryHandler(SceneHistoryKinds.ELEMENT)]
 internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
 {
+    private readonly SceneElementSerialization m_sceneElementSerialization = new();
     private readonly EditorSceneWorkspace m_workspace;
 
     internal SceneElementHistoryHandler(EditorSceneWorkspace workspace)
@@ -24,8 +25,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
     /// <param name="change">
     /// The borrowed history payload.
     /// </param>
-    protected override void Validate(EditorHistoryChange change)
-        => _ = SceneElementHistoryData.Decode(change.payload.ReadBytes());
+    protected override void Validate(EditorHistoryChange change) => _ = SceneElementHistoryData.Decode(change.payload.ReadBytes());
 
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -153,11 +153,10 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
                         {
                             return EditorHistoryResult.Failure(exception.Message);
                         }
-                        SceneHistoryCompensationResult cleanup = SceneHistoryCompensation.Remove(
+                        SceneHistoryCompensationResult cleanup = m_workspace.compensation.Remove(
                             partial,
                             () => Remove(data, scene, partial),
-                            $"Partially restored scene element '{data.elementID}'",
-                            m_workspace
+                            $"Partially restored scene element '{data.elementID}'"
                         );
                         return cleanup.statePreserved
                                ? EditorHistoryResult.Failure(JoinFailures(exception.Message, cleanup.message))
@@ -170,14 +169,13 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
                 }
                 if (restored)
                 {
-                    SceneReferenceRestoreResult referenceResult = SceneReferenceIndex.RestoreIncoming(data.incomingReferences, m_workspace);
+                    SceneReferenceRestoreResult referenceResult = m_workspace.references.RestoreIncoming(data.incomingReferences);
                     if (!referenceResult.succeeded)
                     {
-                        SceneHistoryCompensationResult cleanup = SceneHistoryCompensation.Remove(
+                        SceneHistoryCompensationResult cleanup = m_workspace.compensation.Remove(
                             current,
                             () => Remove(data, scene, current),
-                            $"Restored scene element '{data.elementID}'",
-                            m_workspace
+                            $"Restored scene element '{data.elementID}'"
                         );
                         string failure = JoinFailures(referenceResult.message, cleanup.message);
                         return referenceResult.statePreserved && cleanup.statePreserved
@@ -187,21 +185,18 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
                 }
                 else
                 {
-                    byte[] rollbackState = SceneElementSerialization.CaptureState(
+                    byte[] rollbackState = m_sceneElementSerialization.CaptureState(
                         current,
                         m_workspace.serialization,
                         m_workspace.assets
                     );
                     int rollbackIndex = GetIndex(data, scene, current);
-                    SceneReferenceRollbackState[] rollbackReferences = SceneReferenceIndex.CaptureCurrent(
-                        data.incomingReferences,
-                        m_workspace
-                    );
+                    SceneReferenceRollbackState[] rollbackReferences = m_workspace.references.CaptureCurrent(data.incomingReferences);
                     try
                     {
                         if (state.Length > 0)
                         {
-                            SceneElementSerialization.RestoreState(
+                            m_sceneElementSerialization.RestoreState(
                                 current,
                                 state,
                                 m_workspace.serialization,
@@ -209,10 +204,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
                             );
                         }
                         SetIndex(data, scene, current, index);
-                        SceneReferenceRestoreResult referenceResult = SceneReferenceIndex.RestoreIncoming(
-                            data.incomingReferences,
-                            m_workspace
-                        );
+                        SceneReferenceRestoreResult referenceResult = m_workspace.references.RestoreIncoming(data.incomingReferences);
                         if (!referenceResult.succeeded)
                         {
                             return RollbackExisting(
@@ -242,13 +234,13 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
             }
             else if (current is not null)
             {
-                byte[] rollbackState = SceneElementSerialization.CaptureState(
+                byte[] rollbackState = m_sceneElementSerialization.CaptureState(
                     current,
                     m_workspace.serialization,
                     m_workspace.assets
                 );
                 int rollbackIndex = GetIndex(data, scene, current);
-                SceneReferenceRollbackState[] rollbackReferences = SceneReferenceIndex.CaptureCurrent(data.incomingReferences, m_workspace);
+                SceneReferenceRollbackState[] rollbackReferences = m_workspace.references.CaptureCurrent(data.incomingReferences);
                 try
                 {
                     if (!Remove(data, scene, current))
@@ -266,7 +258,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
                     try
                     {
                         EngineObject restored = Restore(data, scene, rollbackIndex, rollbackState);
-                            SceneReferenceRestoreResult references = SceneReferenceIndex.RestoreCurrent(rollbackReferences, m_workspace);
+                            SceneReferenceRestoreResult references = m_workspace.references.RestoreCurrent(rollbackReferences);
                         if (!references.succeeded)
                         {
                             throw new InvalidOperationException(references.message);
@@ -298,7 +290,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         byte[] state
     ) => data.elementKind switch
     {
-        SceneElementKind.Component => SceneElementSerialization.RestoreComponent(
+        SceneElementKind.Component => m_sceneElementSerialization.RestoreComponent(
             m_workspace.Find<GameObject>(data.ownerID)
             ?? throw new InvalidOperationException($"Component owner '{data.ownerID}' is unavailable."),
             data.type,
@@ -308,7 +300,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
             m_workspace.serialization,
             m_workspace.assets
         ),
-        SceneElementKind.System => SceneElementSerialization.RestoreSystem(
+        SceneElementKind.System => m_sceneElementSerialization.RestoreSystem(
             scene,
             data.type,
             data.elementID,
@@ -332,7 +324,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         List<string> failures = [];
         try
         {
-            SceneElementSerialization.RestoreState(
+            m_sceneElementSerialization.RestoreState(
                 current,
                 rollbackState,
                 m_workspace.serialization,
@@ -351,10 +343,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         {
             failures.Add($"index rollback: {exception.Message}");
         }
-        SceneReferenceRestoreResult referenceResult = SceneReferenceIndex.RestoreCurrent(
-            rollbackReferences,
-            m_workspace
-        );
+        SceneReferenceRestoreResult referenceResult = m_workspace.references.RestoreCurrent(rollbackReferences);
         if (!referenceResult.succeeded)
         {
             failures.Add($"reference rollback: {referenceResult.message}");
@@ -365,18 +354,6 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
                    $"Scene element transition failed: {failure} Rollback failed: {string.Join("; ", failures)}"
                );
     }
-
-    private static bool Remove(
-        SceneElementHistoryData data,
-        GameScene scene,
-        EngineObject current
-    ) => data.elementKind switch
-    {
-        SceneElementKind.Component when current is GameComponent component =>
-            component.gameObject.RemoveComponent(component),
-        SceneElementKind.System when current is GameSystem system => scene.RemoveSystem(system),
-        _ => false
-    };
 
     private static void SetIndex(
         SceneElementHistoryData data,
@@ -412,4 +389,16 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         string failure,
         string cleanup
     ) => string.IsNullOrWhiteSpace(cleanup) ? failure : $"{failure} {cleanup}";
+
+    private static bool Remove(
+        SceneElementHistoryData data,
+        GameScene scene,
+        EngineObject current
+    ) => data.elementKind switch
+    {
+        SceneElementKind.Component when current is GameComponent component =>
+            component.gameObject.RemoveComponent(component),
+        SceneElementKind.System when current is GameSystem system => scene.RemoveSystem(system),
+        _ => false
+    };
 }

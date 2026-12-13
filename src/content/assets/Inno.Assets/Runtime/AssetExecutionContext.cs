@@ -1,5 +1,4 @@
 using System;
-using System.Threading;
 using Inno.Core.Execution;
 
 namespace Inno.Assets;
@@ -11,17 +10,15 @@ namespace Inno.Assets;
 /// This type is a composition boundary for Editor and Player hosts. Game code should use
 /// <see cref="Assets"/> instead of managing execution scopes directly.
 /// </remarks>
-public static class AssetExecutionContext
+public sealed class AssetExecutionContext
 {
-    private static readonly ExecutionSlot<IAssetLookup> CURRENT_SCOPE = new("assets");
-
     /// <summary>
     /// Gets the asset lookup bound to the current asynchronous execution context.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// Thrown when no asset lookup is active for the caller.
     /// </exception>
-    public static IAssetLookup current => CURRENT_SCOPE.current;
+    public static IAssetLookup current => ExecutionBindingManager.instance.Resolve<BindingKey, IAssetLookup>();
 
     /// <summary>
     /// Binds an asset lookup until the returned strict last-in-first-out scope is disposed.
@@ -35,9 +32,11 @@ public static class AssetExecutionContext
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="assets"/> is <see langword="null"/>.
     /// </exception>
-    public static IDisposable EnterScope(IAssetLookup assets)
+    public IDisposable EnterScope(IAssetLookup assets)
     {
         ArgumentNullException.ThrowIfNull(assets);
-        return CURRENT_SCOPE.Enter(assets);
+        return ExecutionBindingManager.instance.Enter<BindingKey, IAssetLookup>(assets);
     }
+
+    private sealed class BindingKey;
 }

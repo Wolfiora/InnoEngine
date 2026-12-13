@@ -11,9 +11,9 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationApiSynchronization
+internal sealed class DocumentationApiSynchronization
 {
-    internal static async Task<int> ExecuteAsync(
+    internal async Task<int> ExecuteAsync(
         string operation,
         string[] arguments,
         CancellationToken cancellationToken
@@ -35,9 +35,11 @@ internal static class DocumentationApiSynchronization
         Func<Task<int>> operation,
         CancellationToken cancellationToken
     ) {
-        string output = PathBoundary.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", "api-sync"));
+        var buildCacheOwnerCatalog = new BuildCacheOwnerCatalog();
+        var paths = new PathBoundary();
+        string output = paths.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", "api-sync"));
         var publisher = new BuildCachePublisher(output, BuildCacheArtifactRole.ReusableWorkspace);
-        BuildCacheOwnerCatalog.Register(root, output, "documentation-api-sync", publisher.role, cancellationToken);
+        buildCacheOwnerCatalog.Register(root, output, "documentation-api-sync", publisher.role, cancellationToken);
         using FileLease activity = await publisher.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
         using FileLease writing = await FileLease.AcquireAsync(
             Path.Combine(output, "writer.lock"),
@@ -52,11 +54,12 @@ internal static class DocumentationApiSynchronization
         string root,
         CancellationToken cancellationToken
     ) {
+        var atomicFile = new AtomicFile();
         string bindingPath = DocumentationApiFacts.Resolve(root, "reference/engine.lock.json");
         byte[] bindingBytes = File.ReadAllBytes(bindingPath);
         DocumentationBinding binding = JsonSerializer.Deserialize<DocumentationBinding>(bindingBytes)
                                        ?? throw new InvalidDataException("Missing engine API binding.");
-        DocumentationApiPlan plan = DocumentationApiContent.Plan(root, binding);
+        DocumentationApiPlan plan = new DocumentationApiContent().Plan(root, binding);
         if (operation == "api-plan")
         {
             Console.WriteLine(JsonSerializer.Serialize(plan));
@@ -107,7 +110,7 @@ internal static class DocumentationApiSynchronization
                 }
                 else
                 {
-                    AtomicFile.WriteAllBytes(path, Encoding.UTF8.GetBytes(edit.text));
+                    atomicFile.WriteAllBytes(path, Encoding.UTF8.GetBytes(edit.text));
                 }
             }
         }
@@ -121,7 +124,7 @@ internal static class DocumentationApiSynchronization
                 }
                 else
                 {
-                    AtomicFile.WriteAllBytes(original.Key, original.Value);
+                    atomicFile.WriteAllBytes(original.Key, original.Value);
                 }
             }
             throw;

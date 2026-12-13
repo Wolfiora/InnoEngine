@@ -52,7 +52,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
             throw new NotSupportedException("The active graphics backend does not support procedural vertex-ID draws.");
         }
         ValidateDrawCounts(vertexCount, instanceCount);
-        bgfx.Raw.encoder_set_vertex_count(m_encoder, checked((uint)vertexCount));
+        m_device.nativeContext.Raw.encoder_set_vertex_count(m_encoder, checked((uint)vertexCount));
         Submit(pipeline, instanceCount);
     }
 
@@ -154,9 +154,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
             SetIndexBuffer(m_indexBuffer, m_firstIndex, m_indexBuffer.descriptor.elementCount - m_firstIndex);
         }
         SetDrawState(pipeline);
-        BgfxNativeCalls.EncoderSubmitIndirect(
-            m_encoder,
-            m_viewID,
+        EncoderSubmitIndirect(
             pipeline.program,
             new bgfx.IndirectBufferHandle { idx = buffer.nativeIndex },
             checked((uint)firstCommand),
@@ -185,11 +183,11 @@ internal sealed unsafe partial class BgfxCommandEncoder
         }
         if (!m_instanceDataBound && instanceCount > 1)
         {
-            bgfx.Raw.encoder_set_instance_count(m_encoder, checked((uint)instanceCount));
+            m_device.nativeContext.Raw.encoder_set_instance_count(m_encoder, checked((uint)instanceCount));
         }
 
         SetDrawState(pipeline);
-        BgfxNativeCalls.EncoderSubmit(m_encoder, m_viewID, pipeline.program, 0, checked((byte)bgfx.DiscardFlags.All));
+        EncoderSubmit(pipeline.program, 0, checked((byte)bgfx.DiscardFlags.All));
         m_device.RecordDraw();
         m_instanceDataBound = false;
     }
@@ -197,13 +195,13 @@ internal sealed unsafe partial class BgfxCommandEncoder
     private void SetDrawState(BgfxPipelineResource pipeline)
     {
         RenderRasterState state = m_rasterState ?? pipeline.rasterState!;
-        bgfx.Raw.encoder_set_state(m_encoder, RasterState(state), state.blend.constantRgba);
+        m_device.nativeContext.Raw.encoder_set_state(m_encoder, RasterState(state), state.blend.constantRgba);
         if (!m_stencilState.enabled)
         {
-            bgfx.Raw.encoder_set_stencil(m_encoder, 0, 0);
+            m_device.nativeContext.Raw.encoder_set_stencil(m_encoder, 0, 0);
             return;
         }
-        bgfx.Raw.encoder_set_stencil(
+        m_device.nativeContext.Raw.encoder_set_stencil(
             m_encoder,
             StencilFlags(m_stencilState, m_stencilState.front),
             StencilFlags(m_stencilState, m_stencilState.back)

@@ -12,7 +12,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Validates complete build outputs against their input identity and recorded file hashes.
 /// </summary>
-public static class BuildArtifactManifest
+public sealed class BuildArtifactManifest
 {
     private const string FILE_NAME = "generation-manifest.json";
 
@@ -37,7 +37,7 @@ public static class BuildArtifactManifest
     /// <exception cref="IOException">
     /// An output or manifest cannot be read or written.
     /// </exception>
-    public static void Write(
+    public void Write(
         string directory,
         string fingerprint,
         IReadOnlyList<string> outputDirectories,
@@ -95,6 +95,7 @@ public static class BuildArtifactManifest
         IReadOnlyList<string> outputDirectories,
         NativeBuildContext? context = null
     ) {
+        var paths = new PathBoundary();
         string path = Path.Combine(directory, FILE_NAME);
         if (!File.Exists(path))
         {
@@ -127,7 +128,7 @@ public static class BuildArtifactManifest
         }
         Dictionary<string, string> files = ReadFiles(directory, outputDirectories, context);
         return files.Count == expected.Count
-               && PathBoundary.EnumerateFiles(directory).Count() == files.Count + 1
+               && paths.EnumerateFiles(directory).Count() == files.Count + 1
                && files.All(pair => expected.TryGetValue(pair.Key, out string? value) && pair.Value == value);
     }
 
@@ -136,6 +137,7 @@ public static class BuildArtifactManifest
         IReadOnlyList<string> outputDirectories,
         NativeBuildContext? context
     ) {
+        var paths = new PathBoundary();
         ArgumentNullException.ThrowIfNull(outputDirectories);
         string root = Path.GetFullPath(directory);
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -153,7 +155,7 @@ public static class BuildArtifactManifest
             {
                 continue;
             }
-            foreach (string path in PathBoundary.EnumerateFiles(output).Order(StringComparer.Ordinal))
+            foreach (string path in paths.EnumerateFiles(output).Order(StringComparer.Ordinal))
             {
                 using FileStream input = File.OpenRead(path);
                 files.Add(
@@ -167,7 +169,7 @@ public static class BuildArtifactManifest
         {
             return files;
         }
-        foreach (string path in PathBoundary.EnumerateFiles(root).Order(StringComparer.Ordinal))
+        foreach (string path in paths.EnumerateFiles(root).Order(StringComparer.Ordinal))
         {
             string relative = Path.GetRelativePath(root, path).Replace('\\', '/');
             if (relative == FILE_NAME || files.ContainsKey(relative))

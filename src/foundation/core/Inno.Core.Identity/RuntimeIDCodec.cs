@@ -5,7 +5,7 @@ namespace Inno.Core.Identity;
 /// <summary>
 /// Packs and unpacks runtime ids into a single <see cref="int"/> using slot + generation.
 /// </summary>
-internal static class RuntimeIDCodec
+internal sealed class RuntimeIDCodec
 {
     /// <summary>
     /// The slot bits value used as part of this type's public representation.
@@ -39,7 +39,7 @@ internal static class RuntimeIDCodec
     /// <returns>
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
-    public static int Pack(
+    public int Pack(
         int slot,
         int generation
     ) {

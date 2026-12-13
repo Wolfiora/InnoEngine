@@ -43,35 +43,18 @@ internal sealed record SceneSubtreeHistoryData(
 
     internal static SceneSubtreeHistoryData Decode(ReadOnlySpan<byte> bytes)
     {
-        using var stream = new MemoryStream(bytes.ToArray(), writable: false);
-        using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: false);
+        using var reader = new SceneHistoryReader(bytes.ToArray(), "subtree");
         var sceneID = new Guid(reader.ReadBytes(16));
         var rootID = new Guid(reader.ReadBytes(16));
-        Guid? parentID = ReadGuid(reader);
+        Guid? parentID = reader.ReadOptionalGuid();
         int siblingIndex = reader.ReadInt32();
         bool existsBefore = reader.ReadBoolean();
         bool existsAfter = reader.ReadBoolean();
-        byte[] subtree = ReadBytes(reader, "subtree");
-        int referenceCount = reader.ReadInt32();
-        if (referenceCount < 0)
-        {
-            throw new InvalidDataException("Scene subtree incoming reference count cannot be negative.");
-        }
-        var references = new SceneIncomingReferenceState[referenceCount];
-        for (int i = 0; i < references.Length; i++)
-        {
-            references[i] = new SceneIncomingReferenceState(
-                new Guid(reader.ReadBytes(16)),
-                reader.ReadString(),
-                ReadBytes(reader, "incoming reference")
-            );
-        }
-        Guid? selectedBefore = ReadGuid(reader);
-        Guid? selectedAfter = ReadGuid(reader);
-        if (stream.Position != stream.Length)
-        {
-            throw new InvalidDataException("Scene subtree history payload contains trailing data.");
-        }
+        byte[] subtree = reader.ReadPayload("subtree");
+        SceneIncomingReferenceState[] references = reader.ReadIncomingReferences();
+        Guid? selectedBefore = reader.ReadOptionalGuid();
+        Guid? selectedAfter = reader.ReadOptionalGuid();
+        reader.EnsureComplete();
         return new SceneSubtreeHistoryData(
             sceneID,
             rootID,
@@ -94,23 +77,6 @@ internal sealed record SceneSubtreeHistoryData(
         writer.Write(bytes);
     }
 
-    private static byte[] ReadBytes(
-        BinaryReader reader,
-        string name
-    ) {
-        int length = reader.ReadInt32();
-        if (length < 0 || length > reader.BaseStream.Length - reader.BaseStream.Position)
-        {
-            throw new InvalidDataException($"Scene subtree history {name} length is invalid.");
-        }
-        byte[] bytes = reader.ReadBytes(length);
-        if (bytes.Length != length)
-        {
-            throw new EndOfStreamException($"Scene subtree history {name} is truncated.");
-        }
-        return bytes;
-    }
-
     private static void WriteGuid(
         BinaryWriter writer,
         Guid? value
@@ -121,6 +87,4 @@ internal sealed record SceneSubtreeHistoryData(
             writer.Write(value.Value.ToByteArray());
         }
     }
-
-    private static Guid? ReadGuid(BinaryReader reader) => reader.ReadBoolean() ? new Guid(reader.ReadBytes(16)) : null;
 }

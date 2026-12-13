@@ -14,12 +14,14 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class ManagedOutputOwnershipTests
 {
+    private readonly PathBoundary m_paths = new();
+
     [Fact]
     public async Task ProductOutputOwnersRemainStableAcrossCheckoutBindings()
     {
         string root = TestRepository.GetRoot(typeof(ManagedOutputOwnershipTests).Assembly);
         string owner = Path.Combine(Path.GetTempPath(), "InnoManagedOutputTests");
-        string fixture = PathBoundary.Resolve(owner, Guid.NewGuid().ToString("N"));
+        string fixture = m_paths.Resolve(owner, Guid.NewGuid().ToString("N"));
         string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
                       ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         List<Dictionary<string, string>> outputs = [];
@@ -66,7 +68,7 @@ public sealed class ManagedOutputOwnershipTests
         }
         finally
         {
-            Directory.Delete(PathBoundary.RequireUnlinkedPath(owner, fixture), recursive: true);
+            Directory.Delete(m_paths.RequireUnlinkedPath(owner, fixture), recursive: true);
         }
     }
 
@@ -81,7 +83,7 @@ public sealed class ManagedOutputOwnershipTests
     ) {
         string root = TestRepository.GetRoot(typeof(ManagedOutputOwnershipTests).Assembly);
         string owner = Path.Combine(Path.GetTempPath(), "InnoManagedOutputTests");
-        string fixture = PathBoundary.Resolve(owner, Guid.NewGuid().ToString("N"));
+        string fixture = m_paths.Resolve(owner, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(fixture);
         try
         {
@@ -182,7 +184,7 @@ public sealed class ManagedOutputOwnershipTests
         }
         finally
         {
-            Directory.Delete(PathBoundary.RequireUnlinkedPath(owner, fixture), recursive: true);
+            Directory.Delete(m_paths.RequireUnlinkedPath(owner, fixture), recursive: true);
         }
     }
 
@@ -214,14 +216,16 @@ public sealed class ManagedOutputOwnershipTests
         IReadOnlyList<string> arguments,
         StringWriter? output = null
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         using var error = new StringWriter();
         using var captured = new StringWriter();
-        Exception? failure = await Record.ExceptionAsync(() => ToolchainEnvironment.RunAsync(
+        Exception? failure = await Record.ExceptionAsync(() => toolchainEnvironment.RunAsync(
             host,
             arguments,
             directory,
-            DotNetSdkEnvironment.Create(host),
+            dotNetSdkEnvironment.Create(host),
             output ?? captured,
             error,
             cancellation.Token

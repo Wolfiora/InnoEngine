@@ -12,6 +12,8 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class BackendPrebuiltArchiveTests : IDisposable
 {
+    private readonly BackendPrebuiltArchive m_backendPrebuiltArchive = new();
+
     private readonly string m_root = Path.Combine(
         new PhysicalPathResolver().Resolve(Path.GetTempPath()),
         "InnoBackendPackages",
@@ -31,19 +33,19 @@ public sealed class BackendPrebuiltArchiveTests : IDisposable
             string path = $"library-{revision}.dll";
             File.WriteAllText(Path.Combine(m_root, path), revision.ToString());
             Select(path);
-            BackendPrebuiltArchive.Create(m_root, inventory, archive);
+            m_backendPrebuiltArchive.Create(m_root, inventory, archive);
             using ZipArchive zip = ZipFile.OpenRead(archive);
             Assert.Equal(new[] { "manifest.json", path }, zip.Entries.Select(entry => entry.FullName));
         }
         string digest = Digest(archive);
-        BackendPrebuiltArchive.Create(m_root, inventory, archive);
+        m_backendPrebuiltArchive.Create(m_root, inventory, archive);
         Assert.Equal(digest, Digest(archive));
         string output = Path.Combine(m_root, "consumer");
-        await BackendPrebuiltArchive.ExtractAsync(archive, digest, "fixture-target", output);
+        await m_backendPrebuiltArchive.ExtractAsync(archive, digest, "fixture-target", output);
         Assert.Equal("1", File.ReadAllText(Path.Combine(output, "library-1.dll")));
         Assert.Equal(3, Directory.GetFiles(output).Length);
         Assert.Contains(digest, File.ReadAllText(Path.Combine(output, "receipt.json")));
-        await Assert.ThrowsAnyAsync<IOException>(() => BackendPrebuiltArchive.ExtractAsync(archive, digest, "fixture-target", output));
+        await Assert.ThrowsAnyAsync<IOException>(() => m_backendPrebuiltArchive.ExtractAsync(archive, digest, "fixture-target", output));
         Assert.Equal("1", File.ReadAllText(Path.Combine(output, "library-1.dll")));
     }
 
@@ -53,22 +55,24 @@ public sealed class BackendPrebuiltArchiveTests : IDisposable
         string payload = Path.Combine(m_root, "library.dll");
         File.WriteAllText(payload, "certified");
         Select("library.dll");
-        BackendPrebuiltArchive.Create(m_root, inventory, archive);
+        m_backendPrebuiltArchive.Create(m_root, inventory, archive);
         string digest = Digest(archive);
         File.WriteAllText(payload, "unexpected change");
-        Assert.Throws<InvalidDataException>(() => BackendPrebuiltArchive.Create(m_root, inventory, archive));
+        Assert.Throws<InvalidDataException>(() => m_backendPrebuiltArchive.Create(m_root, inventory, archive));
         Assert.Equal(digest, Digest(archive));
         string output = Path.Combine(m_root, "consumer");
-        await Assert.ThrowsAsync<InvalidDataException>(() => BackendPrebuiltArchive.ExtractAsync(archive, digest, "other-target", output));
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => m_backendPrebuiltArchive.ExtractAsync(archive, digest, "other-target", output)
+        );
         using (ZipArchive zip = ZipFile.Open(archive, ZipArchiveMode.Update))
         {
             zip.CreateEntry("undeclared");
         }
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => BackendPrebuiltArchive.ExtractAsync(archive, digest, "fixture-target", output)
+            () => m_backendPrebuiltArchive.ExtractAsync(archive, digest, "fixture-target", output)
         );
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => BackendPrebuiltArchive.ExtractAsync(archive, Digest(archive), "fixture-target", output)
+            () => m_backendPrebuiltArchive.ExtractAsync(archive, Digest(archive), "fixture-target", output)
         );
         Assert.False(Directory.Exists(output));
     }

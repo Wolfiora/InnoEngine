@@ -16,6 +16,8 @@ namespace Inno.Scripting.Compiler;
 [AssetSampleSourceRewriter("inno.scripting.csharp-sample")]
 public sealed class CSharpSampleSourceRewriter : IAssetSampleSourceRewriter
 {
+    private readonly ScriptTypeIdentity m_typeIdentity = new();
+
     /// <summary>
     /// Rewrites explicit stable type identities in cloned C# scripts and registers their asset mappings.
     /// </summary>
@@ -34,10 +36,7 @@ public sealed class CSharpSampleSourceRewriter : IAssetSampleSourceRewriter
             {
                 throw new InvalidDataException($"Sample C# source '{relative}' has no asset identity metadata.");
             }
-            context.MapType(
-                ScriptTypeIdentity.CreateCanonical(oldSourceID),
-                ScriptTypeIdentity.CreateCanonical(newSourceID)
-            );
+            context.MapType(m_typeIdentity.CreateCanonical(oldSourceID), m_typeIdentity.CreateCanonical(newSourceID));
 
             byte[] bytes = File.ReadAllBytes(path);
             bool hasBom = bytes.AsSpan().StartsWith(Encoding.UTF8.GetPreamble());

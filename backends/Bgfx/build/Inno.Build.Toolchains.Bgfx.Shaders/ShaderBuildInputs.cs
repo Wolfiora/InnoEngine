@@ -97,20 +97,21 @@ public sealed class ShaderBuildInputs
         string operationDirectory,
         CancellationToken cancellationToken
     ) {
-        string destination = PathBoundary.Resolve(operationDirectory, "Source");
+        var paths = new PathBoundary();
+        string destination = paths.Resolve(operationDirectory, "Source");
         Directory.CreateDirectory(destination);
         foreach (string relative in m_directories)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Directory.CreateDirectory(PathBoundary.RequireUnlinkedPath(destination, PathBoundary.Resolve(destination, relative)));
+            Directory.CreateDirectory(paths.RequireUnlinkedPath(destination, paths.Resolve(destination, relative)));
         }
         List<NativeBuildInput> copies = [];
         foreach (NativeBuildInput input in m_files)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string relative = Path.GetRelativePath(m_sourceRoot, input.physicalPath);
-            string source = PathBoundary.RequireUnlinkedPath(m_sourceRoot, input.physicalPath);
-            string copy = PathBoundary.RequireUnlinkedPath(destination, PathBoundary.Resolve(destination, relative));
+            string source = paths.RequireUnlinkedPath(m_sourceRoot, input.physicalPath);
+            string copy = paths.RequireUnlinkedPath(destination, paths.Resolve(destination, relative));
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
             using (var reading = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
             using (var writing = new FileStream(copy, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -130,7 +131,7 @@ public sealed class ShaderBuildInputs
     private static string ComputeFingerprint(
         Inventory inventory,
         CancellationToken cancellationToken
-    ) => NativeBuildFingerprint.Create(
+    ) => new NativeBuildFingerprint().Create(
         inventory.directories.Select(static path => "shader-directory/" + path),
         inventory.files,
         cancellationToken
@@ -148,11 +149,12 @@ public sealed class ShaderBuildInputs
         List<NativeBuildInput> files = [];
         List<string> directories = [];
         pending.Push(root);
+        var paths = new PathBoundary();
         AssetSourcePolicy policy = AssetSourcePolicy.defaultPolicy;
         while (pending.TryPop(out string? directory))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            PathBoundary.RequireUnlinkedPath(root, directory);
+            paths.RequireUnlinkedPath(root, directory);
             directories.Add(directory == root ? string.Empty : Path.GetRelativePath(root, directory).Replace('\\', '/'));
             foreach (string child in Directory.EnumerateDirectories(directory))
             {
@@ -174,7 +176,7 @@ public sealed class ShaderBuildInputs
                 {
                     continue;
                 }
-                PathBoundary.RequireUnlinkedPath(root, path);
+                paths.RequireUnlinkedPath(root, path);
                 files.Add(new NativeBuildInput("shader-source/" + relative, path));
             }
         }

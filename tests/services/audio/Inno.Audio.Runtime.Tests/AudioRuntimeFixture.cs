@@ -18,6 +18,8 @@ namespace Inno.Audio.Runtime.Tests;
 
 public abstract class AudioRuntimeFixture : IDisposable
 {
+    private readonly AudioClipMetadataCodec m_audioClipMetadataCodec = new();
+
     protected readonly FakeArtifactLookup m_artifacts = new();
     protected readonly EventDispatcher m_events = new();
     private readonly string m_root;
@@ -70,7 +72,7 @@ public abstract class AudioRuntimeFixture : IDisposable
         AudioClipMetadata? metadata = null
     ) {
         var clip = new AudioClipAsset();
-        byte[] payload = AudioClipMetadataCodec.Encode(
+        byte[] payload = m_audioClipMetadataCodec.Encode(
             metadata ?? new AudioClipMetadata(AudioCodecID.wav, 2, 48_000, frameCount, 256)
         );
         new AssetRuntimeOwner().Initialize(

@@ -17,6 +17,7 @@ public sealed class SceneObjectSnapshot
         string typeName,
         string name,
         bool isEditable,
+        bool isDirty,
         bool isMissing,
         bool? isEnabled,
         string? tag,
@@ -31,6 +32,7 @@ public sealed class SceneObjectSnapshot
         this.typeName = typeName;
         this.name = name;
         this.isEditable = isEditable;
+        this.isDirty = isDirty;
         this.isMissing = isMissing;
         this.isEnabled = isEnabled;
         this.tag = tag;
@@ -78,6 +80,11 @@ public sealed class SceneObjectSnapshot
     /// Individual actions still validate their own requirements at execution time.
     /// </summary>
     public bool isEditable { get; }
+
+    /// <summary>
+    /// Gets whether this scene document has unsaved changes. Other members report false.
+    /// </summary>
+    public bool isDirty { get; }
 
     /// <summary>
     /// Gets whether the member preserves an unavailable component or system declaration.

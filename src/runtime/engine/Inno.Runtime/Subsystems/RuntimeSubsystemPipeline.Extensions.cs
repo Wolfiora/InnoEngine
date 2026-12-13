@@ -15,6 +15,7 @@ public sealed partial class RuntimeSubsystemPipeline
         IReadOnlyList<RuntimeSubsystemBinding> configured
     ) : TypeRegistry<Generation>(pipeline.m_context.types, pipeline.m_retirementTimeout)
     {
+        private readonly AssemblyClassifier m_classifier = new();
         internal RuntimeSubsystemBinding[] ordered => current.ordered;
 
         /// <inheritdoc/>
@@ -26,7 +27,7 @@ public sealed partial class RuntimeSubsystemPipeline
             foreach (TypeRef reference in types.GetTypesWithAttribute<RuntimeSubsystemAttribute>())
             {
                 Type type = reference.Resolve(types);
-                if (composedTypes.Contains(type) || !type.Assembly.TryGetInnoAssemblyClassification(out AssemblyDomain domain, out _))
+                if (composedTypes.Contains(type) || !m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _))
                 {
                     continue;
                 }

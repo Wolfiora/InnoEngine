@@ -5,9 +5,9 @@ using System.Globalization;
 
 namespace Inno.Core.Serialization;
 
-internal static class ValuePipeline
+internal readonly struct ValuePipeline
 {
-    internal static SerializationNode WriteRoot(
+    internal SerializationNode WriteRoot(
         ISerializable value,
         Type declaredType,
         SerializationOperation operation,
@@ -45,7 +45,7 @@ internal static class ValuePipeline
         }
     }
 
-    internal static object ReadRoot(
+    internal object ReadRoot(
         SerializationNode node,
         Type declaredType,
         SerializationOperation operation
@@ -68,7 +68,7 @@ internal static class ValuePipeline
         return instance;
     }
 
-    internal static void RestoreRoot(
+    internal void RestoreRoot(
         ISerializable target,
         SerializationNode node,
         Type targetType,
@@ -91,7 +91,7 @@ internal static class ValuePipeline
         RestoreProperties(target, RequireObject(node, targetType, "$"), operation, "$" );
     }
 
-    internal static SerializationNode Write(
+    internal SerializationNode Write(
         object? value,
         Type declaredType,
         SerializationOperation operation,
@@ -111,7 +111,7 @@ internal static class ValuePipeline
         return node;
     }
 
-    internal static object? Read(
+    internal object? Read(
         SerializationNode node,
         Type declaredType,
         SerializationOperation operation,
@@ -180,7 +180,7 @@ internal static class ValuePipeline
         );
     }
 
-    internal static void WriteProperties(
+    internal void WriteProperties(
         ISerializable value,
         SerializationWriter writer,
         SerializationOperation operation
@@ -197,7 +197,7 @@ internal static class ValuePipeline
         }
     }
 
-    internal static void RestoreProperties(
+    internal void RestoreProperties(
         ISerializable target,
         ObjectSerializationNode node,
         SerializationOperation operation,
@@ -238,7 +238,7 @@ internal static class ValuePipeline
            || type == typeof(string)
            || type == typeof(Guid);
 
-    private static SerializationNode WriteValue(
+    private SerializationNode WriteValue(
         object? value,
         Type declaredType,
         SerializationOperation operation,
@@ -246,6 +246,7 @@ internal static class ValuePipeline
         bool allowDefaultObject,
         SerializationNode? previous = null
     ) {
+        var reuse = new SerializationNodeReuse();
         operation.EnsureActive();
         Type? nullableType = Nullable.GetUnderlyingType(declaredType);
         Type valueType = nullableType ?? declaredType;
@@ -255,7 +256,7 @@ internal static class ValuePipeline
             {
                 throw new InvalidOperationException($"Non-nullable value '{path}' of type '{valueType.FullName}' cannot be null.");
             }
-            return NullSerializationNode.instance;
+            return previous as NullSerializationNode ?? operation.nullNode;
         }
 
         bool trackReference = !value.GetType().IsValueType && value is not string && value is not byte[];
@@ -273,15 +274,15 @@ internal static class ValuePipeline
 
             if (IsPrimitive(valueType))
             {
-                return SerializationNodeReuse.Scalar(NormalizePrimitive(value, valueType, path), previous);
+                return reuse.Scalar(NormalizePrimitive(value, valueType, path), previous);
             }
             if (valueType.IsEnum)
             {
-                return SerializationNodeReuse.Scalar(Convert.ToInt64(value, CultureInfo.InvariantCulture), previous);
+                return reuse.Scalar(Convert.ToInt64(value, CultureInfo.InvariantCulture), previous);
             }
             if (valueType == typeof(byte[]))
             {
-                return SerializationNodeReuse.Binary((byte[])value, previous);
+                return reuse.Binary((byte[])value, previous);
             }
             if (valueType.IsArray)
             {
@@ -327,7 +328,7 @@ internal static class ValuePipeline
         }
     }
 
-    private static SerializationNode WriteArray(
+    private SerializationNode WriteArray(
         Array value,
         Type arrayType,
         SerializationOperation operation,
@@ -347,7 +348,7 @@ internal static class ValuePipeline
         return capture.Complete();
     }
 
-    private static object ReadArray(
+    private object ReadArray(
         SerializationNode node,
         Type arrayType,
         SerializationOperation operation,
@@ -370,7 +371,7 @@ internal static class ValuePipeline
         return operation.GetMetadata(arrayType).collection!.buildSequence!(values);
     }
 
-    private static SerializationNode WriteSequence(
+    private SerializationNode WriteSequence(
         object value,
         Type elementType,
         SerializationOperation operation,
@@ -391,7 +392,7 @@ internal static class ValuePipeline
         return capture.Complete();
     }
 
-    private static object ReadSequence(
+    private object ReadSequence(
         SerializationNode node,
         Type sequenceType,
         Type elementType,
@@ -410,7 +411,7 @@ internal static class ValuePipeline
         return operation.GetMetadata(sequenceType).collection!.buildSequence!(values);
     }
 
-    private static SerializationNode WriteMap(
+    private SerializationNode WriteMap(
         object value,
         Type mapType,
         Type keyType,
@@ -419,6 +420,7 @@ internal static class ValuePipeline
         string path,
         SerializationNode? previous
     ) {
+        var binaryFormat = new BinarySerializationFormat();
         IReadOnlyList<KeyValuePair<object?, object?>> entries = operation.GetMetadata(mapType).collection!.enumerateMap!(value);
         var node = new MapSerializationNode();
         for (int i = 0; i < entries.Count; i++)
@@ -436,12 +438,12 @@ internal static class ValuePipeline
             );
         }
         return previous is MapSerializationNode
-               && BinarySerializationFormat.Encode(node).AsSpan().SequenceEqual(BinarySerializationFormat.Encode(previous))
+               && binaryFormat.Encode(node).AsSpan().SequenceEqual(binaryFormat.Encode(previous))
                ? previous
                : node;
     }
 
-    private static object ReadMap(
+    private object ReadMap(
         SerializationNode node,
         Type mapType,
         Type keyType,
@@ -464,7 +466,7 @@ internal static class ValuePipeline
         return operation.GetMetadata(mapType).collection!.buildMap!(entries);
     }
 
-    private static SerializationNode WriteStruct(
+    private SerializationNode WriteStruct(
         object value,
         Type structType,
         SerializationOperation operation,
@@ -522,7 +524,7 @@ internal static class ValuePipeline
         return node ?? previous!;
     }
 
-    private static object ReadStruct(
+    private object ReadStruct(
         SerializationNode node,
         Type structType,
         SerializationOperation operation,

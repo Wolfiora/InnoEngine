@@ -63,7 +63,7 @@ public sealed partial class AssetImportSettingsEdits
         {
             reader.RestoreProperties(candidate);
             return true;
-        }, AssetSerializationContext.Create(m_assets));
+        }, m_assetSerializationContext.Create(m_assets));
         action.cancellationToken.ThrowIfCancellationRequested();
         bool imported = Apply(action.target.assetPath, candidate, request.fingerprint);
         return EditorActionResult.SuccessWithValues(

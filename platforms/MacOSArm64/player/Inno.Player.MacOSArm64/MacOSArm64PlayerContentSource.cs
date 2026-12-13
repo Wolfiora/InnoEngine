@@ -3,7 +3,6 @@ using System.Threading.Tasks;
 using Inno.Adapter.Content.FileSystem;
 using Inno.Content;
 using Inno.Core.Serialization;
-using Inno.Platform.MacOSArm64;
 using Inno.Player.Runtime;
 using Inno.Storage;
 
@@ -14,13 +13,10 @@ internal sealed class MacOSArm64PlayerContentSource : IPlayerContentSource
     private readonly FileContentDeployment m_files;
 
     internal MacOSArm64PlayerContentSource(
-        string applicationDirectory,
+        string contentDirectory,
         string cacheRoot
     ) {
-        m_files = new FileContentDeployment(
-            MacOSArm64ApplicationLocations.GetPlayerContentDirectory(applicationDirectory),
-            cacheRoot
-        );
+        m_files = new FileContentDeployment(contentDirectory, cacheRoot);
     }
 
     /// <summary>

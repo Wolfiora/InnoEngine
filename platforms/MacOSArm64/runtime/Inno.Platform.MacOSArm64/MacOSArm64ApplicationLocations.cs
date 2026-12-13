@@ -6,7 +6,7 @@ namespace Inno.Platform.MacOSArm64;
 /// <summary>
 /// Defines MacOS application layout and user data locations without implementing storage services.
 /// </summary>
-public static class MacOSArm64ApplicationLocations
+public sealed class MacOSArm64ApplicationLocations
 {
     /// <summary>
     /// Gets the current user's application data root according to MacOS system conventions.
@@ -17,7 +17,7 @@ public static class MacOSArm64ApplicationLocations
     /// <exception cref="InvalidOperationException">
     /// The system did not provide a usable user location.
     /// </exception>
-    public static string userDataRoot
+    public string userDataRoot
     {
         get
         {

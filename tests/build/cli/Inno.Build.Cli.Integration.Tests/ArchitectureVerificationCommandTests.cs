@@ -12,6 +12,8 @@ namespace Inno.Build.Cli.Integration.Tests;
 
 public sealed class ArchitectureVerificationCommandTests
 {
+    private readonly BuildApplication m_buildApplication = new();
+
     [Fact]
     public async Task NativeVerificationRejectsTargetsWithoutAnEditorRunnerBeforeCreatingState()
     {
@@ -25,7 +27,7 @@ public sealed class ArchitectureVerificationCommandTests
             File.WriteAllText(Path.Combine(root, "InnoEngine.sln"), "Microsoft Visual Studio Solution File, Format Version 12.00");
             Console.SetOut(output);
             Console.SetError(output);
-            int result = await BuildApplication.RunAsync(
+            int result = await m_buildApplication.RunAsync(
                 ["verify-native", "--engine-root", root, "--target", "browser-wasm"],
                 CancellationToken.None
             );
@@ -59,7 +61,7 @@ public sealed class ArchitectureVerificationCommandTests
             File.WriteAllText(Path.Combine(root, "src", "services", "audio", "Probe.cs"), "global using System;");
             Console.SetOut(output);
             Console.SetError(output);
-            int result = await BuildApplication.RunAsync(["verify", root], CancellationToken.None);
+            int result = await m_buildApplication.RunAsync(["verify", root], CancellationToken.None);
             Assert.Equal(1, result);
             Assert.Contains("global using", output.ToString(), StringComparison.Ordinal);
             Assert.DoesNotContain("INNO-TASK", output.ToString(), StringComparison.Ordinal);
@@ -127,7 +129,7 @@ public sealed class ArchitectureVerificationCommandTests
             Assert.True(build.ExitCode == 0, output);
 
             Console.SetError(errors);
-            int result = await BuildApplication.RunAsync(
+            int result = await m_buildApplication.RunAsync(
                 ["verify", root, "--metadata-only", "--api-project", PROJECT],
                 CancellationToken.None
             );

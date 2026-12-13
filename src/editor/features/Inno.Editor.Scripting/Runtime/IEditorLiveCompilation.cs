@@ -11,7 +11,7 @@ public interface IEditorLiveCompilation : IEditorScriptCompilation
 {
     /// <summary>
     /// Gets the last published authoring compilation available to new previews, including after a rejected edit.
-    /// Returns null during activation, retirement or a host fault.
+    /// Returns null during activation or a host fault.
     /// </summary>
     ScriptCompilationResult? authoringCompilation { get; }
 
@@ -24,5 +24,15 @@ public interface IEditorLiveCompilation : IEditorScriptCompilation
     /// <returns>
     /// An owner-thread registration to release before retiring the world.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// The supplied session is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The module is inactive, the world has no published generation or another binding is active.
+    /// </exception>
+    /// <remarks>
+    /// The module releases any remaining binding when it stops. Releasing an old registration again
+    /// cannot detach a later binding of the same world.
+    /// </remarks>
     IDisposable BindExecution(ScriptExecutionSession session);
 }

@@ -9,12 +9,12 @@ namespace Inno.Editor.PlayMode;
 /// <summary>
 /// Encodes one RGBA8 readback as an uncompressed-filter PNG image.
 /// </summary>
-internal static class EditorPreviewPng
+internal sealed class EditorPreviewPng
 {
     private const int CHUNK_OVERHEAD_BYTES = 12;
     private static readonly uint[] CRC_TABLE = CreateCrcTable();
 
-    internal static byte[] Encode(RenderTextureReadbackResult readback)
+    internal byte[] Encode(RenderTextureReadbackResult readback)
     {
         RenderTextureDescriptor descriptor = readback.descriptor;
         if (descriptor.format is not (RenderTextureFormat.RGBA8 or RenderTextureFormat.RGBA8Srgb))

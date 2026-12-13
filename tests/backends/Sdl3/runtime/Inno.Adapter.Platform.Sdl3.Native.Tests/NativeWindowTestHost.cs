@@ -4,7 +4,7 @@ using Inno.Testing.Processes;
 
 namespace Inno.Adapter.Platform.Sdl3.Native.Tests;
 
-internal static class NativeWindowTestHost
+internal sealed class NativeWindowTestHost
 {
     private static readonly IReadOnlyDictionary<string, Action> CONTRACTS = new Dictionary<string, Action>
     {
@@ -17,6 +17,8 @@ internal static class NativeWindowTestHost
             .WrappingFailureDestroysOnlyTheNewlyOwnedWindow(),
         ["HostIntegrationTests.SingleWindowCapabilityRejectsCreationBeforeCallingHostAgain"] = () => new HostIntegrationTests()
             .SingleWindowCapabilityRejectsCreationBeforeCallingHostAgain(),
+        ["WindowOwnershipTests.ClosingOutOfOrderRetiresOnlyTheOwningApplicationRegistrations"] = () => new WindowOwnershipTests()
+            .ClosingOutOfOrderRetiresOnlyTheOwningApplicationRegistrations(),
         ["WindowOwnershipTests.ApplicationDirectoryContainsOnlyCreatedOrAdoptedWindows"] = () => new WindowOwnershipTests()
             .ApplicationDirectoryContainsOnlyCreatedOrAdoptedWindows(),
         ["WindowOwnershipTests.AdoptedWindowIsInvalidatedBeforeItsOriginalOwnerDestroysIt"] = () => new WindowOwnershipTests()
@@ -25,6 +27,8 @@ internal static class NativeWindowTestHost
             .CrossApplicationReleaseAndCrossThreadCreationAreRejected(),
         ["WindowSurfaceTests.OwnedAndBorrowedWrappersUseTheSameHostSurfaceResolution"] = () => new WindowSurfaceTests()
             .OwnedAndBorrowedWrappersUseTheSameHostSurfaceResolution(),
+        ["Sdl3WindowOperationsTests.InvalidInputFailsBeforeCreatingAWindow"] = () => new Sdl3WindowOperationsTests()
+            .InvalidInputFailsBeforeCreatingAWindow(),
         ["Sdl3WindowOperationsTests.CreationPreservesOptionsAndLeavesRegistrationToTheOwner.False.False"] = () => new Sdl3WindowOperationsTests().CreationPreservesOptionsAndLeavesRegistrationToTheOwner(
             false,
             false
@@ -36,6 +40,8 @@ internal static class NativeWindowTestHost
     };
 
     private static readonly NativeContractHost HOST = new(typeof(NativeWindowTestHost).Assembly.Location, CONTRACTS);
+
+    private NativeWindowTestHost() {}
 
     internal static bool RunIfRequired(string contract) => HOST.RunIfRequired(contract);
 

@@ -107,7 +107,7 @@ public sealed partial class RenderGraphBuilder
         {
             return m_validation;
         }
-        m_validation = RenderGraphValidator.Validate(m_capabilities, m_textures, m_buffers, m_passes, m_outputs, m_analysis);
+        m_validation = m_renderGraphValidator.Validate(m_capabilities, m_textures, m_buffers, m_passes, m_outputs, m_analysis);
         m_validatedRevision = m_revision;
         return m_validation;
     }

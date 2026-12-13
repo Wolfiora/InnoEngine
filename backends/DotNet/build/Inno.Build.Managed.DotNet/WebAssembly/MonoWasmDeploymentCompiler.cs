@@ -11,8 +11,7 @@ namespace Inno.Build.Managed.DotNet;
 /// </summary>
 public sealed class MonoWasmDeploymentCompiler : IManagedDeploymentCompiler
 {
-    private readonly string m_hostPath;
-    private readonly IToolchainWorkspaceProvider m_workspaces;
+    private readonly DotNetDeploymentPublisher m_publisher;
     private readonly bool m_aheadOfTime;
 
     /// <summary>
@@ -44,8 +43,7 @@ public sealed class MonoWasmDeploymentCompiler : IManagedDeploymentCompiler
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostPath);
         ArgumentNullException.ThrowIfNull(workspaces);
-        m_hostPath = hostPath;
-        m_workspaces = workspaces;
+        m_publisher = new DotNetDeploymentPublisher(hostPath, workspaces);
         m_aheadOfTime = aheadOfTime;
         this.capabilities = new ManagedDeploymentCapabilities(
             runtimeIdentifiers,
@@ -56,7 +54,10 @@ public sealed class MonoWasmDeploymentCompiler : IManagedDeploymentCompiler
     }
 
     /// <inheritdoc/>
-    public ManagedDeploymentID id => m_aheadOfTime ? ManagedDeploymentID.monoWasmAot : ManagedDeploymentID.monoWasm;
+    public ManagedDeploymentID id
+        => m_aheadOfTime
+           ? ManagedDeploymentID.monoWasmAot
+           : ManagedDeploymentID.monoWasm;
 
     /// <inheritdoc/>
     public ManagedDeploymentCapabilities capabilities { get; }
@@ -65,11 +66,9 @@ public sealed class MonoWasmDeploymentCompiler : IManagedDeploymentCompiler
     public ValueTask<ManagedDeploymentResult> CompileAsync(
         ManagedDeploymentRequest request,
         CancellationToken cancellationToken = default
-    ) => DotNetDeploymentPublisher.PublishAsync(
+    ) => m_publisher.PublishAsync(
         id,
         capabilities,
-        m_hostPath,
-        m_workspaces,
         request,
         [
             "WasmBuildNative=true",

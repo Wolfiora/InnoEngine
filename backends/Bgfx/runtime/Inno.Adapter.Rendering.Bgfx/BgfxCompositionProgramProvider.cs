@@ -76,7 +76,7 @@ public sealed class BgfxCompositionProgramProvider : IRenderLayerCompositionProg
                               ?? throw new InvalidDataException($"The BGFX adapter cannot read {programName} shader '{resources[0]}'.");
         using var bytes = new MemoryStream();
         source.CopyTo(bytes);
-        GraphicsPipelineDescriptor program = GraphicsProgramArtifactCodec.Decode(bytes.ToArray(), vertexLayout);
+        GraphicsPipelineDescriptor program = new GraphicsProgramArtifactCodec().Decode(bytes.ToArray(), vertexLayout);
         RenderShaderBindingDescriptor binding = program.bindings.Single();
         if (binding.id.value != "s_tex"
             || binding.kind != RenderShaderBindingKind.Texture

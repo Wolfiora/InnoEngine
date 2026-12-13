@@ -37,8 +37,8 @@ public class NativeShaderBenchmarks
         );
         GraphicsApi api = OperatingSystem.IsWindows() ? GraphicsApi.direct3D11 : GraphicsApi.metal;
         BgfxShaderTargetProfile profile = OperatingSystem.IsWindows()
-                                          ? WindowsX64BgfxShaderProfiles.target
-                                          : MacOSArm64BgfxShaderProfiles.target;
+                                          ? new WindowsX64BgfxShaderProfiles().target
+                                          : new MacOSArm64BgfxShaderProfiles().target;
         string compiler = Environment.GetEnvironmentVariable("INNO_BENCHMARK_SHADERC")!;
         string includes = Environment.GetEnvironmentVariable("INNO_BENCHMARK_SHADER_INCLUDES")!;
         using (Stream binary = File.OpenRead(compiler))
@@ -49,7 +49,7 @@ public class NativeShaderBenchmarks
             profile,
             new ToolRunner(new Dictionary<BgfxTool, string> { [BgfxTool.Shaderc] = compiler }, includes)
         );
-        m_target = m_toolchain.CreateTarget(BgfxTargetCapabilities.Create(api));
+        m_target = m_toolchain.CreateTarget(profile.Resolve(api).capabilities);
     }
 
     [IterationSetup]

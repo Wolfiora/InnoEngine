@@ -17,6 +17,7 @@ namespace Inno.Build.Tasks;
 /// </summary>
 public sealed class PublishSupportPackTask : BuildTask, ICancelableTask
 {
+    private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
     private readonly object m_gate = new();
     private CancellationTokenSource? m_cancellation;
     private bool m_canceled;
@@ -69,7 +70,7 @@ public sealed class PublishSupportPackTask : BuildTask, ICancelableTask
         }
         try
         {
-            BuildCompositionContext execution = StandardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(ToolTarget));
+            BuildCompositionContext execution = m_standardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(ToolTarget));
             var context = new BuildCompositionContext(
                 ToolchainEnvironment.ResolveExecutable(DotnetHost),
                 AppContext.BaseDirectory,

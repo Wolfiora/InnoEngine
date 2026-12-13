@@ -85,7 +85,11 @@ public abstract class PlayerSupportPackFixture : IDisposable
         {
             File.Copy(source, Path.Combine(linkReferences, Path.GetFileName(source)));
         }
-        File.WriteAllText(Path.Combine(linkReferences, "Inno.Player.Runtime.dll"), "fixture runtime");
+        string playerRuntime = Path.Combine(linkReferences, "Inno.Player.Runtime.dll");
+        if (!File.Exists(playerRuntime))
+        {
+            File.WriteAllText(playerRuntime, "fixture runtime");
+        }
         File.WriteAllText(Path.Combine(linkReferences, "BGCS.Runtime.dll"), "fixture interop");
         File.WriteAllBytes(Path.Combine(link, executable), [0x49, 0x4E, 0x4E, 0x4F]);
         string native = Path.Combine(directory, "native");
@@ -143,11 +147,4 @@ public abstract class PlayerSupportPackFixture : IDisposable
         }
         return output.ToArray();
     }
-
-    protected static bool IsAuthoringAssembly(string name)
-        => name.Contains("Inno.Editor", StringComparison.OrdinalIgnoreCase)
-           || name.Contains("Inno.Build", StringComparison.OrdinalIgnoreCase)
-           || name.Contains("Inno.Scripting.Compiler", StringComparison.OrdinalIgnoreCase)
-           || name.Contains("Inno.Assets.Pipeline", StringComparison.OrdinalIgnoreCase)
-           || name.Contains("Inno.Plugins.Authoring", StringComparison.OrdinalIgnoreCase);
 }

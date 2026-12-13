@@ -14,11 +14,12 @@ using Inno.Extensibility.Types;
 
 namespace Inno.Build;
 
-internal static class AudioDeploymentValidation
+internal sealed class AudioDeploymentValidation
 {
     private static readonly Guid CLIP_TYPE = Guid.Parse(typeof(AudioClipAsset).GetCustomAttribute<StableTypeIDAttribute>()!.id);
+    private readonly AudioClipMetadataCodec m_metadataCodec = new();
 
-    internal static BuildDiagnostic[] Validate(
+    internal BuildDiagnostic[] Validate(
         AssetPipeline assets,
         IReadOnlyList<AssetRuntimeEntry> entries,
         IEnumerable<string> assemblyPaths,
@@ -39,7 +40,7 @@ internal static class AudioDeploymentValidation
             {
                 throw new InvalidOperationException($"Audio asset '{entry.path}' changed during runtime export.");
             }
-            AudioClipMetadata metadata = AudioClipMetadataCodec.Decode(header.ReadAllBytes());
+            AudioClipMetadata metadata = m_metadataCodec.Decode(header.ReadAllBytes());
             if (!metadata.requiresStreamDecoder)
             {
                 continue;

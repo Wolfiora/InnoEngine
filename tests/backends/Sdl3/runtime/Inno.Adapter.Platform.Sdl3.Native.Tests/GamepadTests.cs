@@ -19,6 +19,7 @@ public sealed unsafe class GamepadTests
         )) {
             return;
         }
+        using var module = new Sdl3NativeModule();
         using var app = new Sdl3PlatformApplication(NativeHostFixture.Create());
         SDLVirtualJoystickDesc descriptor = default;
         descriptor.Version = (uint)sizeof(SDLVirtualJoystickDesc);
@@ -27,8 +28,8 @@ public sealed unsafe class GamepadTests
         descriptor.Nbuttons = 15;
         descriptor.AxisMask = 0x3F;
         descriptor.ButtonMask = 0x7FFF;
-        uint first = SDL.Raw.AttachVirtualJoystick(&descriptor);
-        uint second = SDL.Raw.AttachVirtualJoystick(&descriptor);
+        uint first = module.context.Raw.AttachVirtualJoystick(&descriptor);
+        uint second = module.context.Raw.AttachVirtualJoystick(&descriptor);
         Assert.NotEqual(0u, first);
         Assert.NotEqual(0u, second);
         try
@@ -40,25 +41,25 @@ public sealed unsafe class GamepadTests
             native.Gbutton.Type = SDLEventType.GamepadButtonDown;
             native.Gbutton.Which = first;
             native.Gbutton.Button = (byte)SDLGamepadButton.SDL_GAMEPAD_BUTTON_SOUTH;
-            Assert.NotEqual(0, SDL.Raw.PushEvent(&native));
+            Assert.NotEqual(0, module.context.Raw.PushEvent(&native));
             native.Gbutton.Type = SDLEventType.GamepadButtonUp;
-            Assert.NotEqual(0, SDL.Raw.PushEvent(&native));
+            Assert.NotEqual(0, module.context.Raw.PushEvent(&native));
             native = default;
             native.Gaxis.Type = SDLEventType.GamepadAxisMotion;
             native.Gaxis.Which = second;
             native.Gaxis.Axis = (byte)SDLGamepadAxis.SDL_GAMEPAD_AXIS_LEFTX;
             native.Gaxis.Value = short.MinValue;
-            Assert.NotEqual(0, SDL.Raw.PushEvent(&native));
+            Assert.NotEqual(0, module.context.Raw.PushEvent(&native));
             GamepadEvent[] changes = Drain(app).Where(evnt => evnt.kind == GamepadEventKind.ValueChanged).ToArray();
             Assert.Equal(new[] { 1.0, 0.0 }, changes.Where(evnt => evnt.control == GamepadControl.South).Select(evnt => evnt.value));
             GamepadEvent axis = Assert.Single(changes.Where(evnt => evnt.control == GamepadControl.LeftX));
             Assert.Equal(-1, axis.value);
             Assert.NotEqual(changes[0].connection, axis.connection);
-            Assert.True(SDL.DetachVirtualJoystick(first));
+            Assert.True(module.context.DetachVirtualJoystick(first));
             first = 0;
             GamepadEvent removed = Assert.Single(Drain(app).Where(evnt => evnt.kind == GamepadEventKind.Disconnected));
             Assert.Equal(changes[0].connection, removed.connection);
-            uint replacement = SDL.Raw.AttachVirtualJoystick(&descriptor);
+            uint replacement = module.context.Raw.AttachVirtualJoystick(&descriptor);
             Assert.NotEqual(0u, replacement);
             first = replacement;
             GamepadEvent restored = Assert.Single(Drain(app).Where(evnt => evnt.kind == GamepadEventKind.Connected));
@@ -66,8 +67,8 @@ public sealed unsafe class GamepadTests
         }
         finally
         {
-            if (first != 0) Assert.True(SDL.DetachVirtualJoystick(first));
-            Assert.True(SDL.DetachVirtualJoystick(second));
+            if (first != 0) Assert.True(module.context.DetachVirtualJoystick(first));
+            Assert.True(module.context.DetachVirtualJoystick(second));
             _ = Drain(app);
         }
     }

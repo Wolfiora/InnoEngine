@@ -12,14 +12,16 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Validation;
 
-internal static partial class ValidationPlanner
+internal sealed partial class ValidationPlanner
 {
-    internal static async Task<ValidationPlan> BindBackendsAsync(
+    internal async Task<ValidationPlan> BindBackendsAsync(
         ValidationPlan plan,
         string packages,
         string? evidence = null,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         if (plan.backendStore is null || plan.backendPackages is not null || plan.nativeDependencies is null)
         {
             throw new InvalidDataException("Only a pending backend plan can bind platform packages.");
@@ -36,7 +38,7 @@ internal static partial class ValidationPlanner
         ) {
             throw new InvalidDataException("Incomplete or duplicate backend acquisition receipts.");
         }
-        string store = PathBoundary.RequireUnlinkedPath(plan.root, PathBoundary.Resolve(plan.root, plan.backendStore));
+        string store = paths.RequireUnlinkedPath(plan.root, paths.Resolve(plan.root, plan.backendStore));
         var assets = new JsonArray();
         var aggregates = new JsonArray();
         var coverage = new JsonArray();
@@ -45,13 +47,13 @@ internal static partial class ValidationPlanner
         var payloads = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         foreach (BackendPackageReceipt receipt in receipts)
         {
-            string directory = PathBoundary.Resolve(store, receipt.target);
-            string installed = PathBoundary.RequireUnlinkedPath(store, Path.Combine(directory, "receipt.json"));
+            string directory = paths.Resolve(store, receipt.target);
+            string installed = paths.RequireUnlinkedPath(store, Path.Combine(directory, "receipt.json"));
             if (JsonSerializer.Deserialize<BackendPackageReceipt>(File.ReadAllBytes(installed)) != receipt)
             {
                 throw new InvalidDataException("Installed backend payload belongs to a different archive: " + receipt.target);
             }
-            byte[] manifest = File.ReadAllBytes(PathBoundary.RequireUnlinkedPath(store, Path.Combine(directory, "manifest.json")));
+            byte[] manifest = File.ReadAllBytes(paths.RequireUnlinkedPath(store, Path.Combine(directory, "manifest.json")));
             if (Convert.ToHexStringLower(SHA256.HashData(manifest)) != receipt.manifestSha256)
             {
                 throw new InvalidDataException("Installed backend inventory changed: " + receipt.target);
@@ -59,7 +61,7 @@ internal static partial class ValidationPlanner
             using JsonDocument document = JsonDocument.Parse(manifest);
             JsonElement files = document.RootElement.GetProperty("files");
             JsonElement selection = files.EnumerateArray().Single(item => item.GetProperty("path").GetString() == "native/selection.json");
-            byte[] native = File.ReadAllBytes(PathBoundary.RequireUnlinkedPath(store, Path.Combine(directory, "native/selection.json")));
+            byte[] native = File.ReadAllBytes(paths.RequireUnlinkedPath(store, Path.Combine(directory, "native/selection.json")));
             if (Convert.ToHexStringLower(SHA256.HashData(native)) != selection.GetProperty("sha256").GetString())
             {
                 throw new InvalidDataException("The native selection changed after installation: " + receipt.target);
@@ -118,7 +120,7 @@ internal static partial class ValidationPlanner
                 filesByPath.Add(file.GetProperty("path").GetString()!, file.GetProperty("sha256").GetString()!);
             }
         }
-        string selectionPath = PathBoundary.RequireUnlinkedPath(plan.root, PathBoundary.Resolve(plan.root, plan.nativeDependencies));
+        string selectionPath = paths.RequireUnlinkedPath(plan.root, paths.Resolve(plan.root, plan.nativeDependencies));
         byte[] selectionBytes = JsonSerializer.SerializeToUtf8Bytes(
             new { layout = "platform-packages", assets, aggregates, requests = coverage }
         );
@@ -190,19 +192,20 @@ internal static partial class ValidationPlanner
             }
             bound = bound with { backendTests = selected.ToArray() };
         }
-        AtomicFile.WriteAllBytes(selectionPath, selectionBytes);
+        atomicFile.WriteAllBytes(selectionPath, selectionBytes);
         return bound;
 
         static bool Digest(string? value) => value is { Length: 64 } && value.All(static c => char.IsAsciiHexDigitLower(c));
     }
 
-    internal static async Task<BackendInputPlan> BackendInputsAsync(
+    internal async Task<BackendInputPlan> BackendInputsAsync(
         ValidationPlan plan,
         string target,
         byte[]? selectionBytes = null,
         string? configuration = null,
         CancellationToken cancellationToken = default
     ) {
+        var dotNetSdkResolver = new DotNetSdkResolver();
         configuration ??= plan.configuration;
         if (selectionBytes is null && plan.nativeDependencies is not null && File.Exists(Path.Combine(plan.root, plan.nativeDependencies)))
         {
@@ -329,7 +332,7 @@ internal static partial class ValidationPlanner
             }
         }
 
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveDirectoryAsync(
+        DotNetSdkDescriptor sdk = await dotNetSdkResolver.ResolveDirectoryAsync(
             plan.dotnet,
             plan.root,
             cancellationToken
@@ -512,13 +515,14 @@ internal static partial class ValidationPlanner
         static bool IsBackend(string path) => path.StartsWith("backends/", StringComparison.Ordinal);
     }
 
-    private static async Task<string[]> MissingNativeProductsAsync(
+    private async Task<string[]> MissingNativeProductsAsync(
         ValidationPlan plan,
         string target,
         string configuration,
         byte[]? selection,
         CancellationToken cancellationToken
     ) {
+        var nativeBuildFingerprint = new NativeBuildFingerprint();
         string[] required = (plan.nativeRequests ?? []).Where(request => request.target == target && request.configuration == configuration)
             .Select(static request => request.product)
             .Distinct(StringComparer.Ordinal)
@@ -564,7 +568,7 @@ internal static partial class ValidationPlanner
 
         // NativeDependencySource signs Git tree entries, including directory trees and unmaterialized submodule pins.
         // Check the recorded inputs before choosing a ZIP. This never opens its payload or invokes a producer.
-        string tree = await ValidationProcess.RunAsync(
+        string tree = await m_process.RunAsync(
             "git",
             ["ls-tree", "-r", "-t", "-z", plan.commit],
             plan.root,
@@ -574,7 +578,7 @@ internal static partial class ValidationPlanner
         Dictionary<string, string> entries = tree
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .ToDictionary(entry => entry[(entry.IndexOf('\t') + 1)..], StringComparer.Ordinal);
-        string status = await ValidationProcess.RunAsync(
+        string status = await m_process.RunAsync(
             "git",
             ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=none"],
             plan.root,
@@ -601,7 +605,7 @@ internal static partial class ValidationPlanner
                 {
                     actual = entries.TryGetValue(source.Name, out string? entry)
                              && !modified.Any(path => path == source.Name || path.StartsWith(source.Name + "/", StringComparison.Ordinal))
-                             ? NativeBuildFingerprint.Create([entry], [], cancellationToken)
+                             ? nativeBuildFingerprint.Create([entry], [], cancellationToken)
                              : string.Empty;
                     fingerprints.Add(source.Name, actual);
                 }

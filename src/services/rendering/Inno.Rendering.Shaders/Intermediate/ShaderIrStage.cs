@@ -65,7 +65,8 @@ public sealed class ShaderIrStage
         this.threadsY = threadsY;
         this.threadsZ = threadsZ;
         Validate();
-        this.contentHash = ShaderIrSemanticHash.Compute(this);
+        var hash = new ShaderIrSemanticHash();
+        this.contentHash = hash.Compute(this);
     }
 
     /// <summary>

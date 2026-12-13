@@ -3,9 +3,9 @@ using System.Collections.Generic;
 
 namespace Inno.Editor.Interactions;
 
-internal static class EditorTypeDistance
+internal sealed class EditorTypeDistance
 {
-    internal static bool TryGet(
+    internal bool TryGet(
         Type actualType,
         Type registeredType,
         out int distance

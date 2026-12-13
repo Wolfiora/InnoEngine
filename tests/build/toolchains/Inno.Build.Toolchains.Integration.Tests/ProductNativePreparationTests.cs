@@ -12,6 +12,9 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 
 public sealed class ProductNativePreparationTests : IDisposable
 {
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly ProductNativePreparation m_productNativePreparation = new();
+
     private readonly string m_root = Path.Combine(
         new PhysicalPathResolver().Resolve(Path.GetTempPath()),
         "InnoPreparedNative",
@@ -32,11 +35,41 @@ public sealed class ProductNativePreparationTests : IDisposable
     }
 
     [Fact]
+    public void DuplicateProtectionFailsBeforeOwnershipTransfers()
+    {
+        using var owner = new CancellationTokenSource();
+        var generations = new Dictionary<string, NativeBindingGenerationDescriptor>();
+        Assert.Throws<ArgumentException>(() => new NativeBindingGenerationResult(generations, [owner, owner]));
+        owner.Cancel();
+        Assert.True(owner.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void IndependentBindingScopesReleaseSubscriptionsBeforeProjectReopens()
+    {
+        using var changes = new CancellationTokenSource();
+        var generations = new Dictionary<string, NativeBindingGenerationDescriptor>();
+        int notifications = 0;
+        NativeBindingGenerationResult Open() => new(generations, [changes.Token.Register(() => notifications++)]);
+
+        using NativeBindingGenerationResult first = Open();
+        using NativeBindingGenerationResult second = Open();
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => first.Count);
+        Assert.Empty(second);
+        second.Dispose();
+        using NativeBindingGenerationResult reopened = Open();
+        changes.Cancel();
+        Assert.Equal(1, notifications);
+        Assert.Empty(reopened);
+    }
+
+    [Fact]
     public async Task EqualRequestsAcquireIndependentReadersWithoutProducingAgain()
     {
         NativeBuildContext producer = Context();
         ProductNativeBuildPlan plan = Plan();
-        string identity = await ProductNativePreparation.FreezeAsync(producer, plan);
+        string identity = await m_productNativePreparation.FreezeAsync(producer, plan);
         using ProductNativeBuildResult built = await new ComponentNativeProductExecutor().BuildAsync(
             producer,
             plan,
@@ -45,7 +78,7 @@ public sealed class ProductNativePreparationTests : IDisposable
         string[][] rows = Assert.IsType<string[][]>(ProductNativePreparation.Capture(producer, plan, built, identity));
         NativeBuildContext consumer = Context();
         using ProductNativeBuildResult reading = Assert.IsType<ProductNativeBuildResult>(
-            await ProductNativePreparation.TryAcquireAsync(consumer, plan, rows, identity)
+            await m_productNativePreparation.TryAcquireAsync(consumer, plan, rows, identity)
         );
         NativeBuildPhaseStatistics phase = Assert.Single(consumer.statistics.phases);
         Assert.Equal("prepared-consumer", phase.phase);
@@ -53,6 +86,8 @@ public sealed class ProductNativePreparationTests : IDisposable
         Assert.Equal(11, phase.bytes);
         Assert.True(phase.reusedReads > 0);
         built.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => built[0]);
+        Assert.Throws<ObjectDisposedException>(() => built.bindingGenerations);
         Assert.Equal("result", File.ReadAllText(reading[0].files.Single()));
         Assert.Equal(1, m_productions);
         using var cancellation = new CancellationTokenSource();
@@ -75,7 +110,7 @@ public sealed class ProductNativePreparationTests : IDisposable
     public async Task FrozenIdentityChangesWithEveryDeclaredInput(string changed)
     {
         NativeBuildContext before = Context();
-        string original = await ProductNativePreparation.FreezeAsync(before, Plan());
+        string original = await m_productNativePreparation.FreezeAsync(before, Plan());
         if (changed == "source")
         {
             string path = Path.Combine(m_root, "Source", "source.h");
@@ -95,7 +130,7 @@ public sealed class ProductNativePreparationTests : IDisposable
             changed == "configuration" ? "release" : "debug",
             changed == "target" ? "other-target" : "fixture-target"
         );
-        Assert.NotEqual(original, await ProductNativePreparation.FreezeAsync(after, Plan()));
+        Assert.NotEqual(original, await m_productNativePreparation.FreezeAsync(after, Plan()));
     }
 
     [Theory]
@@ -110,7 +145,7 @@ public sealed class ProductNativePreparationTests : IDisposable
     {
         NativeBuildContext producer = Context();
         ProductNativeBuildPlan plan = Plan();
-        string identity = await ProductNativePreparation.FreezeAsync(producer, plan);
+        string identity = await m_productNativePreparation.FreezeAsync(producer, plan);
         using ProductNativeBuildResult built = await new ComponentNativeProductExecutor().BuildAsync(
             producer,
             plan,
@@ -136,7 +171,7 @@ public sealed class ProductNativePreparationTests : IDisposable
         ProductNativeBuildPlan current = changed == "product"
                                          ? new ProductNativeBuildPlan("different-product", plan.steps)
                                          : changed == "recipe" ? Plan(NativeLibraryKind.Static) : plan;
-        Assert.Null(await ProductNativePreparation.TryAcquireAsync(consumer, current, rows, identity));
+        Assert.Null(await m_productNativePreparation.TryAcquireAsync(consumer, current, rows, identity));
         Assert.Equal(1, m_productions);
     }
 
@@ -145,7 +180,7 @@ public sealed class ProductNativePreparationTests : IDisposable
     {
         NativeBuildContext producer = Context();
         ProductNativeBuildPlan plan = Plan();
-        string identity = await ProductNativePreparation.FreezeAsync(producer, plan);
+        string identity = await m_productNativePreparation.FreezeAsync(producer, plan);
         using ProductNativeBuildResult built = await new ComponentNativeProductExecutor().BuildAsync(
             producer,
             plan,
@@ -159,7 +194,7 @@ public sealed class ProductNativePreparationTests : IDisposable
             Path.Combine(m_root, "artifacts", "native")
         );
         using var cancellation = new CancellationTokenSource();
-        Task<ProductNativeBuildResult?> pending = ProductNativePreparation.TryAcquireAsync(
+        Task<ProductNativeBuildResult?> pending = m_productNativePreparation.TryAcquireAsync(
             Context(),
             plan,
             rows,
@@ -171,7 +206,7 @@ public sealed class ProductNativePreparationTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
         writer.Dispose();
         using ProductNativeBuildResult reading = Assert.IsType<ProductNativeBuildResult>(
-            await ProductNativePreparation.TryAcquireAsync(Context(), plan, rows, identity)
+            await m_productNativePreparation.TryAcquireAsync(Context(), plan, rows, identity)
         );
         Assert.Equal("result", File.ReadAllText(reading[0].files.Single()));
     }
@@ -181,7 +216,7 @@ public sealed class ProductNativePreparationTests : IDisposable
     {
         NativeBuildContext producer = Context();
         ProductNativeBuildPlan plan = Plan();
-        string identity = await ProductNativePreparation.FreezeAsync(producer, plan);
+        string identity = await m_productNativePreparation.FreezeAsync(producer, plan);
         using ProductNativeBuildResult built = await new ComponentNativeProductExecutor().BuildAsync(
             producer,
             plan,
@@ -191,12 +226,12 @@ public sealed class ProductNativePreparationTests : IDisposable
         string directory = built[0].directory;
         built.Dispose();
         NativeBuildContext consumer = Context();
-        Assert.Equal(identity, await ProductNativePreparation.FreezeAsync(consumer, plan));
+        Assert.Equal(identity, await m_productNativePreparation.FreezeAsync(consumer, plan));
         using BuildArtifactWriteLease writer = await BuildArtifactWriteLease.AcquireAsync(
             directory,
             Path.Combine(m_root, "artifacts", "native")
         );
-        Task<ProductNativeBuildResult?> pending = ProductNativePreparation.TryAcquireAsync(consumer, plan, rows, identity);
+        Task<ProductNativeBuildResult?> pending = m_productNativePreparation.TryAcquireAsync(consumer, plan, rows, identity);
         Assert.False(pending.IsCompleted);
         File.WriteAllText(Path.Combine(m_root, "Source", "source.h"), "other");
         writer.Dispose();
@@ -208,7 +243,7 @@ public sealed class ProductNativePreparationTests : IDisposable
     {
         NativeBuildContext producer = Context();
         ProductNativeBuildPlan plan = Plan();
-        string identity = await ProductNativePreparation.FreezeAsync(producer, plan);
+        string identity = await m_productNativePreparation.FreezeAsync(producer, plan);
         using ProductNativeBuildResult built = await new ComponentNativeProductExecutor().BuildAsync(
             producer,
             plan,
@@ -218,11 +253,11 @@ public sealed class ProductNativePreparationTests : IDisposable
         string output = built[0].files.Single();
         built.Dispose();
         File.WriteAllText(output, "broken");
-        Assert.Null(await ProductNativePreparation.TryAcquireAsync(Context(), plan, rows, identity));
+        Assert.Null(await m_productNativePreparation.TryAcquireAsync(Context(), plan, rows, identity));
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => ProductNativePreparation.TryAcquireAsync(Context(), plan, rows, identity, cancellation.Token)
+            () => m_productNativePreparation.TryAcquireAsync(Context(), plan, rows, identity, cancellation.Token)
         );
     }
 
@@ -266,7 +301,7 @@ public sealed class ProductNativePreparationTests : IDisposable
                 context,
                 dependencies,
                 cancellation
-            ) => NativeArtifactPublisher.PublishAsync(context, Recipe(context), async (
+            ) => m_nativeArtifactPublisher.PublishAsync(context, Recipe(context), async (
                 owned,
                 output,
                 token

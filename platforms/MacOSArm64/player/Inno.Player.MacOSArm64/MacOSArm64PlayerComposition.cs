@@ -21,14 +21,17 @@ using Inno.Storage;
 
 namespace Inno.Player.MacOSArm64;
 
-internal static class MacOSArm64PlayerComposition
+internal sealed class MacOSArm64PlayerComposition
 {
-    internal static int Run(string[] arguments)
+    private readonly MacOSArm64ApplicationLocations m_locations = new();
+
+    internal int Run(string[] arguments)
     {
+        var ownerThread = new OwnerThreadExecution();
         try
         {
             PlayerCommandLineOptions command = PlayerCommandLineOptions.Parse(arguments);
-            string dataRoot = MacOSArm64ApplicationLocations.userDataRoot;
+            string dataRoot = m_locations.userDataRoot;
             var storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(dataRoot)]);
             var adapterCatalog = new DefaultAdapterCatalog(new DefaultAdapterCatalogOptions
             {
@@ -40,14 +43,17 @@ internal static class MacOSArm64PlayerComposition
                     new BgfxRenderingBackendProvider(new MacOSArm64BgfxSurfaceIntegration())
                 ])
             });
-            return OwnerThreadExecution.Run(() => PlayerApplication.RunAsync(new PlayerLaunchOptions
+            return ownerThread.Run(() => new PlayerApplication().RunAsync(new PlayerLaunchOptions
             {
                 modules = Generated.PlayerMetadataComposition.CreateModules(),
                 types = Generated.PlayerMetadataComposition.CreateTypes(),
                 serializationMetadata = Generated.PlayerMetadataComposition.CreateSerialization(),
                 adapters = adapterCatalog,
-                adapterSelection = StandardAdapterSelection.Create(StorageBackendID.fileSystem),
-                contentSource = new MacOSArm64PlayerContentSource(AppContext.BaseDirectory, dataRoot),
+                adapterSelection = new StandardAdapterSelection().Create(StorageBackendID.fileSystem),
+                contentSource = new MacOSArm64PlayerContentSource(
+                    MacOSArm64ApplicationLocations.GetPlayerContentDirectory(AppContext.BaseDirectory),
+                    dataRoot
+                ),
                 createStorage = manifest => new FileSystemApplicationStorage(
                     Path.Combine(ResolveDataRoot(dataRoot, manifest), "Storage")
                 ),

@@ -29,7 +29,7 @@ public sealed class NativeBindingGenerationResult : IReadOnlyDictionary<string, 
     /// Either collection is null.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// A generation or protection entry is null.
+    /// A generation or protection entry is null, or the same owner is supplied twice.
     /// </exception>
     public NativeBindingGenerationResult(
         IReadOnlyDictionary<string, NativeBindingGenerationDescriptor> generations,
@@ -42,6 +42,10 @@ public sealed class NativeBindingGenerationResult : IReadOnlyDictionary<string, 
         if (copy.Values.Any(static value => value is null) || owners.Any(static value => value is null))
         {
             throw new ArgumentException("Generation and ownership entries must be non-null.");
+        }
+        if (owners.Length > 1 && owners.Distinct(ReferenceEqualityComparer.Instance).Count() != owners.Length)
+        {
+            throw new ArgumentException("Each binding protection can transfer ownership only once.", nameof(ownership));
         }
         m_generations = new ReadOnlyDictionary<string, NativeBindingGenerationDescriptor>(copy);
         m_ownership = owners;

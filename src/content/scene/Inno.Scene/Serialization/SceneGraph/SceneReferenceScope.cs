@@ -8,7 +8,6 @@ namespace Inno.Scene;
 /// </summary>
 internal abstract class SceneReferenceScope
 {
-    private static readonly ExecutionSlot<SceneReferenceScope> CURRENT = new("scene graph references");
     private readonly GameObject? m_captureRoot;
 
     /// <summary>
@@ -37,7 +36,7 @@ internal abstract class SceneReferenceScope
     /// </summary>
     protected GameScene scene { get; }
 
-    internal static SceneReferenceScope current => CURRENT.current;
+    internal static SceneReferenceScope current => ExecutionBindingManager.instance.Resolve<BindingKey, SceneReferenceScope>();
 
     /// <summary>
     /// Looks up the identifier assigned to an object by this reference boundary.
@@ -73,7 +72,7 @@ internal abstract class SceneReferenceScope
         out EngineObject? engineObject
     );
 
-    internal IDisposable Enter() => CURRENT.Enter(this, threadAffine: true);
+    internal IDisposable Enter() => ExecutionBindingManager.instance.Enter<BindingKey, SceneReferenceScope>(this, threadAffine: true);
 
     internal EngineReferenceToken Capture(
         EngineObject engineObject,
@@ -133,7 +132,10 @@ internal abstract class SceneReferenceScope
         return engineObject;
     }
 
-    internal static bool TryGetCurrent(out SceneReferenceScope? references) => CURRENT.TryGet(out references);
+    internal static bool TryGetCurrent(out SceneReferenceScope? references)
+        => ExecutionBindingManager.instance.TryGet<BindingKey, SceneReferenceScope>(out references);
 
-    internal static IDisposable Suspend() => CURRENT.Suspend();
+    internal static IDisposable Suspend() => ExecutionBindingManager.instance.Suspend<BindingKey, SceneReferenceScope>();
+
+    private sealed class BindingKey;
 }

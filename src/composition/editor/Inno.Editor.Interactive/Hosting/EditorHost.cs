@@ -60,7 +60,9 @@ internal sealed class EditorHost : ShellHost
 {
     private const string LOG_DIRECTORY_NAME = "Logs";
     private const string BOOT_LOG_FILE_NAME = "EditorBoot.log";
+    private readonly AssetSample m_assetSample = new();
 
+    private readonly DefaultEngine m_composition = new();
     private readonly EditorLaunchOptions m_launch;
     private readonly IAuthoringAdapterCatalog m_authoringAdapters;
     private readonly HashSet<uint> m_focusedWindowIDs = [];
@@ -211,6 +213,7 @@ internal sealed class EditorHost : ShellHost
         {
             m_frameCompletion = null;
         }
+        using (productSession.EnterExecutionScope())
         using (rendering.EnterExecutionScope())
         using (productSession.EnterAudioExecutionScope())
         {
@@ -254,6 +257,7 @@ internal sealed class EditorHost : ShellHost
     protected override void OnPresentation(ShellFrame frame)
     {
         using IDisposable scope = productSession.EnterExecutionScope();
+        using IDisposable renderScope = rendering.EnterExecutionScope();
         using IDisposable uiScope = productSession.EnterUIExecutionScope();
         layers.RenderFrame(frame.deltaTime);
     }
@@ -381,7 +385,7 @@ internal sealed class EditorHost : ShellHost
         bool overlayPushed = false;
         IPresentationContext? presentation = null;
 
-        AppendBootLog(m_bootLogPath, "EditorHost creation start.");
+        BootLog("EditorHost creation start.");
         InitializeAdapterResources();
         if (primaryWindow.isFocused)
         {
@@ -399,7 +403,6 @@ internal sealed class EditorHost : ShellHost
             keyboard = m_launch.keyboard,
             initialLayoutDocument = m_launch.initialLayoutDocument,
             createEngineHost = () => m_launch.createEngineHost(),
-            createScriptModuleSource = CreateScriptModuleSource,
             executionWorker = m_launch.executionWorker,
             createSubsystems = owner => CreateStandardRuntimeSubsystems(
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
@@ -466,12 +469,14 @@ internal sealed class EditorHost : ShellHost
             throw;
         }
         m_productSession = activeProduct;
+        using IDisposable sessionScope = activeProduct.EnterExecutionScope();
         EngineHost engineHost = productEngine ?? activeProduct.engine;
         EditorProject activeAuthoring = productProject ?? activeProduct.project;
         EditorAudioHost activeAudio = productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized.");
         m_audio = activeAudio;
 
-        BuildPipeline buildPipeline = BuildPipelineFactory.Create(
+        var pipelines = new BuildPipelineFactory();
+        BuildPipeline buildPipeline = pipelines.Create(
             m_launch.buildContext,
             m_launch.distribution,
             engineHost,
@@ -582,7 +587,7 @@ internal sealed class EditorHost : ShellHost
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
         m_rendering = renderingLayer;
-        RuntimeSubsystemPipeline hostPipeline = engineHost.CreateHostPipeline(DefaultEngine.CreateHostSubsystems(renderingLayer));
+        RuntimeSubsystemPipeline hostPipeline = engineHost.CreateHostPipeline(m_composition.CreateHostSubsystems(renderingLayer));
         m_resources.Register(hostPipeline.Dispose);
         UseHostPipeline(hostPipeline);
         EditorReloadCoordinator reloadCoordinator = activeProduct.reloads;
@@ -611,6 +616,7 @@ internal sealed class EditorHost : ShellHost
                 return CreateStandardRuntimeSubsystems(activeAudio, gameInputSource, owner, activeAuthoring);
             },
             assetLookup = playAssets,
+            projectSettings = activeAuthoring.settings,
             referenceResolvers = [playAssets]
         };
         EditorConsole console = m_resources.Acquire(
@@ -628,11 +634,10 @@ internal sealed class EditorHost : ShellHost
                 createInput = () =>
                 {
                     viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
+                    viewportInputs.ReportOutput(EditorViewportInputs.GAME_VIEW, 0, 0, 0);
                     return gameInputSource.CreateBackend();
                 },
-                encodeInput = EditorExecutionInput.Encode,
-                present = renderingHost.SubmitGameImage,
-                readOutput = renderingHost.ReadGameOutput,
+                encodeInput = new EditorExecutionInput().Encode,
                 releaseOutput = () =>
                 {
                     viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
@@ -727,9 +732,6 @@ internal sealed class EditorHost : ShellHost
         );
     }
 
-    private IModuleSource CreateScriptModuleSource(ScriptModuleDeployment deployment)
-        => m_launch.createScriptModuleSource(deployment);
-
     private IReadOnlyList<RuntimeSubsystemBinding> CreateStandardRuntimeSubsystems(
         IEditorAudioHost activeAudio,
         IInputEventSource activeInputSource,
@@ -738,7 +740,7 @@ internal sealed class EditorHost : ShellHost
     ) {
         ArgumentNullException.ThrowIfNull(activeAudio);
         ArgumentNullException.ThrowIfNull(activeInputSource);
-        return DefaultEngine.CreateSessionSubsystems(
+        return m_composition.CreateSessionSubsystems(
             new EngineSessionComposition(
                 owner,
                 adapters,
@@ -803,6 +805,21 @@ internal sealed class EditorHost : ShellHost
 
     private void BootLog(string message) => AppendBootLog(m_bootLogPath, message);
 
+    private string FindDefaultStartupScene(AssetPipeline assets)
+    {
+        foreach (AssetFileEntry entry in assets.GetFileSystemEntries(includeDirectories: false)
+            .Where(static entry => entry.source == AssetSourceID.project)
+            .Where(entry => !m_assetSample.IsRuntimeExcluded(entry.assetPath, isDirectory: false))
+            .OrderBy(static entry => entry.assetPath.localPath, StringComparer.Ordinal)
+        ) {
+            if (assets.TryGetAssetType(entry.assetPath, out Type? type) && type == typeof(SceneAsset))
+            {
+                return entry.assetPath.ToString();
+            }
+        }
+        return string.Empty;
+    }
+
     private static string PrepareProjectDirectory(string projectDirectory)
     {
         if (string.IsNullOrWhiteSpace(projectDirectory))
@@ -816,21 +833,6 @@ internal sealed class EditorHost : ShellHost
         }
         Directory.CreateDirectory(normalizedPath);
         return normalizedPath;
-    }
-
-    private static string FindDefaultStartupScene(AssetPipeline assets)
-    {
-        foreach (AssetFileEntry entry in assets.GetFileSystemEntries(includeDirectories: false)
-            .Where(static entry => entry.source == AssetSourceID.project)
-            .Where(static entry => !AssetSample.IsRuntimeExcluded(entry.assetPath, isDirectory: false))
-            .OrderBy(static entry => entry.assetPath.localPath, StringComparer.Ordinal)
-        ) {
-            if (assets.TryGetAssetType(entry.assetPath, out Type? type) && type == typeof(SceneAsset))
-            {
-                return entry.assetPath.ToString();
-            }
-        }
-        return string.Empty;
     }
 
     private static void AppendBootLog(

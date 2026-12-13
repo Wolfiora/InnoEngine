@@ -23,6 +23,33 @@ namespace Inno.Assets.Pipeline.Tests;
 public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
 {
     [Fact]
+    public void RegistryRefreshPreservesTheLoadedSourceForSubsequentSave()
+    {
+        using var workspace = new TestWorkspace();
+        const string PATH = "Data/value.mutableasset";
+        workspace.WriteText(PATH, "original");
+        using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
+        AssetPath path = AssetPath.Project(PATH);
+        MutableAsset asset = Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset)));
+        Guid id = asset.identity.persistentID;
+        byte[] payload = asset.runtimePayload.ToArray();
+        long version = asset.contentVersion;
+
+        m_types.Rebuild();
+        loader.Rescan();
+
+        Assert.Same(asset, loader.Load(id, typeof(MutableAsset)));
+        Assert.Equal(path, asset.assetPath);
+        Assert.Equal("original", asset.value);
+        Assert.Equal(payload, asset.runtimePayload.ToArray());
+        Assert.Equal(version, asset.contentVersion);
+        asset.value = "edited";
+        Assert.True(loader.Save(asset));
+        Assert.Equal(id, asset.identity.persistentID);
+        Assert.Equal("edited", workspace.ReadText(PATH));
+    }
+
+    [Fact]
     public void ReplacingAssetMetadataIdentityAtTheSamePathReplacesTheLiveFileEntry()
     {
         using var workspace = new TestWorkspace();
@@ -66,7 +93,9 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("Text/replaced.txt", "replacement");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        TextAsset replacement = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("Text/replaced.txt"), typeof(TextAsset)));
+        TextAsset replacement = Assert.IsType<TextAsset>(
+            loader.Load(AssetPath.Project("Text/replaced.txt"), typeof(TextAsset))
+        );
         Guid intended = Guid.NewGuid();
         Assert.True(m_types.TryGetTypeRef(typeof(TextAsset), out TypeRef type));
 
@@ -314,7 +343,9 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             new AssetChangedEvent("Text/recover.txt", WatcherChangeTypes.Created)
         ]);
 
-        TextAsset restored = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("Text/recover.txt"), typeof(TextAsset)));
+        TextAsset restored = Assert.IsType<TextAsset>(
+            loader.Load(AssetPath.Project("Text/recover.txt"), typeof(TextAsset))
+        );
         Assert.Same(asset, restored);
         Assert.Equal(id, restored.identity.persistentID);
         Assert.False(restored.isMissing);

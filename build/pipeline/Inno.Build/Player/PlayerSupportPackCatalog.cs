@@ -42,6 +42,8 @@ public sealed class PlayerSupportPackCatalog
         "texturec"
     ];
 
+    private readonly PathBoundary m_paths = new();
+    private readonly AtomicDirectory m_atomicDirectory = new();
     private readonly string m_root;
     private readonly ConcurrentDictionary<BuildTargetID, SemaphoreSlim> m_provisionGates = new();
 
@@ -105,14 +107,14 @@ public sealed class PlayerSupportPackCatalog
             throw new ArgumentException("A prepared Pack requires its exact content identity.", nameof(fingerprint));
         }
         cancellationToken.ThrowIfCancellationRequested();
-        string targetRoot = PathBoundary.Resolve(m_root, target.value);
+        string targetRoot = m_paths.Resolve(m_root, target.value);
         using FileLease selection = await FileLease.AcquireAsync(
             Path.Combine(targetRoot, "current.lock"),
             Timeout.InfiniteTimeSpan,
             cancellationToken
         ).ConfigureAwait(false);
         PlayerSupportPackLease reading = AcquireArtifact(
-            PathBoundary.Resolve(targetRoot, fingerprint),
+            m_paths.Resolve(targetRoot, fingerprint),
             fingerprint,
             target,
             validator,
@@ -265,10 +267,10 @@ public sealed class PlayerSupportPackCatalog
                 await VerifySelectionInputsAsync(verifyInputs, cancellationToken).ConfigureAwait(false);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            PathBoundary.RequireUnlinkedPath(targetRoot, destination);
+            m_paths.RequireUnlinkedPath(targetRoot, destination);
             try
             {
-                AtomicDirectory.Install(staging, destination);
+                m_atomicDirectory.Install(staging, destination);
             }
             catch (DirectoryCleanupException cleanupFailure)
             {
@@ -339,7 +341,7 @@ public sealed class PlayerSupportPackCatalog
         string index = Path.Combine(targetRoot, "current");
         if (!File.Exists(index) || File.ReadAllText(index) != fingerprint)
         {
-            AtomicFile.WriteAllBytes(index, Encoding.UTF8.GetBytes(fingerprint));
+            new AtomicFile().WriteAllBytes(index, Encoding.UTF8.GetBytes(fingerprint));
         }
     }
 
@@ -405,7 +407,7 @@ public sealed class PlayerSupportPackCatalog
         {
             throw new InvalidDataException($"Player Support Pack '{target}' points to a missing artifact '{directory}'.");
         }
-        string[] files = PathBoundary.EnumerateFiles(directory).ToArray();
+        string[] files = new PathBoundary().EnumerateFiles(directory).ToArray();
         if (files.Length == 0)
         {
             throw new InvalidDataException($"Player Support Pack '{target}' is empty.");
@@ -442,7 +444,7 @@ public sealed class PlayerSupportPackCatalog
     ) {
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Span<byte> length = stackalloc byte[sizeof(int)];
-        foreach (string file in PathBoundary.EnumerateFiles(directory)
+        foreach (string file in new PathBoundary().EnumerateFiles(directory)
             .OrderBy(path => Path.GetRelativePath(directory, path).Replace('\\', '/'), StringComparer.Ordinal)
         ) {
             cancellationToken.ThrowIfCancellationRequested();

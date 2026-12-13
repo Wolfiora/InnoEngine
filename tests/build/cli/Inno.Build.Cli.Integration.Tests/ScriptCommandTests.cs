@@ -18,6 +18,7 @@ namespace Inno.Build.Cli.Integration.Tests;
 
 public sealed class ScriptCommandTests : IDisposable
 {
+    private readonly BuildApplication m_buildApplication = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoScriptCommand", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -46,7 +47,7 @@ public sealed class ScriptCommandTests : IDisposable
         try
         {
             Console.SetError(errors);
-            int result = await BuildApplication.RunAsync([
+            int result = await m_buildApplication.RunAsync([
                 "scripts",
                 "--engine-root",
                 m_root,
@@ -95,13 +96,13 @@ public sealed class ScriptCommandTests : IDisposable
         string projectAssembly = Path.Combine(output, "Inno.GameScripts.dll");
         string pluginAssembly = Path.Combine(output, "Inno.Plugin.TestExport.dll");
 
-        int defaultResult = await BuildApplication.RunAsync(arguments, CancellationToken.None);
+        int defaultResult = await m_buildApplication.RunAsync(arguments, CancellationToken.None);
 
         Assert.Equal(0, defaultResult);
         Assert.True(File.Exists(projectAssembly));
         Assert.False(File.Exists(pluginAssembly));
 
-        int result = await BuildApplication.RunAsync([.. arguments, "--include-plugin-assemblies"], CancellationToken.None);
+        int result = await m_buildApplication.RunAsync([.. arguments, "--include-plugin-assemblies"], CancellationToken.None);
 
         Assert.Equal(0, result);
         Assert.True(File.Exists(projectAssembly));
@@ -115,7 +116,7 @@ public sealed class ScriptCommandTests : IDisposable
         cancellation.Cancel();
         Assert.Equal(
             2,
-            await BuildApplication.RunAsync([
+            await m_buildApplication.RunAsync([
                 "scripts",
                 "--engine-root",
                 m_root,

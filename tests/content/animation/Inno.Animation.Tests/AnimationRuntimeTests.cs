@@ -11,6 +11,17 @@ namespace Inno.Animation.Tests;
 public sealed class AnimationRuntimeTests
 {
     [Fact]
+    public void RecreatedPlaybackOwnerRejectsAHandleWithTheSameSlotAndGeneration()
+    {
+        var first = new AnimationPlaybackAllocator();
+        AnimationPlaybackHandle stale = first.Create(0, 1);
+        var next = new AnimationPlaybackAllocator();
+        Assert.NotEqual(first.generation, next.generation);
+        Assert.Equal((-1, 0u), next.Decode(stale));
+        Assert.Equal((0, 1u), next.Decode(next.Create(0, 1)));
+    }
+
+    [Fact]
     public void PlaybackAdmissionReusesRetiredSlotsWithoutReusingHandles()
     {
         using var runtime = new AnimationRuntime(new EventDispatcher(), new RecordingSink(), maxPlaybacks: 1);

@@ -10,7 +10,7 @@ namespace Inno.Editor.Icons;
 /// <summary>
 /// Resolves explicitly registered glyphs against committed authoring font artifacts.
 /// </summary>
-public static class EditorFontIcons
+public sealed class EditorFontIcons
 {
     /// <summary>
     /// The imported artifact containing the encoded font.
@@ -32,11 +32,12 @@ public static class EditorFontIcons
     /// <returns>
     /// Icon IDs, persistent font identities, immutable font bundle keys and Unicode text.
     /// </returns>
-    public static IReadOnlyList<(string id, Guid fontID, AssetArtifactKey fontKey, string text)> Read(
+    public IReadOnlyList<(string id, Guid fontID, AssetArtifactKey fontKey, string text)> Read(
         EditorTypeIconCatalog icons,
         AssetPipeline pipeline,
         TypeCacheSnapshot types
     ) {
+        var assetScopeRules = new AssetScopeRules();
         Guid fontTypeID = types.GetTypeRef(typeof(FontAsset)).stableID;
         ScopedAssetLookup visible = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
         List<(string id, Guid fontID, AssetArtifactKey fontKey, string text)> result = [];
@@ -45,7 +46,7 @@ public static class EditorFontIcons
             if (pipeline.TryGetInfo(fontID, out AssetInfo? info)
                 && info is { status: AssetImportStatus.Imported }
                 && info.stableAssetTypeID == fontTypeID
-                && AssetScopeRules.ReadPathScope(info.assetPath) == AssetDeploymentScope.AuthoringOnly
+                && assetScopeRules.ReadPathScope(info.assetPath) == AssetDeploymentScope.AuthoringOnly
                 && visible.CanAccess(info.assetPath)
                 && pipeline.TryGetArtifact(fontID, FONT_DATA_OUTPUT, out AssetArtifactInfo? artifact)
                 && artifact is not null

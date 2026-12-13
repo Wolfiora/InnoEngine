@@ -14,6 +14,8 @@ namespace Inno.Build.SupportPacks;
 /// </summary>
 public sealed class PlayerSupportPackPreparationIdentity
 {
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
     private readonly NativeBuildContext m_context;
     private readonly ProductNativeBuildPlan m_nativePlan;
     private readonly DotNetSdkDescriptor m_sdk;
@@ -162,7 +164,7 @@ public sealed class PlayerSupportPackPreparationIdentity
         List<string> declarations = ["support-pack-preparation", m_nativePlan.productID];
         if (m_properties.TryGetValue("InnoNativeDependencyManifest", out string? manifest))
         {
-            IReadOnlyList<NativeDependencyAsset> assets = await NativeDependencyManifest.SelectAsync(
+            IReadOnlyList<NativeDependencyAsset> assets = await m_nativeDependencyManifest.SelectAsync(
                 context.engineRoot,
                 manifest,
                 m_properties["InnoNativeTarget"],
@@ -182,7 +184,7 @@ public sealed class PlayerSupportPackPreparationIdentity
             foreach (NativeBuildRecipe recipe in recipes)
             {
                 declarations.Add(
-                    recipe.component + "=" + NativeBuildFingerprint.Create(context, recipe.declarations, recipe.inputs, cancellationToken)
+                    recipe.component + "=" + m_nativeBuildFingerprint.Create(context, recipe.declarations, recipe.inputs, cancellationToken)
                 );
             }
             NativeComponentDescriptor[] generated = m_nativePlan.steps.Select(static step => step.component)
@@ -226,7 +228,7 @@ public sealed class PlayerSupportPackPreparationIdentity
             .Append(
                 Path.Combine(context.engineRoot, "build", "toolchains", "Inno.Build.Toolchains", "Native", "ProductNativeDeployment.cs")
             );
-        return NativeBuildFingerprint.Create(
+        return m_nativeBuildFingerprint.Create(
             context,
             declarations,
             inputs.Select(path => NativeBuildInput.FromPath(context.engineRoot, path)),

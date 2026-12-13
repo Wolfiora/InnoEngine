@@ -35,6 +35,7 @@ public sealed class PlayerContentSourceTests
     [InlineData("canceled")]
     public async Task PreparedContentIsCheckedAndRetiredBeforeAnyPlatformAdapterStarts(string failure)
     {
+        var envelope = new RuntimeManifestEnvelope();
         var manifest = new GameRuntimeManifest
         {
             applicationId = "tests.memory",
@@ -63,7 +64,7 @@ public sealed class PlayerContentSourceTests
         {
             var hash = new string('A', 64);
             metadata = new PlayerContentMetadata(
-                RuntimeManifestEnvelope.Encode(manifest, serialization),
+                envelope.Encode(manifest, serialization),
                 serialization.Serialize(new RuntimeContentCatalog
                 {
                     contentHash = hash,
@@ -86,15 +87,15 @@ public sealed class PlayerContentSourceTests
         PlayerLaunchOptions options = CreateOptions(modules, source, activator);
         if (failure == "missing")
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => PlayerApplication.RunAsync(options, cancellation.Token));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => new PlayerApplication().RunAsync(options, cancellation.Token));
         }
         else if (failure == "mismatch")
         {
-            await Assert.ThrowsAsync<InvalidDataException>(() => PlayerApplication.RunAsync(options, cancellation.Token));
+            await Assert.ThrowsAsync<InvalidDataException>(() => new PlayerApplication().RunAsync(options, cancellation.Token));
         }
         else
         {
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PlayerApplication.RunAsync(options, cancellation.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new PlayerApplication().RunAsync(options, cancellation.Token));
         }
         Assert.Equal(1, source.preparations);
         Assert.Equal(failure == "missing" ? 0 : 1, source.store?.disposals ?? 0);
@@ -125,11 +126,11 @@ public sealed class PlayerContentSourceTests
         PlayerLaunchOptions options = CreateOptions(modules, source);
         if (malformed)
         {
-            await Assert.ThrowsAsync<InvalidDataException>(() => PlayerApplication.RunAsync(options));
+            await Assert.ThrowsAsync<InvalidDataException>(() => new PlayerApplication().RunAsync(options));
         }
         else
         {
-            await Assert.ThrowsAsync<IOException>(() => PlayerApplication.RunAsync(options));
+            await Assert.ThrowsAsync<IOException>(() => new PlayerApplication().RunAsync(options));
         }
         Assert.Equal(1, source.metadataReads);
         Assert.Equal(0, source.preparations);
@@ -144,7 +145,7 @@ public sealed class PlayerContentSourceTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            PlayerApplication.RunAsync(CreateOptions(modules, source), cancellation.Token));
+            new PlayerApplication().RunAsync(CreateOptions(modules, source), cancellation.Token));
         Assert.Equal(0, source.metadataReads);
         Assert.Equal(0, source.preparations);
         Assert.NotEmpty(modules.GetAssemblies());
