@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -112,20 +113,23 @@ internal sealed partial class AvaloniaViewport : Border
         imageRegion = new Rect(region.x / scale, region.y / scale, width / scale, height / scale);
         if (game && session is { playing: true })
         {
-            if (width <= 0 || height <= 0 || !IsExposed(topLevel))
+            if (width <= 0 || height <= 0 || !IsExposed(topLevel, out bool inputBlocked))
             {
                 HideGame(session);
                 return;
             }
             m_presentation.DetachViewport(this);
             session.RequestGameOutput(width, height);
-            m_presentation.RefreshGame();
-            if (session.presentedSize is { } ready && session.generation > 0
-                && m_presentation.PresentGame(this, session.sessionID, session.generation, session.acknowledgedFrame)
-            ) {
-                session.ReportGameOutput(checked((ulong)session.generation), ready.width, ready.height);
+            if (m_presentation.PresentGame(this, session, inputBlocked))
+            {
                 RevealImage();
+                if (session.presentedSize is { } ready)
+                {
+                    session.ReportGameOutput(checked((ulong)session.generation), ready.width, ready.height);
+                    return;
+                }
             }
+            session.ReportGameOutput(0, 0, 0);
             return;
         }
         if (game)
@@ -232,21 +236,37 @@ internal sealed partial class AvaloniaViewport : Border
         m_status.IsVisible = true;
     }
 
-    private bool IsExposed(Window host)
-    {
+    private bool IsExposed(
+        Window host,
+        out bool inputBlocked
+    ) {
         // Native children have their own stacking order. Suppress them under a docking or modal overlay.
         Rect inset = imageRegion.Deflate(1);
-        return IsHit(inset.Center) && IsHit(inset.TopLeft) && IsHit(inset.TopRight)
-               && IsHit(inset.BottomLeft) && IsHit(inset.BottomRight);
+        bool blocked = false;
+        bool exposed = IsHit(inset.Center) && IsHit(inset.TopLeft) && IsHit(inset.TopRight)
+                       && IsHit(inset.BottomLeft) && IsHit(inset.BottomRight);
+        inputBlocked = blocked;
+        return exposed;
 
         // The transparent splitter grip can overlap a viewport edge after layout rounding.
         // Look through it for presentation only. Pointer routing still owns the full grip.
         bool IsHit(Point point)
             => this.TranslatePoint(point, host) is Point position
-               && host.InputHitTest(position, static visual => (
-                   visual is not GridSplitter splitter || !splitter.Classes.Contains("workbench-region-splitter")
-               )) is Visual hit
+               && host.InputHitTest(position, Include) is Visual hit
                && (hit == this || this.IsVisualAncestorOf(hit));
+
+        bool Include(Visual visual)
+        {
+            // Native popup windows cover the image themselves. Their transparent
+            // dismissal layer blocks Play input without obscuring the worker frame.
+            if (visual is Border { Child: null, Background: ISolidColorBrush { Color.A: 0 } }
+                && visual.GetVisualParent() is VisualLayerManager
+            ) {
+                blocked = true;
+                return false;
+            }
+            return visual is not GridSplitter splitter || !splitter.Classes.Contains("workbench-region-splitter");
+        }
     }
 
     private void HideGame(AvaloniaViewportSession? session)

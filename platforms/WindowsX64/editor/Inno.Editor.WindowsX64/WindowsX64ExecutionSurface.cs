@@ -20,11 +20,16 @@ internal sealed class WindowsX64ExecutionSurface : AvaloniaExecutionSurface
     private const uint WS_CHILD = 0x4000_0000;
     private const uint WS_DISABLED = 0x0800_0000;
     private const uint WS_EX_NOACTIVATE = 0x0800_0000;
-    private const uint WM_CLOSE = 0x0010;
-    private readonly TaskCompletionSource<nint> m_created = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private const uint WM_QUIT = 0x0012;
+
+    private readonly TaskCompletionSource<(nint handle, uint threadID)> m_created = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
+
     private readonly DedicatedThreadLease m_thread;
     private readonly string m_name;
     private readonly nint m_handle;
+    private readonly uint m_threadID;
     private nint m_nativeDevice;
     private bool m_first = true;
     private bool m_disposed;
@@ -37,7 +42,7 @@ internal sealed class WindowsX64ExecutionSurface : AvaloniaExecutionSurface
         m_thread = JobResourceManager.instance.StartThread("Game viewport", Pump);
         try
         {
-            m_handle = m_created.Task.GetAwaiter().GetResult();
+            (m_handle, m_threadID) = m_created.Task.GetAwaiter().GetResult();
         }
         catch
         {
@@ -58,9 +63,15 @@ internal sealed class WindowsX64ExecutionSurface : AvaloniaExecutionSurface
             return;
         }
         RequestClose();
-        if (IsWindow(m_handle) && !PostMessage(m_handle, WM_CLOSE, 0, 0))
+        // Closing the host can destroy the child while GetMessage is still waiting.
+        // Wake the owning queue independently of the child's lifetime.
+        if (!m_thread.Join(TimeSpan.Zero) && !PostThreadMessage(m_threadID, WM_QUIT, 0, 0))
         {
-            throw new Win32Exception(Marshal.GetLastPInvokeError());
+            int error = Marshal.GetLastPInvokeError();
+            if (!m_thread.Join(TimeSpan.Zero))
+            {
+                throw new Win32Exception(error);
+            }
         }
         m_thread.Dispose();
         m_disposed = true;
@@ -71,6 +82,10 @@ internal sealed class WindowsX64ExecutionSurface : AvaloniaExecutionSurface
         int width,
         int height
     ) {
+        if (GetWindowThreadProcessId(m_handle, out _) != m_threadID)
+        {
+            throw new InvalidOperationException("The Game View's native child has closed.");
+        }
         if (!SetWindowPos(m_handle, 0, 0, 0, width, height, 0x0016))
         {
             throw new Win32Exception(Marshal.GetLastPInvokeError());
@@ -106,9 +121,9 @@ internal sealed class WindowsX64ExecutionSurface : AvaloniaExecutionSurface
             {
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
             }
-            m_created.SetResult(handle);
+            m_created.SetResult((handle, GetCurrentThreadId()));
             byte* message = stackalloc byte[48];
-            while (IsWindow(handle))
+            while (true)
             {
                 int status = GetMessage(message, 0, 0, 0);
                 if (status < 0)
@@ -120,6 +135,10 @@ internal sealed class WindowsX64ExecutionSurface : AvaloniaExecutionSurface
                     break;
                 }
                 DispatchMessage(message);
+            }
+            if (GetWindowThreadProcessId(handle, out _) == GetCurrentThreadId() && !DestroyWindow(handle))
+            {
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
             }
         }
         catch (Exception failure)
@@ -212,14 +231,23 @@ internal sealed class WindowsX64ExecutionSurface : AvaloniaExecutionSurface
     [DllImport("user32.dll", EntryPoint = "DispatchMessageW")]
     private static extern unsafe nint DispatchMessage(byte* message);
 
-    [DllImport("user32.dll", EntryPoint = "PostMessageW", SetLastError = true)]
-    private static extern bool PostMessage(
-        nint handle,
+    [DllImport("user32.dll", EntryPoint = "PostThreadMessageW", SetLastError = true)]
+    private static extern bool PostThreadMessage(
+        uint threadID,
         uint message,
         nint first,
         nint second
     );
 
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
     [DllImport("user32.dll")]
-    private static extern bool IsWindow(nint handle);
+    private static extern uint GetWindowThreadProcessId(
+        nint handle,
+        out uint processID
+    );
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyWindow(nint handle);
 }

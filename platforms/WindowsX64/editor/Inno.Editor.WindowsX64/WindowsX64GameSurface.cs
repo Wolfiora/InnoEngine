@@ -11,7 +11,9 @@ internal sealed class WindowsX64GameSurface : AvaloniaGameSurface
 {
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_SHOWWINDOW = 0x0040;
+
     private nint m_handle;
+    private uint m_threadID;
     private (Guid sessionID, long generation) m_identity;
 
     /// <inheritdoc/>
@@ -21,36 +23,53 @@ internal sealed class WindowsX64GameSurface : AvaloniaGameSurface
     ) {
         nint parent = window.TryGetPlatformHandle()?.Handle ?? 0;
         (Guid sessionID, long generation) identity = (attachment.sessionID, attachment.generation);
-        string name = $"InnoGame-{identity.sessionID:N}-{identity.generation}";
-        nint next = identity == m_identity ? m_handle : FindWindowEx(-3, 0, "STATIC", name);
-        if (parent == 0 || !IsWindow(next))
+        bool replacing = identity != m_identity;
+        nint next = replacing
+                    ? FindWindowEx(-3, 0, "STATIC", $"InnoGame-{identity.sessionID:N}-{identity.generation}")
+                    : m_handle;
+        uint threadID = GetWindowThreadProcessId(next, out _);
+        if (parent == 0 || threadID == 0 || !replacing && threadID != m_threadID)
         {
             throw new InvalidOperationException("The worker's Game View window is unavailable.");
         }
-        nint previous = GetParent(next);
+        nint previous = replacing ? -3 : GetParent(next);
         if (previous != parent)
         {
             Reparent(next, parent);
         }
-        if (!SetWindowPos(
-            next,
-            0,
-            Pixels(attachment.origin.X),
-            Pixels(attachment.origin.Y),
-            Pixels(attachment.size.X),
-            Pixels(attachment.size.Y),
-            SWP_NOACTIVATE | SWP_SHOWWINDOW
-        )) {
-            int error = Marshal.GetLastPInvokeError();
-            Reparent(next, previous);
-            throw new Win32Exception(error);
-        }
-        if (next != m_handle)
+        try
         {
-            Detach();
-            m_handle = next;
-            m_identity = identity;
+            if (!SetWindowPos(
+                next,
+                0,
+                Pixels(attachment.origin.X),
+                Pixels(attachment.origin.Y),
+                Pixels(attachment.size.X),
+                Pixels(attachment.size.Y),
+                SWP_NOACTIVATE | SWP_SHOWWINDOW
+            )) {
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
+            }
+            if (replacing && next != m_handle)
+            {
+                Detach();
+            }
         }
+        catch
+        {
+            if (previous != parent && GetWindowThreadProcessId(next, out _) == threadID)
+            {
+                if (replacing)
+                {
+                    ShowWindow(next, 0);
+                }
+                Reparent(next, previous);
+            }
+            throw;
+        }
+        m_handle = next;
+        m_threadID = threadID;
+        m_identity = identity;
 
         int Pixels(float value) => checked((int)Math.Round(value * attachment.scale));
     }
@@ -58,12 +77,18 @@ internal sealed class WindowsX64GameSurface : AvaloniaGameSurface
     /// <inheritdoc/>
     public override void Detach()
     {
-        if (m_handle != 0 && IsWindow(m_handle))
+        // The retiring worker can exit before its successor is installed.
+        // An HWND recycled by another owner must never be parked with it.
+        if (m_handle != 0 && GetWindowThreadProcessId(m_handle, out _) == m_threadID)
         {
             ShowWindow(m_handle, 0);
-            Reparent(m_handle, -3);
+            if (GetWindowThreadProcessId(m_handle, out _) == m_threadID)
+            {
+                Reparent(m_handle, -3);
+            }
         }
         m_handle = 0;
+        m_threadID = 0;
         m_identity = default;
     }
 
@@ -89,7 +114,10 @@ internal sealed class WindowsX64GameSurface : AvaloniaGameSurface
     );
 
     [DllImport("user32.dll")]
-    private static extern bool IsWindow(nint handle);
+    private static extern uint GetWindowThreadProcessId(
+        nint handle,
+        out uint processID
+    );
 
     [DllImport("user32.dll")]
     private static extern nint GetParent(nint handle);

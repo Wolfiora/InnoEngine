@@ -9,6 +9,7 @@ namespace Inno.Editor.MacOSArm64;
 internal sealed class MacOSArm64ExecutionSurface : IDisposable
 {
     private const int SLOT_COUNT = 3;
+
     private readonly MacOSArm64RemoteLayer m_remote = new();
     private readonly List<MacOSArm64EditorSharedImage> m_slots = new(SLOT_COUNT);
     private readonly Guid m_sessionID;
@@ -66,13 +67,14 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
         {
             return;
         }
-        RetireSlots();
-        m_descriptor = new RenderTextureDescriptor(
+        var descriptor = new RenderTextureDescriptor(
             width,
             height,
             RenderTextureFormat.RGBA8Srgb,
             RenderTextureUsage.CopyDestination
         );
+        RetireSlots();
+        m_descriptor = descriptor;
     }
 
     internal PersistentTextureHandle Acquire()
@@ -89,10 +91,12 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
 
     internal bool Complete()
     {
-        if (m_selected is null)
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_selected is not { } selected)
         {
             return false;
         }
+        m_selected = null;
         // The selected single-threaded renderer submits at the next flip. Its Metal
         // completion handler returns one of three queue permits after the GPU finishes.
         const int METAL_QUEUE_CAPACITY = 3;
@@ -100,7 +104,7 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
         {
             Submit();
         }
-        return m_remote.Publish(m_sessionID, m_generation, m_selected.surface);
+        return m_remote.Publish(m_sessionID, m_generation, selected.surface);
     }
 
     private void RetireSlots()

@@ -227,13 +227,28 @@ internal sealed class AvaloniaPresentationContext(
 
     internal bool PresentGame(
         AvaloniaViewport viewport,
-        Guid sessionID,
-        long generation,
-        long frame
+        AvaloniaViewportSession session,
+        bool inputBlocked
     ) {
         if (TopLevel.GetTopLevel(viewport) is not Window host || CaptureInput(viewport) is not { } input)
         {
-            DetachGame();
+            HideGame();
+            return false;
+        }
+        Guid sessionID = session.sessionID;
+        long generation = session.generation;
+        PresentationViewportSlot? slot = m_game?.current?.sessionID == sessionID ? m_game : null;
+
+        // A resize or reveal can precede the next size receipt. Only an already
+        // installed generation may move its last completed image in the meantime.
+        bool ready = session.presentedSize.HasValue;
+        if (sessionID == Guid.Empty || generation <= 0 || !ready && slot?.current?.generation != generation)
+        {
+            if (slot is null)
+            {
+                HideGame();
+            }
+            gameSurface.Refresh();
             return false;
         }
         var attachment = new PresentationViewportAttachment(
@@ -244,23 +259,27 @@ internal sealed class AvaloniaPresentationContext(
             input.size,
             host.RenderScaling,
             true,
-            input.focused
+            ready && !inputBlocked && input.focused
         );
-        if (m_game?.current?.sessionID != sessionID)
-        {
-            m_game = new PresentationViewportSlot(sessionID);
-        }
-        if (!m_game.Present(attachment, frame, Install))
+        slot ??= new PresentationViewportSlot(sessionID);
+        bool refresh = slot.current == attachment;
+        if (!slot.Present(attachment, session.acknowledgedFrame, Install))
         {
             return false;
         }
-        m_inputs.Add(input);
+        m_game = slot;
+        if (refresh)
+        {
+            gameSurface.Refresh();
+        }
+        if (ready && !inputBlocked)
+        {
+            m_inputs.Add(input);
+        }
         return true;
 
         void Install(PresentationViewportAttachment layout) => gameSurface.Present(host, layout);
     }
-
-    internal void RefreshGame() => gameSurface.Refresh();
 
     internal void HideGame()
     {
@@ -273,11 +292,9 @@ internal sealed class AvaloniaPresentationContext(
 
     internal void DetachGame()
     {
-        if (m_game is not null)
-        {
-            gameSurface.Detach();
-            m_game = null;
-        }
+        // A frame can own a pending surface before the first worker receipt.
+        gameSurface.Detach();
+        m_game = null;
     }
 
     private PresentationViewportInput? CaptureInput(AvaloniaViewport viewport)
