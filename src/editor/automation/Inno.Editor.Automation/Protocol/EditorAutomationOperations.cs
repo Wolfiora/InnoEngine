@@ -72,7 +72,8 @@ internal sealed class EditorAutomationOperations
                     nameof(EditorAutomationRequest.arguments),
                     nameof(EditorAutomationRequest.targets),
                     nameof(EditorAutomationRequest.offset),
-                    nameof(EditorAutomationRequest.count)
+                    nameof(EditorAutomationRequest.count),
+                    nameof(EditorAutomationRequest.expectedGeneration)
                 ],
                 nameof(EditorAutomationRequest.query),
                 false,

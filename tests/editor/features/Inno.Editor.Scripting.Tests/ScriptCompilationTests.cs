@@ -1153,6 +1153,11 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 public abstract AssetImportSettingsEdits Importers();
                 public abstract SceneQueries Scenes();
                 public abstract AssetEditorContext Assets();
+                public abstract EditorContext Editor();
+                public abstract IEditorActions Actions();
+                public abstract IEditorModules Modules();
+                public abstract EditorDocumentProvider Provider();
+                public abstract EditorShortcutContext Shortcut();
             }
             public abstract class HostPanel : EditorContentPanel {}
             [EditorModuleAttribute("legacy")]
@@ -1179,6 +1184,12 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             "AssetEditorContext",
             "EditorContentPanel",
             "EditorModuleAttribute",
+            "EditorModule",
+            "EditorContext",
+            "IEditorActions",
+            "IEditorModules",
+            "EditorDocumentProvider",
+            "EditorShortcutContext",
             "AssetImporter",
             "EditorInspector",
             "EditorHistoryHandler",

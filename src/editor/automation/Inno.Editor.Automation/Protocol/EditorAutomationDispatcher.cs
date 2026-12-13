@@ -230,7 +230,8 @@ public sealed class EditorAutomationDispatcher : IDisposable
                 ResolveTargets(request, null),
                 request.arguments?.GetRawText(),
                 request.offset,
-                request.count
+                request.count,
+                request.expectedGeneration == Guid.Empty ? null : request.expectedGeneration
             )
         );
         return result.succeeded
