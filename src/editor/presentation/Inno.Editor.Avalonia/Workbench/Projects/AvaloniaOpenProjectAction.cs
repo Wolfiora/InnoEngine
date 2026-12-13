@@ -4,7 +4,7 @@ using Inno.Editor.Scene;
 
 namespace Inno.Editor.Avalonia;
 
-[EditorAction(ID, description = "Prompts for a project to open in this Editor process.")]
+[EditorAction(ID, description = "Opens a project in a new Editor before closing the current project.")]
 [EditorMenu(ID, "editor/main-menu", "File/Open Project...", order: 20)]
 internal sealed class AvaloniaOpenProjectAction(
     AvaloniaProjectPicker projects,

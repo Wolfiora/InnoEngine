@@ -89,6 +89,9 @@ public static class MacOSArm64EditorComposition
     /// <param name="executionWorker">
     /// The matching Editor executable's private worker launch.
     /// </param>
+    /// <param name="switchProject">
+    /// Opens an independent Editor and completes when its project accepts owner-thread requests.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation or requests orderly shutdown of the shared Editor host.
     /// An open native folder dialog retains its callback owner until the user completes or closes it.
@@ -99,14 +102,16 @@ public static class MacOSArm64EditorComposition
     public static int Run(
         string[] arguments,
         EditorExecutionWorkerLaunch executionWorker,
+        Func<string, CancellationToken, Task> switchProject,
         CancellationToken cancellationToken
     ) {
         try
         {
             ArgumentNullException.ThrowIfNull(arguments);
             ArgumentNullException.ThrowIfNull(executionWorker);
+            ArgumentNullException.ThrowIfNull(switchProject);
             cancellationToken.ThrowIfCancellationRequested();
-            return AvaloniaEditorDesktop.Run(arguments, StartProjectAsync, showTemplateStatusIcon: true, cancellationToken);
+            return new AvaloniaEditorDesktop().Run(arguments, StartProjectAsync, showTemplateStatusIcon: true, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -125,14 +130,13 @@ public static class MacOSArm64EditorComposition
 
         Task<int> StartProjectAsync(
             string[] projectArguments,
-            Action<string> switchProject,
             CancellationToken cancellationToken
         ) => RunProjectAsync(projectArguments, switchProject, executionWorker, cancellationToken);
     }
 
     private static Task<int> RunProjectAsync(
         string[] arguments,
-        Action<string> switchProject,
+        Func<string, CancellationToken, Task> switchProject,
         EditorExecutionWorkerLaunch executionWorker,
         CancellationToken cancellationToken
     ) {

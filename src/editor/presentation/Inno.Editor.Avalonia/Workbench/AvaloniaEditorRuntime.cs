@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Inno.Adapter.Presentation;
 using Inno.Core.Events;
@@ -89,7 +91,7 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
     /// Creates the shared Editor interaction runtime with the presentation's services.
     /// </param>
     /// <param name="switchProject">
-    /// Records the next project for the desktop after this session is retired.
+    /// Opens a project independently and completes when ready. A null callback disables the project picker.
     /// </param>
     /// <returns>
     /// The presentation runtime owned by the Editor session.
@@ -97,7 +99,7 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
     public static AvaloniaEditorRuntime Create(
         IPresentationContext presentation,
         Func<IEnumerable<object>, EditorInteractionRuntime> createRuntime,
-        Action<string>? switchProject = null
+        Func<string, CancellationToken, Task>? switchProject = null
     ) {
         ArgumentNullException.ThrowIfNull(createRuntime);
         if (presentation is not AvaloniaPresentationContext context)

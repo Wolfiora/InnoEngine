@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 
@@ -7,13 +8,15 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaProjectPicker(
     AvaloniaPlatformWindow owner,
-    Action<string>? switchProject
+    Func<string, CancellationToken, Task>? switchProject
 ) {
     private Task<(string? path, string? error)>? m_selection;
     private Func<string?>? m_validate;
+    private Task<string?>? m_opening;
+    private CancellationTokenSource? m_cancellation;
 
     internal bool canPick
-        => switchProject is not null && m_selection is null
+        => switchProject is not null && m_selection is null && m_opening is null
            && !owner.isClosed && owner.window.StorageProvider.CanPickFolder;
 
     internal void Pick(Func<string?> validate)
@@ -24,6 +27,16 @@ internal sealed class AvaloniaProjectPicker(
 
     internal string? Advance(string projectDirectory)
     {
+        if (m_opening is { IsCompleted: true } opening)
+        {
+            string? failure = opening.GetAwaiter().GetResult() ?? m_validate!();
+            Retire();
+            if (failure is null)
+            {
+                owner.RequestClose();
+            }
+            return failure;
+        }
         if (m_selection is not { IsCompleted: true } selection)
         {
             return null;
@@ -44,22 +57,42 @@ internal sealed class AvaloniaProjectPicker(
         {
             return rejection;
         }
-        switchProject!(path);
-        owner.RequestClose();
+        m_validate = validate;
+        m_cancellation = new CancellationTokenSource();
+        m_opening = OpenAsync(path, m_cancellation.Token);
         return null;
     }
 
     internal void Retire()
     {
+        m_cancellation?.Cancel();
+        m_cancellation?.Dispose();
+        m_cancellation = null;
+        m_opening = null;
         m_selection = null;
         m_validate = null;
     }
 
-    private static async Task<(string? path, string? error)> PickAsync(Window window)
+    private async Task<string?> OpenAsync(
+        string directory,
+        CancellationToken cancellationToken
+    ) {
+        try
+        {
+            await switchProject!(directory, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return $"Could not open project '{directory}'. {exception.Message}";
+        }
+    }
+
+    private async Task<(string? path, string? error)> PickAsync(Window window)
     {
         try
         {
-            string? path = await AvaloniaEditorDesktop.PickProjectDirectoryAsync(window);
+            string? path = await new AvaloniaEditorDesktop().PickProjectDirectoryAsync(window);
             return path is null ? (null, null) : (Path.GetFullPath(path), null);
         }
         catch (Exception exception)

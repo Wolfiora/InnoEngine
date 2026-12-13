@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 using Inno.Core.IO;
+using Inno.Core.Jobs;
 using Inno.Editor.Automation;
 using Inno.Editor.ScriptExecution;
 #if INNO_HOST_WINDOWS_X64
@@ -30,6 +31,7 @@ internal static class Program
         Console.CancelKeyPress += onCancel;
         try
         {
+            using IDisposable jobs = JobResourceManager.instance.EnterEntry(cancellation.Token);
             if (arguments is ["--help"] or ["-h"])
             {
                 Console.Out.WriteLine("InnoEngine.Editor [project]");
@@ -63,10 +65,11 @@ internal static class Program
                 {
                     return EditorExecutionEntry.Run(project, cancellation.Token);
                 }
+                var projects = new EditorProjectLauncher(arguments);
 #if INNO_HOST_WINDOWS_X64
-                return WindowsX64EditorComposition.Run(arguments, EditorExecutionEntry.launch, cancellation.Token);
+                return WindowsX64EditorComposition.Run(arguments, EditorExecutionEntry.launch, projects.LaunchAsync, cancellation.Token);
 #elif INNO_HOST_MACOS_ARM64
-                return MacOSArm64EditorComposition.Run(arguments, EditorExecutionEntry.launch, cancellation.Token);
+                return MacOSArm64EditorComposition.Run(arguments, EditorExecutionEntry.launch, projects.LaunchAsync, cancellation.Token);
 #else
                 throw new PlatformNotSupportedException("No Editor is implemented for this SDK host.");
 #endif
