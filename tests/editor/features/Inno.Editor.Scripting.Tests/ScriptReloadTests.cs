@@ -872,7 +872,8 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         {
             public AuthoringLanguage language => new("tests.cache", "{{symbol}}");
 
-            public AuthoringSymbol[] Analyze(AuthoringText document) => [new("{{symbol}}", string.Empty)];
+            public AuthoringAnalysis Analyze(AuthoringText document)
+                => new([new("{{symbol}}", string.Empty)], [], [], [], null);
         }
         """;
 

@@ -17,9 +17,13 @@ namespace Inno.Scripting.Api;
 /// <param name="text">
 /// Unmodified draft.
 /// </param>
+/// <param name="offset">
+/// Optional caret or hover offset in this revision.
+/// </param>
 public sealed record AuthoringText(
     Guid documentID,
     Guid revision,
     string path,
-    string text
+    string text,
+    int? offset = null
 );

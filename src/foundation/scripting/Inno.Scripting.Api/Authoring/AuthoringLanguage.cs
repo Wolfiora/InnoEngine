@@ -9,7 +9,15 @@ namespace Inno.Scripting.Api;
 /// <param name="title">
 /// Display name.
 /// </param>
+/// <param name="synchronous">
+/// Whether to provide immediate analysis.
+/// </param>
+/// <param name="semantic">
+/// Whether to provide asynchronous position and revision queries.
+/// </param>
 public sealed record AuthoringLanguage(
     string id,
-    string title
+    string title,
+    bool synchronous = true,
+    bool semantic = false
 );

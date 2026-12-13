@@ -16,110 +16,63 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
         using System.Collections.Generic;
         using System.Linq;
         using System.Text.RegularExpressions;
-        using System.Threading;
-        using System.Threading.Tasks;
-        using InnoEditor.Core;
-        using InnoEditor.Interactions;
+        using InnoEditor.Authoring;
 
-        [EditorTextLanguage("example.commands", "Command Text")]
-        public sealed class CommandTextLanguage : IEditorTextLanguage, IEditorTextSemanticLanguage
+        public sealed class CommandTextLanguage : IAuthoringLanguage
         {
             private const string COMMAND = "print";
             private const string DOCUMENTATION = "print\nWrites the remaining text to the output.";
-            private static readonly EditorTextStyle COMMAND_STYLE = new(
-                "example.commands.command",
-                new EditorTextStyle("example.commands.directive", EditorTextStyle.KEYWORD)
-            );
 
-            public EditorTextAnalysis Analyze(
-                EditorTextSnapshot snapshot,
-                CancellationToken cancellationToken
-            ) => ReadCommands(snapshot.text, cancellationToken);
+            public AuthoringLanguage language => new("example.commands", "Command Text", true, true);
 
-            public Task<IEditorTextSemanticRevision?> OpenAsync(
-                EditorTextSnapshot snapshot,
-                CancellationToken cancellationToken
-            ) {
-                string text = snapshot.text;
-                return Task.Run<IEditorTextSemanticRevision?>(
-                    () => new Revision(text, ReadCommands(text, cancellationToken)),
-                    cancellationToken
-                );
-            }
-
-            private static EditorTextAnalysis ReadCommands(
-                string text,
-                CancellationToken cancellationToken
-            ) {
-                List<EditorTextSpan> spans = [];
-                List<EditorTextDiagnostic> diagnostics = [];
+            public AuthoringAnalysis Analyze(AuthoringText document)
+            {
+                string text = document.text;
+                List<AuthoringTextSpan> spans = [];
+                List<AuthoringTextDiagnostic> diagnostics = [];
                 foreach (Match match in Regex.Matches(text, @"^[ \t]*(\w+)", RegexOptions.Multiline))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
                     Group token = match.Groups[1];
-                    var range = new EditorTextRange(token.Index, token.Length);
                     if (token.Value == COMMAND)
                     {
-                        spans.Add(new EditorTextSpan(range, COMMAND_STYLE));
+                        spans.Add(new AuthoringTextSpan(
+                            token.Index, token.Length, ["example.commands.command", "example.commands.directive", "keyword"]
+                        ));
                     }
                     else
                     {
-                        diagnostics.Add(new EditorTextDiagnostic(range, $"Unknown command '{token.Value}'.", true));
+                        diagnostics.Add(new AuthoringTextDiagnostic(token.Index, token.Length, $"Unknown command '{token.Value}'.", true));
                     }
                 }
-                return new EditorTextAnalysis(spans.ToArray(), [new EditorTextSymbol(COMMAND, DOCUMENTATION)], diagnostics.ToArray());
+                string? hover = spans.Any(span => document.offset >= span.offset && document.offset < span.offset + span.length)
+                                ? DOCUMENTATION
+                                : null;
+                return new AuthoringAnalysis(
+                    [new AuthoringSymbol(COMMAND, DOCUMENTATION)],
+                    spans.ToArray(),
+                    diagnostics.ToArray(),
+                    document.offset is int offset ? Complete(text, offset) : [],
+                    hover
+                );
             }
 
-            private sealed class Revision(
-                string text,
-                EditorTextAnalysis analysis
-            ) : IEditorTextSemanticRevision
+            private AuthoringCompletion[] Complete(string text, int offset)
             {
-                public Task<EditorTextAnalysis> AnalyzeAsync(CancellationToken cancellationToken)
+                int start = offset;
+                while (start > 0 && char.IsLetter(text[start - 1]))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    return Task.FromResult(analysis);
+                    start--;
                 }
-
-                public Task<IReadOnlyList<EditorTextCompletion>> CompleteAsync(
-                    int offset,
-                    CancellationToken cancellationToken
-                ) {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (offset < 0 || offset > text.Length)
-                    {
-                        return Task.FromResult<IReadOnlyList<EditorTextCompletion>>([]);
-                    }
-                    int start = offset;
-                    while (start > 0 && char.IsLetter(text[start - 1]))
-                    {
-                        start--;
-                    }
-                    int line = start;
-                    while (line > 0 && text[line - 1] is ' ' or '\t')
-                    {
-                        line--;
-                    }
-                    if ((line > 0 && text[line - 1] != '\n')
-                        || !COMMAND.StartsWith(text[start..offset], StringComparison.Ordinal))
-                    {
-                        return Task.FromResult<IReadOnlyList<EditorTextCompletion>>([]);
-                    }
-                    var range = new EditorTextRange(start, offset - start);
-                    return Task.FromResult<IReadOnlyList<EditorTextCompletion>>([
-                        new EditorTextCompletion(COMMAND, DOCUMENTATION, range, COMMAND)
-                    ]);
+                int line = start;
+                while (line > 0 && text[line - 1] is ' ' or '\t')
+                {
+                    line--;
                 }
-
-                public Task<string?> HoverAsync(
-                    int offset,
-                    CancellationToken cancellationToken
-                ) {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    return Task.FromResult(analysis.spans.Any(
-                        span => offset >= span.range.offset && offset < span.range.offset + span.range.length
-                    ) ? DOCUMENTATION : null);
+                if ((line > 0 && text[line - 1] != '\n') || !COMMAND.StartsWith(text[start..offset], StringComparison.Ordinal))
+                {
+                    return [];
                 }
+                return [new AuthoringCompletion(start, offset - start, COMMAND, DOCUMENTATION, COMMAND)];
             }
         }
         """;
@@ -133,31 +86,25 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
         bool synchronous,
         bool semantic
     ) {
-        string example = EXAMPLE;
-        if (!synchronous)
-        {
-            example = example.Replace(" : IEditorTextLanguage,", " :", StringComparison.Ordinal);
-        }
-        if (!semantic)
-        {
-            example = example.Replace(", IEditorTextSemanticLanguage", string.Empty, StringComparison.Ordinal);
-            example = example.Replace(" : IEditorTextSemanticLanguage", " : IEditorTextLanguageProvider", StringComparison.Ordinal);
-        }
+        string flags = synchronous.ToString().ToLowerInvariant() + ", " + semantic.ToString().ToLowerInvariant();
+        string example = EXAMPLE.Replace("true, true", flags, StringComparison.Ordinal);
         m_fixture.Write("Editor/CommandTextLanguage.editor.cs", example);
         var reloads = new EditorReloadCoordinator();
         using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
         reload.Start();
         ScriptCompilationResult compilation = m_fixture.CompilePending(reload);
         Assert.True(compilation.success, FormatDiagnostics(compilation));
-        Assert.True(reload.ApplyPendingReload());
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime(reloads);
         if (!synchronous && !semantic)
         {
-            InvalidOperationException failure = Assert.Throws<InvalidOperationException>(runtime.Start);
-            Assert.Contains("must implement IEditorTextLanguage or IEditorTextSemanticLanguage", failure.Message);
+            System.IO.InvalidDataException failure = Assert.Throws<System.IO.InvalidDataException>(() => reload.ApplyPendingReload());
+            Assert.Contains("requires synchronous or semantic analysis", failure.Message);
+            Assert.Null(reload.authoring.manifest);
+            runtime.Start();
             Assert.Null(EditorTextLanguages.Find(runtime.interactions, "example.commands"));
             return;
         }
+        Assert.True(reload.ApplyPendingReload());
         runtime.Start();
 
         ExerciseLanguage(runtime.interactions, synchronous, semantic);
@@ -176,10 +123,10 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
         reload.Start();
         ScriptCompilationResult compilation = m_fixture.CompilePending(reload);
         Assert.True(compilation.success, FormatDiagnostics(compilation));
-        Assert.True(reload.ApplyPendingReload());
+        System.IO.InvalidDataException failure = Assert.Throws<System.IO.InvalidDataException>(() => reload.ApplyPendingReload());
+        Assert.Null(reload.authoring.manifest);
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime(reloads);
-
-        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(runtime.Start);
+        runtime.Start();
         Assert.Contains("Multiple Editor extensions declared language 'example.commands'.", failure.Message);
         Assert.Null(EditorTextLanguages.Find(runtime.interactions, "example.commands"));
     }

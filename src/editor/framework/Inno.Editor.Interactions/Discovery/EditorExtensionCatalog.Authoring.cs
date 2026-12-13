@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using Inno.Editor.Core;
 using Inno.Extensibility.Reload;
 using Inno.Scripting.Api;
@@ -28,7 +27,14 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
                 throw new InvalidOperationException($"Language '{language.id}' already belongs to the host.");
             }
             var declaration = new EditorTextLanguageAttribute(language.id, language.title);
-            var provider = new ProjectLanguage(session, manifest.revision, language.id);
+            var queries = new LanguageQueries(session, manifest.revision, language.id);
+            IEditorTextLanguageProvider provider = (language.synchronous, language.semantic) switch
+            {
+                (true, true) => new ProjectLanguage(queries),
+                (true, false) => new ImmediateLanguage(queries),
+                (false, true) => new SemanticLanguage(queries),
+                _ => throw new InvalidOperationException($"Language '{language.id}' has no analysis capability.")
+            };
             languages.Add(language.id, new TextLanguageRegistration(declaration, provider));
         }
         List<PanelRegistration> panels = [.. snapshot.hostPanels];
@@ -137,27 +143,6 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             {
                 content.AddLabel(label);
             }
-        }
-    }
-
-    private sealed class ProjectLanguage(
-        ScriptAuthoringSession session,
-        long generation,
-        string id
-    ) : IEditorTextLanguage
-    {
-        /// <inheritdoc/>
-        public long inputRevision => generation;
-
-        /// <inheritdoc/>
-        public EditorTextAnalysis Analyze(
-            EditorTextSnapshot snapshot,
-            CancellationToken cancellationToken
-        ) {
-            var draft = new AuthoringText(snapshot.documentID, snapshot.revision, snapshot.assetPath, snapshot.text);
-            AuthoringSymbol[] symbols = session.AnalyzeAsync(generation, id, draft, cancellationToken).GetAwaiter().GetResult();
-            EditorTextSymbol[] result = symbols.Select(static item => new EditorTextSymbol(item.name, item.description)).ToArray();
-            return new EditorTextAnalysis([], result, []);
         }
     }
 

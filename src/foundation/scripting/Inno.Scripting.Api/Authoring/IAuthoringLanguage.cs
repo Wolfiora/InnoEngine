@@ -17,7 +17,7 @@ public interface IAuthoringLanguage
     /// The requested text revision.
     /// </param>
     /// <returns>
-    /// Completion symbols for that revision.
+    /// Detached analysis for the requested revision and caret.
     /// </returns>
-    AuthoringSymbol[] Analyze(AuthoringText document);
+    AuthoringAnalysis Analyze(AuthoringText document);
 }

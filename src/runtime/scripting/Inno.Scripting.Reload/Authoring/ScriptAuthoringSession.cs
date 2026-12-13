@@ -177,12 +177,12 @@ public sealed class ScriptAuthoringSession : IDisposable
     /// <returns>
     /// Detached symbols for this document.
     /// </returns>
-    public Task<AuthoringSymbol[]> AnalyzeAsync(
+    public Task<AuthoringAnalysis> AnalyzeAsync(
         long generation,
         string id,
         AuthoringText document,
         CancellationToken cancellationToken = default
-    ) => ReadAsync<AuthoringSymbol[]>(generation, new AuthoringRequest(id: id, text: document), cancellationToken);
+    ) => ReadAsync<AuthoringAnalysis>(generation, new AuthoringRequest(id: id, text: document), cancellationToken);
 
     /// <summary>
     /// Queries or applies a History operation to worker-owned extension state.
@@ -388,6 +388,18 @@ public sealed class ScriptAuthoringSession : IDisposable
             );
             fingerprint = Convert.ToHexString(SHA256.HashData(artifacts));
             AuthoringManifest manifest = ReadManifest();
+            var languages = new HashSet<string>(StringComparer.Ordinal);
+            foreach (AuthoringLanguage language in manifest.languages)
+            {
+                if (!language.synchronous && !language.semantic)
+                {
+                    throw new InvalidDataException($"Language '{language.id}' requires synchronous or semantic analysis.");
+                }
+                if (!languages.Add(language.id))
+                {
+                    throw new InvalidDataException($"Multiple Editor extensions declared language '{language.id}'.");
+                }
+            }
             if (manifest.revision != revision
                 || manifest.commands.Any(static command => (
                     string.IsNullOrWhiteSpace(command.id)

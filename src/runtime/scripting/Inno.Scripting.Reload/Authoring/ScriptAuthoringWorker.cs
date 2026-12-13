@@ -213,6 +213,7 @@ public sealed class ScriptAuthoringWorker
         TypeCacheSnapshot types = catalog.current;
         ProjectSettingsStore? settings = null;
         List<AuthoringType> declarations = [];
+        List<AuthoringLanguage> languages = [];
         HashSet<Guid> builtinIDs = builtins.types.Select(static type => type.stableID).ToHashSet();
         foreach (TypeRef reference in types.types)
         {
@@ -293,7 +294,9 @@ public sealed class ScriptAuthoringWorker
             }
             if (instance is IAuthoringLanguage language)
             {
-                m_languages.Add(language.language.id, language);
+                AuthoringLanguage specification = language.language;
+                languages.Add(specification);
+                m_languages.TryAdd(specification.id, language);
             }
             if (instance is IAuthoringHistory history)
             {
@@ -330,7 +333,7 @@ public sealed class ScriptAuthoringWorker
                 .ToArray(),
             declarations,
             m_panels.Values.ToArray(),
-            m_languages.Values.Select(static provider => provider.language).ToArray(),
+            languages,
             m_history.Keys.ToArray()
         );
     }
