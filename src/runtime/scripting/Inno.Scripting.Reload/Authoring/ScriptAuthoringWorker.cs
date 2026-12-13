@@ -122,8 +122,22 @@ public sealed class ScriptAuthoringWorker
             {
                 m_handlers.Clear();
                 m_importers.Clear();
-                ReleaseOwners();
-                return [];
+                m_typedImporters.Clear();
+                m_panels.Clear();
+                m_history.Clear();
+                m_languages.Clear();
+                m_elements.Clear();
+                try
+                {
+                    ReleaseOwners();
+                    return JsonSerializer.SerializeToUtf8Bytes(new AuthoringResponse([], null));
+                }
+                catch (AggregateException error)
+                {
+                    string message = error.Flatten().Message;
+                    var failure = new AuthoringResponse(null, message[..Math.Min(message.Length, 4096)]);
+                    return JsonSerializer.SerializeToUtf8Bytes(failure);
+                }
             }
             if (revision != m_revision || request.deployment is not null)
             {

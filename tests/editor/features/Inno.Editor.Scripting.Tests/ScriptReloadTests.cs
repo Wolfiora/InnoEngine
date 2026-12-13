@@ -286,12 +286,24 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.Equal(edited, component.CaptureSerializedState());
 
         VerifyCliEdit(runtime, target, component, edited);
+        m_fixture.Write("Retiring.editor.cs", """
+            using InnoEditor.Authoring;
+
+            public sealed class Retiring : IAuthoringPanel, System.IDisposable
+            {
+                public AuthoringPanel panel => new("tests.retiring", "Retiring", false, []);
+
+                public void Dispose() => System.Threading.Thread.Sleep(5000);
+            }
+            """);
         m_fixture.Write("ReloadableBehavior.cs", "public sealed class UnrelatedBehavior { }");
         Compile();
         Assert.DoesNotContain(session.manifest!.types, type => type.id == declaration.id);
         Assert.Equal(target, EditorObjectReference.Capture(component));
         Assert.Equal(edited, component.CaptureSerializedState());
         Assert.False(actions.Execute(request).accepted);
+        using Process retiring = Process.GetProcessById(session.processID!.Value);
+        File.Delete(Path.Combine(m_fixture.projectRoot, "Assets", "Retiring.editor.cs"));
         WriteBehavior("[SerializableProperty] public int added { get; set; } = 2;");
         Compile();
         Assert.Contains(session.manifest!.types, type => type.id == declaration.id);
@@ -308,6 +320,9 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(runtime.context.history.Redo().succeeded);
         IEditorSceneWorkspace workspace = SceneReloadProbe.workspace!;
         string file = workspace.Save(scene, string.Empty);
+        Assert.False(retiring.HasExited);
+        Assert.False(session.retirement.IsCompleted);
+        Assert.InRange(session.workerCount, 2, 3);
         Assert.True(runtime.context.modules.Get<SceneEdits>().CloseScene(scene));
         GameScene reopened = workspace.Open(file);
         GameObject restoredOwner = reopened.GetObjects().Single(item => item.GetComponents().OfType<MissingGameComponent>().Any());
@@ -316,6 +331,10 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.Equal(edited, reloaded.CaptureSerializedState());
         EditorObjectReference reopenedTarget = EditorObjectReference.Capture(reloaded);
         Assert.Equal("41", queries.GetProperties(reopenedTarget).Single(row => row.inspection.name == "retained").json);
+        PumpEditorUntil(m_fixture, runtime, () => session.retirement.IsCompleted, () => "Retiring worker", timeoutMilliseconds: 15_000);
+        Assert.True(session.retirement.IsCompletedSuccessfully);
+        Assert.True(retiring.HasExited);
+        Assert.Equal(1, session.workerCount);
 
         AuthoringElement Inspect() => session.PrepareElementAsync(session.manifest!.revision, element, []).GetAwaiter().GetResult();
 

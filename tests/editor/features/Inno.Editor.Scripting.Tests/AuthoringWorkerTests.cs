@@ -36,6 +36,39 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void ShutdownReportsOwnerCleanupFailureAndReclaimsWorkerAfterExit()
+    {
+        m_fixture.Write("BrokenShutdown.editor.cs", """
+            using InnoEditor.Authoring;
+
+            public sealed class BrokenShutdown : IAuthoringPanel, System.IDisposable
+            {
+                public AuthoringPanel panel => new("tests.shutdown", "Shutdown", false, []);
+
+                public void Dispose() => throw new System.InvalidOperationException("extension cleanup failed");
+            }
+            """);
+        m_fixture.Rescan();
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost();
+        reload.Start();
+        ScriptCompilationResult result = m_fixture.CompilePending(reload);
+        Assert.True(result.success, FormatDiagnostics(result));
+        Assert.True(reload.ApplyPendingReload());
+        ScriptAuthoringSession session = reload.authoring;
+        using Process process = Process.GetProcessById(session.processID!.Value);
+        reload.Dispose();
+        Assert.Null(session.manifest);
+        Assert.Null(session.processID);
+        AggregateException failure = Assert.Throws<AggregateException>(() =>
+        {
+            _ = reload.retirement.Wait(TimeSpan.FromSeconds(15));
+        });
+        Assert.Contains("extension cleanup failed", failure.ToString(), StringComparison.Ordinal);
+        Assert.True(process.HasExited);
+        Assert.Equal(0, session.workerCount);
+    }
+
+    [Fact]
     public void PluginContributionsAreIsolatedAndCommandsAreRevokedAtPublication()
     {
         using ScriptReloadHost reload = m_fixture.CreateReloadHost();

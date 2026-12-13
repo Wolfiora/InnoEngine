@@ -455,7 +455,13 @@ public sealed class ScriptAuthoringSession : IDisposable
                 {
                     byte[] release = JsonSerializer.SerializeToUtf8Bytes(new AuthoringRequest(retire: true));
                     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                    await client.RequestAsync(revision, release, timeout.Token).ConfigureAwait(false);
+                    byte[] bytes = await client.RequestAsync(revision, release, timeout.Token).ConfigureAwait(false);
+                    AuthoringResponse? response = JsonSerializer.Deserialize<AuthoringResponse>(bytes);
+                    if (response?.payload is null)
+                    {
+                        string reason = response?.error ?? "Missing retirement response.";
+                        throw new InvalidOperationException($"Authoring generation {revision} retirement failed: {reason}");
+                    }
                 }
             }
             finally
