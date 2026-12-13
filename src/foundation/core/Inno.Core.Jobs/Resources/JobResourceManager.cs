@@ -17,9 +17,10 @@ namespace Inno.Core.Jobs;
 public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThreads, IParallelJobs
 {
     private const string QUOTA_VARIABLE = "INNO_JOB_QUOTA";
-    private const string ENTRY_KEY = "Inno.Core.Jobs.Entry";
+    private const string ENTRY_KEY = "Entry";
     private const int MAX_PENDING = 4_096;
 
+    private readonly Dictionary<string, object> m_state;
     private readonly JobLane m_background;
     private readonly JobLane m_io;
     private readonly JobLane m_shutdown;
@@ -42,6 +43,11 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
 
         this.computeCapacity = Math.Clamp(processors - 1, 1, 64);
         this.processCapacity = inherited is null ? Math.Max(4, computeCapacity) : Math.Min(processors, 64);
+        lock (AppDomain.CurrentDomain)
+        {
+            m_state = (Dictionary<string, object>?)AppContext.GetData(JobAdmissionManager.KEY) ?? JobAdmissionManager.Acquire().state;
+        }
+
         m_compute = GetGate("Compute", computeCapacity);
         m_background = new JobLane(GetGate("Background", MAX_PENDING), m_compute);
         m_io = new JobLane(GetGate("IO", MAX_PENDING), m_compute);
@@ -56,6 +62,11 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
     /// Gets the resource owner backed by the process-wide admission gates.
     /// </summary>
     public static JobResourceManager instance { get; } = new();
+
+    /// <summary>
+    /// Gets the per-lane limit of queued, running and waiting operations.
+    /// </summary>
+    public int admissionCapacity => MAX_PENDING;
 
     /// <summary>
     /// Gets the maximum number of simultaneous background callbacks before asynchronous waits.
@@ -193,7 +204,7 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
         ThreadStart work
     ) => StartThreadCore(name, work, static thread => thread.SetApartmentState(ApartmentState.STA));
 
-    IDisposable IDedicatedThreads.StartThread(
+    IDedicatedThreadLease IDedicatedThreads.StartThread(
         string name,
         ThreadStart work
     ) => StartThread(name, work);
@@ -225,14 +236,12 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
         string name,
         int capacity
     ) {
-        // MSBuild loads tools into private contexts. Only BCL state may outlive one such load.
-        string key = $"Inno.Core.Jobs.Gate.{name}";
-        lock (AppDomain.CurrentDomain)
+        lock (m_state)
         {
-            if (AppContext.GetData(key) is SemaphoreSlim gate) return gate;
+            if (m_state.TryGetValue(name, out object? gate)) return (SemaphoreSlim)gate;
 
             var created = new SemaphoreSlim(capacity, capacity);
-            AppContext.SetData(key, created);
+            m_state.Add(name, created);
             return created;
         }
     }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -26,15 +27,15 @@ public sealed partial class JobResourceManager
     /// </exception>
     public IDisposable EnterEntry(CancellationToken cancellationToken = default)
     {
-        lock (AppDomain.CurrentDomain)
+        lock (m_state)
         {
-            if (AppContext.GetData(ENTRY_KEY) is not null)
+            if (m_state.ContainsKey(ENTRY_KEY))
             {
                 throw new InvalidOperationException("The process already has a Jobs entry.");
             }
 
-            var owner = new Entry(cancellationToken);
-            AppContext.SetData(ENTRY_KEY, (owner.stop, owner.outstanding));
+            var owner = new Entry(m_state, cancellationToken);
+            m_state.Add(ENTRY_KEY, (owner.stop, owner.outstanding));
             return owner;
         }
     }
@@ -237,9 +238,9 @@ public sealed partial class JobResourceManager
         ProcessClaim? claim = null;
         try
         {
-            lock (AppDomain.CurrentDomain)
+            lock (m_state)
             {
-                object? owner = AppContext.GetData(ENTRY_KEY);
+                object? owner = m_state.GetValueOrDefault(ENTRY_KEY);
                 (CancellationTokenSource stop, CountdownEvent outstanding)? entry = owner as (CancellationTokenSource, CountdownEvent)?;
                 entry?.stop.Token.ThrowIfCancellationRequested();
                 claim = new ProcessClaim(m_processes, quota, entry, cancellationToken);
@@ -268,7 +269,10 @@ public sealed partial class JobResourceManager
         }
     }
 
-    private sealed class Entry(CancellationToken cancellationToken) : IDisposable
+    private sealed class Entry(
+        Dictionary<string, object> state,
+        CancellationToken cancellationToken
+    ) : IDisposable
     {
         private bool m_stopping;
         private bool m_disposed;
@@ -283,7 +287,7 @@ public sealed partial class JobResourceManager
                 {
                     m_stopping = true;
                     stop.Cancel();
-                    lock (AppDomain.CurrentDomain)
+                    lock (state)
                     {
                         outstanding.Signal();
                     }
@@ -293,9 +297,9 @@ public sealed partial class JobResourceManager
                     throw new TimeoutException("Outstanding child processes did not exit during Jobs shutdown.");
                 }
 
-                lock (AppDomain.CurrentDomain)
+                lock (state)
                 {
-                    AppContext.SetData(ENTRY_KEY, null);
+                    state.Remove(ENTRY_KEY);
                 }
                 outstanding.Dispose();
                 stop.Dispose();

@@ -23,7 +23,7 @@ public interface IDedicatedThreads
     /// <exception cref="InvalidOperationException">
     /// No dedicated thread is available.
     /// </exception>
-    IDisposable StartThread(
+    IDedicatedThreadLease StartThread(
         string name,
         ThreadStart work
     );

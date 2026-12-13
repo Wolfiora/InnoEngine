@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
+using Inno.Core.Execution;
 
 namespace Inno.Core.Jobs.Tests;
 
@@ -15,6 +16,43 @@ public sealed class JobResourceManagerTests
 {
     private readonly JobResourceManager m_jobs = JobResourceManager.instance;
     private readonly TimeSpan m_timeout = TimeSpan.FromSeconds(30);
+
+    [Fact]
+    public async Task DispatchFlowsAuthorizedSlotsWithoutUnrelatedAmbientState()
+    {
+        var ambient = new AsyncLocal<string?> { Value = "unrelated" };
+        var slot = new ExecutionSlot<string>("owner");
+        using IDisposable scope = slot.Enter("authorized");
+        await m_jobs.RunAsync(Check);
+        await m_jobs.RunIOAsync(async () =>
+        {
+            await Task.Yield();
+            Check();
+        });
+        await m_jobs.ForEachAsync([1, 2], new ParallelOptions(), async (
+            _,
+            _
+        ) =>
+        {
+            await Task.Yield();
+            Check();
+        });
+        Task isolated;
+        using (ExecutionContext.SuppressFlow())
+        {
+            m_jobs.ForEach([1], new ParallelOptions(), value => Assert.False(slot.TryGet(out _)));
+            isolated = m_jobs.RunAsync(() => Assert.False(slot.TryGet(out _)));
+        }
+        await isolated;
+        Assert.Equal("unrelated", ambient.Value);
+        Assert.Equal("authorized", slot.current);
+
+        void Check()
+        {
+            Assert.Null(ambient.Value);
+            Assert.Equal("authorized", slot.current);
+        }
+    }
 
     [Fact]
     public async Task SaturatedBackgroundCancelsQueuedWorkWhileFramesAndShutdownAdvance()
@@ -55,6 +93,31 @@ public sealed class JobResourceManagerTests
             release.Set();
             await Task.WhenAll(work).WaitAsync(m_timeout);
         }
+    }
+
+    [Fact]
+    public async Task AdmissionRejectsExcessWaitingIOAndRecoversAfterDrain()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        List<Task> pending = [];
+        try
+        {
+            for (int index = 0; index < m_jobs.admissionCapacity; index++)
+            {
+                pending.Add(m_jobs.RunIOAsync(() => release.Task));
+            }
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                _ = m_jobs.RunIOAsync(() => Task.CompletedTask);
+            });
+            await m_jobs.RunAsync(() => 7).WaitAsync(m_timeout);
+        }
+        finally
+        {
+            release.SetResult();
+            await Task.WhenAll(pending).WaitAsync(m_timeout);
+        }
+        await m_jobs.RunIOAsync(() => Task.CompletedTask).WaitAsync(m_timeout);
     }
 
     [Fact]
@@ -173,8 +236,29 @@ public sealed class JobResourceManagerTests
     }
 
     [Fact]
+    public async Task NestedRoleEnforcesItsLocalGrantOnToolDescendants()
+    {
+        string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
+        string test = nameof(FailedStartsAndPrelaunchCancellationPreserveTheFullGrant);
+        var role = new ProcessStartInfo(host);
+        role.ArgumentList.Add("vstest");
+        role.ArgumentList.Add(typeof(JobResourceManagerTests).Assembly.Location);
+        role.ArgumentList.Add("--Tests:" + test);
+        role.ArgumentList.Add("--logger:console;verbosity=normal");
+        using var timeout = new CancellationTokenSource(m_timeout);
+        ProcessOutput result = await m_jobs.RunProcessAsync(role, quota: 1, cancellationToken: timeout.Token);
+        Assert.True(result.exitCode == 0, result.error + result.output);
+        Assert.Contains(test, result.output);
+    }
+
+    [Fact]
     public async Task FailedStartsAndPrelaunchCancellationPreserveTheFullGrant()
     {
+        if (Environment.GetEnvironmentVariable("INNO_JOB_QUOTA") is string inherited)
+        {
+            Assert.InRange(m_jobs.processCapacity, 1, int.Parse(inherited, System.Globalization.CultureInfo.InvariantCulture));
+        }
+        Assert.Throws<ArgumentOutOfRangeException>(() => m_jobs.StartProcess(Stalled(), m_jobs.processCapacity + 1));
         var missing = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N")));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => m_jobs.RunProcessAsync(
             missing,

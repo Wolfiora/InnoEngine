@@ -27,7 +27,7 @@ public sealed class LogRouter : IDisposable
     private readonly int m_queueCapacity;
     private readonly int m_drainBudget;
     private readonly SemaphoreSlim m_signal = new(0);
-    private readonly IDisposable? m_worker;
+    private readonly IDedicatedThreadLease? m_worker;
     private volatile bool m_running = true;
     private volatile LogLevel m_minimumLevel = LogLevel.Debug;
     private volatile bool m_disposed;
@@ -386,7 +386,7 @@ public sealed class LogRouter : IDisposable
             m_running = false;
             m_signal.Release();
         }
-        m_worker?.Dispose();
+        m_worker?.Join(Timeout.InfiniteTimeSpan);
         if (m_worker is null)
         {
             DrainInline();

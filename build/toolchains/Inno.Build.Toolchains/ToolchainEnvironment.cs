@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.Jobs;
@@ -605,9 +606,51 @@ public static class ToolchainEnvironment
         StreamReader source,
         TextWriter destination
     ) {
-        while (await source.ReadLineAsync().ConfigureAwait(false) is { } line)
+        // Preserve line-oriented writers without allowing an unterminated line to grow indefinitely.
+        const int MAX_CAPTURE_BYTES = 16 * 1024 * 1024;
+        var buffer = new char[4096];
+        var line = new StringBuilder();
+        bool previousReturn = false;
+        int count;
+        while ((count = await source.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) != 0)
         {
-            await destination.WriteLineAsync(line).ConfigureAwait(false);
+            for (int index = 0; index < count; index++)
+            {
+                char value = buffer[index];
+                if (value == '\n' && previousReturn)
+                {
+                    previousReturn = false;
+                    continue;
+                }
+                previousReturn = value == '\r';
+                if (value is '\r' or '\n')
+                {
+                    await FlushLineAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    if (line.Length >= MAX_CAPTURE_BYTES / sizeof(char))
+                    {
+                        throw new InvalidDataException($"Tool output line exceeded {MAX_CAPTURE_BYTES} bytes.");
+                    }
+                    line.Append(value);
+                }
+            }
+        }
+        if (line.Length > 0)
+        {
+            await FlushLineAsync().ConfigureAwait(false);
+        }
+
+        async Task FlushLineAsync()
+        {
+            if (destination is StringWriter capture
+                && capture.GetStringBuilder().Length + line.Length + capture.NewLine.Length > MAX_CAPTURE_BYTES / sizeof(char)
+            ) {
+                throw new InvalidDataException($"Tool output exceeded {MAX_CAPTURE_BYTES} bytes.");
+            }
+            await destination.WriteLineAsync(line.ToString()).ConfigureAwait(false);
+            line.Clear();
         }
     }
 }

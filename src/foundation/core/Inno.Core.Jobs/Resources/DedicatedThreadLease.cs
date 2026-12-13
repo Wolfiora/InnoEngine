@@ -1,13 +1,14 @@
 using System;
 using System.Runtime.ExceptionServices;
 using System.Threading;
+using Inno.Core.Execution;
 
 namespace Inno.Core.Jobs;
 
 /// <summary>
 /// Holds one dedicated worker claim until the owner has stopped the loop and joined its thread.
 /// </summary>
-public sealed class DedicatedThreadLease : IDisposable
+public sealed class DedicatedThreadLease : IDedicatedThreadLease
 {
     private readonly Thread m_thread;
     private SemaphoreSlim? m_claim;

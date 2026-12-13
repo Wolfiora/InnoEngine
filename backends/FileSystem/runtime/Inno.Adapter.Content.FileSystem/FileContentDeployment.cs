@@ -95,7 +95,7 @@ public sealed class FileContentDeployment
                 serialization,
                 m_limits,
                 cancellationToken
-            ), CancellationToken.None).ConfigureAwait(false);
+            ), cancellationToken).ConfigureAwait(false);
             return await FileContentPreparation
                 .PrepareAsync(
                     source,

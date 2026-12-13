@@ -56,12 +56,18 @@ public sealed partial class JobResourceManager
         }
         try
         {
-            Parallel.ForEach(items, new ParallelOptions
+            var dispatch = new JobDispatch();
+            using AsyncFlowControl flow = ExecutionContext.SuppressFlow();
+            var limits = new ParallelOptions
             {
                 MaxDegreeOfParallelism = helpers + 1,
                 CancellationToken = options.CancellationToken,
                 TaskScheduler = TaskScheduler.Default
-            }, body);
+            };
+            Parallel.ForEach(items, limits, (
+                item,
+                state
+            ) => dispatch.Run(() => body(item, state)));
         }
         finally
         {
@@ -101,10 +107,14 @@ public sealed partial class JobResourceManager
             MaxDegreeOfParallelism = GetLimit(options),
             CancellationToken = options.CancellationToken
         };
-        return Parallel.ForEachAsync(items, limits, (
-            item,
-            cancellationToken
-        ) => new ValueTask(RunIOAsync(() => body(item, cancellationToken).AsTask(), cancellationToken)));
+        var dispatch = new JobDispatch();
+        using AsyncFlowControl flow = ExecutionContext.SuppressFlow();
+        return Parallel.ForEachAsync(items, limits, InvokeAsync);
+
+        ValueTask InvokeAsync(
+            T item,
+            CancellationToken cancellationToken
+        ) => new(RunIOAsync(() => dispatch.Invoke(() => body(item, cancellationToken).AsTask()), cancellationToken));
     }
 
     private int GetLimit(ParallelOptions options)

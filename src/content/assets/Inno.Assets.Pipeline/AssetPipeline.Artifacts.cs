@@ -144,7 +144,8 @@ public sealed partial class AssetPipeline
         (
             loader,
             serialization
-        ) => loader.ExportRuntimeArtifacts(destinationContentRoot, serialization, cancellationToken)
+        ) => loader.ExportRuntimeArtifacts(destinationContentRoot, serialization, cancellationToken),
+        cancellationToken
     );
 
     /// <summary>
@@ -171,11 +172,14 @@ public sealed partial class AssetPipeline
         (
             loader,
             serialization
-        ) => loader.ExportRuntimeArtifactsIfChanged(destinationContentRoot, existingIdentity, serialization, cancellationToken)
+        ) => loader.ExportRuntimeArtifactsIfChanged(destinationContentRoot, existingIdentity, serialization, cancellationToken),
+        cancellationToken
     );
 
-    private async Task<T> RunRuntimeExportAsync<T>(Func<AssetLoader, SerializationGeneration, T> export)
-    {
+    private async Task<T> RunRuntimeExportAsync<T>(
+        Func<AssetLoader, SerializationGeneration, T> export,
+        CancellationToken cancellationToken
+    ) {
         EnsureOwnerThread();
         using IDisposable operationScope = m_generations.AcquireRead("export runtime artifacts");
         WaitForIdle();
@@ -183,7 +187,7 @@ public sealed partial class AssetPipeline
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
         return await JobResourceManager.instance.RunAsync(
             () => export(loader, serialization),
-            CancellationToken.None
+            cancellationToken
         ).ConfigureAwait(false);
     }
 

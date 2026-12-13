@@ -39,12 +39,16 @@ internal sealed class JobLane(
     ) {
         ArgumentNullException.ThrowIfNull(work);
         if (cancellationToken.IsCancellationRequested) return Task.FromCanceled<T>(cancellationToken);
+        var dispatch = new JobDispatch();
         if (!admission.Wait(0))
         {
             throw new InvalidOperationException("The job admission queue is full.");
         }
 
-        return ExecuteAsync(work, cancellationToken);
+        using (ExecutionContext.SuppressFlow())
+        {
+            return ExecuteAsync(() => dispatch.Invoke(work), cancellationToken);
+        }
     }
 
     private async Task<T> ExecuteAsync<T>(
