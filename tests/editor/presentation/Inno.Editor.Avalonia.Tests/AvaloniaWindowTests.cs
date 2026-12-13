@@ -17,10 +17,43 @@ namespace Inno.Editor.Avalonia.Tests;
 public sealed class AvaloniaWindowTests
 {
     [Fact]
+    public async Task InputMethodOwnsProcessedKeysUntilReleaseAfterCommit()
+    {
+        using HeadlessUnitTestSession session = HeadlessUnitTestSession.StartNew(typeof(Application));
+        await session.Dispatch(ExerciseInputMethod, CancellationToken.None);
+    }
+
+    [Fact]
     public async Task ReusedWindowIDRejectsRetiredInputCloseAndRedrawWhileAnotherApplicationKeepsItsRoute()
     {
         using HeadlessUnitTestSession session = HeadlessUnitTestSession.StartNew(typeof(Application));
         await session.Dispatch(ExerciseWindows, CancellationToken.None);
+    }
+
+    private void ExerciseInputMethod()
+    {
+        List<Window> hosts = [];
+        var provider = new AvaloniaPlatformProvider(host =>
+        {
+            hosts.Add(host);
+            return (new PlatformNativeHandles(hosts.Count), null);
+        });
+        using IPlatformApplication application = provider.CreateApplication();
+        using IPlatformWindow window = application.CreateWindow(new PlatformWindowOptions());
+        Dispatcher.UIThread.RunJobs();
+        Window host = Assert.Single(hosts);
+        Drain(application);
+
+        SendText(host, "你好");
+        host.KeyPress(Key.ImeProcessed, RawInputModifiers.None, PhysicalKey.Space, null);
+        host.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
+        host.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
+        host.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
+
+        List<Event> events = Drain(application);
+        Assert.Equal("你好", Assert.Single(events.OfType<TextInputEvent>()).text);
+        Assert.Equal(new[] { true, true, false, false }, events.OfType<KeyEvent>().Select(key => key.isTextInput));
+        Assert.All(events.OfType<KeyPressedEvent>(), key => Assert.False(key.repeat));
     }
 
     private void ExerciseWindows()
