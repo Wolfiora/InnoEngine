@@ -18,6 +18,8 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspectorControls.IInspectorPropertyHeader
 {
+    private readonly AvaloniaInspectorControls m_inspectorControls = new();
+    private readonly AvaloniaRenameGesture m_renameGesture = new();
     private readonly List<T> m_items;
     private readonly List<int> m_valueOrder;
     private readonly InspectorCollectionOrder? m_displayOrder;
@@ -105,7 +107,7 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
             Spacing = 2,
             Children = { m_rows, tools }
         };
-        m_section = AvaloniaInspectorControls.CreateInspectorSection(
+        m_section = m_inspectorControls.CreateInspectorSection(
             title,
             body,
             fullWidth: false,
@@ -224,9 +226,9 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
         string? error = null
     ) {
         string title = Caption();
-        TextBlock caption = AvaloniaInspectorControls.CreatePropertyLabel(title, title);
+        TextBlock caption = m_inspectorControls.CreatePropertyLabel(title, title);
         bool canRename = m_rename is not null && m_getName?.Invoke(m_items[index]) is not null;
-        var captionHost = new InlineEditableCaption(caption) { Focusable = canRename };
+        var captionHost = new InlineEditableCaption(caption, m_renameGesture) { Focusable = canRename };
         var validation = new TextBlock
         {
             Classes = { "inspector-validation" },
@@ -270,7 +272,7 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
             RowDefinitions = new RowDefinitions("Auto,Auto"),
             ColumnSpacing = 2
         };
-        Control property = AvaloniaInspectorControls.CreatePropertyRow(caption, captionHost, field);
+        Control property = m_inspectorControls.CreatePropertyRow(caption, captionHost, field);
         AvaloniaInspectorControls.IInspectorPropertyHeader? header = property as AvaloniaInspectorControls.IInspectorPropertyHeader;
         row.Classes.Set("inspector-list-inline-row", header is null);
         if (handle is not null && header is not null)
@@ -323,8 +325,8 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
                 args
             ) =>
             {
-                if (AvaloniaRenameGesture.Matches(args)
-                    && !InlineEditableCaption.IsEditingSource(args.Source)
+                if (m_renameGesture.Matches(args)
+                    && !m_renameGesture.IsEditingSource(args.Source)
                 ) {
                     BeginRename();
                     args.Handled = true;

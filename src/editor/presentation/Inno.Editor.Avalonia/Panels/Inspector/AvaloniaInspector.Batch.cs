@@ -34,7 +34,7 @@ internal sealed partial class AvaloniaInspector
         {
             return;
         }
-        ILookup<Guid, SceneObjectSnapshot>[] components = selection.Select(item => AvaloniaPanelQuery.Capture<SceneObjectSnapshot>(
+        ILookup<Guid, SceneObjectSnapshot>[] components = selection.Select(item => m_panelQuery.Capture<SceneObjectSnapshot>(
             m_interactions,
             m_reportStatus,
             "scene/components",
@@ -117,7 +117,7 @@ internal sealed partial class AvaloniaInspector
         ScenePropertySnapshot property,
         string title,
         Control field
-    ) => field is AvaloniaInspectorControls.IInspectorPropertyHeader ? field : AvaloniaInspectorControls.CreatePropertyRow(
+    ) => field is AvaloniaInspectorControls.IInspectorPropertyHeader ? field : m_inspectorControls.CreatePropertyRow(
         title,
         field,
         property.inspection.tooltip,
@@ -130,9 +130,9 @@ internal sealed partial class AvaloniaInspector
         string tooltip = ""
     ) => field is AvaloniaInspectorControls.FieldRow or AvaloniaInspectorControls.IInspectorPropertyHeader
          ? field
-         : AvaloniaInspectorControls.CreatePropertyRow(title, field, tooltip);
+         : m_inspectorControls.CreatePropertyRow(title, field, tooltip);
 
-    private static string InspectorPropertyTitle(
+    private string InspectorPropertyTitle(
         ScenePropertySnapshot property,
         Type? ownerType,
         bool isTransform,
@@ -148,13 +148,13 @@ internal sealed partial class AvaloniaInspector
              }
              : null)
          ?? (property.inspection.label == property.inspection.name
-             ? EditorDisplayNames.Nicify(property.inspection.name)
+             ? m_editorDisplayNames.Nicify(property.inspection.name)
              : property.inspection.label);
 
-    private static string? GetDeclaredInspectorTitle(
+    private string? GetDeclaredInspectorTitle(
         Type? ownerType,
         string name
-    ) => ownerType is not null && InspectionMetadata.Resolve(ownerType, name) is { } member
-         ? InspectionMetadata.GetAttributes(member).OfType<InspectorNameAttribute>().LastOrDefault()?.name
+    ) => ownerType is not null && m_inspectionMetadata.Resolve(ownerType, name) is { } member
+         ? m_inspectionMetadata.GetAttributes(member).OfType<InspectorNameAttribute>().LastOrDefault()?.name
          : null;
 }

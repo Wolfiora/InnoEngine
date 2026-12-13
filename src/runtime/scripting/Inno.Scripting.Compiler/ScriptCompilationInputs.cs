@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Threading;
 
 namespace Inno.Scripting.Compiler;
 
@@ -10,14 +13,22 @@ namespace Inno.Scripting.Compiler;
 /// </summary>
 public sealed class ScriptCompilationInputs
 {
+    private readonly IReadOnlyList<string> m_frameworkHashes = [];
+
+    internal ScriptCompilationInputs(ScriptCompilationManifest manifest)
+        : this(manifest.sdk, manifest.references, manifest.symbols, manifest.configuration)
+    {
+        m_frameworkHashes = manifest.hashes;
+    }
+
     /// <summary>
-    /// Freezes a complete C# 14 and .NET 10 reference contract without retaining SDK objects.
+    /// Creates an ordered C# 14 and .NET 10 reference contract without retaining SDK objects.
     /// </summary>
     /// <param name="sdkIdentity">
     /// The exact SDK identity that evaluated this contract.
     /// </param>
     /// <param name="frameworkReferences">
-    /// Absolute framework assembly paths selected by SDK reference resolution.
+    /// Absolute framework assembly paths in SDK resolution order. The first occurrence of each path wins.
     /// </param>
     /// <param name="predefinedSymbols">
     /// Framework and configuration symbols produced by SDK target execution.
@@ -40,17 +51,22 @@ public sealed class ScriptCompilationInputs
         ArgumentException.ThrowIfNullOrWhiteSpace(sdkIdentity);
         ArgumentNullException.ThrowIfNull(frameworkReferences);
         ArgumentNullException.ThrowIfNull(predefinedSymbols);
-        string[] references = frameworkReferences.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        ArgumentNullException.ThrowIfNull(configurationIdentity);
+        string[] references = frameworkReferences.Distinct(StringComparer.Ordinal).ToArray();
         if (references.Length == 0 || references.Any(static path => !Path.IsPathFullyQualified(path)))
         {
             throw new ArgumentException("SDK framework references must be a nonempty set of absolute paths.", nameof(frameworkReferences));
         }
+        string[] symbols = predefinedSymbols.Distinct(StringComparer.Ordinal).ToArray();
+        if (symbols.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new ArgumentException("SDK symbols must be nonempty.", nameof(predefinedSymbols));
+        }
+
         this.sdkIdentity = sdkIdentity;
         this.configurationIdentity = configurationIdentity;
         this.frameworkReferences = Array.AsReadOnly(references);
-        this.predefinedSymbols = Array.AsReadOnly(
-            predefinedSymbols.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()
-        );
+        this.predefinedSymbols = Array.AsReadOnly(symbols);
     }
 
     /// <summary>
@@ -72,4 +88,39 @@ public sealed class ScriptCompilationInputs
     /// Gets the content identity of the inherited Build selection.
     /// </summary>
     public string configurationIdentity { get; }
+
+    // Engine compilation enables debug and tracing for explicit and implicit script assemblies alike.
+    internal IReadOnlyList<string> GetDefines(
+        ScriptAssemblyInput assembly,
+        bool includeEditor
+    ) => assembly.defines
+        .Concat(predefinedSymbols)
+        .Concat(["DEBUG", "TRACE"])
+        .Concat(includeEditor ? ["INNO_EDITOR"] : [])
+        .Distinct(StringComparer.Ordinal)
+        .Order(StringComparer.Ordinal)
+        .ToImmutableArray();
+
+    internal bool Matches(ScriptCompilationInputs other)
+        => sdkIdentity == other.sdkIdentity
+           && configurationIdentity == other.configurationIdentity
+           && frameworkReferences.SequenceEqual(other.frameworkReferences, StringComparer.Ordinal)
+           && predefinedSymbols.SequenceEqual(other.predefinedSymbols, StringComparer.Ordinal);
+
+    internal IReadOnlyList<string> CaptureFrameworkHashes(CancellationToken cancellationToken)
+    {
+        ImmutableArray<string>.Builder hashes = ImmutableArray.CreateBuilder<string>(frameworkReferences.Count);
+        foreach (string path in frameworkReferences)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using FileStream stream = File.OpenRead(path);
+            string digest = Convert.ToHexString(SHA256.HashData(stream));
+            if (m_frameworkHashes.Count > 0 && m_frameworkHashes[hashes.Count] != digest)
+            {
+                throw new InvalidDataException($"SDK reference '{path}' changed after manifest capture.");
+            }
+            hashes.Add(digest);
+        }
+        return hashes.MoveToImmutable();
+    }
 }

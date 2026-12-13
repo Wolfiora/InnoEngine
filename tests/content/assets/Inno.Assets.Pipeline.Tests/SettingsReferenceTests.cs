@@ -20,6 +20,8 @@ namespace Inno.Assets.Pipeline.Tests;
 
 public sealed class SettingsReferenceTests
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -28,7 +30,7 @@ public sealed class SettingsReferenceTests
         using var fixture = new Fixture();
         string source = Path.Combine(fixture.assetRoot, "value.txt");
         File.WriteAllText(source, "original");
-        TextAsset clip = fixture.assets.Load<TextAsset>(AssetPath.Project("value.txt"));
+        TextAsset clip = fixture.assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt"));
         byte[] metadata = File.ReadAllBytes(source + ".imeta");
         ProjectSettingID id = composed ? ComposedClipSettings.id : ClipSettings.id;
         ClipSettingsBase value = composed ? new ComposedClipSettings() : new ClipSettings();
@@ -64,7 +66,7 @@ public sealed class SettingsReferenceTests
     {
         using var fixture = new Fixture();
         File.WriteAllText(Path.Combine(fixture.assetRoot, "value.txt"), "deployed");
-        TextAsset clip = fixture.assets.Load<TextAsset>(AssetPath.Project("value.txt"));
+        TextAsset clip = fixture.assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt"));
         ProjectSettingID id = composed ? ComposedClipSettings.id : ClipSettings.id;
         ClipSettingsBase value = composed ? new ComposedClipSettings() : new ClipSettings();
         value.clip = clip;
@@ -88,7 +90,7 @@ public sealed class SettingsReferenceTests
             fixture.types,
             fixture.serialization,
             new ProjectID("tests.deployed.settings"),
-            AssetSerializationContext.Create(database)
+            m_assetSerializationContext.Create(database)
         );
 
         TextAsset runtime = Assert.IsType<TextAsset>(settings.Get<ClipSettingsBase>(id).clip);
@@ -187,6 +189,7 @@ public sealed class SettingsReferenceTests
 
     private sealed class Fixture : IDisposable
     {
+        private readonly AssetSerializationContext m_assetSerializationContext = new();
         private readonly ModuleHost m_modules;
         private readonly LogRouter m_logs = new();
         private readonly IdentityAllocator m_identities = new();
@@ -211,9 +214,9 @@ public sealed class SettingsReferenceTests
                 m_identities,
                 m_diagnostics,
                 m_logs,
-                AssetPipelineOptions.Create(assetRoot, Path.Combine(root, "Library")) with { enableFileSystemWatcher = false }
+                new AssetPipelineOptions(assetRoot, Path.Combine(root, "Library")) with { enableFileSystemWatcher = false }
             );
-            this.context = AssetSerializationContext.Create(assets);
+            this.context = m_assetSerializationContext.Create(assets);
             this.settings = new ProjectSettingsStore(
                 new FileByteDocumentStore(Path.GetFullPath(Path.Combine(root, "Settings.Project.inno"))),
                 types,

@@ -48,11 +48,6 @@ public sealed class RenderStencilState
     }
 
     /// <summary>
-    /// Gets disabled stencil state.
-    /// </summary>
-    public static RenderStencilState disabled { get; } = new() { enabled = false };
-
-    /// <summary>
     /// Gets whether stencil testing and updates are active.
     /// </summary>
     public bool enabled { get; init; }

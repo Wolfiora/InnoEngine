@@ -348,7 +348,7 @@ public sealed class EditorSettingsTests : IDisposable
         public EditorPlayModeState state => EditorPlayModeState.Editing;
         public bool isPlaying => false;
         public string? lastFailure => null;
-        public LogSessionID activeSessionID => LogSessionID.none;
+        public LogSessionID activeSessionID => default(LogSessionID);
 
         public bool isPaused => false;
 

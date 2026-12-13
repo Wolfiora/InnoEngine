@@ -50,7 +50,7 @@ public sealed class UIDocumentAsset : AssetObject
     /// <returns>
     /// Complete deterministic runtime payload bytes.
     /// </returns>
-    public static byte[] CreateRuntimePayload(
+    public byte[] CreateRuntimePayload(
         string implementationID,
         UIDocumentSource source,
         IReadOnlyList<UIDocumentFontFace>? fonts = null

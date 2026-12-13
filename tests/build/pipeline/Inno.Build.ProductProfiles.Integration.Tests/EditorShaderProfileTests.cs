@@ -17,6 +17,8 @@ public sealed class EditorShaderProfileTests
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
+    private readonly ProcessDirectoryStore m_directories = new();
+
     [Fact]
     public async Task SdkAddedReferencesRetainTheProductTargetAndShaderProfile()
     {
@@ -33,7 +35,7 @@ public sealed class EditorShaderProfileTests
             "Inno.Adapter.Platform.Sdl3.csproj"
         );
         string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
-        using ProcessOwnedDirectory outputs = await ProcessOwnedDirectory.CreateAsync(
+        using ProcessOwnedDirectory outputs = await m_directories.CreateAsync(
             Path.Combine(Path.GetTempPath(), "InnoShaderReferenceTests")
         );
         string configuration = typeof(EditorShaderProfileTests)

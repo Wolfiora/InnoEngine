@@ -13,7 +13,7 @@ namespace Inno.UI.Assets;
 /// <summary>
 /// Coordinates source analysis, font dependencies, and runtime UI asset emission.
 /// </summary>
-public static class UIDocumentImportPipeline
+public sealed class UIDocumentImportPipeline
 {
     /// <summary>
     /// Validates and emits a deterministic runtime payload.
@@ -36,7 +36,7 @@ public static class UIDocumentImportPipeline
     /// <returns>
     /// An operation completing after the payload is staged.
     /// </returns>
-    public static async ValueTask ImportAsync(
+    public async ValueTask ImportAsync(
         AssetImportContext context,
         AssetImportWriter<UIDocumentAsset> output,
         UIDocumentLanguageID language,
@@ -63,7 +63,7 @@ public static class UIDocumentImportPipeline
         var fonts = new List<UIDocumentFontFace>(analysis.fonts.Count);
         foreach (UIDocumentFontDeclaration declaration in analysis.fonts)
         {
-            FontAsset font = context.ResolveDependency<FontAsset>(AssetPath.Parse(declaration.assetPath));
+            FontAsset font = context.ResolveDependency<FontAsset>(new AssetPath(declaration.assetPath));
             if (font.isMissing || font.metadata is not { faceCount: > 0 })
             {
                 throw new InvalidDataException($"UI font asset '{declaration.assetPath}' has no usable face.");
@@ -80,10 +80,11 @@ public static class UIDocumentImportPipeline
         }
         string sourceUri = $"innoasset://{context.assetPath.source.value}/{context.assetPath.localPath}";
         var source = new UIDocumentSource(language, analysis.text!, sourceUri);
-        output.SetAsset(new UIDocumentAsset());
+        var document = new UIDocumentAsset();
+        output.SetAsset(document);
         await output.WriteArtifactAsync(
             "runtime",
-            UIDocumentAsset.CreateRuntimePayload(implementationID, source, fonts),
+            document.CreateRuntimePayload(implementationID, source, fonts),
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
     }

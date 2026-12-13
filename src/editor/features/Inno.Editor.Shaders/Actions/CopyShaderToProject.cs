@@ -21,6 +21,8 @@ internal sealed class CopyShaderToProject(
     SerializationRegistry serialization
 ) : ShaderGraphSelectionAction(owner, requiresNodes: false, writes: false)
 {
+    private readonly GraphDocumentCodec m_graphCodec = new();
+
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
     /// </summary>
@@ -37,18 +39,15 @@ internal sealed class CopyShaderToProject(
         {
             return failure;
         }
-        AssetSourceMount mount = assets.sourceMounts.Single(value => value.id == AssetSourceID.project);
+        AssetSourceMount mount = assets.sourceMounts.Single(value => value.id == new AssetSourceID());
         string name = Path.GetFileNameWithoutExtension(source.path.localPath) + " Copy";
-        AssetPath destination = AssetPath.Project(name + ".ishader");
+        var destination = new AssetPath(new AssetSourceID(), name + ".ishader");
         for (int index = 2; File.Exists(mount.Resolve(destination.localPath))
                             || File.Exists(mount.Resolve(destination.localPath) + ".imeta"); index++
         ) {
-            destination = AssetPath.Project(name + " " + index + ".ishader");
+            destination = new AssetPath(new AssetSourceID(), name + " " + index + ".ishader");
         }
-        AssetFileEntry entry = browser.CreateSource(
-            destination,
-            GraphDocumentCodec.Encode(snapshot.document, serialization)
-        );
-        return EditorActionResult.Success(EditorObjectReference.Capture(entry));
+        AssetFileEntry entry = browser.CreateSource(destination, m_graphCodec.Encode(snapshot.document, serialization));
+        return new EditorActionResult(new EditorObjectReference(entry));
     }
 }

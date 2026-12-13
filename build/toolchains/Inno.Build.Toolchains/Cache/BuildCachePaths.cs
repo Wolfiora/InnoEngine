@@ -6,6 +6,8 @@ namespace Inno.Build.Toolchains;
 
 internal sealed class BuildCachePaths
 {
+    private readonly PathBoundary m_paths = new();
+
     internal StringComparer comparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     internal void RequireChild(
@@ -20,7 +22,7 @@ internal sealed class BuildCachePaths
         ) {
             throw new IOException($"Cache path '{path}' is not a child of owner '{root}'.");
         }
-        PathBoundary.RequireUnlinkedPath(root, path);
+        m_paths.RequireUnlinkedPath(root, path);
     }
 
     internal bool IsContained(

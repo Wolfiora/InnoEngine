@@ -10,6 +10,8 @@ namespace Inno.Scene;
 
 internal sealed class GameSceneConverter : SerializationConverter<GameScene>
 {
+    private readonly SceneGraphSerialization m_sceneGraphSerialization = new();
+
     /// <summary>
     /// Writes the supplied value through the owning subsystem's validated output boundary.
     /// </summary>
@@ -39,14 +41,14 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
         writer.Write(SceneGraphSerialization.NAME_KEY, value.name);
         using (references.Enter())
         {
-            SceneGraphSerialization.WriteObjects(
+            m_sceneGraphSerialization.WriteObjects(
                 writer,
                 snapshot.objects,
                 sourceIDs,
                 gameObject => sourceIDs.ContainsKey(gameObject),
                 preserveRootSiblingOrder: true
             );
-            SceneGraphSerialization.WriteSystems(writer, systems, sourceIDs);
+            m_sceneGraphSerialization.WriteSystems(writer, systems, sourceIDs);
         }
     }
 
@@ -62,7 +64,7 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
     public override GameScene Read(SerializationReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
-        SceneGraphSerialization.ValidateScene(reader);
+        m_sceneGraphSerialization.ValidateScene(reader);
         Guid sceneID = reader.Read<Guid>(SceneGraphSerialization.SCENE_ID_KEY);
         bool instantiateFromAsset = reader.context.TryGet(out AssetObject? sourceAsset) && sourceAsset is not null;
         var scene = new GameScene(
@@ -77,7 +79,7 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
         try
         {
             RestoreSceneGraph(scene, reader, preservePersistentIDs: !instantiateFromAsset);
-            SceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context);
+            m_sceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context);
             return scene;
         }
         catch
@@ -105,14 +107,14 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
     ) {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(target);
-        SceneGraphSerialization.ValidateScene(reader);
+        m_sceneGraphSerialization.ValidateScene(reader);
         Guid sceneID = reader.Read<Guid>(SceneGraphSerialization.SCENE_ID_KEY);
         IReadOnlyDictionary<Guid, GameSystem>? retainedSystems = null;
         if (sceneID == target.identity.persistentID
             && reader.context.TryGet(out Presentation? presentation)
             && ReferenceEquals(presentation?.scene, target)
         ) {
-            retainedSystems = SceneGraphSerialization.PreparePresentation(reader, target);
+            retainedSystems = m_sceneGraphSerialization.PreparePresentation(reader, target);
         }
         else
         {
@@ -124,7 +126,7 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
             RestoreSceneGraph(target, reader, preservePersistentIDs: true, retainedSystems);
             if (retainedSystems is null)
             {
-                SceneGraphSerialization.ReconcilePrefabConnections(target, reader.context);
+                m_sceneGraphSerialization.ReconcilePrefabConnections(target, reader.context);
             }
         }
         catch
@@ -152,19 +154,19 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
         IReadOnlyDictionary<Guid, GameSystem>? retainedSystems = null
     ) {
         var references = new SceneGraphReferenceMap(scene);
-        RestoredSceneGraph graph = SceneGraphSerialization.RestoreObjects(
+        RestoredSceneGraph graph = m_sceneGraphSerialization.RestoreObjects(
             scene,
             reader.ReadObjectArray(SceneGraphSerialization.OBJECTS_KEY),
             preservePersistentIDs,
             references,
-            SceneGraphSerialization.ReadMissingReferenceAliases(reader),
+            m_sceneGraphSerialization.ReadMissingReferenceAliases(reader),
             reader.context,
             restoreProperties: false,
             reconcile: retainedSystems is not null
         );
         IReadOnlyList<SerializationReader> systemReaders = reader.ReadObjectArray(SceneGraphSerialization.SYSTEMS_KEY);
         List<EngineObject> missingPlaceholders = graph.missingPlaceholders.ToList();
-        IReadOnlyList<(GameSystem system, byte[] state)> systemStates = SceneGraphSerialization.CreateSystems(
+        IReadOnlyList<(GameSystem system, byte[] state)> systemStates = m_sceneGraphSerialization.CreateSystems(
             scene,
             systemReaders,
             preservePersistentIDs,
@@ -172,7 +174,7 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
             missingPlaceholders,
             retainedSystems
         );
-        SceneGraphSerialization.RestoreMissingReferenceAliases(
+        m_sceneGraphSerialization.RestoreMissingReferenceAliases(
             graph with { missingPlaceholders = missingPlaceholders },
             references
         );

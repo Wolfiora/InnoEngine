@@ -9,6 +9,7 @@ namespace Inno.Animation;
 /// </summary>
 public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
 {
+    private readonly AnimationSampling m_animationSampling = new();
     private readonly AnimationAsset m_controller;
     private readonly Dictionary<Guid, bool> m_parameters = new();
     private readonly Dictionary<Guid, float> m_floats = new();
@@ -291,7 +292,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             value = default;
             return false;
         }
-        value = AnimationSampling.CompleteWeighted(value, 1f / total);
+        value = m_animationSampling.CompleteWeighted(value, 1f / total);
         return true;
     }
 
@@ -459,7 +460,7 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             return false;
         }
         value = total > 0f
-                ? AnimationSampling.AddWeighted(value, sample, weight)
+                ? m_animationSampling.AddWeighted(value, sample, weight)
                 : new AnimationValue(sample.kind, sample.x * weight, sample.y * weight, sample.z * weight, sample.w * weight);
         total += weight;
         return true;

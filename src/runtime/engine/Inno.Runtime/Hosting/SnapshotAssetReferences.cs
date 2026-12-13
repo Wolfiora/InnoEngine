@@ -22,7 +22,7 @@ internal sealed class SnapshotAssetReferences(IAssetReferenceResolver owner) : I
         }
         catch (Exception exception) when (
             exception is InvalidOperationException or InvalidDataException
-            && RetirementPendingException.Find(exception) is null
+            && new RetirementFailure(exception).FindPending() is null
         )
         {
             throw new InvalidDataException($"Snapshot asset '{persistentID}' at '{propertyPath}' could not be resolved.", exception);

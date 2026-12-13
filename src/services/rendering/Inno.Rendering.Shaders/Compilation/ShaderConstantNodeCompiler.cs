@@ -24,7 +24,7 @@ public sealed class ShaderConstantNodeCompiler : IShaderNodeCompiler
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
     public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context)
-        => [new ShaderNodePort("value", ShaderSourceType.Atomic(context.Read("type", "float")), GraphPortDirection.Output)];
+        => [new ShaderNodePort("value", new ShaderSourceType(context.Read("type", "float")), GraphPortDirection.Output)];
 
     /// <summary>
     /// Lowers this graph node to typed shader IR after validating its inputs.

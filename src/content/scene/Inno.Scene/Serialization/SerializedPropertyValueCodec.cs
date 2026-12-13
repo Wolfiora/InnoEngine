@@ -5,9 +5,9 @@ using Inno.Core.Serialization;
 
 namespace Inno.Scene;
 
-internal static class SerializedPropertyValueCodec
+internal sealed class SerializedPropertyValueCodec
 {
-    internal static IReadOnlyList<SerializationMemberMetadata> GetMembers(
+    internal IReadOnlyList<SerializationMemberMetadata> GetMembers(
         Type componentType,
         SerializationContext context
     ) {
@@ -20,7 +20,7 @@ internal static class SerializedPropertyValueCodec
             .ToArray();
     }
 
-    internal static byte[] Encode(
+    internal byte[] Encode(
         SerializationMemberMetadata member,
         GameComponent component,
         SerializationContext context,
@@ -38,7 +38,7 @@ internal static class SerializedPropertyValueCodec
         }
     }
 
-    internal static void Decode(
+    internal void Decode(
         SerializationMemberMetadata member,
         GameComponent component,
         ReadOnlySpan<byte> bytes,

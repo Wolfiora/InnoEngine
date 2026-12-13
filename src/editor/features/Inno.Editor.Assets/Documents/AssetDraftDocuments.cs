@@ -22,6 +22,7 @@ namespace Inno.Editor.Assets;
 public sealed class AssetDraftDocuments<TAsset> : IDisposable
     where TAsset : class
 {
+    private readonly AtomicFile m_atomicFile = new();
     private readonly Dictionary<Guid, Draft> m_drafts = [];
     private readonly HashSet<AssetPath> m_imports = [];
     private readonly SerializationRegistry m_serialization;
@@ -206,7 +207,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         ArgumentNullException.ThrowIfNull(edit);
         if (edit.entries is null || edit.entries.Length == 0)
         {
-            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "An edit requires at least one draft assignment.");
+            return new EditorActionResult(EditorActionStatus.InvalidArguments, "An edit requires at least one draft assignment.");
         }
         var prepared = new Dictionary<Guid, byte[]>();
         foreach (AssetDraftAssignment assignment in edit.entries)
@@ -214,25 +215,25 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             if (!m_drafts.TryGetValue(assignment.assetID, out Draft? draft) || draft.documentID != assignment.documentID)
             {
-                return EditorActionResult.Failure(
+                return new EditorActionResult(
                     EditorActionStatus.TargetUnavailable,
                     "The source draft is no longer open in this owner."
                 );
             }
             if (draft.readOnly)
             {
-                return EditorActionResult.Failure(
+                return new EditorActionResult(
                     EditorActionStatus.Unavailable,
                     "Copy this installed asset to the project before editing."
                 );
             }
             if (draft.revision != assignment.revision)
             {
-                return EditorActionResult.Failure(EditorActionStatus.Conflict, "The source draft changed after this candidate was read.");
+                return new EditorActionResult(EditorActionStatus.Conflict, "The source draft changed after this candidate was read.");
             }
             if (assignment.data is null || prepared.ContainsKey(assignment.assetID))
             {
-                return EditorActionResult.Failure(
+                return new EditorActionResult(
                     EditorActionStatus.InvalidArguments,
                     "Draft assignments require data and distinct sources."
                 );
@@ -247,7 +248,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
             RecordReplace(m_drafts[id], data, mergeKey);
         }
         transaction.Commit();
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 
     /// <summary>
@@ -289,7 +290,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         };
         merged = new EditorHistoryChange(
             m_historyKind,
-            EditorHistoryPayload.FromBytes(m_serialization.Serialize(combined)),
+            new EditorHistoryPayload(m_serialization.Serialize(combined)),
             older.mergeKey
         );
         return true;
@@ -433,7 +434,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         };
         var change = new EditorHistoryChange(
             m_historyKind,
-            EditorHistoryPayload.FromBytes(m_serialization.Serialize(payload)),
+            new EditorHistoryPayload(m_serialization.Serialize(payload)),
             mergeKey
         );
         draft.bytes = next;
@@ -480,7 +481,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
                 return;
             }
 
-            AtomicFile.WriteAllBytes(
+            m_atomicFile.WriteAllBytes(
                 RecoveryPath(draft.id),
                 m_serialization.Serialize(
                     new Recovery { assetId = draft.id, hash = draft.hash, baseline = draft.baseline, bytes = draft.bytes }
@@ -553,7 +554,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         {
             return;
         }
-        AssetPath path = AssetPath.Parse(document.assetPath);
+        var path = new AssetPath(document.assetPath);
         if (m_assets.TryGetInfo(document.assetID, out AssetInfo? info) && info is not null)
         {
             path = info.assetPath;
@@ -637,7 +638,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
 
     private bool Recoverable(Exception error)
         => error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or FormatException
-           && RetirementPendingException.Find(error) is null;
+           && new RetirementFailure(error).FindPending() is null;
 
     private sealed class Provider(AssetDraftDocuments<TAsset> owner) : EditorDocumentProvider
     {

@@ -6,9 +6,9 @@ using System.Text;
 
 namespace Inno.Core.Serialization;
 
-internal static partial class BinarySerializationFormat
+internal readonly partial struct BinarySerializationFormat
 {
-    private static int GetEncodedSize(SerializationNode node)
+    private int GetEncodedSize(SerializationNode node)
     {
         if (node is ObjectSerializationNode { encodedCapture: { } encoded })
         {
@@ -27,7 +27,7 @@ internal static partial class BinarySerializationFormat
         return checked(sizeof(byte) + payload);
     }
 
-    private static int GetScalarSize(object value)
+    private int GetScalarSize(object value)
         => value switch
     {
         bool or byte or sbyte => 1,
@@ -39,14 +39,14 @@ internal static partial class BinarySerializationFormat
         _ => throw new InvalidDataException($"Unsupported scalar runtime type '{value.GetType().FullName}'.")
     };
 
-    private static int GetEncodedStringSize(string value)
+    private int GetEncodedStringSize(string value)
     {
         int bytes = Encoding.UTF8.GetByteCount(value);
         int prefix = 1 + BitOperations.Log2((uint)bytes) / 7;
         return checked(prefix + bytes);
     }
 
-    private static int GetObjectSize(ObjectSerializationNode node)
+    private int GetObjectSize(ObjectSerializationNode node)
     {
         int size = sizeof(int);
         foreach (KeyValuePair<string, SerializationNode> member in node.values)
@@ -56,7 +56,7 @@ internal static partial class BinarySerializationFormat
         return size;
     }
 
-    private static int GetArraySize(ArraySerializationNode node)
+    private int GetArraySize(ArraySerializationNode node)
     {
         int size = sizeof(int);
         foreach (SerializationNode value in node.values)
@@ -66,7 +66,7 @@ internal static partial class BinarySerializationFormat
         return size;
     }
 
-    private static int GetMapSize(MapSerializationNode node)
+    private int GetMapSize(MapSerializationNode node)
     {
         int size = sizeof(int);
         foreach (KeyValuePair<SerializationNode, SerializationNode> entry in node.values)

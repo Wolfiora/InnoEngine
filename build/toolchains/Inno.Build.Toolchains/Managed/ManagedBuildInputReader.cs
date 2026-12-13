@@ -103,6 +103,7 @@ internal sealed class ManagedBuildInputReader
         bool restoreContributions,
         CancellationToken cancellationToken
     ) {
+        var directories = new ProcessDirectoryStore();
         string requests = Path.Combine(context.engineRoot, "artifacts", "build-tools", "managed-inputs", "requests");
         m_buildCacheOwnerCatalog.Register(
             context.engineRoot,
@@ -111,7 +112,7 @@ internal sealed class ManagedBuildInputReader
             BuildCacheArtifactRole.ProcessWorkingDirectory,
             cancellationToken
         );
-        using ProcessOwnedDirectory requestOwner = await ProcessOwnedDirectory.CreateAsync(
+        using ProcessOwnedDirectory requestOwner = await directories.CreateAsync(
             requests,
             cancellationToken
         ).ConfigureAwait(false);
@@ -186,6 +187,7 @@ internal sealed class ManagedBuildInputReader
         ICollection<NativeBuildInput> inputs,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
         string assets = (string)selected.Attribute("Path")!;
         if (!File.Exists(assets))
         {
@@ -215,7 +217,7 @@ internal sealed class ManagedBuildInputReader
             JsonElement library = libraries.GetProperty(dependency.Name);
             string location = library.GetProperty("path").GetString()
                               ?? throw new InvalidDataException("A restored package has no physical location.");
-            string directory = folders.Select(folder => PathBoundary.Resolve(folder, location)).FirstOrDefault(Directory.Exists)
+            string directory = folders.Select(folder => paths.Resolve(folder, location)).FirstOrDefault(Directory.Exists)
                                ?? throw new DirectoryNotFoundException($"The restored package '{dependency.Name}' is unavailable.");
             var files = new HashSet<string>(StringComparer.Ordinal);
             foreach (string group in new[] { "compile", "runtime", "native", "resource", "runtimeTargets", "build",
@@ -244,7 +246,7 @@ internal sealed class ManagedBuildInputReader
                 {
                     continue;
                 }
-                string path = PathBoundary.Resolve(directory, file);
+                string path = paths.Resolve(directory, file);
                 if (!File.Exists(path))
                 {
                     throw new FileNotFoundException($"The restored package input '{dependency.Name}/{file}' is absent.", path);

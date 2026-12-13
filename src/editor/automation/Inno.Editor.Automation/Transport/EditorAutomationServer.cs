@@ -22,6 +22,7 @@ namespace Inno.Editor.Automation;
 /// </remarks>
 public sealed partial class EditorAutomationServer : IDisposable
 {
+    private readonly EditorAutomationSessions m_editorAutomationSessions = new();
     private readonly EditorAutomationServerOptions m_options;
     private readonly IEditorInteractionHost m_interactions;
     private readonly EditorAutomationRequestLedger m_requests;
@@ -67,7 +68,7 @@ public sealed partial class EditorAutomationServer : IDisposable
             projectDirectory = Path.GetFullPath(options.projectDirectory),
             processID = Environment.ProcessId,
             startedAt = DateTimeOffset.UtcNow,
-            pipeName = EditorAutomationSessions.PipeName(identity)
+            pipeName = m_editorAutomationSessions.PipeName(identity)
         };
         m_requests = new EditorAutomationRequestLedger(identity, options.maximumRememberedRequests, options.responseCacheBytes);
         m_pending = Channel.CreateBounded<PendingRequest>(new BoundedChannelOptions(options.queueCapacity)
@@ -76,7 +77,7 @@ public sealed partial class EditorAutomationServer : IDisposable
             SingleWriter = false,
             FullMode = BoundedChannelFullMode.Wait
         });
-        m_manifest = EditorAutomationSessions.Publish(options.discoveryDirectory, session);
+        m_manifest = m_editorAutomationSessions.Publish(options.discoveryDirectory, session);
         using (ExecutionContext.SuppressFlow())
         {
             m_listener = ListenAsync();
@@ -256,7 +257,7 @@ public sealed partial class EditorAutomationServer : IDisposable
             }
             response = m_requests.Complete(reply, connection.isClosed ? null : connection.id);
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is not null)
         {
             _ = m_requests.Complete(
                 new EditorAutomationReply(Reply(request, "Indeterminate", "The admitted operation could not finish retirement.")),
@@ -369,7 +370,7 @@ public sealed partial class EditorAutomationServer : IDisposable
         {
             connection.dispatcher?.Dispose();
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
         {
             // The dispatcher keeps its action client while that client's owners advance retirement; a later pump retries.
             return false;

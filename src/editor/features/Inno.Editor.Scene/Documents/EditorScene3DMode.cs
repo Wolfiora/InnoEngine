@@ -26,7 +26,8 @@ internal sealed class EditorScene3DMode(
         EditorSceneModeContext context
     ) : IEditorSceneModeSession
     {
-        private static readonly EditorViewportKindID KIND = new("inno.editor.viewport.scene");
+        private readonly EditorViewportKindID m_kind = new("inno.editor.viewport.scene");
+        private readonly EditorViewportNavigation m_editorViewportNavigation = new();
         private readonly HashSet<KeyCode> m_keys = [];
         private EditorViewportNavigationCapabilities m_capabilities;
         private EditorViewportNavigationMode m_dragMode;
@@ -44,7 +45,7 @@ internal sealed class EditorScene3DMode(
             AdvanceNavigation(sample);
             EngineVector2? pick = m_pick;
             m_pick = null;
-            return new EditorSceneViewPlan { outputKind = KIND.value, showContributorGizmos = true, contributorPick = pick };
+            return new EditorSceneViewPlan { outputKind = m_kind.value, showContributorGizmos = true, contributorPick = pick };
         }
 
         /// <inheritdoc/>
@@ -130,7 +131,7 @@ internal sealed class EditorScene3DMode(
         private void AdvanceNavigation(EditorSceneViewSample sample)
         {
             _ = rendering.TryConfigureNavigation(
-                KIND,
+                m_kind,
                 context.viewportID,
                 sample.pixelWidth,
                 sample.pixelHeight,
@@ -146,7 +147,7 @@ internal sealed class EditorScene3DMode(
             {
                 navigation.mode = profile.defaultMode;
             }
-            if ((m_dragButton is not null || m_dragDelta != EngineVector2.ZERO)
+            if ((m_dragButton is not null || m_dragDelta != default(EngineVector2))
                 && (m_dragMode == EditorViewportNavigationMode.Planar
                     ? m_capabilities.HasFlag(EditorViewportNavigationCapabilities.Pan)
                     : profile.Supports(m_dragMode))
@@ -155,10 +156,10 @@ internal sealed class EditorScene3DMode(
                 switch (m_dragMode)
                 {
                     case EditorViewportNavigationMode.Planar:
-                        EditorViewportNavigation.Pan(navigation, delta, sample.size.y);
+                        m_editorViewportNavigation.Pan(navigation, delta, sample.size.y);
                         break;
                     case EditorViewportNavigationMode.Orbit:
-                        EditorViewportNavigation.Orbit(navigation, profile, delta);
+                        m_editorViewportNavigation.Orbit(navigation, profile, delta);
                         break;
                     case EditorViewportNavigationMode.Fly:
                         var axes = new EngineVector3(
@@ -167,7 +168,7 @@ internal sealed class EditorScene3DMode(
                             KeyAxis(KeyCode.W, KeyCode.S)
                         );
                         bool fast = m_keys.Contains(KeyCode.LeftShift) || m_keys.Contains(KeyCode.RightShift);
-                        EditorViewportNavigation.Fly(
+                        m_editorViewportNavigation.Fly(
                             navigation,
                             profile,
                             delta,
@@ -182,13 +183,13 @@ internal sealed class EditorScene3DMode(
             if (m_wheel != 0f && m_capabilities.HasFlag(EditorViewportNavigationCapabilities.Zoom))
             {
                 var pointer = new Vector2(m_zoomPosition.x / sample.size.x, m_zoomPosition.y / sample.size.y);
-                EditorViewportNavigation.Zoom(navigation, profile, m_wheel, pointer, (float)sample.pixelWidth / sample.pixelHeight);
+                m_editorViewportNavigation.Zoom(navigation, profile, m_wheel, pointer, (float)sample.pixelWidth / sample.pixelHeight);
             }
             m_wheel = 0f;
             if (m_frameSelection && m_capabilities.HasFlag(EditorViewportNavigationCapabilities.FrameSelection)
                 && (profile.focusBounds ?? GetSelectedBounds()) is EditorViewportFocusBounds focus
             ) {
-                EditorViewportNavigation.Frame(navigation, profile, focus);
+                m_editorViewportNavigation.Frame(navigation, profile, focus);
             }
             m_frameSelection = false;
         }

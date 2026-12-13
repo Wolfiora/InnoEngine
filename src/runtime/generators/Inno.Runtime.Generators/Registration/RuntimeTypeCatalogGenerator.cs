@@ -6,9 +6,11 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Inno.Runtime.Generators;
 
-internal static class RuntimeTypeCatalogGenerator
+internal sealed class RuntimeTypeCatalogGenerator
 {
-    internal static (
+    private readonly RuntimeRegistrationDiagnostics m_diagnostics = new();
+
+    internal (
         IReadOnlyList<INamedTypeSymbol> factories,
         IReadOnlyList<(INamedTypeSymbol definition, ITypeSymbol[] arguments)> rejected
     ) Analyze(
@@ -45,7 +47,7 @@ internal static class RuntimeTypeCatalogGenerator
                 }
                 if (model.GetSymbolInfo(syntax, output.CancellationToken).Symbol is IMethodSymbol method)
                 {
-                    foreach (ITypeSymbol argument in method.TypeArguments.Where(static argument => !ContainsParameters(argument)))
+                    foreach (ITypeSymbol argument in method.TypeArguments.Where(argument => !ContainsParameters(argument)))
                     {
                         AddValueClosure(argument, values);
                     }
@@ -58,8 +60,8 @@ internal static class RuntimeTypeCatalogGenerator
                     assembly.GetTypeByMetadataName(assembly.Name + ".Generated.RuntimeModuleCatalog") is not null
                 ))
             )
-            .SelectMany(static assembly => EnumerateTypes(assembly.GlobalNamespace))
-            .Where(static type => type.IsGenericType && type.TypeParameters.Length != 0 && GetConverterPattern(type) is not null)
+            .SelectMany(assembly => EnumerateTypes(assembly.GlobalNamespace))
+            .Where(type => type.IsGenericType && type.TypeParameters.Length != 0 && GetConverterPattern(type) is not null)
             .ToArray();
         var factories = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         List<(INamedTypeSymbol definition, ITypeSymbol[] arguments)> rejected = [];
@@ -87,7 +89,7 @@ internal static class RuntimeTypeCatalogGenerator
                     }
                     else
                     {
-                        RuntimeRegistrationDiagnostics.ReportUnavailable(
+                        m_diagnostics.ReportUnavailable(
                             output,
                             construction,
                             "the converter or an argument is inaccessible from the generated assembly catalog"
@@ -110,7 +112,7 @@ internal static class RuntimeTypeCatalogGenerator
                 .ToArray());
     }
 
-    private static void AddValueClosure(
+    private void AddValueClosure(
         ITypeSymbol type,
         HashSet<ITypeSymbol> values
     ) {
@@ -146,7 +148,7 @@ internal static class RuntimeTypeCatalogGenerator
         }
     }
 
-    private static bool IsAvailable(
+    private bool IsAvailable(
         INamedTypeSymbol type,
         Compilation compilation
     ) {
@@ -171,7 +173,7 @@ internal static class RuntimeTypeCatalogGenerator
         return type.TypeArguments.All(argument => argument is not INamedTypeSymbol named || IsArgumentAccessible(named, compilation));
     }
 
-    private static bool IsArgumentAccessible(
+    private bool IsArgumentAccessible(
         INamedTypeSymbol type,
         Compilation compilation
     ) {
@@ -187,7 +189,7 @@ internal static class RuntimeTypeCatalogGenerator
         return type.TypeArguments.All(argument => argument is not INamedTypeSymbol named || IsArgumentAccessible(named, compilation));
     }
 
-    private static ITypeSymbol? GetConverterPattern(INamedTypeSymbol type)
+    private ITypeSymbol? GetConverterPattern(INamedTypeSymbol type)
     {
         for (INamedTypeSymbol? current = type.BaseType; current is not null; current = current.BaseType)
         {
@@ -199,7 +201,7 @@ internal static class RuntimeTypeCatalogGenerator
         return null;
     }
 
-    private static bool Unify(
+    private bool Unify(
         ITypeSymbol pattern,
         ITypeSymbol value,
         Dictionary<ITypeParameterSymbol, ITypeSymbol> bindings
@@ -233,7 +235,7 @@ internal static class RuntimeTypeCatalogGenerator
         return SymbolEqualityComparer.Default.Equals(pattern, value);
     }
 
-    private static bool SatisfiesConstraints(
+    private bool SatisfiesConstraints(
         INamedTypeSymbol definition,
         Dictionary<ITypeParameterSymbol, ITypeSymbol> bindings,
         Compilation compilation
@@ -265,7 +267,7 @@ internal static class RuntimeTypeCatalogGenerator
         return true;
     }
 
-    private static ITypeSymbol Substitute(
+    private ITypeSymbol Substitute(
         ITypeSymbol type,
         Dictionary<ITypeParameterSymbol, ITypeSymbol> bindings,
         Compilation compilation
@@ -281,13 +283,13 @@ internal static class RuntimeTypeCatalogGenerator
         _ => type
     };
 
-    private static bool ContainsParameters(ITypeSymbol type)
+    private bool ContainsParameters(ITypeSymbol type)
         => type is ITypeParameterSymbol || type is INamedTypeSymbol named
                                            && (named.IsUnboundGenericType || named.TypeArguments.Any(ContainsParameters)
                                                || named.ContainingType is not null && ContainsParameters(named.ContainingType))
            || type is IArrayTypeSymbol array && ContainsParameters(array.ElementType);
 
-    private static IEnumerable<INamedTypeSymbol> EnumerateTypes(INamespaceOrTypeSymbol scope)
+    private IEnumerable<INamedTypeSymbol> EnumerateTypes(INamespaceOrTypeSymbol scope)
     {
         foreach (ISymbol member in scope.GetMembers())
         {

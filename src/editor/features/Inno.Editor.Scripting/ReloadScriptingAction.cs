@@ -3,13 +3,13 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Scripting;
 
 [EditorAction(
-    ScriptingInteractionIDs.RELOAD_SCRIPTING,
-    ScriptingInteractionIDs.MAIN_MENU_AREA,
+    EditorScripting.RELOAD_SCRIPTING,
+    EditorScripting.MAIN_MENU_AREA,
     description = "Recompiles and reloads project scripts."
 )]
 [EditorMenu(
-    ScriptingInteractionIDs.RELOAD_SCRIPTING,
-    ScriptingInteractionIDs.MAIN_MENU_AREA,
+    EditorScripting.RELOAD_SCRIPTING,
+    EditorScripting.MAIN_MENU_AREA,
     "Tools/Scripting/Reload Scripts",
     order: 100
 )]
@@ -26,8 +26,8 @@ internal sealed class ReloadScriptingAction(EditorScripting scripting) : EditorA
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => scripting.canReload
-        ? EditorActionAvailability.available
-        : EditorActionAvailability.Unavailable("Scripts cannot reload while compilation, Play Mode, or a previous generation is active.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("Scripts cannot reload while compilation, Play Mode, or a previous generation is active.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -41,6 +41,6 @@ internal sealed class ReloadScriptingAction(EditorScripting scripting) : EditorA
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         scripting.ReloadScripting();
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

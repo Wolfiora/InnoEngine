@@ -4,9 +4,9 @@ using Inno.Core.Diagnostics;
 
 namespace Inno.Rendering;
 
-internal static partial class RenderGraphCompiler
+internal sealed partial class RenderGraphCompiler
 {
-    internal static RenderGraphCompileResult Compile(
+    internal RenderGraphCompileResult Compile(
         uint generation,
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,
@@ -32,7 +32,7 @@ internal static partial class RenderGraphCompiler
         );
     }
 
-    private static CompiledRenderGraph BuildCompiledGraph(
+    private CompiledRenderGraph BuildCompiledGraph(
         uint generation,
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,

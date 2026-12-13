@@ -10,7 +10,7 @@ namespace Inno.Assets.Pipeline;
 /// <summary>
 /// Views a pipeline's canonical assets through one execution scope.
 /// </summary>
-public sealed class ScopedAssetLookup : IAssetLookup, IAssetReferenceResolver, IAssetResidency, IAssetArtifactLookup
+public sealed class ScopedAssetLookup : IAssetLookup, IAssetReferenceResolver, IAssetResidency, IAssetArtifactLookup, IAuthoringAssetLookup
 {
     private readonly AssetPipeline m_pipeline;
     private readonly AssetDeploymentScope m_scope;
@@ -22,6 +22,11 @@ public sealed class ScopedAssetLookup : IAssetLookup, IAssetReferenceResolver, I
         m_pipeline = pipeline;
         m_scope = scope;
     }
+
+    AssetPipeline IAuthoringAssetLookup.authoringPipeline
+        => m_scope is AssetDeploymentScope.AuthoringOnly or AssetDeploymentScope.Tests
+           ? m_pipeline
+           : throw new InvalidOperationException("Editor asset operations require an authoring asset pipeline execution context.");
 
     /// <summary>
     /// Checks the visibility of a source and its known dependencies without loading it.
@@ -97,7 +102,7 @@ public sealed class ScopedAssetLookup : IAssetLookup, IAssetReferenceResolver, I
         Type expectedType,
         string propertyPath
     ) {
-        RequireVisible(persistentID, AssetPath.Parse(lastKnownPath));
+        RequireVisible(persistentID, new AssetPath(lastKnownPath));
         AssetObject asset = ((IAssetReferenceResolver)m_pipeline).Resolve(
             persistentID,
             stableTypeID,
@@ -148,9 +153,6 @@ public sealed class ScopedAssetLookup : IAssetLookup, IAssetReferenceResolver, I
         artifact = null;
         return IsVisible(persistentID, default) && m_pipeline.TryGetArtifact(persistentID, outputName, out artifact);
     }
-
-    internal AssetPipeline? authoringPipeline
-        => m_scope is AssetDeploymentScope.AuthoringOnly or AssetDeploymentScope.Tests ? m_pipeline : null;
 
     private bool IsVisible(
         Guid persistentID,

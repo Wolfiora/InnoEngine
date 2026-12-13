@@ -27,6 +27,7 @@ internal static class ValidationWorkspace
         ValidationPlan plan,
         CancellationToken cancellationToken
     ) {
+        var leases = new FileLeaseSource();
         string parent = Path.GetDirectoryName(plan.artifacts)
                         ?? throw new InvalidDataException("A validation output owner requires a parent directory.");
         ValidationInputs.Resolve(plan.root, Path.GetRelativePath(plan.root, parent));
@@ -36,7 +37,7 @@ internal static class ValidationWorkspace
         {
             throw new InvalidDataException("Required validation output ownership is absent; evidence cannot adopt an unknown directory.");
         }
-        return await CoordinatedFileLease.AcquireAsync(
+        return await leases.AcquireCoordinatedAsync(
             owner,
             leaf,
             Timeout.InfiniteTimeSpan,
@@ -50,6 +51,7 @@ internal static class ValidationWorkspace
         CancellationToken cancellationToken
     ) {
         var buildCacheOwnerCatalog = new BuildCacheOwnerCatalog();
+        var leases = new FileLeaseSource();
         string parent = Path.GetDirectoryName(plan.artifacts)
                         ?? throw new InvalidDataException("A validation output owner requires a parent directory.");
         ValidationInputs.Resolve(plan.root, Path.GetRelativePath(plan.root, parent));
@@ -59,7 +61,7 @@ internal static class ValidationWorkspace
         var publisher = new BuildCachePublisher(parent, BuildCacheArtifactRole.ReusableWorkspace);
         buildCacheOwnerCatalog.Register(plan.root, parent, "validation-workspaces-" + key, publisher.role, cancellationToken);
         using FileLease activity = await publisher.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
-        CoordinatedFileLease ownership = await CoordinatedFileLease.AcquireAsync(
+        CoordinatedFileLease ownership = await leases.AcquireCoordinatedAsync(
             Path.Combine(parent, "owner.lock"),
             plan.artifacts + ".lock",
             Timeout.InfiniteTimeSpan,

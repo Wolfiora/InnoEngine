@@ -44,6 +44,7 @@ public sealed class NativeInputMaterializer
         string destination,
         CancellationToken cancellationToken = default
     ) {
+        var atomicFile = new AtomicFile();
         ArgumentNullException.ThrowIfNull(context);
         NativeBuildInput input = m_nativeBuildInputResolver.FromPath(context.engineRoot, source);
         var output = new NativeBuildInput(input.logicalPath, destination);
@@ -87,7 +88,7 @@ public sealed class NativeInputMaterializer
                 File.SetUnixFileMode(candidate, File.GetUnixFileMode(input.physicalPath));
             }
             cancellationToken.ThrowIfCancellationRequested();
-            AtomicFile.Install(candidate, output.physicalPath);
+            atomicFile.Install(candidate, output.physicalPath);
             context.inputState.RecordMaterialization(new FileInfo(output.physicalPath).Length);
             return true;
         }

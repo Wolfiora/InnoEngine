@@ -105,7 +105,7 @@ public sealed partial class AssetLoader
         }
         catch (Exception secondaryFailure) when (
             secondaryFailure is not OutOfMemoryException
-            && RetirementPendingException.Find(secondaryFailure) is null)
+            && new RetirementFailure(secondaryFailure).FindPending() is null)
         {
             settingsHash = string.Empty;
             settingsFailure = $"{secondaryFailure.GetType().Name}: {secondaryFailure.Message}";
@@ -143,7 +143,7 @@ public sealed partial class AssetLoader
         record.meta.importDependencies = dependencies;
         record.importerGeneration = m_importers.GetGeneration(importer.importerID);
         ApplySourceStamp(record.meta, sourceStamp);
-        record.meta.deploymentScope = (int)AssetScopeRules.GetEffectiveScope(AssetPath.Parse(relativePath), importer.deploymentScope);
+        record.meta.deploymentScope = (int)m_assetScopeRules.GetEffectiveScope(new AssetPath(relativePath), importer.deploymentScope);
         if (record.meta.stableAssetTypeId == Guid.Empty
             && m_types.TryGetTypeRef(importer.targetAssetType, out TypeRef importerTypeRef)
         ) {
@@ -169,8 +169,8 @@ public sealed partial class AssetLoader
         CommitCatalogLocked();
         if (extensionUnavailable)
         {
-            AssetSourceFileStamp.TryCapture(GetSourcePath(relativePath), out AssetSourceFileStamp pendingSourceStamp);
-            AssetSourceFileStamp.TryCapture(GetMetaPath(relativePath), out AssetSourceFileStamp metadataStamp);
+            TryCaptureStamp(GetSourcePath(relativePath), out AssetSourceFileStamp pendingSourceStamp);
+            TryCaptureStamp(GetMetaPath(relativePath), out AssetSourceFileStamp metadataStamp);
             m_unavailableImports[relativePath] = (m_types.current.version, pendingSourceStamp, metadataStamp,
                 unavailable!.extensionKind, unavailable.extensionID);
         }

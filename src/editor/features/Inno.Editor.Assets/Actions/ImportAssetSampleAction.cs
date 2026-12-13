@@ -16,38 +16,40 @@ internal sealed class ImportAssetSampleAction(
     AssetSampleImportModule imports
 ) : EditorAction<AssetFileEntry>
 {
+    private readonly AssetSample m_assetSample = new();
+
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
     {
         if (!context.target.isSample)
         {
-            return EditorActionAvailability.Unavailable("Only asset samples can be imported.");
+            return new EditorActionAvailability("Only asset samples can be imported.");
         }
         if (!imports.canImport)
         {
-            return EditorActionAvailability.Unavailable("Sample import is unavailable in this Editor session.");
+            return new EditorActionAvailability("Sample import is unavailable in this Editor session.");
         }
         try
         {
-            AssetPath target = AssetPath.Project(AssetSample.GetImportName(context.target.assetPath));
+            var target = new AssetPath(new AssetSourceID(), m_assetSample.GetImportName(context.target.assetPath));
             return assets.pipeline.TryGetFileSystemEntry(target, out _)
-                   ? EditorActionAvailability.Unavailable("A project asset already uses the sample's import name.")
-                   : EditorActionAvailability.available;
+                   ? new EditorActionAvailability("A project asset already uses the sample's import name.")
+                   : new EditorActionAvailability();
         }
         catch (ArgumentException)
         {
-            return EditorActionAvailability.Unavailable("The sample path cannot produce a project import name.");
+            return new EditorActionAvailability("The sample path cannot produce a project import name.");
         }
     }
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext<AssetFileEntry> context)
-        => context.target.isSample ? EditorActionPresentation.visible : EditorActionPresentation.hidden;
+        => context.target.isSample ? new EditorActionPresentation(true) : new EditorActionPresentation(false);
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
     {
         imports.Request(context.target.assetPath);
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

@@ -17,10 +17,8 @@ internal static class Program
             {
                 return 2;
             }
-            using FileContentStore store = await FileContentPreparation.PrepareAsync(
-                source,
-                new FileContentCacheOptions(arguments[1])
-            );
+            var preparation = new FileContentPreparation(new FileContentCacheOptions(arguments[1]));
+            using FileContentStore store = await preparation.PrepareAsync(source);
             using ContentReadLease lease = store.Acquire(new ContentKey("pinned.bin"));
             using Stream reader = lease.OpenRead();
             string cache = Path.Combine(arguments[1], "Content", source.descriptor.contentHash);

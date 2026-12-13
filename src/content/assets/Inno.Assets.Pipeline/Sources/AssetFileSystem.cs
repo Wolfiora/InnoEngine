@@ -16,6 +16,7 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 public sealed class AssetFileSystem : IDisposable
 {
+    private readonly AssetSample m_assetSample = new();
     private readonly IndexedObjectStore<AssetFileEntry> m_entries = new();
     private readonly IdentityAllocator m_identities;
     private readonly IndexedObjectKey<string> m_pathKey;
@@ -51,7 +52,7 @@ public sealed class AssetFileSystem : IDisposable
         int flushDelayMs = 80,
         AssetSourcePolicy? sourcePolicy = null
     ) : this(
-        [new AssetSourceMount(AssetSourceID.project, assetRoot, isReadOnly: false)],
+        [new AssetSourceMount(new AssetSourceID(), assetRoot, isReadOnly: false)],
         autoStart,
         flushDelayMs,
         sourcePolicy,
@@ -118,7 +119,7 @@ public sealed class AssetFileSystem : IDisposable
         {
             throw new ArgumentException("Asset source mount IDs must be unique.", nameof(mounts));
         }
-        if (!byID.TryGetValue(AssetSourceID.project, out AssetSourceMount? project)
+        if (!byID.TryGetValue(new AssetSourceID(), out AssetSourceMount? project)
             || project.isReadOnly && requireWritableProject
         ) {
             throw new ArgumentException(
@@ -142,7 +143,7 @@ public sealed class AssetFileSystem : IDisposable
         {
             Directory.CreateDirectory(mount.rootPath);
         }
-        m_sourcePolicy = sourcePolicy ?? AssetSourcePolicy.defaultPolicy;
+        m_sourcePolicy = sourcePolicy ?? new AssetSourcePolicy();
 
         m_pathKey = m_entries.DefineKey<string>("filesystem.path", IndexedObjectKeyFlags.Unique);
         m_parentPathKey = m_entries.DefineKey<string>("filesystem.parent");
@@ -574,9 +575,9 @@ public sealed class AssetFileSystem : IDisposable
         string path = assetPath.ToString();
         existing.assetPath = assetPath;
         existing.isReadOnly = source.isReadOnly;
-        existing.isSample = isDirectory && AssetSample.IsRoot(assetPath);
-        existing.isSampleContent = AssetSample.Contains(assetPath, isDirectory);
-        existing.parentAssetPath = AssetPath.Parse(GetParentPath(path));
+        existing.isSample = isDirectory && m_assetSample.IsRoot(assetPath);
+        existing.isSampleContent = m_assetSample.Contains(assetPath, isDirectory);
+        existing.parentAssetPath = new AssetPath(GetParentPath(path));
         existing.isDirectory = isDirectory;
         existing.extension = isDirectory
                              ? string.Empty
@@ -622,7 +623,7 @@ public sealed class AssetFileSystem : IDisposable
 
     private string GetParentPath(string relativePath)
     {
-        AssetPath path = AssetPath.Parse(relativePath ?? string.Empty);
+        var path = new AssetPath(relativePath ?? string.Empty);
         if (string.IsNullOrWhiteSpace(path.localPath))
         {
             return string.Empty;
@@ -640,9 +641,9 @@ public sealed class AssetFileSystem : IDisposable
     ) => NormalizeLocalPath(Path.Combine(NormalizeLocalPath(a), NormalizeLocalPath(b)));
 
     private string NormalizeLocalPath(string relativePath)
-        => new AssetPath(AssetSourceID.project, relativePath ?? string.Empty).localPath;
+        => new AssetPath(new AssetSourceID(), relativePath ?? string.Empty).localPath;
 
-    private static Guid CreateFallbackPersistentID(string path)
+    private Guid CreateFallbackPersistentID(string path)
     {
         byte[] pathBytes = Encoding.UTF8.GetBytes(path);
         Span<byte> namespaceBytes = stackalloc byte[16];
@@ -653,7 +654,7 @@ public sealed class AssetFileSystem : IDisposable
         return new Guid(hash.GetHashAndReset().AsSpan(0, 16));
     }
 
-    private static Guid CreateEntryPersistentID(Guid sourcePersistentID)
+    private Guid CreateEntryPersistentID(Guid sourcePersistentID)
     {
         Span<byte> input = stackalloc byte[32];
         sourcePersistentID.TryWriteBytes(input[..16]);

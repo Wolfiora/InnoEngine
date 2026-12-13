@@ -95,7 +95,7 @@ internal sealed class PluginCatalog
     public void Activate(PluginScanResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        PluginCandidate[] ordered = PluginSourceService.GetActivatableCandidates(result).ToArray();
+        PluginCandidate[] ordered = result.candidates.ToArray();
         FrozenDictionary<AssetSourceID, PluginCandidate> bySource = ordered.ToFrozenDictionary(
             static candidate => candidate.sourceMount.id,
             static candidate => candidate
@@ -156,7 +156,7 @@ internal sealed class PluginCatalog
             {
                 ((Action)handler)();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 if (failures is not null)
                 {

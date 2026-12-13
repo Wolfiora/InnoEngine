@@ -5,7 +5,6 @@ using System.IO.Compression;
 using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Xml.Linq;
@@ -60,17 +59,16 @@ public abstract class ScriptingPipelineFixture : IDisposable
         }
     }
 
-    private protected static int ReadVersion(Type type) => (int)type.GetProperty("version")!.GetValue(Activator.CreateInstance(type))!;
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private protected static WeakReference CaptureActiveType(
+    private protected static void AssertActiveVersion(
+        ScriptReloadHost reload,
         ScriptingFixture fixture,
         string typeName,
         int expectedVersion
     ) {
-        Type type = fixture.ResolveActiveType(typeName);
-        Assert.Equal(expectedVersion, ReadVersion(type));
-        return new WeakReference(type);
+        AuthoringType type = Assert.Single(reload.authoring.manifest!.types, item => item.name == typeName);
+        Assert.DoesNotContain(fixture.host.types.current.types, item => item.stableID == type.id);
+        var types = new Dictionary<string, Type> { ["version"] = typeof(int) };
+        Assert.Equal(expectedVersion, fixture.host.serialization.ReadScalarProperties(type.defaults, types)["version"]);
     }
 
     private protected static void CompleteUnloadVerification(ScriptReloadHost reload)

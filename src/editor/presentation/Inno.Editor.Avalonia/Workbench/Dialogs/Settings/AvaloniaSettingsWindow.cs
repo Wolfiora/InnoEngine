@@ -18,6 +18,12 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaSettingsWindow : Window
 {
+    private readonly AvaloniaContentControls m_contentControls = new();
+    private readonly AvaloniaFormFields m_formFields = new();
+    private readonly VerticalSyncSetting m_verticalSyncSetting = new();
+    private readonly ClearConsoleOnPlaySetting m_clearConsoleOnPlaySetting = new();
+    private readonly MaximumFrameRateSetting m_maximumFrameRateSetting = new();
+    private readonly CodeAnalysisDelaySetting m_codeAnalysisDelaySetting = new();
     private readonly SettingsEditSession m_session;
     private readonly IEditorInteractionHost m_interactions;
     private readonly Func<DragEventArgs, Guid?> m_resolveAssetDrag;
@@ -241,7 +247,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
         }
 
         content.Complete();
-        StackPanel controls = AvaloniaContentControls.Create(content, m_interactions, m_resolveAssetDrag, scope, Change);
+        StackPanel controls = m_contentControls.Create(content, m_interactions, m_resolveAssetDrag, scope, Change);
         if (controls.Children.Count == 0)
         {
             content.Retire();
@@ -393,7 +399,7 @@ internal sealed partial class AvaloniaSettingsWindow : Window
         return item;
     }
 
-    private static void Add(
+    private void Add(
         Grid grid,
         Control control,
         int row,

@@ -13,6 +13,8 @@ namespace InnoEngine.Editor;
 /// </summary>
 internal sealed class EditorProjectLauncher(string[] arguments)
 {
+    private readonly EditorAutomationSessions m_editorAutomationSessions = new();
+
     internal Task LaunchAsync(
         string directory,
         CancellationToken cancellationToken
@@ -63,7 +65,7 @@ internal sealed class EditorProjectLauncher(string[] arguments)
         while (!candidate.exit.IsCompleted)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            foreach (EditorAutomationSession session in EditorAutomationSessions.Discover(EditorAutomationSessions.defaultDirectory))
+            foreach (EditorAutomationSession session in m_editorAutomationSessions.Discover(m_editorAutomationSessions.defaultDirectory))
             {
                 if (session.processID != processID || session.startedAt < launchedAt
                     || !string.Equals(
@@ -74,7 +76,7 @@ internal sealed class EditorProjectLauncher(string[] arguments)
                 ) {
                     continue;
                 }
-                using EditorAutomationClient client = await EditorAutomationClient.ConnectAsync(session, cancellationToken)
+                using EditorAutomationClient client = await m_editorAutomationSessions.ConnectAsync(session, cancellationToken)
                     .ConfigureAwait(false);
                 // The handshake runs on the transport. A catalog request also requires the project owner to pump a frame.
                 EditorAutomationResponse response = await client.SendAsync(new EditorAutomationRequest

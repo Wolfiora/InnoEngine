@@ -12,16 +12,35 @@ namespace Inno.Adapter.Content.FileSystem;
 /// <summary>
 /// Coordinates complete cache validation, generation publication, and reader-safe retirement across processes.
 /// </summary>
-public static class FileContentPreparation
+public sealed class FileContentPreparation
 {
+    private readonly FileContentCacheOptions m_options;
+    private readonly ContentCacheValidator m_validator = new();
+    private readonly ContentCachePublication m_publication;
+    private readonly ContentCacheRetirement m_retirement = new();
+
+    /// <summary>
+    /// Creates a preparation service bound to one application cache and its lock policy.
+    /// </summary>
+    /// <param name="options">
+    /// The host-selected cache root and bounded lock wait shared by concurrent preparations.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// The host did not provide cache options.
+    /// </exception>
+    public FileContentPreparation(FileContentCacheOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        m_options = options;
+        m_publication = new ContentCachePublication(m_validator);
+    }
+
     /// <summary>
     /// Reuses only a completely verified generation or publishes a fully validated replacement.
     /// </summary>
     /// <param name="source">
     /// The borrowed immutable store retained by the caller until preparation completes.
-    /// </param>
-    /// <param name="options">
-    /// Host-selected cache ownership and bounded lock wait.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels preparation before ownership is returned; already committed content remains valid.
@@ -38,47 +57,47 @@ public static class FileContentPreparation
     /// <exception cref="OperationCanceledException">
     /// Preparation was canceled; no store ownership is returned.
     /// </exception>
-    public static async ValueTask<FileContentStore> PrepareAsync(
+    public async ValueTask<FileContentStore> PrepareAsync(
         IRuntimeContentStore source,
-        FileContentCacheOptions options,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
+        var leasesService = new FileLeaseSource();
         ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(options);
         cancellationToken.ThrowIfCancellationRequested();
-        string cache = Path.Combine(options.applicationCacheRoot, "Content", source.descriptor.contentHash);
-        PathBoundary.RequireUnlinkedPath(options.applicationCacheRoot, cache);
-        PathBoundary.RequireUnlinkedPath(cache, Path.Combine(cache, "install.lock"));
-        using FileLease writer = await FileLease.AcquireAsync(
+        string cache = Path.Combine(m_options.applicationCacheRoot, "Content", source.descriptor.contentHash);
+        paths.RequireUnlinkedPath(m_options.applicationCacheRoot, cache);
+        paths.RequireUnlinkedPath(cache, Path.Combine(cache, "install.lock"));
+        using FileLease writer = await leasesService.AcquireAsync(
             Path.Combine(cache, "install.lock"),
-            options.lockTimeout,
+            m_options.lockTimeout,
             cancellationToken
         ).ConfigureAwait(false);
         foreach (string entry in new[] { "generations", "staging", "leases", "current" })
         {
-            PathBoundary.RequireUnlinkedPath(cache, Path.Combine(cache, entry));
+            paths.RequireUnlinkedPath(cache, Path.Combine(cache, entry));
         }
         Directory.CreateDirectory(Path.Combine(cache, "generations"));
         string? current = ReadCurrent(cache);
         bool valid = current is not null
-                     && File.Exists(PathBoundary.RequireUnlinkedPath(cache, Path.Combine(cache, "leases", current + ".lock")))
-                     && await JobResourceManager.instance.RunAsync(() => ContentCacheValidator.Validate(
+                     && File.Exists(paths.RequireUnlinkedPath(cache, Path.Combine(cache, "leases", current + ".lock")))
+                     && await JobResourceManager.instance.RunAsync(() => m_validator.Validate(
                          Path.Combine(cache, "generations", current),
                          source.index,
                          cancellationToken
                      ), cancellationToken).ConfigureAwait(false);
         if (!valid)
         {
-            current = await ContentCachePublication.PublishAsync(cache, source, cancellationToken).ConfigureAwait(false);
+            current = await m_publication.PublishAsync(cache, source, cancellationToken).ConfigureAwait(false);
         }
-        FileLease reader = await FileLease.AcquireSharedAsync(
+        FileLease reader = await leasesService.AcquireSharedAsync(
             Path.Combine(cache, "leases", current + ".lock"),
-            options.lockTimeout,
+            m_options.lockTimeout,
             cancellationToken
         ).ConfigureAwait(false);
         try
         {
-            IReadOnlyList<string> diagnostics = await ContentCacheRetirement.RetireAsync(cache, current!).ConfigureAwait(false);
+            IReadOnlyList<string> diagnostics = await m_retirement.RetireAsync(cache, current!).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             return new FileContentStore(
                 source.descriptor,
@@ -94,7 +113,7 @@ public static class FileContentPreparation
         }
     }
 
-    private static string? ReadCurrent(string cache)
+    private string? ReadCurrent(string cache)
     {
         string pointer = Path.Combine(cache, "current");
         try

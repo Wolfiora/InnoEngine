@@ -17,6 +17,8 @@ internal static class NativeWindowTestHost
             .WrappingFailureDestroysOnlyTheNewlyOwnedWindow(),
         ["HostIntegrationTests.SingleWindowCapabilityRejectsCreationBeforeCallingHostAgain"] = () => new HostIntegrationTests()
             .SingleWindowCapabilityRejectsCreationBeforeCallingHostAgain(),
+        ["WindowOwnershipTests.ClosingOutOfOrderRetiresOnlyTheOwningApplicationRegistrations"] = () => new WindowOwnershipTests()
+            .ClosingOutOfOrderRetiresOnlyTheOwningApplicationRegistrations(),
         ["WindowOwnershipTests.ApplicationDirectoryContainsOnlyCreatedOrAdoptedWindows"] = () => new WindowOwnershipTests()
             .ApplicationDirectoryContainsOnlyCreatedOrAdoptedWindows(),
         ["WindowOwnershipTests.AdoptedWindowIsInvalidatedBeforeItsOriginalOwnerDestroysIt"] = () => new WindowOwnershipTests()
@@ -25,6 +27,8 @@ internal static class NativeWindowTestHost
             .CrossApplicationReleaseAndCrossThreadCreationAreRejected(),
         ["WindowSurfaceTests.OwnedAndBorrowedWrappersUseTheSameHostSurfaceResolution"] = () => new WindowSurfaceTests()
             .OwnedAndBorrowedWrappersUseTheSameHostSurfaceResolution(),
+        ["Sdl3WindowOperationsTests.InvalidInputFailsBeforeCreatingAWindow"] = () => new Sdl3WindowOperationsTests()
+            .InvalidInputFailsBeforeCreatingAWindow(),
         ["Sdl3WindowOperationsTests.CreationPreservesOptionsAndLeavesRegistrationToTheOwner.False.False"] = () => new Sdl3WindowOperationsTests().CreationPreservesOptionsAndLeavesRegistrationToTheOwner(
             false,
             false

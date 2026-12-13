@@ -125,6 +125,8 @@ public sealed class ManagedBuildInputSnapshot
     /// </summary>
     public sealed class Reader
     {
+        private readonly PathBoundary m_paths = new();
+
         private readonly ManagedBuildInputReader m_managedBuildInputReader = new();
 
         /// <summary>
@@ -180,7 +182,7 @@ public sealed class ManagedBuildInputSnapshot
             ArgumentException.ThrowIfNullOrWhiteSpace(project);
             cancellationToken.ThrowIfCancellationRequested();
             string selected = new PhysicalPathResolver().Resolve(Path.GetFullPath(project, context.engineRoot));
-            PathBoundary.RequireContained(context.engineRoot, selected);
+            m_paths.RequireContained(context.engineRoot, selected);
             if (!File.Exists(selected))
             {
                 throw new FileNotFoundException("The managed input entry project is absent.", selected);

@@ -25,11 +25,11 @@ public abstract class AssetTextDraftHistory(AssetTextDocuments documents) : Edit
         try
         {
             documents.drafts.ValidateHistory(change, direction);
-            return EditorHistoryAvailability.Available();
+            return new EditorHistoryAvailability();
         }
         catch (Exception exception) when (IsRecoverable(exception))
         {
-            return EditorHistoryAvailability.Unavailable(exception.Message);
+            return new EditorHistoryAvailability(exception.Message);
         }
     }
 
@@ -42,11 +42,11 @@ public abstract class AssetTextDraftHistory(AssetTextDocuments documents) : Edit
         try
         {
             documents.drafts.ApplyHistory(change, direction);
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
         catch (Exception exception) when (IsRecoverable(exception))
         {
-            return EditorHistoryResult.Failure(exception.Message);
+            return new EditorHistoryResult(exception.Message);
         }
     }
 
@@ -59,5 +59,5 @@ public abstract class AssetTextDraftHistory(AssetTextDocuments documents) : Edit
 
     private bool IsRecoverable(Exception exception)
         => (exception is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or FormatException)
-           && RetirementPendingException.Find(exception) is null;
+           && new RetirementFailure(exception).FindPending() is null;
 }

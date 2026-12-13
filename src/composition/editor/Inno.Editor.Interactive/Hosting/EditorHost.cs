@@ -60,6 +60,7 @@ internal sealed class EditorHost : ShellHost
 {
     private const string LOG_DIRECTORY_NAME = "Logs";
     private const string BOOT_LOG_FILE_NAME = "EditorBoot.log";
+    private readonly AssetSample m_assetSample = new();
 
     private readonly DefaultEngine m_composition = new();
     private readonly EditorLaunchOptions m_launch;
@@ -288,7 +289,7 @@ internal sealed class EditorHost : ShellHost
         {
             m_editorLayer?.QuiescePlayMode();
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
         {
             cleanupFailures.Add(exception);
         }
@@ -303,7 +304,7 @@ internal sealed class EditorHost : ShellHost
         {
             m_resources.Dispose();
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
         {
             cleanupFailures.Add(exception);
         }
@@ -408,7 +409,7 @@ internal sealed class EditorHost : ShellHost
                         () => adapters.audio.CreateDevice(adapterSelection.audio, new AudioBackendOptions()),
                         () => (
                             composition.project.settings.TryGet(
-                                AudioProjectSettings.settingID,
+                                new ProjectSettingID(AudioProjectSettings.SETTING_PROTOCOL_ID),
                                 out AudioProjectSettings? configured
                             )
                             && configured is not null
@@ -725,7 +726,10 @@ internal sealed class EditorHost : ShellHost
                 ? activeAuthoring.assets
                 : activeAuthoring.assets.ForScope(AssetDeploymentScope.Runtime),
                 () => (
-                    activeAuthoring.settings.TryGet(AudioProjectSettings.settingID, out AudioProjectSettings? settings)
+                    activeAuthoring.settings.TryGet(
+                        new ProjectSettingID(AudioProjectSettings.SETTING_PROTOCOL_ID),
+                        out AudioProjectSettings? settings
+                    )
                     && settings is not null
                     ? settings
                     : new AudioProjectSettings()
@@ -781,8 +785,8 @@ internal sealed class EditorHost : ShellHost
     private string FindDefaultStartupScene(AssetPipeline assets)
     {
         foreach (AssetFileEntry entry in assets.GetFileSystemEntries(includeDirectories: false)
-            .Where(static entry => entry.source == AssetSourceID.project)
-            .Where(static entry => !AssetSample.IsRuntimeExcluded(entry.assetPath, isDirectory: false))
+            .Where(static entry => entry.source == new AssetSourceID())
+            .Where(entry => !m_assetSample.IsRuntimeExcluded(entry.assetPath, isDirectory: false))
             .OrderBy(static entry => entry.assetPath.localPath, StringComparer.Ordinal)
         ) {
             if (assets.TryGetAssetType(entry.assetPath, out Type? type) && type == typeof(SceneAsset))

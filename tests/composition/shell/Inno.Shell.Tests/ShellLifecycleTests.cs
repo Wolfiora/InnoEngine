@@ -321,13 +321,13 @@ public sealed class ShellLifecycleTests
     {
         public static readonly AdapterSelection ADAPTERS = new()
         {
-            platform = PlatformBackendID.sdl3,
-            input = InputBackendID.events,
-            rendering = RenderingBackendID.bgfx,
-            storage = StorageBackendID.fileSystem,
-            audio = AudioBackendID.miniAudio,
-            text = TextBackendID.freeTypeHarfBuzz,
-            ui = UIBackendID.rmlUI
+            platform = new PlatformBackendID(PlatformBackendID.SDL3),
+            input = new InputBackendID(InputBackendID.EVENTS),
+            rendering = new RenderingBackendID(RenderingBackendID.BGFX),
+            storage = new StorageBackendID(StorageBackendID.FILE_SYSTEM),
+            audio = new AudioBackendID(AudioBackendID.MINI_AUDIO),
+            text = new TextBackendID(TextBackendID.FREE_TYPE_HARF_BUZZ),
+            ui = new UIBackendID(UIBackendID.RML_UI)
         };
 
         public TestCatalog()
@@ -348,13 +348,13 @@ public sealed class ShellLifecycleTests
         public IAudioBackendFactory audio => this;
         public ITextBackendFactory text => this;
         public IUIBackendFactory ui => this;
-        IReadOnlyList<PlatformBackendID> IPlatformBackendFactory.supportedBackends => [PlatformBackendID.sdl3];
-        IReadOnlyList<InputBackendID> IInputBackendFactory.supportedBackends => [InputBackendID.events];
-        IReadOnlyList<RenderingBackendID> IRenderingBackendFactory.supportedBackends => [RenderingBackendID.bgfx];
-        IReadOnlyList<StorageBackendID> IStorageBackendFactory.supportedBackends => [StorageBackendID.fileSystem];
-        IReadOnlyList<AudioBackendID> IAudioBackendFactory.supportedBackends => [AudioBackendID.miniAudio];
-        IReadOnlyList<TextBackendID> ITextBackendFactory.supportedBackends => [TextBackendID.freeTypeHarfBuzz];
-        IReadOnlyList<UIBackendID> IUIBackendFactory.supportedBackends => [UIBackendID.rmlUI];
+        IReadOnlyList<PlatformBackendID> IPlatformBackendFactory.supportedBackends => [ADAPTERS.platform];
+        IReadOnlyList<InputBackendID> IInputBackendFactory.supportedBackends => [ADAPTERS.input];
+        IReadOnlyList<RenderingBackendID> IRenderingBackendFactory.supportedBackends => [ADAPTERS.rendering];
+        IReadOnlyList<StorageBackendID> IStorageBackendFactory.supportedBackends => [ADAPTERS.storage];
+        IReadOnlyList<AudioBackendID> IAudioBackendFactory.supportedBackends => [ADAPTERS.audio];
+        IReadOnlyList<TextBackendID> ITextBackendFactory.supportedBackends => [ADAPTERS.text];
+        IReadOnlyList<UIBackendID> IUIBackendFactory.supportedBackends => [ADAPTERS.ui];
 
         public IPlatformApplication CreateApplication(PlatformBackendID backend)
         {

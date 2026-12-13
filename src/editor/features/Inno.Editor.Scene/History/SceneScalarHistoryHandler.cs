@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using Inno.Editor.Interactions;
 using Inno.Scene;
 using Inno.Scene.Layers;
@@ -25,8 +26,7 @@ internal sealed class SceneScalarHistoryHandler : EditorHistoryHandler
     /// <param name="change">
     /// The borrowed history payload.
     /// </param>
-    protected override void Validate(EditorHistoryChange change)
-        => _ = SceneScalarHistoryData.Decode(change.payload.ReadBytes());
+    protected override void Validate(EditorHistoryChange change) => _ = Decode(change.payload.ReadBytes());
 
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -50,16 +50,16 @@ internal sealed class SceneScalarHistoryHandler : EditorHistoryHandler
     ) {
         try
         {
-            SceneScalarHistoryData data = SceneScalarHistoryData.Decode(change.payload.ReadBytes());
+            SceneScalarHistoryData data = Decode(change.payload.ReadBytes());
             return Resolve(data) is not null
-                   ? EditorHistoryAvailability.Available()
-                   : EditorHistoryAvailability.Unavailable(
+                   ? new EditorHistoryAvailability()
+                   : new EditorHistoryAvailability(
                        $"Scene target '{data.targetID}' is no longer available for '{data.scalarKind}'."
                    );
         }
         catch (Exception exception)
         {
-            return EditorHistoryAvailability.Unavailable($"Scene scalar history payload is invalid: {exception.Message}");
+            return new EditorHistoryAvailability($"Scene scalar history payload is invalid: {exception.Message}");
         }
     }
 
@@ -85,7 +85,7 @@ internal sealed class SceneScalarHistoryHandler : EditorHistoryHandler
     ) {
         try
         {
-            SceneScalarHistoryData data = SceneScalarHistoryData.Decode(change.payload.ReadBytes());
+            SceneScalarHistoryData data = Decode(change.payload.ReadBytes());
             EngineObject target = Resolve(data)
                                   ?? throw new InvalidOperationException($"Scene target '{data.targetID}' is no longer available.");
             string rollback = GetValue(target, data.scalarKind);
@@ -106,13 +106,13 @@ internal sealed class SceneScalarHistoryHandler : EditorHistoryHandler
                         $"Scene scalar update failed: {exception.Message} Rollback failed: {rollbackException.Message}"
                     );
                 }
-                return EditorHistoryResult.Failure(exception.Message);
+                return new EditorHistoryResult(exception.Message);
             }
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
         catch (Exception exception)
         {
-            return EditorHistoryResult.Failure(exception.Message);
+            return new EditorHistoryResult(exception.Message);
         }
     }
 
@@ -143,8 +143,8 @@ internal sealed class SceneScalarHistoryHandler : EditorHistoryHandler
         }
         try
         {
-            SceneScalarHistoryData previous = SceneScalarHistoryData.Decode(older.payload.ReadBytes());
-            SceneScalarHistoryData current = SceneScalarHistoryData.Decode(newer.payload.ReadBytes());
+            SceneScalarHistoryData previous = Decode(older.payload.ReadBytes());
+            SceneScalarHistoryData current = Decode(newer.payload.ReadBytes());
             if (previous.targetID != current.targetID
                 || previous.scalarKind != current.scalarKind
                 || Stopwatch.GetElapsedTime(previous.timestamp, current.timestamp).TotalSeconds > MERGE_WINDOW_SECONDS
@@ -160,7 +160,7 @@ internal sealed class SceneScalarHistoryHandler : EditorHistoryHandler
             );
             merged = new EditorHistoryChange(
                 SceneHistoryKinds.SCALAR,
-                EditorHistoryPayload.FromBytes(data.Encode()),
+                new EditorHistoryPayload(data.Encode()),
                 older.mergeKey
             );
             return true;
@@ -225,5 +225,21 @@ internal sealed class SceneScalarHistoryHandler : EditorHistoryHandler
             default:
                 throw new InvalidOperationException($"Unsupported scene scalar '{kind}'.");
         }
+    }
+
+    private SceneScalarHistoryData Decode(byte[] bytes)
+    {
+        using var reader = new SceneHistoryReader(bytes, "scalar");
+        var targetID = new Guid(reader.ReadBytes(16));
+        SceneScalarKind scalarKind = (SceneScalarKind)reader.ReadByte();
+        if (!Enum.IsDefined(scalarKind))
+        {
+            throw new InvalidDataException($"Unknown scene scalar history kind '{scalarKind}'.");
+        }
+        string before = reader.ReadString();
+        string after = reader.ReadString();
+        long timestamp = reader.ReadInt64();
+        reader.EnsureComplete();
+        return new SceneScalarHistoryData(targetID, scalarKind, before, after, timestamp);
     }
 }

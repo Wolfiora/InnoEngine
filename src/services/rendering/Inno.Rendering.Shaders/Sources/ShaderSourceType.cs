@@ -9,6 +9,81 @@ namespace Inno.Rendering.Shaders;
 /// </summary>
 public sealed class ShaderSourceType
 {
+    /// <summary>
+    /// Creates an opaque storage binding value with a complete element, format and access contract.
+    /// </summary>
+    /// <param name="storage">
+    /// Resource description, independent of any actual GPU object.
+    /// </param>
+    public ShaderSourceType(ShaderStorageType storage)
+        : this("storage", null, 0, [], storage ?? throw new ArgumentNullException(nameof(storage))) {}
+
+    /// <summary>
+    /// Creates an atomic type supplied by a language or graph target.
+    /// </summary>
+    /// <param name="id">
+    /// Canonical type identity, such as float3, texture2d, or a provider-qualified opaque type.
+    /// </param>
+    public ShaderSourceType(string id)
+        : this(id, null, 0, []) {}
+
+    /// <summary>
+    /// Creates a fixed-length array without collapsing its element type.
+    /// </summary>
+    /// <param name="element">
+    /// Element type.
+    /// </param>
+    /// <param name="count">
+    /// Positive fixed element count.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The element is void or an opaque storage binding.
+    /// </exception>
+    public ShaderSourceType(
+        ShaderSourceType element,
+        int count
+    ) : this("array", element, count, [])
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        if (element.id == "void" || element.storage is not null)
+        {
+            throw new ArgumentException("An array cannot contain void values or opaque storage bindings.", nameof(element));
+        }
+    }
+
+    /// <summary>
+    /// Creates a nominal structure with a validated immutable field layout.
+    /// </summary>
+    /// <param name="id">
+    /// Public structure identity shared by alternative implementations.
+    /// </param>
+    /// <param name="fields">
+    /// Unique named fields in declaration order.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The identity is reserved, or fields are empty, null, or duplicated.
+    /// </exception>
+    public ShaderSourceType(
+        string id,
+        IEnumerable<ShaderSourceField> fields
+    ) {
+        ArgumentNullException.ThrowIfNull(fields);
+        if (id == "void")
+        {
+            throw new ArgumentException("Void is reserved for the absence of a return value.", nameof(id));
+        }
+        ShaderSourceField[] snapshot = fields.ToArray();
+        if (snapshot.Length == 0 || snapshot.Any(static field => field is null)
+            || snapshot.Select(static field => field.name).Distinct(StringComparer.Ordinal).Count() != snapshot.Length
+        ) {
+            throw new ArgumentException("A structure requires unique named fields.", nameof(fields));
+        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        this.id = id;
+        this.fields = Array.AsReadOnly(snapshot);
+    }
+
     private ShaderSourceType(
         string id,
         ShaderSourceType? element,
@@ -81,89 +156,5 @@ public sealed class ShaderSourceType
             }
         }
         return true;
-    }
-
-    /// <summary>
-    /// Creates an opaque storage binding value with a complete element, format and access contract.
-    /// </summary>
-    /// <param name="storage">
-    /// Resource description, independent of any actual GPU object.
-    /// </param>
-    /// <returns>
-    /// An immutable storage handle type; it cannot be constructed or copied as an aggregate.
-    /// </returns>
-    public static ShaderSourceType Storage(ShaderStorageType storage)
-        => new("storage", null, 0, [], storage ?? throw new ArgumentNullException(nameof(storage)));
-
-    /// <summary>
-    /// Creates an atomic type supplied by a language or graph target.
-    /// </summary>
-    /// <param name="id">
-    /// Canonical type identity, such as float3, texture2d, or a provider-qualified opaque type.
-    /// </param>
-    /// <returns>
-    /// An immutable atomic type.
-    /// </returns>
-    public static ShaderSourceType Atomic(string id) => new(id, null, 0, []);
-
-    /// <summary>
-    /// Creates a fixed-length array without collapsing its element type.
-    /// </summary>
-    /// <param name="element">
-    /// Element type.
-    /// </param>
-    /// <param name="count">
-    /// Positive fixed element count.
-    /// </param>
-    /// <returns>
-    /// An immutable array type.
-    /// </returns>
-    /// <exception cref="ArgumentException">
-    /// The element is void or an opaque storage binding.
-    /// </exception>
-    public static ShaderSourceType ArrayOf(
-        ShaderSourceType element,
-        int count
-    ) {
-        ArgumentNullException.ThrowIfNull(element);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-        if (element.id == "void" || element.storage is not null)
-        {
-            throw new ArgumentException("An array cannot contain void values or opaque storage bindings.", nameof(element));
-        }
-        return new("array", element, count, []);
-    }
-
-    /// <summary>
-    /// Creates a nominal structure with a validated immutable field layout.
-    /// </summary>
-    /// <param name="id">
-    /// Public structure identity shared by alternative implementations.
-    /// </param>
-    /// <param name="fields">
-    /// Unique named fields in declaration order.
-    /// </param>
-    /// <returns>
-    /// An immutable structure type.
-    /// </returns>
-    /// <exception cref="ArgumentException">
-    /// The identity is reserved, or fields are empty, null, or duplicated.
-    /// </exception>
-    public static ShaderSourceType Structure(
-        string id,
-        IEnumerable<ShaderSourceField> fields
-    ) {
-        ArgumentNullException.ThrowIfNull(fields);
-        if (id == "void")
-        {
-            throw new ArgumentException("Void is reserved for the absence of a return value.", nameof(id));
-        }
-        ShaderSourceField[] snapshot = fields.ToArray();
-        if (snapshot.Length == 0 || snapshot.Any(static field => field is null)
-            || snapshot.Select(static field => field.name).Distinct(StringComparer.Ordinal).Count() != snapshot.Length
-        ) {
-            throw new ArgumentException("A structure requires unique named fields.", nameof(fields));
-        }
-        return new(id, null, 0, snapshot);
     }
 }

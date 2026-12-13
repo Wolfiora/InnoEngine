@@ -9,6 +9,7 @@ namespace Inno.Editor.SettingsEditing;
 [EditorModule("diagnostics-logging", order: int.MinValue)]
 internal sealed class LoggingModule : EditorModule
 {
+    private readonly ClearConsoleOnPlaySetting m_clearConsoleOnPlaySetting = new();
     private readonly IEditorConsole m_console;
     private readonly EditorSettings m_settings;
     private IDisposable? m_settingsSubscription;
@@ -48,5 +49,5 @@ internal sealed class LoggingModule : EditorModule
     protected override void OnDispose() => m_settingsSubscription?.Dispose();
 
     private void ApplySettings(EditorSettings settings)
-        => m_console.clearOnPlay = ClearConsoleOnPlaySetting.Get(settings.Get(ClearConsoleOnPlaySetting.PATH));
+        => m_console.clearOnPlay = m_clearConsoleOnPlaySetting.Get(settings.Get(ClearConsoleOnPlaySetting.PATH));
 }

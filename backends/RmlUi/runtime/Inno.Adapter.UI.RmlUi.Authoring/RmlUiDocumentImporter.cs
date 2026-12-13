@@ -13,6 +13,10 @@ namespace Inno.Adapter.UI.RmlUi.Authoring;
 [AssetImporter("inno.ui.rml-document")]
 public sealed class RmlUiDocumentImporter : AssetImporter<UIDocumentAsset>
 {
+    private readonly UIDocumentLanguageID m_language = new(RmlUiBackend.DOCUMENT_LANGUAGE);
+
+    private readonly UIDocumentImportPipeline m_documentPipeline = new();
+
     /// <summary>
     /// Gets the normalized source extensions accepted by this importer.
     /// </summary>
@@ -37,11 +41,5 @@ public sealed class RmlUiDocumentImporter : AssetImporter<UIDocumentAsset>
         AssetImportContext context,
         AssetImportWriter<UIDocumentAsset> output,
         CancellationToken cancellationToken
-    ) => UIDocumentImportPipeline.ImportAsync(
-        context,
-        output,
-        RmlUiIdentifiers.documentLanguage,
-        RmlUiIdentifiers.backend.value,
-        cancellationToken
-    );
+    ) => m_documentPipeline.ImportAsync(context, output, m_language, UIBackendID.RML_UI, cancellationToken);
 }

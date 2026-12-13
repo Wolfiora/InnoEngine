@@ -35,7 +35,7 @@ internal sealed partial class AnimationWorkspace
             return Field("Value", toggle);
         }
         bool text = property.kind is EditorActionValueKind.Text or EditorActionValueKind.Guid;
-        Control input = AvaloniaInspector.CreateDataText(
+        Control input = m_inspectorControls.CreateDataText(
             "Value",
             value,
             text,
@@ -86,7 +86,7 @@ internal sealed partial class AnimationWorkspace
         return picker;
     }
 
-    private static Control? ExtensionSegmentFields(
+    private Control? ExtensionSegmentFields(
         AnimationAsset asset,
         AnimationMotion motion,
         AnimationExtensionTrack? track,
@@ -106,7 +106,7 @@ internal sealed partial class AnimationWorkspace
         }
         AnimationExtensionKey key = track.keys[index];
         IReadOnlyDictionary<string, string> modes = editor.transitionModes;
-        var segment = new AnimationSegmentEditor(modes.Select(mode => new Choice<string?>(mode.Key, mode.Value)))
+        var segment = new AnimationSegmentEditor(this, modes.Select(mode => new Choice<string?>(mode.Key, mode.Value)))
         {
             IsEnabled = canEdit && modes.Count > 0
         };
@@ -147,10 +147,12 @@ internal sealed partial class AnimationWorkspace
         private readonly ComboBox m_picker;
         private readonly AnimationCurveEditor m_curve = new() { Height = 140 };
 
-        internal AnimationSegmentEditor(IEnumerable<Choice<string?>> supported)
-        {
+        internal AnimationSegmentEditor(
+            AnimationWorkspace workspace,
+            IEnumerable<Choice<string?>> supported
+        ) {
             Classes.Add("inspector-fields");
-            m_picker = Picker([new Choice<string?>(null, "Step"), ..supported], (string?)null);
+            m_picker = workspace.Picker([new Choice<string?>(null, "Step"), ..supported], (string?)null);
             var frame = new Border
             {
                 Classes = { "document-inspector-frame" },
@@ -164,7 +166,7 @@ internal sealed partial class AnimationWorkspace
                 _,
                 _
             ) => frame.IsVisible = transition is not null;
-            Children.Add(Field("Transition", m_picker));
+            Children.Add(workspace.Field("Transition", m_picker));
             Children.Add(frame);
         }
 
@@ -176,7 +178,7 @@ internal sealed partial class AnimationWorkspace
             string? transitionID,
             AnimationBezierCurve? value
         ) {
-            m_curve.curve = value ?? AnimationBezierCurve.linear;
+            m_curve.curve = value ?? new AnimationBezierCurve();
             Choice<string?>[] choices = m_picker.Items.Cast<Choice<string?>>().ToArray();
             m_picker.SelectedItem = choices.FirstOrDefault(choice => choice.id == transitionID) ?? choices[0];
         }

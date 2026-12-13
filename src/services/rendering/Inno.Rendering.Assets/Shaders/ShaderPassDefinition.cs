@@ -45,7 +45,7 @@ public struct ShaderPassDefinition
         this.name = name;
         this.programKind = programKind;
         this.requiredFeatures = requiredFeatures;
-        this.renderState = renderState ?? ShaderRenderState.opaque;
+        this.renderState = renderState ?? new ShaderRenderState(new RenderBlendState(RenderBlendMode.Opaque));
         this.metadata = metadata?.ToArray() ?? [];
     }
 
@@ -81,5 +81,10 @@ public struct ShaderPassDefinition
     /// A detached declaration whose metadata can be changed without affecting this declaration.
     /// Missing metadata is represented by an empty collection.
     /// </returns>
-    public ShaderPassDefinition Copy() => ShaderDefinitionSnapshot.Copy(this);
+    public ShaderPassDefinition Copy()
+    {
+        ShaderPassDefinition result = this;
+        result.metadata = metadata?.ToArray() ?? [];
+        return result;
+    }
 }

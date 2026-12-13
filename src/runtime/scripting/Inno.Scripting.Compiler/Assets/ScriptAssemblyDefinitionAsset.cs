@@ -140,7 +140,7 @@ public sealed class ScriptAssemblyDefinitionAsset : AssetObject
         var references = new ScriptPackageReference[packageReferences.Length];
         for (int index = 0; index < packageReferences.Length; index++)
         {
-            ScriptPackageReference reference = ScriptPackageReference.Parse(packageReferences[index]);
+            var reference = new ScriptPackageReference(packageReferences[index]);
             if (!ids.Add(reference.id))
             {
                 throw new ArgumentException($"Package '{reference.id}' is declared more than once.");
@@ -156,7 +156,7 @@ public sealed class ScriptAssemblyDefinitionAsset : AssetObject
         foreach (string path in managedReferences)
         {
             if (string.IsNullOrWhiteSpace(path)
-                || !string.Equals(AssetPath.Project(path).localPath, path, StringComparison.Ordinal)
+                || !string.Equals(new AssetPath(new AssetSourceID(), path).localPath, path, StringComparison.Ordinal)
                 || !string.Equals(Path.GetExtension(path), ".dll", StringComparison.OrdinalIgnoreCase)
                 || path.Contains(':')
                 || path.Contains("//", StringComparison.Ordinal)

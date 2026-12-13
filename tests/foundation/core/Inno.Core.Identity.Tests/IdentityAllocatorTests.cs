@@ -20,7 +20,7 @@ public sealed class IdentityAllocatorTests
         Assert.Null(identity.runtimeIdentity);
         Assert.Null(identity.Resolve<Entity>());
         Assert.Null(m_allocator.Get<Entity>(identity.persistentID));
-        Assert.False(IdentityAllocator.hasCurrent);
+        Assert.False(m_allocator.isCurrent);
         Assert.Throws<ObjectDisposedException>(() => IdentityAllocator.current);
         Assert.Throws<ObjectDisposedException>(() => m_allocator.Register(entity));
         using var reopened = new IdentityAllocator();
@@ -39,11 +39,15 @@ public sealed class IdentityAllocatorTests
 
         Assert.Throws<InvalidOperationException>(outer.Dispose);
         Assert.Same(nested, IdentityAllocator.current);
+        Assert.False(m_allocator.isCurrent);
+        Assert.True(nested.isCurrent);
         inner.Dispose();
         Assert.Same(m_allocator, IdentityAllocator.current);
+        Assert.True(m_allocator.isCurrent);
+        Assert.False(nested.isCurrent);
         outer.Dispose();
 
-        Assert.False(IdentityAllocator.hasCurrent);
+        Assert.False(m_allocator.isCurrent);
         Assert.Throws<InvalidOperationException>(static () => IdentityAllocator.current);
     }
 

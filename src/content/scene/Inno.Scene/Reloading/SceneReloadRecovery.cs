@@ -22,7 +22,7 @@ internal sealed class SceneReloadRecovery : ISceneReloadStateTransfer
     ) {
         m_transfer = transfer;
         m_recovery = new ReferenceRecoveryTransaction(
-            ReferenceCatalog.Create(
+            new ReferenceCatalog(
                 context.candidate.version,
                 [new SceneElementReferenceResolver(world, context.candidate), assets]
             ),
@@ -63,7 +63,7 @@ internal sealed class SceneReloadRecovery : ISceneReloadStateTransfer
                 m_recovery.Complete();
             }
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             pending = true;
             throw;

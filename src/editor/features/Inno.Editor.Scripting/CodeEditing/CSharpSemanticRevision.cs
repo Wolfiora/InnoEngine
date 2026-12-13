@@ -17,33 +17,50 @@ namespace Inno.Editor.Scripting;
 
 internal sealed class CSharpSemanticRevision(
     Document document,
-    EditorTextSnapshot snapshot
+    EditorTextSnapshot snapshot,
+    CSharpScriptWorkspace workspace
 ) : IEditorTextSemanticRevision
 {
     /// <inheritdoc/>
-    public async Task<EditorTextAnalysis> AnalyzeAsync(CancellationToken cancellationToken)
+    public Task<EditorTextAnalysis> AnalyzeAsync(CancellationToken cancellationToken)
+        => workspace.RunAsync(AnalyzeDraftAsync, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<EditorTextCompletion>> CompleteAsync(
+        int offset,
+        CancellationToken cancellationToken
+    ) => workspace.RunAsync(token => CompleteDraftAsync(offset, token), cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<string?> HoverAsync(
+        int offset,
+        CancellationToken cancellationToken
+    ) => workspace.RunAsync(token => ReadHoverAsync(offset, token), cancellationToken);
+
+    private async ValueTask<EditorTextAnalysis> AnalyzeDraftAsync(CancellationToken cancellationToken)
     {
-        EditorTextAnalysis syntax = CSharpTextLanguage.AnalyzeSyntax(snapshot, cancellationToken);
+        EditorTextAnalysis syntax = workspace.syntax.Analyze(snapshot, cancellationToken);
         IEnumerable<ClassifiedSpan> classified = await Classifier.GetClassifiedSpansAsync(
             document,
             new TextSpan(0, snapshot.text.Length),
             cancellationToken
         ).ConfigureAwait(false);
         List<EditorTextSpan> spans = syntax.spans
-            .Where(static span => span.style != EditorTextStyle.METHOD && span.style != EditorTextStyle.FIELD)
+            .Where(span => span.style != workspace.syntax.styles.methodStyle && span.style != workspace.syntax.styles.fieldStyle)
             .ToList();
         foreach (ClassifiedSpan span in classified)
         {
-            if (Style(span.ClassificationType) is { } style)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (GetStyle(span.ClassificationType) is { } style)
             {
-                spans.Add(new EditorTextSpan(ToRange(span.TextSpan), style));
+                spans.Add(new EditorTextSpan(workspace.syntax.GetRange(span.TextSpan), style));
             }
         }
         SemanticModel model = (await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false))!;
         EditorTextDiagnostic[] diagnostics = model.GetDiagnostics(cancellationToken: cancellationToken)
             .Where(static diagnostic => diagnostic.Location.IsInSource && diagnostic.Severity >= DiagnosticSeverity.Warning)
-            .Select(static diagnostic => new EditorTextDiagnostic(
-                ToRange(diagnostic.Location.SourceSpan),
+            .Select(diagnostic => new EditorTextDiagnostic(
+                workspace.syntax.GetRange(diagnostic.Location.SourceSpan),
                 diagnostic.GetMessage(),
                 diagnostic.Severity == DiagnosticSeverity.Error
             ))
@@ -51,8 +68,7 @@ internal sealed class CSharpSemanticRevision(
         return new EditorTextAnalysis(spans.OrderBy(static span => span.range.offset).ToArray(), syntax.symbols, diagnostics);
     }
 
-    /// <inheritdoc/>
-    public async Task<IReadOnlyList<EditorTextCompletion>> CompleteAsync(
+    private async ValueTask<IReadOnlyList<EditorTextCompletion>> CompleteDraftAsync(
         int offset,
         CancellationToken cancellationToken
     ) {
@@ -93,9 +109,9 @@ internal sealed class CSharpSemanticRevision(
                 .ConfigureAwait(false);
             ISymbol? symbol = symbols[item.FilterText].FirstOrDefault();
             EditorTextEdit[] edits = (change.TextChanges.IsDefaultOrEmpty ? [change.TextChange] : change.TextChanges)
-                .Select(static edit => new EditorTextEdit(ToRange(edit.Span), edit.NewText ?? string.Empty))
+                .Select(edit => new EditorTextEdit(workspace.syntax.GetRange(edit.Span), edit.NewText ?? string.Empty))
                 .ToArray();
-            EditorTextRange range = ToRange(list.Span);
+            EditorTextRange range = workspace.syntax.GetRange(list.Span);
             var completion = new EditorTextCompletion(
                 item.DisplayText,
                 WithDocumentation(description?.Text ?? string.Empty, symbol, cancellationToken),
@@ -111,8 +127,7 @@ internal sealed class CSharpSemanticRevision(
         return results;
     }
 
-    /// <inheritdoc/>
-    public async Task<string?> HoverAsync(
+    private async ValueTask<string?> ReadHoverAsync(
         int offset,
         CancellationToken cancellationToken
     ) {
@@ -137,7 +152,7 @@ internal sealed class CSharpSemanticRevision(
         return WithDocumentation(description, symbol, cancellationToken);
     }
 
-    private static string WithDocumentation(
+    private string WithDocumentation(
         string description,
         ISymbol? symbol,
         CancellationToken cancellationToken
@@ -179,7 +194,7 @@ internal sealed class CSharpSemanticRevision(
         }
     }
 
-    private static string DocumentationText(XNode node)
+    private string DocumentationText(XNode node)
         => node switch
     {
         XText text => text.Value,
@@ -190,19 +205,17 @@ internal sealed class CSharpSemanticRevision(
         _ => string.Empty
     };
 
-    private static EditorTextRange ToRange(TextSpan span) => new(span.Start, span.Length);
-
-    private static EditorTextStyle? Style(string classification)
+    private EditorTextStyle? GetStyle(string classification)
         => classification switch
     {
         ClassificationTypeNames.ClassName or ClassificationTypeNames.RecordClassName or ClassificationTypeNames.StructName
         or ClassificationTypeNames.RecordStructName or ClassificationTypeNames.EnumName or ClassificationTypeNames.InterfaceName
-        or ClassificationTypeNames.DelegateName or ClassificationTypeNames.TypeParameterName => EditorTextStyle.TYPE,
-        ClassificationTypeNames.MethodName or ClassificationTypeNames.ExtensionMethodName => EditorTextStyle.METHOD,
+        or ClassificationTypeNames.DelegateName or ClassificationTypeNames.TypeParameterName => workspace.syntax.styles.typeStyle,
+        ClassificationTypeNames.MethodName or ClassificationTypeNames.ExtensionMethodName => workspace.syntax.styles.methodStyle,
         ClassificationTypeNames.FieldName or ClassificationTypeNames.ConstantName or ClassificationTypeNames.PropertyName
-        or ClassificationTypeNames.EventName or ClassificationTypeNames.EnumMemberName => EditorTextStyle.FIELD,
-        ClassificationTypeNames.ParameterName => EditorTextStyle.PARAMETER,
-        ClassificationTypeNames.LocalName => EditorTextStyle.LOCAL,
+        or ClassificationTypeNames.EventName or ClassificationTypeNames.EnumMemberName => workspace.syntax.styles.fieldStyle,
+        ClassificationTypeNames.ParameterName => workspace.syntax.styles.parameterStyle,
+        ClassificationTypeNames.LocalName => workspace.syntax.styles.localStyle,
         _ => null
     };
 }

@@ -2,9 +2,9 @@ using System;
 
 namespace Inno.Editor.Settings;
 
-internal static class EditorSettingsPathUtility
+internal sealed class EditorSettingsPathUtility
 {
-    internal static (string path, string parentPath, string label) Parse(string path)
+    internal (string path, string parentPath, string label) Parse(string path)
     {
         string normalized = Normalize(path);
         int separator = normalized.LastIndexOf('/');
@@ -13,7 +13,7 @@ internal static class EditorSettingsPathUtility
                : (normalized, normalized[..separator], normalized[(separator + 1)..]);
     }
 
-    internal static string Normalize(string path)
+    internal string Normalize(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         string[] segments = path.Split('/', StringSplitOptions.TrimEntries);

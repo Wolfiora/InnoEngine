@@ -6,12 +6,14 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-internal static class SceneStateDiagnosticPublisher
+internal sealed class SceneStateDiagnosticPublisher
 {
     private const string MISSING_ELEMENTS = "Missing Scene Scripts";
     private const string RELOAD = "Scene Reload";
 
-    internal static void PublishMissingElements(IReadOnlyList<GameScene> scenes)
+    private readonly Guid m_sourceID = Guid.NewGuid();
+
+    internal void PublishMissingElements(IReadOnlyList<GameScene> scenes)
     {
         ArgumentNullException.ThrowIfNull(scenes);
         List<Diagnostic> diagnostics = [];
@@ -31,29 +33,30 @@ internal static class SceneStateDiagnosticPublisher
                 diagnostics.Add(CreateMissingDiagnostic(scene, missing.identity.persistentID, missing.missingTypeName));
             }
         }
-        Diagnostics.Set(MISSING_ELEMENTS, diagnostics);
+        Diagnostics.Set(m_sourceID, MISSING_ELEMENTS, diagnostics);
     }
 
-    internal static void PublishReload(IReadOnlyList<SceneReloadDiagnostic> diagnostics)
+    internal void PublishReload(IReadOnlyList<SceneReloadDiagnostic> diagnostics)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
         Diagnostics.Set(
+            m_sourceID,
             RELOAD,
             diagnostics.Select(static diagnostic => diagnostic.severity switch
             {
-                DiagnosticSeverity.Warning => Diagnostic.Warning(diagnostic.code, diagnostic.message),
-                _ => Diagnostic.Error(diagnostic.code, diagnostic.message)
+                DiagnosticSeverity.Warning => new Diagnostic(DiagnosticSeverity.Warning, diagnostic.code, diagnostic.message),
+                _ => new Diagnostic(DiagnosticSeverity.Error, diagnostic.code, diagnostic.message)
             })
         );
     }
 
-    internal static void ClearAll()
+    internal void ClearAll()
     {
-        Diagnostics.Clear(MISSING_ELEMENTS);
-        Diagnostics.Clear(RELOAD);
+        Diagnostics.Clear(m_sourceID, MISSING_ELEMENTS);
+        Diagnostics.Clear(m_sourceID, RELOAD);
     }
 
-    private static Diagnostic CreateMissingDiagnostic(
+    private Diagnostic CreateMissingDiagnostic(
         GameScene scene,
         Guid elementID,
         string missingTypeName

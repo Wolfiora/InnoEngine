@@ -35,7 +35,7 @@ public sealed partial class SceneEdits
         );
         m_interactions.history.RecordApplied(
             name,
-            new EditorHistoryChange(SceneHistoryKinds.DOCUMENT, EditorHistoryPayload.FromBytes(data.Encode()))
+            new EditorHistoryChange(SceneHistoryKinds.DOCUMENT, new EditorHistoryPayload(data.Encode()))
         );
     }
 
@@ -71,7 +71,7 @@ public sealed partial class SceneEdits
         string? mergeKey = null
     ) => m_interactions.history.RecordApplied(
         name,
-        new EditorHistoryChange(kind, EditorHistoryPayload.FromBytes(data), mergeKey)
+        new EditorHistoryChange(kind, new EditorHistoryPayload(data), mergeKey)
     );
 
     private void RecordElement(

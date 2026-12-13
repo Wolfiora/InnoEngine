@@ -102,6 +102,7 @@ public sealed class RepositoryWikiTests
         string project,
         params Assembly[] roots
     ) {
+        var assetSerializationContext = new AssetSerializationContext();
         string assetsRoot = Path.Combine(project, "Assets");
         string pluginsRoot = Path.Combine(project, "Plugins");
         string libraryRoot = Path.Combine(project, "Library");
@@ -125,7 +126,7 @@ public sealed class RepositoryWikiTests
             identities,
             host.diagnostics,
             host.logs,
-            AssetPipelineOptions.Create(assetsRoot, libraryRoot)
+            new AssetPipelineOptions(assetsRoot, libraryRoot)
                 with { enableFileSystemWatcher = false }
         );
         using var settings = new ProjectSettingsStore(
@@ -133,7 +134,7 @@ public sealed class RepositoryWikiTests
             host.types,
             host.serialization,
             new ProjectID("wiki.contract.validation"),
-            AssetSerializationContext.Create(assets)
+            assetSerializationContext.Create(assets)
         );
         using var plugins = new PluginEnvironment(
             assets,

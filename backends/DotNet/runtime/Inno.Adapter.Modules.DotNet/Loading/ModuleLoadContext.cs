@@ -75,13 +75,16 @@ internal sealed class ModuleLoadContext : AssemblyLoadContext
         return dependencyPath is null ? nint.Zero : LoadUnmanagedDllFromPath(dependencyPath);
     }
 
-    private static void ReleaseSharedAssemblies(AssemblyLoadContext context) =>
+    private void ReleaseSharedAssemblies(AssemblyLoadContext context)
+    {
+        context.Unloading -= ReleaseSharedAssemblies;
         // The runtime retains an unloading context until its loader allocator can retire. Keeping
         // another collectible assembly in this resolver can turn cross-context generic dependencies
         // into a retention cycle, even after every engine registry has released its generation.
-        ((ModuleLoadContext)context).m_sharedAssemblies = FrozenDictionary<string, Assembly>.Empty;
+        m_sharedAssemblies = FrozenDictionary<string, Assembly>.Empty;
+    }
 
-    private static void ValidateSharedIdentity(
+    private void ValidateSharedIdentity(
         AssemblyName requested,
         AssemblyName shared
     ) {

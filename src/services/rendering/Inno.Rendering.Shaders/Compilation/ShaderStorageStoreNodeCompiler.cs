@@ -4,6 +4,8 @@ namespace Inno.Rendering.Shaders;
 
 internal sealed class ShaderStorageStoreNodeCompiler : IShaderNodeCompiler
 {
+    private readonly StorageNodePorts m_storageNodePorts = new();
+
     /// <summary>
     /// Gets the definition id text used by the current instance.
     /// </summary>
@@ -18,7 +20,7 @@ public string definitionID => "inno.shader.storage-store";
     /// <returns>
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
-public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context) => StorageNodePorts.Describe(context, true, false);
+public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context) => m_storageNodePorts.Describe(context, true, false);
 
     /// <summary>
     /// Lowers this graph node to typed shader IR after validating its inputs.

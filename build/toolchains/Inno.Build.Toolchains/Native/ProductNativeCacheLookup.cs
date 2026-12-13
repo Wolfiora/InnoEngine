@@ -20,6 +20,7 @@ internal sealed class ProductNativeCacheLookup
         IReadOnlyList<ProductNativeBuildStep> steps,
         CancellationToken cancellationToken
     ) {
+        var leases = new FileLeaseSource();
         if (steps.Any(static step => (
             step.createRecipe is null
             || step.dependencies.Count != 0 && step.bindDependencies is null
@@ -112,7 +113,7 @@ internal sealed class ProductNativeCacheLookup
                 .Order(pathComparer)
             ) {
                 ownership.Add(
-                    await FileLease.AcquireAsync(workspace + ".lock", Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false)
+                    await leases.AcquireAsync(workspace + ".lock", Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false)
                 );
             }
             foreach (Candidate candidate in candidates)

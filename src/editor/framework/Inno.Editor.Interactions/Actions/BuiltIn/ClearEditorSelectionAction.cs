@@ -15,6 +15,6 @@ internal sealed class ClearEditorSelectionAction : EditorAction
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         context.interactions.SetSelection(null);
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

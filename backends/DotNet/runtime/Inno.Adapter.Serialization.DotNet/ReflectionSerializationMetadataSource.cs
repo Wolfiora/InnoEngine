@@ -8,50 +8,64 @@ using Inno.Core.Serialization;
 namespace Inno.Adapter.Serialization.DotNet;
 
 /// <summary>
-/// Supplies desktop authoring member access through weakly cached runtime reflection metadata.
+/// Supplies desktop authoring member access through a weak cache owned by this source.
 /// </summary>
 public sealed class ReflectionSerializationMetadataSource : ISerializationMetadataSource
 {
+    private readonly ReflectionCollectionMetadata m_collections = new();
+    private readonly ReflectionObjectMetadata m_objects = new();
+    private readonly ReflectionStructMetadata m_structs = new();
     private readonly ConditionalWeakTable<Type, SerializationTypeMetadata> m_metadata = new();
 
     /// <inheritdoc/>
     public SerializationTypeMetadata GetMetadata(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        return m_metadata.GetValue(type, BuildMetadata);
+        return m_metadata.GetOrAdd(type, static (
+            key,
+            source
+        ) => source.BuildMetadata(key), this);
     }
 
-    private static SerializationTypeMetadata BuildMetadata(Type type)
+    private SerializationTypeMetadata BuildMetadata(Type type)
     {
         SerializationCollectionMetadata? collection = null;
-        if (ReflectionCollectionMetadata.TryGetMapTypes(type, out Type keyType, out Type valueType))
+        if (m_collections.TryGetMapTypes(type, out Type keyType, out Type valueType))
         {
             collection = new SerializationCollectionMetadata(
                 valueType,
                 keyType,
                 null,
-                entries => ReflectionCollectionMetadata.BuildMap(type, keyType, valueType, entries),
+                entries => m_collections.BuildMap(type, keyType, valueType, entries),
                 value => (
-                    ReflectionCollectionMetadata.TryEnumerateMap(value, type, out List<KeyValuePair<object?, object?>> entries)
+                    m_collections.TryEnumerateMap(value, type, out List<KeyValuePair<object?, object?>> entries)
                     ? entries
                     : throw new InvalidOperationException($"Map '{type}' cannot be enumerated.")
                 )
             );
         }
-        else if (ReflectionCollectionMetadata.TryGetSequenceElementType(type, out Type elementType))
+        else if (m_collections.TryGetSequenceElementType(type, out Type elementType))
         {
             collection = new SerializationCollectionMetadata(
                 elementType,
                 null,
-                values => ReflectionCollectionMetadata.BuildSequence(type, elementType, values),
+                values => m_collections.BuildSequence(type, elementType, values),
                 null,
                 null
             );
         }
-        IReadOnlyList<SerializationMemberMetadata> members = typeof(ISerializable).IsAssignableFrom(type)
-                                                             ? ReflectionObjectMetadata.GetSerializableMembers(type)
-                                                             : type.IsValueType && !type.IsPrimitive && !type.IsEnum && type != typeof(Guid)
-                                                               && type != typeof(decimal) ? ReflectionStructMetadata.GetMembers(type) : [];
+        IReadOnlyList<SerializationMemberMetadata> members = [];
+        Action<object, SerializationContext>? restored = null;
+        if (typeof(ISerializable).IsAssignableFrom(type))
+        {
+            members = m_objects.BuildSerializableMembers(type);
+            restored = m_objects.CreateRestoreHandler(type);
+        }
+        else if (type.IsValueType && !type.IsPrimitive && !type.IsEnum && type != typeof(Guid) && type != typeof(decimal))
+        {
+            members = m_structs.BuildMembers(type);
+        }
+
         Func<object>? factory = !type.IsAbstract && !type.IsInterface && !type.ContainsGenericParameters
                                 && (type.IsValueType || type.GetConstructor(
                                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
@@ -63,11 +77,11 @@ public sealed class ReflectionSerializationMetadataSource : ISerializationMetada
             type,
             members,
             factory,
-            typeof(ISerializable).IsAssignableFrom(type) ? ReflectionObjectMetadata.CreateRestoreHandler(type) : null,
+            restored,
             collection,
             type.IsDefined(typeof(RequiresSerializationConverterAttribute), inherit: true)
         );
-        if (ReflectionStructMetadata.HasPureFieldAccess(type, metadata))
+        if (m_structs.HasPureFieldAccess(type, metadata))
         {
             metadata = metadata.WithPureFieldAccess();
         }
@@ -106,7 +120,7 @@ public sealed class ReflectionSerializationMetadataSource : ISerializationMetada
         );
     }
 
-    private static object CreateInstance(Type type)
+    private object CreateInstance(Type type)
     {
         try
         {
@@ -120,7 +134,7 @@ public sealed class ReflectionSerializationMetadataSource : ISerializationMetada
         }
     }
 
-    private static ulong? ReadCaptureRevision(
+    private ulong? ReadCaptureRevision(
         object value,
         Func<object, object?> reader
     ) {

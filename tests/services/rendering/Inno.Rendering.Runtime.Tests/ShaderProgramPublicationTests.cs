@@ -28,6 +28,10 @@ namespace Inno.Rendering.Runtime.Tests;
 [Collection(nameof(RenderRuntimeFixture))]
 public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
 {
+    private readonly RenderShaderArtifactCodec m_renderShaderArtifactCodec = new();
+
+    private readonly SerializationContext m_emptyContext = new();
+
     [Fact]
     public void ExplicitArtifactScopesDoNotPublishIntoCanonicalMaterialCachesAndReleaseIndependently()
     {
@@ -193,7 +197,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
             return Assert.IsType<RenderMaterialPass>(pass);
         }
         RenderMaterialPass original = Read();
-        shader.SetDefinition(PublicationDefinition("uncompiled"), m_serialization, SerializationContext.empty);
+        shader.SetDefinition(PublicationDefinition("uncompiled"), m_serialization, m_emptyContext);
         Assert.Equal(original.graphicsPipeline, Read().graphicsPipeline);
         provider.artifact = second;
         RenderMaterialPass replacement = Read();
@@ -358,8 +362,8 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
     public void ShaderArtifactCodecRetainsTheExactDetachedRuntimeContract()
     {
         RenderShaderArtifact artifact = Publication("main");
-        RenderShaderArtifact decoded = RenderShaderArtifactCodec.Decode(
-            RenderShaderArtifactCodec.Encode(artifact),
+        RenderShaderArtifact decoded = m_renderShaderArtifactCodec.Decode(
+            m_renderShaderArtifactCodec.Encode(artifact),
             artifact.shaderName,
             artifact.variant
         );
@@ -376,7 +380,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
     {
         var shader = new ShaderAsset();
         m_identities.InitializePersistentIdentity(shader, Guid.NewGuid());
-        shader.SetDefinition(PublicationDefinition(passes), m_serialization, SerializationContext.empty);
+        shader.SetDefinition(PublicationDefinition(passes), m_serialization, m_emptyContext);
         return shader;
     }
 
@@ -388,7 +392,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
     ) => new(
         "Publication",
         "test.noop",
-        RenderShaderVariant.empty,
+        new RenderShaderVariant(),
         new ShaderInterface([]),
         passes.Select(name => new RenderShaderPassArtifact(
             name,
@@ -397,7 +401,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
             new ShaderInterface([]),
             [new RenderShaderStageArtifact(ShaderStage.Vertex, [marker]), new RenderShaderStageArtifact(ShaderStage.Fragment, [marker])]
         )).ToArray(),
-        m_serialization.Serialize(PublicationDefinition(passes), SerializationContext.empty)
+        m_serialization.Serialize(PublicationDefinition(passes), m_emptyContext)
     );
 
     private static ShaderDefinition PublicationDefinition(params string[] passes)
@@ -418,11 +422,12 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
 
     private sealed class PublicationProvider(SerializationRegistry serialization) : IRenderTargetArtifactProvider
     {
+        private readonly SerializationContext m_emptyContext = new();
         internal RenderShaderArtifact? artifact;
         internal int requests;
 
         public ShaderDefinition ReadShaderDefinition(RenderShaderArtifact value)
-            => serialization.Deserialize<ShaderDefinition>(value.definitionData.Span, SerializationContext.empty);
+            => serialization.Deserialize<ShaderDefinition>(value.definitionData.Span, m_emptyContext);
 
         public RenderTargetArtifactStatus GetShaderArtifact(
             ShaderAsset shader,

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
@@ -10,6 +11,7 @@ namespace Inno.Editor.Scene;
 [EditorHistoryHandler(SceneHistoryKinds.ELEMENT)]
 internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
 {
+    private readonly SceneElementSerialization m_sceneElementSerialization = new();
     private readonly EditorSceneWorkspace m_workspace;
 
     internal SceneElementHistoryHandler(EditorSceneWorkspace workspace)
@@ -24,8 +26,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
     /// <param name="change">
     /// The borrowed history payload.
     /// </param>
-    protected override void Validate(EditorHistoryChange change)
-        => _ = SceneElementHistoryData.Decode(change.payload.ReadBytes());
+    protected override void Validate(EditorHistoryChange change) => _ = Decode(change.payload.ReadBytes());
 
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -49,11 +50,11 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
     ) {
         try
         {
-            SceneElementHistoryData data = SceneElementHistoryData.Decode(change.payload.ReadBytes());
+            SceneElementHistoryData data = Decode(change.payload.ReadBytes());
             GameScene? scene = m_workspace.Find<GameScene>(data.sceneID);
             if (scene is not { isLoaded: true, isDestroyed: false })
             {
-                return EditorHistoryAvailability.Unavailable($"Scene '{data.sceneID}' is no longer loaded.");
+                return new EditorHistoryAvailability($"Scene '{data.sceneID}' is no longer loaded.");
             }
             bool shouldExist = direction == EditorHistoryDirection.Undo
                                ? data.existsBefore
@@ -62,10 +63,8 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
             if (!shouldExist)
             {
                 return current is { isDestroyed: false }
-                       ? EditorHistoryAvailability.Available()
-                       : EditorHistoryAvailability.Unavailable(
-                           $"Scene element '{data.elementID}' is no longer available."
-                       );
+                       ? new EditorHistoryAvailability()
+                       : new EditorHistoryAvailability($"Scene element '{data.elementID}' is no longer available.");
             }
             if (current is { isDestroyed: false })
             {
@@ -83,23 +82,21 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
                     _ => false
                 };
                 return typeMatches && kindMatches
-                       ? EditorHistoryAvailability.Available()
-                       : EditorHistoryAvailability.Unavailable(
+                       ? new EditorHistoryAvailability()
+                       : new EditorHistoryAvailability(
                            $"Scene element '{data.elementID}' no longer matches stable type '{data.type.stableID}'."
                        );
             }
             if (data.elementKind == SceneElementKind.Component
                 && m_workspace.Find<GameObject>(data.ownerID) is not { isRuntimeValid: true }
             ) {
-                return EditorHistoryAvailability.Unavailable(
-                    $"Component owner '{data.ownerID}' is no longer available."
-                );
+                return new EditorHistoryAvailability($"Component owner '{data.ownerID}' is no longer available.");
             }
-            return EditorHistoryAvailability.Available();
+            return new EditorHistoryAvailability();
         }
         catch (Exception exception)
         {
-            return EditorHistoryAvailability.Unavailable($"Scene element history payload is invalid: {exception.Message}");
+            return new EditorHistoryAvailability($"Scene element history payload is invalid: {exception.Message}");
         }
     }
 
@@ -125,11 +122,11 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
     ) {
         try
         {
-            SceneElementHistoryData data = SceneElementHistoryData.Decode(change.payload.ReadBytes());
+            SceneElementHistoryData data = Decode(change.payload.ReadBytes());
             GameScene? scene = m_workspace.Find<GameScene>(data.sceneID);
             if (scene is not { isLoaded: true, isDestroyed: false })
             {
-                return EditorHistoryResult.Failure($"Scene '{data.sceneID}' is no longer loaded.");
+                return new EditorHistoryResult($"Scene '{data.sceneID}' is no longer loaded.");
             }
             bool shouldExist = direction == EditorHistoryDirection.Undo
                                ? data.existsBefore
@@ -151,57 +148,52 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
                         EngineObject? partial = m_workspace.Find<EngineObject>(data.elementID);
                         if (partial is null || partial.isDestroyed)
                         {
-                            return EditorHistoryResult.Failure(exception.Message);
+                            return new EditorHistoryResult(exception.Message);
                         }
-                        SceneHistoryCompensationResult cleanup = SceneHistoryCompensation.Remove(
+                        SceneHistoryCompensationResult cleanup = m_workspace.compensation.Remove(
                             partial,
                             () => Remove(data, scene, partial),
-                            $"Partially restored scene element '{data.elementID}'",
-                            m_workspace
+                            $"Partially restored scene element '{data.elementID}'"
                         );
                         return cleanup.statePreserved
-                               ? EditorHistoryResult.Failure(JoinFailures(exception.Message, cleanup.message))
+                               ? new EditorHistoryResult(JoinFailures(exception.Message, cleanup.message))
                                : StateIntegrityFailure(JoinFailures(exception.Message, cleanup.message));
                     }
                 }
                 if (current.isDestroyed)
                 {
-                    return EditorHistoryResult.Failure($"Scene element '{data.elementID}' is destroyed.");
+                    return new EditorHistoryResult($"Scene element '{data.elementID}' is destroyed.");
                 }
                 if (restored)
                 {
-                    SceneReferenceRestoreResult referenceResult = SceneReferenceIndex.RestoreIncoming(data.incomingReferences, m_workspace);
+                    SceneReferenceRestoreResult referenceResult = m_workspace.references.RestoreIncoming(data.incomingReferences);
                     if (!referenceResult.succeeded)
                     {
-                        SceneHistoryCompensationResult cleanup = SceneHistoryCompensation.Remove(
+                        SceneHistoryCompensationResult cleanup = m_workspace.compensation.Remove(
                             current,
                             () => Remove(data, scene, current),
-                            $"Restored scene element '{data.elementID}'",
-                            m_workspace
+                            $"Restored scene element '{data.elementID}'"
                         );
                         string failure = JoinFailures(referenceResult.message, cleanup.message);
                         return referenceResult.statePreserved && cleanup.statePreserved
-                               ? EditorHistoryResult.Failure(failure)
+                               ? new EditorHistoryResult(failure)
                                : StateIntegrityFailure(failure);
                     }
                 }
                 else
                 {
-                    byte[] rollbackState = SceneElementSerialization.CaptureState(
+                    byte[] rollbackState = m_sceneElementSerialization.CaptureState(
                         current,
                         m_workspace.serialization,
                         m_workspace.assets
                     );
                     int rollbackIndex = GetIndex(data, scene, current);
-                    SceneReferenceRollbackState[] rollbackReferences = SceneReferenceIndex.CaptureCurrent(
-                        data.incomingReferences,
-                        m_workspace
-                    );
+                    SceneReferenceRollbackState[] rollbackReferences = m_workspace.references.CaptureCurrent(data.incomingReferences);
                     try
                     {
                         if (state.Length > 0)
                         {
-                            SceneElementSerialization.RestoreState(
+                            m_sceneElementSerialization.RestoreState(
                                 current,
                                 state,
                                 m_workspace.serialization,
@@ -209,10 +201,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
                             );
                         }
                         SetIndex(data, scene, current, index);
-                        SceneReferenceRestoreResult referenceResult = SceneReferenceIndex.RestoreIncoming(
-                            data.incomingReferences,
-                            m_workspace
-                        );
+                        SceneReferenceRestoreResult referenceResult = m_workspace.references.RestoreIncoming(data.incomingReferences);
                         if (!referenceResult.succeeded)
                         {
                             return RollbackExisting(
@@ -242,18 +231,18 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
             }
             else if (current is not null)
             {
-                byte[] rollbackState = SceneElementSerialization.CaptureState(
+                byte[] rollbackState = m_sceneElementSerialization.CaptureState(
                     current,
                     m_workspace.serialization,
                     m_workspace.assets
                 );
                 int rollbackIndex = GetIndex(data, scene, current);
-                SceneReferenceRollbackState[] rollbackReferences = SceneReferenceIndex.CaptureCurrent(data.incomingReferences, m_workspace);
+                SceneReferenceRollbackState[] rollbackReferences = m_workspace.references.CaptureCurrent(data.incomingReferences);
                 try
                 {
                     if (!Remove(data, scene, current))
                     {
-                        return EditorHistoryResult.Failure($"Scene element '{data.elementID}' could not be removed.");
+                        return new EditorHistoryResult($"Scene element '{data.elementID}' could not be removed.");
                     }
                 }
                 catch (Exception exception)
@@ -261,12 +250,12 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
                     EngineObject? remaining = m_workspace.Find<EngineObject>(data.elementID);
                     if (remaining is { isDestroyed: false })
                     {
-                        return EditorHistoryResult.Failure(exception.Message);
+                        return new EditorHistoryResult(exception.Message);
                     }
                     try
                     {
                         EngineObject restored = Restore(data, scene, rollbackIndex, rollbackState);
-                            SceneReferenceRestoreResult references = SceneReferenceIndex.RestoreCurrent(rollbackReferences, m_workspace);
+                            SceneReferenceRestoreResult references = m_workspace.references.RestoreCurrent(rollbackReferences);
                         if (!references.succeeded)
                         {
                             throw new InvalidOperationException(references.message);
@@ -280,14 +269,14 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
                             + $"Rollback failed: {rollbackException.Message}"
                         );
                     }
-                    return EditorHistoryResult.Failure(exception.Message);
+                    return new EditorHistoryResult(exception.Message);
                 }
             }
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
         catch (Exception exception)
         {
-            return EditorHistoryResult.Failure(exception.Message);
+            return new EditorHistoryResult(exception.Message);
         }
     }
 
@@ -298,7 +287,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         byte[] state
     ) => data.elementKind switch
     {
-        SceneElementKind.Component => SceneElementSerialization.RestoreComponent(
+        SceneElementKind.Component => m_sceneElementSerialization.RestoreComponent(
             m_workspace.Find<GameObject>(data.ownerID)
             ?? throw new InvalidOperationException($"Component owner '{data.ownerID}' is unavailable."),
             data.type,
@@ -308,7 +297,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
             m_workspace.serialization,
             m_workspace.assets
         ),
-        SceneElementKind.System => SceneElementSerialization.RestoreSystem(
+        SceneElementKind.System => m_sceneElementSerialization.RestoreSystem(
             scene,
             data.type,
             data.elementID,
@@ -332,7 +321,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         List<string> failures = [];
         try
         {
-            SceneElementSerialization.RestoreState(
+            m_sceneElementSerialization.RestoreState(
                 current,
                 rollbackState,
                 m_workspace.serialization,
@@ -351,16 +340,13 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         {
             failures.Add($"index rollback: {exception.Message}");
         }
-        SceneReferenceRestoreResult referenceResult = SceneReferenceIndex.RestoreCurrent(
-            rollbackReferences,
-            m_workspace
-        );
+        SceneReferenceRestoreResult referenceResult = m_workspace.references.RestoreCurrent(rollbackReferences);
         if (!referenceResult.succeeded)
         {
             failures.Add($"reference rollback: {referenceResult.message}");
         }
         return failures.Count == 0
-               ? EditorHistoryResult.Failure(failure)
+               ? new EditorHistoryResult(failure)
                : StateIntegrityFailure(
                    $"Scene element transition failed: {failure} Rollback failed: {string.Join("; ", failures)}"
                );
@@ -401,7 +387,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         string cleanup
     ) => string.IsNullOrWhiteSpace(cleanup) ? failure : $"{failure} {cleanup}";
 
-    private static bool Remove(
+    private bool Remove(
         SceneElementHistoryData data,
         GameScene scene,
         EngineObject current
@@ -412,4 +398,40 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         SceneElementKind.System when current is GameSystem system => scene.RemoveSystem(system),
         _ => false
     };
+
+    private SceneElementHistoryData Decode(byte[] bytes)
+    {
+        using var reader = new SceneHistoryReader(bytes, "element");
+        SceneElementKind elementKind = (SceneElementKind)reader.ReadByte();
+        if (!Enum.IsDefined(elementKind))
+        {
+            throw new InvalidDataException($"Unknown scene element history kind '{elementKind}'.");
+        }
+        var sceneID = new Guid(reader.ReadBytes(16));
+        var ownerID = new Guid(reader.ReadBytes(16));
+        var elementID = new Guid(reader.ReadBytes(16));
+        var type = new TypeRef(new Guid(reader.ReadBytes(16)));
+        int beforeIndex = reader.ReadInt32();
+        int afterIndex = reader.ReadInt32();
+        bool existsBefore = reader.ReadBoolean();
+        bool existsAfter = reader.ReadBoolean();
+        byte[] beforeState = reader.ReadPayload("before state");
+        byte[] afterState = reader.ReadPayload("after state");
+        SceneIncomingReferenceState[] references = reader.ReadIncomingReferences();
+        reader.EnsureComplete();
+        return new SceneElementHistoryData(
+            elementKind,
+            sceneID,
+            ownerID,
+            elementID,
+            type,
+            beforeIndex,
+            afterIndex,
+            existsBefore,
+            existsAfter,
+            beforeState,
+            afterState,
+            references
+        );
+    }
 }

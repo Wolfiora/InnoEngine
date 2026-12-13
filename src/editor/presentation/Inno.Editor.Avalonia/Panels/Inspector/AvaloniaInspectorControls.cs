@@ -14,21 +14,15 @@ namespace Inno.Editor.Avalonia;
 /// <summary>
 /// Creates shared presentation controls for Inspector and Settings content.
 /// </summary>
-public sealed class AvaloniaInspectorControls
+public sealed partial class AvaloniaInspectorControls
 {
     internal const string LABEL_SCOPE = "inspector-label-scope";
     private const double DEFAULT_LABEL_FRACTION = 0.4;
     private const double DIVIDER_WIDTH = 8;
     private const double MINIMUM_LABEL_WIDTH = 72;
+    private const string LABEL_FRACTION = "Inno.Inspector.LabelFraction";
 
-    private static readonly AttachedProperty<double> LABEL_FRACTION_PROPERTY = AvaloniaProperty.RegisterAttached<Control, double>(
-        "LabelFraction",
-        typeof(PropertyRow),
-        DEFAULT_LABEL_FRACTION,
-        inherits: true
-    );
-
-    private AvaloniaInspectorControls() {}
+    private readonly EditorIcons m_icons = new();
 
     /// <summary>
     /// Places an existing field beside a shared Inspector label without changing its editing behavior.
@@ -48,7 +42,7 @@ public sealed class AvaloniaInspectorControls
     /// <returns>
     /// A responsive Inspector property row.
     /// </returns>
-    public static TView CreateRow<TView>(
+    public TView CreateRow<TView>(
         string title,
         TView field,
         string tooltip = ""
@@ -66,7 +60,7 @@ public sealed class AvaloniaInspectorControls
     /// <returns>
     /// An unparented Inspector help box.
     /// </returns>
-    public static TView CreateHelpBox<TView>(string message)
+    public TView CreateHelpBox<TView>(string message)
         where TView : class => RequireView<TView>(new Border
         {
             Classes = { "inspector-help-box" },
@@ -97,7 +91,7 @@ public sealed class AvaloniaInspectorControls
     /// <returns>
     /// An Inspector foldout containing the supplied body.
     /// </returns>
-    public static TView CreateSection<TView>(
+    public TView CreateSection<TView>(
         string title,
         TView body,
         string tooltip = "",
@@ -108,7 +102,7 @@ public sealed class AvaloniaInspectorControls
             CreateInspectorSection(title, RequireView<Control>(body), tooltip, expanded, expansionChanged, fullWidth: false)
         );
 
-    internal static TextBlock CreatePropertyLabel(
+    internal TextBlock CreatePropertyLabel(
         string title,
         string tooltip
     ) {
@@ -124,7 +118,7 @@ public sealed class AvaloniaInspectorControls
         return label;
     }
 
-    internal static Control CreatePropertyRow(
+    internal Control CreatePropertyRow(
         TextBlock label,
         Control caption,
         Control field
@@ -150,7 +144,7 @@ public sealed class AvaloniaInspectorControls
         return new PropertyRow(caption, field);
     }
 
-    internal static Control CreatePropertyRow(
+    internal Control CreatePropertyRow(
         string title,
         Control field,
         string tooltip = "",
@@ -162,7 +156,7 @@ public sealed class AvaloniaInspectorControls
         return row;
     }
 
-    internal static Control CreateDocumentHeading(
+    internal Control CreateDocumentHeading(
         string title,
         Control? action = null
     ) {
@@ -174,7 +168,7 @@ public sealed class AvaloniaInspectorControls
         };
     }
 
-    internal static InspectorSection CreateInspectorSection(
+    internal InspectorSection CreateInspectorSection(
         string title,
         Control body,
         string tooltip = "",
@@ -208,7 +202,7 @@ public sealed class AvaloniaInspectorControls
         var more = new Button
         {
             Classes = { "inspector-more" },
-            Content = EditorIcons.Create(EditorIcons.MORE),
+            Content = m_icons.Create(EditorIcons.MORE),
             Flyout = menu
         };
         AutomationProperties.SetName(more, $"{title} menu");
@@ -307,7 +301,7 @@ public sealed class AvaloniaInspectorControls
         }
     }
 
-    internal static MenuItem CreateSectionCommand(
+    internal MenuItem CreateSectionCommand(
         string title,
         Action execute
     ) {
@@ -319,7 +313,7 @@ public sealed class AvaloniaInspectorControls
         return item;
     }
 
-    internal static void BindNumericLabel(
+    internal void BindNumericLabel(
         TextBlock label,
         Func<decimal?> readValue,
         Action<decimal, double> update,
@@ -386,7 +380,7 @@ public sealed class AvaloniaInspectorControls
         };
     }
 
-    internal static decimal ClampNumericOffset(
+    internal decimal ClampNumericOffset(
         decimal initial,
         decimal offset,
         decimal minimum,
@@ -402,7 +396,7 @@ public sealed class AvaloniaInspectorControls
         }
     }
 
-    private static void BindSpinnerlessNumber(
+    private void BindSpinnerlessNumber(
         TextBlock label,
         NumericUpDown number
     ) {
@@ -433,7 +427,7 @@ public sealed class AvaloniaInspectorControls
         );
     }
 
-    private static TView RequireView<TView>(object? view)
+    private TView RequireView<TView>(object? view)
         where TView : class
             => view as TView ?? throw new ArgumentException("The requested Inspector view type is not supported.");
 
@@ -608,24 +602,20 @@ public sealed class AvaloniaInspectorControls
                 _,
                 args
             ) => ArrangeColumns(args.NewSize.Width);
+            ResourcesChanged += (
+                _,
+                _
+            ) => ArrangeColumns(Bounds.Width);
             m_divider.PointerPressed += BeginResize;
             m_divider.PointerMoved += Resize;
             m_divider.PointerReleased += EndResize;
         }
 
-        /// <inheritdoc/>
-        protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
-        {
-            base.OnPropertyChanged(change);
-            if (change.Property == LABEL_FRACTION_PROPERTY)
-            {
-                ArrangeColumns(Bounds.Width);
-            }
-        }
-
         private void ArrangeColumns(double width)
         {
-            double fraction = GetValue(LABEL_FRACTION_PROPERTY);
+            double fraction = this.TryFindResource(LABEL_FRACTION, out object? value) && value is double saved
+                              ? saved
+                              : DEFAULT_LABEL_FRACTION;
             double contentWidth = Math.Max(0, width - DIVIDER_WIDTH);
             double minimumLabelWidth = Math.Min(contentWidth / 2, MINIMUM_LABEL_WIDTH);
             ColumnDefinitions[0].MinWidth = minimumLabelWidth;
@@ -668,7 +658,7 @@ public sealed class AvaloniaInspectorControls
                 .OfType<Control>()
                 .FirstOrDefault(static ancestor => ancestor.Classes.Contains(LABEL_SCOPE)) ?? this;
             double fraction = Math.Clamp(args.GetPosition(this).X / (Bounds.Width - DIVIDER_WIDTH), 0.25, 0.6);
-            scope.SetValue(LABEL_FRACTION_PROPERTY, fraction);
+            scope.Resources[LABEL_FRACTION] = fraction;
             args.Handled = true;
         }
 

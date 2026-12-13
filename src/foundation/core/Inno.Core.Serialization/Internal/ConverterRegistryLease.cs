@@ -7,6 +7,7 @@ namespace Inno.Core.Serialization;
 
 internal sealed class ConverterRegistryLease : IDisposable
 {
+    private readonly ValuePipeline m_values = new();
     private ConcurrentDictionary<SerializationTypeMetadata, (ISerializationMetadataSource source, bool eligible)>? m_revisionPlans;
     private ConverterRegistry.ConverterRegistrySnapshot? m_snapshot;
 
@@ -61,7 +62,7 @@ internal sealed class ConverterRegistryLease : IDisposable
                 eligible = false;
                 break;
             }
-            if (ValuePipeline.IsPrimitive(member.type) || member.type.IsEnum)
+            if (m_values.IsPrimitive(member.type) || member.type.IsEnum)
             {
                 continue;
             }
@@ -105,7 +106,7 @@ internal sealed class ConverterRegistryLease : IDisposable
             {
                 return cached;
             }
-            ConverterInvoker? resolved = ConverterRegistry.ResolveSnapshot(snapshot, normalizedType);
+            ConverterInvoker? resolved = snapshot.resolver.ResolveSnapshot(snapshot, normalizedType);
             if (!snapshot.cache.TryAdd(normalizedType, resolved))
             {
                 throw new InvalidOperationException("The serialization converter resolution was published twice.");

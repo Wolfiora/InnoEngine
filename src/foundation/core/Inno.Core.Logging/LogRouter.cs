@@ -18,6 +18,8 @@ namespace Inno.Core.Logging;
 public sealed class LogRouter : IDisposable
 {
     private const string DEFAULT_CATEGORY = "Unknown";
+    private readonly LogSessionContext m_logContext = new();
+    private readonly AssemblyClassifier m_classifier = new();
     private readonly List<ILogSink> m_sinks = [];
     private readonly Lock m_sinksLock = new();
     private readonly ConcurrentQueue<WorkItem> m_queue = new();
@@ -202,8 +204,8 @@ public sealed class LogRouter : IDisposable
         Type ownerType = typeof(TOwner);
         return new Logger(
             this,
-            ownerType.Assembly.GetInnoAssemblyDomain(),
-            ownerType.Assembly.GetInnoAssemblyScope(),
+            m_classifier.GetDomain(ownerType.Assembly),
+            m_classifier.GetScope(ownerType.Assembly),
             ownerType.Name
         );
     }
@@ -357,7 +359,7 @@ public sealed class LogRouter : IDisposable
                 string.IsNullOrWhiteSpace(filePath) ? DEFAULT_CATEGORY : filePath,
                 lineNumber,
                 new StackTrace(2, true).ToString(),
-                LogSessionContext.current
+                m_logContext.current
             )
         );
     }

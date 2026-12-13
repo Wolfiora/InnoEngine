@@ -15,6 +15,7 @@ public sealed class BindingMaterializationTests : IDisposable
 {
     private readonly BuildArtifactManifest m_buildArtifactManifest = new();
     private readonly BuildArtifactWriteLease.Source m_buildArtifactWriteLeaseSource = new();
+    private readonly FileLeaseSource m_leases = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoBindingConsumption", Guid.NewGuid().ToString("N"));
     private readonly RecordingBuildEngine m_engine = new();
 
@@ -86,7 +87,7 @@ public sealed class BindingMaterializationTests : IDisposable
     public async Task HostConsumerYieldsItsNodeAndWaitsForThePublicationOwner()
     {
         MaterializeBindingsTask task = CreateHostTask();
-        using FileLease publisher = await FileLease.AcquireAsync(hostPublicationLock, TimeSpan.FromSeconds(5));
+        using FileLease publisher = await m_leases.AcquireAsync(hostPublicationLock, TimeSpan.FromSeconds(5));
         Task<bool> waiting = Task.Run(task.Execute);
         try
         {
@@ -114,7 +115,7 @@ public sealed class BindingMaterializationTests : IDisposable
         Directory.CreateDirectory(Path.Combine(task.IntermediateDirectory, "bindings"));
         string previous = Path.Combine(task.IntermediateDirectory, "bindings", "Bindings.cs");
         File.WriteAllText(previous, "previous");
-        using FileLease publisher = await FileLease.AcquireAsync(hostPublicationLock, TimeSpan.FromSeconds(5));
+        using FileLease publisher = await m_leases.AcquireAsync(hostPublicationLock, TimeSpan.FromSeconds(5));
         Task<bool> waiting = Task.Run(task.Execute);
         await m_engine.yielded.Task.WaitAsync(TimeSpan.FromSeconds(5));
         task.Cancel();
@@ -125,7 +126,7 @@ public sealed class BindingMaterializationTests : IDisposable
         Assert.Equal("public static class HostBinding { }", File.ReadAllText(task.Source));
         await Assert.ThrowsAsync<TimeoutException>(async () =>
         {
-            using FileLease conflicting = await FileLease.AcquireAsync(hostPublicationLock, TimeSpan.FromMilliseconds(100));
+            using FileLease conflicting = await m_leases.AcquireAsync(hostPublicationLock, TimeSpan.FromMilliseconds(100));
         });
     }
 
@@ -136,7 +137,7 @@ public sealed class BindingMaterializationTests : IDisposable
         m_engine.failReacquire = true;
         Assert.False(task.Execute());
         Assert.False(Directory.Exists(task.IntermediateDirectory));
-        using FileLease next = await FileLease.AcquireAsync(hostPublicationLock, TimeSpan.FromSeconds(5));
+        using FileLease next = await m_leases.AcquireAsync(hostPublicationLock, TimeSpan.FromSeconds(5));
         Assert.NotEmpty(m_engine.errors);
     }
 

@@ -9,6 +9,7 @@ namespace Inno.Core.IO.Tests;
 
 public sealed class CoordinatedFileLeaseTests : IDisposable
 {
+    private readonly FileLeaseSource m_leases = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoCoordinatedLease", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -16,9 +17,9 @@ public sealed class CoordinatedFileLeaseTests : IDisposable
     {
         string owner = Path.Combine(m_root, "owner.lock");
         string leaf = Path.Combine(m_root, "generation.lock");
-        using FileLease producer = await FileLease.AcquireAsync(leaf, TimeSpan.Zero);
+        using FileLease producer = await m_leases.AcquireAsync(leaf, TimeSpan.Zero);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        Task<CoordinatedFileLease> waiting = CoordinatedFileLease.AcquireAsync(
+        Task<CoordinatedFileLease> waiting = m_leases.AcquireCoordinatedAsync(
             owner,
             leaf,
             Timeout.InfiniteTimeSpan,
@@ -27,21 +28,21 @@ public sealed class CoordinatedFileLeaseTests : IDisposable
         Assert.False(waiting.IsCompleted);
         await Assert.ThrowsAsync<TimeoutException>(async () =>
         {
-            using FileLease retirement = await FileLease.AcquireAsync(owner, TimeSpan.Zero);
+            using FileLease retirement = await m_leases.AcquireAsync(owner, TimeSpan.Zero);
         });
         producer.Dispose();
         using CoordinatedFileLease acquired = await waiting;
         await Assert.ThrowsAsync<TimeoutException>(async () =>
         {
-            using FileLease retirement = await FileLease.AcquireAsync(owner, TimeSpan.Zero);
+            using FileLease retirement = await m_leases.AcquireAsync(owner, TimeSpan.Zero);
         });
         acquired.Dispose();
-        using (FileLease retirement = await FileLease.AcquireAsync(owner, TimeSpan.Zero))
+        using (FileLease retirement = await m_leases.AcquireAsync(owner, TimeSpan.Zero))
         {
             File.Delete(leaf);
         }
         Assert.True(File.Exists(owner));
-        using CoordinatedFileLease next = await CoordinatedFileLease.AcquireAsync(owner, leaf, TimeSpan.Zero);
+        using CoordinatedFileLease next = await m_leases.AcquireCoordinatedAsync(owner, leaf, TimeSpan.Zero);
     }
 
     [Fact]
@@ -49,11 +50,11 @@ public sealed class CoordinatedFileLeaseTests : IDisposable
     {
         string owner = Path.Combine(m_root, "owner.lock");
         string leaf = Path.Combine(m_root, "generation.lock");
-        using FileLease producer = await FileLease.AcquireAsync(leaf, TimeSpan.Zero);
+        using FileLease producer = await m_leases.AcquireAsync(leaf, TimeSpan.Zero);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-            await CoordinatedFileLease.AcquireAsync(owner, leaf, Timeout.InfiniteTimeSpan, cancellationToken: cancellation.Token));
-        using FileLease retirement = await FileLease.AcquireAsync(owner, TimeSpan.Zero);
+            await m_leases.AcquireCoordinatedAsync(owner, leaf, Timeout.InfiniteTimeSpan, cancellationToken: cancellation.Token));
+        using FileLease retirement = await m_leases.AcquireAsync(owner, TimeSpan.Zero);
         Assert.True(File.Exists(leaf));
     }
 
@@ -62,11 +63,11 @@ public sealed class CoordinatedFileLeaseTests : IDisposable
     {
         string owner = Path.Combine(m_root, "owner.lock");
         string leaf = Path.Combine(m_root, "generation.lock");
-        using CoordinatedFileLease first = await CoordinatedFileLease.AcquireAsync(owner, leaf, TimeSpan.Zero, shared: true);
-        using CoordinatedFileLease second = await CoordinatedFileLease.AcquireAsync(owner, leaf, TimeSpan.Zero, shared: true);
+        using CoordinatedFileLease first = await m_leases.AcquireCoordinatedAsync(owner, leaf, TimeSpan.Zero, shared: true);
+        using CoordinatedFileLease second = await m_leases.AcquireCoordinatedAsync(owner, leaf, TimeSpan.Zero, shared: true);
         await Assert.ThrowsAsync<TimeoutException>(async () =>
-            await CoordinatedFileLease.AcquireAsync(owner, leaf, TimeSpan.Zero));
-        await Assert.ThrowsAsync<TimeoutException>(async () => await FileLease.AcquireAsync(owner, TimeSpan.Zero));
+            await m_leases.AcquireCoordinatedAsync(owner, leaf, TimeSpan.Zero));
+        await Assert.ThrowsAsync<TimeoutException>(async () => await m_leases.AcquireAsync(owner, TimeSpan.Zero));
     }
 
     [Fact]
@@ -74,9 +75,9 @@ public sealed class CoordinatedFileLeaseTests : IDisposable
     {
         string owner = Path.Combine(m_root, "owner.lock");
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await CoordinatedFileLease.AcquireAsync(owner, owner, TimeSpan.Zero));
+            await m_leases.AcquireCoordinatedAsync(owner, owner, TimeSpan.Zero));
         await Assert.ThrowsAnyAsync<Exception>(async () =>
-            await CoordinatedFileLease.AcquireAsync(owner, Path.GetFullPath("../outside.lock", m_root), TimeSpan.Zero));
+            await m_leases.AcquireCoordinatedAsync(owner, Path.GetFullPath("../outside.lock", m_root), TimeSpan.Zero));
         Assert.False(Directory.Exists(m_root));
     }
 

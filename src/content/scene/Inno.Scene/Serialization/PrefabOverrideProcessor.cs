@@ -9,9 +9,12 @@ using Inno.Scene.Components;
 
 namespace Inno.Scene;
 
-internal static class PrefabOverrideProcessor
+internal sealed class PrefabOverrideProcessor
 {
-    internal static PrefabOverrideSet Capture(
+    private readonly SceneReferenceBindings m_referenceBindings = new();
+    private readonly SerializedPropertyValueCodec m_serializedPropertyValueCodec = new();
+
+    internal PrefabOverrideSet Capture(
         PrefabConnectionRecord connection,
         GameScene scene,
         SerializationContext context,
@@ -59,7 +62,7 @@ internal static class PrefabOverrideProcessor
         }
     }
 
-    internal static void Reconcile(
+    internal void Reconcile(
         PrefabConnectionRecord connection,
         GameObject instanceRoot,
         SerializationContext context
@@ -106,7 +109,7 @@ internal static class PrefabOverrideProcessor
         }
     }
 
-    private static void CaptureObjectOverrides(
+    private void CaptureObjectOverrides(
         PrefabConnectionRecord connection,
         PrefabConnectionRecord sourceConnection,
         GameScene scene,
@@ -154,7 +157,7 @@ internal static class PrefabOverrideProcessor
         }
     }
 
-    private static void CaptureComponentOverrides(
+    private void CaptureComponentOverrides(
         PrefabConnectionRecord connection,
         PrefabConnectionRecord sourceConnection,
         GameScene scene,
@@ -181,7 +184,7 @@ internal static class PrefabOverrideProcessor
                 continue;
             }
 
-            IReadOnlyList<SerializationMemberMetadata> members = SerializedPropertyValueCodec.GetMembers(
+            IReadOnlyList<SerializationMemberMetadata> members = m_serializedPropertyValueCodec.GetMembers(
                 sourceComponent.GetType(),
                 context
             );
@@ -192,13 +195,13 @@ internal static class PrefabOverrideProcessor
                 byte[] currentValue;
                 try
                 {
-                    sourceValue = SerializedPropertyValueCodec.Encode(
+                    sourceValue = m_serializedPropertyValueCodec.Encode(
                         member,
                         sourceComponent,
                         context,
                         sourceReferences
                     );
-                    currentValue = SerializedPropertyValueCodec.Encode(
+                    currentValue = m_serializedPropertyValueCodec.Encode(
                         member,
                         currentComponent,
                         context,
@@ -221,7 +224,7 @@ internal static class PrefabOverrideProcessor
                 byte[] persistedValue;
                 try
                 {
-                    persistedValue = SerializedPropertyValueCodec.Encode(
+                    persistedValue = m_serializedPropertyValueCodec.Encode(
                         member,
                         currentComponent,
                         context,
@@ -242,7 +245,7 @@ internal static class PrefabOverrideProcessor
         }
     }
 
-    private static void CaptureAdditions(
+    private void CaptureAdditions(
         PrefabConnectionRecord connection,
         GameScene scene,
         PrefabOverrideSet overrides
@@ -281,7 +284,7 @@ internal static class PrefabOverrideProcessor
         }
     }
 
-    private static void PreserveOrphanedOverrides(
+    private void PreserveOrphanedOverrides(
         PrefabOverrideSet previous,
         PrefabConnectionRecord sourceConnection,
         PrefabOverrideSet current
@@ -308,7 +311,7 @@ internal static class PrefabOverrideProcessor
         }
     }
 
-    private static void MarkOrphanedOverrides(
+    private void MarkOrphanedOverrides(
         PrefabConnectionRecord connection,
         PrefabConnectionRecord sourceConnection,
         GameScene sourceScene,
@@ -320,7 +323,7 @@ internal static class PrefabOverrideProcessor
             if (sourceConnection.componentIdentities.TryGetValue(property.sourceComponentID, out Guid sourceRuntimeID)
                 && sourceScene.FindComponent(sourceRuntimeID) is GameComponent sourceComponent
             ) {
-                hasProperty = SerializedPropertyValueCodec.GetMembers(sourceComponent.GetType(), context)
+                hasProperty = m_serializedPropertyValueCodec.GetMembers(sourceComponent.GetType(), context)
                     .Any(member => string.Equals(member.name, property.propertyName, StringComparison.Ordinal));
             }
             if (!hasProperty && !property.isOrphaned)
@@ -338,7 +341,7 @@ internal static class PrefabOverrideProcessor
         }
     }
 
-    private static void RemoveDeletedSourceObjects(
+    private void RemoveDeletedSourceObjects(
         PrefabConnectionRecord connection,
         PrefabConnectionRecord sourceConnection,
         GameScene scene,
@@ -376,7 +379,7 @@ internal static class PrefabOverrideProcessor
         }
     }
 
-    private static void CreateNewSourceObjects(
+    private void CreateNewSourceObjects(
         PrefabConnectionRecord connection,
         PrefabConnectionRecord sourceConnection,
         GameScene scene,
@@ -407,7 +410,7 @@ internal static class PrefabOverrideProcessor
         }
     }
 
-    private static void RemoveDeletedSourceComponents(
+    private void RemoveDeletedSourceComponents(
         PrefabConnectionRecord connection,
         PrefabConnectionRecord sourceConnection,
         GameScene scene
@@ -434,7 +437,7 @@ internal static class PrefabOverrideProcessor
         }
     }
 
-    private static void CreateNewSourceComponents(
+    private void CreateNewSourceComponents(
         PrefabConnectionRecord connection,
         PrefabConnectionRecord sourceConnection,
         GameScene scene,
@@ -465,7 +468,7 @@ internal static class PrefabOverrideProcessor
         }
     }
 
-    private static void RestoreSourceProperties(
+    private void RestoreSourceProperties(
         PrefabConnectionRecord connection,
         PrefabConnectionRecord sourceConnection,
         GameScene scene,
@@ -488,7 +491,7 @@ internal static class PrefabOverrideProcessor
                 continue;
             }
 
-            IReadOnlyList<SerializationMemberMetadata> members = SerializedPropertyValueCodec.GetMembers(
+            IReadOnlyList<SerializationMemberMetadata> members = m_serializedPropertyValueCodec.GetMembers(
                 sourceComponent.GetType(),
                 context
             );
@@ -499,13 +502,13 @@ internal static class PrefabOverrideProcessor
                 {
                     continue;
                 }
-                byte[] value = SerializedPropertyValueCodec.Encode(member, sourceComponent, context, sourceReferences);
-                SerializedPropertyValueCodec.Decode(member, targetComponent, value, context, targetReferences);
+                byte[] value = m_serializedPropertyValueCodec.Encode(member, sourceComponent, context, sourceReferences);
+                m_serializedPropertyValueCodec.Decode(member, targetComponent, value, context, targetReferences);
             }
         }
     }
 
-    private static void RestoreSourceObjectState(
+    private void RestoreSourceObjectState(
         PrefabConnectionRecord connection,
         PrefabConnectionRecord sourceConnection,
         GameScene scene,
@@ -576,7 +579,7 @@ internal static class PrefabOverrideProcessor
         scene.RecomputeActiveSubtree(instanceRoot);
     }
 
-    private static void RefreshInstanceInfo(
+    private void RefreshInstanceInfo(
         PrefabConnectionRecord connection,
         GameObject instanceRoot
     ) {
@@ -605,7 +608,7 @@ internal static class PrefabOverrideProcessor
         instanceRoot.SetPrefabConnectionDirect(connection);
     }
 
-    private static SceneGraphReferenceMap CreateComparisonReferences(
+    private SceneGraphReferenceMap CreateComparisonReferences(
         GameScene scene,
         PrefabConnectionRecord connection
     ) {
@@ -636,7 +639,7 @@ internal static class PrefabOverrideProcessor
         return new SceneGraphReferenceMap(scene, ids);
     }
 
-    private static SceneGraphReferenceMap CreateTargetReferences(
+    private SceneGraphReferenceMap CreateTargetReferences(
         GameScene scene,
         PrefabConnectionRecord connection
     ) {
@@ -660,7 +663,7 @@ internal static class PrefabOverrideProcessor
         return references;
     }
 
-    private static Guid GetMappedParentID(
+    private Guid GetMappedParentID(
         GameObject gameObject,
         PrefabConnectionRecord connection
     ) {
@@ -680,7 +683,7 @@ internal static class PrefabOverrideProcessor
         return parentRuntimeID;
     }
 
-    private static (GameScene scene, GameObject root, PrefabConnectionRecord connection) InstantiateSource(
+    private (GameScene scene, GameObject root, PrefabConnectionRecord connection) InstantiateSource(
         AssetObject sourceAsset,
         SerializationContext context
     ) {
@@ -690,7 +693,7 @@ internal static class PrefabOverrideProcessor
             .With(sourceAsset);
         try
         {
-            using (SceneReferenceScope.Suspend())
+            using (m_referenceBindings.Suspend())
             {
                 GameObject sourceRoot = context.GetRequired<SerializationRegistry>().Deserialize<GameObject>(
                     sourceAsset.runtimePayload.Span,

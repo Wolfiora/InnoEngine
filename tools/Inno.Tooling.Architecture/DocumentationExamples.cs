@@ -55,6 +55,7 @@ public static class DocumentationExamples
         string[] arguments,
         CancellationToken cancellationToken = default
     ) {
+        var atomicFile = new AtomicFile();
         ArgumentNullException.ThrowIfNull(arguments);
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         var selected = new HashSet<string>(StringComparer.Ordinal);
@@ -137,7 +138,7 @@ public static class DocumentationExamples
                 throw new InvalidDataException("Required example planning needs nonempty groups with actual source owners.");
             }
             cancellationToken.ThrowIfCancellationRequested();
-            AtomicFile.WriteAllBytes(
+            atomicFile.WriteAllBytes(
                 Path.GetFullPath(options["--output"]),
                 JsonSerializer.SerializeToUtf8Bytes(new
                 {
@@ -305,7 +306,7 @@ public static class DocumentationExamples
                            ? "Failed"
                            : "Passed";
         cancellationToken.ThrowIfCancellationRequested();
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             Path.GetFullPath(options["--output"]),
             JsonSerializer.SerializeToUtf8Bytes(new
             {

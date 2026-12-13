@@ -68,12 +68,12 @@ public sealed class EditorPreviewMiniAudioTests
         AudioVoiceHandle previewVoice;
         using (audio.EnterExecutionScope(edit))
         {
-            Assert.True(RuntimeAudio.SetBusVolume(AudioBusID.master, 1f));
+            Assert.True(RuntimeAudio.SetBusVolume(new AudioBusID(AudioBusID.MASTER_ID), 1f));
             editVoice = RuntimeAudio.Play(clip, new AudioPlayOptions(loop: true));
         }
         using (audio.EnterExecutionScope(preview))
         {
-            Assert.True(RuntimeAudio.SetBusVolume(AudioBusID.master, 0.25f));
+            Assert.True(RuntimeAudio.SetBusVolume(new AudioBusID(AudioBusID.MASTER_ID), 0.25f));
             previewVoice = RuntimeAudio.Play(clip, new AudioPlayOptions(loop: true));
         }
         Assert.True(editVoice.isValid);
@@ -117,15 +117,19 @@ public sealed class EditorPreviewMiniAudioTests
         string root,
         AudioArtifactLookup artifacts
     ) {
+        var audioClipMetadataCodec = new AudioClipMetadataCodec();
+
         const int FRAME_COUNT = 4800;
         const int SAMPLE_RATE = 48_000;
         byte[] wave = CreateWave(FRAME_COUNT, SAMPLE_RATE);
         var clip = new AudioClipAsset();
         new AssetRuntimeOwner().Initialize(
             clip,
-            AssetPath.Project("Audio/Preview.wav"),
+            new AssetPath(new AssetSourceID(), "Audio/Preview.wav"),
             "PREVIEW",
-            AudioClipMetadataCodec.Encode(new AudioClipMetadata(AudioCodecID.wav, 1, SAMPLE_RATE, FRAME_COUNT, wave.Length)),
+            audioClipMetadataCodec.Encode(
+                new AudioClipMetadata(new AudioCodecID(AudioCodecID.WAV_ID), 1, SAMPLE_RATE, FRAME_COUNT, wave.Length)
+            ),
             isMissing: false,
             version: 1
         );

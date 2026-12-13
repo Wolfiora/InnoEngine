@@ -37,7 +37,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             m_logs,
             new AssetPipelineOptions { assetRoot = workspace.assetRoot, libraryRoot = workspace.libraryRoot }
         );
-        AssetPath path = AssetPath.Project(PATH);
+        var path = new AssetPath(new AssetSourceID(), PATH);
         Assert.True(pipeline.TryGetFileSystemEntry(path, out AssetFileEntry original));
         RuntimeIdentity originalRuntime = original.identity.runtimeIdentity!.Value;
         Assert.True(pipeline.TryGetPersistentID(path, out Guid originalAssetID));
@@ -66,7 +66,9 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("Text/replaced.txt", "replacement");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        TextAsset replacement = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("Text/replaced.txt"), typeof(TextAsset)));
+        TextAsset replacement = Assert.IsType<TextAsset>(
+            loader.Load(new AssetPath(new AssetSourceID(), "Text/replaced.txt"), typeof(TextAsset))
+        );
         Guid intended = Guid.NewGuid();
         Assert.True(m_types.TryGetTypeRef(typeof(TextAsset), out TypeRef type));
 
@@ -84,7 +86,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("Text/old.txt", "value");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        TextAsset asset = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("Text/old.txt"), typeof(TextAsset)));
+        TextAsset asset = Assert.IsType<TextAsset>(loader.Load(new AssetPath(new AssetSourceID(), "Text/old.txt"), typeof(TextAsset)));
         Guid persistentID = asset.identity.persistentID;
 
         workspace.Move("Text/old.txt", "Text/new.txt");
@@ -104,7 +106,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         Assert.Equal(persistentID, asset.identity.persistentID);
         Assert.True(asset.runtimePayload.IsEmpty);
         Assert.False(File.Exists(workspace.SourcePath("Text/new.txt.imeta")));
-        Assert.False(loader.TryGetInfo(AssetPath.Project("Text/new.txt"), out _));
+        Assert.False(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "Text/new.txt"), out _));
         Assert.True(loader.TryGetInfo(persistentID, out AssetInfo? tombstone));
         Assert.NotNull(tombstone);
         Assert.Equal(AssetImportStatus.Missing, tombstone.status);
@@ -118,7 +120,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("Text/recover.txt", "one");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        TextAsset asset = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("Text/recover.txt"), typeof(TextAsset)));
+        TextAsset asset = Assert.IsType<TextAsset>(loader.Load(new AssetPath(new AssetSourceID(), "Text/recover.txt"), typeof(TextAsset)));
 
         workspace.DeleteSource("Text/recover.txt");
         loader.ApplySourceChanges([
@@ -130,7 +132,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         ]);
 
         TextAsset replacement = Assert.IsType<TextAsset>(
-            loader.Load(AssetPath.Project("Text/recover.txt"), typeof(TextAsset))
+            loader.Load(new AssetPath(new AssetSourceID(), "Text/recover.txt"), typeof(TextAsset))
         );
         Assert.True(asset.isMissing);
         Assert.False(replacement.isMissing);
@@ -148,7 +150,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         using (AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs))
         {
             loader.Rescan();
-            Assert.True(loader.TryGetPersistentID(AssetPath.Project("Text/value.txt"), out oldID));
+            Assert.True(loader.TryGetPersistentID(new AssetPath(new AssetSourceID(), "Text/value.txt"), out oldID));
             workspace.DeleteSource("Text/value.txt");
             loader.ApplySourceChanges([
                 new AssetChangedEvent("Text/value.txt", WatcherChangeTypes.Deleted)
@@ -161,7 +163,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
 
         Assert.True(restarted.TryGetInfo(oldID, out AssetInfo? tombstone));
         Assert.Equal(AssetImportStatus.Missing, tombstone!.status);
-        Assert.True(restarted.TryGetPersistentID(AssetPath.Project("Text/value.txt"), out Guid newID));
+        Assert.True(restarted.TryGetPersistentID(new AssetPath(new AssetSourceID(), "Text/value.txt"), out Guid newID));
         Assert.NotEqual(oldID, newID);
     }
 
@@ -180,7 +182,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             m_logs
         )) {
             first.Rescan();
-            Assert.True(first.TryGetPersistentID(AssetPath.Project(PATH), out historicalID));
+            Assert.True(first.TryGetPersistentID(new AssetPath(new AssetSourceID(), PATH), out historicalID));
         }
 
         string sidecarPath = workspace.SourcePath(PATH + ".imeta");
@@ -199,7 +201,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             m_logs
         )) {
             recovered.Rescan();
-            Assert.True(recovered.TryGetPersistentID(AssetPath.Project(PATH), out Guid indexedID));
+            Assert.True(recovered.TryGetPersistentID(new AssetPath(new AssetSourceID(), PATH), out Guid indexedID));
             Assert.Equal(currentID, indexedID);
             Assert.True(recovered.TryGetInfo(historicalID, out AssetInfo? historical));
             Assert.Equal(AssetImportStatus.Missing, historical!.status);
@@ -213,7 +215,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             m_logs
         );
         restarted.Rescan();
-        Assert.True(restarted.TryGetPersistentID(AssetPath.Project(PATH), out Guid stableID));
+        Assert.True(restarted.TryGetPersistentID(new AssetPath(new AssetSourceID(), PATH), out Guid stableID));
         Assert.Equal(currentID, stableID);
         MountedSourceMetadata stableMetadata = m_serialization.Deserialize<MountedSourceMetadata>(
             File.ReadAllBytes(sidecarPath)
@@ -235,7 +237,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             m_logs
         )) {
             loader.Rescan();
-            Assert.True(loader.TryGetPersistentID(AssetPath.Project("Text/removed.txt"), out removedID));
+            Assert.True(loader.TryGetPersistentID(new AssetPath(new AssetSourceID(), "Text/removed.txt"), out removedID));
             workspace.DeleteSource("Text/removed.txt");
             loader.ApplySourceChanges([
                 new AssetChangedEvent("Text/removed.txt", WatcherChangeTypes.Deleted)
@@ -300,7 +302,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("Text/recover.txt", "one");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        TextAsset asset = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("Text/recover.txt"), typeof(TextAsset)));
+        TextAsset asset = Assert.IsType<TextAsset>(loader.Load(new AssetPath(new AssetSourceID(), "Text/recover.txt"), typeof(TextAsset)));
         Guid id = asset.identity.persistentID;
         byte[] metadata = File.ReadAllBytes(workspace.SourcePath("Text/recover.txt.imeta"));
 
@@ -314,7 +316,9 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             new AssetChangedEvent("Text/recover.txt", WatcherChangeTypes.Created)
         ]);
 
-        TextAsset restored = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("Text/recover.txt"), typeof(TextAsset)));
+        TextAsset restored = Assert.IsType<TextAsset>(
+            loader.Load(new AssetPath(new AssetSourceID(), "Text/recover.txt"), typeof(TextAsset))
+        );
         Assert.Same(asset, restored);
         Assert.Equal(id, restored.identity.persistentID);
         Assert.False(restored.isMissing);
@@ -328,7 +332,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         workspace.WriteText("Text/old.txt", "value");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         loader.Rescan();
-        Assert.True(loader.TryGetPersistentID(AssetPath.Project("Text/old.txt"), out Guid id));
+        Assert.True(loader.TryGetPersistentID(new AssetPath(new AssetSourceID(), "Text/old.txt"), out Guid id));
 
         workspace.Move("Text/old.txt", "Text/new.txt");
         loader.ApplySourceChanges([
@@ -336,7 +340,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             new AssetChangedEvent("Text/new.txt", WatcherChangeTypes.Created)
         ]);
 
-        Assert.True(loader.TryGetPersistentID(AssetPath.Project("Text/new.txt"), out Guid movedID));
+        Assert.True(loader.TryGetPersistentID(new AssetPath(new AssetSourceID(), "Text/new.txt"), out Guid movedID));
         Assert.Equal(id, movedID);
         Assert.False(File.Exists(workspace.SourcePath("Text/old.txt.imeta")));
         Assert.True(File.Exists(workspace.SourcePath("Text/new.txt.imeta")));
@@ -350,8 +354,8 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         workspace.WriteText("Text/second.txt", "same");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         loader.Rescan();
-        Assert.True(loader.TryGetPersistentID(AssetPath.Project("Text/first.txt"), out Guid firstID));
-        Assert.True(loader.TryGetPersistentID(AssetPath.Project("Text/second.txt"), out Guid secondID));
+        Assert.True(loader.TryGetPersistentID(new AssetPath(new AssetSourceID(), "Text/first.txt"), out Guid firstID));
+        Assert.True(loader.TryGetPersistentID(new AssetPath(new AssetSourceID(), "Text/second.txt"), out Guid secondID));
 
         workspace.DeleteSource("Text/first.txt");
         workspace.DeleteSource("Text/second.txt");
@@ -362,10 +366,10 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             new AssetChangedEvent("Text/new.txt", WatcherChangeTypes.Created)
         ]);
 
-        Assert.True(loader.TryGetPersistentID(AssetPath.Project("Text/new.txt"), out Guid newID));
+        Assert.True(loader.TryGetPersistentID(new AssetPath(new AssetSourceID(), "Text/new.txt"), out Guid newID));
         Assert.NotEqual(firstID, newID);
         Assert.NotEqual(secondID, newID);
-        Assert.True(loader.TryGetInfo(AssetPath.Project("Text/new.txt"), out AssetInfo? newInfo));
+        Assert.True(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "Text/new.txt"), out AssetInfo? newInfo));
         Assert.Contains(newInfo!.diagnostics, diagnostic =>
             diagnostic.Contains("matched 2 removed assets", StringComparison.Ordinal));
         Assert.True(loader.TryGetInfo(firstID, out AssetInfo? firstTombstone));
@@ -384,12 +388,12 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
 
         loader.Rescan();
 
-        Assert.True(loader.TryGetInfo(AssetPath.Project("EmptyFolder"), out AssetInfo? folder));
+        Assert.True(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "EmptyFolder"), out AssetInfo? folder));
         Assert.Equal(AssetSourceKind.Directory, folder!.sourceKind);
         Assert.Equal(AssetImportStatus.Imported, folder.status);
         Assert.True(File.Exists(workspace.SourcePath("EmptyFolder.imeta")));
         Assert.True(folder.artifactKey.isEmpty);
-        Assert.True(loader.TryGetInfo(AssetPath.Project("Unknown/value.unknown"), out AssetInfo? unsupported));
+        Assert.True(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "Unknown/value.unknown"), out AssetInfo? unsupported));
         Assert.Equal(AssetImportStatus.Unsupported, unsupported!.status);
         Assert.Equal(Guid.Empty, unsupported.persistentID);
         Assert.False(File.Exists(workspace.SourcePath("Unknown/value.unknown.imeta")));
@@ -410,7 +414,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             m_logs
         )) {
             first.Rescan();
-            Assert.True(first.TryGetInfo(AssetPath.Project(PATH), out AssetInfo? unsupported));
+            Assert.True(first.TryGetInfo(new AssetPath(new AssetSourceID(), PATH), out AssetInfo? unsupported));
             Assert.Equal(Guid.Empty, unsupported!.persistentID);
         }
 
@@ -489,7 +493,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             m_logs
         )) {
             first.Rescan();
-            Assert.True(first.TryGetInfo(AssetPath.Project(PATH), out AssetInfo? imported));
+            Assert.True(first.TryGetInfo(new AssetPath(new AssetSourceID(), PATH), out AssetInfo? imported));
             persistentID = imported!.persistentID;
             stableTypeID = imported.stableAssetTypeID;
             artifactKey = imported.artifactKey;
@@ -511,7 +515,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
             );
             restarted.Rescan();
 
-            Assert.True(restarted.TryGetInfo(AssetPath.Project(PATH), out AssetInfo? preserved));
+            Assert.True(restarted.TryGetInfo(new AssetPath(new AssetSourceID(), PATH), out AssetInfo? preserved));
             Assert.Equal(persistentID, preserved!.persistentID);
             Assert.Equal(stableTypeID, preserved.stableAssetTypeID);
             Assert.Equal(AssetImportStatus.Imported, preserved.status);
@@ -540,7 +544,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         using (AssetLoader first = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs))
         {
             first.Rescan();
-            Assert.True(first.TryGetPersistentID(AssetPath.Project("Text/value.txt"), out id));
+            Assert.True(first.TryGetPersistentID(new AssetPath(new AssetSourceID(), "Text/value.txt"), out id));
         }
         Directory.Delete(workspace.libraryRoot, recursive: true);
         Directory.CreateDirectory(workspace.libraryRoot);
@@ -548,7 +552,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         using AssetLoader rebuilt = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         rebuilt.Rescan();
 
-        Assert.True(rebuilt.TryGetPersistentID(AssetPath.Project("Text/value.txt"), out Guid restored));
+        Assert.True(rebuilt.TryGetPersistentID(new AssetPath(new AssetSourceID(), "Text/value.txt"), out Guid restored));
         Assert.Equal(id, restored);
     }
 }

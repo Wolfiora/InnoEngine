@@ -8,16 +8,18 @@ using Inno.Animation;
 
 namespace Inno.Editor.Avalonia;
 
-internal static class AnimationParameterControls
+internal sealed class AnimationParameterControls
 {
-    internal static Control CreatePreview(
+    private readonly AvaloniaInspectorControls m_inspectorControls = new();
+
+    internal Control CreatePreview(
         IReadOnlyCollection<AnimationParameter> parameters,
         Action<AnimationParameter> change
     ) {
         var rows = new StackPanel { Spacing = 4 };
         foreach (AnimationParameter parameter in parameters)
         {
-            rows.Children.Add(AvaloniaInspectorControls.CreatePropertyRow(parameter.name, ValueField(parameter, change)));
+            rows.Children.Add(m_inspectorControls.CreatePropertyRow(parameter.name, ValueField(parameter, change)));
         }
         if (parameters.Count == 0)
         {
@@ -28,11 +30,11 @@ internal static class AnimationParameterControls
         {
             MinWidth = 220,
             MaxWidth = 320,
-            Children = { AvaloniaInspectorControls.CreateDocumentHeading("Preview values"), scroll }
+            Children = { m_inspectorControls.CreateDocumentHeading("Preview values"), scroll }
         };
     }
 
-    internal static (Control content, Func<HashSet<AnimationParameter>> read, Action<IAnimationPlaybackParameters?> update) CreateEditor(
+    internal (Control content, Func<HashSet<AnimationParameter>> read, Action<IAnimationPlaybackParameters?> update) CreateEditor(
         IReadOnlySet<AnimationParameter> parameters,
         bool canEdit,
         Func<string, InspectorCollectionOrder> order,
@@ -41,7 +43,7 @@ internal static class AnimationParameterControls
         var staged = new IReadOnlyList<AnimationParameter>[2];
         var updates = new Dictionary<Guid, Action<IAnimationPlaybackParameters?>>();
         var maps = new StackPanel { Spacing = 4, Children = { CreateMap(false), CreateMap(true) } };
-        Control section = AvaloniaInspectorControls.CreateInspectorSection("Parameters", maps);
+        Control section = m_inspectorControls.CreateInspectorSection("Parameters", maps);
         return (section, Read, Update);
 
         HashSet<AnimationParameter> Read() => staged.SelectMany(static group => group).ToHashSet();
@@ -112,7 +114,7 @@ internal static class AnimationParameterControls
         }
     }
 
-    private static string? ValidateName(
+    private string? ValidateName(
         IEnumerable<AnimationParameter> parameters,
         AnimationParameter candidate
     ) {
@@ -125,9 +127,9 @@ internal static class AnimationParameterControls
                : null;
     }
 
-    private static decimal DisplayNumber(float value) => (decimal)Math.Clamp((double)value, -1e27, 1e27);
+    private decimal DisplayNumber(float value) => (decimal)Math.Clamp((double)value, -1e27, 1e27);
 
-    private static Control ValueField(
+    private Control ValueField(
         AnimationParameter parameter,
         Action<AnimationParameter> change,
         Action<Action<IAnimationPlaybackParameters?>>? observe = null

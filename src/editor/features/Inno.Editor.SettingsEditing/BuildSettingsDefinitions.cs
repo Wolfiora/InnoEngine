@@ -1,10 +1,12 @@
+using System;
 using System.Collections.Generic;
+using Inno.Build;
 
 namespace Inno.Editor.SettingsEditing;
 
-internal static class BuildSettingsDefinitions
+internal sealed class BuildSettingsDefinitions
 {
-    internal static IReadOnlyList<BuildSettingsField> fields { get; } =
+    internal IReadOnlyList<BuildSettingsField> fields { get; } =
     [
         new BuildSettingsField(
             BuildSettingsKey.GameProductName,
@@ -73,4 +75,19 @@ internal static class BuildSettingsDefinitions
             "Whether dependency Plugin packages are embedded by default. Export changes remain temporary."
         )
     ];
+
+    internal bool ValuesEqual(
+        BuildSettings left,
+        BuildSettings right
+    ) => string.Equals(left.gameProductName, right.gameProductName, StringComparison.Ordinal)
+         && string.Equals(left.gamePersistentDataPath, right.gamePersistentDataPath, StringComparison.Ordinal)
+         && string.Equals(left.gameStartupScene, right.gameStartupScene, StringComparison.Ordinal)
+         && string.Equals(left.gameOutputDirectory, right.gameOutputDirectory, StringComparison.Ordinal)
+         && left.gameWindowWidth == right.gameWindowWidth
+         && left.gameWindowHeight == right.gameWindowHeight
+         && left.gameTarget == right.gameTarget
+         && left.gameManagedDeployment == right.gameManagedDeployment
+         && string.Equals(left.pluginDisplayName, right.pluginDisplayName, StringComparison.Ordinal)
+         && string.Equals(left.pluginOutputPath, right.pluginOutputPath, StringComparison.Ordinal)
+         && left.includePluginDependencies == right.includePluginDependencies;
 }

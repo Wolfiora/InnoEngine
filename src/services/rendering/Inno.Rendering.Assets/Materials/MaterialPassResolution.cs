@@ -31,17 +31,17 @@ public sealed class MaterialPassResolution
         ShaderTechniqueDefinition technique,
         ShaderPassDefinition pass
     ) {
-        m_technique = ShaderDefinitionSnapshot.Copy(technique);
-        m_pass = ShaderDefinitionSnapshot.Copy(pass);
+        m_technique = technique.Copy();
+        m_pass = pass.Copy();
     }
 
     /// <summary>
     /// Gets the selected technique with detached role mapping storage.
     /// </summary>
-    public ShaderTechniqueDefinition technique => ShaderDefinitionSnapshot.Copy(m_technique);
+    public ShaderTechniqueDefinition technique => m_technique.Copy();
 
     /// <summary>
     /// Gets the concrete shader pass with detached metadata storage.
     /// </summary>
-    public ShaderPassDefinition pass => ShaderDefinitionSnapshot.Copy(m_pass);
+    public ShaderPassDefinition pass => m_pass.Copy();
 }

@@ -44,7 +44,7 @@ internal sealed partial class AvaloniaCodeEditor
         m_semantic = request;
         RefreshLanguageStatus();
         _ = m_interactions.TryGetModule(out EditorSettings? settings);
-        _ = AnalyzeSemanticAsync(request, CodeAnalysisDelaySetting.Get(settings));
+        _ = AnalyzeSemanticAsync(request, m_codeAnalysisDelaySetting.Get(settings));
     }
 
     private async Task AnalyzeSemanticAsync(
@@ -252,7 +252,7 @@ internal sealed partial class AvaloniaCodeEditor
         => !m_disposed && !request.token.IsCancellationRequested && ReferenceEquals(m_semantic, request)
            && m_editBase is null && m_document == request.snapshot.documentID
            && request.provider.TryGetTarget(out IEditorTextSemanticLanguage? provider)
-           && EditorTextLanguages.IsCurrent(m_interactions, m_snapshot, request.snapshot, provider, request.inputRevision);
+           && m_editorTextLanguages.IsCurrent(m_interactions, m_snapshot, request.snapshot, provider, request.inputRevision);
 
     private void CancelSemantic()
     {

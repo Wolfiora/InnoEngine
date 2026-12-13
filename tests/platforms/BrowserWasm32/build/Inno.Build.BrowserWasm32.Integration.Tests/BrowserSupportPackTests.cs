@@ -70,10 +70,11 @@ public sealed class BrowserSupportPackTests : IDisposable
             Write(pack, "References/" + binding);
         }
         Write(pack, "PlayerLink/References/BGCS.Runtime.dll");
+        var linker = new BrowserWasm32LinkerSettings();
         foreach (ProductNativeBuildStep step in plan.steps)
         {
             foreach (string archive in step.component.staticBuild!.logicalOutputs.Select(
-                BrowserWasm32LinkerSettings.Create().GetStaticFileName
+                linker.plan.GetStaticFileName
             )) {
                 Write(pack, $"PlayerLink/Native/{step.id}/browser-wasm/{archive}");
             }

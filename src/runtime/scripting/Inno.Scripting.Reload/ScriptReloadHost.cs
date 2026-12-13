@@ -810,7 +810,7 @@ public sealed class ScriptReloadHost : IDisposable
             }
             catch (Exception exception)
             {
-                result = ScriptCompilationResult.Failure(
+                result = new ScriptCompilationResult(
                     new ScriptDiagnostic(
                         "INNO0001",
                         DiagnosticSeverity.Error,
@@ -916,7 +916,7 @@ public sealed class ScriptReloadHost : IDisposable
             {
                 continue;
             }
-            if (path.source != AssetSourceID.project)
+            if (path.source != new AssetSourceID())
             {
                 request = ScriptReloadRequest.ReloadPlugins;
                 break;

@@ -7,9 +7,9 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Inno.Core.Serialization.Generators;
 
-internal static class SerializationCollectionGenerator
+internal sealed class SerializationCollectionGenerator
 {
-    internal static string? Generate(
+    internal string? Generate(
         ITypeSymbol type,
         Compilation compilation,
         Queue<ITypeSymbol> pending,
@@ -90,7 +90,7 @@ internal static class SerializationCollectionGenerator
                + ")value!); return " + result + "; }, null, null)";
     }
 
-    private static string? Construct(
+    private string? Construct(
         INamedTypeSymbol type,
         INamedTypeSymbol standard,
         ITypeSymbol[] addArguments,
@@ -208,14 +208,14 @@ internal static class SerializationCollectionGenerator
         return builder + "(result)";
     }
 
-    private static bool IsAccessible(
+    private bool IsAccessible(
         ISymbol symbol,
         Compilation compilation
     ) => symbol.DeclaredAccessibility == Accessibility.Public
          || symbol.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal
             && SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, compilation.Assembly);
 
-    private static IEnumerable<INamedTypeSymbol> Ancestors(INamedTypeSymbol type)
+    private IEnumerable<INamedTypeSymbol> Ancestors(INamedTypeSymbol type)
     {
         for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
         {
@@ -223,7 +223,7 @@ internal static class SerializationCollectionGenerator
         }
     }
 
-    private static string Name(ITypeSymbol type)
+    private string Name(ITypeSymbol type)
         => type.WithNullableAnnotation(NullableAnnotation.NotAnnotated)
             .ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 }

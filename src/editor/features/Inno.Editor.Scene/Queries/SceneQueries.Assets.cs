@@ -48,9 +48,9 @@ public sealed partial class SceneQueries
                     persistentID,
                     typeRef.stableID,
                     type.FullName ?? type.Name,
-                    ScenePropertyReferences.FormatAsset(persistentID, typeRef.stableID),
+                    m_workspace.references.FormatAsset(persistentID, typeRef.stableID),
                     type == typeof(SceneAsset) && entry.identity.runtimeIdentity.HasValue
-                    ? EditorObjectReference.Capture(entry)
+                    ? new EditorObjectReference(entry)
                     : null
                 )
             );

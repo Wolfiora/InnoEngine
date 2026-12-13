@@ -11,28 +11,6 @@ namespace Inno.Core.Mathematics;
 public struct Vector2Int : IEquatable<Vector2Int>
 {
     /// <summary>
-    /// A value whose components are all zero.
-    /// </summary>
-
-    // Common constants
-    public static readonly Vector2Int ZERO = new(0, 0);
-
-    /// <summary>
-    /// A value whose components are all one.
-    /// </summary>
-    public static readonly Vector2Int ONE  = new(1, 1);
-
-    /// <summary>
-    /// A unit value aligned with the x axis.
-    /// </summary>
-    public static readonly Vector2Int UNIT_X  = new(1, 0);
-
-    /// <summary>
-    /// A unit value aligned with the y axis.
-    /// </summary>
-    public static readonly Vector2Int UNIT_Y  = new(0, 1);
-
-    /// <summary>
     /// The horizontal or first component.
     /// </summary>
     [DataMember]

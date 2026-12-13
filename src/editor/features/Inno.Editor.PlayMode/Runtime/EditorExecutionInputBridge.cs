@@ -1,3 +1,4 @@
+using System;
 using Inno.Core.Input;
 using Inno.Input;
 using Inno.Input.Runtime;
@@ -7,17 +8,29 @@ using Inno.Scripting.Execution;
 namespace Inno.Editor.PlayMode;
 
 // The viewport owns a local text session. Worker tokens only distinguish controls within one execution world.
-internal sealed class EditorExecutionInputBridge
+internal sealed class EditorExecutionInputBridge(InputRuntime input) : IDisposable
 {
     private TextInputSession? m_session;
     private ScriptExecutionTextInput? m_request;
     private long m_generation;
+    private bool m_disposed;
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (m_disposed) return;
+
+        m_session?.Dispose();
+        m_session = null;
+        m_request = null;
+        m_disposed = true;
+    }
 
     internal void Apply(
-        InputRuntime input,
         ScriptExecutionTextInput? request,
         long generation
     ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
         if (m_request == request && m_generation == generation)
         {
             return;
@@ -44,10 +57,11 @@ internal sealed class EditorExecutionInputBridge
     }
 
     internal InputSnapshot Capture(
-        InputRuntime input,
         long frameIndex,
         float deltaTime
     ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+
         var frame = new RuntimeFrame(frameIndex, 0, 0, deltaTime, deltaTime, 1, false);
         input.BeginFrame(frame);
         input.EndFrame(frame);

@@ -53,7 +53,7 @@ public sealed unsafe partial class BgfxDevice
         textureNameBytes[textureNameLength] = 0;
         fixed (byte* textureNamePointer = textureNameBytes)
         {
-            BgfxNativeCalls.SetTextureName(texture, (sbyte*)textureNamePointer, textureNameLength);
+            SetTextureName(texture, (sbyte*)textureNamePointer, textureNameLength);
         }
         m_transientTextureAllocationCount++;
         return texture;
@@ -87,7 +87,7 @@ public sealed unsafe partial class BgfxDevice
             {
                 continue;
             }
-            EnqueueDestroy(DeferredResource.ForFrameBuffer(cached.handle));
+            EnqueueDestroy(new DeferredResource(cached.handle));
             m_graphFrameBufferCache.RemoveAt(index);
         }
 
@@ -99,7 +99,7 @@ public sealed unsafe partial class BgfxDevice
                 continue;
             }
             RemoveCachedFrameBuffersReferencing(pooled.handle.idx);
-            EnqueueDestroy(DeferredResource.ForTexture(pooled.handle));
+            EnqueueDestroy(new DeferredResource(pooled.handle));
             m_transientTexturePool.RemoveAt(index);
         }
 
@@ -110,7 +110,7 @@ public sealed unsafe partial class BgfxDevice
             {
                 continue;
             }
-            EnqueueDestroy(DeferredResource.ForBuffer(pooled.resource));
+            EnqueueDestroy(new DeferredResource(pooled.resource));
             m_transientBufferPool.RemoveAt(index);
         }
     }

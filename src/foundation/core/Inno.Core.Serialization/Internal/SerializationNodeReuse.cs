@@ -4,9 +4,9 @@ using System.Runtime.CompilerServices;
 
 namespace Inno.Core.Serialization;
 
-internal static class SerializationNodeReuse
+internal readonly struct SerializationNodeReuse
 {
-    internal static ObjectSerializationNode WithCaptureKey(
+    internal ObjectSerializationNode WithCaptureKey(
         ObjectSerializationNode result,
         ObjectSerializationNode? previous,
         SerializationCaptureKey? key
@@ -22,7 +22,7 @@ internal static class SerializationNodeReuse
         return result;
     }
 
-    internal static bool SameScalar<T>(
+    internal bool SameScalar<T>(
         T value,
         object previous
     ) {
@@ -41,7 +41,7 @@ internal static class SerializationNodeReuse
         return EqualityComparer<T>.Default.Equals(value, (T)previous);
     }
 
-    internal static bool SameScalar(
+    internal bool SameScalar(
         object value,
         object previous
     ) {
@@ -68,7 +68,7 @@ internal static class SerializationNodeReuse
         return value.Equals(previous);
     }
 
-    internal static ObjectSerializationNode CopyObject(ObjectSerializationNode previous)
+    internal ObjectSerializationNode CopyObject(ObjectSerializationNode previous)
     {
         var result = new ObjectSerializationNode();
         result.values.EnsureCapacity(previous.values.Count);
@@ -79,14 +79,14 @@ internal static class SerializationNodeReuse
         return result;
     }
 
-    internal static SerializationNode Scalar(
+    internal SerializationNode Scalar(
         object value,
         SerializationNode? previous
     ) => previous is ScalarSerializationNode scalar && SameScalar(value, scalar.value)
          ? scalar
          : new ScalarSerializationNode(value);
 
-    internal static SerializationNode Binary(
+    internal SerializationNode Binary(
         byte[] value,
         SerializationNode? previous
     ) => previous is BinarySerializationNode binary && value.AsSpan().SequenceEqual(binary.value)

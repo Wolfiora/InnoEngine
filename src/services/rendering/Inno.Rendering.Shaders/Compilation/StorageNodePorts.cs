@@ -4,9 +4,9 @@ using Inno.Core.Collections;
 
 namespace Inno.Rendering.Shaders;
 
-internal static class StorageNodePorts
+internal sealed class StorageNodePorts
 {
-    internal static ShaderSourceType Resource(ShaderNodeDescriptionContext context)
+    internal ShaderSourceType Resource(ShaderNodeDescriptionContext context)
         => context
             .Read(
                 "resource",
@@ -14,12 +14,12 @@ internal static class StorageNodePorts
             )
             .CreateType();
 
-    internal static ShaderSourceType Coordinate(ShaderStorageType storage)
-        => ShaderSourceType.Atomic(
+    internal ShaderSourceType Coordinate(ShaderStorageType storage)
+        => new ShaderSourceType(
             !storage.isImage ? "uint" : storage.array || storage.dimension == RenderTextureDimension.Texture3D ? "int3" : "int2"
         );
 
-    internal static IReadOnlyList<ShaderNodePort> Describe(
+    internal IReadOnlyList<ShaderNodePort> Describe(
         ShaderNodeDescriptionContext context,
         bool write,
         bool atomic
@@ -30,8 +30,8 @@ internal static class StorageNodePorts
         [
             new ShaderNodePort("resource", type, GraphPortDirection.Input),
             new ShaderNodePort("coordinate", Coordinate(storage), GraphPortDirection.Input),
-            new ShaderNodePort("after", ShaderSourceType.Atomic("bool"), GraphPortDirection.Input, false),
-            new ShaderNodePort("then", ShaderSourceType.Atomic("bool"), GraphPortDirection.Output)
+            new ShaderNodePort("after", new ShaderSourceType("bool"), GraphPortDirection.Input, false),
+            new ShaderNodePort("then", new ShaderSourceType("bool"), GraphPortDirection.Output)
         ];
         if (write)
         {

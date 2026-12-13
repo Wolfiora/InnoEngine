@@ -48,12 +48,13 @@ internal sealed class ScenePropertyReferences(
         if (value is AssetObject asset)
         {
             Guid type = workspace.types.GetTypeRef(asset.GetType()).stableID;
-            AssetObject canonical = (AssetObject)Read(asset.GetType(), FormatAsset(asset.identity.persistentID, type));
+            string token = workspace.references.FormatAsset(asset.identity.persistentID, type);
+            AssetObject canonical = (AssetObject)Read(asset.GetType(), token);
             if (!ReferenceEquals(canonical, asset))
             {
                 throw new InvalidOperationException("The property references a different asset generation.");
             }
-            return FormatAsset(asset.identity.persistentID, type);
+            return token;
         }
         if (value is not EngineObject target || target.isDestroyed || !BelongsToScene(target)
             || target.identity.runtimeIdentity is not RuntimeIdentity address
@@ -66,11 +67,6 @@ internal sealed class ScenePropertyReferences(
             $"scene/{address.domainID.value}/{address.runtimeID}/{target.identity.persistentID:D}"
         );
     }
-
-    internal static string FormatAsset(
-        Guid persistentID,
-        Guid typeID
-    ) => $"asset/{persistentID:D}/{typeID:D}";
 
     private bool BelongsToScene(EngineObject target)
         => target switch

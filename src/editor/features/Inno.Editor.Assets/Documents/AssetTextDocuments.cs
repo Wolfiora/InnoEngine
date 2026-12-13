@@ -18,7 +18,7 @@ namespace Inno.Editor.Assets;
 /// </summary>
 public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProvider
 {
-    private static readonly UTF8Encoding UTF8 = new(false, true);
+    private readonly UTF8Encoding m_utf8 = new(false, true);
 
     private readonly IEditorInteractionHost m_interactions;
     private readonly string m_editAction;
@@ -73,8 +73,8 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
             historyKind,
             extension,
             label,
-            static bytes => UTF8.GetString(bytes),
-            static text => UTF8.GetBytes(text)
+            bytes => m_utf8.GetString(bytes),
+            text => m_utf8.GetBytes(text)
         );
     }
 
@@ -105,7 +105,7 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
         }
         catch (Exception exception) when ((exception is InvalidDataException
                                            or NotSupportedException or IOException or UnauthorizedAccessException)
-                                          && RetirementPendingException.Find(exception) is null
+                                          && new RetirementFailure(exception).FindPending() is null
         )
         {
             message = message.Length == 0 ? exception.Message : $"{message} · {exception.Message}";

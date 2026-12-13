@@ -19,6 +19,8 @@ namespace Inno.Editor.Assets;
 [EditorModule("assets.fallback-inspection")]
 public sealed class AssetFallbackInspection : EditorModule
 {
+    private readonly DataAssetPolicy m_dataAssetPolicy = new();
+    private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly AssetPipeline m_pipeline;
     private readonly SerializationRegistry m_serialization;
 
@@ -84,8 +86,8 @@ public sealed class AssetFallbackInspection : EditorModule
                 AddProperties(m_pipeline.GetImportSettings(path).value, rows, "Import · ", path);
             }
             catch (Exception error) when (
-                DataAssetDocuments.Recoverable(error)
-                || (error is InvalidDataException or NotSupportedException && RetirementPendingException.Find(error) is null)
+                m_dataAssetPolicy.Recoverable(error)
+                || (error is InvalidDataException or NotSupportedException && new RetirementFailure(error).FindPending() is null)
             )
             {
                 rows.Add(("Import settings", error.Message));
@@ -112,7 +114,7 @@ public sealed class AssetFallbackInspection : EditorModule
                 rows.Add(("Modified", file.LastWriteTimeUtc.ToString("u", CultureInfo.InvariantCulture)));
             }
         }
-        catch (Exception error) when (DataAssetDocuments.Recoverable(error))
+        catch (Exception error) when (m_dataAssetPolicy.Recoverable(error))
         {
             rows.Add(("Source", error.Message));
         }
@@ -137,7 +139,7 @@ public sealed class AssetFallbackInspection : EditorModule
             }
             try
             {
-                string value = EditorValueCodec.WriteJson(property.GetValue(), property.propertyType, m_serialization, references);
+                string value = m_editorValueCodec.WriteJson(property.GetValue(), property.propertyType, m_serialization, references);
                 rows.Add((prefix + property.name, value));
             }
             catch (Exception error) when (IsUnavailableProperty(error))
@@ -148,5 +150,5 @@ public sealed class AssetFallbackInspection : EditorModule
     }
 
     private bool IsUnavailableProperty(Exception error)
-        => DataAssetDocuments.Recoverable(error) || error is NotSupportedException or TargetInvocationException;
+        => m_dataAssetPolicy.Recoverable(error) || error is NotSupportedException or TargetInvocationException;
 }

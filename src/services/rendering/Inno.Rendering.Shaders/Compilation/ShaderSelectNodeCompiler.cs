@@ -24,9 +24,9 @@ public sealed class ShaderSelectNodeCompiler : IShaderNodeCompiler
     /// </returns>
     public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context)
     {
-        ShaderSourceType type = ShaderSourceType.Atomic(context.Read("type", "float"));
+        var type = new ShaderSourceType(context.Read("type", "float"));
         return [
-            new ShaderNodePort("condition", ShaderSourceType.Atomic("bool"), GraphPortDirection.Input),
+            new ShaderNodePort("condition", new ShaderSourceType("bool"), GraphPortDirection.Input),
             new ShaderNodePort("true", type, GraphPortDirection.Input),
             new ShaderNodePort("false", type, GraphPortDirection.Input),
             new ShaderNodePort("value", type, GraphPortDirection.Output)

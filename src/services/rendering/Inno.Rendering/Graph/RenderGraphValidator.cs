@@ -4,9 +4,9 @@ using Inno.Core.Diagnostics;
 
 namespace Inno.Rendering;
 
-internal static partial class RenderGraphValidator
+internal sealed partial class RenderGraphValidator
 {
-    internal static RenderGraphValidationState Validate(
+    internal RenderGraphValidationState Validate(
         GraphicsCapabilities capabilities,
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,
@@ -88,7 +88,7 @@ internal static partial class RenderGraphValidator
             );
     }
 
-    private static void ValidateResources(
+    private void ValidateResources(
         GraphicsCapabilities capabilities,
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,
@@ -245,7 +245,7 @@ internal static partial class RenderGraphValidator
         }
     }
 
-    private static void ValidatePasses(
+    private void ValidatePasses(
         GraphicsCapabilities capabilities,
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,
@@ -427,12 +427,12 @@ internal static partial class RenderGraphValidator
         }
     }
 
-    private static int MipExtent(
+    private int MipExtent(
         int extent,
         int mipLevel
     ) => mipLevel >= 31 ? 1 : Math.Max(1, extent >> mipLevel);
 
-    private static void ValidatePassResourceConflicts(
+    private void ValidatePassResourceConflicts(
         RenderPassRecord pass,
         List<RenderGraphDiagnostic> diagnostics
     ) {
@@ -461,7 +461,7 @@ internal static partial class RenderGraphValidator
         }
     }
 
-    private static void ValidatePassResourceUsage(
+    private void ValidatePassResourceUsage(
         GraphicsCapabilities capabilities,
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,
@@ -546,7 +546,7 @@ internal static partial class RenderGraphValidator
         }
     }
 
-    private static void ValidateBufferUse(
+    private void ValidateBufferUse(
         GraphicsCapabilities capabilities,
         IReadOnlyList<RenderBufferRecord> buffers,
         RenderPassRecord pass,
@@ -567,10 +567,10 @@ internal static partial class RenderGraphValidator
         }
     }
 
-    private static bool IsDepthFormat(RenderTextureFormat format)
+    private bool IsDepthFormat(RenderTextureFormat format)
         => format is RenderTextureFormat.Depth24Stencil8 or RenderTextureFormat.Depth32Float;
 
-    private static bool ContainsErrors(IReadOnlyList<RenderGraphDiagnostic> diagnostics)
+    private bool ContainsErrors(IReadOnlyList<RenderGraphDiagnostic> diagnostics)
     {
         foreach (RenderGraphDiagnostic diagnostic in diagnostics)
         {
@@ -583,7 +583,7 @@ internal static partial class RenderGraphValidator
         return false;
     }
 
-    private static void AddAttachmentUsageError(
+    private void AddAttachmentUsageError(
         RenderPassRecord pass,
         RenderTextureRecord texture,
         string role,
@@ -598,7 +598,7 @@ internal static partial class RenderGraphValidator
         )
     );
 
-    private static void AddResourceUsageError(
+    private void AddResourceUsageError(
         RenderPassRecord pass,
         string resourceName,
         string requiredUsage,
@@ -613,7 +613,7 @@ internal static partial class RenderGraphValidator
         )
     );
 
-    private static void AddCapabilityError(
+    private void AddCapabilityError(
         RenderPassRecord pass,
         string resourceName,
         string operation,

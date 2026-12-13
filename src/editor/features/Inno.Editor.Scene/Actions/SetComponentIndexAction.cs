@@ -14,13 +14,13 @@ internal sealed class SetComponentIndexAction(SceneEdits edits) : EditorAction<G
     protected override EditorActionAvailability Query(EditorActionContext<GameComponent, int> context)
         => context.targets.Count == 1 && edits.CanEdit(context.target)
            && context.argument >= 0 && context.argument < context.target.gameObject.GetComponents().Count
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Select exactly one editable component and an index within its object.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("Select exactly one editable component and an index within its object.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameComponent, int> context)
     {
         edits.SetComponentIndex(context.target, context.argument);
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

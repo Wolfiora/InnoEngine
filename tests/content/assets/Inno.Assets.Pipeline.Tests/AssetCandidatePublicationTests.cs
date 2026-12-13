@@ -34,7 +34,7 @@ public sealed class AssetCandidatePublicationTests : AssetLoaderFixture
             m_logs,
             new AssetPipelineOptions { assetRoot = workspace.assetRoot, libraryRoot = workspace.libraryRoot }
         );
-        MutableAsset previous = pipeline.Load<MutableAsset>(AssetPath.Project("value.mutableasset"));
+        MutableAsset previous = pipeline.Load<MutableAsset>(new AssetPath(new AssetSourceID(), "value.mutableasset"));
         byte[] sidecar = File.ReadAllBytes(workspace.SourcePath("value.mutableasset.imeta"));
         workspace.WriteText("value.mutableasset", "!invalid!");
         Assert.Throws<InvalidDataException>(m_modules.Rebuild);
@@ -57,7 +57,7 @@ public sealed class AssetCandidatePublicationTests : AssetLoaderFixture
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         workspace.WriteText("new.txt", "candidate");
         using AssetCatalogCandidate candidate = loader.PrepareCatalogCandidate(
-            [new AssetSourceMount(AssetSourceID.project, workspace.assetRoot, false)]
+            [new AssetSourceMount(new AssetSourceID(), workspace.assetRoot, false)]
         );
         using AssetLoader candidateLoader = candidate.loader;
         candidateLoader.Rescan();
@@ -82,7 +82,7 @@ public sealed class AssetCandidatePublicationTests : AssetLoaderFixture
         workspace.WriteText("a.txt", "first");
         workspace.WriteText("z.txt", "last");
         using AssetCatalogCandidate candidate = loader.PrepareCatalogCandidate(
-            [new AssetSourceMount(AssetSourceID.project, workspace.assetRoot, false)]
+            [new AssetSourceMount(new AssetSourceID(), workspace.assetRoot, false)]
         );
         using AssetLoader candidateLoader = candidate.loader;
         candidateLoader.Rescan();
@@ -146,7 +146,7 @@ public sealed class AssetCandidatePublicationTests : AssetLoaderFixture
         byte[] previous = File.ReadAllBytes(snapshotPath);
         workspace.WriteText("new.txt", "candidate");
         using AssetCatalogCandidate candidate = loader.PrepareCatalogCandidate(
-            [new AssetSourceMount(AssetSourceID.project, workspace.assetRoot, false)]
+            [new AssetSourceMount(new AssetSourceID(), workspace.assetRoot, false)]
         );
         using AssetLoader candidateLoader = candidate.loader;
         candidateLoader.Rescan();
@@ -157,7 +157,7 @@ public sealed class AssetCandidatePublicationTests : AssetLoaderFixture
         Assert.Equal(previous, File.ReadAllBytes(snapshotPath));
         Assert.False(File.Exists(workspace.SourcePath("new.txt.imeta")));
         Assert.True(Directory.Exists(journalPath));
-        Assert.False(loader.TryGetInfo(AssetPath.Project("new.txt"), out _));
+        Assert.False(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "new.txt"), out _));
     }
 
     [Fact]
@@ -213,11 +213,11 @@ public sealed class AssetCandidatePublicationTests : AssetLoaderFixture
                 enableFileSystemWatcher = false
             }
         );
-        TextAsset previous = pipeline.Load<TextAsset>(AssetPath.Project("value.txt"));
+        TextAsset previous = pipeline.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt"));
         RuntimeIdentity previousIdentity = previous.identity.runtimeIdentity!.Value;
         workspace.WriteText("value.txt", "candidate");
         using AssetSourceMountTransaction transaction = pipeline.PrepareSourceMounts(pipeline.sourceMounts);
-        TextAsset candidate = transaction.Load<TextAsset>(AssetPath.Project("value.txt"));
+        TextAsset candidate = transaction.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt"));
 
         Assert.Equal(previous.identity.persistentID, candidate.identity.persistentID);
         Assert.Null(candidate.identity.runtimeID);
@@ -261,10 +261,10 @@ public sealed class AssetCandidatePublicationTests : AssetLoaderFixture
             m_logs,
             new AssetPipelineOptions { assetRoot = workspace.assetRoot, libraryRoot = workspace.libraryRoot }
         );
-        TextAsset previous = pipeline.Load<TextAsset>(AssetPath.Project("previous.txt"));
+        TextAsset previous = pipeline.Load<TextAsset>(new AssetPath(new AssetSourceID(), "previous.txt"));
         workspace.WriteText("candidate.txt", "new");
         using AssetSourceMountTransaction transaction = pipeline.PrepareSourceMounts(pipeline.sourceMounts);
-        TextAsset candidate = transaction.Load<TextAsset>(AssetPath.Project("candidate.txt"));
+        TextAsset candidate = transaction.Load<TextAsset>(new AssetPath(new AssetSourceID(), "candidate.txt"));
         var unrelated = new IdentityConflict();
         m_identities.Register(unrelated, candidate.identity.persistentID);
         try
@@ -295,7 +295,7 @@ public sealed class AssetCandidatePublicationTests : AssetLoaderFixture
             m_logs,
             new AssetPipelineOptions { assetRoot = workspace.assetRoot, libraryRoot = workspace.libraryRoot }
         );
-        TextAsset previous = pipeline.Load<TextAsset>(AssetPath.Project("value.txt"));
+        TextAsset previous = pipeline.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt"));
         Guid id = previous.identity.persistentID;
         byte[] metadata = File.ReadAllBytes(workspace.SourcePath("value.txt.imeta"));
         File.Delete(workspace.SourcePath("value.txt"));
@@ -321,7 +321,7 @@ public sealed class AssetCandidatePublicationTests : AssetLoaderFixture
         Assert.Equal(missing.missingState.payload.ToArray(), restored.missingState.payload.ToArray());
         Assert.Equal(ReferenceResolutionState.Resolved, restored.resolution.state);
         recovery.Complete();
-        Assert.Equal(id, pipeline.Load<TextAsset>(AssetPath.Project("value.txt")).identity.persistentID);
+        Assert.Equal(id, pipeline.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt")).identity.persistentID);
     }
 
     private sealed class IdentityConflict : IdentityObject;

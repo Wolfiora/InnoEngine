@@ -17,7 +17,7 @@ public sealed class ShaderIrStageTests
             RenderStorageAccess access
         ) {
             var builder = new ShaderIrBuilder();
-            ShaderSourceType resourceType = ShaderSourceType.Storage(ShaderStorageType.Buffer(ShaderSourceType.Atomic("float"), access));
+            var resourceType = new ShaderSourceType(new ShaderStorageType(new ShaderSourceType("float"), access));
             ShaderIrValue resource = builder.Input("resource", resourceType);
             ShaderIrValue condition = builder.Constant(true);
             _ = builder.Branch(condition, region =>
@@ -45,7 +45,7 @@ public sealed class ShaderIrStageTests
     public void VertexStageRequiresClipPositionAndExactBodyInterface()
     {
         var builder = new ShaderIrBuilder();
-        ShaderIrValue position = builder.Input("position", ShaderSourceType.Atomic("float4"));
+        ShaderIrValue position = builder.Input("position", new ShaderSourceType("float4"));
         ShaderIrBlock body = builder.Build(new Dictionary<string, ShaderIrValue> { ["clip"] = position });
         var input = new ShaderIrStageInput("position", position.type, ShaderIrInputKind.VertexAttribute, "position");
         var output = new ShaderIrStageOutput("clip", ShaderIrOutputKind.ClipPosition);
@@ -71,8 +71,8 @@ public sealed class ShaderIrStageTests
     public void AliasedResourceSlotsAndUnmappedOutputsAreRejected()
     {
         var builder = new ShaderIrBuilder();
-        _ = builder.Input("first", ShaderSourceType.Atomic("sampled-texture2d"));
-        _ = builder.Input("second", ShaderSourceType.Atomic("sampled-texture2d"));
+        _ = builder.Input("first", new ShaderSourceType("sampled-texture2d"));
+        _ = builder.Input("second", new ShaderSourceType("sampled-texture2d"));
         ShaderIrBlock body = builder.Build(new Dictionary<string, ShaderIrValue>());
         Assert.Throws<ArgumentException>(() => new ShaderIrStage(
             ShaderStage.Fragment,
@@ -80,14 +80,14 @@ public sealed class ShaderIrStageTests
             [
                 new ShaderIrStageInput(
                     "first",
-                    ShaderSourceType.Atomic("sampled-texture2d"),
+                    new ShaderSourceType("sampled-texture2d"),
                     ShaderIrInputKind.SampledTexture,
                     "ignored-1",
                     2
                 ),
                 new ShaderIrStageInput(
                     "second",
-                    ShaderSourceType.Atomic("sampled-texture2d"),
+                    new ShaderSourceType("sampled-texture2d"),
                     ShaderIrInputKind.SampledTexture,
                     "ignored-2",
                     2
@@ -105,7 +105,7 @@ public sealed class ShaderIrStageTests
         List<ShaderIrStageInput> inputs = [];
         List<ShaderIrStageOutput> outputs = [];
         var stage = new ShaderIrStage(ShaderStage.Compute, body, inputs, outputs, 8, 4, 2);
-        inputs.Add(new ShaderIrStageInput("late", ShaderSourceType.Atomic("float"), ShaderIrInputKind.Uniform));
+        inputs.Add(new ShaderIrStageInput("late", new ShaderSourceType("float"), ShaderIrInputKind.Uniform));
         Assert.Empty(stage.inputs);
         Assert.Equal(8, stage.threadsX);
         Assert.Throws<ArgumentException>(() => new ShaderIrStage(ShaderStage.Compute, body, [], [], 0));

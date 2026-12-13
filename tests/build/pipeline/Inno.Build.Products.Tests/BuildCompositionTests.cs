@@ -146,7 +146,7 @@ public sealed class BuildCompositionTests
                 new IdentityAllocator(),
                 engine.diagnostics,
                 engine.logs,
-                AssetPipelineOptions.Create(Path.Combine(root, "Assets"), Path.Combine(root, "Library")) with
+                new AssetPipelineOptions(Path.Combine(root, "Assets"), Path.Combine(root, "Library")) with
                 {
                     enableFileSystemWatcher = false
                 }

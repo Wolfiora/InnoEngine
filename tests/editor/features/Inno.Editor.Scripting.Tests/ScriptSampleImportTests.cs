@@ -35,6 +35,8 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
 {
+    private readonly AssetSample m_assetSample = new();
+
     [Fact]
     public void InstalledPluginSampleImportsAsAnImmediatelyCompilableWritableCopy()
     {
@@ -75,14 +77,16 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         Assert.True(SpinWait.SpinUntil(() => import.isValidationComplete, 60_000));
         import.Commit();
         AssetPath imported = import.target;
-        Assert.Equal(AssetPath.Project("~Starter"), imported);
+        Assert.Equal(new AssetPath(new AssetSourceID(), "~Starter"), imported);
         Assert.True(File.Exists(Path.Combine(fixture.projectRoot, "Assets", "~Starter", "StarterBehavior.cs")));
         Assert.DoesNotContain(
             "ce3b52c6-2a07-42ea-b632-a307a0ef7407",
             File.ReadAllText(Path.Combine(fixture.projectRoot, "Assets", "~Starter", "StarterBehavior.cs")),
             StringComparison.OrdinalIgnoreCase
         );
-        Assert.True(fixture.assets.TryGetInfo(AssetPath.Project("~Starter/StarterBehavior.cs"), out AssetInfo? importedInfo));
+        Assert.True(
+            fixture.assets.TryGetInfo(new AssetPath(new AssetSourceID(), "~Starter/StarterBehavior.cs"), out AssetInfo? importedInfo)
+        );
         Assert.NotEqual(sourcePersistentID, Assert.IsType<AssetInfo>(importedInfo).persistentID);
         Assert.True(fixture.assets.TryGetFileSystemEntry(imported, out AssetFileEntry importedDirectory));
         Assert.False(importedDirectory.isReadOnly);
@@ -122,18 +126,18 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         Assert.Throws<InvalidOperationException>(() => import.Commit());
         new RetirementBarrier("Test sample import").Wait(import.Rollback);
         Assert.False(Directory.Exists(Path.Combine(fixture.projectRoot, "Assets", "~Starter")));
-        Assert.False(fixture.assets.TryGetFileSystemEntry(AssetPath.Project("~Starter"), out _));
+        Assert.False(fixture.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "~Starter"), out _));
     }
 
     [Fact]
     public void SampleImportPreservesEveryLeadingTildeAndRejectsDestinationCollisions()
     {
         var source = new AssetPath(new AssetSourceID("tests.samples"), "Samples/~~~Starter");
-        Assert.Equal("~~~Starter", AssetSample.GetImportName(source));
-        Assert.True(AssetSample.IsRuntimeExcluded(AssetPath.Project("~~~Starter/File.cs"), false));
-        Assert.False(AssetSample.Contains(AssetPath.Project("~~~Starter/File.cs"), false));
+        Assert.Equal("~~~Starter", m_assetSample.GetImportName(source));
+        Assert.True(m_assetSample.IsRuntimeExcluded(new AssetPath(new AssetSourceID(), "~~~Starter/File.cs"), false));
+        Assert.False(m_assetSample.Contains(new AssetPath(new AssetSourceID(), "~~~Starter/File.cs"), false));
         using var fixture = new ScriptingFixture(WriteSamplePlugin);
-        fixture.assets.CreateDirectory(AssetPath.Project("~Starter"));
+        fixture.assets.CreateDirectory(new AssetPath(new AssetSourceID(), "~Starter"));
         Assert.Throws<IOException>(() => fixture.assets.PrepareSampleImport(new AssetPath(new AssetSourceID("tests.samples"), "~Starter")));
         fixture.host.modules.generations.EnsureReady("retry after rejected import");
     }
@@ -161,7 +165,7 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         }
 
         Assert.Throws<InvalidOperationException>(() => import.Commit());
-        Assert.Throws<InvalidOperationException>(() => fixture.assets.CreateDirectory(AssetPath.Project("Concurrent")));
+        Assert.Throws<InvalidOperationException>(() => fixture.assets.CreateDirectory(new AssetPath(new AssetSourceID(), "Concurrent")));
         Assert.Throws<InvalidOperationException>(() => fixture.host.modules.generations.EnsureReady("reload while importing"));
         completion.SetResult();
         Assert.True(SpinWait.SpinUntil(() => import.isValidationComplete, 60_000));
@@ -308,11 +312,11 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
             () => scripting.progress.status
         );
         Assert.False(modal.TryGetProgress(out _));
-        Assert.True(fixture.assets.TryGetFileSystemEntry(AssetPath.Project("~Starter"), out _));
+        Assert.True(fixture.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "~Starter"), out _));
         Assert.True(runtime.interactions.history.Undo().succeeded);
-        Assert.False(fixture.assets.TryGetFileSystemEntry(AssetPath.Project("~Starter"), out _));
+        Assert.False(fixture.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "~Starter"), out _));
         Assert.True(runtime.interactions.history.Redo().succeeded);
-        Assert.True(fixture.assets.TryGetFileSystemEntry(AssetPath.Project("~Starter"), out _));
+        Assert.True(fixture.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "~Starter"), out _));
     }
 
     [Fact]
@@ -340,7 +344,7 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
             {
                 runtime.Update(new EditorFrame(1f / 60f, frame / 60f, true));
             }
-            Assert.False(fixture.assets.TryGetFileSystemEntry(AssetPath.Project("~Starter"), out _));
+            Assert.False(fixture.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "~Starter"), out _));
             Task shutdownObserver = Task.Run(() =>
             {
                 try
@@ -417,7 +421,7 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
             _
         ) =>
         {
-            Assert.True(sources.TryGetInfo(AssetPath.Project("~Starter/StarterBehavior.cs"), out AssetInfo? info));
+            Assert.True(sources.TryGetInfo(new AssetPath(new AssetSourceID(), "~Starter/StarterBehavior.cs"), out AssetInfo? info));
             ScriptingAssetSourceMeta metadata = fixture.host.serialization.Deserialize<ScriptingAssetSourceMeta>(
                 File.ReadAllBytes(Path.Combine(fixture.projectRoot, "Assets", "~Starter.imeta"))
             );
@@ -571,7 +575,7 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
                 $"Owner-thread Advance waited {maximumAdvance} with a three-second watcher quiet period."
             );
             fixture.Write("External.txt", "Changed while watching was paused.");
-            Assert.False(fixture.assets.TryGetFileSystemEntry(AssetPath.Project("External.txt"), out _));
+            Assert.False(fixture.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "External.txt"), out _));
             if (commit)
             {
                 import.BeginValidation(static (
@@ -586,8 +590,8 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
                 new RetirementBarrier("Test canceled watched sample").Wait(import.Rollback);
             }
             fixture.assets.Update();
-            Assert.True(fixture.assets.TryGetFileSystemEntry(AssetPath.Project("External.txt"), out _));
-            Assert.Equal(commit, fixture.assets.TryGetFileSystemEntry(AssetPath.Project("~Starter"), out _));
+            Assert.True(fixture.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "External.txt"), out _));
+            Assert.Equal(commit, fixture.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "~Starter"), out _));
         }
         finally
         {

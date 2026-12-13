@@ -10,15 +10,15 @@ namespace Inno.Build.Toolchains.MiniAudio;
 /// <summary>
 /// Owns this backend's native recipe while SDK selection remains with the platform provider.
 /// </summary>
-public static class MiniAudioToolchain
+public sealed class MiniAudioToolchain
 {
-    private static readonly string[] ARGUMENTS = ["-DBUILD_SHARED_LIBS=ON", "-DMINIAUDIO_BUILD_EXAMPLES=OFF",
+    private readonly string[] m_arguments = ["-DBUILD_SHARED_LIBS=ON", "-DMINIAUDIO_BUILD_EXAMPLES=OFF",
         "-DMINIAUDIO_BUILD_TESTS=OFF", "-DMINIAUDIO_BUILD_TOOLS=OFF", "-DMINIAUDIO_NO_EXTRA_NODES=ON", "-DMINIAUDIO_INSTALL=OFF"];
 
     /// <summary>
     /// Gets the component's sole source, binding and intermediate owner.
     /// </summary>
-    public static NativeComponentDescriptor componentDescriptor { get; } = new(
+    public NativeComponentDescriptor componentDescriptor { get; } = new(
         "miniaudio",
         "backends/MiniAudio/native/Inno.Native.MiniAudio/Inno.Native.MiniAudio.csproj",
         "backends/MiniAudio/build/Inno.Build.Toolchains.MiniAudio/Inno.Build.Toolchains.MiniAudio.csproj",
@@ -48,7 +48,7 @@ public static class MiniAudioToolchain
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled before publication.
     /// </exception>
-    public static async Task<NativeBuildProduct> BuildAsync(
+    public async Task<NativeBuildProduct> BuildAsync(
         NativeBuildContext context,
         CancellationToken cancellationToken = default
     ) {
@@ -73,7 +73,7 @@ public static class MiniAudioToolchain
                     componentDescriptor,
                     source,
                     "miniaudio",
-                    ARGUMENTS,
+                    m_arguments,
                     token
                 ).ConfigureAwait(false);
                 string library = nativeCMakeExecutor.FindOutput(scoped, build, "*miniaudio" + selection.sharedLibraryExtension);
@@ -117,7 +117,7 @@ public static class MiniAudioToolchain
     /// <exception cref="FileNotFoundException">
     /// The component's declared build project is absent from the checkout.
     /// </exception>
-    public static NativeBuildRecipe CreateRecipe(NativeBuildContext context)
+    public NativeBuildRecipe CreateRecipe(NativeBuildContext context)
     {
         var nativeBuildRecipeFactory = new NativeBuildRecipe.Factory();
         ArgumentNullException.ThrowIfNull(context);
@@ -135,7 +135,7 @@ public static class MiniAudioToolchain
             "miniaudio",
             selection.targetID,
             [Path.Combine(context.engineRoot, "extern", "miniaudio"), Path.Combine(implementation, "CMakeLists.txt")],
-            ARGUMENTS,
+            m_arguments,
             [Path.Combine(implementation, "MiniAudioToolchain.cs")]
         );
     }

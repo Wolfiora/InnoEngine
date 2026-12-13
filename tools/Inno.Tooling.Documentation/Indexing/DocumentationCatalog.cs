@@ -13,6 +13,7 @@ internal static class DocumentationCatalog
         IReadOnlyList<DocumentationPage> pages,
         IReadOnlyList<DocumentationProject> projects
     ) {
+        var pathsService = new PathBoundary();
         Dictionary<string, DocumentationPage> paths = pages.ToDictionary(static page => page.path, StringComparer.Ordinal);
         Dictionary<string, DocumentationPage> identities = pages.ToDictionary(static page => page.metadata.uid, StringComparer.Ordinal);
         Dictionary<string, DocumentationProject> owners = projects.ToDictionary(static project => project.name, StringComparer.Ordinal);
@@ -100,7 +101,7 @@ internal static class DocumentationCatalog
             string target = targetPath.Length == 0
                             ? Path.Combine(root, page.path)
                             : Path.GetFullPath(targetPath, Path.GetDirectoryName(Path.Combine(root, page.path))!);
-            PathBoundary.RequireUnlinkedPath(root, target);
+            pathsService.RequireUnlinkedPath(root, target);
             string relative = Path.GetRelativePath(root, target).Replace('\\', '/');
             if (!File.Exists(target))
             {
@@ -135,7 +136,7 @@ internal static class DocumentationCatalog
             foreach (string include in page.includes)
             {
                 string target = Path.GetFullPath(include, Path.GetDirectoryName(Path.Combine(root, page.path))!);
-                PathBoundary.RequireUnlinkedPath(Path.Combine(root, "content", "en"), target);
+                pathsService.RequireUnlinkedPath(Path.Combine(root, "content", "en"), target);
                 string relative = Path.GetRelativePath(root, target).Replace('\\', '/');
                 if (!paths.TryGetValue(relative, out DocumentationPage? child))
                 {

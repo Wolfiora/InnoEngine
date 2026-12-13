@@ -34,6 +34,12 @@ namespace Inno.Scripting.Reload;
 /// <param name="modules">
 /// Project feature configuration declarations and verified plugin ownership.
 /// </param>
+/// <param name="actions">
+/// Targetless commands with their presentation and input requirements.
+/// </param>
+/// <param name="queries">
+/// Read-only text query declarations.
+/// </param>
 public sealed record AuthoringManifest(
     long revision,
     IReadOnlyList<AuthoringCommand> commands,
@@ -43,7 +49,9 @@ public sealed record AuthoringManifest(
     IReadOnlyList<AuthoringLanguage> languages,
     IReadOnlyList<string> historyKinds,
     IReadOnlyList<AuthoringInspector> inspectors,
-    IReadOnlyList<AuthoringModule> modules
+    IReadOnlyList<AuthoringModule> modules,
+    IReadOnlyList<AuthoringAction> actions,
+    IReadOnlyList<AuthoringTextQuery> queries
 );
 
 /// <summary>

@@ -2,64 +2,30 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Xml.Linq;
-using Inno.Assets;
-using Inno.Assets.Pipeline;
 using Inno.Core.IO;
 using Inno.Extensibility.Modules;
-using Inno.Plugins.Authoring;
 
 namespace Inno.Scripting.Compiler;
 
 internal sealed class ScriptProjectGenerator
 {
-    private const string EDITOR_COMPILATION_SYMBOL = "INNO_EDITOR";
+    private readonly PathBoundary m_paths = new();
+    private readonly FileLeaseSource m_leases = new();
+    private readonly AtomicFile m_atomicFile = new();
+
+    private readonly ScriptApiMapBuilder m_apiMaps = new();
+    private readonly ScriptIdePluginReferenceBuilder m_pluginReferences = new();
+    private readonly ScriptApiArtifactCache m_cache = new();
+    private readonly ScriptSourceLocations m_locations = new();
 
     private readonly IReadOnlyList<string> m_ideContentFileExtensions =
     [
         ".ishadersource"
     ];
-
-    internal void Generate(
-        ScriptCompilerOptions options,
-        AssetPipeline assets,
-        PluginEnvironment plugins,
-        FrameworkReferenceResolver framework,
-        ScriptApiCatalog apiCatalog,
-        ScriptProjectInputs? projectInputs,
-        CancellationToken cancellationToken
-    ) {
-        if (projectInputs is not null && !ReferenceEquals(projectInputs.owner, options))
-        {
-            throw new ArgumentException("IDE projection inputs belong to another script compiler.", nameof(projectInputs));
-        }
-        if (projectInputs is null)
-        {
-            ScriptSourceSet discovered = ScriptSourceSet.Discover(
-                assets,
-                plugins,
-                includeEditor: true,
-                presentationCompiler: options.presentationCompiler
-            );
-            ScriptCompilationManifest manifest = new ScriptManifestCapture(options)
-                .CaptureAsync(discovered, null, cancellationToken)
-                .AsTask()
-                .GetAwaiter()
-                .GetResult();
-            projectInputs = new ScriptProjectInputs(
-                options,
-                manifest.sources,
-                framework.Resolve(manifest, cancellationToken),
-                apiCatalog.GetProfile(includeEditor: false),
-                apiCatalog.GetProfile(includeEditor: true)
-            );
-        }
-        Publish(projectInputs, cancellationToken);
-    }
 
     internal void Publish(
         ScriptProjectInputs projectInputs,
@@ -70,11 +36,14 @@ internal sealed class ScriptProjectGenerator
         Directory.CreateDirectory(options.projectRootDirectory);
         string referenceRoot = Path.Combine(options.ideDirectory, "References");
         string packageRoot = Path.Combine(referenceRoot, "Packages");
-        string gate = PathBoundary.RequireUnlinkedPath(options.projectRootDirectory, Path.Combine(referenceRoot, "projection.lock"));
-        using FileLease publication = FileLease.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken)
+        string managedRoot = Path.Combine(referenceRoot, "Managed");
+        string gate = m_paths.RequireUnlinkedPath(options.projectRootDirectory, Path.Combine(referenceRoot, "projection.lock"));
+        using FileLease publication = m_leases.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
+        // IDE hint paths reopen SDK files even when the compiler still owns cached metadata.
+        projectInputs.environment.inputs.CaptureFrameworkHashes(cancellationToken);
         ScriptAssemblyInput[] userAssemblies = sources.assemblies
             .Where(static assembly => assembly.domain == AssemblyDomain.InnoScripting)
             .ToArray();
@@ -95,7 +64,7 @@ internal sealed class ScriptProjectGenerator
             runtimeApiReferences,
             cancellationToken
         );
-        IReadOnlyDictionary<string, string> pluginReferences = ScriptIdePluginReferenceBuilder.Build(
+        IReadOnlyDictionary<string, string> pluginReferences = m_pluginReferences.Build(
             options,
             sources,
             runtimeApiReferences,
@@ -106,29 +75,33 @@ internal sealed class ScriptProjectGenerator
         string apiMapDirectory = Path.Combine(options.ideDirectory, "ScriptApiMaps");
         Directory.CreateDirectory(apiMapDirectory);
         string codeAnalysisPath = CopyCodeAnalysisAssembly(options.ideDirectory);
-        var packagePaths = new Dictionary<(string name, string fingerprint), string>();
+        var published = new Dictionary<(string root, string name, string fingerprint), string>();
         foreach (ScriptAssemblyInput assembly in userAssemblies)
         {
-            foreach (ScriptManagedReference reference in assembly.packageCompileReferences)
-            {
-                (string name, string fingerprint) key = (reference.name, reference.fingerprint);
-                if (!packagePaths.ContainsKey(key))
+            List<(string path, string origin)> referencesToPublish = [];
+            foreach ((ScriptManagedReference image, string root) in sources.GetManagedReferences(assembly)
+                .Select(image => (image, managedRoot))
+                .Concat(assembly.packageCompileReferences.Select(image => (image, packageRoot)))
+            ) {
+                (string root, string name, string fingerprint) key = (root, image.name, image.fingerprint);
+                if (!published.TryGetValue(key, out string? path))
                 {
-                    packagePaths.Add(key, PublishPackageReference(packageRoot, reference));
+                    path = PublishReference(root, image);
+                    published.Add(key, path);
                 }
+                referencesToPublish.Add((path, image.sourcePath));
             }
             bool editor = assembly.scope != ScriptAssemblyScope.Runtime;
             ScriptApiProfile api = editor ? editorApi : runtimeApi;
             ScriptApiReferenceSet references = editor ? editorApiReferences : runtimeApiReferences;
             string apiMapPath = Path.Combine(apiMapDirectory, assembly.name + ScriptApiMapBuilder.FILE_EXTENSION);
-            File.WriteAllText(apiMapPath, ScriptApiMapBuilder.Build(api));
+            File.WriteAllText(apiMapPath, m_apiMaps.Build(api));
             CreateProject(
                 assembly.name,
                 ToProjectRelativePaths(options, assembly.sources.Select(static source => source.sourcePath).ToArray()),
                 api,
                 references,
                 ResolvePluginReferences(sources, assembly, pluginReferences)
-                    .Concat(sources.GetManagedReferences(assembly).Select(static reference => reference.sourcePath))
                     .Concat(assembly.editorPresentation ? options.presentationCompiler!.referencePaths : [])
                     .ToArray(),
                 apiMapPath,
@@ -141,18 +114,11 @@ internal sealed class ScriptProjectGenerator
                     )))
                     .Select(static reference => reference + ".csproj")
                     .ToArray(),
-                assembly.defines
-                    .Concat(editor ? [EDITOR_COMPILATION_SYMBOL] : [])
-                    .Distinct(StringComparer.Ordinal)
-                    .OrderBy(static value => value, StringComparer.Ordinal)
-                    .ToArray(),
+                environment.inputs.GetDefines(assembly, sources.includesEditor),
                 assembly.nullable,
                 assembly.allowUnsafe,
-                assembly.packageCompileReferences.Select(reference => (
-                    packagePaths[(reference.name, reference.fingerprint)],
-                    reference.sourcePath
-                )).ToArray(),
-                ScriptSourceLocations.CreateProjectPathMap(assembly.sources)
+                referencesToPublish,
+                m_locations.CreateProjectPathMap(assembly.sources)
             )
                 .Save(Path.Combine(options.projectRootDirectory, assembly.name + ".csproj"));
         }
@@ -160,7 +126,7 @@ internal sealed class ScriptProjectGenerator
             Path.Combine(options.projectRootDirectory, "InnoProject.sln"),
             CreateSolution(userAssemblies)
         );
-        new ScriptApiArtifactCache().Collect(referenceRoot, packagePaths.Values.Select(Path.GetDirectoryName));
+        m_cache.Collect(referenceRoot, published.Values.Select(Path.GetDirectoryName));
     }
 
     private string[] ResolvePluginReferences(
@@ -247,13 +213,10 @@ internal sealed class ScriptProjectGenerator
         IReadOnlyList<string> defines,
         bool nullable,
         bool allowUnsafe,
-        IReadOnlyList<(string path, string origin)> packageCompileReferences,
+        IReadOnlyList<(string path, string origin)> imageReferences,
         string sourcePathMap
     ) {
-        string frozenDefines = string.Join(
-            ";",
-            defines.Concat(apiReferences.environment.inputs.predefinedSymbols).Distinct(StringComparer.Ordinal)
-        );
+        string frozenDefines = string.Join(";", defines);
         var earlyPropertyGroup = new XElement(
             "PropertyGroup",
             new XElement("ImportDirectoryBuildProps", "false"),
@@ -293,18 +256,16 @@ internal sealed class ScriptProjectGenerator
         );
 
         var referenceGroup = new XElement("ItemGroup");
-        foreach (string path in apiReferences.ideReferencePaths.Concat(apiReferences.environment.inputs.frameworkReferences))
+        foreach (string path in apiReferences.environment.inputs.frameworkReferences.Concat(apiReferences.ideReferencePaths))
         {
             AddReference(referenceGroup, path);
         }
-        foreach (string path in additionalReferences
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(static value => value, StringComparer.Ordinal)
-        ) {
+        foreach (string path in additionalReferences.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
             AddReference(referenceGroup, path);
         }
 
-        foreach ((string path, string origin) in packageCompileReferences)
+        foreach ((string path, string origin) in imageReferences)
         {
             AddReference(referenceGroup, path, origin);
         }
@@ -399,15 +360,14 @@ internal sealed class ScriptProjectGenerator
         IReadOnlyList<string> absolutePaths
     ) => absolutePaths
         .Select(path => Path.GetRelativePath(options.projectRootDirectory, path).Replace('\\', '/'))
-        .OrderBy(static path => path, StringComparer.Ordinal)
         .ToArray();
 
-    private string PublishPackageReference(
+    private string PublishReference(
         string root,
         ScriptManagedReference reference
     ) {
         string file = Path.Combine(root, reference.fingerprint, Path.GetFileName(reference.sourcePath));
-        string path = PathBoundary.RequireUnlinkedPath(root, file);
+        string path = m_paths.RequireUnlinkedPath(root, file);
         if (File.Exists(path))
         {
             using FileStream stream = File.OpenRead(path);
@@ -418,7 +378,7 @@ internal sealed class ScriptProjectGenerator
             }
         }
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        AtomicFile.WriteAllBytes(path, reference.image.AsSpan(), overwrite: true);
+        m_atomicFile.WriteAllBytes(path, reference.image.AsSpan(), overwrite: true);
         return path;
     }
 

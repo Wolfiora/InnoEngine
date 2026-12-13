@@ -18,6 +18,8 @@ public sealed class StaticGraphRestoreTests
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
+    private readonly PathBoundary m_paths = new();
+
     /// <summary>
     /// Preserves each supported SDK host's explicit product properties on runtime project references.
     /// </summary>
@@ -77,7 +79,7 @@ public sealed class StaticGraphRestoreTests
     {
         string root = TestRepository.GetRoot(typeof(StaticGraphRestoreTests).Assembly);
         string owner = Path.Combine(Path.GetTempPath(), "InnoEntryRestoreTests");
-        string fixture = PathBoundary.Resolve(owner, Guid.NewGuid().ToString("N"));
+        string fixture = m_paths.Resolve(owner, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(fixture);
         try
         {
@@ -129,13 +131,13 @@ public sealed class StaticGraphRestoreTests
             {
                 using JsonDocument evaluated = await EvaluateAsync(host, reference, productProperties);
                 string assets = evaluated.RootElement.GetProperty("Properties").GetProperty("ProjectAssetsFile").GetString()!;
-                Assert.Equal(Path.GetFullPath(assets), PathBoundary.RequireContained(artifacts, assets));
+                Assert.Equal(Path.GetFullPath(assets), m_paths.RequireContained(artifacts, assets));
                 Assert.True(File.Exists(assets), $"The entry did not restore its selected reference owner: {assets}");
             }
         }
         finally
         {
-            Directory.Delete(PathBoundary.RequireUnlinkedPath(owner, fixture), recursive: true);
+            Directory.Delete(m_paths.RequireUnlinkedPath(owner, fixture), recursive: true);
         }
     }
 
@@ -149,7 +151,7 @@ public sealed class StaticGraphRestoreTests
                       ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
         IReadOnlyDictionary<string, string?> environment = m_dotNetSdkEnvironment.Create(host);
         string owner = Path.Combine(Path.GetTempPath(), "InnoStaticGraphRestoreTests");
-        string fixture = PathBoundary.Resolve(owner, Guid.NewGuid().ToString("N"));
+        string fixture = m_paths.Resolve(owner, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(fixture);
         string project = Path.Combine(root, "platforms", "WindowsX64", "editor", "Inno.Editor.WindowsX64", "Inno.Editor.WindowsX64.csproj");
         string driver = Path.Combine(fixture, "Restore.proj");
@@ -177,7 +179,7 @@ public sealed class StaticGraphRestoreTests
         }
         finally
         {
-            Directory.Delete(PathBoundary.RequireUnlinkedPath(owner, fixture), recursive: true);
+            Directory.Delete(m_paths.RequireUnlinkedPath(owner, fixture), recursive: true);
         }
     }
 

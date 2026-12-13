@@ -3,12 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading;
 using Inno.Audio;
 using Inno.Core.Execution;
+using Inno.Core.Identity;
 using Inno.Native.MiniAudio;
-
-using NativeApi = Inno.Native.MiniAudio.MiniAudio;
 
 namespace Inno.Adapter.Audio.MiniAudio;
 
@@ -24,8 +22,8 @@ public sealed unsafe partial class MiniAudioDevice :
 {
     private const uint PROCESS_BLOCK_FRAMES = 4096;
 
-    private static int s_nextGeneration;
-
+    private readonly MiniAudioNativeModule m_module;
+    private readonly MiniAudioContext m_api;
     private readonly Dictionary<ulong, BusRecord> m_buses = [];
     private readonly Dictionary<ulong, AudioClipDescriptor> m_clips = [];
     private readonly MiniAudioEncodedArtifactCache m_encodedArtifacts = new();
@@ -67,25 +65,26 @@ public sealed unsafe partial class MiniAudioDevice :
     {
         ArgumentNullException.ThrowIfNull(options);
         m_options = (options).Validate();
-        this.generation = NextGeneration();
+        this.generation = checked((uint)IdentityDomainManager.instance.Allocate().value);
         m_state = AudioDeviceState.Initializing;
-        m_engine = (MaEngine*)NativeMemory.AllocZeroed((nuint)sizeof(MaEngine));
-
+        m_module = new MiniAudioNativeModule();
+        m_api = m_module.context;
         try
         {
-            MaEngineConfig config = NativeApi.EngineConfigInit();
+            m_engine = (MaEngine*)NativeMemory.AllocZeroed((nuint)sizeof(MaEngine));
+            MaEngineConfig config = m_api.EngineConfigInit();
             config.Channels = checked((uint)m_options.channels);
             config.SampleRate = checked((uint)m_options.sampleRate);
             config.ListenerCount = checked((uint)m_options.listenerCount);
             config.NoDevice = m_options.noDevice ? 1u : 0u;
-            MaResult result = NativeApi.Raw.EngineInit(&config, m_engine);
+            MaResult result = m_api.Raw.EngineInit(&config, m_engine);
             if (result != MaResult.MA_SUCCESS)
             {
                 throw new InvalidOperationException($"MiniAudio engine initialization failed with result '{result}'.");
             }
 
             m_engineInitialized = true;
-            int actualSampleRate = checked((int)NativeApi.Raw.EngineGetSampleRate(m_engine));
+            int actualSampleRate = checked((int)m_api.Raw.EngineGetSampleRate(m_engine));
             this.capabilities = new AudioCapabilities(true, true, true, m_options.listenerCount, actualSampleRate)
             {
                 supportsExternalDecoders = true,
@@ -107,9 +106,10 @@ public sealed unsafe partial class MiniAudioDevice :
         {
             if (m_engineInitialized)
             {
-                NativeApi.Raw.EngineUninit(m_engine);
+                m_api.Raw.EngineUninit(m_engine);
             }
             NativeMemory.Free(m_engine);
+            m_module.Dispose();
             throw;
         }
     }
@@ -134,21 +134,14 @@ public sealed unsafe partial class MiniAudioDevice :
     /// </summary>
     public double dspTime
         => m_engineInitialized
-           ? NativeApi.Raw.EngineGetTimeInPcmFrames(m_engine) / (double)capabilities.sampleRate
+           ? m_api.Raw.EngineGetTimeInPcmFrames(m_engine) / (double)capabilities.sampleRate
            : 0d;
 
     /// <summary>
     /// Gets current native resource counts and approximate decoded storage.
     /// </summary>
     public AudioStatistics statistics
-        => new(
-            m_voices.Count,
-            m_clips.Count,
-            m_clips.Values
-                .Where(static descriptor => descriptor.loadMode == AudioClipLoadMode.Decode)
-                .Sum(EstimateDecodedByteLength),
-            0
-        )
+        => new(m_voices.Count, m_clips.Count, GetDecodedByteLength(), 0)
     {
         processorUnderrunFrames = m_retiredUnderruns + m_buses.Values.Sum(static bus =>
             bus.processors.Sum(static processor => processor.buffered?.underrunFrames ?? 0)),
@@ -186,7 +179,7 @@ public sealed unsafe partial class MiniAudioDevice :
         }
         m_encodedArtifacts.Dispose();
 
-        foreach ((ulong id, BusRecord bus) in m_buses.OrderByDescending(static pair => GetBusDepth(pair.Value)).ToArray())
+        foreach ((ulong id, BusRecord bus) in m_buses.OrderByDescending(static pair => pair.Value.depth).ToArray())
         {
             ReleaseBus(bus);
             m_buses.Remove(id);
@@ -195,12 +188,13 @@ public sealed unsafe partial class MiniAudioDevice :
 
         if (m_engineInitialized)
         {
-            NativeApi.Raw.EngineUninit(m_engine);
+            m_api.Raw.EngineUninit(m_engine);
             m_engineInitialized = false;
         }
         NativeMemory.Free(m_processBuffer);
         NativeMemory.Free(m_engine);
         m_state = AudioDeviceState.Disposed;
+        m_module.Dispose();
         GC.SuppressFinalize(this);
     }
 
@@ -215,14 +209,15 @@ public sealed unsafe partial class MiniAudioDevice :
         EnsureOutsideEffect();
         if (!TryGetBus(bus, out _, out BusRecord record)) return false;
         var buffered = new MiniAudioBufferedProcessor(
-            NativeApi.Raw.EngineGetNodeGraph(m_engine),
+            m_api,
+            m_api.Raw.EngineGetNodeGraph(m_engine),
             m_options.channels,
             capabilities.sampleRate,
             configuration
         );
         try
         {
-            if (!buffered.Attach(record.tail, record.target, NativeApi.Raw.EngineGetTimeInPcmFrames(m_engine), processor))
+            if (!buffered.Attach(record.tail, record.target, m_api.Raw.EngineGetTimeInPcmFrames(m_engine), processor))
             {
                 buffered.Dispose();
                 return false;
@@ -264,7 +259,7 @@ public sealed unsafe partial class MiniAudioDevice :
             ulong read = 0;
             fixed (float* destination = samples)
             {
-                if (NativeApi.Raw.EngineReadPcmFrames(m_engine, destination, count, &read) != MaResult.MA_SUCCESS || read != count)
+                if (m_api.Raw.EngineReadPcmFrames(m_engine, destination, count, &read) != MaResult.MA_SUCCESS || read != count)
                 {
                     throw new InvalidOperationException("The offline graph could not render the requested frames.");
                 }
@@ -309,7 +304,7 @@ public sealed unsafe partial class MiniAudioDevice :
             {
                 return streamed.Prepare() ? AudioClipState.Ready : AudioClipState.Preparing;
             }
-            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
             {
                 m_failedClips.Add(identity.value);
                 return AudioClipState.Failed;
@@ -320,7 +315,7 @@ public sealed unsafe partial class MiniAudioDevice :
             return m_failedClips.Contains(identity.value) ? AudioClipState.Failed : AudioClipState.Preparing;
         }
         nint pointer = m_clipSources[identity.value];
-        return NativeApi.Raw.ResourceManagerDataSourceResult((MaResourceManagerDataSource*)pointer) switch
+        return m_api.Raw.ResourceManagerDataSourceResult((MaResourceManagerDataSource*)pointer) switch
         {
             MaResult.MA_SUCCESS => AudioClipState.Ready,
             MaResult.MA_BUSY => AudioClipState.Preparing,
@@ -395,7 +390,7 @@ public sealed unsafe partial class MiniAudioDevice :
         {
             initialization = stream is null
                              ? InitEncodedSound(clipIdentity, descriptor, busRecord, sound)
-                             : NativeApi.Raw.SoundInitFromDataSource(m_engine, stream.source, 0, busRecord.group, sound);
+                             : m_api.Raw.SoundInitFromDataSource(m_engine, stream.source, 0, busRecord.group, sound);
         }
         catch
         {
@@ -414,11 +409,11 @@ public sealed unsafe partial class MiniAudioDevice :
         try
         {
             ApplyVoiceParameters(soundPointer, new AudioVoiceParameters(options.volume, options.pitch, options.pan, options.spatial));
-            NativeApi.Raw.SoundSetLooping(soundPointer, options.loop ? 1u : 0u);
+            m_api.Raw.SoundSetLooping(soundPointer, options.loop ? 1u : 0u);
             AudioPlaybackState playbackState = AudioPlaybackState.Playing;
             if (scheduledDspTime is double scheduled && scheduled > dspTime)
             {
-                NativeApi.Raw.SoundSetStartTimeInPcmFrames(
+                m_api.Raw.SoundSetStartTimeInPcmFrames(
                     soundPointer,
                     checked((ulong)Math.Round(scheduled * capabilities.sampleRate))
                 );
@@ -426,7 +421,7 @@ public sealed unsafe partial class MiniAudioDevice :
             }
 
             bool deferred = stream is { ready: false };
-            MaResult startResult = deferred ? MaResult.MA_SUCCESS : NativeApi.Raw.SoundStart(soundPointer);
+            MaResult startResult = deferred ? MaResult.MA_SUCCESS : m_api.Raw.SoundStart(soundPointer);
             if (startResult != MaResult.MA_SUCCESS)
             {
                 return default;
@@ -444,7 +439,7 @@ public sealed unsafe partial class MiniAudioDevice :
         {
             if (!admitted)
             {
-                NativeApi.Raw.SoundUninit(soundPointer);
+                m_api.Raw.SoundUninit(soundPointer);
                 NativeMemory.Free(sound);
                 if (stream is not null) RetireDecoder(stream);
             }
@@ -458,7 +453,7 @@ public sealed unsafe partial class MiniAudioDevice :
         {
             return false;
         }
-        NativeApi.Raw.SoundStop(record.sound);
+        m_api.Raw.SoundStop(record.sound);
         CompleteVoice(identity, record, AudioCompletionReason.Stopped);
         return true;
     }
@@ -469,7 +464,7 @@ public sealed unsafe partial class MiniAudioDevice :
         {
             return false;
         }
-        if (NativeApi.Raw.SoundStop(record.sound) != MaResult.MA_SUCCESS)
+        if (m_api.Raw.SoundStop(record.sound) != MaResult.MA_SUCCESS)
         {
             return false;
         }
@@ -483,7 +478,7 @@ public sealed unsafe partial class MiniAudioDevice :
         {
             return false;
         }
-        if (!record.startPending && NativeApi.Raw.SoundStart(record.sound) != MaResult.MA_SUCCESS)
+        if (!record.startPending && m_api.Raw.SoundStart(record.sound) != MaResult.MA_SUCCESS)
         {
             return false;
         }
@@ -504,7 +499,7 @@ public sealed unsafe partial class MiniAudioDevice :
         }
         ulong frame = checked((ulong)Math.Round(position.TotalSeconds * m_clips[record.clipIdentity].sampleRate));
         if (record.stream is not null) return SeekStream(record, checked((long)frame));
-        return NativeApi.Raw.SoundSeekToPcmFrame(record.sound, frame) == MaResult.MA_SUCCESS;
+        return m_api.Raw.SoundSeekToPcmFrame(record.sound, frame) == MaResult.MA_SUCCESS;
     }
 
     bool IAudioDevice.SetVoiceParameters(
@@ -531,7 +526,7 @@ public sealed unsafe partial class MiniAudioDevice :
         if (TryGetVoice(voice, out _, out VoiceRecord record))
         {
             MaResult preparation = record.stream is null
-                                   ? NativeApi.Raw.ResourceManagerDataSourceResult(record.sound->PResourceManagerDataSource)
+                                   ? m_api.Raw.ResourceManagerDataSourceResult(record.sound->PResourceManagerDataSource)
                                    : MaResult.MA_SUCCESS;
             playbackState = preparation == MaResult.MA_BUSY || record.startPending && record.state != AudioPlaybackState.Paused
                             ? AudioPlaybackState.Preparing
@@ -561,13 +556,13 @@ public sealed unsafe partial class MiniAudioDevice :
                 return default;
             }
         }
-        else if (id != AudioBusID.master)
+        else if (id != new AudioBusID(AudioBusID.MASTER_ID))
         {
             return default;
         }
 
         MaSound* group = (MaSound*)NativeMemory.AllocZeroed((nuint)sizeof(MaSound));
-        MaResult result = NativeApi.Raw.SoundGroupInit(
+        MaResult result = m_api.Raw.SoundGroupInit(
             m_engine,
             0,
             parentRecord is null ? null : parentRecord.group,
@@ -581,7 +576,7 @@ public sealed unsafe partial class MiniAudioDevice :
 
         ulong identity = m_nextIdentity++;
         void* target = parentRecord is null
-                       ? NativeApi.Raw.EngineGetEndpoint(m_engine)
+                       ? m_api.Raw.EngineGetEndpoint(m_engine)
                        : parentRecord.group;
         m_buses.Add(identity, new BusRecord(id, parentRecord, group, target));
         return CreateBusHandle(identity, generation);
@@ -644,8 +639,8 @@ public sealed unsafe partial class MiniAudioDevice :
             return true;
         }
         MaResult result = paused
-                          ? NativeApi.Raw.SoundGroupStop(record.group)
-                          : NativeApi.Raw.SoundGroupStart(record.group);
+                          ? m_api.Raw.SoundGroupStop(record.group)
+                          : m_api.Raw.SoundGroupStart(record.group);
         if (result != MaResult.MA_SUCCESS)
         {
             return false;
@@ -670,13 +665,13 @@ public sealed unsafe partial class MiniAudioDevice :
             return false;
         }
 
-        if (NativeApi.Raw.NodeDetachOutputBus(record.tail, 0) != MaResult.MA_SUCCESS
-            || NativeApi.Raw.NodeAttachOutputBus(record.tail, 0, nativeProcessor.node, 0) != MaResult.MA_SUCCESS
-            || NativeApi.Raw.NodeAttachOutputBus(nativeProcessor.node, 0, record.target, 0) != MaResult.MA_SUCCESS
+        if (m_api.Raw.NodeDetachOutputBus(record.tail, 0) != MaResult.MA_SUCCESS
+            || m_api.Raw.NodeAttachOutputBus(record.tail, 0, nativeProcessor.node, 0) != MaResult.MA_SUCCESS
+            || m_api.Raw.NodeAttachOutputBus(nativeProcessor.node, 0, record.target, 0) != MaResult.MA_SUCCESS
         ) {
-            NativeApi.Raw.NodeDetachOutputBus(record.tail, 0);
-            NativeApi.Raw.NodeDetachOutputBus(nativeProcessor.node, 0);
-            NativeApi.Raw.NodeAttachOutputBus(record.tail, 0, record.target, 0);
+            m_api.Raw.NodeDetachOutputBus(record.tail, 0);
+            m_api.Raw.NodeDetachOutputBus(nativeProcessor.node, 0);
+            m_api.Raw.NodeAttachOutputBus(record.tail, 0, record.target, 0);
             ReleaseProcessor(nativeProcessor);
             return false;
         }
@@ -722,7 +717,7 @@ public sealed unsafe partial class MiniAudioDevice :
         {
             return false;
         }
-        NativeApi.Raw.EngineListenerSetEnabled(m_engine, listenerIndex, 0);
+        m_api.Raw.EngineListenerSetEnabled(m_engine, listenerIndex, 0);
         return true;
     }
 
@@ -757,7 +752,7 @@ public sealed unsafe partial class MiniAudioDevice :
         foreach ((ulong identity, VoiceRecord record) in m_voices.ToArray())
         {
             MaResult preparation = record.stream is null
-                                   ? NativeApi.Raw.ResourceManagerDataSourceResult(record.sound->PResourceManagerDataSource)
+                                   ? m_api.Raw.ResourceManagerDataSourceResult(record.sound->PResourceManagerDataSource)
                                    : MaResult.MA_SUCCESS;
             if (preparation == MaResult.MA_BUSY)
             {
@@ -773,7 +768,7 @@ public sealed unsafe partial class MiniAudioDevice :
             ) {
                 record.state = AudioPlaybackState.Playing;
             }
-            if (record.stream?.drained ?? (NativeApi.Raw.SoundAtEnd(record.sound) != 0))
+            if (record.stream?.drained ?? (m_api.Raw.SoundAtEnd(record.sound) != 0))
             {
                 CompleteVoice(identity, record, AudioCompletionReason.NaturalEnd);
             }
@@ -802,7 +797,7 @@ public sealed unsafe partial class MiniAudioDevice :
         flags |= (uint)MaSoundFlags.MA_SOUND_FLAG_ASYNC;
         fixed (byte* pathPointer = pathBytes)
         {
-            return NativeApi.Raw.SoundInitFromFile(m_engine, (sbyte*)pathPointer, flags, busRecord.group, null, sound);
+            return m_api.Raw.SoundInitFromFile(m_engine, (sbyte*)pathPointer, flags, busRecord.group, null, sound);
         }
     }
 
@@ -846,8 +841,8 @@ public sealed unsafe partial class MiniAudioDevice :
             fixed (byte* pathPointer = pathBytes)
             {
                 // The resource manager copies the path before scheduling asynchronous IO.
-                result = NativeApi.Raw.ResourceManagerDataSourceInit(
-                    NativeApi.Raw.EngineGetResourceManager(m_engine),
+                result = m_api.Raw.ResourceManagerDataSourceInit(
+                    m_api.Raw.EngineGetResourceManager(m_engine),
                     (sbyte*)pathPointer,
                     flags,
                     null,
@@ -879,7 +874,7 @@ public sealed unsafe partial class MiniAudioDevice :
         }
         if (m_clipSources.TryGetValue(identity, out nint pointer))
         {
-            NativeApi.Raw.ResourceManagerDataSourceUninit((MaResourceManagerDataSource*)pointer);
+            m_api.Raw.ResourceManagerDataSourceUninit((MaResourceManagerDataSource*)pointer);
             m_clipSources.Remove(identity);
             NativeMemory.Free((void*)pointer);
         }
@@ -897,35 +892,33 @@ public sealed unsafe partial class MiniAudioDevice :
         bool enabled
     ) {
         MaEngine* engine = m_engine;
-        NativeApi.Raw.EngineListenerSetPosition(engine, index, state.position.x, state.position.y, state.position.z);
-        NativeApi.Raw.EngineListenerSetDirection(engine, index, state.direction.x, state.direction.y, state.direction.z);
-        NativeApi.Raw.EngineListenerSetWorldUp(engine, index, state.up.x, state.up.y, state.up.z);
-        NativeApi.Raw.EngineListenerSetVelocity(engine, index, state.velocity.x, state.velocity.y, state.velocity.z);
-        NativeApi.Raw.EngineListenerSetEnabled(engine, index, enabled ? 1u : 0u);
+        m_api.Raw.EngineListenerSetPosition(engine, index, state.position.x, state.position.y, state.position.z);
+        m_api.Raw.EngineListenerSetDirection(engine, index, state.direction.x, state.direction.y, state.direction.z);
+        m_api.Raw.EngineListenerSetWorldUp(engine, index, state.up.x, state.up.y, state.up.z);
+        m_api.Raw.EngineListenerSetVelocity(engine, index, state.velocity.x, state.velocity.y, state.velocity.z);
+        m_api.Raw.EngineListenerSetEnabled(engine, index, enabled ? 1u : 0u);
     }
 
-    private void ApplyBusVolume(BusRecord bus) => NativeApi.Raw.SoundGroupSetVolume(bus.group, bus.muted ? 0f : bus.volume);
+    private void ApplyBusVolume(BusRecord bus) => m_api.Raw.SoundGroupSetVolume(bus.group, bus.muted ? 0f : bus.volume);
 
     private NativeProcessor? CreateProcessor(AudioProcessorConfiguration processor)
     {
-        if (processor.id == AudioProcessorID.delay)
+        if (processor.id == new AudioProcessorID(AudioProcessorID.DELAY_ID))
         {
-            float delayMilliseconds = Math.Max(0f, GetParameter(processor, AudioParameterID.delayMilliseconds, 250f));
-            float decay = Math.Clamp(GetParameter(processor, AudioParameterID.decay, 0.35f), 0f, 1f);
+            float delayMilliseconds = Math.Max(
+                0f,
+                GetParameter(processor, new AudioParameterID(AudioParameterID.DELAY_MILLISECONDS_ID), 250f)
+            );
+            float decay = Math.Clamp(GetParameter(processor, new AudioParameterID(AudioParameterID.DECAY_ID), 0.35f), 0f, 1f);
             uint delayFrames = checked((uint)Math.Round(delayMilliseconds * capabilities.sampleRate / 1000d));
             MaDelayNode* node = (MaDelayNode*)NativeMemory.AllocZeroed((nuint)sizeof(MaDelayNode));
-            MaDelayNodeConfig config = NativeApi.DelayNodeConfigInit(
+            MaDelayNodeConfig config = m_api.DelayNodeConfigInit(
                 checked((uint)m_options.channels),
                 checked((uint)capabilities.sampleRate),
                 delayFrames,
                 decay
             );
-            MaResult result = NativeApi.Raw.DelayNodeInit(
-                NativeApi.Raw.EngineGetNodeGraph(m_engine),
-                &config,
-                null,
-                node
-            );
+            MaResult result = m_api.Raw.DelayNodeInit(m_api.Raw.EngineGetNodeGraph(m_engine), &config, null, node);
             if (result != MaResult.MA_SUCCESS)
             {
                 NativeMemory.Free(node);
@@ -934,20 +927,20 @@ public sealed unsafe partial class MiniAudioDevice :
             return new NativeProcessor(node, true);
         }
 
-        if (processor.id != AudioProcessorID.lowPass
-            && processor.id != AudioProcessorID.highPass
-            && processor.id != AudioProcessorID.bandPass
-            && processor.id != AudioProcessorID.notch
-            && processor.id != AudioProcessorID.peak
-            && processor.id != AudioProcessorID.lowShelf
-            && processor.id != AudioProcessorID.highShelf
+        if (processor.id != new AudioProcessorID(AudioProcessorID.LOW_PASS_ID)
+            && processor.id != new AudioProcessorID(AudioProcessorID.HIGH_PASS_ID)
+            && processor.id != new AudioProcessorID(AudioProcessorID.BAND_PASS_ID)
+            && processor.id != new AudioProcessorID(AudioProcessorID.NOTCH_ID)
+            && processor.id != new AudioProcessorID(AudioProcessorID.PEAK_ID)
+            && processor.id != new AudioProcessorID(AudioProcessorID.LOW_SHELF_ID)
+            && processor.id != new AudioProcessorID(AudioProcessorID.HIGH_SHELF_ID)
         ) {
             return null;
         }
 
         BiquadCoefficients coefficients = CreateBiquadCoefficients(processor);
         MaBiquadNode* biquad = (MaBiquadNode*)NativeMemory.AllocZeroed((nuint)sizeof(MaBiquadNode));
-        MaBiquadNodeConfig biquadConfig = NativeApi.BiquadNodeConfigInit(
+        MaBiquadNodeConfig biquadConfig = m_api.BiquadNodeConfigInit(
             checked((uint)m_options.channels),
             coefficients.b0,
             coefficients.b1,
@@ -956,8 +949,8 @@ public sealed unsafe partial class MiniAudioDevice :
             coefficients.a1,
             coefficients.a2
         );
-        MaResult biquadResult = NativeApi.Raw.BiquadNodeInit(
-            NativeApi.Raw.EngineGetNodeGraph(m_engine),
+        MaResult biquadResult = m_api.Raw.BiquadNodeInit(
+            m_api.Raw.EngineGetNodeGraph(m_engine),
             &biquadConfig,
             null,
             biquad
@@ -973,37 +966,41 @@ public sealed unsafe partial class MiniAudioDevice :
     private BiquadCoefficients CreateBiquadCoefficients(AudioProcessorConfiguration processor)
     {
         double frequency = Math.Clamp(
-            GetParameter(processor, AudioParameterID.frequency, processor.id == AudioProcessorID.lowPass ? 20000f : 200f),
+            GetParameter(
+                processor,
+                new AudioParameterID(AudioParameterID.FREQUENCY_ID),
+                processor.id == new AudioProcessorID(AudioProcessorID.LOW_PASS_ID) ? 20000f : 200f
+            ),
             1f,
             capabilities.sampleRate * 0.499f
         );
-        double quality = Math.Max(0.001, GetParameter(processor, AudioParameterID.quality, 0.70710678f));
-        double gain = GetParameter(processor, AudioParameterID.gainDecibels, 0f);
-        double shelfSlope = Math.Max(0.001, GetParameter(processor, AudioParameterID.shelfSlope, 1f));
+        double quality = Math.Max(0.001, GetParameter(processor, new AudioParameterID(AudioParameterID.QUALITY_ID), 0.70710678f));
+        double gain = GetParameter(processor, new AudioParameterID(AudioParameterID.GAIN_DECIBELS_ID), 0f);
+        double shelfSlope = Math.Max(0.001, GetParameter(processor, new AudioParameterID(AudioParameterID.SHELF_SLOPE_ID), 1f));
         double omega = 2d * Math.PI * frequency / capabilities.sampleRate;
         double sine = Math.Sin(omega);
         double cosine = Math.Cos(omega);
         double alpha = sine / (2d * quality);
 
-        if (processor.id == AudioProcessorID.lowPass)
+        if (processor.id == new AudioProcessorID(AudioProcessorID.LOW_PASS_ID))
         {
             return new((1d - cosine) / 2d, 1d - cosine, (1d - cosine) / 2d, 1d + alpha, -2d * cosine, 1d - alpha);
         }
-        if (processor.id == AudioProcessorID.highPass)
+        if (processor.id == new AudioProcessorID(AudioProcessorID.HIGH_PASS_ID))
         {
             return new((1d + cosine) / 2d, -(1d + cosine), (1d + cosine) / 2d, 1d + alpha, -2d * cosine, 1d - alpha);
         }
-        if (processor.id == AudioProcessorID.bandPass)
+        if (processor.id == new AudioProcessorID(AudioProcessorID.BAND_PASS_ID))
         {
             return new(alpha, 0d, -alpha, 1d + alpha, -2d * cosine, 1d - alpha);
         }
-        if (processor.id == AudioProcessorID.notch)
+        if (processor.id == new AudioProcessorID(AudioProcessorID.NOTCH_ID))
         {
             return new(1d, -2d * cosine, 1d, 1d + alpha, -2d * cosine, 1d - alpha);
         }
 
         double amplitude = Math.Pow(10d, gain / 40d);
-        if (processor.id == AudioProcessorID.peak)
+        if (processor.id == new AudioProcessorID(AudioProcessorID.PEAK_ID))
         {
             return new(
                 1d + alpha * amplitude,
@@ -1017,7 +1014,7 @@ public sealed unsafe partial class MiniAudioDevice :
 
         double shelfAlpha = sine / 2d * Math.Sqrt((amplitude + 1d / amplitude) * (1d / shelfSlope - 1d) + 2d);
         double twoRootAAlpha = 2d * Math.Sqrt(amplitude) * shelfAlpha;
-        if (processor.id == AudioProcessorID.lowShelf)
+        if (processor.id == new AudioProcessorID(AudioProcessorID.LOW_SHELF_ID))
         {
             return new(
                 amplitude * ((amplitude + 1d) - (amplitude - 1d) * cosine + twoRootAAlpha),
@@ -1046,7 +1043,7 @@ public sealed unsafe partial class MiniAudioDevice :
             ulong requested = (ulong)Math.Min(Math.Floor(m_pendingProcessFrames), PROCESS_BLOCK_FRAMES);
             ulong read = 0;
             PumpEffects((uint)requested);
-            MaResult result = NativeApi.Raw.EngineReadPcmFrames(m_engine, m_processBuffer, requested, &read);
+            MaResult result = m_api.Raw.EngineReadPcmFrames(m_engine, m_processBuffer, requested, &read);
             if (result != MaResult.MA_SUCCESS)
             {
                 m_state = AudioDeviceState.Lost;
@@ -1072,7 +1069,7 @@ public sealed unsafe partial class MiniAudioDevice :
         try
         {
             PumpStreams();
-            foreach (BusRecord bus in m_buses.Values.OrderByDescending(GetBusDepth))
+            foreach (BusRecord bus in m_buses.Values.OrderByDescending(static bus => bus.depth))
             {
                 foreach (NativeProcessor processor in bus.processors)
                 {
@@ -1100,19 +1097,19 @@ public sealed unsafe partial class MiniAudioDevice :
 
     private void UpdateOutputDeviceState()
     {
-        MaDevice* device = NativeApi.Raw.EngineGetDevice(m_engine);
+        MaDevice* device = m_api.Raw.EngineGetDevice(m_engine);
         if (device is null)
         {
             m_state = AudioDeviceState.Lost;
             return;
         }
-        MaDeviceState state = NativeApi.Raw.DeviceGetState(device);
+        MaDeviceState state = m_api.Raw.DeviceGetState(device);
         if (state is MaDeviceState.ma_device_state_started or MaDeviceState.ma_device_state_starting)
         {
             m_state = AudioDeviceState.Ready;
             return;
         }
-        if (state == MaDeviceState.ma_device_state_stopped && NativeApi.Raw.EngineStart(m_engine) == MaResult.MA_SUCCESS)
+        if (state == MaDeviceState.ma_device_state_stopped && m_api.Raw.EngineStart(m_engine) == MaResult.MA_SUCCESS)
         {
             m_state = AudioDeviceState.Ready;
             return;
@@ -1176,14 +1173,14 @@ public sealed unsafe partial class MiniAudioDevice :
             {
                 ReleaseProcessor(bus.processors[last]);
             }
-            catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+            catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
             {
                 bus.processors.RemoveAt(last);
                 throw;
             }
             bus.processors.RemoveAt(last);
         }
-        NativeApi.Raw.SoundGroupUninit(bus.group);
+        m_api.Raw.SoundGroupUninit(bus.group);
         NativeMemory.Free(bus.group);
     }
 
@@ -1202,7 +1199,7 @@ public sealed unsafe partial class MiniAudioDevice :
             {
                 buffered.Dispose();
             }
-            catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+            catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
             {
                 m_bufferedEffects--;
                 m_retiredUnderruns += underruns;
@@ -1214,11 +1211,11 @@ public sealed unsafe partial class MiniAudioDevice :
         }
         if (processor.isDelay)
         {
-            NativeApi.Raw.DelayNodeUninit((MaDelayNode*)processor.node, null);
+            m_api.Raw.DelayNodeUninit((MaDelayNode*)processor.node, null);
         }
         else
         {
-            NativeApi.Raw.BiquadNodeUninit((MaBiquadNode*)processor.node, null);
+            m_api.Raw.BiquadNodeUninit((MaBiquadNode*)processor.node, null);
         }
         NativeMemory.Free(processor.node);
     }
@@ -1227,7 +1224,7 @@ public sealed unsafe partial class MiniAudioDevice :
     {
         if (record.sound != null)
         {
-            NativeApi.Raw.SoundUninit(record.sound);
+            m_api.Raw.SoundUninit(record.sound);
             NativeMemory.Free(record.sound);
             record.sound = null;
         }
@@ -1238,15 +1235,20 @@ public sealed unsafe partial class MiniAudioDevice :
         }
     }
 
-    private static uint NextGeneration()
+    private long GetDecodedByteLength()
     {
-        uint generation = unchecked((uint)Interlocked.Increment(ref s_nextGeneration));
-        return generation == 0
-               ? unchecked((uint)Interlocked.Increment(ref s_nextGeneration))
-               : generation;
+        long total = 0;
+        foreach (AudioClipDescriptor descriptor in m_clips.Values)
+        {
+            if (descriptor.loadMode == AudioClipLoadMode.Decode)
+            {
+                total = checked(total + EstimateDecodedByteLength(descriptor));
+            }
+        }
+        return total;
     }
 
-    private static long EstimateDecodedByteLength(AudioClipDescriptor descriptor)
+    private long EstimateDecodedByteLength(AudioClipDescriptor descriptor)
     {
         try
         {
@@ -1259,17 +1261,7 @@ public sealed unsafe partial class MiniAudioDevice :
         }
     }
 
-    private static int GetBusDepth(BusRecord bus)
-    {
-        int depth = 0;
-        for (BusRecord? current = bus.parent; current is not null; current = current.parent)
-        {
-            depth++;
-        }
-        return depth;
-    }
-
-    private static float GetParameter(
+    private float GetParameter(
         AudioProcessorConfiguration processor,
         AudioParameterID id,
         float defaultValue
@@ -1284,7 +1276,7 @@ public sealed unsafe partial class MiniAudioDevice :
         return defaultValue;
     }
 
-    private static MaAttenuationModel ToNativeDistanceModel(AudioDistanceModel model)
+    private MaAttenuationModel ToNativeDistanceModel(AudioDistanceModel model)
         => model switch
     {
         AudioDistanceModel.None => MaAttenuationModel.ma_attenuation_model_none,
@@ -1294,35 +1286,35 @@ public sealed unsafe partial class MiniAudioDevice :
         _ => throw new ArgumentOutOfRangeException(nameof(model))
     };
 
-    private static void ApplyVoiceParameters(
+    private void ApplyVoiceParameters(
         MaSound* sound,
         AudioVoiceParameters parameters
     ) {
-        NativeApi.Raw.SoundSetVolume(sound, parameters.volume);
-        NativeApi.Raw.SoundSetPitch(sound, parameters.pitch);
-        NativeApi.Raw.SoundSetPan(sound, parameters.pan);
+        m_api.Raw.SoundSetVolume(sound, parameters.volume);
+        m_api.Raw.SoundSetPitch(sound, parameters.pitch);
+        m_api.Raw.SoundSetPan(sound, parameters.pan);
         if (parameters.spatial is not AudioSpatialOptions spatial)
         {
-            NativeApi.Raw.SoundSetSpatializationEnabled(sound, 0);
+            m_api.Raw.SoundSetSpatializationEnabled(sound, 0);
             return;
         }
 
-        NativeApi.Raw.SoundSetSpatializationEnabled(sound, 1);
-        NativeApi.Raw.SoundSetPositioning(sound, MaPositioning.ma_positioning_absolute);
-        NativeApi.Raw.SoundSetPosition(sound, spatial.position.x, spatial.position.y, spatial.position.z);
-        NativeApi.Raw.SoundSetDirection(sound, spatial.direction.x, spatial.direction.y, spatial.direction.z);
-        NativeApi.Raw.SoundSetVelocity(sound, spatial.velocity.x, spatial.velocity.y, spatial.velocity.z);
-        NativeApi.Raw.SoundSetAttenuationModel(sound, ToNativeDistanceModel(spatial.distanceModel));
-        NativeApi.Raw.SoundSetMinDistance(sound, spatial.minDistance);
-        NativeApi.Raw.SoundSetMaxDistance(sound, spatial.maxDistance);
-        NativeApi.Raw.SoundSetRolloff(sound, spatial.rolloff);
-        NativeApi.Raw.SoundSetCone(
+        m_api.Raw.SoundSetSpatializationEnabled(sound, 1);
+        m_api.Raw.SoundSetPositioning(sound, MaPositioning.ma_positioning_absolute);
+        m_api.Raw.SoundSetPosition(sound, spatial.position.x, spatial.position.y, spatial.position.z);
+        m_api.Raw.SoundSetDirection(sound, spatial.direction.x, spatial.direction.y, spatial.direction.z);
+        m_api.Raw.SoundSetVelocity(sound, spatial.velocity.x, spatial.velocity.y, spatial.velocity.z);
+        m_api.Raw.SoundSetAttenuationModel(sound, ToNativeDistanceModel(spatial.distanceModel));
+        m_api.Raw.SoundSetMinDistance(sound, spatial.minDistance);
+        m_api.Raw.SoundSetMaxDistance(sound, spatial.maxDistance);
+        m_api.Raw.SoundSetRolloff(sound, spatial.rolloff);
+        m_api.Raw.SoundSetCone(
             sound,
             spatial.coneInnerAngle * (MathF.PI / 180f),
             spatial.coneOuterAngle * (MathF.PI / 180f),
             spatial.coneOuterGain
         );
-        NativeApi.Raw.SoundSetDopplerFactor(sound, spatial.dopplerFactor);
+        m_api.Raw.SoundSetDopplerFactor(sound, spatial.dopplerFactor);
     }
 
     private sealed class BusRecord
@@ -1330,6 +1322,7 @@ public sealed unsafe partial class MiniAudioDevice :
         internal readonly MaSound* group;
         internal readonly AudioBusID id;
         internal readonly BusRecord? parent;
+        internal readonly int depth;
         internal readonly List<NativeProcessor> processors = [];
         internal readonly void* target;
         internal bool muted;
@@ -1345,6 +1338,7 @@ public sealed unsafe partial class MiniAudioDevice :
         ) {
             this.id = id;
             this.parent = parent;
+            this.depth = parent is null ? 0 : parent.depth + 1;
             this.group = group;
             this.target = target;
             this.tail = group;

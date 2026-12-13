@@ -118,7 +118,7 @@ public sealed partial class AssetLoader
             {
                 throw new InvalidOperationException($"Child '{id:D}' at '{path}' changed its stable type ({child.producerID}).");
             }
-            AssetDeploymentScope scope = AssetScopeRules.CanReference(parentScope, child.deploymentScope)
+            AssetDeploymentScope scope = m_assetScopeRules.CanReference(parentScope, child.deploymentScope)
                                          ? parentScope
                                          : child.deploymentScope;
             m_identities.InitializePersistentIdentity(child.asset, id);
@@ -153,7 +153,7 @@ public sealed partial class AssetLoader
             AssetMeta meta = builds[i].meta;
             meta.assetStateBytes = m_serialization.Encode(
                 writer => writer.WriteProperties(child.asset),
-                AssetSerializationContext.Create(this, dependencies)
+                m_assetSerializationContext.Create(this, dependencies)
             );
             foreach (AssetDependency dependency in dependencies.dependencies)
             {
@@ -263,16 +263,16 @@ public sealed partial class AssetLoader
             child.meta.relativePath = newPath;
             if (child.asset is not null)
             {
-                m_runtimeOwner.UpdateAssetPath(child.asset, AssetPath.Parse(newPath));
+                m_runtimeOwner.UpdateAssetPath(child.asset, new AssetPath(newPath));
             }
         }
     }
 
-    private static AssetChildInfo CreateChildInfo(AssetRecord record)
+    private AssetChildInfo CreateChildInfo(AssetRecord record)
         => new(
             record.persistentID,
             record.meta.parentPersistentId,
-            AssetPath.Parse(record.relativePath),
+            new AssetPath(record.relativePath),
             record.stableTypeID,
             new AssetChildPresentation(
                 record.meta.childDisplayName,

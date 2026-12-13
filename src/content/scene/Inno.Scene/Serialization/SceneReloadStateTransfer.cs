@@ -13,6 +13,9 @@ namespace Inno.Scene;
 
 internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
 {
+    private readonly SceneLifecycle m_sceneLifecycle = new();
+    private readonly ComponentFactory m_componentFactory = new();
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly IAssetReferenceResolver m_assets;
     private readonly TypeCacheReloadContext m_context;
     private readonly SerializationRegistry m_serialization;
@@ -22,12 +25,46 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
     private bool m_applied;
     private bool m_finished;
 
-    private SceneReloadStateTransfer(
+    internal SceneReloadStateTransfer(
+        SceneWorld world,
         TypeCacheReloadContext context,
         SerializationRegistry serialization,
-        IAssetReferenceResolver assets,
-        List<SceneState> scenes
+        IAssetReferenceResolver assets
     ) {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(serialization);
+        ArgumentNullException.ThrowIfNull(assets);
+        List<SceneState> scenes = [];
+        foreach (GameScene scene in world.loadedScenes)
+        {
+            SceneStructureSnapshot structure = scene.CaptureStructure();
+            EngineObject[] engineObjects = structure.objects
+                .SelectMany(static entry => entry.components.Cast<EngineObject>().Prepend(entry.gameObject))
+                .Concat(scene.GetSystems())
+                .ToArray();
+            var sourceIDs = new Dictionary<EngineObject, Guid>(ReferenceEqualityComparer.Instance);
+            foreach (EngineObject target in engineObjects)
+            {
+                sourceIDs.Add(target, target.identity.persistentID);
+            }
+            var references = new SceneGraphReferenceMap(scene, sourceIDs);
+            List<ObjectState> states = [];
+            using (references.Enter())
+            {
+                foreach (GameComponent component in structure.objects.SelectMany(static entry => entry.components))
+                {
+                    states.Add(CaptureState(component, context.previous, serialization, assets));
+                }
+                foreach (GameSystem system in scene.GetSystems())
+                {
+                    states.Add(CaptureState(system, context.previous, serialization, assets));
+                }
+            }
+
+            ValidateMultiplicity(scene, structure, context);
+            scenes.Add(new SceneState(scene, engineObjects, sourceIDs, states));
+        }
         m_context = context;
         m_serialization = serialization;
         m_assets = assets;
@@ -72,7 +109,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         {
             if (state.target is ISceneLifecycleObject lifecycle)
             {
-                SceneLifecycle.DisableForReload(lifecycle);
+                m_sceneLifecycle.DisableForReload(lifecycle);
             }
         }
     }
@@ -177,7 +214,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
             {
                 RestoreState(sceneState, useCurrentTargets: false);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -211,7 +248,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
                     system.Detach();
                 }
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -251,7 +288,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
                 yield return new SerializedMissingState(
                     new ReferenceKey(elementID, "element"),
                     new ReferenceDescriptor(
-                        SceneElementReferenceResolver.id,
+                        new ReferenceKindID(SceneElementReferenceResolver.KIND_ID),
                         elementID,
                         state.logicalType.stableID,
                         state.typeName
@@ -263,7 +300,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
                     yield return new SerializedMissingState(
                         new ReferenceKey(elementID, $"assets/{dependency.persistentID:D}"),
                         new ReferenceDescriptor(
-                            AssetReferenceProtocol.id,
+                            new ReferenceKindID(IAssetReferenceResolver.KIND_ID),
                             dependency.persistentID,
                             dependency.type.stableID,
                             lastKnownPath: dependency.lastKnownPath
@@ -273,49 +310,6 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
                 }
             }
         }
-    }
-
-    internal static SceneReloadStateTransfer Capture(
-        SceneWorld world,
-        TypeCacheReloadContext context,
-        SerializationRegistry serialization,
-        IAssetReferenceResolver assets
-    ) {
-        ArgumentNullException.ThrowIfNull(world);
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(serialization);
-        ArgumentNullException.ThrowIfNull(assets);
-        List<SceneState> scenes = [];
-        foreach (GameScene scene in world.loadedScenes)
-        {
-            SceneStructureSnapshot structure = scene.CaptureStructure();
-            EngineObject[] engineObjects = structure.objects
-                .SelectMany(static entry => entry.components.Cast<EngineObject>().Prepend(entry.gameObject))
-                .Concat(scene.GetSystems())
-                .ToArray();
-            var sourceIDs = new Dictionary<EngineObject, Guid>(ReferenceEqualityComparer.Instance);
-            foreach (EngineObject target in engineObjects)
-            {
-                sourceIDs.Add(target, target.identity.persistentID);
-            }
-            var references = new SceneGraphReferenceMap(scene, sourceIDs);
-            List<ObjectState> states = [];
-            using (references.Enter())
-            {
-                foreach (GameComponent component in structure.objects.SelectMany(static entry => entry.components))
-                {
-                    states.Add(CaptureState(component, context.previous, serialization, assets));
-                }
-                foreach (GameSystem system in scene.GetSystems())
-                {
-                    states.Add(CaptureState(system, context.previous, serialization, assets));
-                }
-            }
-
-            ValidateMultiplicity(scene, structure, context);
-            scenes.Add(new SceneState(scene, engineObjects, sourceIDs, states));
-        }
-        return new SceneReloadStateTransfer(context, serialization, assets, scenes);
     }
 
     private EngineObject CreateReplacement(
@@ -333,7 +327,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         try
         {
             return state.target is GameComponent
-                   ? ComponentFactory.Create(replacementType, m_context.candidate)
+                   ? m_componentFactory.Create(replacementType, m_context.candidate)
                    : (EngineObject)m_context.candidate.CreateInstance(replacementType);
         }
         catch (Exception exception)
@@ -406,7 +400,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
                         useCurrentTargets && state.target is not MissingGameComponent and not MissingGameSystem
                         ? SerializationPropertyRestoreMode.CollectFailures
                         : SerializationPropertyRestoreMode.Strict,
-                        AssetSerializationContext.Create(m_assets)
+                        m_assetSerializationContext.Create(m_assets)
                     );
                 }
                 catch (Exception exception) when (!useCurrentTargets && exception is not RetirementPendingException)
@@ -495,7 +489,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
                     lifecycle.DispatchDisable();
                 }
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -564,7 +558,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         return candidate;
     }
 
-    private static ObjectState CaptureState(
+    private ObjectState CaptureState(
         EngineObject target,
         TypeCacheSnapshot types,
         SerializationRegistry serialization,
@@ -596,7 +590,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         var dependencies = new AssetDependencyCollection();
         byte[] data = serialization.CapturePropertiesData(
             (ISerializable)target,
-            AssetSerializationContext.Create(assets, dependencies)
+            m_assetSerializationContext.Create(assets, dependencies)
         );
         return new ObjectState(
             target,
@@ -608,7 +602,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         );
     }
 
-    private static void ValidateMultiplicity(
+    private void ValidateMultiplicity(
         GameScene scene,
         SceneStructureSnapshot structure,
         TypeCacheReloadContext context
@@ -670,7 +664,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         }
     }
 
-    private static ActiveTypeInfo ResolveActiveType(
+    private ActiveTypeInfo ResolveActiveType(
         EngineObject target,
         TypeCacheReloadContext context
     ) {
@@ -707,7 +701,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         return new ActiveTypeInfo(activeTypeRef, activeType.FullName ?? activeType.Name, allowsMultiple);
     }
 
-    private static bool TryResolve(
+    private bool TryResolve(
         TypeRef typeRef,
         TypeCacheSnapshot snapshot,
         out Type? type

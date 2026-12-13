@@ -11,6 +11,7 @@ internal sealed class ScriptArtifactCache
     private const int BUILD_KEY_LENGTH = 64;
     private const int MAXIMUM_ENTRIES = 1_024;
     private const long DEFAULT_MAXIMUM_SIZE = 4L * 1024 * 1024 * 1024;
+    private readonly FileLeaseSource m_leases = new();
     private readonly TimeSpan m_gracePeriod = TimeSpan.FromDays(7);
 
     private readonly string m_root;
@@ -22,16 +23,16 @@ internal sealed class ScriptArtifactCache
     }
 
     internal FileLease AcquireExclusive(string directory)
-        => FileLease.AcquireAsync(LeasePath(directory), TimeSpan.Zero).AsTask().GetAwaiter().GetResult();
+        => m_leases.AcquireAsync(LeasePath(directory), TimeSpan.Zero).AsTask().GetAwaiter().GetResult();
 
     internal FileLease AcquireReader(string directory)
     {
         string path = LeasePath(directory);
         if (!File.Exists(path))
         {
-            using FileLease creation = FileLease.AcquireAsync(path, TimeSpan.FromSeconds(5)).AsTask().GetAwaiter().GetResult();
+            using FileLease creation = m_leases.AcquireAsync(path, TimeSpan.FromSeconds(5)).AsTask().GetAwaiter().GetResult();
         }
-        FileLease reader = FileLease.AcquireSharedAsync(path, TimeSpan.FromSeconds(5)).AsTask().GetAwaiter().GetResult();
+        FileLease reader = m_leases.AcquireSharedAsync(path, TimeSpan.FromSeconds(5)).AsTask().GetAwaiter().GetResult();
         if (!Directory.Exists(directory))
         {
             reader.Dispose();

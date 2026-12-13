@@ -44,6 +44,12 @@ namespace Inno.Editor.WindowsX64;
 /// </summary>
 public sealed class WindowsX64EditorComposition
 {
+    private readonly AvaloniaScriptReferences m_references = new();
+    private readonly EditorAutomationSessions m_sessions = new();
+    private readonly WindowsX64BuildModule m_buildModule = new();
+    private readonly WindowsX64BgfxIntegration m_bgfx = new();
+    private readonly WindowsX64ApplicationLocations m_locations = new();
+
     private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
     private readonly AvaloniaEditorDesktop m_desktop = new();
@@ -51,7 +57,7 @@ public sealed class WindowsX64EditorComposition
     /// <summary>
     /// Gets the host-owned presentation contracts shared by authoring and worker modules.
     /// </summary>
-    public IReadOnlyList<Assembly> editorSharedAssemblies => AvaloniaScriptPresentationCompiler.hostAssemblies;
+    public IReadOnlyList<Assembly> editorSharedAssemblies => m_references.hostAssemblies;
 
     /// <summary>
     /// Runs the Editor on a Windows STA dispatcher. Omitting the project opens a folder dialog.
@@ -152,7 +158,7 @@ public sealed class WindowsX64EditorComposition
         IRenderLayerCompositionProgramProvider programs = backend.CreateCompositionProgramProvider();
         IRenderDevice device = backend.CreateDevice(new RenderingBackendOptions
         {
-            preferredGraphicsApi = GraphicsApi.direct3D11,
+            preferredGraphicsApi = new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
             verticalSync = false,
             forceSingleThreaded = true
         });
@@ -167,33 +173,33 @@ public sealed class WindowsX64EditorComposition
     ) {
         cancellationToken.ThrowIfCancellationRequested();
         var command = new EditorCommandLineOptions(arguments);
-        if (command.graphicsApi is { } graphicsApi && graphicsApi != GraphicsApi.direct3D11)
+        if (command.graphicsApi is { } graphicsApi && graphicsApi != new GraphicsApi(GraphicsApi.DIRECT3D11_ID))
         {
             throw new ArgumentException("The Windows Avalonia Editor requires the Direct3D 11 renderer.");
         }
-        _ = WindowsX64ApplicationLocations.userDataRoot;
+        _ = m_locations.userDataRoot;
         string project = Path.GetFullPath(command.projectDirectory);
         string persistentRoot = Path.Combine(project, "Library", "PersistentData");
         IAuthoringAdapterCatalog adapters = CreateAdapterCatalog(persistentRoot);
         BuildCompositionContext buildContext = m_standardBuildEnvironment.Capture(
             Path.GetDirectoryName(typeof(WindowsX64EditorComposition).Assembly.Location)!,
-            WindowsX64BuildModule.target.id,
+            m_buildModule.target.id,
             nativeDependencies: command.nativeDependencies
         );
         var presentationCompiler = new AvaloniaScriptPresentationCompiler(buildContext.dotnetHost);
         var launch = new EditorLaunchOptions
         {
-            defaultBuildTarget = WindowsX64BuildModule.target.id,
+            defaultBuildTarget = m_buildModule.target.id,
             projectDirectory = project,
             executionWorker = executionWorker,
-            automationDiscoveryDirectory = EditorAutomationSessions.defaultDirectory,
+            automationDiscoveryDirectory = m_sessions.defaultDirectory,
             keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl"),
             adapterCatalog = adapters,
             shell = new ShellOptions
             {
-                adapters = new StandardAdapterSelection().Create(StorageBackendID.fileSystem) with
+                adapters = new StandardAdapterSelection().Create(new StorageBackendID(StorageBackendID.FILE_SYSTEM)) with
                 {
-                    platform = AvaloniaPlatformProvider.backendID
+                    platform = new PlatformBackendID(AvaloniaPlatformProvider.BACKEND_ID)
                 },
                 window = new PlatformWindowOptions
                 {
@@ -204,12 +210,12 @@ public sealed class WindowsX64EditorComposition
                     resizable = true,
                     highPixelDensity = true
                 },
-                preferredGraphicsApi = GraphicsApi.direct3D11,
+                preferredGraphicsApi = new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
                 // BGFX creates its D3D11 device with D3D11_CREATE_DEVICE_SINGLETHREADED.
                 forceSingleThreadedRendering = true,
                 sRgbBackbuffer = true
             },
-            presentation = AvaloniaPresentationProvider.backendID,
+            presentation = new PresentationBackendID(AvaloniaPresentationProvider.BACKEND_ID),
             createPresentation = (
                 presentation,
                 createRuntime
@@ -247,12 +253,16 @@ public sealed class WindowsX64EditorComposition
             new DefaultAdapterCatalogOptions
             {
                 platform = new PlatformBackendCatalog(
-                    [new AvaloniaPlatformProvider(_ => WindowsX64EditorRenderWindow.Create(), useWindowIcon: true)]
+                    [new AvaloniaPlatformProvider(_ =>
+                    {
+                        var owner = new WindowsX64EditorRenderWindow();
+                        return (owner.nativeHandles, owner);
+                    }, useWindowIcon: true)]
                 ),
                 rendering = new RenderingBackendCatalog([new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration())]),
                 storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
             },
-            [new BgfxAuthoringProvider(WindowsX64BgfxIntegration.shaderProfile)],
+            [new BgfxAuthoringProvider(m_bgfx.shaderProfile)],
             [
                 new AvaloniaPresentationProvider(
                     static device => ((BgfxDevice)device).DescribeTexture,
@@ -312,7 +322,7 @@ public sealed class WindowsX64EditorComposition
                 BgfxDevice device = (BgfxDevice)backend.CreateDevice(new RenderingBackendOptions
                 {
                     window = surface,
-                    preferredGraphicsApi = GraphicsApi.direct3D11,
+                    preferredGraphicsApi = new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
                     verticalSync = false,
                     forceSingleThreaded = true
                 });

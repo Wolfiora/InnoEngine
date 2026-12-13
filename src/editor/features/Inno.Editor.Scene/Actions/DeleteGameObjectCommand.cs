@@ -25,13 +25,13 @@ internal sealed class DeleteGameObjectCommand(SceneEdits edits) : EditorAction<G
     {
         if (!context.target.isRuntimeValid)
         {
-            return EditorActionAvailability.Unavailable("The object is no longer valid.");
+            return new EditorActionAvailability("The object is no longer valid.");
         }
         GameObject[] targets = Targets(context);
         return targets.Length != 0
                && targets.All(edits.CanEdit)
-               ? EditorActionAvailability.available
-               : EditorActionAvailability.Unavailable("Every selected object must belong to an editable scene.");
+               ? new EditorActionAvailability()
+               : new EditorActionAvailability("Every selected object must belong to an editable scene.");
     }
 
     /// <summary>
@@ -46,12 +46,12 @@ internal sealed class DeleteGameObjectCommand(SceneEdits edits) : EditorAction<G
     protected override EditorActionResult Execute(EditorActionContext<GameObject> context)
     {
         edits.DeleteGameObjects(Targets(context));
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext<GameObject> context)
-        => context.target.isRuntimeValid ? EditorActionPresentation.visible : EditorActionPresentation.hidden;
+        => context.target.isRuntimeValid ? new EditorActionPresentation(true) : new EditorActionPresentation(false);
 
     private GameObject[] Targets(EditorActionContext<GameObject> context)
         => context.targets.All(static target => target is GameObject) ? context.targets.Cast<GameObject>().ToArray() : [];

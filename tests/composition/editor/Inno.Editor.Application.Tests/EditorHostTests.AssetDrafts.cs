@@ -20,8 +20,8 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.TryGetModule(out MaterialDocuments? materials));
         Assert.True(host.interactions.TryGetModule(out PipelineDocuments? pipelines));
         AssetSourceStore sources = host.project.assets.CreateSourceStore();
-        AssetPath materialPath = AssetPath.Project("Fixture.imaterial");
-        AssetPath pipelinePath = AssetPath.Project("Fixture.irenderpipeline");
+        var materialPath = new AssetPath(new AssetSourceID(), "Fixture.imaterial");
+        var pipelinePath = new AssetPath(new AssetSourceID(), "Fixture.irenderpipeline");
         sources.Save(materialPath, sources.Encode(new MaterialAsset()), null);
         sources.Save(pipelinePath, sources.Encode(new RenderPipelineAsset { pipelineTypeId = "tests.draft" }), null);
         _ = host.project.assets.Import(materialPath);

@@ -15,16 +15,17 @@ public sealed class AssetImportHealthSnapshot
 {
     private readonly IReadOnlySet<AssetImportFailureFingerprint> m_failures;
 
+    /// <summary>
+    /// Creates an immutable snapshot used when no Asset Pipeline generation is active.
+    /// </summary>
+    public AssetImportHealthSnapshot()
+        : this(new HashSet<AssetImportFailureFingerprint>()) {}
+
     internal AssetImportHealthSnapshot(IReadOnlySet<AssetImportFailureFingerprint> failures)
     {
         ArgumentNullException.ThrowIfNull(failures);
         m_failures = failures;
     }
-
-    /// <summary>
-    /// Gets the immutable snapshot used when no Asset Pipeline generation is active.
-    /// </summary>
-    public static AssetImportHealthSnapshot empty => new(new HashSet<AssetImportFailureFingerprint>());
 
     internal IReadOnlySet<AssetImportFailureFingerprint> failures => m_failures;
 }

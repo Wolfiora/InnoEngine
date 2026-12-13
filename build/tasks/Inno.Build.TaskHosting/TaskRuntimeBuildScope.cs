@@ -22,6 +22,7 @@ internal sealed class TaskRuntimeBuildScope(
         bool verifyOutputs = true,
         CancellationToken cancellationToken = default
     ) {
+        var leases = new FileLeaseSource();
         if (engine.GetRegisteredTaskObject(PREFIX + identity, RegisteredTaskObjectLifetime.Build) is not string[][] rows)
         {
             return null;
@@ -37,11 +38,11 @@ internal sealed class TaskRuntimeBuildScope(
         }
         try
         {
-            using FileLease activity = FileLease.AcquireSharedAsync(Path.Combine(owner, "owner.lock"), TimeSpan.Zero, cancellationToken)
+            using FileLease activity = leases.AcquireSharedAsync(Path.Combine(owner, "owner.lock"), TimeSpan.Zero, cancellationToken)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult();
-            using FileLease reading = FileLease.AcquireSharedAsync(publication + ".lock", TimeSpan.Zero, cancellationToken)
+            using FileLease reading = leases.AcquireSharedAsync(publication + ".lock", TimeSpan.Zero, cancellationToken)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult();

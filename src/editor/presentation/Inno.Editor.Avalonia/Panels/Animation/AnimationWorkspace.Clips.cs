@@ -83,7 +83,7 @@ internal sealed partial class AnimationWorkspace
                 null,
                 null,
                 null,
-                AvaloniaInspectorControls.CreateInspectorSection(
+                m_inspectorControls.CreateInspectorSection(
                     "Clip",
                     new TextBlock { Text = "Create a clip from the Timeline context menu.", Classes = { "secondary" } }
                 )
@@ -113,7 +113,7 @@ internal sealed partial class AnimationWorkspace
         var toolbar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { tools, m_frameLabel } };
         Grid.SetColumn(m_frameLabel, 1);
         view.Children.Add(toolbar);
-        Button play = AnimationPreviewControls.PlaybackToggle(
+        Button play = m_previewControls.PlaybackToggle(
             () => m_playing,
             () =>
             {
@@ -206,7 +206,7 @@ internal sealed partial class AnimationWorkspace
             AnimationTrackEditor? editor = FindTrackEditor(active.binding.id);
             details = ExtensionProperties(asset, motion, active, editor, timeline, tools, menu, canEdit, edits);
         }
-        Control settings = AvaloniaInspectorControls.CreateInspectorSection(
+        Control settings = m_inspectorControls.CreateInspectorSection(
             "Clip Settings",
             ClipProperties(asset, motion, canEdit, edits),
             menu: canEdit ? new MenuFlyout { Items = { remove } } : null
@@ -677,7 +677,7 @@ internal sealed partial class AnimationWorkspace
         var keyLabel = new TextBlock { Classes = { "secondary" } };
         Guid previousKey = Guid.Empty;
         int previousFrame = -1;
-        var segment = new AnimationSegmentEditor([new Choice<string?>("curve", "Curve")]);
+        var segment = new AnimationSegmentEditor(this, [new Choice<string?>("curve", "Curve")]);
         edits.fields.Add(edit =>
         {
             int index = Array.FindIndex(keys, key => key.id == selectedKey());
@@ -900,7 +900,7 @@ internal sealed partial class AnimationWorkspace
         }
         if (m_clipPlayButton is not null)
         {
-            AnimationPreviewControls.UpdatePlaybackToggle(m_clipPlayButton, m_playing);
+            m_previewControls.UpdatePlaybackToggle(m_clipPlayButton, m_playing);
         }
     }
 
@@ -916,7 +916,7 @@ internal sealed partial class AnimationWorkspace
         menu.Items.Add(AnimationMenuItem("Delete Key", delete, canDelete));
     }
 
-    private static AnimationMotion WithNumericTrack(
+    private AnimationMotion WithNumericTrack(
         AnimationMotion motion,
         string binding,
         AnimationKeyframe[] keys
@@ -934,7 +934,7 @@ internal sealed partial class AnimationWorkspace
         return changed;
     }
 
-    private static void SetEditedMotion(
+    private void SetEditedMotion(
         AnimationEdit edit,
         AnimationAsset asset,
         AnimationMotion changed
@@ -944,7 +944,7 @@ internal sealed partial class AnimationWorkspace
         edit.motions[index] = changed;
     }
 
-    private static EditorTimelineKey[] BuildTimelineKeys(
+    private EditorTimelineKey[] BuildTimelineKeys(
         AnimationMotion motion,
         AnimationExtensionTrack? extensionTrack,
         AnimationTrack? numberTrack
@@ -981,12 +981,12 @@ internal sealed partial class AnimationWorkspace
         return keys;
     }
 
-    private static Guid NumericKeyID(
+    private Guid NumericKeyID(
         float time,
         int occurrence
     ) => new(BitConverter.SingleToInt32Bits(time == 0f ? 0f : time), 0, 0, BitConverter.GetBytes((long)occurrence + 1));
 
-    private static AnimationMotion Copy(AnimationMotion motion)
+    private AnimationMotion Copy(AnimationMotion motion)
         => new()
     {
         id = motion.id,

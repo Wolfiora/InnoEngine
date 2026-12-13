@@ -60,14 +60,15 @@ public sealed class BuildArtifactWriteLease : IDisposable
             string ownerDirectory,
             CancellationToken cancellationToken = default
         ) {
-            ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+            var leases = new FileLeaseSource();
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
             if (!Path.IsPathFullyQualified(directory))
             {
                 throw new ArgumentException("Artifact mutation requires an absolute owner path.", nameof(directory));
             }
             m_cachePaths.RequireChild(ownerDirectory, directory);
             return new(
-                await CoordinatedFileLease.AcquireAsync(
+                await leases.AcquireCoordinatedAsync(
                     Path.Combine(ownerDirectory, "owner.lock"),
                     m_buildArtifactReadLeaseSource.GetLeasePath(directory),
                     TimeSpan.FromSeconds(30),

@@ -38,7 +38,7 @@ public abstract class RenderCommandEncoder
     public void BindTexture(
         RenderBindingID binding,
         RenderTextureHandle texture
-    ) => BindTexture(binding, texture, RenderSamplerState.linearClamp);
+    ) => BindTexture(binding, texture, new RenderSamplerState(RenderSamplerFilter.Linear));
 
     /// <summary>
     /// Binds a persistent texture to a shader interface slot.
@@ -52,7 +52,7 @@ public abstract class RenderCommandEncoder
     public void BindTexture(
         RenderBindingID binding,
         PersistentTextureHandle texture
-    ) => BindTexture(binding, texture, RenderSamplerState.linearClamp);
+    ) => BindTexture(binding, texture, new RenderSamplerState(RenderSamplerFilter.Linear));
 
     /// <summary>
     /// Binds a sampled texture and its sampler to a shader binding.

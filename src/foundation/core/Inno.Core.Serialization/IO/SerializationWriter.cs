@@ -10,6 +10,8 @@ namespace Inno.Core.Serialization;
 /// </summary>
 public sealed class SerializationWriter
 {
+    private readonly SerializationNodeReuse m_reuse = new();
+    private readonly ValuePipeline m_values = new();
     private readonly SerializationOperation m_operation;
     private readonly ObjectSerializationNode? m_previous;
     private readonly int m_operationGeneration;
@@ -100,7 +102,7 @@ public sealed class SerializationWriter
             KeyValuePair<string, SerializationNode> entry = m_previous.values.GetAt(m_writtenCount);
             if (string.Equals(entry.Key, name, StringComparison.Ordinal) && entry.Value is ScalarSerializationNode scalar
                 && scalar.value.GetType() == typeof(TValue) && m_operation.ResolveConverter(typeof(TValue)) is null
-                && SerializationNodeReuse.SameScalar(value, scalar.value)
+                && m_reuse.SameScalar(value, scalar.value)
             ) {
                 MarkWritten(name, m_writtenCount);
                 return;
@@ -141,7 +143,7 @@ public sealed class SerializationWriter
         SerializationNode? previous = Previous(name);
         AddNode(
             name,
-            ValuePipeline.Write(value, declaredType, m_operation, AppendPath(name), allowDefaultObject: false, previous)
+            m_values.Write(value, declaredType, m_operation, AppendPath(name), allowDefaultObject: false, previous)
         );
     }
 
@@ -245,8 +247,8 @@ public sealed class SerializationWriter
         {
             ObjectSerializationNode? prior = array.next as ObjectSerializationNode;
             SerializationCaptureAttempt attempt = captureKey is null
-                ? new SerializationCaptureAttempt(null, [])
-                : SerializationCaptureAttempt.Capture(m_operation, typeof(TValue), value, prior?.captureKey, captureKey: captureKey);
+                                                  ? new SerializationCaptureAttempt(null, [])
+                                                  : m_operation.Capture(typeof(TValue), value, prior?.captureKey, captureKey: captureKey);
             SerializationCaptureKey? key = attempt.key;
             if (key is not null && ReferenceEquals(key, prior?.captureKey))
             {
@@ -266,7 +268,7 @@ public sealed class SerializationWriter
             if (key is not null)
             {
                 attempt.ValidateIdentities();
-                key = attempt.Verify(SerializationCaptureAttempt.Capture(m_operation, typeof(TValue), value, key, captureKey: captureKey));
+                key = attempt.Verify(m_operation.Capture(typeof(TValue), value, key, captureKey: captureKey));
                 if (m_operation.converterWrites != converterWrites)
                 {
                     key = null;
@@ -276,7 +278,7 @@ public sealed class SerializationWriter
             {
                 key = null;
             }
-            array.Add(SerializationNodeReuse.WithCaptureKey(result, prior, key));
+            array.Add(m_reuse.WithCaptureKey(result, prior, key));
             index++;
         }
     }
@@ -297,7 +299,7 @@ public sealed class SerializationWriter
         m_operation.EnterCapture(value, path);
         try
         {
-            ValuePipeline.WriteProperties(value, this, m_operation);
+            m_values.WriteProperties(value, this, m_operation);
         }
         finally
         {
@@ -432,7 +434,7 @@ public sealed class SerializationWriter
         {
             return;
         }
-        m_node = m_previous is null ? new ObjectSerializationNode() : SerializationNodeReuse.CopyObject(m_previous);
+        m_node = m_previous is null ? new ObjectSerializationNode() : m_reuse.CopyObject(m_previous);
     }
 
     private void ReplaceNode(

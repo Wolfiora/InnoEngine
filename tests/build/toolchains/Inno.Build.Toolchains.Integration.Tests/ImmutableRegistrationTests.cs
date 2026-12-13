@@ -11,6 +11,7 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 public sealed class ImmutableRegistrationTests : IDisposable
 {
     private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
+    private readonly FileLeaseSource m_leases = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoImmutableRegistration", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -20,8 +21,8 @@ public sealed class ImmutableRegistrationTests : IDisposable
         string page = Create("page");
         string generation = Create("generation");
         using (await publisher.AcquireUseAsync())
-        using (await FileLease.AcquireAsync(page + ".lock", TimeSpan.FromSeconds(5)))
-        using (await FileLease.AcquireAsync(generation + ".lock", TimeSpan.FromSeconds(5)))
+        using (await m_leases.AcquireAsync(page + ".lock", TimeSpan.FromSeconds(5)))
+        using (await m_leases.AcquireAsync(generation + ".lock", TimeSpan.FromSeconds(5)))
         {
             publisher.EnsureImmutableRegistration(page, page + ".lock", [], null);
             string record = Assert.Single(Directory.GetFiles(m_root, "*.cache.json"));
@@ -52,7 +53,7 @@ public sealed class ImmutableRegistrationTests : IDisposable
         var publisher = new BuildCachePublisher(m_root, BuildCacheArtifactRole.ImmutableArtifact);
         string page = Create("page");
         using (await publisher.AcquireUseAsync())
-        using (await FileLease.AcquireAsync(page + ".lock", TimeSpan.FromSeconds(5)))
+        using (await m_leases.AcquireAsync(page + ".lock", TimeSpan.FromSeconds(5)))
         {
             publisher.EnsureImmutableRegistration(page, page + ".lock", [], null);
             string record = Assert.Single(Directory.GetFiles(m_root, "*.cache.json"));
@@ -77,7 +78,7 @@ public sealed class ImmutableRegistrationTests : IDisposable
         var publisher = new BuildCachePublisher(m_root, BuildCacheArtifactRole.ImmutableArtifact);
         string page = Create("page");
         using (await publisher.AcquireUseAsync())
-        using (await FileLease.AcquireAsync(page + ".lock", TimeSpan.FromSeconds(5)))
+        using (await m_leases.AcquireAsync(page + ".lock", TimeSpan.FromSeconds(5)))
         {
             using var cancellation = new CancellationTokenSource();
             cancellation.Cancel();

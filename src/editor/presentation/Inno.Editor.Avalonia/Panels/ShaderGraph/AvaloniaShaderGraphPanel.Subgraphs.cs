@@ -54,7 +54,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         }
         catch (Exception exception) when ((exception is IOException or InvalidDataException or UnauthorizedAccessException
                                            or InvalidOperationException or ArgumentException or FormatException)
-                                          && RetirementPendingException.Find(exception) is null)
+                                          && new RetirementFailure(exception).FindPending() is null)
         {
             GraphStatus.status = "Could not open subgraph: " + exception.Message;
         }

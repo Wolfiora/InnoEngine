@@ -3,13 +3,13 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Scripting;
 
 [EditorAction(
-    ScriptingInteractionIDs.RELOAD_PLUGINS,
-    ScriptingInteractionIDs.MAIN_MENU_AREA,
+    EditorScripting.RELOAD_PLUGINS,
+    EditorScripting.MAIN_MENU_AREA,
     description = "Recompiles and reloads project plugins into a new extension generation."
 )]
 [EditorMenu(
-    ScriptingInteractionIDs.RELOAD_PLUGINS,
-    ScriptingInteractionIDs.MAIN_MENU_AREA,
+    EditorScripting.RELOAD_PLUGINS,
+    EditorScripting.MAIN_MENU_AREA,
     "Tools/Scripting/Reload Plugins",
     order: 120
 )]
@@ -26,8 +26,8 @@ internal sealed class ReloadPluginsAction(EditorScripting scripting) : EditorAct
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => scripting.canReload
-        ? EditorActionAvailability.available
-        : EditorActionAvailability.Unavailable("Plugins cannot reload while compilation, Play Mode, or a previous generation is active.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("Plugins cannot reload while compilation, Play Mode, or a previous generation is active.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -41,6 +41,6 @@ internal sealed class ReloadPluginsAction(EditorScripting scripting) : EditorAct
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         scripting.ReloadPlugins();
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

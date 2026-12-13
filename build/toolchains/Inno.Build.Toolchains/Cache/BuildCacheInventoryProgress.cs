@@ -17,6 +17,10 @@ internal sealed class BuildCacheInventoryProgress(
     private readonly BuildCachePaths m_cachePaths = new();
     private readonly BuildCacheFileInventory m_buildCacheFileInventory = new();
 
+    private readonly FileLeaseSource m_leases = new();
+    private readonly PathBoundary m_paths = new();
+    private readonly AtomicFile m_atomicFile = new();
+
     internal long Measure(
         string directory,
         string metadata,
@@ -27,7 +31,7 @@ internal sealed class BuildCacheInventoryProgress(
         FileLease reading;
         try
         {
-            reading = FileLease.AcquireSharedAsync(leasePath, TimeSpan.Zero, cancellationToken).AsTask().GetAwaiter().GetResult();
+            reading = m_leases.AcquireSharedAsync(leasePath, TimeSpan.Zero, cancellationToken).AsTask().GetAwaiter().GetResult();
         }
         catch (TimeoutException)
         {
@@ -36,9 +40,9 @@ internal sealed class BuildCacheInventoryProgress(
         }
         using (reading)
         {
-            string root = PathBoundary.RequireUnlinkedPath(workspace, Path.Combine(workspace, "artifacts", "cache-owners", "inventory"));
+            string root = m_paths.RequireUnlinkedPath(workspace, Path.Combine(workspace, "artifacts", "cache-owners", "inventory"));
             string identity = Convert.ToHexStringLower(
-                SHA256.HashData(File.ReadAllBytes(PathBoundary.RequireUnlinkedPath(workspace, metadata)))
+                SHA256.HashData(File.ReadAllBytes(m_paths.RequireUnlinkedPath(workspace, metadata)))
             );
             string relative = Path.GetRelativePath(workspace, directory).Replace('\\', '/');
             string key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(relative + "\0" + role)));
@@ -46,7 +50,7 @@ internal sealed class BuildCacheInventoryProgress(
             if (File.Exists(checkpoint))
             {
                 using JsonDocument document = JsonDocument.Parse(
-                    File.ReadAllBytes(PathBoundary.RequireUnlinkedPath(workspace, checkpoint))
+                    File.ReadAllBytes(m_paths.RequireUnlinkedPath(workspace, checkpoint))
                 );
                 JsonElement saved = document.RootElement;
                 if (saved.GetProperty("directory").GetString() != relative || saved.GetProperty("role").GetInt32() != (int)role
@@ -65,11 +69,11 @@ internal sealed class BuildCacheInventoryProgress(
             {
                 // Only completed measurements are checkpoints. Dependencies, roots and retirement authority
                 // are always read again from the publisher; the checkpoint never authorizes deletion.
-                using FileLease writing = FileLease.AcquireAsync(Path.Combine(root, "progress.lock"), TimeSpan.Zero, cancellationToken)
+                using FileLease writing = m_leases.AcquireAsync(Path.Combine(root, "progress.lock"), TimeSpan.Zero, cancellationToken)
                     .AsTask()
                     .GetAwaiter()
                     .GetResult();
-                AtomicFile.WriteAllBytes(
+                m_atomicFile.WriteAllBytes(
                     checkpoint,
                     JsonSerializer.SerializeToUtf8Bytes(new { directory = relative, role = (int)role, identity, bytes })
                 );
@@ -82,20 +86,22 @@ internal sealed class BuildCacheInventoryProgress(
         IReadOnlyList<BuildCacheOwnerDescriptor> owners,
         CancellationToken cancellationToken
     ) {
-        string root = PathBoundary.RequireUnlinkedPath(workspace, Path.Combine(workspace, "artifacts", "cache-owners", "inventory"));
+        var paths = new PathBoundary();
+        var leases = new FileLeaseSource();
+        string root = paths.RequireUnlinkedPath(workspace, Path.Combine(workspace, "artifacts", "cache-owners", "inventory"));
         if (!Directory.Exists(root))
         {
             return;
         }
         // The retirement caller retains every selected publisher gate. Progress never authorizes payload removal.
-        using FileLease writing = FileLease.AcquireAsync(Path.Combine(root, "progress.lock"), TimeSpan.Zero, cancellationToken)
+        using FileLease writing = leases.AcquireAsync(Path.Combine(root, "progress.lock"), TimeSpan.Zero, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
         foreach (string checkpoint in Directory.EnumerateFiles(root, "*.inventory").Order(StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(PathBoundary.RequireUnlinkedPath(root, checkpoint)));
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(paths.RequireUnlinkedPath(root, checkpoint)));
             JsonElement saved = document.RootElement;
             string relative = saved.GetProperty("directory").GetString() ?? throw new InvalidDataException("Inventory owner is absent.");
             BuildCacheArtifactRole role = (BuildCacheArtifactRole)saved.GetProperty("role").GetInt32();
@@ -104,7 +110,7 @@ internal sealed class BuildCacheInventoryProgress(
             {
                 throw new InvalidDataException("Inventory checkpoint does not match its registered path identity.");
             }
-            string directory = PathBoundary.Resolve(workspace, relative);
+            string directory = paths.Resolve(workspace, relative);
             if (!owners.Any(owner => owner.directory != directory && m_cachePaths.IsContained(owner.directory, directory))
                 || Directory.Exists(directory)
             ) {

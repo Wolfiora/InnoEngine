@@ -95,14 +95,17 @@ public sealed class EditorPlayExecutionTests
             {
                 execution = loop.execution,
                 inputs = routing,
-                createSubsystems = static (
+                createSubsystems = (
                     session,
                     lifetime,
-                    _
+                    viewportID
                 ) =>
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
-                    return [RuntimeSubsystemBinding.For(_ => new InputRuntime(source.CreateBackend(), session.identities, session.events))];
+                    lifetime.Own(routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
+                    return [new RuntimeSubsystemBinding<InputRuntime>(
+                        _ => new InputRuntime(source.CreateBackend(), session.identities, session.events)
+                    )];
                 }
             };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };
@@ -112,6 +115,20 @@ public sealed class EditorPlayExecutionTests
             Assert.True(actions.TryGetModule(out IEditorScriptCompilation? scripting));
             float elapsed = 0;
             Compile(ScriptCompilationTicketState.Succeeded);
+            IEditorLiveCompilation live = Assert.IsAssignableFrom<IEditorLiveCompilation>(scripting);
+            PumpUntil(() => live.authoringCompilation is not null);
+            using (var candidate = new ScriptExecutionSession(product.project, product.execution!))
+            {
+                Assert.Throws<InvalidOperationException>(() => live.BindExecution(candidate));
+                candidate.Prepare(live.authoringCompilation!, new ScriptExecutionSceneSet(null, []));
+                Assert.True(SpinWait.SpinUntil(candidate.TryPublish, TimeSpan.FromSeconds(30)));
+                IDisposable previous = live.BindExecution(candidate);
+                Assert.Throws<InvalidOperationException>(() => live.BindExecution(candidate));
+                previous.Dispose();
+                using IDisposable replacement = live.BindExecution(candidate);
+                previous.Dispose();
+                Assert.Throws<InvalidOperationException>(() => live.BindExecution(candidate));
+            }
             GameScene scene = product.scenes.LoadNewSceneAdditive();
             Assert.True(actions.TryGetModule(out SceneEdits? edits));
             GameObject owner = edits!.CreateGameObject(scene);
@@ -119,7 +136,7 @@ public sealed class EditorPlayExecutionTests
                 actions.CreateRequest(
                     SceneActionIDs.ADD_COMPONENT,
                     new TypeRef(new Guid("bb636cb1-0401-43ec-8772-a8b86948667e")),
-                    new[] { EditorObjectReference.Capture(owner) }
+                    new[] { new EditorObjectReference(owner) }
                 )
             );
             Assert.True(added.succeeded, added.message);
@@ -134,7 +151,7 @@ public sealed class EditorPlayExecutionTests
             var idle = new AnimationState();
             var run = new AnimationState { speed = 2f };
             var blend = new AnimationTransition { from = idle.id, to = run.id, durationSeconds = 1000f };
-            AssetPath path = AssetPath.Project("Movement.ianimation");
+            var path = new AssetPath(new AssetSourceID(), "Movement.ianimation");
             var controller = new AnimationAsset
             {
                 parameters = [speed, running],
@@ -159,7 +176,7 @@ public sealed class EditorPlayExecutionTests
             Execute("pause");
             Assert.True(actions.TryGetModule(out SceneQueries? playQueries));
             EditorObjectReference playing = Assert.Single(State().scenes);
-            Assert.NotEqual(EditorObjectReference.Capture(scene), playing);
+            Assert.NotEqual(new EditorObjectReference(scene), playing);
             EditorObjectReference player = Assert.Single(playQueries!.GetObjects(playing)).reference;
             EditorObjectReference counter = playQueries.GetComponents(player)
                 .Single(item => item.reference.persistentID == editCounter.persistentID)
@@ -239,11 +256,13 @@ public sealed class EditorPlayExecutionTests
             string gate = Path.Combine(project, "Library", "IDE", "References", "projection.lock");
             string solution = Path.Combine(project, "InnoProject.sln");
             IScriptCompilationTicket queued;
+            long inheritedFrames;
             using (FileStream projection = File.Open(gate, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
                 File.Delete(solution);
                 WriteScript("10");
                 PumpUntil(() => world.active != first);
+                inheritedFrames = world.acknowledgedFrame;
                 Execute("pause");
                 Assert.False(File.Exists(solution));
                 Assert.Equal(EditorScriptCompilationState.Compiling, scripting!.state);
@@ -258,11 +277,15 @@ public sealed class EditorPlayExecutionTests
             Assert.True(world.active.Value.generation > first.generation);
             routing.ReportOutput(EditorViewportInputs.GAME_VIEW, 2, 640, 360);
             Assert.False(Inject(EditorRuntimeInputKind.KeyDown, 1).succeeded);
-            long continued = State().frameCount;
-            Assert.True(continued > before);
+            long reloadedFrame = State().frameCount;
+            Assert.True(reloadedFrame > before);
+            Assert.InRange(inheritedFrames, before, reloadedFrame);
+            // Publication resumes the detached clock. Each frame before Pause uses the new increment.
+            long continued = inheritedFrames + (reloadedFrame - inheritedFrames) * 10;
+            Assert.Equal(continued.ToString(), world.ReadProperty(target, "count"));
             Execute("step");
             Assert.Equal((continued + 10).ToString(), File.ReadAllText(trace));
-            Assert.Equal(continued + 1, State().frameCount);
+            Assert.Equal(reloadedFrame + 1, State().frameCount);
             Assert.Null(world.ReadProperty(target, "missing"));
             Assert.Equal((continued + 10).ToString(), world.ReadProperty(target, "count"));
             EditorActionResult until = actions.Execute(
@@ -273,7 +296,7 @@ public sealed class EditorPlayExecutionTests
                 )
             );
             Assert.True(until.succeeded, until.message);
-            Assert.Equal(continued + 3, State().frameCount);
+            Assert.Equal(reloadedFrame + 3, State().frameCount);
             Assert.Equal((continued + 30).ToString(), File.ReadAllText(trace));
             ScriptExecutionIdentity published = world.active.Value;
             File.Delete(solution);
@@ -378,7 +401,7 @@ public sealed class EditorPlayExecutionTests
             {
                 GameComponent live = Assert.IsType<PropertyAnimator>(edits.AccessPlayComponent(animatorID));
                 EditorActionResult change = actions.Execute(
-                    actions.CreateRequest("animation/set-playback-parameter", parameter, [EditorObjectReference.Capture(live)])
+                    actions.CreateRequest("animation/set-playback-parameter", parameter, [new EditorObjectReference(live)])
                 );
                 Assert.True(change.succeeded, change.message);
             }
@@ -391,7 +414,7 @@ public sealed class EditorPlayExecutionTests
                     actions.CreateRequest(
                         EditorPreviewActionIDs.START,
                         new EditorPreviewStart { paused = true, randomSeed = 123, initializer = initializer, initialState = [42] },
-                        [EditorObjectReference.Capture(scene)]
+                        [new EditorObjectReference(scene)]
                     )
                 );
                 Assert.NotNull(opened.completion);
@@ -408,7 +431,7 @@ public sealed class EditorPlayExecutionTests
                     actions.CreateRequest(
                         EditorPreviewActionIDs.START,
                         new EditorPreviewStart { initializer = initializer },
-                        [EditorObjectReference.Capture(scene)]
+                        [new EditorObjectReference(scene)]
                     )
                 );
                 Assert.NotNull(rejected.completion);
@@ -436,7 +459,42 @@ public sealed class EditorPlayExecutionTests
                 Assert.Equal("3", queries.GetProperties(component).Single(property => property.inspection.name == "count").json);
                 IReadOnlyList<ScenePropertySnapshot> source = queries.GetProperties(editCounter);
                 Assert.Equal("0", source.Single(property => property.inspection.name == "count").json);
+                using EditorActionClient sibling = actions.CreateClient();
+                EditorActionResult pending = sibling.Execute(
+                    actions.CreateRequest(
+                        EditorPreviewActionIDs.START,
+                        new EditorPreviewStart { paused = true },
+                        [EditorObjectReference.Capture(scene)]
+                    )
+                );
+                Assert.NotNull(pending.completion);
+                PumpUntil(() => pending.completion.IsCompleted);
+                EditorActionResult second = pending.completion.GetAwaiter().GetResult();
+                Assert.True(second.succeeded, second.message);
+                Guid secondID = sessions.Capture().Single(item => item.clientID == sibling.id).id;
+                string viewport = "inno.editor.preview." + secondID.ToString("N");
+                routing.ReportOutput(viewport, 1, 640, 360);
+                EditorRuntimeInputKind[] commands = [EditorRuntimeInputKind.FocusAcquire, EditorRuntimeInputKind.KeyDown];
+                foreach (EditorRuntimeInputKind kind in commands)
+                {
+                    EditorActionResult delivered = sibling.Execute(
+                        actions.CreateRequest(
+                            "runtime/input",
+                            new EditorRuntimeInput { kind = kind, key = KeyCode.B, outputGeneration = 1 },
+                            second.objects
+                        )
+                    );
+                    Assert.True(delivered.succeeded, delivered.message);
+                }
+                Assert.True(sibling.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, second.objects)).succeeded);
+                Assert.Equal("11", File.ReadAllText(trace));
+                Assert.True(previewClient.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [isolated])).succeeded);
+                Assert.Equal("4", File.ReadAllText(trace));
                 Assert.True(previewClient.Execute(new EditorActionRequest(EditorPreviewActionIDs.STOP, [isolated])).succeeded);
+                Assert.True(sibling.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, second.objects)).succeeded);
+                Assert.Equal("22", File.ReadAllText(trace));
+                Assert.True(sibling.Execute(new EditorActionRequest(EditorPreviewActionIDs.STOP, second.objects)).succeeded);
+                Assert.False(routing.Contains(viewport));
                 Assert.Null(world.active);
                 Assert.Empty(sessions.Capture());
             }
@@ -534,6 +592,10 @@ public sealed class EditorPlayExecutionTests
                     {
                         rejectCapture = false;
                         count += {{increment}};
+                        if (Input.snapshot.IsKeyDown(KeyCode.B))
+                        {
+                            count += 10;
+                        }
                         if (Input.snapshot.WasKeyPressed(KeyCode.A))
                         {
                             gameObject.transform.SetParent(gameObject.scene.CreateObject("Runtime").transform);

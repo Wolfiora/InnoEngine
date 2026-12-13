@@ -57,7 +57,7 @@ internal sealed class EditorExtensionStateDiagnosticPublisher : IDisposable
         ) {
             return false;
         }
-        Diagnostics.Set(group, current.Select(message => Diagnostic.Error(code, message)));
+        Diagnostics.Set(group, current.Select(message => new Diagnostic(DiagnosticSeverity.Error, code, message)));
         m_states[group] = state;
         return true;
     }

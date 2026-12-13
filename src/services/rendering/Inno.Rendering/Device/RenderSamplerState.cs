@@ -24,26 +24,15 @@ public struct RenderSamplerState : IEquatable<RenderSamplerState>
     /// </param>
     public RenderSamplerState(
         RenderSamplerFilter filter,
-        RenderSamplerAddressMode addressU,
-        RenderSamplerAddressMode addressV,
-        RenderSamplerAddressMode addressW
+        RenderSamplerAddressMode addressU = RenderSamplerAddressMode.Clamp,
+        RenderSamplerAddressMode addressV = RenderSamplerAddressMode.Clamp,
+        RenderSamplerAddressMode addressW = RenderSamplerAddressMode.Clamp
     ) {
         this.filter = filter;
         this.addressU = addressU;
         this.addressV = addressV;
         this.addressW = addressW;
     }
-
-    /// <summary>
-    /// Gets linear filtering with clamped addressing.
-    /// </summary>
-    public static RenderSamplerState linearClamp
-        => new(
-            RenderSamplerFilter.Linear,
-            RenderSamplerAddressMode.Clamp,
-            RenderSamplerAddressMode.Clamp,
-            RenderSamplerAddressMode.Clamp
-        );
 
     /// <summary>
     /// Gets the filter contract.

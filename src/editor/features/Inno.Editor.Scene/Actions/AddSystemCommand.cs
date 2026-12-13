@@ -26,14 +26,14 @@ internal sealed class AddSystemCommand(
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext<GameScene, TypeRef> context)
         => context.target.isLoaded && IsAvailable(context.argument)
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("The scene must be loaded and the system type must be available.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("The scene must be loaded and the system type must be available.");
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext<GameScene, TypeRef> context)
         => context.target.isLoaded && IsAvailable(context.argument)
-           ? EditorActionPresentation.visible
-           : EditorActionPresentation.hidden;
+           ? new EditorActionPresentation(true)
+           : new EditorActionPresentation(false);
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -49,7 +49,7 @@ internal sealed class AddSystemCommand(
         GameSystem created = queries.FindDeclaration(context.argument, SceneObjectKind.System) is { } declaration
                              ? edits.AddSerializedSystem(context.target, declaration)
                              : edits.AddSystem(context.target, context.argument.Resolve(types));
-        return EditorActionResult.Success(EditorObjectReference.Capture(created));
+        return new EditorActionResult(new EditorObjectReference(created));
     }
 
     private bool IsAvailable(TypeRef type)

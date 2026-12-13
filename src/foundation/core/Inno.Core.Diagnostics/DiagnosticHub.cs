@@ -270,6 +270,26 @@ public sealed class DiagnosticHub : IDisposable
 
     internal object synchronizationRoot => m_sync;
 
+    internal void SetForCaller(
+        string group,
+        Diagnostic diagnostic,
+        Guid? targetID = null,
+        string? displayName = null
+    ) {
+        ArgumentNullException.ThrowIfNull(diagnostic);
+        Set(callers.Resolve(group, targetID, displayName), [diagnostic]);
+    }
+
+    internal void SetForCaller(
+        string group,
+        IEnumerable<Diagnostic> diagnostics,
+        Guid? targetID = null,
+        string? displayName = null
+    ) {
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        Set(callers.Resolve(group, targetID, displayName), diagnostics);
+    }
+
     internal void SetOwned(
         DiagnosticSource source,
         long epoch,

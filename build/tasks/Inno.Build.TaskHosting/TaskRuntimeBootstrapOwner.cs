@@ -52,15 +52,15 @@ public sealed class TaskRuntimeBootstrapOwner : BuildTask
             // entry so its current runtime contract does not become a duplicate bootstrap writer.
             // The IDE build host must not keep the normal SDK output file locked between builds.
             Assembly foundation = Assembly.Load(File.ReadAllBytes(FoundationAssembly));
-            Type owner = foundation.GetType("Inno.Core.IO.ProcessOwnedDirectory", throwOnError: true)!;
+            Type owner = foundation.GetType("Inno.Core.IO.ProcessDirectoryStore", throwOnError: true)!;
             MethodInfo create = owner.GetMethod(
                 "CreateForProcessAsync",
-                BindingFlags.Public | BindingFlags.Static,
+                BindingFlags.Public | BindingFlags.Instance,
                 null,
                 [typeof(string), typeof(string), typeof(CancellationToken)],
                 null
             )!;
-            object pending = create.Invoke(null, [Root, Identity, CancellationToken.None])!;
+            object pending = create.Invoke(Activator.CreateInstance(owner), [Root, Identity, CancellationToken.None])!;
             Task<string> operation = (Task<string>)pending
                 .GetType()
                 .GetMethod("AsTask", BindingFlags.Public | BindingFlags.Instance)!

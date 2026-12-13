@@ -27,18 +27,18 @@ internal sealed class OpenAssetCommand(
     {
         if (!TryGetAssetContext(context, out AssetEditorContext? assetContext) || assetContext is null)
         {
-            return EditorActionAvailability.Unavailable("The asset has no Editor context.");
+            return new EditorActionAvailability("The asset has no Editor context.");
         }
         return assetContext.isDirectory
-               ? EditorActionAvailability.Unavailable("A folder cannot be opened as an asset.")
-               : EditorActionAvailability.available;
+               ? new EditorActionAvailability("A folder cannot be opened as an asset.")
+               : new EditorActionAvailability();
     }
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext<AssetFileEntry> context)
         => TryGetAssetContext(context, out AssetEditorContext? assetContext) && assetContext is { isDirectory: false }
-           ? EditorActionPresentation.visible
-           : EditorActionPresentation.hidden;
+           ? new EditorActionPresentation(true)
+           : new EditorActionPresentation(false);
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -53,18 +53,18 @@ internal sealed class OpenAssetCommand(
     {
         if (!TryGetAssetContext(context, out AssetEditorContext? assetContext) || assetContext is null)
         {
-            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The asset is no longer available.");
+            return new EditorActionResult(EditorActionStatus.TargetUnavailable, "The asset is no longer available.");
         }
-        if (edits.pipeline.TryLoad<AssetObject>(AssetPath.Parse(assetContext.relativePath), out AssetObject? asset)
+        if (edits.pipeline.TryLoad<AssetObject>(new AssetPath(assetContext.relativePath), out AssetObject? asset)
             && asset is not null
         ) {
-            var request = new EditorActionRequest(AssetActionIDs.OPEN, [EditorObjectReference.Capture(asset)]);
+            var request = new EditorActionRequest(AssetActionIDs.OPEN, [new EditorObjectReference(asset)]);
             return actions.Execute(request, context.cancellationToken);
         }
 
         return edits.Open(assetContext)
-               ? EditorActionResult.Success(EditorObjectReference.Capture(context.target))
-               : EditorActionResult.Failure(EditorActionStatus.Unavailable, "No available editor can open this asset.");
+               ? new EditorActionResult(new EditorObjectReference(context.target))
+               : new EditorActionResult(EditorActionStatus.Unavailable, "No available editor can open this asset.");
     }
 
     private bool TryGetAssetContext(

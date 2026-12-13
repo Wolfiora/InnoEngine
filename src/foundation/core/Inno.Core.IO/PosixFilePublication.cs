@@ -5,9 +5,9 @@ using System.Runtime.InteropServices;
 
 namespace Inno.Core.IO;
 
-internal static partial class PosixFilePublication
+internal readonly partial struct PosixFilePublication
 {
-    internal static void Install(
+    internal void Install(
         string source,
         string destination
     ) {
@@ -47,7 +47,7 @@ internal static partial class PosixFilePublication
         }
     }
 
-    private static IOException CleanupFailure(
+    private IOException CleanupFailure(
         string source,
         string destination,
         Exception exception

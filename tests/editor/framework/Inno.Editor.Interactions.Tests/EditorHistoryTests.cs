@@ -257,7 +257,7 @@ public sealed class EditorHistoryTests
         using var fixture = new HistoryFixture();
         fixture.history.RecordApplied(
             "Unavailable Change",
-            new EditorHistoryChange("tests/missing-history-handler", EditorHistoryPayload.FromBytes([1, 2, 3]))
+            new EditorHistoryChange("tests/missing-history-handler", new EditorHistoryPayload([1, 2, 3]))
         );
         Assert.False(fixture.history.canUndo);
         Assert.Contains("tests/missing-history-handler", fixture.history.undoUnavailableReason);
@@ -276,7 +276,7 @@ public sealed class EditorHistoryTests
         NeutralValueHistoryHandler.SetValue(slot: 1, value: 32);
         fixture.history.RecordApplied(
             "Large Neutral Change",
-            new EditorHistoryChange(NeutralValueHistoryHandler.KIND, EditorHistoryPayload.FromBytes(payload))
+            new EditorHistoryChange(NeutralValueHistoryHandler.KIND, new EditorHistoryPayload(payload))
         );
         Assert.Equal(0, fixture.history.residentBytes);
         Assert.Equal(payload.LongLength, fixture.history.diskBytes);
@@ -296,7 +296,7 @@ public sealed class EditorHistoryTests
                 "Invalid child",
                 new EditorHistoryChange(
                     missingHandler ? "tests/missing-history-handler" : NeutralValueHistoryHandler.KIND,
-                    EditorHistoryPayload.FromBytes([1])
+                    new EditorHistoryPayload([1])
                 )
             );
             Assert.True(fixture.history.Execute("Valid child", NeutralValueHistoryHandler.CreateChange(1, 0, 1)).succeeded);

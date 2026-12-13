@@ -14,10 +14,11 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaEditorModules : TreeView
 {
+    private readonly EditorIcons m_icons = new();
     private readonly IEditorInteractionHost m_interactions;
-    private readonly TreeViewItem m_builtIn = CreateFolder("Built-in", expanded: false);
-    private readonly TreeViewItem m_project = CreateFolder("Project");
-    private readonly TreeViewItem m_plugins = CreateFolder("Plugins");
+    private readonly TreeViewItem m_builtIn;
+    private readonly TreeViewItem m_project;
+    private readonly TreeViewItem m_plugins;
     private readonly Dictionary<string, TreeViewItem> m_pluginFolders = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TreeViewItem> m_items = new(StringComparer.Ordinal);
     private (string id, string name, bool isBuiltIn, string? pluginID)[]? m_modules;
@@ -28,6 +29,9 @@ internal sealed class AvaloniaEditorModules : TreeView
         IEditorInteractionHost interactions,
         Action<Action> enqueue
     ) {
+        m_builtIn = CreateFolder("Built-in", expanded: false);
+        m_project = CreateFolder("Project");
+        m_plugins = CreateFolder("Plugins");
         m_interactions = interactions;
         Classes.Add("editor-module-tree");
         AutomationProperties.SetName(this, "Editor Modules");
@@ -152,7 +156,7 @@ internal sealed class AvaloniaEditorModules : TreeView
             {
                 group = isBuiltIn ? m_builtIn : m_project;
             }
-            Grid label = EditorIcons.Label(EditorIcons.Resolve(IconIDs.SETTINGS), name, out TextBlock glyph);
+            Grid label = m_icons.Label(m_icons.Resolve(IconIDs.SETTINGS), name, out TextBlock glyph);
             glyph.Classes.Add("editor-module-icon");
             var row = new TreeViewItem { Header = label, Tag = id };
             string description = $"{name} ({id})";
@@ -181,7 +185,7 @@ internal sealed class AvaloniaEditorModules : TreeView
         }
     }
 
-    private static TreeViewItem CreateFolder(
+    private TreeViewItem CreateFolder(
         string label,
         bool expanded = true
     ) => new()

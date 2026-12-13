@@ -18,6 +18,7 @@ namespace Inno.Scripting.Compiler.Tests;
 
 internal sealed class CompilerFixture : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly IdentityAllocator m_identities = new();
     private readonly IDisposable m_identityScope;
     private readonly IDisposable m_diagnosticScope;
@@ -52,7 +53,7 @@ internal sealed class CompilerFixture : IDisposable
         configure?.Invoke(projectRoot, m_host.serialization);
         var sources = new PluginSourceService(m_host.serialization, pluginsRoot, libraryRoot);
         PluginScanResult scan = sources.Scan();
-        AssetPipelineOptions options = AssetPipelineOptions.Create(assetsRoot, libraryRoot);
+        var options = new AssetPipelineOptions(assetsRoot, libraryRoot);
         m_assets = new AssetPipeline(
             m_host.modules,
             m_host.types,
@@ -63,7 +64,7 @@ internal sealed class CompilerFixture : IDisposable
             options with
             {
                 enableFileSystemWatcher = false,
-                sourceMounts = [.. options.sourceMounts!, .. PluginSourceService.GetActivatableMounts(scan)]
+                sourceMounts = [.. options.sourceMounts!, .. scan.mounts]
             }
         );
         m_settings = new ProjectSettingsStore(
@@ -71,7 +72,7 @@ internal sealed class CompilerFixture : IDisposable
             m_host.types,
             m_host.serialization,
             new ProjectID("tests.compiler"),
-            AssetSerializationContext.Create(m_assets)
+            m_assetSerializationContext.Create(m_assets)
         );
         m_plugins = new PluginEnvironment(
             m_assets,
@@ -120,6 +121,12 @@ internal sealed class CompilerFixture : IDisposable
         string relativePath,
         string source
     ) => File.WriteAllText(Path.Combine(projectRoot, "Assets", relativePath), source);
+
+    internal void WriteDefinition(ScriptAssemblyDefinitionAsset definition)
+        => File.WriteAllBytes(
+            Path.Combine(projectRoot, "Assets", definition.assemblyName + ".iasmdef"),
+            m_assets.CreateSourceStore().Encode(definition)
+        );
 
     internal void Rescan() => m_assets.Rescan();
 

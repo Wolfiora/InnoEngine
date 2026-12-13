@@ -13,6 +13,9 @@ namespace Inno.Runtime.Generators;
 [Generator]
 public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
 {
+    private readonly RuntimeRegistrationDiagnostics m_diagnostics = new();
+    private readonly RuntimeTypeCatalogGenerator m_types = new();
+
     /// <summary>
     /// Registers deterministic catalog generation from the current assembly's declared symbols.
     /// </summary>
@@ -20,12 +23,12 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
     /// The compiler's incremental registration boundary.
     /// </param>
     public void Initialize(IncrementalGeneratorInitializationContext context)
-        => context.RegisterSourceOutput(context.CompilationProvider, static (
+        => context.RegisterSourceOutput(context.CompilationProvider, (
             output,
             compilation
         ) => Generate(output, compilation));
 
-    private static void Generate(
+    private void Generate(
         SourceProductionContext output,
         Compilation compilation
     ) {
@@ -96,8 +99,8 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         (
             IReadOnlyList<INamedTypeSymbol> factories,
             IReadOnlyList<(INamedTypeSymbol definition, ITypeSymbol[] arguments)> rejected
-        ) constructions = RuntimeTypeCatalogGenerator.Analyze(compilation, output);
-        foreach (INamedTypeSymbol type in constructions.factories.Where(static type => (
+        ) constructions = m_types.Analyze(compilation, output);
+        foreach (INamedTypeSymbol type in constructions.factories.Where(type => (
             !CanConstruct(type)
             && GetBaseTypes(type).Any(static parent => (
                 parent.OriginalDefinition.ToDisplayString()
@@ -105,7 +108,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
             ))
         ))
         ) {
-            RuntimeRegistrationDiagnostics.ReportUnavailable(
+            m_diagnostics.ReportUnavailable(
                 output,
                 type,
                 "a nonabstract converter with a parameterless constructor is required"
@@ -176,7 +179,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         output.AddSource("Registration/RuntimeModules.g.cs", code.ToString());
     }
 
-    private static IEnumerable<INamedTypeSymbol> EnumerateTypes(INamespaceSymbol source)
+    private IEnumerable<INamedTypeSymbol> EnumerateTypes(INamespaceSymbol source)
     {
         foreach (INamespaceSymbol child in source.GetNamespaceMembers())
         {
@@ -195,7 +198,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         }
     }
 
-    private static IEnumerable<INamedTypeSymbol> EnumerateNestedTypes(INamedTypeSymbol source)
+    private IEnumerable<INamedTypeSymbol> EnumerateNestedTypes(INamedTypeSymbol source)
     {
         foreach (INamedTypeSymbol type in source.GetTypeMembers())
         {
@@ -207,7 +210,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         }
     }
 
-    private static bool IsAccessible(INamedTypeSymbol type)
+    private bool IsAccessible(INamedTypeSymbol type)
     {
         for (INamedTypeSymbol? current = type; current is not null; current = current.ContainingType)
         {
@@ -224,7 +227,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         return !type.IsImplicitlyDeclared && type.TypeKind != TypeKind.Error;
     }
 
-    private static bool CanConstruct(INamedTypeSymbol type)
+    private bool CanConstruct(INamedTypeSymbol type)
     {
         for (INamedTypeSymbol? current = type; current is not null; current = current.ContainingType)
         {
@@ -242,7 +245,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
                && type.InstanceConstructors.Any(static constructor => constructor.Parameters.Length == 0);
     }
 
-    private static string FormatConstructorCall(
+    private string FormatConstructorCall(
         INamedTypeSymbol type,
         int index
     ) {
@@ -252,7 +255,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
                                                      : "<" + string.Join(", ", arguments.Select(FormatType)) + ">") + ".Create()";
     }
 
-    private static IEnumerable<ITypeSymbol> GetConstructionArguments(INamedTypeSymbol type)
+    private IEnumerable<ITypeSymbol> GetConstructionArguments(INamedTypeSymbol type)
     {
         if (type.ContainingType is not null)
         {
@@ -267,7 +270,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         }
     }
 
-    private static void AppendConstructor(
+    private void AppendConstructor(
         StringBuilder code,
         INamedTypeSymbol type,
         int index
@@ -322,7 +325,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
             .Append(" Create();\n    }\n");
     }
 
-    private static string FormatConstructionType(
+    private string FormatConstructionType(
         ITypeSymbol type,
         Dictionary<ISymbol, string> names
     ) => string.Concat(
@@ -331,7 +334,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         ))
     );
 
-    private static IEnumerable<INamedTypeSymbol> GetBaseTypes(INamedTypeSymbol type)
+    private IEnumerable<INamedTypeSymbol> GetBaseTypes(INamedTypeSymbol type)
     {
         for (INamedTypeSymbol? current = type.BaseType; current is not null && current.SpecialType != SpecialType.System_Object;
             current = current.BaseType
@@ -340,14 +343,14 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         }
     }
 
-    private static string FormatTypes(IEnumerable<INamedTypeSymbol> types)
+    private string FormatTypes(IEnumerable<INamedTypeSymbol> types)
         => "new global::System.Type[] { " + string.Join(
             ", ",
             types.Where(IsAccessible)
                 .Select(FormatTypeReference)
         ) + " }";
 
-    private static string FormatTypeReference(INamedTypeSymbol type)
+    private string FormatTypeReference(INamedTypeSymbol type)
     {
         bool isInternal = type.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedAndInternal;
         if (isInternal && !type.Locations.Any(static location => location.IsInSource)
@@ -359,13 +362,13 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         return "typeof(" + GetTypeName(type) + ")";
     }
 
-    private static string GetMetadataName(INamedTypeSymbol type)
+    private string GetMetadataName(INamedTypeSymbol type)
         => type.ContainingType is not null
            ? GetMetadataName(type.ContainingType) + "+" + type.MetadataName
            : (type.ContainingNamespace.IsGlobalNamespace ? string.Empty : type.ContainingNamespace.ToDisplayString() + ".")
              + type.MetadataName;
 
-    private static string FormatOverrides(INamedTypeSymbol type)
+    private string FormatOverrides(INamedTypeSymbol type)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         List<string> declarations = [];
@@ -394,7 +397,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         return "new (string, global::System.Type)[] { " + string.Join(", ", declarations) + " }";
     }
 
-    private static IEnumerable<AttributeData> GetInheritedAttributes(INamedTypeSymbol type)
+    private IEnumerable<AttributeData> GetInheritedAttributes(INamedTypeSymbol type)
     {
         var seen = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         bool inherited = false;
@@ -428,26 +431,26 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         }
     }
 
-    private static string FormatAttributes(IEnumerable<AttributeData> attributes)
+    private string FormatAttributes(IEnumerable<AttributeData> attributes)
         => "new global::System.Attribute[] { " + string.Join(
             ", ",
             attributes
-                .Where(static attribute => (
+                .Where(attribute => (
                     attribute.AttributeClass is not null && IsAccessible(attribute.AttributeClass)
                     && attribute.AttributeConstructor?.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal
                 ))
-                .Select(static attribute => (
+                .Select(attribute => (
                     "new " + GetTypeName(attribute.AttributeClass!) + "("
                     + string.Join(", ", attribute.ConstructorArguments.Select(FormatConstant)) + ")"
                     + (attribute.NamedArguments.Length == 0 ? string.Empty : " { " + string.Join(
                         ", ",
                         attribute.NamedArguments
-                            .Select(static pair => pair.Key + " = " + FormatConstant(pair.Value))
+                            .Select(pair => pair.Key + " = " + FormatConstant(pair.Value))
                     ) + " }")
                 ))
         ) + " }";
 
-    private static string FormatConstant(TypedConstant constant)
+    private string FormatConstant(TypedConstant constant)
     {
         if (constant.IsNull)
         {
@@ -473,7 +476,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
                : literal;
     }
 
-    private static string GetTypeName(INamedTypeSymbol type)
+    private string GetTypeName(INamedTypeSymbol type)
     {
         if (!HasOpenArguments(type))
         {
@@ -493,14 +496,14 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         return type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
     }
 
-    private static bool HasOpenArguments(INamedTypeSymbol type)
-        => type.IsUnboundGenericType || type.TypeArguments.Any(static argument => (
+    private bool HasOpenArguments(INamedTypeSymbol type)
+        => type.IsUnboundGenericType || type.TypeArguments.Any(argument => (
             argument is ITypeParameterSymbol
             || argument is INamedTypeSymbol named && HasOpenArguments(named)
         ))
            || type.ContainingType is not null && HasOpenArguments(type.ContainingType);
 
-    private static string FormatType(ITypeSymbol type)
+    private string FormatType(ITypeSymbol type)
         => type switch
     {
         INamedTypeSymbol named => GetTypeName(named),

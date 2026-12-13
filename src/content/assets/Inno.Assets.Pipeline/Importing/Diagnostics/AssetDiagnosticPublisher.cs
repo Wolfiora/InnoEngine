@@ -105,7 +105,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
 
         Diagnostic[] diagnostics = messages
             .Where(static message => !string.IsNullOrWhiteSpace(message))
-            .Select(static message => Diagnostic.Warning("ASSET-BUILD", message))
+            .Select(static message => new Diagnostic(DiagnosticSeverity.Warning, "ASSET-BUILD", message))
             .ToArray();
         if (diagnostics.Length == 0)
         {
@@ -139,7 +139,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
         ) {
             return;
         }
-        Set(CreateSource(BUILD_GROUP, targetID, displayName), [Diagnostic.Error("ASSET-BUILD", exception.Message)]);
+        Set(CreateSource(BUILD_GROUP, targetID, displayName), [new Diagnostic(DiagnosticSeverity.Error, "ASSET-BUILD", exception.Message)]);
         m_buildStates[targetID] = state;
     }
 
@@ -151,7 +151,7 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
         {
             return false;
         }
-        Set(CreateSource(CATALOG_GROUP), [Diagnostic.Error("ASSET-CATALOG", exception.Message)]);
+        Set(CreateSource(CATALOG_GROUP), [new Diagnostic(DiagnosticSeverity.Error, "ASSET-CATALOG", exception.Message)]);
         m_catalogState = state;
         return true;
     }
@@ -177,7 +177,8 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
         }
         Set(
             CreateSource(REFERENCE_GROUP, targetID, resolvedDisplayName),
-            [Diagnostic.Warning(
+            [new Diagnostic(
+                DiagnosticSeverity.Warning,
                 "ASSET-REFERENCE",
                 $"Asset '{resolvedDisplayName}' required as '{expectedType.FullName}' is missing."
             )]
@@ -309,10 +310,10 @@ internal sealed class AssetDiagnosticPublisher : IDisposable
         }
         return messages.Select(message => status switch
         {
-            AssetImportStatus.Pending => Diagnostic.Info("ASSET-IMPORT-PENDING", message, location),
-            AssetImportStatus.Failed => Diagnostic.Error("ASSET-IMPORT", message, location),
-            AssetImportStatus.Conflict => Diagnostic.Error("ASSET-CONFLICT", message, location),
-            _ => Diagnostic.Warning("ASSET-IMPORT", message, location)
+            AssetImportStatus.Pending => new Diagnostic(DiagnosticSeverity.Info, "ASSET-IMPORT-PENDING", message, location),
+            AssetImportStatus.Failed => new Diagnostic(DiagnosticSeverity.Error, "ASSET-IMPORT", message, location),
+            AssetImportStatus.Conflict => new Diagnostic(DiagnosticSeverity.Error, "ASSET-CONFLICT", message, location),
+            _ => new Diagnostic(DiagnosticSeverity.Warning, "ASSET-IMPORT", message, location)
         }).ToArray();
     }
 

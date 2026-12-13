@@ -40,7 +40,7 @@ public sealed class SessionSnapshotTests : IDisposable
             m_identities,
             m_host.diagnostics,
             m_host.logs,
-            AssetPipelineOptions.Create(assets, Path.Combine(m_root, "Library")) with { enableFileSystemWatcher = false }
+            new AssetPipelineOptions(assets, Path.Combine(m_root, "Library")) with { enableFileSystemWatcher = false }
         );
         m_assets.Rescan();
     }
@@ -52,7 +52,7 @@ public sealed class SessionSnapshotTests : IDisposable
         using IDisposable play = m_host.generations.AcquireRead("active Play Mode session");
         using IDisposable scope = session.EnterExecutionScope();
         GameScene scene = SceneManager.LoadNewScene("Unchanged");
-        TextAsset definition = m_assets.Load<TextAsset>(AssetPath.Project("item.txt"));
+        TextAsset definition = m_assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "item.txt"));
         var original = new Progress
         {
             inventory = [new Item { count = 3, definition = definition }],
@@ -86,7 +86,7 @@ public sealed class SessionSnapshotTests : IDisposable
         cancellation.Cancel();
         Assert.Throws<OperationCanceledException>(() => SessionSnapshots.Serialize(current, cancellation.Token));
         Assert.Throws<OperationCanceledException>(() => SessionSnapshots.Deserialize<Progress>(valid, cancellation.Token));
-        TextAsset definition = m_assets.Load<TextAsset>(AssetPath.Project("item.txt"));
+        TextAsset definition = m_assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "item.txt"));
         byte[] withAsset = SessionSnapshots.Serialize(new Progress { inventory = [new Item { definition = definition }] });
         File.Delete(Path.Combine(m_root, "Assets", "item.txt"));
         m_assets.Rescan();

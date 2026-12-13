@@ -54,7 +54,7 @@ public sealed class GraphicsPipelineDescriptor
         m_fragmentShader = fragmentShader.ToArray();
         m_bindings = Array.AsReadOnly(bindings.ToArray());
         this.vertexLayout = vertexLayout;
-        this.rasterState = rasterState ?? RenderRasterState.opaque;
+        this.rasterState = rasterState ?? new RenderRasterState();
     }
 
     /// <summary>

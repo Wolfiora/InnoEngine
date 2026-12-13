@@ -11,6 +11,8 @@ internal sealed class AssetHistoryHandler(
     LogRouter logs
 ) : EditorHistoryHandler
 {
+    private readonly AssetHistoryReader m_assetHistoryReader = new();
+    private readonly AssetSourceArchive m_assetSourceArchive = new();
     private readonly Logger m_log = (logs ?? throw new ArgumentNullException(nameof(logs))).CreateLogger<AssetHistoryHandler>();
 
     /// <summary>
@@ -20,7 +22,7 @@ internal sealed class AssetHistoryHandler(
     /// The borrowed history payload.
     /// </param>
     protected override void Validate(EditorHistoryChange change)
-        => _ = AssetHistoryData.Decode(change.payload.ReadBytes());
+        => _ = m_assetHistoryReader.Decode(change.payload.ReadBytes());
 
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -44,19 +46,19 @@ internal sealed class AssetHistoryHandler(
     ) {
         try
         {
-            AssetHistoryData data = AssetHistoryData.Decode(change.payload.ReadBytes());
+            AssetHistoryData data = m_assetHistoryReader.Decode(change.payload.ReadBytes());
             return data.operationKind switch
             {
                 AssetHistoryOperationKind.Move => QueryMove(data, direction),
                 AssetHistoryOperationKind.CreateDirectory => QueryCreateDirectory(data, direction),
                 AssetHistoryOperationKind.Delete => QueryDelete(data, direction),
                 AssetHistoryOperationKind.CreateAsset => QueryCreateAsset(data, direction),
-                _ => EditorHistoryAvailability.Unavailable("Unknown asset history operation.")
+                _ => new EditorHistoryAvailability("Unknown asset history operation.")
             };
         }
         catch (Exception exception)
         {
-            return EditorHistoryAvailability.Unavailable($"Asset history payload is invalid: {exception.Message}");
+            return new EditorHistoryAvailability($"Asset history payload is invalid: {exception.Message}");
         }
     }
 
@@ -82,7 +84,7 @@ internal sealed class AssetHistoryHandler(
     ) {
         try
         {
-            AssetHistoryData data = AssetHistoryData.Decode(change.payload.ReadBytes());
+            AssetHistoryData data = m_assetHistoryReader.Decode(change.payload.ReadBytes());
             EditorHistoryResult result;
             string selectionPath = data.sourcePath;
             switch (data.operationKind)
@@ -103,7 +105,7 @@ internal sealed class AssetHistoryHandler(
                     result = ApplyCreateAsset(data, direction);
                     break;
                 default:
-                    return EditorHistoryResult.Failure("Unknown asset history operation.");
+                    return new EditorHistoryResult("Unknown asset history operation.");
             }
 
             if (!result.succeeded)
@@ -119,11 +121,11 @@ internal sealed class AssetHistoryHandler(
                 m_log.Write(LogLevel.Error, "Asset history selection notification failed: {0}", [exception]);
             }
 
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
         catch (Exception exception)
         {
-            return EditorHistoryResult.Failure(exception.Message);
+            return new EditorHistoryResult(exception.Message);
         }
     }
 
@@ -134,12 +136,12 @@ internal sealed class AssetHistoryHandler(
         try
         {
             assets.MoveFromHistory(sourcePath, targetPath);
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
         catch (Exception exception)
         {
-            if (!assets.pipeline.TryGetFileSystemEntry(AssetPath.Parse(sourcePath), out _)
-                && assets.pipeline.TryGetFileSystemEntry(AssetPath.Parse(targetPath), out _)
+            if (!assets.pipeline.TryGetFileSystemEntry(new AssetPath(sourcePath), out _)
+                && assets.pipeline.TryGetFileSystemEntry(new AssetPath(targetPath), out _)
             ) {
                 try
                 {
@@ -153,7 +155,7 @@ internal sealed class AssetHistoryHandler(
                 }
             }
 
-            return EditorHistoryResult.Failure(exception.Message);
+            return new EditorHistoryResult(exception.Message);
         }
     }
 
@@ -166,31 +168,31 @@ internal sealed class AssetHistoryHandler(
         {
             if (shouldExist)
             {
-                assets.pipeline.CreateDirectory(AssetPath.Parse(data.sourcePath));
+                assets.pipeline.CreateDirectory(new AssetPath(data.sourcePath));
             }
             else
             {
-                assets.pipeline.Delete(AssetPath.Parse(data.sourcePath));
+                assets.pipeline.Delete(new AssetPath(data.sourcePath));
             }
-            bool exists = assets.pipeline.TryGetFileSystemEntry(AssetPath.Parse(data.sourcePath), out _);
+            bool exists = assets.pipeline.TryGetFileSystemEntry(new AssetPath(data.sourcePath), out _);
             if (exists != shouldExist)
             {
                 throw new InvalidOperationException("The folder operation did not reach its requested state.");
             }
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
         catch (Exception exception)
         {
             try
             {
-                bool exists = assets.pipeline.TryGetFileSystemEntry(AssetPath.Parse(data.sourcePath), out _);
+                bool exists = assets.pipeline.TryGetFileSystemEntry(new AssetPath(data.sourcePath), out _);
                 if (shouldExist && exists)
                 {
-                    assets.pipeline.Delete(AssetPath.Parse(data.sourcePath));
+                    assets.pipeline.Delete(new AssetPath(data.sourcePath));
                 }
                 else if (!shouldExist && !exists)
                 {
-                    assets.pipeline.CreateDirectory(AssetPath.Parse(data.sourcePath));
+                    assets.pipeline.CreateDirectory(new AssetPath(data.sourcePath));
                 }
             }
             catch (Exception rollbackException)
@@ -200,7 +202,7 @@ internal sealed class AssetHistoryHandler(
                 );
             }
 
-            return EditorHistoryResult.Failure(exception.Message);
+            return new EditorHistoryResult(exception.Message);
         }
     }
 
@@ -213,31 +215,31 @@ internal sealed class AssetHistoryHandler(
         {
             if (shouldExist)
             {
-                AssetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
+                m_assetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
             }
             else
             {
                 assets.DeleteFromHistory(data.sourcePath);
             }
-            bool exists = assets.pipeline.TryGetFileSystemEntry(AssetPath.Parse(data.sourcePath), out _);
+            bool exists = assets.pipeline.TryGetFileSystemEntry(new AssetPath(data.sourcePath), out _);
             if (exists != shouldExist)
             {
                 throw new InvalidOperationException("The Asset delete operation did not reach its requested state.");
             }
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
         catch (Exception exception)
         {
             try
             {
-                bool exists = assets.pipeline.TryGetFileSystemEntry(AssetPath.Parse(data.sourcePath), out _);
+                bool exists = assets.pipeline.TryGetFileSystemEntry(new AssetPath(data.sourcePath), out _);
                 if (shouldExist && exists)
                 {
-                    assets.pipeline.Delete(AssetPath.Parse(data.sourcePath));
+                    assets.pipeline.Delete(new AssetPath(data.sourcePath));
                 }
                 else if (!shouldExist && !exists)
                 {
-                    AssetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
+                    m_assetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
                 }
             }
             catch (Exception rollbackException)
@@ -247,7 +249,7 @@ internal sealed class AssetHistoryHandler(
                 );
             }
 
-            return EditorHistoryResult.Failure(exception.Message);
+            return new EditorHistoryResult(exception.Message);
         }
     }
 
@@ -260,31 +262,31 @@ internal sealed class AssetHistoryHandler(
         {
             if (shouldExist)
             {
-                AssetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
+                m_assetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
             }
             else
             {
                 assets.DeleteFromHistory(data.sourcePath);
             }
-            bool exists = assets.pipeline.TryGetFileSystemEntry(AssetPath.Parse(data.sourcePath), out _);
+            bool exists = assets.pipeline.TryGetFileSystemEntry(new AssetPath(data.sourcePath), out _);
             if (exists != shouldExist)
             {
                 throw new InvalidOperationException("The created Asset did not reach its requested history state.");
             }
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
         catch (Exception exception)
         {
             try
             {
-                bool exists = assets.pipeline.TryGetFileSystemEntry(AssetPath.Parse(data.sourcePath), out _);
+                bool exists = assets.pipeline.TryGetFileSystemEntry(new AssetPath(data.sourcePath), out _);
                 if (shouldExist && exists)
                 {
                     assets.DeleteFromHistory(data.sourcePath);
                 }
                 else if (!shouldExist && !exists)
                 {
-                    AssetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
+                    m_assetSourceArchive.Restore(assets.pipeline, data.sourcePath, data.isDirectory, data.archive);
                 }
             }
             catch (Exception rollbackException)
@@ -294,7 +296,7 @@ internal sealed class AssetHistoryHandler(
                 );
             }
 
-            return EditorHistoryResult.Failure(exception.Message);
+            return new EditorHistoryResult(exception.Message);
         }
     }
 
@@ -304,14 +306,14 @@ internal sealed class AssetHistoryHandler(
     ) {
         string source = direction == EditorHistoryDirection.Undo ? data.targetPath : data.sourcePath;
         string target = direction == EditorHistoryDirection.Undo ? data.sourcePath : data.targetPath;
-        if (!assets.pipeline.TryGetFileSystemEntry(AssetPath.Parse(source), out _))
+        if (!assets.pipeline.TryGetFileSystemEntry(new AssetPath(source), out _))
         {
-            return EditorHistoryAvailability.Unavailable($"Asset '{source}' no longer exists.");
+            return new EditorHistoryAvailability($"Asset '{source}' no longer exists.");
         }
         return !assets.pipeline.TryGetFileSystemEntry(
-            AssetPath.Parse(target),
+            new AssetPath(target),
             out _
-        ) ? EditorHistoryAvailability.Available() : EditorHistoryAvailability.Unavailable($"Asset '{target}' already exists.");
+        ) ? new EditorHistoryAvailability() : new EditorHistoryAvailability($"Asset '{target}' already exists.");
     }
 
     private EditorHistoryAvailability QueryCreateDirectory(
@@ -319,37 +321,37 @@ internal sealed class AssetHistoryHandler(
         EditorHistoryDirection direction
     ) => direction == EditorHistoryDirection.Undo
          ? assets.pipeline.TryGetFileSystemEntry(
-             AssetPath.Parse(data.sourcePath),
+             new AssetPath(data.sourcePath),
              out _
-         ) ? EditorHistoryAvailability.Available() : EditorHistoryAvailability.Unavailable($"Folder '{data.sourcePath}' no longer exists.")
+         ) ? new EditorHistoryAvailability() : new EditorHistoryAvailability($"Folder '{data.sourcePath}' no longer exists.")
          : !assets.pipeline.TryGetFileSystemEntry(
-             AssetPath.Parse(data.sourcePath),
+             new AssetPath(data.sourcePath),
              out _
-         ) ? EditorHistoryAvailability.Available() : EditorHistoryAvailability.Unavailable($"Folder '{data.sourcePath}' already exists.");
+         ) ? new EditorHistoryAvailability() : new EditorHistoryAvailability($"Folder '{data.sourcePath}' already exists.");
 
     private EditorHistoryAvailability QueryDelete(
         AssetHistoryData data,
         EditorHistoryDirection direction
     ) => direction == EditorHistoryDirection.Undo
          ? !assets.pipeline.TryGetFileSystemEntry(
-             AssetPath.Parse(data.sourcePath),
+             new AssetPath(data.sourcePath),
              out _
-         ) ? EditorHistoryAvailability.Available() : EditorHistoryAvailability.Unavailable($"Asset '{data.sourcePath}' already exists.")
+         ) ? new EditorHistoryAvailability() : new EditorHistoryAvailability($"Asset '{data.sourcePath}' already exists.")
          : assets.pipeline.TryGetFileSystemEntry(
-             AssetPath.Parse(data.sourcePath),
+             new AssetPath(data.sourcePath),
              out _
-         ) ? EditorHistoryAvailability.Available() : EditorHistoryAvailability.Unavailable($"Asset '{data.sourcePath}' no longer exists.");
+         ) ? new EditorHistoryAvailability() : new EditorHistoryAvailability($"Asset '{data.sourcePath}' no longer exists.");
 
     private EditorHistoryAvailability QueryCreateAsset(
         AssetHistoryData data,
         EditorHistoryDirection direction
     ) => direction == EditorHistoryDirection.Undo
          ? assets.pipeline.TryGetFileSystemEntry(
-             AssetPath.Parse(data.sourcePath),
+             new AssetPath(data.sourcePath),
              out _
-         ) ? EditorHistoryAvailability.Available() : EditorHistoryAvailability.Unavailable($"Asset '{data.sourcePath}' no longer exists.")
+         ) ? new EditorHistoryAvailability() : new EditorHistoryAvailability($"Asset '{data.sourcePath}' no longer exists.")
          : !assets.pipeline.TryGetFileSystemEntry(
-             AssetPath.Parse(data.sourcePath),
+             new AssetPath(data.sourcePath),
              out _
-         ) ? EditorHistoryAvailability.Available() : EditorHistoryAvailability.Unavailable($"Asset '{data.sourcePath}' already exists.");
+         ) ? new EditorHistoryAvailability() : new EditorHistoryAvailability($"Asset '{data.sourcePath}' already exists.");
 }

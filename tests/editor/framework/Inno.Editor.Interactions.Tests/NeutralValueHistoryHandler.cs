@@ -21,7 +21,7 @@ public sealed class NeutralValueHistoryHandler : EditorHistoryHandler
         BitConverter.GetBytes(slot).CopyTo(bytes, 0);
         BitConverter.GetBytes(before).CopyTo(bytes, sizeof(int));
         BitConverter.GetBytes(after).CopyTo(bytes, sizeof(int) * 2);
-        return new EditorHistoryChange(KIND, EditorHistoryPayload.FromBytes(bytes), mergeKey);
+        return new EditorHistoryChange(KIND, new EditorHistoryPayload(bytes), mergeKey);
     }
 
     public static int GetValue(int slot) => VALUES.TryGetValue(slot, out int value) ? value : 0;
@@ -61,8 +61,8 @@ public sealed class NeutralValueHistoryHandler : EditorHistoryHandler
         EditorHistoryChange change,
         EditorHistoryDirection direction
     ) => change.payload.length >= sizeof(int) * 3
-         ? EditorHistoryAvailability.Available()
-         : EditorHistoryAvailability.Unavailable("The neutral value payload is truncated.");
+         ? new EditorHistoryAvailability()
+         : new EditorHistoryAvailability("The neutral value payload is truncated.");
 
     protected override EditorHistoryResult Apply(
         EditorHistoryContext context,
@@ -74,11 +74,11 @@ public sealed class NeutralValueHistoryHandler : EditorHistoryHandler
         int slot = BitConverter.ToInt32(bytes, 0);
         if (BLOCKED.Contains((slot, direction)))
         {
-            return EditorHistoryResult.Failure($"Slot {slot} is blocked for {direction}.");
+            return new EditorHistoryResult($"Slot {slot} is blocked for {direction}.");
         }
         int offset = direction == EditorHistoryDirection.Undo ? sizeof(int) : sizeof(int) * 2;
         VALUES[slot] = BitConverter.ToInt32(bytes, offset);
-        return EditorHistoryResult.Success();
+        return new EditorHistoryResult();
     }
 
     protected override bool TryMerge(

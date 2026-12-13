@@ -37,6 +37,10 @@ namespace Inno.Build.Products.Tests;
 
 public sealed class GameBuildWorkflowTests : BuildPipelineFixture
 {
+    private readonly RuntimeManifestEnvelope m_envelope = new();
+
+    private readonly ContentPackReader m_contentPackReader = new();
+
     [Theory]
     [InlineData("macos-arm64")]
     [InlineData("windows-x64")]
@@ -111,9 +115,9 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
         );
 
         byte[] envelope = File.ReadAllBytes(Path.Combine(packagedContent, "runtime.manifest"));
-        Assert.Equal("tests.game", RuntimeManifestEnvelope.ReadApplicationID(envelope));
-        Assert.Equal("studio/testgame", RuntimeManifestEnvelope.ReadPersistentDataPath(envelope));
-        GameRuntimeManifest manifest = RuntimeManifestEnvelope.Decode(envelope, serialization);
+        Assert.Equal("tests.game", m_envelope.ReadApplicationID(envelope));
+        Assert.Equal("studio/testgame", m_envelope.ReadPersistentDataPath(envelope));
+        GameRuntimeManifest manifest = m_envelope.Decode(envelope, serialization);
         Assert.Equal("studio/testgame", manifest.persistentDataPath);
         Assert.Equal("Scenes/Startup.iscene", manifest.startupScene);
         GameRuntimeModule runtimeModule = Assert.Single(manifest.modules);
@@ -126,15 +130,13 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
             File.ReadAllBytes(Path.Combine(packagedContent, "catalog.inno"))
         );
         contentCatalog.Validate();
-        using PackContentStore packStore = ContentPackReader.Open(
+        using PackContentStore packStore = m_contentPackReader.Open(
             File.OpenRead(Path.Combine(packagedContent, contentCatalog.packFileName)),
             new ContentPackDescriptor(contentCatalog.contentHash, contentCatalog.packFileName),
             serialization
         );
-        using FileContentStore contentStore = await FileContentPreparation.PrepareAsync(
-            packStore,
-            new FileContentCacheOptions(persistentRoot)
-        );
+        var preparation = new FileContentPreparation(new FileContentCacheOptions(persistentRoot));
+        using FileContentStore contentStore = await preparation.PrepareAsync(packStore);
         using var runtimeAssets = new AssetDatabase(
             contentStore,
             serialization,
@@ -143,13 +145,13 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
             residencyBudgetBytes: 0
         );
         Task<AssetLease<SceneAsset>> coldLoad = runtimeAssets.AcquireAsync<SceneAsset>(
-            AssetPath.Project("Scenes/Startup.iscene")
+            new AssetPath(new AssetSourceID(), "Scenes/Startup.iscene")
         ).AsTask();
         long preparingBytes = runtimeAssets.preparingBytes;
         Assert.True(preparingBytes > 0);
         using var coalescedCancellation = new CancellationTokenSource();
         Task<AssetLease<SceneAsset>> coalesced = runtimeAssets.AcquireAsync<SceneAsset>(
-            AssetPath.Project("Scenes/Startup.iscene"),
+            new AssetPath(new AssetSourceID(), "Scenes/Startup.iscene"),
             coalescedCancellation.Token
         ).AsTask();
         Assert.Equal(preparingBytes, runtimeAssets.preparingBytes);
@@ -177,13 +179,13 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
             preparationBudgetBytes: 1
         )) {
             Assert.Throws<InvalidOperationException>(() => limited.AcquireAsync<SceneAsset>(
-                AssetPath.Project("Scenes/Startup.iscene")
+                new AssetPath(new AssetSourceID(), "Scenes/Startup.iscene")
             ));
             Assert.Equal(0, limited.preparingBytes);
         }
         using var loadCancellation = new CancellationTokenSource();
         Task<AssetLease<SceneAsset>> canceledLoad = runtimeAssets.AcquireAsync<SceneAsset>(
-            AssetPath.Project("Scenes/Startup.iscene"),
+            new AssetPath(new AssetSourceID(), "Scenes/Startup.iscene"),
             loadCancellation.Token
         ).AsTask();
         loadCancellation.Cancel();
@@ -223,7 +225,7 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
         m_assets.Rescan();
         Assert.True(
             m_assets.Save(
-                AssetPath.Project("Runtime.iasmdef"),
+                new AssetPath(new AssetSourceID(), "Runtime.iasmdef"),
                 new ScriptAssemblyDefinitionAsset("ProjectRuntime", ScriptAssemblyScope.Runtime, managedReferences: [libraryFileName])
             )
         );
@@ -252,7 +254,7 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
         RuntimeContentCatalog catalog = serialization.Deserialize<RuntimeContentCatalog>(
             File.ReadAllBytes(Path.Combine(content, "catalog.inno"))
         );
-        GameRuntimeManifest manifest = RuntimeManifestEnvelope.Decode(
+        GameRuntimeManifest manifest = m_envelope.Decode(
             File.ReadAllBytes(Path.Combine(content, "runtime.manifest")),
             serialization
         );
@@ -265,10 +267,10 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
     [Fact]
     public async Task GameBuildWaitsForPendingStartupSceneImportBeforeValidation()
     {
-        AssetPath stagedPath = AssetPath.Project("Staged/Startup.iscene");
+        var stagedPath = new AssetPath(new AssetSourceID(), "Staged/Startup.iscene");
         var scene = new GameScene("Startup");
         scene.CreateObject("Player");
-        Assert.True(m_assets.Save(stagedPath, SceneAsset.Capture(scene, m_engine.serialization, m_assets)));
+        Assert.True(m_assets.Save(stagedPath, new SceneAsset(scene, m_engine.serialization, m_assets)));
         string stagedSource = Path.Combine(m_projectRoot, "Assets", "Staged", "Startup.iscene");
         string destinationDirectory = Path.Combine(m_projectRoot, "Assets", "Scenes");
         string destinationSource = Path.Combine(destinationDirectory, "Startup.iscene");
@@ -338,7 +340,7 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
             outputDirectory = outputRoot
         }).AsTask();
         Assert.True(SpinWait.SpinUntil(() => target.started.Task.IsCompleted, TimeSpan.FromSeconds(2)));
-        Assert.True(m_assets.Save(AssetPath.Project("Changed.txt"), new TextAsset("new generation")));
+        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "Changed.txt"), new TextAsset("new generation")));
         target.release.SetResult();
 
         InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() => build);
@@ -478,8 +480,8 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
     [Fact]
     public async Task PluginBuildIsDeterministicSourceOnlyAndUsesTheInstallContract()
     {
-        m_assets.CreateDirectory(AssetPath.Project("Content"));
-        Assert.True(m_assets.Save(AssetPath.Project("Content/value.txt"), new TextAsset("deterministic")));
+        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "Content"));
+        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "Content/value.txt"), new TextAsset("deterministic")));
         string firstPath = Path.Combine(m_root, "first.iplugin");
         string secondPath = Path.Combine(m_root, "second.iplugin");
 
@@ -532,10 +534,10 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
     {
         const string MARKUP = "<UserControl xmlns=\"https://github.com/avaloniaui\" />";
         const string CODE = "internal sealed partial class ExampleView : Avalonia.Controls.UserControl {}";
-        m_assets.CreateDirectory(AssetPath.Project("Editor"));
+        m_assets.CreateDirectory(new AssetPath(new AssetSourceID(), "Editor"));
         Assert.True(
             m_assets.Save(
-                AssetPath.Project("Editor/Views.iasmdef"),
+                new AssetPath(new AssetSourceID(), "Editor/Views.iasmdef"),
                 new ScriptAssemblyDefinitionAsset("Views", ScriptAssemblyScope.Editor, editorPresentation: true)
             )
         );
@@ -584,7 +586,7 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
 
         Assert.True(
             m_assets.Save(
-                AssetPath.Project("Runtime.iasmdef"),
+                new AssetPath(new AssetSourceID(), "Runtime.iasmdef"),
                 new ScriptAssemblyDefinitionAsset(
                     "PluginRuntimeScripts",
                     ScriptAssemblyScope.Runtime,
@@ -611,7 +613,7 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
     [Fact]
     public async Task CanceledPluginBuildLeavesNoPackageOrStagingFile()
     {
-        Assert.True(m_assets.Save(AssetPath.Project("value.txt"), new TextAsset("content")));
+        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "value.txt"), new TextAsset("content")));
         string output = Path.Combine(m_root, "Canceled.iplugin");
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();

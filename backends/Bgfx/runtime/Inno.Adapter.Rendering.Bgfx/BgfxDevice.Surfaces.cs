@@ -56,9 +56,8 @@ public sealed unsafe partial class BgfxDevice
         {
             throw new NotSupportedException("The selected host does not support additional window surfaces.");
         }
-        BgfxSurfaceDescriptor descriptor = BgfxSurfaceBinding.Validate(
-            integration.Resolve(nativeHandles, BgfxSurfaceRole.Additional)
-        );
+        BgfxSurfaceDescriptor descriptor = integration.Resolve(nativeHandles, BgfxSurfaceRole.Additional);
+        descriptor.Validate();
         if (!capabilities.Supports(GraphicsCapability.SwapChain))
         {
             throw new NotSupportedException(
@@ -93,8 +92,8 @@ public sealed unsafe partial class BgfxDevice
     {
         _ = ResolveSurface(surface);
         return backbufferIsSrgb
-               && capabilities.backend != GraphicsApi.direct3D11
-               && capabilities.backend != GraphicsApi.direct3D12;
+               && capabilities.backend != new GraphicsApi(GraphicsApi.DIRECT3D11_ID)
+               && capabilities.backend != new GraphicsApi(GraphicsApi.DIRECT3D12_ID);
     }
 
     /// <summary>
@@ -259,7 +258,7 @@ public sealed unsafe partial class BgfxDevice
             {
                 foreach (bgfx.FrameBufferHandle frameBuffer in retirement.pending)
                 {
-                    bgfx.destroy_frame_buffer(frameBuffer);
+                    nativeContext.destroy_frame_buffer(frameBuffer);
                 }
                 if (retirement.pending.Count > 0)
                 {
@@ -280,7 +279,7 @@ public sealed unsafe partial class BgfxDevice
         uint frame;
         try
         {
-            frame = bgfx.frame((byte)flags);
+            frame = nativeContext.frame((byte)flags);
         }
         catch (Exception failure)
         {
@@ -325,11 +324,11 @@ public sealed unsafe partial class BgfxDevice
         return resource;
     }
 
-    private static bgfx.FrameBufferHandle CreateNativeWindowSurface(
+    private bgfx.FrameBufferHandle CreateNativeWindowSurface(
         BgfxSurfaceDescriptor descriptor,
         int width,
         int height
-    ) => BgfxNativeCalls.CreateFrameBufferFromNwh(
+    ) => CreateFrameBufferFromNwh(
         descriptor.windowHandle.ToPointer(),
         checked((ushort)width),
         checked((ushort)height),

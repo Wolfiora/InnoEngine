@@ -52,14 +52,21 @@ public sealed partial class EditorHostTests : IDisposable
     {
         using var firstResources = new LifetimeScope();
         using var rejectedResources = new LifetimeScope();
+        EditorProject retired;
         using (var first = new EditorProductSession(CreateOptions(), firstResources))
         {
             Assert.Throws<TimeoutException>(() => new EditorProductSession(CreateOptions(), rejectedResources));
-            Assert.Equal(m_project, first.project.projectDirectory);
+            retired = first.project;
+            Assert.Equal(m_project, retired.projectDirectory);
         }
+        Assert.Throws<ObjectDisposedException>(() => retired.Update());
+        Assert.Throws<ObjectDisposedException>(() => retired.assets);
         using var reopenedResources = new LifetimeScope();
         using var reopened = new EditorProductSession(CreateOptions(), reopenedResources);
         Assert.Equal(m_project, reopened.project.projectDirectory);
+        Assert.NotSame(retired, reopened.project);
+        Assert.Throws<ObjectDisposedException>(() => retired.settings);
+        reopened.project.Update();
     }
 
     [Fact]

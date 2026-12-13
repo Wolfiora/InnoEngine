@@ -7,7 +7,7 @@ namespace Inno.Core.Serialization;
 /// <summary>
 /// Persists neutral graph documents through the common Inno serialization pipeline.
 /// </summary>
-public static class GraphDocumentCodec
+public readonly struct GraphDocumentCodec
 {
     /// <summary>
     /// Encodes a graph property using the common serialization pipeline.
@@ -24,7 +24,7 @@ public static class GraphDocumentCodec
     /// <returns>
     /// A detached graph value containing native serialization bytes.
     /// </returns>
-    public static GraphSerializedValue EncodeValue<T>(
+    public GraphSerializedValue EncodeValue<T>(
         T value,
         SerializationRegistry serialization
     ) {
@@ -47,7 +47,7 @@ public static class GraphDocumentCodec
     /// <returns>
     /// The restored property value.
     /// </returns>
-    public static T DecodeValue<T>(
+    public T DecodeValue<T>(
         GraphSerializedValue value,
         SerializationRegistry serialization
     ) {
@@ -68,7 +68,7 @@ public static class GraphDocumentCodec
     /// <returns>
     /// Native graph bytes containing stable IDs and neutral values only.
     /// </returns>
-    public static byte[] Encode(
+    public byte[] Encode(
         GraphDocument document,
         SerializationRegistry serialization
     ) {
@@ -136,7 +136,7 @@ public static class GraphDocumentCodec
     /// <returns>
     /// A detached mutable neutral graph document.
     /// </returns>
-    public static GraphDocument Decode(
+    public GraphDocument Decode(
         ReadOnlySpan<byte> bytes,
         SerializationRegistry serialization
     ) {

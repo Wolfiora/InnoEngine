@@ -17,8 +17,8 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AnimationWorkspace
 {
-    private static readonly GraphNodeID BLEND_ROOT = new("blend");
-    private static readonly GraphPortID BLEND_INPUT = new("blend");
+    private readonly GraphNodeID m_blendRoot = new("blend");
+    private readonly GraphPortID m_blendInput = new("blend");
     private AvaloniaGraphCanvas? m_blendGraph;
     private Decorator? m_blendGraphHost;
     private BlendTreePreview? m_blendPreview;
@@ -82,8 +82,8 @@ internal sealed partial class AnimationWorkspace
         const float ROW_HEIGHT = 58;
         for (int i = 0; i < children.Length; i++)
         {
-            var output = new GraphEndpoint(BLEND_ROOT, new GraphPortID(leaves[i].value));
-            var input = new GraphEndpoint(leaves[i], BLEND_INPUT);
+            var output = new GraphEndpoint(m_blendRoot, new GraphPortID(leaves[i].value));
+            var input = new GraphEndpoint(leaves[i], m_blendInput);
             outputs[i] = new AvaloniaGraphCanvas.Port(output, GraphPortDirection.Output, names[i], "Motion", "EditorGraphVectorBrush");
             nodes[i + 1] = new AvaloniaGraphCanvas.Node(
                 new GraphNodeRecord(leaves[i], "clip") { position = new GraphPosition(390f, i * ROW_HEIGHT) },
@@ -106,7 +106,7 @@ internal sealed partial class AnimationWorkspace
             graph.SetEdgeWeights(null);
         }
         nodes[0] = new AvaloniaGraphCanvas.Node(
-            new GraphNodeRecord(BLEND_ROOT, "blend-tree")
+            new GraphNodeRecord(m_blendRoot, "blend-tree")
             {
                 position = new GraphPosition(
                     72f,
@@ -166,7 +166,7 @@ internal sealed partial class AnimationWorkspace
             Control content = selected >= 0
                               ? BlendChildFields(asset, tree, selected, canEdit, selection)
                               : BlendTreeFields(asset, tree, canEdit, selection);
-            fields.Content = AvaloniaInspectorControls.CreateInspectorSection(selected >= 0 ? "Motion" : "Blend Tree", content);
+            fields.Content = m_inspectorControls.CreateInspectorSection(selected >= 0 ? "Motion" : "Blend Tree", content);
             if (publish)
             {
                 SetInspection(Target(selected), inspectionContent, true);
@@ -201,7 +201,7 @@ internal sealed partial class AnimationWorkspace
             return true;
         };
         UpdateSelection(publish: false);
-        Control transport = AnimationPreviewControls.PlaybackToggle(() => preview.isPlaying, preview.Play, preview.Stop);
+        Control transport = m_previewControls.PlaybackToggle(() => preview.isPlaying, preview.Play, preview.Stop);
         PresentInspection(
             Target(SelectedChild()),
             canEdit ? edits : null,
@@ -347,7 +347,7 @@ internal sealed partial class AnimationWorkspace
         graph.Present(nodes, edges, []);
         if (frame)
         {
-            graph.SelectNodes([BLEND_ROOT]);
+            graph.SelectNodes([m_blendRoot]);
         }
         else if (selection is not null)
         {
@@ -430,9 +430,9 @@ internal sealed partial class AnimationWorkspace
         return (row, value => slider.Value = value);
     }
 
-    private static GraphNodeID BlendLeaf(float threshold) => new(threshold.ToString("R", CultureInfo.InvariantCulture));
+    private GraphNodeID BlendLeaf(float threshold) => new(threshold.ToString("R", CultureInfo.InvariantCulture));
 
-    private static AnimationBlendTree[] WithBlendTree(
+    private AnimationBlendTree[] WithBlendTree(
         AnimationAsset asset,
         AnimationBlendTree tree,
         string name,

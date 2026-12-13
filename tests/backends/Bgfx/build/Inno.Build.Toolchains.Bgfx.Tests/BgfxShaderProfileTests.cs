@@ -8,11 +8,13 @@ namespace Inno.Build.Toolchains.Bgfx.Tests;
 
 public sealed class BgfxShaderProfileTests
 {
+    private readonly BgfxTargetCapabilities m_capabilities = new();
+
     [Fact]
     public void NewTargetAndRendererUseThePublicConfigurationBoundary()
     {
         var api = new GraphicsApi("FixtureGpu");
-        GraphicsCapabilities capabilities = BgfxTargetCapabilities.Create(api);
+        GraphicsCapabilities capabilities = m_capabilities.Create(api);
         var profile = new BgfxShaderCompilerProfile(capabilities, "fixture-sdk", "vertex", "fragment", "compute");
         var configuration = new BgfxShaderTargetProfile("fixture-console", [profile]);
 
@@ -20,13 +22,13 @@ public sealed class BgfxShaderProfileTests
 
         Assert.Same(profile, configuration.Resolve(api));
         Assert.Contains("fixture-console", target.profileKey, StringComparison.Ordinal);
-        Assert.Throws<NotSupportedException>(() => configuration.Resolve(GraphicsApi.metal));
+        Assert.Throws<NotSupportedException>(() => configuration.Resolve(new GraphicsApi(GraphicsApi.METAL_ID)));
     }
 
     [Fact]
     public void DialectDefinesAndCapabilitiesAllParticipateInIdentity()
     {
-        GraphicsCapabilities capabilities = BgfxTargetCapabilities.Create(GraphicsApi.vulkan);
+        GraphicsCapabilities capabilities = m_capabilities.Create(new GraphicsApi(GraphicsApi.VULKAN_ID));
         string[] defines = ["TEST=1"];
         var original = new BgfxShaderCompilerProfile(capabilities, "fixture-sdk", "spirv", "spirv", "spirv", defines);
         defines[0] = "TEST=2";
@@ -52,7 +54,7 @@ public sealed class BgfxShaderProfileTests
             ).key
         );
         var reduced = new GraphicsCapabilities(
-            GraphicsApi.vulkan,
+            new GraphicsApi(GraphicsApi.VULKAN_ID),
             capabilities.features,
             new GraphicsLimits(16, 4, 1024, 8),
             [],
@@ -72,7 +74,7 @@ public sealed class BgfxShaderProfileTests
     public void InvalidAndDuplicateProfilesFailBeforeCreatingACompiler()
     {
         var profile = new BgfxShaderCompilerProfile(
-            BgfxTargetCapabilities.Create(GraphicsApi.metal),
+            m_capabilities.Create(new GraphicsApi(GraphicsApi.METAL_ID)),
             "osx",
             "metal",
             "metal",

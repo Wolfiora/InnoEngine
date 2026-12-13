@@ -10,9 +10,15 @@ namespace Inno.Animation;
 public record struct AnimationBezierCurve
 {
     /// <summary>
-    /// Gets a straight transition where progress equals normalized time.
+    /// Creates a straight transition where progress equals normalized time.
     /// </summary>
-    public static AnimationBezierCurve linear => new() { x1 = 0.25f, y1 = 0.25f, x2 = 0.75f, y2 = 0.75f };
+    public AnimationBezierCurve()
+    {
+        this.x1 = 0.25f;
+        this.y1 = 0.25f;
+        this.x2 = 0.75f;
+        this.y2 = 0.75f;
+    }
 
     /// <summary>
     /// Gets or sets the normalized time of the first control point.
@@ -74,7 +80,7 @@ public record struct AnimationBezierCurve
         => x1 is >= 0f and <= 1f && y1 is >= 0f and <= 1f
            && x2 is >= 0f and <= 1f && y2 is >= 0f and <= 1f;
 
-    private static float Coordinate(
+    private readonly float Coordinate(
         float parameter,
         float first,
         float second

@@ -14,6 +14,8 @@ namespace Inno.Core.Settings;
 /// </summary>
 public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettingsLookup
 {
+    private readonly ProjectName m_projectNames = new();
+    private readonly ProjectSettingsExecutionContext m_settingsScope = new();
     private readonly object m_sync = new();
     private readonly SerializationRegistry m_serialization;
     private readonly SerializationContext m_serializationContext;
@@ -82,7 +84,7 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
     /// <summary>
     /// Gets the current project namespace.
     /// </summary>
-    public ProjectID projectID => Get<ProjectIdentitySettings>(ProjectIdentitySettings.settingID).id;
+    public ProjectID projectID => Get<ProjectIdentitySettings>(new ProjectSettingID(ProjectIdentitySettings.SETTING_PROTOCOL_ID)).id;
 
     /// <summary>
     /// Gets whether project settings are initialized.
@@ -136,7 +138,7 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
     /// <returns>
     /// The canonical <c>projectId.name</c> identity.
     /// </returns>
-    public ProjectScopedID QualifyID(string name) => projectID.Qualify(ProjectLocalID.FromName(name));
+    public ProjectScopedID QualifyID(string name) => projectID.Qualify(m_projectNames.Local(name));
 
     /// <summary>
     /// Binds this settings store to the current asynchronous script execution context.
@@ -152,7 +154,7 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
         lock (m_sync)
         {
             _ = RequireCurrent();
-            return ProjectSettingsExecutionContext.EnterScope(this);
+            return m_settingsScope.EnterScope(this);
         }
     }
 

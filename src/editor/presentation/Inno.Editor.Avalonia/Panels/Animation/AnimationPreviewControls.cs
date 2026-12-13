@@ -10,9 +10,11 @@ using Inno.Editor.Animation;
 
 namespace Inno.Editor.Avalonia;
 
-internal static class AnimationPreviewControls
+internal sealed class AnimationPreviewControls
 {
-    internal static Control CreateSection(
+    private readonly AvaloniaInspectorControls m_inspectorControls = new();
+
+    internal Control CreateSection(
         Control? transport,
         Control? preview,
         Control? options = null
@@ -28,10 +30,10 @@ internal static class AnimationPreviewControls
         {
             body.Children.Add(options);
         }
-        return AvaloniaInspectorControls.CreateInspectorSection("Preview", body, headerAction: transport);
+        return m_inspectorControls.CreateInspectorSection("Preview", body, headerAction: transport);
     }
 
-    internal static Control CreateTracks(
+    internal Control CreateTracks(
         IEnumerable<AnimationMotion> motions,
         IEnumerable<AnimationTrackEditor> editors,
         Func<AnimationTrackEditor, Control> create
@@ -50,7 +52,7 @@ internal static class AnimationPreviewControls
         return surface.Children.Count > 0 ? surface : EmptyPreview();
     }
 
-    internal static Button PlaybackToggle(
+    internal Button PlaybackToggle(
         Func<bool> isPlaying,
         Action play,
         Action stop
@@ -75,7 +77,7 @@ internal static class AnimationPreviewControls
         return button;
     }
 
-    internal static void UpdatePlaybackToggle(
+    internal void UpdatePlaybackToggle(
         Button button,
         bool isPlaying
     ) {
@@ -86,7 +88,7 @@ internal static class AnimationPreviewControls
         }
     }
 
-    private static Control EmptyPreview()
+    private Control EmptyPreview()
         => new Border
     {
         Padding = new Thickness(12),

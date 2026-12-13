@@ -18,6 +18,9 @@ internal sealed class AssetArtifactStore
 {
     private const int SHA256_HEX_LENGTH = 64;
     private const int PROJECTION_BUFFER_SIZE = 64 * 1024;
+    private readonly PathBoundary m_paths = new();
+    private readonly AtomicFile m_atomicFile = new();
+    private readonly AtomicDirectory m_atomicDirectory = new();
 
     private readonly string m_root;
     private readonly string m_stagingRoot;
@@ -119,7 +122,7 @@ internal sealed class AssetArtifactStore
         {
             return false;
         }
-        string candidate = PathBoundary.Resolve(Path.Combine(GetBundlePath(key), "outputs"), output.fileName);
+        string candidate = m_paths.Resolve(Path.Combine(GetBundlePath(key), "outputs"), output.fileName);
         if (!IOFile.Exists(candidate))
         {
             return false;
@@ -210,7 +213,7 @@ internal sealed class AssetArtifactStore
                 Append(bundle, output.name);
                 Append(bundle, "runtime");
                 using var input = new FileStream(
-                    PathBoundary.Resolve(source, output.fileName),
+                    m_paths.Resolve(source, output.fileName),
                     FileMode.Open,
                     FileAccess.Read,
                     FileShare.Read
@@ -254,30 +257,28 @@ internal sealed class AssetArtifactStore
         }
     }
 
-    internal static Func<Stream> CreateReadFactory(
+    internal Func<Stream> CreateReadFactory(
         AssetArtifactInfo artifact,
         string path
-    ) {
-        return () =>
+    ) => () =>
+    {
+        var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
         {
-            var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            try
-            {
-                if (input.Length != artifact.length
-                    || Convert.ToHexString(SHA256.HashData(input)) != artifact.contentHash
-                ) {
-                    throw new InvalidDataException($"Artifact '{artifact.key}/{artifact.outputName}' failed integrity validation.");
-                }
-                input.Position = 0;
-                return input;
+            if (input.Length != artifact.length
+                || Convert.ToHexString(SHA256.HashData(input)) != artifact.contentHash
+            ) {
+                throw new InvalidDataException($"Artifact '{artifact.key}/{artifact.outputName}' failed integrity validation.");
             }
-            catch
-            {
-                input.Dispose();
-                throw;
-            }
-        };
-    }
+            input.Position = 0;
+            return input;
+        }
+        catch
+        {
+            input.Dispose();
+            throw;
+        }
+    };
 
     private void Publish(
         string stagingPath,
@@ -290,7 +291,7 @@ internal sealed class AssetArtifactStore
             key = key.value,
             outputs = entries
         };
-        AtomicFile.WriteAllBytes(
+        m_atomicFile.WriteAllBytes(
             Path.Combine(stagingPath, "manifest"),
             serialization is null ? m_serialization.Serialize(manifest) : serialization.Serialize(manifest)
         );
@@ -298,7 +299,7 @@ internal sealed class AssetArtifactStore
         Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
         try
         {
-            AtomicDirectory.Publish(stagingPath, finalPath);
+            m_atomicDirectory.Publish(stagingPath, finalPath);
         }
         catch (IOException) when (Directory.Exists(finalPath))
         {
@@ -323,7 +324,7 @@ internal sealed class AssetArtifactStore
                                              : serialization.Deserialize<AssetArtifactManifest>(bytes);
             if (!string.Equals(manifest.key, key.value, StringComparison.Ordinal)
                 || manifest.outputs.Length == 0
-                || manifest.outputs.Any(static output => (
+                || manifest.outputs.Any(output => (
                     string.IsNullOrWhiteSpace(output.name)
                     || string.IsNullOrWhiteSpace(output.fileName)
                     || output.fileName is "." or ".."
@@ -438,7 +439,7 @@ internal sealed class AssetArtifactStore
         hash.AppendData(bytes);
     }
 
-    private static AssetArtifactOutputData WriteOutput(
+    private AssetArtifactOutputData WriteOutput(
         string outputRoot,
         string outputName,
         ReadOnlyMemory<byte> bytes,
@@ -458,7 +459,7 @@ internal sealed class AssetArtifactStore
         };
     }
 
-    private static bool IsContentHash(string value)
+    private bool IsContentHash(string value)
     {
         if (string.IsNullOrEmpty(value) || value.Length != SHA256_HEX_LENGTH)
         {

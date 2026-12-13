@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
+using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
 using Inno.Scripting.Execution;
@@ -14,17 +15,27 @@ namespace Inno.Editor.Scripting.Tests;
 internal sealed class AuthoringTestHost
 {
     public static int Main(string[] arguments)
-        => arguments is ["--script-authoring", string directory] ? new AuthoringTestHost().Run(directory, CancellationToken.None) : 1;
+    {
+        var entry = new AuthoringTestHost();
+        if (arguments is ["--preview", string project, ScriptExecutionWorker.ARGUMENT])
+        {
+            new EditorScriptExecution().Run(
+                typeof(AuthoringTestHost).Module.ModuleVersionId,
+                project,
+                entry.CreateHost,
+                entry.CreateModuleSource,
+                cancellationToken: CancellationToken.None
+            );
+            return 0;
+        }
+        return arguments is ["--script-authoring", string directory] ? entry.Run(directory, CancellationToken.None) : 1;
+    }
 
     internal int Run(
         string directory,
         CancellationToken cancellationToken
     ) {
-        using EngineHost host = new EngineHostBuilder().UseMetadataSources(
-            new DotNetAssemblyCatalogSource(typeof(ScriptingFixture).Assembly),
-            new ReflectionTypeCatalogSource(),
-            new ReflectionSerializationMetadataSource()
-        ).Build();
+        using EngineHost host = CreateHost();
         new ScriptAuthoringWorker().Run(
             directory,
             host.modules,
@@ -35,6 +46,13 @@ internal sealed class AuthoringTestHost
         );
         return 0;
     }
+
+    private EngineHost CreateHost()
+        => new EngineHostBuilder().UseMetadataSources(
+            new DotNetAssemblyCatalogSource(typeof(ScriptingFixture).Assembly),
+            new ReflectionTypeCatalogSource(),
+            new ReflectionSerializationMetadataSource()
+        ).Build();
 
     private IModuleSource CreateModuleSource(
         ScriptExecutionModule module,

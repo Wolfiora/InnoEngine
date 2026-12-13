@@ -7,7 +7,7 @@ namespace Inno.Core.Collections;
 /// <summary>
 /// Validates neutral graph topology against generation-scoped node definitions.
 /// </summary>
-public static class GraphValidator
+public readonly struct GraphValidator
 {
     /// <summary>
     /// Validates node availability, ports, edge types, capacity, required inputs and cycles.
@@ -27,7 +27,7 @@ public static class GraphValidator
     /// <returns>
     /// A deterministic validation result. Missing definitions remain warnings so documents stay editable.
     /// </returns>
-    public static GraphValidationResult Validate(
+    public GraphValidationResult Validate(
         GraphDocument document,
         IGraphNodeDefinitionResolver resolver,
         IGraphTypeConversion? conversion = null,
@@ -51,7 +51,7 @@ public static class GraphValidator
         return new GraphValidationResult(diagnostics);
     }
 
-    private static void ResolvePorts(
+    private void ResolvePorts(
         GraphDocument document,
         IGraphNodeDefinitionResolver resolver,
         Dictionary<GraphNodeID, IReadOnlyDictionary<GraphPortID, GraphPortDefinition>> portsByNode,
@@ -106,7 +106,7 @@ public static class GraphValidator
         }
     }
 
-    private static void ValidateEdges(
+    private void ValidateEdges(
         GraphDocument document,
         IReadOnlyDictionary<GraphNodeID, IReadOnlyDictionary<GraphPortID, GraphPortDefinition>> portsByNode,
         IGraphTypeConversion? conversion,
@@ -180,7 +180,7 @@ public static class GraphValidator
         }
     }
 
-    private static void CountConnection(
+    private void CountConnection(
         GraphEndpoint endpoint,
         GraphPortDefinition port,
         Dictionary<GraphEndpoint, int> connectionCounts,
@@ -204,7 +204,7 @@ public static class GraphValidator
         }
     }
 
-    private static void ValidateRequiredInputs(
+    private void ValidateRequiredInputs(
         GraphDocument document,
         IReadOnlyDictionary<GraphNodeID, IReadOnlyDictionary<GraphPortID, GraphPortDefinition>> portsByNode,
         List<GraphDiagnostic> diagnostics
@@ -236,7 +236,7 @@ public static class GraphValidator
         }
     }
 
-    private static void ValidateCycles(
+    private void ValidateCycles(
         GraphDocument document,
         List<GraphDiagnostic> diagnostics
     ) {
@@ -267,7 +267,7 @@ public static class GraphValidator
         }
     }
 
-    private static bool TryGetPort(
+    private bool TryGetPort(
         IReadOnlyDictionary<GraphNodeID, IReadOnlyDictionary<GraphPortID, GraphPortDefinition>> portsByNode,
         GraphEndpoint endpoint,
         out GraphPortDefinition port

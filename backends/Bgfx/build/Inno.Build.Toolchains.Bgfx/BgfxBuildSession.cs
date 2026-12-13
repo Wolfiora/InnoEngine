@@ -6,19 +6,27 @@ using System.Threading.Tasks;
 
 namespace Inno.Build.Toolchains.Bgfx;
 
-internal static class BgfxBuildSession
-{
-    internal static async Task<NativeBuildProduct> PublishAsync(
+internal sealed class BgfxBuildSession(
+    NativeComponentDescriptor descriptor,
+    bool includeTools
+) {
+    internal NativeComponentDescriptor component => descriptor;
+
+    internal BgfxBuildRequest CreateRequest(
+        NativeBuildContext context,
+        BgfxNativeBuildProfile profile
+    ) => new(context, profile, descriptor, includeTools);
+
+    internal async Task<NativeBuildProduct> PublishAsync(
         NativeBuildContext context,
         BgfxNativeBuildProfile profile,
-        bool includeTools,
         CancellationToken cancellationToken
     ) {
         var buildArtifactCopier = new BuildArtifactCopier();
         var nativeArtifactPublisher = new NativeArtifactPublisher();
         var nativeCMakeExecutor = new NativeCMakeExecutor();
         var toolchainEnvironment = new ToolchainEnvironment();
-        var request = new BgfxBuildRequest(context, profile, includeTools);
+        BgfxBuildRequest request = CreateRequest(context, profile);
         return await nativeArtifactPublisher.PublishAsync(
             request.context,
             request.recipe,
@@ -37,7 +45,8 @@ internal static class BgfxBuildSession
                 string[] generatorArguments = request.generatorArguments;
                 if (!includeTools)
                 {
-                    string script = await BgfxBindingProject.PrepareAsync(scoped, request, profile, source, token).ConfigureAwait(false);
+                    var project = new BgfxBindingProject(request, profile);
+                    string script = await project.PrepareAsync(scoped, source, token).ConfigureAwait(false);
                     generatorArguments = ["--file=" + script, .. generatorArguments];
                 }
                 await toolchainEnvironment.RunAsync(scoped, request.genie, generatorArguments, source, token).ConfigureAwait(false);
@@ -83,7 +92,7 @@ internal static class BgfxBuildSession
         ).ConfigureAwait(false);
     }
 
-    private static void CopyTools(
+    private void CopyTools(
         string source,
         string output,
         string artifactToken,

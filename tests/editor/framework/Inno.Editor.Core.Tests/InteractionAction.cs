@@ -7,12 +7,12 @@ public sealed class InteractionAction : EditorAction<InteractionTarget, string>
 {
     protected override EditorActionAvailability Query(EditorActionContext<InteractionTarget, string> context)
         => string.IsNullOrWhiteSpace(context.argument)
-           ? EditorActionAvailability.Unavailable("A name is required.")
-           : EditorActionAvailability.available;
+           ? new EditorActionAvailability("A name is required.")
+           : new EditorActionAvailability();
 
     protected override EditorActionResult Execute(EditorActionContext<InteractionTarget, string> context)
     {
         context.target.committedValue = context.argument;
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

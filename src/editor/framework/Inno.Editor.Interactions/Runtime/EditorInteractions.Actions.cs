@@ -57,7 +57,7 @@ internal sealed partial class EditorInteractions
         using ActionInvocation invocation = EnterActionScope();
         if (cancellationToken.IsCancellationRequested)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Canceled, "The request was canceled before execution.");
+            return new EditorActionResult(EditorActionStatus.Canceled, "The request was canceled before execution.");
         }
         EditorActionResult? rejection = actions.PrepareRequest(
             request,

@@ -11,7 +11,7 @@ public sealed partial class RuntimeSession
         GameObject owner,
         AnimationPropertyBinding binding,
         AnimationExtensionSegment segment
-    ) => binding.Apply(owner, m_host.types, m_host.serialization, m_snapshotAssets, segment);
+    ) => m_animationProperties.Apply(owner, binding, m_host.types, m_host.serialization, m_snapshotAssets, segment);
 
     internal void ReportAnimationPropertyFailure(
         string binding,

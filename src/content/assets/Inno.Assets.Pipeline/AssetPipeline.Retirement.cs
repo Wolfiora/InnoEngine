@@ -42,14 +42,16 @@ public sealed partial class AssetPipeline
 
     private void PruneRetiredObservers()
     {
-        RemoveRetiredObservers(changed, observer => changed -= observer);
-        RemoveRetiredObservers(assetReloaded, observer => assetReloaded -= observer);
+        RemoveRetiredObservers(m_changed, observer => changed -= observer);
+        RemoveRetiredObservers(m_assetReloaded, observer => assetReloaded -= observer);
+        RemoveRetiredObservers(m_sourceMountsChanged, observer => sourceMountsChanged -= observer);
     }
 
-    private void RemoveRetiredObservers<T>(
-        Action<T>? handlers,
-        Action<Action<T>> remove
-    ) {
+    private void RemoveRetiredObservers<THandler>(
+        THandler? handlers,
+        Action<THandler> remove
+    ) where THandler : Delegate
+    {
         if (handlers is null)
         {
             return;
@@ -60,7 +62,7 @@ public sealed partial class AssetPipeline
             {
                 continue;
             }
-            remove((Action<T>)observer);
+            remove((THandler)observer);
         }
     }
 
@@ -91,6 +93,9 @@ public sealed partial class AssetPipeline
         {
             m_shutdownBarrier = new RetirementBarrier("Asset Pipeline shutdown");
             m_shutdown = new LifetimeScope();
+            m_changed = null;
+            m_assetReloaded = null;
+            m_sourceMountsChanged = null;
             if (m_loader is not null)
             {
                 m_loader.assetReloaded -= OnAssetReloaded;
@@ -113,7 +118,7 @@ public sealed partial class AssetPipeline
         {
             Retire(m_shutdown, m_shutdownBarrier!);
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -143,8 +148,5 @@ public sealed partial class AssetPipeline
         m_options = default;
         m_lastArtifactCollectionTimestamp = 0;
         isInitialized = false;
-        changed = null;
-        assetReloaded = null;
-        sourceMountsChanged = null;
     }
 }

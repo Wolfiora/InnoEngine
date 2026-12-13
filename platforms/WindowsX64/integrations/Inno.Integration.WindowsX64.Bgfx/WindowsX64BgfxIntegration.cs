@@ -9,17 +9,19 @@ namespace Inno.Integration.WindowsX64.Bgfx;
 /// <summary>
 /// Connects platform publication facts to BGFX compilation without owning a product component list.
 /// </summary>
-public static class WindowsX64BgfxIntegration
+public sealed class WindowsX64BgfxIntegration
 {
+    private readonly WindowsX64BgfxShaderProfiles m_shaders = new();
+
     /// <summary>
     /// Gets the immutable SDK invocation for this platform and backend pairing.
     /// </summary>
-    public static BgfxNativeBuildProfile nativeProfile { get; } = new WindowsX64BgfxBuildProfile();
+    public BgfxNativeBuildProfile nativeProfile { get; } = new WindowsX64BgfxBuildProfile();
 
     /// <summary>
     /// Gets the explicit shader configuration used by this integration.
     /// </summary>
-    public static BgfxShaderTargetProfile shaderProfile => WindowsX64BgfxShaderProfiles.target;
+    public BgfxShaderTargetProfile shaderProfile => m_shaders.target;
 
     /// <summary>
     /// Creates the scoped content factory using the caller's protected offline tool deployment.
@@ -33,7 +35,7 @@ public static class WindowsX64BgfxIntegration
     /// <exception cref="ArgumentNullException">
     /// The selected tools are null.
     /// </exception>
-    public static GameContentCompilerFactory CreateContentCompilerFactory(ToolRunner tools)
+    public GameContentCompilerFactory CreateContentCompilerFactory(ToolRunner tools)
     {
         ArgumentNullException.ThrowIfNull(tools);
         return (
@@ -45,7 +47,12 @@ public static class WindowsX64BgfxIntegration
             serialization,
             types,
             shaderProfile,
-            [GraphicsApi.direct3D11, GraphicsApi.direct3D12, GraphicsApi.vulkan, GraphicsApi.openGL],
+            [
+                new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
+                new GraphicsApi(GraphicsApi.DIRECT3D12_ID),
+                new GraphicsApi(GraphicsApi.VULKAN_ID),
+                new GraphicsApi(GraphicsApi.OPEN_GL_ID)
+            ],
             tools
         );
     }

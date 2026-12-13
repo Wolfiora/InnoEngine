@@ -113,7 +113,10 @@ public sealed class EditorApplicationTests
             automationDiscoveryDirectory = Path.Combine(project, "Endpoints"),
             keyboard = keyboard ? new EditorKeyboardPolicy(KeyModifier.Control, "Super") : null!,
             adapterCatalog = adapters,
-            shell = new ShellOptions { adapters = selection ?? new StandardAdapterSelection().Create(StorageBackendID.fileSystem) },
+            shell = new ShellOptions
+            {
+                adapters = selection ?? new StandardAdapterSelection().Create(new StorageBackendID(StorageBackendID.FILE_SYSTEM))
+            },
             presentation = PreflightPresentationProvider.BACKEND_ID,
             createPresentation = (
                 _,

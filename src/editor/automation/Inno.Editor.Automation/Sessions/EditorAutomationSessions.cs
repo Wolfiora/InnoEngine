@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using Inno.Core.IO;
 
 namespace Inno.Editor.Automation;
@@ -10,12 +13,12 @@ namespace Inno.Editor.Automation;
 /// <summary>
 /// Publishes and reads current-user discovery records; connecting to the endpoint establishes actual liveness.
 /// </summary>
-public static class EditorAutomationSessions
+public sealed class EditorAutomationSessions
 {
     /// <summary>
     /// Gets the current user's dedicated Editor discovery directory.
     /// </summary>
-    public static string defaultDirectory
+    public string defaultDirectory
         => Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "InnoEngine",
@@ -33,7 +36,7 @@ public static class EditorAutomationSessions
     /// Valid record snapshots in session-identity order. Unreadable, damaged and stale-format records are omitted.
     /// Callers must handshake before displaying a session as connectable.
     /// </returns>
-    public static IReadOnlyList<EditorAutomationSession> Discover(string directory)
+    public IReadOnlyList<EditorAutomationSession> Discover(string directory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         if (!Directory.Exists(directory))
@@ -70,13 +73,35 @@ public static class EditorAutomationSessions
         return Array.AsReadOnly(sessions.OrderBy(static session => session.sessionID).ToArray());
     }
 
-    internal static string Publish(
+    /// <summary>
+    /// Connects to the selected current-user endpoint and verifies the exact live session before returning ownership.
+    /// </summary>
+    /// <param name="session">
+    /// Explicit discovery record, whose session-qualified pipe name is validated before connecting.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels connection or handshake and releases the partially opened transport.
+    /// </param>
+    /// <returns>
+    /// An owned connected client. The caller must dispose it when finished or disconnected.
+    /// </returns>
+    public async Task<EditorAutomationClient> ConnectAsync(
+        EditorAutomationSession session,
+        CancellationToken cancellationToken = default
+    ) {
+        var (client, _) = await ConnectWithHandshakeAsync(session, cancellationToken).ConfigureAwait(false);
+        return client;
+    }
+
+    internal string Publish(
         string directory,
         EditorAutomationSession session
     ) {
-        string root = CurrentUserDirectory.Ensure(directory);
+        var userDirectory = new CurrentUserDirectory();
+        var atomicFile = new AtomicFile();
+        string root = userDirectory.Ensure(directory);
         string path = Path.Combine(root, session.sessionID.ToString("N") + ".json");
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             path,
             JsonSerializer.SerializeToUtf8Bytes(session, EditorAutomationJsonContext.Default.EditorAutomationSession),
             overwrite: false
@@ -84,5 +109,44 @@ public static class EditorAutomationSessions
         return path;
     }
 
-    internal static string PipeName(Guid sessionID) => "inno-" + sessionID.ToString("N");
+    internal string PipeName(Guid sessionID) => "inno-" + sessionID.ToString("N");
+
+    internal async Task<(EditorAutomationClient client, EditorAutomationResponse handshake)> ConnectWithHandshakeAsync(
+        EditorAutomationSession session,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(session);
+        if (session.sessionID == Guid.Empty || session.protocolVersion != EditorAutomationProtocol.PROTOCOL_VERSION
+            || session.pipeName != PipeName(session.sessionID)
+        ) {
+            throw new ArgumentException("The discovery record does not identify a current Editor endpoint.", nameof(session));
+        }
+        var pipe = new NamedPipeClientStream(
+            ".",
+            session.pipeName,
+            PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+        var client = new EditorAutomationClient(session, pipe);
+        try
+        {
+            await pipe.ConnectAsync(2000, cancellationToken).ConfigureAwait(false);
+            EditorAutomationResponse response = await client.SendAsync(new EditorAutomationRequest
+            {
+                sessionID = session.sessionID,
+                requestID = Guid.NewGuid(),
+                operation = "hello"
+            }, cancellationToken).ConfigureAwait(false);
+            if (response.status != "Succeeded")
+            {
+                throw new IOException("The Editor rejected this session handshake: " + response.message);
+            }
+            return (client, response);
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
+    }
 }

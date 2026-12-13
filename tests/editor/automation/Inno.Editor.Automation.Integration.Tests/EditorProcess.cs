@@ -10,6 +10,7 @@ namespace Inno.Editor.Automation.Integration.Tests;
 
 internal sealed class EditorProcess : IAsyncDisposable
 {
+    private readonly EditorAutomationSessions m_editorAutomationSessions = new();
     private readonly Process m_process;
     private readonly Task<string> m_output;
     private readonly Task<string> m_errors;
@@ -57,7 +58,7 @@ internal sealed class EditorProcess : IAsyncDisposable
             {
                 throw new InvalidOperationException($"Editor exit {m_process.ExitCode}.\n{await m_errors}\n{await m_output}");
             }
-            if (EditorAutomationSessions.Discover(EditorAutomationSessions.defaultDirectory)
+            if (m_editorAutomationSessions.Discover(m_editorAutomationSessions.defaultDirectory)
                 .Any(candidate => candidate.sessionID == sessionID)
             ) {
                 throw new InvalidOperationException("The Editor did not retire its discovery record.");
@@ -83,9 +84,10 @@ internal sealed class EditorProcess : IAsyncDisposable
         try
         {
             Stopwatch elapsed = Stopwatch.StartNew();
+            var sessions = new EditorAutomationSessions();
             while (!process.HasExited && elapsed.Elapsed < TimeSpan.FromMinutes(2))
             {
-                EditorAutomationSession? session = EditorAutomationSessions.Discover(EditorAutomationSessions.defaultDirectory)
+                EditorAutomationSession? session = sessions.Discover(sessions.defaultDirectory)
                     .SingleOrDefault(candidate => candidate.processID == process.Id && candidate.projectDirectory == project);
                 if (session is not null)
                 {

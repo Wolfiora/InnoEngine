@@ -19,6 +19,10 @@ namespace Inno.Benchmark.Rendering;
 [MemoryDiagnoser]
 public class RenderResourceBenchmarks
 {
+    private readonly RenderTargetArtifactPath m_renderTargetArtifactPath = new();
+    private readonly RenderShaderArtifactCodec m_renderShaderArtifactCodec = new();
+
+    private readonly SerializationContext m_emptyContext = new();
     private readonly byte[] m_pixels = new byte[320 * 256 * 4];
     private readonly RenderPersistentResourceID m_id = new("bench.raw");
     private readonly RenderTextureDescriptor m_descriptor = new(320, 256, RenderTextureFormat.RGBA8, RenderTextureUsage.Sampled);
@@ -51,12 +55,12 @@ public class RenderResourceBenchmarks
                 [new ShaderTechniquePass(new ShaderPassRoleID("draw"), "main")]
             )]
         );
-        shader.SetDefinition(definition, m_services.serialization, SerializationContext.empty);
+        shader.SetDefinition(definition, m_services.serialization, m_emptyContext);
         m_material = new MaterialAsset { shader = shader };
         var artifact = new RenderShaderArtifact(
             "Benchmark",
             "bench.metal",
-            RenderShaderVariant.empty,
+            new RenderShaderVariant(),
             new ShaderInterface([]),
             [new RenderShaderPassArtifact(
                 "main",
@@ -65,18 +69,18 @@ public class RenderResourceBenchmarks
                 new ShaderInterface([]),
                 [new RenderShaderStageArtifact(ShaderStage.Vertex, [1]), new RenderShaderStageArtifact(ShaderStage.Fragment, [1])]
             )],
-            m_services.serialization.Serialize(definition, SerializationContext.empty)
+            m_services.serialization.Serialize(definition, m_emptyContext)
         );
         var payloads = new Dictionary<ContentKey, byte[]>
         {
-            [new ContentKey(RenderTargetArtifactPath.GetTexturePath(m_texture.GetTextureArtifactReference()))] = m_pixels,
+            [new ContentKey(m_renderTargetArtifactPath.GetTexturePath(m_texture.GetTextureArtifactReference()))] = m_pixels,
             [new ContentKey(
-                RenderTargetArtifactPath.GetShaderPath(
+                m_renderTargetArtifactPath.GetShaderPath(
                     shader.identity.persistentID,
                     m_device.capabilities.backend,
-                    RenderShaderVariant.empty
+                    new RenderShaderVariant()
                 )
-            )] = RenderShaderArtifactCodec.Encode(artifact)
+            )] = m_renderShaderArtifactCodec.Encode(artifact)
         };
         m_content = new CountingStore(new ContentTestStore(payloads));
         m_runtime = new RenderRuntime(
@@ -84,7 +88,7 @@ public class RenderResourceBenchmarks
             m_device,
             m_reporter,
             targetArtifacts:
-                new ContentRenderTargetArtifactProvider(m_content, m_services.serialization, SerializationContext.empty)
+                new ContentRenderTargetArtifactProvider(m_content, m_services.serialization, m_emptyContext)
         );
         m_runtime.Attach();
     }

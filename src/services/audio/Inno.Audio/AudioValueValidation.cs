@@ -3,9 +3,9 @@ using Inno.Core.Mathematics;
 
 namespace Inno.Audio;
 
-internal static class AudioValueValidation
+internal readonly struct AudioValueValidation
 {
-    internal static void RequireFinite(
+    internal void RequireFinite(
         Vector3 value,
         string parameterName
     ) {

@@ -30,14 +30,14 @@ internal sealed class AddComponentCommand(
         => Targets(context).Count > 0
            && Targets(context).All(value => value.isRuntimeValid && edits.CanEdit(value))
            && IsAvailable(context.argument)
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Every target must be an editable object and the component type must be available.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("Every target must be an editable object and the component type must be available.");
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext<GameObject, TypeRef> context)
         => Targets(context).Count > 0 && IsAvailable(context.argument)
-           ? EditorActionPresentation.visible
-           : EditorActionPresentation.hidden;
+           ? new EditorActionPresentation(true)
+           : new EditorActionPresentation(false);
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -57,10 +57,10 @@ internal sealed class AddComponentCommand(
             GameComponent component = queries.FindDeclaration(context.argument, SceneObjectKind.Component) is { } declaration
                                       ? edits.AddSerializedComponent(target, declaration)
                                       : edits.AddComponent(target, context.argument.Resolve(types));
-            created.Add(EditorObjectReference.Capture(component));
+            created.Add(new EditorObjectReference(component));
         }
         transaction.Commit();
-        return EditorActionResult.Success(created.ToArray());
+        return new EditorActionResult(created.ToArray());
     }
 
     private bool IsAvailable(TypeRef type)

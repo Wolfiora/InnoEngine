@@ -13,9 +13,9 @@ internal sealed class AutomationLargeArtifactAction : EditorAction
     {
         var bytes = new byte[BYTE_COUNT];
         Array.Fill(bytes, (byte)0xFB);
-        return EditorActionResult.SuccessWithArtifact(
+        return new EditorActionResult(
             new Dictionary<string, string> { ["publication"] = "saved" },
-            EditorActionArtifact.FromOwnedBytes("image/png", bytes)
+            new EditorActionArtifact("image/png", bytes, takeOwnership: true)
         );
     }
 }

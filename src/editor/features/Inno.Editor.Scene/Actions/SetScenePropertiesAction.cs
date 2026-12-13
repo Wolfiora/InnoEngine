@@ -19,15 +19,15 @@ internal sealed class SetScenePropertiesAction(SceneEdits edits) : EditorAction<
         if (context.targets.Count == 0
             || context.targets.Any(target => target is not EngineObject engineObject || !edits.CanEdit(engineObject))
         ) {
-            return EditorActionAvailability.Unavailable("Every target must be an editable scene object.");
+            return new EditorActionAvailability("Every target must be an editable scene object.");
         }
         ScenePropertyAssignment[]? assignments = context.argument.assignments;
         return assignments is null || assignments.Length is 0 or > ScenePropertyAssignments.MAX_ASSIGNMENTS
                || assignments.Any(static assignment => string.IsNullOrWhiteSpace(assignment.property))
-               ? EditorActionAvailability.Unavailable(
+               ? new EditorActionAvailability(
                    $"Between 1 and {ScenePropertyAssignments.MAX_ASSIGNMENTS} named property assignments are required."
                )
-               : EditorActionAvailability.available;
+               : new EditorActionAvailability();
     }
 
     /// <inheritdoc/>
@@ -37,6 +37,6 @@ internal sealed class SetScenePropertiesAction(SceneEdits edits) : EditorAction<
         string? mergeKey = context.operationID == Guid.Empty ? null : "gesture:" + context.operationID.ToString("N");
         EngineObject[] targets = context.targets.Cast<EngineObject>().ToArray();
         edits.ApplyPropertyAssignmentSet(targets, context.argument.assignments, mergeKey, context.cancellationToken);
-        return EditorActionResult.Success(targets.Select(EditorObjectReference.Capture).ToArray());
+        return new EditorActionResult(targets.Select(static target => new EditorObjectReference(target)).ToArray());
     }
 }

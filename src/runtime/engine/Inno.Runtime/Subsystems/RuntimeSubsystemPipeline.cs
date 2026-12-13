@@ -310,7 +310,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         {
             m_resources.Dispose();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -423,7 +423,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
             {
                 RetireEntry(entry);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -575,7 +575,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
             {
                 entry.subsystem.Detach();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -591,7 +591,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
             {
                 entry.subsystem.Dispose();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -605,7 +605,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         {
             entry.resources.Dispose();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }

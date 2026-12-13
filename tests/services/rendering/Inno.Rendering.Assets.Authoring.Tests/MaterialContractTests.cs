@@ -9,7 +9,7 @@ public sealed class MaterialContractTests
     {
         var block = new MaterialPropertyBlock();
         var id = new ShaderPropertyID("amount");
-        block.Set(id, MaterialValue.FromFloat(0.5f));
+        block.Set(id, new MaterialValue(0.5f));
         Assert.True(block.TryGet(id, out MaterialValue value));
         Assert.Equal(MaterialValueKind.Float, value.kind);
         Assert.Equal(0.5f, value.vector.x);

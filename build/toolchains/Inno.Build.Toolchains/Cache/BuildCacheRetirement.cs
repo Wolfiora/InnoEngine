@@ -23,6 +23,7 @@ internal sealed class BuildCacheRetirement
         IReadOnlyList<BuildCacheArtifactDescriptor> candidates,
         CancellationToken cancellationToken
     ) {
+        var leases = new FileLeaseSource();
         List<string> retired = [];
         var skipped = new HashSet<string>(m_cachePaths.comparer);
         var failures = new Dictionary<string, string>(m_cachePaths.comparer);
@@ -50,7 +51,7 @@ internal sealed class BuildCacheRetirement
                 {
                     m_cachePaths.RequireChild(owner.directory, owner.coordinationPath);
                     ownerLeases.Add(
-                        await FileLease.AcquireAsync(owner.coordinationPath, TimeSpan.Zero, cancellationToken).ConfigureAwait(false)
+                        await leases.AcquireAsync(owner.coordinationPath, TimeSpan.Zero, cancellationToken).ConfigureAwait(false)
                     );
                 }
                 catch (TimeoutException)
@@ -77,7 +78,7 @@ internal sealed class BuildCacheRetirement
                     m_cachePaths.RequireChild(fresh.artifacts[path].owner.directory, path);
                     artifactLeases.Add(
                         path,
-                        await FileLease.AcquireAsync(
+                        await leases.AcquireAsync(
                             fresh.artifacts[path].artifact.leasePath,
                             TimeSpan.Zero,
                             cancellationToken

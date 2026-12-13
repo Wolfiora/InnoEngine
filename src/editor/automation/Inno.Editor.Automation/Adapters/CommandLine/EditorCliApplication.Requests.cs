@@ -9,9 +9,9 @@ using System.Threading.Tasks;
 
 namespace Inno.Editor.Automation;
 
-public static partial class EditorCliApplication
+public sealed partial class EditorCliApplication
 {
-    private static async Task<int> SendAsync(
+    private async Task<int> SendAsync(
         EditorAutomationRequest request,
         EditorAutomationClient client,
         TimeSpan timeout,
@@ -23,7 +23,7 @@ public static partial class EditorCliApplication
         return response.status is "Succeeded" or "Running" ? 0 : 1;
     }
 
-    private static async Task<EditorAutomationResponse> ExchangeAsync(
+    private async Task<EditorAutomationResponse> ExchangeAsync(
         EditorAutomationRequest request,
         EditorAutomationClient client,
         TimeSpan timeout,
@@ -44,13 +44,13 @@ public static partial class EditorCliApplication
         return await client.SendCancelableAsync(request, requestCancellation, operation.Token);
     }
 
-    private static async Task<int> ListSessionsAsync(
+    private async Task<int> ListSessionsAsync(
         EditorCliOptions options,
         TextWriter output,
         TextWriter error,
         CancellationToken cancellationToken
     ) {
-        IReadOnlyList<EditorAutomationSession> sessions = EditorAutomationSessions.Discover(options.discovery);
+        IReadOnlyList<EditorAutomationSession> sessions = m_editorAutomationSessions.Discover(options.discovery);
         // Probes run concurrently so stale endpoint records cost one probe timeout in total.
         Task<(EditorAutomationResponse? response, string? failure)>[] probes = sessions
             .Select(session => ProbeSessionAsync(session, cancellationToken))
@@ -71,7 +71,7 @@ public static partial class EditorCliApplication
         return 0;
     }
 
-    private static async Task<(EditorAutomationResponse? response, string? failure)> ProbeSessionAsync(
+    private async Task<(EditorAutomationResponse? response, string? failure)> ProbeSessionAsync(
         EditorAutomationSession session,
         CancellationToken cancellationToken
     ) {
@@ -83,7 +83,7 @@ public static partial class EditorCliApplication
         probe.CancelAfter(TimeSpan.FromSeconds(3));
         try
         {
-            var (client, handshake) = await EditorAutomationClient.ConnectWithHandshakeAsync(session, probe.Token);
+            var (client, handshake) = await m_editorAutomationSessions.ConnectWithHandshakeAsync(session, probe.Token);
             using (client)
             {
                 return (handshake, null);
@@ -96,7 +96,7 @@ public static partial class EditorCliApplication
         }
     }
 
-    private static bool IsProcessRunning(int processID)
+    private bool IsProcessRunning(int processID)
     {
         try
         {
@@ -109,7 +109,7 @@ public static partial class EditorCliApplication
         }
     }
 
-    private static EditorAutomationRequest ReadFile(string path)
+    private EditorAutomationRequest ReadFile(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length is <= 0 or > EditorAutomationProtocol.MAX_MESSAGE_BYTES)
@@ -118,14 +118,14 @@ public static partial class EditorCliApplication
         }
         var bytes = new byte[(int)stream.Length];
         stream.ReadExactly(bytes);
-        return EditorAutomationProtocol.ReadRequest(bytes);
+        return m_editorAutomationProtocol.ReadRequest(bytes);
     }
 
-    private static async Task WriteAsync(
+    private async Task WriteAsync(
         TextWriter output,
         EditorAutomationResponse response
     ) {
-        await output.WriteLineAsync(Encoding.UTF8.GetString(EditorAutomationProtocol.WriteResponse(response)));
+        await output.WriteLineAsync(Encoding.UTF8.GetString(m_editorAutomationProtocol.WriteResponse(response)));
         await output.FlushAsync();
     }
 }

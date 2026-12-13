@@ -9,6 +9,7 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public sealed class EditorTextAnalysisCache
 {
+    private readonly EditorTextLanguages m_editorTextLanguages = new();
     private EditorTextSnapshot? m_snapshot;
     private WeakReference<IEditorTextLanguage>? m_provider;
     private long m_inputRevision;
@@ -37,7 +38,7 @@ public sealed class EditorTextAnalysisCache
         ArgumentNullException.ThrowIfNull(interactions);
         IEditorTextLanguage? provider = snapshot is null
                                         ? null
-                                        : EditorTextLanguages.Find(interactions, snapshot.languageID) as IEditorTextLanguage;
+                                        : m_editorTextLanguages.Find(interactions, snapshot.languageID) as IEditorTextLanguage;
         long inputRevision = provider?.inputRevision ?? 0;
         bool sameProvider = provider is null && m_provider is null;
         if (m_provider?.TryGetTarget(out IEditorTextLanguage? previous) == true)

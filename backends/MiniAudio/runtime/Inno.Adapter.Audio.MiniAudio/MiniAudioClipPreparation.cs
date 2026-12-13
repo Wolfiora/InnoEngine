@@ -12,6 +12,7 @@ namespace Inno.Adapter.Audio.MiniAudio;
 
 internal sealed class MiniAudioClipPreparation : IDisposable
 {
+    private readonly AtomicFile m_atomicFile = new();
     private readonly CancellationTokenSource m_cancellation = new();
 
     internal MiniAudioClipPreparation(
@@ -105,7 +106,7 @@ internal sealed class MiniAudioClipPreparation : IDisposable
                     await output.FlushAsync(cancellationToken).ConfigureAwait(false);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
-                AtomicFile.Install(candidate, path, overwrite: false);
+                m_atomicFile.Install(candidate, path, overwrite: false);
             }
             finally
             {

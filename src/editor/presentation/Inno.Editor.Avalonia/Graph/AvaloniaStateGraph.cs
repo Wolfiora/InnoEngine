@@ -12,8 +12,9 @@ namespace Inno.Editor.Avalonia;
 /// </summary>
 public sealed class AvaloniaStateGraph
 {
-    private static readonly GraphPortID INPUT = new("in");
-    private static readonly GraphPortID OUTPUT = new("out");
+    private readonly GraphNodePalette m_palette = new();
+    private readonly GraphPortID m_input = new("in");
+    private readonly GraphPortID m_output = new("out");
     private readonly AvaloniaGraphCanvas m_canvas = new() { directedEdges = true };
 
     /// <summary>
@@ -128,14 +129,14 @@ public sealed class AvaloniaStateGraph
                 node.title,
                 [
                     new AvaloniaGraphCanvas.Port(
-                        new GraphEndpoint(id, INPUT),
+                        new GraphEndpoint(id, m_input),
                         GraphPortDirection.Input,
                         "In",
                         "State",
                         "EditorControlBorderBrush"
                     ),
                     new AvaloniaGraphCanvas.Port(
-                        new GraphEndpoint(id, OUTPUT),
+                        new GraphEndpoint(id, m_output),
                         GraphPortDirection.Output,
                         "Out",
                         "State",
@@ -143,14 +144,14 @@ public sealed class AvaloniaStateGraph
                     )
                 ],
                 null,
-                headerAccent: AvaloniaGraphCanvas.NodeAccent(id.value, node.color),
+                headerAccent: m_palette.NodeAccent(id.value, node.color),
                 isDefaultState: node.isDefault
             );
         }).ToArray();
-        GraphEdgeRecord[] projectedEdges = edges.Select(static edge => new GraphEdgeRecord(
+        GraphEdgeRecord[] projectedEdges = edges.Select(edge => new GraphEdgeRecord(
             EdgeID(edge.id),
-            new GraphEndpoint(NodeID(edge.from), OUTPUT),
-            new GraphEndpoint(NodeID(edge.to), INPUT)
+            new GraphEndpoint(NodeID(edge.from), m_output),
+            new GraphEndpoint(NodeID(edge.to), m_input)
         )).ToArray();
         m_canvas.Present(projectedNodes, projectedEdges, []);
     }
@@ -200,7 +201,7 @@ public sealed class AvaloniaStateGraph
         progress
     );
 
-    private static GraphNodeID NodeID(Guid id) => new(id.ToString("D"));
+    private GraphNodeID NodeID(Guid id) => new(id.ToString("D"));
 
-    private static GraphEdgeID EdgeID(Guid id) => new(id.ToString("D"));
+    private GraphEdgeID EdgeID(Guid id) => new(id.ToString("D"));
 }

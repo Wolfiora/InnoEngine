@@ -69,11 +69,11 @@ public sealed partial class ShaderDocuments
                 )
             )
         ) {
-            return EditorActionAvailability.Unavailable("Stage inputs, outputs, and function boundaries cannot be collapsed.");
+            return new EditorActionAvailability("Stage inputs, outputs, and function boundaries cannot be collapsed.");
         }
         string[] stages = selected
             .Select(
-                node => ShaderGraphDocument.Read(
+                node => m_shaderGraphDocument.Read(
                     node,
                     ShaderGraphDocument.STAGE_KEY,
                     string.Empty,
@@ -85,12 +85,12 @@ public sealed partial class ShaderDocuments
             .ToArray();
         if (stages.Length != 1 || stages[0].Length == 0)
         {
-            return EditorActionAvailability.Unavailable("The selected nodes must belong to exactly one Shader stage.");
+            return new EditorActionAvailability("The selected nodes must belong to exactly one Shader stage.");
         }
         HashSet<GraphNodeID> ids = selected.Select(static node => node.id).ToHashSet();
         return graph.edges.Any(edge => ids.Contains(edge.input.nodeID) != ids.Contains(edge.output.nodeID))
-               ? EditorActionAvailability.available
-               : EditorActionAvailability.Unavailable("The selection has no edges crossing its boundary.");
+               ? new EditorActionAvailability()
+               : new EditorActionAvailability("The selection has no edges crossing its boundary.");
     }
 
     internal EditorActionResult CollapseSelection(
@@ -108,7 +108,7 @@ public sealed partial class ShaderDocuments
         GraphNodeRecord[] nodes = parent.nodes.Where(node => selected.Contains(node.id)).ToArray();
         string stage = nodes
             .Select(
-                node => ShaderGraphDocument.Read(
+                node => m_shaderGraphDocument.Read(
                     node,
                     ShaderGraphDocument.STAGE_KEY,
                     string.Empty,
@@ -146,11 +146,11 @@ public sealed partial class ShaderDocuments
                 )
             )
             .ToArray();
-        ShaderDefinition parentDefinition = ShaderGraphDocument.ReadDefinition(parent, m_serialization, context);
+        ShaderDefinition parentDefinition = m_shaderGraphDocument.ReadDefinition(parent, m_serialization, context);
         HashSet<string> ownedBindings = nodes
             .Where(static node => node.definitionID == "inno.shader.stage-input")
             .Select(
-                node => ShaderGraphDocument.Read(
+                node => m_shaderGraphDocument.Read(
                     node,
                     ShaderGraphDocument.SETTINGS_KEY,
                     new ShaderGraphInputSettings(),
@@ -165,7 +165,7 @@ public sealed partial class ShaderDocuments
             [],
             []
         );
-        GraphDocument child = ShaderGraphDocument.Create(childDefinition, m_serialization, context);
+        GraphDocument child = m_shaderGraphDocument.Create(childDefinition, m_serialization, context);
         string displayName = SuggestedName(parent, selected);
         var nodeSettings = new ShaderGraphNodeSettings
         {
@@ -174,7 +174,7 @@ public sealed partial class ShaderDocuments
             kind = ShaderGraphNodeKind.Function,
             effect = outputs.Length == 0 ? ShaderGraphNodeEffect.SideEffect : ShaderGraphNodeEffect.Pure
         };
-        ShaderGraphNodes.WriteSettings(child, nodeSettings, m_serialization, context);
+        m_shaderGraphNodes.WriteSettings(child, nodeSettings, m_serialization, context);
         float minX = nodes.Min(static node => node.position.x);
         float minY = nodes.Min(static node => node.position.y);
         var remap = new Dictionary<GraphNodeID, GraphNodeID>();
@@ -215,7 +215,7 @@ public sealed partial class ShaderDocuments
             };
             boundary.SetValue(
                 ShaderGraphDocument.SETTINGS_KEY,
-                ShaderGraphDocument.Encode(new ShaderGraphNodeInputSettings { ports = inputs }, m_serialization, context)
+                m_shaderGraphDocument.Encode(new ShaderGraphNodeInputSettings { ports = inputs }, m_serialization, context)
             );
             child.AddNode(boundary);
             for (int index = 0; index < inputGroups.Length; index++)
@@ -241,7 +241,7 @@ public sealed partial class ShaderDocuments
             };
             boundary.SetValue(
                 ShaderGraphDocument.SETTINGS_KEY,
-                ShaderGraphDocument.Encode(
+                m_shaderGraphDocument.Encode(
                     new ShaderGraphNodeOutputSettings { ports = outputs },
                     m_serialization,
                     context
@@ -262,9 +262,9 @@ public sealed partial class ShaderDocuments
 
         AssetPath path = UniquePath(document.path, displayName);
         using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction("Collapse Shader Subgraph");
-        AssetFileEntry created = browser.CreateSource(path, GraphDocumentCodec.Encode(child, m_serialization));
+        AssetFileEntry created = browser.CreateSource(path, m_graphCodec.Encode(child, m_serialization));
         Guid sourceID = AssetID(created);
-        ShaderGraphNodeInterface nodeInterface = ShaderGraphNodes.ReadInterface(child, m_serialization, context);
+        ShaderGraphNodeInterface nodeInterface = m_shaderGraphNodes.ReadInterface(child, m_serialization, context);
         GraphDocument candidate = parent.Clone();
         foreach (GraphNodeID id in selected)
         {
@@ -274,12 +274,12 @@ public sealed partial class ShaderDocuments
         {
             position = new(nodes.Average(static node => node.position.x), nodes.Average(static node => node.position.y))
         };
-        call.SetValue(ShaderGraphDocument.STAGE_KEY, ShaderGraphDocument.Encode(stage, m_serialization, context));
-        call.SetValue("sourceId", ShaderGraphDocument.Encode(sourceID, m_serialization, context));
-        call.SetValue("sourcePath", ShaderGraphDocument.Encode(path.ToString(), m_serialization, context));
+        call.SetValue(ShaderGraphDocument.STAGE_KEY, m_shaderGraphDocument.Encode(stage, m_serialization, context));
+        call.SetValue("sourceId", m_shaderGraphDocument.Encode(sourceID, m_serialization, context));
+        call.SetValue("sourcePath", m_shaderGraphDocument.Encode(path.ToString(), m_serialization, context));
         call.SetValue(
             ShaderGraphNodes.INTERFACE_KEY,
-            ShaderGraphDocument.Encode(nodeInterface, m_serialization, context)
+            m_shaderGraphDocument.Encode(nodeInterface, m_serialization, context)
         );
         candidate.AddNode(call);
         for (int index = 0; index < inputGroups.Length; index++)
@@ -312,7 +312,7 @@ public sealed partial class ShaderDocuments
         }).Where(static group => group.nodes.Length != 0).ToArray();
         candidate.SetMetadata(
             ShaderGraphGroup.METADATA_KEY,
-            ShaderGraphDocument.Encode(groups, m_serialization, context)
+            m_shaderGraphDocument.Encode(groups, m_serialization, context)
         );
         EditorActionResult result = CompleteSelection(
             action,
@@ -360,18 +360,18 @@ public sealed partial class ShaderDocuments
         return path;
     }
 
-    private static ShaderGraphNodePortDefinition Port(
+    private ShaderGraphNodePortDefinition Port(
         string id,
         ShaderSourceType type,
         bool required
     ) => new()
     {
         id = id,
-        type = ShaderGraphType.Capture(type),
+        type = new ShaderGraphType(type),
         required = required
     };
 
-    private static string Unique(
+    private string Unique(
         string candidate,
         string fallback,
         HashSet<string> used

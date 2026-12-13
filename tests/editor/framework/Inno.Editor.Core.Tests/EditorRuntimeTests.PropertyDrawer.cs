@@ -14,7 +14,7 @@ public sealed partial class EditorRuntimeTests
     {
         IEditorInteractionHost interactions = m_runtime.interactions;
         IEditorDocumentService documents = interactions.documents;
-        AssetPath path = AssetPath.Project("Assets/Example.ispriteatlas2d");
+        var path = new AssetPath(new AssetSourceID(), "Assets/Example.ispriteatlas2d");
         Guid assetID = Guid.NewGuid();
         Assert.Null(interactions.OpenDocumentInspector(typeof(ExactInspectorTarget), path, assetID, () => true));
 
@@ -47,7 +47,7 @@ public sealed partial class EditorRuntimeTests
     public void InstalledNativeInspectorDisplaysReadOnlyContentWithoutOpeningOrReusingADraft()
     {
         IEditorInteractionHost interactions = m_runtime.interactions;
-        AssetPath path = AssetPath.Parse("plugin.rendering2d::Assets/Example.ispriteatlas2d");
+        var path = new AssetPath("plugin.rendering2d::Assets/Example.ispriteatlas2d");
         Guid assetID = Guid.NewGuid();
         bool current = true;
         var (content, documentID) = interactions.OpenDocumentInspector(typeof(ExactInspectorTarget), path, assetID, () => current)!.Value;
@@ -205,7 +205,7 @@ public sealed partial class EditorRuntimeTests
         IEditorInteractionHost interactions = m_runtime.interactions;
         var target = new SelectionQueueTarget();
         Assert.True(m_identities.Register(target));
-        EditorObjectReference reference = EditorObjectReference.Capture(target);
+        var reference = new EditorObjectReference(target);
         Assert.Null(interactions.OpenPropertyDrawer(reference, "other", "0"));
         EditorPanelContent first = Assert.IsType<EditorPanelContent>(interactions.OpenPropertyDrawer(reference, "value", "0"));
         Action firstClick = ObserveClick(first);
@@ -268,7 +268,7 @@ public sealed partial class EditorRuntimeTests
         IEditorInteractionHost interactions = m_runtime.interactions;
         var target = new SelectionQueueTarget();
         Assert.True(m_identities.Register(target));
-        EditorObjectReference reference = EditorObjectReference.Capture(target);
+        var reference = new EditorObjectReference(target);
         EditorPanelContent open = Assert.IsType<EditorPanelContent>(interactions.OpenPropertyDrawer(reference, "value", "0"));
         Action click = ObserveClick(open);
         click();

@@ -63,6 +63,11 @@ public sealed class NativeArtifactPublisher
         Func<NativeBuildContext, string, IReadOnlyList<NativeArtifact>>? describeOutputs = null,
         CancellationToken cancellationToken = default
     ) {
+        var leases = new FileLeaseSource();
+        var atomicFile = new AtomicFile();
+        var directories = new ProcessDirectoryStore();
+        var paths = new PathBoundary();
+        var atomicDirectory = new AtomicDirectory();
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(recipe);
         ArgumentNullException.ThrowIfNull(build);
@@ -107,7 +112,7 @@ public sealed class NativeArtifactPublisher
             cancellationToken
         );
         using FileLease workspaceUse = await workspaces.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
-        using FileLease ownership = await FileLease.AcquireAsync(
+        using FileLease ownership = await leases.AcquireAsync(
             intermediate + ".lock",
             Timeout.InfiniteTimeSpan,
             cancellationToken
@@ -123,7 +128,7 @@ public sealed class NativeArtifactPublisher
             throw new InvalidOperationException($"Native inputs for '{component}' changed while waiting for ownership.");
         }
         workspaces.BeginWorkingDirectory(intermediate, intermediate + ".lock", targetID, cancellationToken);
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             Path.Combine(intermediate, "recipe.json"),
             JsonSerializer.SerializeToUtf8Bytes(new
             {
@@ -190,7 +195,7 @@ public sealed class NativeArtifactPublisher
             }
         }
 
-        using ProcessOwnedDirectory candidateOwner = await ProcessOwnedDirectory.CreateAsync(
+        using ProcessOwnedDirectory candidateOwner = await directories.CreateAsync(
             Path.Combine(context.engineRoot, "artifacts", "native"),
             cancellationToken
         ).ConfigureAwait(false);
@@ -212,7 +217,7 @@ public sealed class NativeArtifactPublisher
                 ).ConfigureAwait(false);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            if (!PathBoundary.EnumerateFiles(output).Any())
+            if (!paths.EnumerateFiles(output).Any())
             {
                 throw new InvalidOperationException($"Native component '{component}' produced no output files.");
             }
@@ -239,7 +244,7 @@ public sealed class NativeArtifactPublisher
             m_nativeArtifactManifest.Write(
                 staging,
                 describeOutputs?.Invoke(scoped, output)
-                ?? PathBoundary.EnumerateFiles(output)
+                ?? paths.EnumerateFiles(output)
                     .Select(file => new NativeArtifact(Path.GetRelativePath(output, file), file, NativeArtifactRole.SupportFile))
                     .ToArray()
             );
@@ -253,7 +258,7 @@ public sealed class NativeArtifactPublisher
             ) {
                 try
                 {
-                    AtomicDirectory.Install(staging, destination);
+                    atomicDirectory.Install(staging, destination);
                 }
                 catch (DirectoryCleanupException cleanupFailure)
                 {

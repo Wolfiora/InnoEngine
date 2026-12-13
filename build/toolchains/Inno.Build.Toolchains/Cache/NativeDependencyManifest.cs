@@ -177,8 +177,10 @@ public sealed partial class NativeDependencyManifest
         string outputDirectory,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         string root = context.engineRoot;
-        string output = PathBoundary.RequireUnlinkedPath(root, Path.GetFullPath(outputDirectory));
+        string output = paths.RequireUnlinkedPath(root, Path.GetFullPath(outputDirectory));
         if (products.aggregateDirectory is not null)
         {
             return await ExportAggregateAsync(context, plan, products, output, cancellationToken).ConfigureAwait(false);
@@ -322,7 +324,7 @@ public sealed partial class NativeDependencyManifest
             output,
             plan.productID + "-" + context.RequireToolchain().targetID + "-" + context.configuration + ".json"
         );
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             destination,
             JsonSerializer.SerializeToUtf8Bytes(
                 new Selection(assets.ToArray(), [], "platform-packages"),
@@ -371,6 +373,7 @@ public sealed partial class NativeDependencyManifest
         ProductNativeBuildPlan plan,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
         m_toolchainEnvironment.ValidateConfiguration(configuration);
         string root = Path.GetFullPath(engineRoot);
         Selection selection = ReadSelection(selectionPath);
@@ -431,7 +434,7 @@ public sealed partial class NativeDependencyManifest
                 throw new InvalidDataException("The native payload requires a registered platform name.");
             }
             string store = Path.GetDirectoryName(Path.GetFullPath(selectionPath))!;
-            return PathBoundary.RequireUnlinkedPath(store, PathBoundary.Resolve(store, $"{target}/native/{digest}.zip"));
+            return paths.RequireUnlinkedPath(store, paths.Resolve(store, $"{target}/native/{digest}.zip"));
         }
 
         await VerifySourcesAsync().ConfigureAwait(false);
@@ -469,7 +472,7 @@ public sealed partial class NativeDependencyManifest
                 string archive = Archive(asset.sha256);
                 if (!Directory.Exists(directory)
                     || asset.binding is { } requiredBinding
-                       && !Directory.Exists(PathBoundary.Resolve(Path.Combine(root, "artifacts"), requiredBinding.directory))
+                       && !Directory.Exists(paths.Resolve(Path.Combine(root, "artifacts"), requiredBinding.directory))
                 ) {
                     using (FileStream payload = File.OpenRead(archive))
                     {
@@ -526,8 +529,8 @@ public sealed partial class NativeDependencyManifest
                         usesRuntimeImports = binding.runtimeImports,
                         artifactDirectory = bindingDirectory,
                         artifactOwnerDirectory = owner,
-                        bindingsPath = PathBoundary.Resolve(bindingDirectory, binding.managed),
-                        nativeDirectory = PathBoundary.Resolve(bindingDirectory, binding.native)
+                        bindingsPath = paths.Resolve(bindingDirectory, binding.managed),
+                        nativeDirectory = paths.Resolve(bindingDirectory, binding.native)
                     };
                     if (bindings.TryGetValue(step.component.nativeProject, out NativeBindingGenerationDescriptor? previous)
                         && previous.fingerprint != generation.fingerprint
@@ -634,7 +637,7 @@ public sealed partial class NativeDependencyManifest
             {
                 throw new InvalidDataException("Native dependency artifact is outside its exact declared owner.");
             }
-            return PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(Path.Combine(root, "artifacts"), relative));
+            return paths.RequireUnlinkedPath(root, paths.Resolve(Path.Combine(root, "artifacts"), relative));
         }
     }
 

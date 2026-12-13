@@ -67,6 +67,7 @@ public static class ValidationTestExecution
         string? nativeDependencies,
         CancellationToken cancellationToken
     ) {
+        var atomicFile = new AtomicFile();
         if (assemblies.Count == 0 || assemblies.Any(pair => !File.Exists(pair.Value)) || !File.Exists(logger))
         {
             throw new InvalidDataException("Execution requires compiled test assemblies and their VSTest discovery logger.");
@@ -278,7 +279,7 @@ public static class ValidationTestExecution
                     Stopwatch.GetElapsedTime(tick).TotalSeconds
                 )
             );
-            AtomicFile.WriteAllBytes(Path.Combine(results, "execution-summary.json"), JsonSerializer.SerializeToUtf8Bytes(stages));
+            atomicFile.WriteAllBytes(Path.Combine(results, "execution-summary.json"), JsonSerializer.SerializeToUtf8Bytes(stages));
         }
     }
 

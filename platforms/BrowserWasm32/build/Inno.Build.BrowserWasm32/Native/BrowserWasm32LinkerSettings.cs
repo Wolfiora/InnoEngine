@@ -5,13 +5,10 @@ namespace Inno.Build.BrowserWasm32;
 /// <summary>
 /// Owns the target's native library formats and linker policy.
 /// </summary>
-public static class BrowserWasm32LinkerSettings
+public sealed class BrowserWasm32LinkerSettings
 {
     /// <summary>
-    /// Creates the target linker plan without inspecting component names.
+    /// Gets the archive naming plan shared by the selected Browser product.
     /// </summary>
-    /// <returns>
-    /// The immutable target linker plan.
-    /// </returns>
-    public static NativeLinkPlan Create() => new(staticLibraryExtension: ".a");
+    public NativeLinkPlan plan { get; } = new(staticLibraryExtension: ".a");
 }

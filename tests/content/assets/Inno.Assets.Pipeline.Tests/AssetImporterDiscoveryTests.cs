@@ -43,7 +43,7 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
                 deferUnavailableExtensions = true
             }
         );
-        AssetPath path = AssetPath.Project("surface.extensionasset");
+        var path = new AssetPath(new AssetSourceID(), "surface.extensionasset");
         Assert.True(pipeline.TryGetInfo(path, out AssetInfo? pending));
         Assert.Equal(AssetImportStatus.Pending, pending!.status);
         Assert.Equal(DiagnosticSeverity.Info, Assert.Single(Assert.Single(sink.reports.Values).diagnostics).severity);
@@ -121,7 +121,7 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
                 deferUnavailableExtensions = true,
                 sourceMounts =
                 [
-                    new AssetSourceMount(AssetSourceID.project, workspace.assetRoot, false),
+                    new AssetSourceMount(new AssetSourceID(), workspace.assetRoot, false),
                     new AssetSourceMount(source, package.assetRoot, true)
                 ]
             }
@@ -159,12 +159,12 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
                 deferUnavailableExtensions = true
             }
         );
-        Assert.True(pipeline.TryGetInfo(AssetPath.Project("bad.mutableasset"), out AssetInfo? bad));
+        Assert.True(pipeline.TryGetInfo(new AssetPath(new AssetSourceID(), "bad.mutableasset"), out AssetInfo? bad));
         Assert.Equal(AssetImportStatus.Failed, bad!.status);
         workspace.WriteText("surface.extensionasset", "authored");
         pipeline.Rescan();
         m_modules.Rebuild();
-        Assert.True(pipeline.TryGetInfo(AssetPath.Project("surface.extensionasset"), out AssetInfo? waiting));
+        Assert.True(pipeline.TryGetInfo(new AssetPath(new AssetSourceID(), "surface.extensionasset"), out AssetInfo? waiting));
         Assert.Equal(AssetImportStatus.Pending, waiting!.status);
         ExtensionDependentImporter.available = true;
         pipeline.CompleteExtensionDiscovery();
@@ -173,7 +173,7 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
         Assert.Throws<InvalidDataException>(m_modules.Rebuild);
         ExtensionDependentImporter.available = true;
         m_modules.Rebuild();
-        Assert.True(pipeline.TryGetInfo(AssetPath.Project("surface.extensionasset"), out AssetInfo? recovered));
+        Assert.True(pipeline.TryGetInfo(new AssetPath(new AssetSourceID(), "surface.extensionasset"), out AssetInfo? recovered));
         Assert.Equal(AssetImportStatus.Imported, recovered!.status);
         Assert.Equal(waiting.persistentID, recovered.persistentID);
     }
@@ -199,19 +199,19 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
                 deferUnavailableExtensions = true
             }
         );
-        Assert.True(pipeline.TryGetInfo(AssetPath.Project("surface.extensionasset"), out AssetInfo? root));
+        Assert.True(pipeline.TryGetInfo(new AssetPath(new AssetSourceID(), "surface.extensionasset"), out AssetInfo? root));
         workspace.WriteText("material.extensiondependent", reference ? root!.persistentID.ToString() : "surface.extensionasset");
         pipeline.Rescan();
-        Assert.True(pipeline.TryGetInfo(AssetPath.Project("material.extensiondependent"), out AssetInfo? pending));
+        Assert.True(pipeline.TryGetInfo(new AssetPath(new AssetSourceID(), "material.extensiondependent"), out AssetInfo? pending));
         Assert.Equal(AssetImportStatus.Pending, pending!.status);
         Assert.Contains(pending.diagnostics, static text => text.Contains("tests.surface", StringComparison.Ordinal));
         InvalidOperationException unavailable = Assert.Throws<InvalidOperationException>(() =>
-            pipeline.Load<ExtensionDependentAsset>(AssetPath.Project("surface.extensionasset")));
+            pipeline.Load<ExtensionDependentAsset>(new AssetPath(new AssetSourceID(), "surface.extensionasset")));
         Assert.Null(unavailable.InnerException);
         ExtensionDependentImporter.available = true;
-        Assert.True(pipeline.Import(AssetPath.Project("surface.extensionasset")));
+        Assert.True(pipeline.Import(new AssetPath(new AssetSourceID(), "surface.extensionasset")));
         pipeline.Rescan();
-        Assert.True(pipeline.TryGetInfo(AssetPath.Project("material.extensiondependent"), out AssetInfo? restored));
+        Assert.True(pipeline.TryGetInfo(new AssetPath(new AssetSourceID(), "material.extensiondependent"), out AssetInfo? restored));
         Assert.Equal(AssetImportStatus.Imported, restored!.status);
         Assert.Equal(pending.persistentID, restored.persistentID);
     }
@@ -232,7 +232,7 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
             m_logs,
             new AssetPipelineOptions { assetRoot = workspace.assetRoot, libraryRoot = workspace.libraryRoot }
         );
-        HookAsset previous = pipeline.Load<HookAsset>(AssetPath.Project("value.hookasset"));
+        HookAsset previous = pipeline.Load<HookAsset>(new AssetPath(new AssetSourceID(), "value.hookasset"));
         byte[] previousMeta = File.ReadAllBytes(workspace.SourcePath("value.hookasset.imeta"));
         var observer = new CatalogObserver();
         using IDisposable registration = m_modules.RegisterCatalogParticipant(observer);
@@ -242,7 +242,7 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
         {
             Assert.Same(previous, m_identities.Get<AssetObject>(previous.identity.persistentID));
             Assert.Equal("previous", Encoding.UTF8.GetString(previous.runtimePayload.Span));
-            Assert.False(pipeline.TryGetInfo(AssetPath.Project("new.txt"), out _));
+            Assert.False(pipeline.TryGetInfo(new AssetPath(new AssetSourceID(), "new.txt"), out _));
             Assert.False(File.Exists(workspace.SourcePath("new.txt.imeta")));
         };
         observer.activate = () =>
@@ -265,7 +265,7 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
             Assert.Equal("previous", Encoding.UTF8.GetString(previous.runtimePayload.Span));
             Assert.Equal(previousMeta, File.ReadAllBytes(workspace.SourcePath("value.hookasset.imeta")));
             Assert.False(File.Exists(workspace.SourcePath("new.txt.imeta")));
-            Assert.False(pipeline.TryGetInfo(AssetPath.Project("new.txt"), out _));
+            Assert.False(pipeline.TryGetInfo(new AssetPath(new AssetSourceID(), "new.txt"), out _));
         }
         else
         {
@@ -301,12 +301,12 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
             m_logs,
             new AssetPipelineOptions { assetRoot = workspace.assetRoot, libraryRoot = workspace.libraryRoot }
         );
-        TextAsset previous = pipeline.Load<TextAsset>(AssetPath.Project("value.txt"));
+        TextAsset previous = pipeline.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt"));
         var observer = new CatalogObserver();
         using IDisposable registration = m_modules.RegisterCatalogParticipant(observer);
         workspace.WriteText("value.txt", "candidate");
         using AssetSourceMountTransaction candidate = pipeline.PrepareSourceMounts(pipeline.sourceMounts);
-        TextAsset replacement = candidate.Load<TextAsset>(AssetPath.Project("value.txt"));
+        TextAsset replacement = candidate.Load<TextAsset>(new AssetPath(new AssetSourceID(), "value.txt"));
         observer.activate = () =>
         {
             Assert.Same(previous, m_identities.Get<AssetObject>(previous.identity.persistentID));
@@ -321,7 +321,7 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
             m_modules.Rebuild();
         }
         Assert.Same(previous, m_identities.Get<AssetObject>(previous.identity.persistentID));
-        Assert.True(candidate.TryGetInfo(AssetPath.Project("value.txt"), out _));
+        Assert.True(candidate.TryGetInfo(new AssetPath(new AssetSourceID(), "value.txt"), out _));
         observer.activate = null;
         if (reject)
         {
@@ -346,12 +346,12 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
 
         PrivateConstructorAsset asset = Assert.IsType<PrivateConstructorAsset>(
-            loader.Load(AssetPath.Project("Private/item.privateasset"), typeof(PrivateConstructorAsset))
+            loader.Load(new AssetPath(new AssetSourceID(), "Private/item.privateasset"), typeof(PrivateConstructorAsset))
         );
 
         Assert.Equal("private", asset.value);
         m_types.Rebuild();
-        Assert.Same(asset, loader.Load(AssetPath.Project("Private/item.privateasset"), typeof(PrivateConstructorAsset)));
+        Assert.Same(asset, loader.Load(new AssetPath(new AssetSourceID(), "Private/item.privateasset"), typeof(PrivateConstructorAsset)));
     }
 
     [Fact]
@@ -362,8 +362,8 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
         workspace.WriteText("Graphs/b.depgraph2", string.Empty);
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
 
-        Assert.IsType<DependencyAsset>(loader.Load(AssetPath.Project("Graphs/a.depgraph"), typeof(DependencyAsset)));
-        Assert.IsType<DependencyAsset>(loader.Load(AssetPath.Project("Graphs/b.depgraph2"), typeof(DependencyAsset)));
+        Assert.IsType<DependencyAsset>(loader.Load(new AssetPath(new AssetSourceID(), "Graphs/a.depgraph"), typeof(DependencyAsset)));
+        Assert.IsType<DependencyAsset>(loader.Load(new AssetPath(new AssetSourceID(), "Graphs/b.depgraph2"), typeof(DependencyAsset)));
     }
 
     [Fact]
@@ -372,7 +372,7 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("Conflict/initialize.txt", "initialize");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        Assert.True(loader.Import(AssetPath.Project("Conflict/initialize.txt")));
+        Assert.True(loader.Import(new AssetPath(new AssetSourceID(), "Conflict/initialize.txt")));
         InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
             () => m_modules.Load(new DotNetModuleSource
             {
@@ -401,7 +401,7 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
         ImporterConflictProbe.duplicateExtension = true;
 
         InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
-            () => loader.Import(AssetPath.Project("Conflict/value.conflict"))
+            () => loader.Import(new AssetPath(new AssetSourceID(), "Conflict/value.conflict"))
         );
 
         Assert.Contains("extension", exception.Message, StringComparison.OrdinalIgnoreCase);

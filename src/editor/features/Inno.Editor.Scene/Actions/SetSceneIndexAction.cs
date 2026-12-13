@@ -17,13 +17,13 @@ internal sealed class SetSceneIndexAction(
     protected override EditorActionAvailability Query(EditorActionContext<GameScene, int> context)
         => context.targets.Count == 1 && context.target.isLoaded
            && context.argument >= 0 && context.argument < workspace.scenes.Count
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Select exactly one loaded scene and an index within the loaded scenes.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("Select exactly one loaded scene and an index within the loaded scenes.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameScene, int> context)
     {
         edits.SetSceneIndex(context.target, context.argument);
-        return EditorActionResult.Success(EditorObjectReference.Capture(context.target));
+        return new EditorActionResult(new EditorObjectReference(context.target));
     }
 }

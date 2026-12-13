@@ -1,4 +1,5 @@
 using System;
+using Inno.Core.Events;
 using Inno.Core.Input;
 using Inno.Core.Serialization;
 
@@ -70,4 +71,21 @@ public sealed class EditorRuntimeInput : ISerializable
     /// </summary>
     [SerializableProperty]
     public double value { get; set; }
+
+    internal Event CreateEvent()
+        => kind switch
+    {
+        EditorRuntimeInputKind.KeyDown => new KeyPressedEvent(0, key),
+        EditorRuntimeInputKind.KeyUp => new KeyReleasedEvent(0, key),
+        EditorRuntimeInputKind.PointerMove => new MouseMovedEvent(0, x, y),
+        EditorRuntimeInputKind.PointerDown => new MouseButtonPressedEvent(0, button),
+        EditorRuntimeInputKind.PointerUp => new MouseButtonReleasedEvent(0, button),
+        EditorRuntimeInputKind.Scroll => new MouseScrolledEvent(0, x, y),
+        EditorRuntimeInputKind.Text => new TextInputEvent(0, text),
+        EditorRuntimeInputKind.GamepadConnect => new GamepadEvent(gamepad, GamepadEventKind.Connected),
+        EditorRuntimeInputKind.GamepadValue
+            => new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, control, value),
+        EditorRuntimeInputKind.GamepadDisconnect => new GamepadEvent(gamepad, GamepadEventKind.Disconnected),
+        _ => throw new ArgumentException($"Unknown runtime input kind '{kind}'.", nameof(kind))
+    };
 }

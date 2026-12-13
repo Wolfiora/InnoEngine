@@ -10,6 +10,46 @@ namespace Inno.Rendering;
 public readonly record struct GraphicsApi : IComparable<GraphicsApi>
 {
     /// <summary>
+    /// Non-rendering backend for validation.
+    /// </summary>
+    public const string NOOP_ID = "Noop";
+
+    /// <summary>
+    /// Direct3D 11 renderer.
+    /// </summary>
+    public const string DIRECT3D11_ID = "Direct3D11";
+
+    /// <summary>
+    /// Direct3D 12 renderer.
+    /// </summary>
+    public const string DIRECT3D12_ID = "Direct3D12";
+
+    /// <summary>
+    /// Apple Metal renderer.
+    /// </summary>
+    public const string METAL_ID = "Metal";
+
+    /// <summary>
+    /// Khronos Vulkan renderer.
+    /// </summary>
+    public const string VULKAN_ID = "Vulkan";
+
+    /// <summary>
+    /// Desktop OpenGL renderer.
+    /// </summary>
+    public const string OPEN_GL_ID = "OpenGL";
+
+    /// <summary>
+    /// OpenGL ES renderer.
+    /// </summary>
+    public const string OPEN_GLES_ID = "OpenGLES";
+
+    /// <summary>
+    /// WebGPU renderer.
+    /// </summary>
+    public const string WEB_GPU_ID = "WebGPU";
+
+    /// <summary>
     /// Creates an open, stable backend identity without registering a backend implementation.
     /// </summary>
     /// <param name="value">
@@ -20,7 +60,8 @@ public readonly record struct GraphicsApi : IComparable<GraphicsApi>
     /// </exception>
     public GraphicsApi(string value)
     {
-        if (!IsPortableIdentifier(value))
+        var parser = new GraphicsApiParser();
+        if (!parser.IsPortableIdentifier(value))
         {
             throw new ArgumentException(
                 "Graphics API IDs must begin with a letter or digit and use only portable letters, numbers, dots, underscores or hyphens.",
@@ -29,46 +70,6 @@ public readonly record struct GraphicsApi : IComparable<GraphicsApi>
         }
         this.value = value;
     }
-
-    /// <summary>
-    /// Non-rendering backend for validation.
-    /// </summary>
-    public static GraphicsApi noop { get; } = new("Noop");
-
-    /// <summary>
-    /// Direct3D 11 renderer.
-    /// </summary>
-    public static GraphicsApi direct3D11 { get; } = new("Direct3D11");
-
-    /// <summary>
-    /// Direct3D 12 renderer.
-    /// </summary>
-    public static GraphicsApi direct3D12 { get; } = new("Direct3D12");
-
-    /// <summary>
-    /// Apple Metal renderer.
-    /// </summary>
-    public static GraphicsApi metal { get; } = new("Metal");
-
-    /// <summary>
-    /// Khronos Vulkan renderer.
-    /// </summary>
-    public static GraphicsApi vulkan { get; } = new("Vulkan");
-
-    /// <summary>
-    /// Desktop OpenGL renderer.
-    /// </summary>
-    public static GraphicsApi openGL { get; } = new("OpenGL");
-
-    /// <summary>
-    /// OpenGL ES renderer.
-    /// </summary>
-    public static GraphicsApi openGLES { get; } = new("OpenGLES");
-
-    /// <summary>
-    /// WebGPU renderer.
-    /// </summary>
-    public static GraphicsApi webGPU { get; } = new("WebGPU");
 
     /// <summary>
     /// Gets the stable backend identity used by target artifacts and provider selection.
@@ -98,45 +99,4 @@ public readonly record struct GraphicsApi : IComparable<GraphicsApi>
     /// The identity, or an empty string for an uninitialized value.
     /// </returns>
     public override string ToString() => value ?? string.Empty;
-
-    /// <summary>
-    /// Parses an open backend identity without consulting a closed engine-side backend list.
-    /// </summary>
-    /// <param name="value">
-    /// The exact stable backend identity.
-    /// </param>
-    /// <param name="api">
-    /// The parsed value, or default when parsing fails.
-    /// </param>
-    /// <returns>
-    /// True when the identifier is portable and nonempty.
-    /// </returns>
-    public static bool TryParse(
-        string? value,
-        out GraphicsApi api
-    ) {
-        api = default;
-        if (!IsPortableIdentifier(value))
-        {
-            return false;
-        }
-        api = new GraphicsApi(value!);
-        return true;
-    }
-
-    private static bool IsPortableIdentifier(string? candidate)
-    {
-        if (string.IsNullOrEmpty(candidate) || !char.IsAsciiLetterOrDigit(candidate[0]))
-        {
-            return false;
-        }
-        foreach (char character in candidate)
-        {
-            if (!(char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.'))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
 }

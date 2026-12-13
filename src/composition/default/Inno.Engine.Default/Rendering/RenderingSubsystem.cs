@@ -5,5 +5,5 @@ namespace Inno.Engine.Default;
 
 internal sealed class RenderingSubsystem
 {
-    internal RuntimeSubsystemBinding Create(RenderRuntime context) => RuntimeSubsystemBinding.For(_ => context);
+    internal RuntimeSubsystemBinding Create(RenderRuntime context) => new RuntimeSubsystemBinding<RenderRuntime>(_ => context);
 }

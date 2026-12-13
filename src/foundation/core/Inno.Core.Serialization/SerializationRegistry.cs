@@ -11,6 +11,11 @@ namespace Inno.Core.Serialization;
 /// </summary>
 public sealed class SerializationRegistry : IDisposable
 {
+    private readonly PropertySnapshotPipeline m_properties = new();
+    private readonly PropertySnapshotBinaryFormat m_propertyFormat = new();
+    private readonly BinarySerializationFormat m_binaryFormat = new();
+    private readonly ValuePipeline m_values = new();
+    private readonly SerializationContext m_emptyContext = new();
     private readonly ConverterRegistry m_converters;
     private readonly TypeCatalog m_types;
     private readonly ISerializationMetadataSource m_metadata;
@@ -163,7 +168,7 @@ public sealed class SerializationRegistry : IDisposable
         EnsureInitialized();
         ArgumentNullException.ThrowIfNull(value);
         using ConverterRegistryLease converters = m_converters.Capture();
-        return PropertySnapshotPipeline.Capture(value, CreateContext(context), converters);
+        return m_properties.Capture(value, CreateContext(context), converters);
     }
 
     /// <summary>
@@ -198,13 +203,13 @@ public sealed class SerializationRegistry : IDisposable
         EnsureInitialized();
         ArgumentNullException.ThrowIfNull(value);
         using ConverterRegistryLease converters = m_converters.Capture();
-        SerializationPropertySnapshot snapshot = PropertySnapshotPipeline.CaptureProperty(
+        SerializationPropertySnapshot snapshot = m_properties.CaptureProperty(
             value,
             propertyName,
             CreateContext(context),
             converters
         );
-        return PropertySnapshotBinaryFormat.Encode([snapshot]);
+        return m_propertyFormat.Encode([snapshot]);
     }
 
     /// <summary>
@@ -232,7 +237,7 @@ public sealed class SerializationRegistry : IDisposable
         EnsureInitialized();
         ArgumentNullException.ThrowIfNull(value);
         using ConverterRegistryLease converters = m_converters.Capture();
-        return PropertySnapshotPipeline.CaptureData(value, CreateContext(context), converters, null).value;
+        return m_properties.CaptureData(value, CreateContext(context), converters, null).value;
     }
 
     /// <summary>
@@ -252,7 +257,7 @@ public sealed class SerializationRegistry : IDisposable
     {
         EnsureInitialized();
         ArgumentNullException.ThrowIfNull(snapshots);
-        return PropertySnapshotBinaryFormat.Encode(snapshots);
+        return m_propertyFormat.Encode(snapshots);
     }
 
     /// <summary>
@@ -268,7 +273,7 @@ public sealed class SerializationRegistry : IDisposable
     public IReadOnlyList<SerializationPropertySnapshot> DecodePropertySnapshots(ReadOnlySpan<byte> data)
     {
         EnsureInitialized();
-        return PropertySnapshotBinaryFormat.Decode(data);
+        return m_propertyFormat.Decode(data);
     }
 
     /// <summary>
@@ -307,8 +312,8 @@ public sealed class SerializationRegistry : IDisposable
         var operation = new SerializationOperation(CreateContext(null), converters);
         try
         {
-            SerializationNode node = ValuePipeline.Write(value, type, operation, name, allowDefaultObject: false);
-            return PropertySnapshotBinaryFormat.Encode([new KeyValuePair<string, SerializationNode>(name, node)]);
+            SerializationNode node = m_values.Write(value, type, operation, name, allowDefaultObject: false);
+            return m_propertyFormat.Encode([new KeyValuePair<string, SerializationNode>(name, node)]);
         }
         finally
         {
@@ -340,7 +345,7 @@ public sealed class SerializationRegistry : IDisposable
         var values = new Dictionary<string, object?>(StringComparer.Ordinal);
         try
         {
-            foreach (SerializationPropertySnapshot snapshot in PropertySnapshotBinaryFormat.Decode(data))
+            foreach (SerializationPropertySnapshot snapshot in m_propertyFormat.Decode(data))
             {
                 if (!declarations.TryGetValue(snapshot.name, out Type? type))
                 {
@@ -350,8 +355,8 @@ public sealed class SerializationRegistry : IDisposable
                 {
                     throw new ArgumentException("A scalar property declaration is required.", nameof(declarations));
                 }
-                SerializationNode node = BinarySerializationFormat.Decode(snapshot.dataSpan);
-                values.Add(snapshot.name, ValuePipeline.Read(node, type, operation, snapshot.name, allowDefaultObject: false));
+                SerializationNode node = m_binaryFormat.Decode(snapshot.dataSpan);
+                values.Add(snapshot.name, m_values.Read(node, type, operation, snapshot.name, allowDefaultObject: false));
             }
             operation.Complete();
             return values;
@@ -405,7 +410,7 @@ public sealed class SerializationRegistry : IDisposable
             throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown property restore mode.");
         }
         using ConverterRegistryLease converters = m_converters.Capture();
-        return PropertySnapshotPipeline.Restore(target, snapshots, mode, CreateContext(context), converters);
+        return m_properties.Restore(target, snapshots, mode, CreateContext(context), converters);
     }
 
     /// <summary>
@@ -452,13 +457,7 @@ public sealed class SerializationRegistry : IDisposable
             throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown property restore mode.");
         }
         using ConverterRegistryLease converters = m_converters.Capture();
-        return PropertySnapshotPipeline.Restore(
-            target,
-            PropertySnapshotBinaryFormat.Decode(data),
-            mode,
-            CreateContext(context),
-            converters
-        );
+        return m_properties.Restore(target, m_propertyFormat.Decode(data), mode, CreateContext(context), converters);
     }
 
     /// <summary>
@@ -541,7 +540,7 @@ public sealed class SerializationRegistry : IDisposable
         var operation = new SerializationOperation(CreateContext(context), converters, snapshotCapture: true);
         try
         {
-            SerializationNode root = ValuePipeline.WriteRoot(value, typeof(T), operation, previous?.root);
+            SerializationNode root = m_values.WriteRoot(value, typeof(T), operation, previous?.root);
             return ReferenceEquals(root, previous?.root) ? previous! : new SerializationSnapshot(root);
         }
         finally
@@ -608,11 +607,11 @@ public sealed class SerializationRegistry : IDisposable
         EnsureInitialized();
         ArgumentNullException.ThrowIfNull(target);
         using ConverterRegistryLease converters = m_converters.Capture();
-        SerializationNode root = BinarySerializationFormat.Decode(bytes);
+        SerializationNode root = m_binaryFormat.Decode(bytes);
         var operation = new SerializationOperation(CreateContext(context), converters);
         try
         {
-            ValuePipeline.RestoreRoot(target, root, target.GetType(), operation);
+            m_values.RestoreRoot(target, root, target.GetType(), operation);
             operation.Complete();
         }
         catch
@@ -696,8 +695,8 @@ public sealed class SerializationRegistry : IDisposable
         var operation = new SerializationOperation(CreateContext(context), converters);
         try
         {
-            SerializationNode root = ValuePipeline.WriteRoot(value, typeof(T), operation);
-            return BinarySerializationFormat.Encode(root);
+            SerializationNode root = m_values.WriteRoot(value, typeof(T), operation);
+            return m_binaryFormat.Encode(root);
         }
         finally
         {
@@ -712,11 +711,11 @@ public sealed class SerializationRegistry : IDisposable
     ) where T : class, ISerializable
     {
         ArgumentNullException.ThrowIfNull(converters);
-        SerializationNode root = BinarySerializationFormat.Decode(bytes);
+        SerializationNode root = m_binaryFormat.Decode(bytes);
         var operation = new SerializationOperation(CreateContext(context), converters);
         try
         {
-            T result = (T)ValuePipeline.ReadRoot(root, typeof(T), operation);
+            T result = (T)m_values.ReadRoot(root, typeof(T), operation);
             operation.Complete();
             return result;
         }
@@ -739,7 +738,7 @@ public sealed class SerializationRegistry : IDisposable
         {
             var writer = new SerializationWriter(operation, null, "$", typeof(object));
             write(writer);
-            return BinarySerializationFormat.Encode(writer.Complete());
+            return m_binaryFormat.Encode(writer.Complete());
         }
         finally
         {
@@ -755,7 +754,7 @@ public sealed class SerializationRegistry : IDisposable
     ) {
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(converters);
-        SerializationNode decoded = BinarySerializationFormat.Decode(bytes);
+        SerializationNode decoded = m_binaryFormat.Decode(bytes);
         if (decoded is not ObjectSerializationNode root)
         {
             throw new InvalidOperationException("The advanced serialization root must be an object.");
@@ -779,7 +778,7 @@ public sealed class SerializationRegistry : IDisposable
 
     private SerializationContext CreateContext(SerializationContext? context)
     {
-        context ??= SerializationContext.empty;
+        context ??= m_emptyContext;
         if (context.TryGet<TypeCatalog>(out TypeCatalog? types) && ReferenceEquals(types, m_types)
             && context.TryGet<SerializationRegistry>(out SerializationRegistry? registry) && ReferenceEquals(registry, this)
             && context.TryGet<ISerializationMetadataSource>(out ISerializationMetadataSource? metadata)

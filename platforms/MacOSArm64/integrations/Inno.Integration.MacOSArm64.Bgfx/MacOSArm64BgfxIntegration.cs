@@ -9,17 +9,19 @@ namespace Inno.Integration.MacOSArm64.Bgfx;
 /// <summary>
 /// Connects platform publication facts to BGFX compilation without owning a product component list.
 /// </summary>
-public static class MacOSArm64BgfxIntegration
+public sealed class MacOSArm64BgfxIntegration
 {
+    private readonly MacOSArm64BgfxShaderProfiles m_shaders = new();
+
     /// <summary>
     /// Gets the immutable SDK invocation for this platform and backend pairing.
     /// </summary>
-    public static BgfxNativeBuildProfile nativeProfile { get; } = new MacOSArm64BgfxBuildProfile();
+    public BgfxNativeBuildProfile nativeProfile { get; } = new MacOSArm64BgfxBuildProfile();
 
     /// <summary>
     /// Gets the explicit shader configuration used by this integration.
     /// </summary>
-    public static BgfxShaderTargetProfile shaderProfile => MacOSArm64BgfxShaderProfiles.target;
+    public BgfxShaderTargetProfile shaderProfile => m_shaders.target;
 
     /// <summary>
     /// Creates the scoped content factory using the caller's protected offline tool deployment.
@@ -33,13 +35,13 @@ public static class MacOSArm64BgfxIntegration
     /// <exception cref="ArgumentNullException">
     /// The selected tools are null.
     /// </exception>
-    public static GameContentCompilerFactory CreateContentCompilerFactory(ToolRunner tools)
+    public GameContentCompilerFactory CreateContentCompilerFactory(ToolRunner tools)
     {
         ArgumentNullException.ThrowIfNull(tools);
         return (
             assets,
             serialization,
             types
-        ) => new BgfxGameContentCompiler(assets, serialization, types, shaderProfile, [GraphicsApi.metal], tools);
+        ) => new BgfxGameContentCompiler(assets, serialization, types, shaderProfile, [new GraphicsApi(GraphicsApi.METAL_ID)], tools);
     }
 }

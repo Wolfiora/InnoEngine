@@ -17,6 +17,9 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
     private const int CACHE_BYTE_LIMIT = 512 * 1024 * 1024;
     private const string EXTENSION = ".snapshot";
     private readonly ScriptPackageSnapshot.Reader m_scriptPackageSnapshotReader = new();
+    private readonly PathBoundary m_paths = new();
+    private readonly FileLeaseSource m_leases = new();
+    private readonly AtomicFile m_atomicFile = new();
 
     private readonly ConcurrentDictionary<(string selection, bool refresh), TaskCompletionSource<ScriptPackageAssets>> m_requests = new();
 
@@ -95,7 +98,7 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
         {
             // The open file pins this archive across atomic replacement and eviction.
             using var stream = new FileStream(
-                PathBoundary.RequireUnlinkedPath(directory, SnapshotPath(selection)),
+                m_paths.RequireUnlinkedPath(directory, SnapshotPath(selection)),
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.Read | FileShare.Delete
@@ -124,9 +127,9 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
         cancellationToken.ThrowIfCancellationRequested();
         byte[] payload = snapshot.Serialize(assets);
         Directory.CreateDirectory(directory);
-        string path = PathBoundary.RequireUnlinkedPath(directory, SnapshotPath(snapshot.selection));
-        string gate = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, "publication.lock"));
-        using FileLease ownership = await FileLease.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+        string path = m_paths.RequireUnlinkedPath(directory, SnapshotPath(snapshot.selection));
+        string gate = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "publication.lock"));
+        using FileLease ownership = await m_leases.AcquireAsync(gate, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
         ScriptPackageSnapshot? previous = Read(snapshot.selection, refresh: true, out _, cancellationToken);
         if (previous is not null)
         {
@@ -152,7 +155,7 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
             retainedEntries++;
             retainedBytes += entry.Length;
         }
-        AtomicFile.WriteAllBytes(path, payload, overwrite: true, cancellationToken);
+        m_atomicFile.WriteAllBytes(path, payload, overwrite: true, cancellationToken);
     }
 
     private string SnapshotPath(string selection) => Path.Combine(directory, selection + EXTENSION);
@@ -163,10 +166,13 @@ internal sealed class ScriptPackageSnapshotStore(string directory)
            && (file.Attributes & FileAttributes.ReparsePoint) == 0;
 
     private bool IsStagedEntry(FileInfo file)
-        => file.Name.Length > 64 + EXTENSION.Length
-           && IsSnapshotName(file.Name)
-           && AtomicFile.IsCandidatePath(file.Name)
-           && (file.Attributes & FileAttributes.ReparsePoint) == 0;
+{
+        var atomicFile = new AtomicFile();
+        return file.Name.Length > 64 + EXTENSION.Length
+               && IsSnapshotName(file.Name)
+               && atomicFile.IsCandidatePath(file.Name)
+               && (file.Attributes & FileAttributes.ReparsePoint) == 0;
+    }
 
     private bool IsSnapshotName(string name)
         => name.AsSpan(64, EXTENSION.Length).SequenceEqual(EXTENSION)

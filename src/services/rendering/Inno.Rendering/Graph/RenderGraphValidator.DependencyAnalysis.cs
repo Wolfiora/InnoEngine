@@ -3,9 +3,9 @@ using Inno.Core.Diagnostics;
 
 namespace Inno.Rendering;
 
-internal static partial class RenderGraphValidator
+internal sealed partial class RenderGraphValidator
 {
-    private static void BuildResourceDependencies(
+    private void BuildResourceDependencies(
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,
         IReadOnlyList<RenderPassRecord> passes,
@@ -108,7 +108,7 @@ internal static partial class RenderGraphValidator
         }
     }
 
-    private static bool StoresResult(
+    private bool StoresResult(
         RenderPassRecord pass,
         RenderResourceKey key
     ) {
@@ -125,7 +125,7 @@ internal static partial class RenderGraphValidator
         return true;
     }
 
-    private static void BuildPhaseDependencies(
+    private void BuildPhaseDependencies(
         IReadOnlyList<RenderPassRecord> passes,
         IReadOnlyList<HashSet<int>> dependencies,
         int passStart
@@ -154,19 +154,19 @@ internal static partial class RenderGraphValidator
         }
     }
 
-    private static bool IsImported(
+    private bool IsImported(
         RenderResourceKey key,
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers
     ) => key.isTexture ? textures[key.index].imported : buffers[key.index].imported;
 
-    private static string GetResourceName(
+    private string GetResourceName(
         RenderResourceKey key,
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers
     ) => key.isTexture ? textures[key.index].name : buffers[key.index].name;
 
-    private static void AddDependency(
+    private void AddDependency(
         int dependency,
         int dependant,
         IReadOnlyList<HashSet<int>> dependencies,

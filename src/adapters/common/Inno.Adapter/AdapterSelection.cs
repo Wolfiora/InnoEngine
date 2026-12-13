@@ -75,7 +75,7 @@ public readonly struct AdapterSelection
         Require(ui, catalog.ui.supportedBackends, "UI");
     }
 
-    private static void Require<TBackend>(
+    private void Require<TBackend>(
         TBackend backend,
         IReadOnlyList<TBackend> available,
         string domain

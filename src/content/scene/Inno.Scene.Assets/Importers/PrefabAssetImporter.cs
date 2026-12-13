@@ -45,7 +45,7 @@ internal sealed class PrefabAssetImporter : AssetImporter<PrefabAsset>
         );
         envelope.Validate(EngineResourceEnvelope.PREFAB_KIND);
         AssetDependency[] dependencies = envelope.dependencies;
-        PrefabAsset asset = PrefabAsset.CreateImported(envelope.payload, dependencies);
+        var asset = new PrefabAsset(envelope.payload, dependencies);
         for (int i = 0; i < dependencies.Length; i++)
         {
             output.DependsOnAsset(dependencies[i]);

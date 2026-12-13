@@ -97,7 +97,7 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         ArgumentNullException.ThrowIfNull(material);
         ShaderAsset shader = material.shader
                              ?? throw new ArgumentException("A material must reference a shader before prewarming.", nameof(material));
-        RenderShaderVariant variant = RenderShaderVariant.FromMaterial(material);
+        var variant = new RenderShaderVariant(material);
         if (m_targetArtifacts is null)
         {
             throw new InvalidOperationException("No render target artifact provider is configured for this runtime.");
@@ -668,7 +668,7 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
             m_diagnostics.Resolve("RENDER_TEXTURE_RESOLVE_FAILED", sourceID);
             return true;
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
         {
             throw;
         }
@@ -827,7 +827,7 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         {
             m_retirement.Dispose();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -904,7 +904,7 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         m_textures.Sweep(entry => entry.lastUsedFrame < oldest);
     }
 
-    internal static RenderTargetArtifactStatus CombineOutputDependencies(
+    internal RenderTargetArtifactStatus CombineOutputDependencies(
         RenderTargetArtifactStatus left,
         RenderTargetArtifactStatus right
     ) => (left, right) switch

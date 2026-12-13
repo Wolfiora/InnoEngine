@@ -21,7 +21,7 @@ public abstract class RenderDevice
     /// <returns>
     /// An opaque texture handle suitable for the public render-device contract.
     /// </returns>
-    protected static PersistentTextureHandle CreatePersistentTextureHandle(
+    protected PersistentTextureHandle CreatePersistentTextureHandle(
         ulong value,
         uint generation
     ) => new(value, generation);
@@ -38,7 +38,7 @@ public abstract class RenderDevice
     /// <returns>
     /// An opaque buffer handle suitable for the public render-device contract.
     /// </returns>
-    protected static PersistentBufferHandle CreatePersistentBufferHandle(
+    protected PersistentBufferHandle CreatePersistentBufferHandle(
         ulong value,
         uint generation
     ) => new(value, generation);
@@ -55,7 +55,7 @@ public abstract class RenderDevice
     /// <returns>
     /// An opaque graphics pipeline handle.
     /// </returns>
-    protected static GraphicsPipelineHandle CreateGraphicsPipelineHandle(
+    protected GraphicsPipelineHandle CreateGraphicsPipelineHandle(
         ulong value,
         uint generation
     ) => new(value, generation);
@@ -72,7 +72,7 @@ public abstract class RenderDevice
     /// <returns>
     /// An opaque compute pipeline handle.
     /// </returns>
-    protected static ComputePipelineHandle CreateComputePipelineHandle(
+    protected ComputePipelineHandle CreateComputePipelineHandle(
         ulong value,
         uint generation
     ) => new(value, generation);
@@ -89,7 +89,7 @@ public abstract class RenderDevice
     /// <returns>
     /// An opaque presentation-surface handle.
     /// </returns>
-    protected static RenderSurfaceHandle CreateRenderSurfaceHandle(
+    protected RenderSurfaceHandle CreateRenderSurfaceHandle(
         ulong value,
         uint generation
     ) => new(value, generation);
@@ -106,7 +106,7 @@ public abstract class RenderDevice
     /// <returns>
     /// An opaque texture-readback handle.
     /// </returns>
-    protected static RenderTextureReadbackHandle CreateRenderTextureReadbackHandle(
+    protected RenderTextureReadbackHandle CreateRenderTextureReadbackHandle(
         ulong value,
         uint generation
     ) => new(value, generation);
@@ -120,7 +120,7 @@ public abstract class RenderDevice
     /// <returns>
     /// The backend resource identity and owning device generation.
     /// </returns>
-    protected static DeviceHandleIdentity GetHandleIdentity(PersistentTextureHandle handle) => new(handle.value, handle.deviceGeneration);
+    protected DeviceHandleIdentity GetHandleIdentity(PersistentTextureHandle handle) => new(handle.value, handle.deviceGeneration);
 
     /// <summary>
     /// Decodes a persistent buffer handle for backend lookup and generation validation.
@@ -131,7 +131,7 @@ public abstract class RenderDevice
     /// <returns>
     /// The backend resource identity and owning device generation.
     /// </returns>
-    protected static DeviceHandleIdentity GetHandleIdentity(PersistentBufferHandle handle) => new(handle.value, handle.deviceGeneration);
+    protected DeviceHandleIdentity GetHandleIdentity(PersistentBufferHandle handle) => new(handle.value, handle.deviceGeneration);
 
     /// <summary>
     /// Decodes a graphics pipeline handle for backend lookup and generation validation.
@@ -142,7 +142,7 @@ public abstract class RenderDevice
     /// <returns>
     /// The backend resource identity and owning device generation.
     /// </returns>
-    protected static DeviceHandleIdentity GetHandleIdentity(GraphicsPipelineHandle handle) => new(handle.value, handle.deviceGeneration);
+    protected DeviceHandleIdentity GetHandleIdentity(GraphicsPipelineHandle handle) => new(handle.value, handle.deviceGeneration);
 
     /// <summary>
     /// Decodes a compute pipeline handle for backend lookup and generation validation.
@@ -153,7 +153,7 @@ public abstract class RenderDevice
     /// <returns>
     /// The backend resource identity and owning device generation.
     /// </returns>
-    protected static DeviceHandleIdentity GetHandleIdentity(ComputePipelineHandle handle) => new(handle.value, handle.deviceGeneration);
+    protected DeviceHandleIdentity GetHandleIdentity(ComputePipelineHandle handle) => new(handle.value, handle.deviceGeneration);
 
     /// <summary>
     /// Decodes a presentation-surface handle for backend lookup and generation validation.
@@ -164,7 +164,7 @@ public abstract class RenderDevice
     /// <returns>
     /// The backend resource identity and owning device generation.
     /// </returns>
-    protected static DeviceHandleIdentity GetHandleIdentity(RenderSurfaceHandle handle) => new(handle.value, handle.deviceGeneration);
+    protected DeviceHandleIdentity GetHandleIdentity(RenderSurfaceHandle handle) => new(handle.value, handle.deviceGeneration);
 
     /// <summary>
     /// Decodes a texture-readback handle for backend lookup and generation validation.
@@ -175,7 +175,7 @@ public abstract class RenderDevice
     /// <returns>
     /// The backend resource identity and owning device generation.
     /// </returns>
-    protected static DeviceHandleIdentity GetHandleIdentity(RenderTextureReadbackHandle handle)
+    protected DeviceHandleIdentity GetHandleIdentity(RenderTextureReadbackHandle handle)
         => new(handle.value, handle.deviceGeneration);
 
     /// <summary>
@@ -187,7 +187,7 @@ public abstract class RenderDevice
     /// <returns>
     /// The graph resource index and owning graph generation.
     /// </returns>
-    protected static GraphHandleIdentity GetHandleIdentity(RenderTextureHandle handle) => new(handle.index, handle.generation);
+    protected GraphHandleIdentity GetHandleIdentity(RenderTextureHandle handle) => new(handle.index, handle.generation);
 
     /// <summary>
     /// Decodes a frame-scoped buffer handle for graph resource lookup.
@@ -198,7 +198,7 @@ public abstract class RenderDevice
     /// <returns>
     /// The graph resource index and owning graph generation.
     /// </returns>
-    protected static GraphHandleIdentity GetHandleIdentity(RenderBufferHandle handle) => new(handle.index, handle.generation);
+    protected GraphHandleIdentity GetHandleIdentity(RenderBufferHandle handle) => new(handle.index, handle.generation);
 
     /// <summary>
     /// Stores one decoded persistent device identity for use inside a concrete backend.

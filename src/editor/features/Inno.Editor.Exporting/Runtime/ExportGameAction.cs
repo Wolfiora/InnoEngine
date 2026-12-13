@@ -18,6 +18,6 @@ internal sealed class ExportGameAction(ExportWindowModule window) : EditorAction
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         window.OpenGame();
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

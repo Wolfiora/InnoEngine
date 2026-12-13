@@ -23,7 +23,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
 
         m_pipeline = resource;
         m_rasterState = null;
-        m_stencilState = RenderStencilState.disabled;
+        m_stencilState = m_disabledStencil;
         m_instanceDataBound = false;
     }
 
@@ -186,12 +186,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
 
         fixed (byte* data = value)
         {
-            BgfxNativeCalls.EncoderSetUniform(
-                m_encoder,
-                resource.uniform,
-                data,
-                checked((ushort)resource.descriptor.count)
-            );
+            EncoderSetUniform(resource.uniform, data, checked((ushort)resource.descriptor.count));
         }
     }
 
@@ -201,13 +196,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         RenderSamplerState sampler
     ) {
         BgfxShaderBindingResource resource = ResolveBinding(binding, RenderShaderBindingKind.Texture);
-        BgfxNativeCalls.EncoderSetTexture(
-            m_encoder,
-            checked((byte)resource.descriptor.slot),
-            resource.uniform,
-            texture,
-            SamplerFlags(sampler)
-        );
+        EncoderSetTexture(checked((byte)resource.descriptor.slot), resource.uniform, texture, SamplerFlags(sampler));
     }
 
     private void BindStorageTexture(
@@ -237,13 +226,12 @@ internal sealed unsafe partial class BgfxCommandEncoder
             );
         }
 
-        BgfxNativeCalls.EncoderSetImage(
-            m_encoder,
+        EncoderSetImage(
             checked((byte)resource.descriptor.slot),
             texture,
             checked((byte)mipLevel),
             StorageAccess(resource.descriptor.storageAccess),
-            BgfxCapabilityMapper.ToNativeFormat(descriptor.format)
+            m_device.capabilityMapper.ToNativeFormat(descriptor.format)
         );
     }
 
@@ -265,40 +253,27 @@ internal sealed unsafe partial class BgfxCommandEncoder
         switch (buffer.kind)
         {
             case BgfxBufferKind.Vertex:
-                BgfxNativeCalls.EncoderSetComputeVertexBuffer(
-                    m_encoder,
-                    slot,
-                    new bgfx.VertexBufferHandle { idx = buffer.nativeIndex },
-                    access
-                );
+                EncoderSetComputeVertexBuffer(slot, new bgfx.VertexBufferHandle { idx = buffer.nativeIndex }, access);
                 break;
             case BgfxBufferKind.Index:
-                BgfxNativeCalls.EncoderSetComputeIndexBuffer(
-                    m_encoder,
-                    slot,
-                    new bgfx.IndexBufferHandle { idx = buffer.nativeIndex },
-                    access
-                );
+                EncoderSetComputeIndexBuffer(slot, new bgfx.IndexBufferHandle { idx = buffer.nativeIndex }, access);
                 break;
             case BgfxBufferKind.DynamicVertex:
-                BgfxNativeCalls.EncoderSetComputeDynamicVertexBuffer(
-                    m_encoder,
+                EncoderSetComputeDynamicVertexBuffer(
                     slot,
                     new bgfx.DynamicVertexBufferHandle { idx = buffer.nativeIndex },
                     access
                 );
                 break;
             case BgfxBufferKind.DynamicIndex:
-                BgfxNativeCalls.EncoderSetComputeDynamicIndexBuffer(
-                    m_encoder,
+                EncoderSetComputeDynamicIndexBuffer(
                     slot,
                     new bgfx.DynamicIndexBufferHandle { idx = buffer.nativeIndex },
                     access
                 );
                 break;
             case BgfxBufferKind.Indirect:
-                BgfxNativeCalls.EncoderSetComputeIndirectBuffer(
-                    m_encoder,
+                EncoderSetComputeIndirectBuffer(
                     slot,
                     new bgfx.IndirectBufferHandle { idx = buffer.nativeIndex },
                     access

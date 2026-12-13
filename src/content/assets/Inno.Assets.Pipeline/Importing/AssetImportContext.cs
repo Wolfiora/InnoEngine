@@ -79,7 +79,7 @@ public sealed class AssetImportContext
         ArgumentNullException.ThrowIfNull(dependencyResolver);
         ArgumentNullException.ThrowIfNull(sourceReader);
         ArgumentNullException.ThrowIfNull(artifacts);
-        this.assetPath = AssetPath.Parse(relativePath);
+        this.assetPath = new AssetPath(relativePath);
         this.absolutePath = absolutePath;
         this.sourceBytes = sourceBytes;
         this.sourceHash = sourceHash;

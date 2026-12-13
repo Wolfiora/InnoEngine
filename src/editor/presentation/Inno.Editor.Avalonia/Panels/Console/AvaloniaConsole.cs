@@ -13,6 +13,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaConsole : Grid
 {
+    private readonly EditorIcons m_icons = new();
     private readonly ComboBox m_minimum = new();
     private readonly CheckBox m_collapse = new() { Content = "Collapse", Padding = new Thickness(6, 0, 0, 0) };
     private readonly ListBox m_records = new() { Classes = { "console-records" } };
@@ -71,7 +72,7 @@ internal sealed class AvaloniaConsole : Grid
         };
         SetColumn(divider, 1);
         SetColumn(m_details, 2);
-        m_records.ItemTemplate = new FuncDataTemplate<ConsoleRow>(static (
+        m_records.ItemTemplate = new FuncDataTemplate<ConsoleRow>((
             row,
             _
         ) => row is null ? null : CreateRow(row));
@@ -184,7 +185,7 @@ internal sealed class AvaloniaConsole : Grid
             VerticalAlignment = VerticalAlignment.Center,
             Spacing = 4
         };
-        TextBlock icon = EditorIcons.Create(glyph);
+        TextBlock icon = m_icons.Create(glyph);
         icon.Classes.Add(severityClass);
         badge.Children.Add(icon);
         badge.Children.Add(count);
@@ -193,7 +194,7 @@ internal sealed class AvaloniaConsole : Grid
         return badge;
     }
 
-    private static Grid CreateRow(ConsoleRow row)
+    private Grid CreateRow(ConsoleRow row)
     {
         (string glyph, string severityClass) = row.entry.level switch
         {
@@ -205,7 +206,7 @@ internal sealed class AvaloniaConsole : Grid
             _ => (EditorIcons.FILE, "secondary")
         };
         var preview = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"), ColumnSpacing = 6 };
-        TextBlock icon = EditorIcons.Create(glyph);
+        TextBlock icon = m_icons.Create(glyph);
         icon.Classes.Add(severityClass);
         preview.Children.Add(icon);
         var level = new TextBlock

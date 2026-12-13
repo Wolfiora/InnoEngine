@@ -8,13 +8,18 @@ namespace Inno.Build.WindowsX64;
 /// <summary>
 /// Owns the implemented Windows target facts and complete publication contribution.
 /// </summary>
-public static class WindowsX64BuildModule
+public sealed class WindowsX64BuildModule
 {
+    /// <summary>
+    /// Identifies this platform in target, shader and native binding declarations.
+    /// </summary>
+    public const string TARGET_ID = "windows-x64";
+
     /// <summary>
     /// Gets the explicit implemented product target, independent of the tool execution host.
     /// </summary>
-    public static PlatformTargetDescriptor target { get; } = new(
-        new BuildTargetID("windows-x64"),
+    public PlatformTargetDescriptor target { get; } = new(
+        new BuildTargetID(TARGET_ID),
         "Windows",
         "x64",
         "msvc-x64",
@@ -46,7 +51,7 @@ public static class WindowsX64BuildModule
     /// <returns>
     /// A complete immutable contribution without starting tools or creating files.
     /// </returns>
-    public static BuildPlatformContribution CreateContribution(
+    public BuildPlatformContribution CreateContribution(
         BuildCompositionContext context,
         NativeProductContribution nativePlan,
         NativeProductContribution editorNativePlan,

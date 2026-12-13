@@ -14,5 +14,5 @@ internal sealed class QuaternionPropertyTransition : AnimationPropertyTransition
         Quaternion left,
         Quaternion right,
         float progress
-    ) => Quaternion.Slerp(left, right, progress);
+    ) => left.Slerp(right, progress);
 }

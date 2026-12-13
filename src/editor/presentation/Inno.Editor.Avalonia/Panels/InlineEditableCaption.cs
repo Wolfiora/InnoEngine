@@ -10,10 +10,14 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class InlineEditableCaption : Border
 {
+    private readonly AvaloniaRenameGesture m_rename;
     private readonly TextBlock m_label;
 
-    internal InlineEditableCaption(TextBlock label)
-    {
+    internal InlineEditableCaption(
+        TextBlock label,
+        AvaloniaRenameGesture rename
+    ) {
+        m_rename = rename;
         m_label = label;
         Child = label;
         Focusable = true;
@@ -25,7 +29,7 @@ internal sealed class InlineEditableCaption : Border
         set => m_label.Text = value;
     }
 
-    internal void BindRename(Action rename) => AvaloniaRenameGesture.Bind(m_label, rename);
+    internal void BindRename(Action rename) => m_rename.Bind(m_label, rename);
 
     internal bool BeginEdit(
         string initial,
@@ -101,20 +105,4 @@ internal sealed class InlineEditableCaption : Border
             }
         }
     }
-
-    internal static InlineEditableCaption ReplaceLabel(
-        Panel parent,
-        TextBlock label
-    ) {
-        int index = parent.Children.IndexOf(label);
-        int column = Grid.GetColumn(label);
-        parent.Children.RemoveAt(index);
-        var caption = new InlineEditableCaption(label);
-        Grid.SetColumn(caption, column);
-        parent.Children.Insert(index, caption);
-        return caption;
-    }
-
-    internal static bool IsEditingSource(object? source)
-        => (source as Visual)?.FindAncestorOfType<TextBox>(includeSelf: true) is not null;
 }

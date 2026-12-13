@@ -11,13 +11,13 @@ internal sealed partial class EditorExtensionCatalog
     internal sealed record Snapshot(
         WeakReference<TypeCacheSnapshot> typeSnapshot,
         ModuleRegistration[] hostModules,
-        ActionRegistration[] actions,
+        ActionRegistration[] hostActions,
         MenuSourceRegistration[] menuSources,
         DropRegistration[] drops,
         PanelRegistration[] hostPanels,
         ModalRegistration[] modals,
         HistoryHandlerRegistration[] historyHandlers,
-        QueryRegistration[] queries,
+        QueryRegistration[] hostQueries,
         Dictionary<(Type target, string property), DrawerRegistration> drawers,
         Dictionary<Type, InspectorRegistration> inspectors,
         IReadOnlyDictionary<string, TextLanguageRegistration> textLanguages,
@@ -27,7 +27,10 @@ internal sealed partial class EditorExtensionCatalog
         object[] instances,
         IReadOnlyDictionary<Type, EditorShortcutArguments> shortcutArguments
     ) {
-        internal Guid generation { get; } = Guid.NewGuid();
+        internal Guid generation { get; set; } = Guid.NewGuid();
+
+        internal ActionRegistration[] actions { get; set; } = hostActions;
+        internal QueryRegistration[] queries { get; set; } = hostQueries;
 
         internal ModuleRegistration[] modules { get; set; } = hostModules;
         internal StateRegistration[] state { get; set; } = hostState;

@@ -27,6 +27,7 @@ internal sealed class EditorTestModule(
     AssetPipeline assets
 ) : EditorModule
 {
+    private readonly AssetExecutionContext m_assetExecutionContext = new();
     private EditorTestResult[] m_results = [];
 
     internal IReadOnlyList<EditorTestResult> results => m_results;
@@ -157,7 +158,7 @@ internal sealed class EditorTestModule(
         {
             if (play is null)
             {
-                using IDisposable assetScope = AssetExecutionContext.EnterScope(assets.ForScope(AssetDeploymentScope.Tests));
+                using IDisposable assetScope = m_assetExecutionContext.EnterScope(assets.ForScope(AssetDeploymentScope.Tests));
                 object? instance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!)!;
                 ParameterInfo[] parameters = method.GetParameters();
                 object?[] arguments = parameters.Length == 0
@@ -201,7 +202,7 @@ internal sealed class EditorTestModule(
             play.randomSeed,
             world =>
             {
-                using IDisposable assetScope = AssetExecutionContext.EnterScope(assets.ForScope(AssetDeploymentScope.Tests));
+                using IDisposable assetScope = m_assetExecutionContext.EnterScope(assets.ForScope(AssetDeploymentScope.Tests));
                 var context = new PlayTestContext(world);
                 object? instance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!)!;
                 Invoke(method, instance, [context]);
@@ -264,7 +265,7 @@ internal sealed class EditorTestModule(
                : "An [EditorTest] method must take no parameters or one EditorTestContext parameter.";
     }
 
-    private static EditorTestSnapshot QualifyIdentity(
+    private EditorTestSnapshot QualifyIdentity(
         EditorTestSnapshot snapshot,
         MethodInfo method,
         TypeCacheSnapshot catalog
@@ -272,7 +273,7 @@ internal sealed class EditorTestModule(
         ParameterInfo[] parameters = method.GetParameters();
         Guid declaringTypeID = catalog.GetTypeRef(method.DeclaringType!).stableID;
         string arity = method.GetGenericArguments().Length.ToString(CultureInfo.InvariantCulture);
-        string signature = string.Join("|", parameters.Select(static parameter => SignatureType(parameter.ParameterType)));
+        string signature = string.Join("|", parameters.Select(parameter => SignatureType(parameter.ParameterType)));
         string declaration = $"{declaringTypeID:D}|{method.Name}|{arity}|{signature}|{SignatureType(method.ReturnType)}";
         // Case-insensitive filtering must also distinguish declarations that differ only in case.
         string discriminator = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(declaration)));
@@ -280,7 +281,7 @@ internal sealed class EditorTestModule(
         return snapshot with { id = $"{snapshot.id}({display}) [{snapshot.source}:{discriminator}]" };
     }
 
-    private static string SignatureType(Type type)
+    private string SignatureType(Type type)
     {
         if (type.AssemblyQualifiedName is string qualifiedName)
         {
@@ -304,7 +305,7 @@ internal sealed class EditorTestModule(
         return type.ToString();
     }
 
-    private static void Invoke(
+    private void Invoke(
         MethodInfo method,
         object? instance,
         object?[] arguments

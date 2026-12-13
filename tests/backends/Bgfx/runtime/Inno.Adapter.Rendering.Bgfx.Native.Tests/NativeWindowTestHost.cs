@@ -8,6 +8,8 @@ internal static class NativeWindowTestHost
 {
     private static readonly IReadOnlyDictionary<string, Action> CONTRACTS = new Dictionary<string, Action>
     {
+        ["BgfxProcessLifetimeTests.RetiredDeviceCannotReleaseOrUseItsSuccessor"] = () => new BgfxProcessLifetimeTests()
+            .RetiredDeviceCannotReleaseOrUseItsSuccessor(),
         ["BgfxProcessLifetimeTests.SingleThreadedRuntimeCannotRestartWithEitherThreadingPolicy"] = () => new BgfxProcessLifetimeTests()
             .SingleThreadedRuntimeCannotRestartWithEitherThreadingPolicy(),
         ["BgfxProcessLifetimeTests.RejectedRendererWithoutASurfaceDoesNotChangeNativeThreadingMode"] = () => new BgfxProcessLifetimeTests()

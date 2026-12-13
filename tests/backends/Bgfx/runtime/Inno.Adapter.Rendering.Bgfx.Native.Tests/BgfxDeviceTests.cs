@@ -36,7 +36,7 @@ public sealed class BgfxDeviceTests
         m_device.Execute(graph, 1);
         uint submitted = m_device.EndFrame();
 
-        Assert.Equal(GraphicsApi.noop, m_device.capabilities.backend);
+        Assert.Equal(new GraphicsApi(GraphicsApi.NOOP_ID), m_device.capabilities.backend);
         Assert.Equal(submitted, m_device.backendFrame);
         Assert.Single(graph.passes);
     }
@@ -398,7 +398,7 @@ public sealed class BgfxDeviceTests
     {
         var options = new BgfxDeviceOptions
         {
-            preferredBackend = GraphicsApi.noop,
+            preferredBackend = new GraphicsApi(GraphicsApi.NOOP_ID),
             backbufferWidth = 1,
             backbufferHeight = 1,
             verticalSync = false,

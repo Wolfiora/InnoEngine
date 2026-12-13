@@ -10,8 +10,10 @@ namespace Inno.Rendering.Shaders;
 /// <summary>
 /// Keeps graph input edits and the material-visible parameter contract in one neutral document change.
 /// </summary>
-public static class ShaderGraphBindings
+public sealed class ShaderGraphBindings
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+
     /// <summary>
     /// Removes selected nodes, stage-owned nodes and declarations which lose their last graph owner.
     /// </summary>
@@ -33,7 +35,7 @@ public static class ShaderGraphBindings
     /// <exception cref="ArgumentException">
     /// A selected identity is not in the document.
     /// </exception>
-    public static GraphDocument RemoveNodes(
+    public GraphDocument RemoveNodes(
         GraphDocument graph,
         IEnumerable<GraphNodeID> nodeIDs,
         SerializationRegistry serialization,
@@ -56,14 +58,14 @@ public static class ShaderGraphBindings
             .ToHashSet(StringComparer.Ordinal);
         foreach (GraphNodeRecord node in graph.nodes)
         {
-            if (stages.Contains(ShaderGraphDocument.Read(node, "stage", string.Empty, serialization, context)))
+            if (stages.Contains(m_shaderGraphDocument.Read(node, "stage", string.Empty, serialization, context)))
             {
                 removed.Add(node.id);
             }
         }
 
         ShaderGraphPassProgram[] programs = graph.metadata.ContainsKey(ShaderGraphPrograms.BINDINGS_KEY)
-                                            ? ShaderGraphPrograms.Read(graph, serialization, context)
+                                            ? m_shaderGraphDocument.ReadPrograms(graph, serialization, context)
                                             : [];
         HashSet<string> affectedPasses = programs.Where(program => program.stages.Any(stages.Contains))
             .Select(static program => program.pass)
@@ -82,7 +84,7 @@ public static class ShaderGraphBindings
         foreach (GraphNodeRecord node in graph.nodes)
         {
             if (stages.Contains(node.id.value)
-                || stages.Contains(ShaderGraphDocument.Read(node, "stage", string.Empty, serialization, context))
+                || stages.Contains(m_shaderGraphDocument.Read(node, "stage", string.Empty, serialization, context))
             ) {
                 removed.Add(node.id);
             }
@@ -91,7 +93,7 @@ public static class ShaderGraphBindings
         foreach (GraphNodeRecord node in graph.nodes.Where(
             node => removed.Contains(node.id) && node.definitionID == "inno.shader.stage-input"
         )) {
-            ShaderGraphInputSettings input = ShaderGraphDocument.Read(
+            ShaderGraphInputSettings input = m_shaderGraphDocument.Read(
                 node,
                 "settings",
                 new ShaderGraphInputSettings(),
@@ -102,7 +104,7 @@ public static class ShaderGraphBindings
             {
                 affectedBindings.Add(input.id);
             }
-            affectedBindings.Add(ShaderGraphDocument.Read(node, "bindingIdentity", string.Empty, serialization, context));
+            affectedBindings.Add(m_shaderGraphDocument.Read(node, "bindingIdentity", string.Empty, serialization, context));
         }
         foreach (GraphNodeID id in removed)
         {
@@ -112,8 +114,8 @@ public static class ShaderGraphBindings
         {
             return candidate;
         }
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(candidate, serialization, context);
-        ShaderGraphPrograms.Write(candidate, retainedPrograms, serialization, context);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(candidate, serialization, context);
+        m_shaderGraphDocument.WritePrograms(candidate, retainedPrograms, serialization, context);
         definition.passes = definition.passes.Where(pass => !affectedPasses.Contains(pass.name)).ToArray();
         for (int i = 0; i < definition.techniques.Length; i++)
         {
@@ -124,7 +126,7 @@ public static class ShaderGraphBindings
         var remainingBindings = new Dictionary<string, ShaderStage>(StringComparer.Ordinal);
         foreach (GraphNodeRecord node in candidate.nodes.Where(static node => node.definitionID == "inno.shader.stage-input"))
         {
-            ShaderGraphInputSettings input = ShaderGraphDocument.Read(
+            ShaderGraphInputSettings input = m_shaderGraphDocument.Read(
                 node,
                 "settings",
                 new ShaderGraphInputSettings(),
@@ -132,17 +134,17 @@ public static class ShaderGraphBindings
                 context
             );
             string id = string.IsNullOrWhiteSpace(input.id)
-                        ? ShaderGraphDocument.Read(node, "bindingIdentity", string.Empty, serialization, context)
+                        ? m_shaderGraphDocument.Read(node, "bindingIdentity", string.Empty, serialization, context)
                         : input.id;
             if (!IsBinding(input) || !affectedBindings.Contains(id))
             {
                 continue;
             }
-            string stageID = ShaderGraphDocument.Read(node, "stage", string.Empty, serialization, context);
+            string stageID = m_shaderGraphDocument.Read(node, "stage", string.Empty, serialization, context);
             GraphNodeRecord? output = string.IsNullOrWhiteSpace(stageID) ? null : candidate.FindNode(new GraphNodeID(stageID));
             ShaderStage stage = output is null
                 ? ShaderStage.None
-                : ShaderGraphDocument.Read(output, "settings", new ShaderGraphStageSettings(), serialization, context).stage;
+                : m_shaderGraphDocument.Read(output, "settings", new ShaderGraphStageSettings(), serialization, context).stage;
             remainingBindings[id] = remainingBindings.GetValueOrDefault(id) | stage;
         }
         definition.properties = definition.properties
@@ -158,7 +160,7 @@ public static class ShaderGraphBindings
             .ToArray();
         candidate.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(serialization.Serialize(definition, context), serialization, context)
+            m_shaderGraphDocument.Encode(serialization.Serialize(definition, context), serialization, context)
         );
         return candidate;
     }
@@ -187,7 +189,7 @@ public static class ShaderGraphBindings
     /// <exception cref="ArgumentException">
     /// The identity does not name a stage input node.
     /// </exception>
-    public static GraphDocument ChangeInput(
+    public GraphDocument ChangeInput(
         GraphDocument graph,
         GraphNodeID nodeID,
         ShaderGraphInputSettings settings,
@@ -203,7 +205,7 @@ public static class ShaderGraphBindings
         {
             throw new ArgumentException("The node is not a stage input.", nameof(nodeID));
         }
-        ShaderGraphInputSettings previous = ShaderGraphDocument.Read(
+        ShaderGraphInputSettings previous = m_shaderGraphDocument.Read(
             node,
             "settings",
             new ShaderGraphInputSettings(),
@@ -213,10 +215,10 @@ public static class ShaderGraphBindings
         // Keep the last declared identity through incomplete text input; clearing a name must not erase its default value.
         if (string.IsNullOrWhiteSpace(previous.id))
         {
-            previous.id = ShaderGraphDocument.Read(node, "bindingIdentity", string.Empty, serialization, context);
+            previous.id = m_shaderGraphDocument.Read(node, "bindingIdentity", string.Empty, serialization, context);
         }
-        node.SetValue("settings", ShaderGraphDocument.Encode(settings, serialization, context));
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(candidate, serialization, context);
+        node.SetValue("settings", m_shaderGraphDocument.Encode(settings, serialization, context));
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(candidate, serialization, context);
         List<ShaderPropertyDefinition> properties = definition.properties.ToList();
         ShaderPropertyDefinition? previousProperty = properties
             .Where(value => value.id.value == previous.id)
@@ -224,11 +226,11 @@ public static class ShaderGraphBindings
             .FirstOrDefault();
         if (IsBinding(previous) && !string.IsNullOrWhiteSpace(previous.id))
         {
-            node.SetValue("bindingIdentity", ShaderGraphDocument.Encode(previous.id, serialization, context));
+            node.SetValue("bindingIdentity", m_shaderGraphDocument.Encode(previous.id, serialization, context));
         }
         if (IsBinding(previous) && (!IsBinding(settings) || !string.IsNullOrWhiteSpace(settings.id) && previous.id != settings.id)
             && !candidate.nodes.Where(value => value.id != nodeID && value.definitionID == "inno.shader.stage-input")
-                .Select(value => ShaderGraphDocument.Read(value, "settings", new ShaderGraphInputSettings(), serialization, context))
+                .Select(value => m_shaderGraphDocument.Read(value, "settings", new ShaderGraphInputSettings(), serialization, context))
                 .Any(value => IsBinding(value) && value.id == previous.id)
         ) {
             properties.RemoveAll(value => value.id.value == previous.id);
@@ -255,7 +257,7 @@ public static class ShaderGraphBindings
             ShaderStage stages = ShaderStage.None;
             foreach (GraphNodeRecord input in candidate.nodes.Where(static value => value.definitionID == "inno.shader.stage-input"))
             {
-                ShaderGraphInputSettings value = ShaderGraphDocument.Read(
+                ShaderGraphInputSettings value = m_shaderGraphDocument.Read(
                     input,
                     "settings",
                     new ShaderGraphInputSettings(),
@@ -266,11 +268,11 @@ public static class ShaderGraphBindings
                 {
                     continue;
                 }
-                string stageID = ShaderGraphDocument.Read(input, "stage", string.Empty, serialization, context);
+                string stageID = m_shaderGraphDocument.Read(input, "stage", string.Empty, serialization, context);
                 GraphNodeRecord? output = string.IsNullOrWhiteSpace(stageID) ? null : candidate.FindNode(new GraphNodeID(stageID));
                 if (output is not null)
                 {
-                    stages |= ShaderGraphDocument.Read(output, "settings", new ShaderGraphStageSettings(), serialization, context).stage;
+                    stages |= m_shaderGraphDocument.Read(output, "settings", new ShaderGraphStageSettings(), serialization, context).stage;
                 }
             }
             MaterialValue defaultValue = source?.type == type ? source.Value.defaultValue : default;
@@ -295,20 +297,20 @@ public static class ShaderGraphBindings
             {
                 properties[index] = declaration;
             }
-            node.SetValue("bindingIdentity", ShaderGraphDocument.Encode(settings.id, serialization, context));
+            node.SetValue("bindingIdentity", m_shaderGraphDocument.Encode(settings.id, serialization, context));
         }
         definition.properties = properties.ToArray();
         candidate.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(serialization.Serialize(definition, context), serialization, context)
+            m_shaderGraphDocument.Encode(serialization.Serialize(definition, context), serialization, context)
         );
         return candidate;
     }
 
-    private static bool IsBinding(ShaderGraphInputSettings value)
+    private bool IsBinding(ShaderGraphInputSettings value)
         => value.kind is ShaderIrInputKind.Uniform or ShaderIrInputKind.SampledTexture or ShaderIrInputKind.Storage;
 
-    private static bool TryPropertyType(
+    private bool TryPropertyType(
         ShaderGraphType value,
         out ShaderPropertyType type
     ) {

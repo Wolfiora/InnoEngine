@@ -17,6 +17,8 @@ public sealed class IdeProjectIsolationTests
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
+    private readonly ProcessDirectoryStore m_directories = new();
+
     /// <summary>
     /// Builds both generated script projects without importing unrelated repository configuration.
     /// </summary>
@@ -60,7 +62,7 @@ public sealed class IdeProjectIsolationTests
     public async Task NestedSolutionRestoresOnlyItsOwnProjects()
     {
         string repository = TestRepository.GetRoot(typeof(IdeProjectIsolationTests).Assembly);
-        using ProcessOwnedDirectory owner = await ProcessOwnedDirectory.CreateAsync(
+        using ProcessOwnedDirectory owner = await m_directories.CreateAsync(
             Path.Combine(repository, "artifacts", "acceptance", "nested-solution-tests")
         );
         string project = Path.Combine(owner.directory, "Nested.csproj");

@@ -12,9 +12,9 @@ public sealed class AudioContentContractTests
     [Fact]
     public void CombinedCapacityRejectsTheEntireContributionIncludingEarlierSnapshots()
     {
-        using ContentReadScope content = ContentReadScope.empty;
+        using var content = new ContentReadScope([]);
         using var context = new AudioContentProviderContext(content, 0, capacity: 1);
-        context.Submit(new AudioEmitterSnapshot(Guid.NewGuid(), new AudioClipAsset(), AudioPlayOptions.defaultValue, true));
+        context.Submit(new AudioEmitterSnapshot(Guid.NewGuid(), new AudioClipAsset(), new AudioPlayOptions(), true));
         Assert.Throws<InvalidOperationException>(() => context.Submit(Listener()));
         Assert.Throws<InvalidOperationException>(() => _ = context.emitters);
         Assert.Throws<InvalidOperationException>(() => _ = context.listeners);
@@ -24,7 +24,7 @@ public sealed class AudioContentContractTests
     [Fact]
     public void ZeroCapacityAllowsOnlyAnEmptyContribution()
     {
-        using ContentReadScope content = ContentReadScope.empty;
+        using var content = new ContentReadScope([]);
         using var context = new AudioContentProviderContext(content, 0, capacity: 0);
         Assert.Empty(context.emitters);
         Assert.Empty(context.listeners);
@@ -36,7 +36,7 @@ public sealed class AudioContentContractTests
     [InlineData(false)]
     public void DefaultSnapshotsPoisonTheContribution(bool emitter)
     {
-        using ContentReadScope content = ContentReadScope.empty;
+        using var content = new ContentReadScope([]);
         using var context = new AudioContentProviderContext(content, 0);
         if (emitter)
         {
@@ -52,10 +52,10 @@ public sealed class AudioContentContractTests
     [Fact]
     public void EmitterAndListenerIdentitiesShareOneAdmissionNamespace()
     {
-        using ContentReadScope content = ContentReadScope.empty;
+        using var content = new ContentReadScope([]);
         using var context = new AudioContentProviderContext(content, 0);
         Guid id = Guid.NewGuid();
-        context.Submit(new AudioEmitterSnapshot(id, new AudioClipAsset(), AudioPlayOptions.defaultValue, true));
+        context.Submit(new AudioEmitterSnapshot(id, new AudioClipAsset(), new AudioPlayOptions(), true));
         Assert.Throws<ArgumentException>(() => context.Submit(new AudioListenerSnapshot(id, 0, default, true)));
         Assert.Throws<InvalidOperationException>(() => _ = context.emitters);
     }
@@ -63,7 +63,7 @@ public sealed class AudioContentContractTests
     [Fact]
     public void SnapshotsAreFrozenAndDisposalRevokesContextButDoesNotOwnContentScope()
     {
-        using ContentReadScope content = ContentReadScope.empty;
+        using var content = new ContentReadScope([]);
         using var context = new AudioContentProviderContext(content, 0);
         context.Submit(Listener());
         IReadOnlyList<AudioListenerSnapshot> snapshot = context.listeners;
@@ -81,7 +81,7 @@ public sealed class AudioContentContractTests
     [Fact]
     public void CollectionAndDisposalCannotCrossTheOwnerThread()
     {
-        using ContentReadScope content = ContentReadScope.empty;
+        using var content = new ContentReadScope([]);
         using var context = new AudioContentProviderContext(content, 0);
         Exception? submission = null;
         Exception? disposal = null;
@@ -113,7 +113,7 @@ public sealed class AudioContentContractTests
     [Fact]
     public void NegativeCapacityIsRejectedAtConstruction()
     {
-        using ContentReadScope content = ContentReadScope.empty;
+        using var content = new ContentReadScope([]);
         Assert.Throws<ArgumentOutOfRangeException>(() => new AudioContentProviderContext(content, 0, capacity: -1));
     }
 
@@ -122,11 +122,11 @@ public sealed class AudioContentContractTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static AudioContentProviderContext CreateRevokedContext(out WeakReference clipReference)
     {
-        using ContentReadScope content = ContentReadScope.empty;
+        using var content = new ContentReadScope([]);
         var context = new AudioContentProviderContext(content, 0);
         var clip = new AudioClipAsset();
         clipReference = new WeakReference(clip);
-        context.Submit(new AudioEmitterSnapshot(Guid.NewGuid(), clip, AudioPlayOptions.defaultValue, true));
+        context.Submit(new AudioEmitterSnapshot(Guid.NewGuid(), clip, new AudioPlayOptions(), true));
         context.Dispose();
         return context;
     }

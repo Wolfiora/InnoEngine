@@ -22,7 +22,7 @@ public sealed partial class EditorHostTests
         GameObject second = edits.CreateGameObject(scene);
         EditorInteraction hierarchy = host.interactions.For("Hierarchy");
         RuntimeIdentity drag = hierarchy.BeginDrag(
-            new EditorDragData(first, "Selection", [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)])
+            new EditorDragData(first, "Selection", [new EditorObjectReference(first), new EditorObjectReference(second)])
         );
         EditorInteraction destination = host.interactions.For("Hierarchy", parent);
         Assert.True(destination.QueryDrop(drag).canDrop);
@@ -52,7 +52,7 @@ public sealed partial class EditorHostTests
             descriptor.action,
             descriptor.argumentContract,
             $$"""{"scene":"{{scene.identity.persistentID:D}}","parent":"{{parent.identity.persistentID:D}}","index":null}""",
-            [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)]
+            [new EditorObjectReference(first), new EditorObjectReference(second)]
         );
         EditorActionResult moved = host.interactions.Execute(move);
         Assert.True(moved.succeeded, moved.message);
@@ -68,7 +68,7 @@ public sealed partial class EditorHostTests
         EditorActionRequest cycle = host.interactions.CreateRequest(
             SceneActionIDs.MOVE_GAME_OBJECTS,
             new SceneObjectMove { scene = scene.identity.persistentID, parent = first.identity.persistentID },
-            [EditorObjectReference.Capture(parent)]
+            [new EditorObjectReference(parent)]
         );
         EditorActionAvailability refused = host.interactions.Query(cycle);
         Assert.Equal("A selection cannot be moved beneath itself.", refused.reason);
@@ -77,14 +77,14 @@ public sealed partial class EditorHostTests
         EditorActionRequest stale = host.interactions.CreateRequest(
             SceneActionIDs.MOVE_GAME_OBJECTS,
             new SceneObjectMove { scene = Guid.NewGuid() },
-            [EditorObjectReference.Capture(parent)]
+            [new EditorObjectReference(parent)]
         );
         Assert.False(host.interactions.Query(stale).canExecute);
 
         EditorActionRequest transfer = host.interactions.CreateRequest(
             SceneActionIDs.MOVE_GAME_OBJECTS,
             new SceneObjectMove { scene = other.identity.persistentID },
-            [EditorObjectReference.Capture(parent)]
+            [new EditorObjectReference(parent)]
         );
         EditorActionResult transferred = host.interactions.Execute(transfer);
         Assert.True(transferred.succeeded, transferred.message);
@@ -108,7 +108,7 @@ public sealed partial class EditorHostTests
         EditorActionRequest reorder = host.interactions.CreateRequest(
             SceneActionIDs.SET_SCENE_INDEX,
             0,
-            [EditorObjectReference.Capture(second)]
+            [new EditorObjectReference(second)]
         );
         EditorActionResult reordered = host.interactions.Execute(reorder);
         Assert.True(reordered.succeeded, reordered.message);
@@ -118,13 +118,13 @@ public sealed partial class EditorHostTests
         EditorActionRequest outside = host.interactions.CreateRequest(
             SceneActionIDs.SET_SCENE_INDEX,
             host.scenes.loadedScenes.Count,
-            [EditorObjectReference.Capture(second)]
+            [new EditorObjectReference(second)]
         );
         Assert.False(host.interactions.Query(outside).canExecute);
 
         GameObject root = edits!.CreateGameObject(first);
         EditorActionResult prefab = host.interactions.Execute(
-            host.interactions.CreateRequest(SceneActionIDs.SAVE_PREFAB_ASSET, string.Empty, [EditorObjectReference.Capture(root)])
+            host.interactions.CreateRequest(SceneActionIDs.SAVE_PREFAB_ASSET, string.Empty, [new EditorObjectReference(root)])
         );
         Assert.True(prefab.succeeded, prefab.message);
         string prefabPath = prefab.values[SceneActionIDs.PATH_VALUE];
@@ -135,7 +135,7 @@ public sealed partial class EditorHostTests
         EditorActionRequest overwrite = host.interactions.CreateRequest(
             SceneActionIDs.OVERWRITE_PREFAB_ASSET,
             prefabPath,
-            [EditorObjectReference.Capture(root)]
+            [new EditorObjectReference(root)]
         );
         EditorActionResult overwritten = host.interactions.Execute(overwrite);
         Assert.True(overwritten.succeeded, overwritten.message);
@@ -147,13 +147,13 @@ public sealed partial class EditorHostTests
                 host.interactions.CreateRequest(
                     SceneActionIDs.OVERWRITE_PREFAB_ASSET,
                     "Missing.iprefab",
-                    [EditorObjectReference.Capture(root)]
+                    [new EditorObjectReference(root)]
                 )
             ).canExecute
         );
 
         EditorActionResult saved = host.interactions.Execute(
-            host.interactions.CreateRequest(SceneActionIDs.SAVE_SCENE_TO_DIRECTORY, string.Empty, [EditorObjectReference.Capture(first)])
+            host.interactions.CreateRequest(SceneActionIDs.SAVE_SCENE_TO_DIRECTORY, string.Empty, [new EditorObjectReference(first)])
         );
         Assert.True(saved.succeeded, saved.message);
         Assert.True(File.Exists(Path.Combine(m_project, "Assets", saved.values[SceneActionIDs.PATH_VALUE])));

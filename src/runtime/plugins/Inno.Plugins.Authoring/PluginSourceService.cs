@@ -22,6 +22,10 @@ namespace Inno.Plugins.Authoring;
 /// </summary>
 public sealed class PluginSourceService
 {
+    private readonly AtomicDirectory m_atomicDirectory = new();
+    private readonly PortableManagedLibrary m_managedLibrary = new();
+    private readonly PathBoundary m_paths = new();
+
     private readonly HashSet<string> m_forbiddenBinaryExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".exe", ".dylib", ".so", ".a", ".lib"
@@ -64,7 +68,7 @@ public sealed class PluginSourceService
         m_serialization = serialization;
         m_pluginRoot = Path.GetFullPath(pluginRoot);
         m_cacheRoot = Path.Combine(Path.GetFullPath(libraryRoot), "Plugins");
-        m_limits = limits ?? PluginSourceLimits.defaults;
+        m_limits = limits ?? new PluginSourceLimits();
         Directory.CreateDirectory(m_pluginRoot);
         Directory.CreateDirectory(m_cacheRoot);
     }
@@ -103,33 +107,6 @@ public sealed class PluginSourceService
 
         IReadOnlyList<PluginCandidate> ordered = ValidateDependencyGraph(candidates, diagnostics);
         return new PluginScanResult(ordered, diagnostics);
-    }
-
-    /// <summary>
-    /// Gets read-only mounts that passed validation and dependency ordering.
-    /// </summary>
-    /// <param name="result">
-    /// Complete scan result.
-    /// </param>
-    /// <returns>
-    /// Dependency-ordered mount snapshot suitable for the common AssetPipeline.
-    /// </returns>
-    public static IReadOnlyList<AssetSourceMount> GetActivatableMounts(PluginScanResult result)
-        => GetActivatableCandidates(result).Select(static candidate => candidate.sourceMount).ToArray();
-
-    /// <summary>
-    /// Gets validated candidates in complete dependency order.
-    /// </summary>
-    /// <param name="result">
-    /// Complete scan result.
-    /// </param>
-    /// <returns>
-    /// Dependency-ordered candidates suitable for one activation transaction.
-    /// </returns>
-    public static IReadOnlyList<PluginCandidate> GetActivatableCandidates(PluginScanResult result)
-    {
-        ArgumentNullException.ThrowIfNull(result);
-        return result.candidates;
     }
 
     private IEnumerable<string> DiscoverPackages()
@@ -341,7 +318,7 @@ public sealed class PluginSourceService
             {
                 try
                 {
-                    AtomicDirectory.Publish(stagingRoot, destinationRoot);
+                    m_atomicDirectory.Publish(stagingRoot, destinationRoot);
                 }
                 catch (IOException) when (Directory.Exists(destinationRoot))
                 {
@@ -396,7 +373,7 @@ public sealed class PluginSourceService
             using var reader = new PEReader(image);
             try
             {
-                _ = PortableManagedLibrary.ReadName(reader, library.path, Path.GetFileNameWithoutExtension(library.path));
+                _ = m_managedLibrary.ReadName(reader, library.path, Path.GetFileNameWithoutExtension(library.path));
             }
             catch (BadImageFormatException exception)
             {
@@ -628,7 +605,7 @@ public sealed class PluginSourceService
         ValidatedPackageEntry[] files = entries.Where(static item => !item.path.EndsWith("/", StringComparison.Ordinal))
             .OrderBy(static item => item.path, StringComparer.Ordinal)
             .ToArray();
-        string[] actual = PathBoundary.EnumerateFiles(destinationRoot)
+        string[] actual = m_paths.EnumerateFiles(destinationRoot)
             .Select(path => Path.GetRelativePath(destinationRoot, path).Replace('\\', '/'))
             .Order(StringComparer.Ordinal)
             .ToArray();
@@ -665,7 +642,7 @@ public sealed class PluginSourceService
     ) {
         try
         {
-            return PathBoundary.Resolve(root, relativePath);
+            return m_paths.Resolve(root, relativePath);
         }
         catch (Exception exception) when (exception is ArgumentException or IOException)
         {

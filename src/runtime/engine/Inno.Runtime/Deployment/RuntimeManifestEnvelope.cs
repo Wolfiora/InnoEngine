@@ -9,8 +9,10 @@ namespace Inno.Runtime;
 /// <summary>
 /// Frames the serialized runtime manifest with the application identity required before engine startup.
 /// </summary>
-public static class RuntimeManifestEnvelope
+public sealed class RuntimeManifestEnvelope
 {
+    private readonly UTF8Encoding m_utf8 = new(false, true);
+
     /// <summary>
     /// Encodes a validated runtime manifest into the strict deployment envelope.
     /// </summary>
@@ -29,7 +31,7 @@ public static class RuntimeManifestEnvelope
     /// <exception cref="InvalidDataException">
     /// Thrown when the manifest is not valid for Player startup.
     /// </exception>
-    public static byte[] Encode(
+    public byte[] Encode(
         GameRuntimeManifest manifest,
         SerializationGeneration serialization
     ) {
@@ -72,7 +74,7 @@ public static class RuntimeManifestEnvelope
     /// <exception cref="InvalidDataException">
     /// Thrown when the envelope is truncated, malformed, or contains an invalid application identity.
     /// </exception>
-    public static string ReadApplicationID(ReadOnlySpan<byte> data)
+    public string ReadApplicationID(ReadOnlySpan<byte> data)
     {
         Parse(data, out string applicationID, out _, out _);
         ValidateApplicationID(applicationID);
@@ -91,7 +93,7 @@ public static class RuntimeManifestEnvelope
     /// <exception cref="InvalidDataException">
     /// Thrown when the envelope or persistent data path is malformed.
     /// </exception>
-    public static string ReadPersistentDataPath(ReadOnlySpan<byte> data)
+    public string ReadPersistentDataPath(ReadOnlySpan<byte> data)
     {
         Parse(data, out string applicationID, out string persistentDataPath, out _);
         ValidateApplicationID(applicationID);
@@ -114,7 +116,7 @@ public static class RuntimeManifestEnvelope
     /// <exception cref="InvalidDataException">
     /// Thrown when the envelope or manifest is malformed, or when the framed identity disagrees with the payload.
     /// </exception>
-    public static GameRuntimeManifest Decode(
+    public GameRuntimeManifest Decode(
         ReadOnlySpan<byte> data,
         SerializationGeneration serialization
     ) {
@@ -138,7 +140,7 @@ public static class RuntimeManifestEnvelope
         return manifest;
     }
 
-    internal static void ValidatePersistentDataPath(string persistentDataPath)
+    internal void ValidatePersistentDataPath(string persistentDataPath)
     {
         if (persistentDataPath is null)
         {
@@ -162,9 +164,9 @@ public static class RuntimeManifestEnvelope
         }
     }
 
-    private static ReadOnlySpan<byte> magic => "INNORTM\0"u8;
+    private ReadOnlySpan<byte> magic => "INNORTM\0"u8;
 
-    private static void Parse(
+    private void Parse(
         ReadOnlySpan<byte> data,
         out string applicationID,
         out string persistentDataPath,
@@ -184,7 +186,7 @@ public static class RuntimeManifestEnvelope
         }
         try
         {
-            applicationID = new UTF8Encoding(false, true).GetString(data.Slice(offset, applicationIDLength));
+            applicationID = m_utf8.GetString(data.Slice(offset, applicationIDLength));
         }
         catch (DecoderFallbackException exception)
         {
@@ -200,7 +202,7 @@ public static class RuntimeManifestEnvelope
         }
         try
         {
-            persistentDataPath = new UTF8Encoding(false, true).GetString(data.Slice(offset, persistentDataPathLength));
+            persistentDataPath = m_utf8.GetString(data.Slice(offset, persistentDataPathLength));
         }
         catch (DecoderFallbackException exception)
         {
@@ -216,7 +218,7 @@ public static class RuntimeManifestEnvelope
         payload = data[offset..];
     }
 
-    private static void ValidateApplicationID(string applicationID)
+    private void ValidateApplicationID(string applicationID)
     {
         if (string.IsNullOrWhiteSpace(applicationID))
         {

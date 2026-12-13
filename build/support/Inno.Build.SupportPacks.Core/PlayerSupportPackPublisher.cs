@@ -15,6 +15,8 @@ namespace Inno.Build.SupportPacks;
 public sealed class PlayerSupportPackPublisher
 {
     private readonly PlayerSupportPackPreparationIndex m_playerSupportPackPreparationIndex = new();
+    private readonly FileLeaseSource m_leases = new();
+    private readonly ProcessDirectoryStore m_directories = new();
     private readonly IReadOnlyDictionary<BuildTargetID, IPlayerSupportPackSource> m_sources;
 
     /// <summary>
@@ -118,7 +120,7 @@ public sealed class PlayerSupportPackPublisher
         using FileLease cacheUse = await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
         string output = Path.GetFullPath(outputRoot);
         Directory.CreateDirectory(output);
-        using FileLease ownership = await FileLease
+        using FileLease ownership = await m_leases
             .AcquireAsync(Path.Combine(output, target.value + ".lock"), Timeout.InfiniteTimeSpan, cancellationToken)
             .ConfigureAwait(false);
         var catalog = new PlayerSupportPackCatalog(output);
@@ -144,7 +146,7 @@ public sealed class PlayerSupportPackPublisher
         // A hit verifies fresh inputs inside SelectAsync after output verification and before
         // selection. No mutable source is consumed between ownership acquisition and that gate.
         await plan.VerifyInputsAsync(cancellationToken).ConfigureAwait(false);
-        using ProcessOwnedDirectory stagingOwner = await ProcessOwnedDirectory.CreateAsync(output, cancellationToken).ConfigureAwait(false);
+        using ProcessOwnedDirectory stagingOwner = await m_directories.CreateAsync(output, cancellationToken).ConfigureAwait(false);
         string transaction = stagingOwner.directory;
         string staging = Path.Combine(transaction, target.value);
         PlayerSupportPackLease? published = null;

@@ -30,7 +30,7 @@ public sealed partial class EditorHostTests
         EditorActionRequest request = host.interactions.CreateRequest(
             SceneActionIDs.SET_PROPERTY,
             assignment,
-            [EditorObjectReference.Capture(target)]
+            [new EditorObjectReference(target)]
         );
         candidate.labels.Add("changed after capture");
         EditorActionResult result = host.interactions.Execute(request);
@@ -77,7 +77,7 @@ public sealed partial class EditorHostTests
         EditorActionRequest request = host.interactions.CreateRequest(
             SceneActionIDs.SET_PROPERTY,
             assignment,
-            [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)]
+            [new EditorObjectReference(first), new EditorObjectReference(second)]
         );
         EditorActionResult result = host.interactions.Execute(request);
         Assert.True(result.succeeded, result.message);
@@ -107,7 +107,7 @@ public sealed partial class EditorHostTests
         EditorActionRequest request = host.interactions.CreateRequest(
             SceneActionIDs.SET_PROPERTY,
             assignment,
-            [EditorObjectReference.Capture(component), EditorObjectReference.Capture(owner.transform)]
+            [new EditorObjectReference(component), new EditorObjectReference(owner.transform)]
         );
         Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(request).status);
         Assert.Equal(12, component.amount);
@@ -136,7 +136,7 @@ public sealed partial class EditorHostTests
         EditorActionRequest request = host.interactions.CreateRequest(
             SceneActionIDs.SET_PROPERTY,
             assignment,
-            [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)]
+            [new EditorObjectReference(first), new EditorObjectReference(second)]
         );
         EditorActionResult result = host.interactions.Execute(request);
         Assert.Equal(EditorActionStatus.Failed, result.status);
@@ -162,7 +162,7 @@ public sealed partial class EditorHostTests
         EditorActionRequest request = host.interactions.CreateRequest(
             SceneActionIDs.SET_PROPERTY,
             assignment,
-            [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)]
+            [new EditorObjectReference(first), new EditorObjectReference(second)]
         );
         EditorActionResult result = host.interactions.Execute(request);
         Assert.False(result.succeeded);

@@ -70,10 +70,10 @@ internal sealed class AudioContentOwner : IDisposable
         ContentReadScope content;
         try
         {
-            content = m_contentScopeProvider?.Invoke() ?? ContentReadScope.empty;
+            content = m_contentScopeProvider?.Invoke() ?? new ContentReadScope([]);
             m_diagnostics.Resolve("AUDIO_CONTENT_SCOPE_FAILED", "AudioRuntime");
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -85,7 +85,7 @@ internal sealed class AudioContentOwner : IDisposable
                 DiagnosticSeverity.Error,
                 "AudioRuntime"
             );
-            content = ContentReadScope.empty;
+            content = new ContentReadScope([]);
         }
         using ContentReadScope contentScope = content;
         List<AudioEmitterSnapshot> emitters = [];
@@ -125,7 +125,7 @@ internal sealed class AudioContentOwner : IDisposable
                 m_diagnostics.Resolve("AUDIO_CONTENT_PROVIDER_FAILED", entry.id);
                 m_providerDiagnosticIDs.Remove(entry.id);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }

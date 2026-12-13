@@ -14,6 +14,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
 {
     private const double EXTENDED_TITLE_BAR_HEIGHT = 42;
     private const double STARTUP_FRAME_INSET = 12;
+    private readonly EditorBranding m_branding = new();
 
     private readonly Action<Event> m_enqueue;
     private readonly IDisposable? m_surfaceOwner;
@@ -63,7 +64,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         };
         if (useWindowIcon)
         {
-            window.Icon = EditorBranding.LoadIcon();
+            window.Icon = m_branding.LoadIcon();
         }
         try
         {

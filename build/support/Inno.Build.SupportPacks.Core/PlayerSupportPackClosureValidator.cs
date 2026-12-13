@@ -10,6 +10,7 @@ namespace Inno.Build.SupportPacks;
 /// </summary>
 public sealed class PlayerSupportPackClosureValidator : IPlayerSupportPackValidator
 {
+    private readonly PathBoundary m_paths = new();
     private readonly PlayerSupportPackRequirements m_requirements;
     private readonly IPlayerSupportPackValidator m_platform;
     private readonly IPlayerSupportPackValidator? m_deployment;
@@ -59,17 +60,17 @@ public sealed class PlayerSupportPackClosureValidator : IPlayerSupportPackValida
         m_platform.Validate(directory);
         foreach (string relative in m_requirements.requiredFiles)
         {
-            if (!File.Exists(PathBoundary.Resolve(directory, relative)))
+            if (!File.Exists(m_paths.Resolve(directory, relative)))
             {
                 throw new InvalidDataException($"Support Pack '{m_requirements.target}' lacks selected input '{relative}'.");
             }
         }
-        string root = PathBoundary.Resolve(directory, m_requirements.nativeRoot);
+        string root = m_paths.Resolve(directory, m_requirements.nativeRoot);
         if (!Directory.Exists(root))
         {
             throw new InvalidDataException($"Support Pack '{m_requirements.target}' has no selected native deployment.");
         }
-        string[] libraries = PathBoundary.EnumerateFiles(root)
+        string[] libraries = m_paths.EnumerateFiles(root)
             .Where(path => Path.GetExtension(path).Equals(m_requirements.nativeExtension, StringComparison.OrdinalIgnoreCase))
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
             .ToArray();

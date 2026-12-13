@@ -17,7 +17,7 @@ public sealed class AssetCoreTests
     {
         IReferenceResolver resolver = new PendingResolver();
         Assert.Throws<RetirementPendingException>(() => resolver.Resolve(
-            new ReferenceDescriptor(AssetReferenceProtocol.id, Guid.NewGuid(), Guid.Empty)
+            new ReferenceDescriptor(new ReferenceKindID(IAssetReferenceResolver.KIND_ID), Guid.NewGuid(), Guid.Empty)
         ));
     }
 
@@ -38,7 +38,7 @@ public sealed class AssetCoreTests
         var asset = new TextAsset();
 
         Assert.Equal(nameof(TextAsset), asset.name);
-        Assert.Equal(AssetPath.Project(string.Empty), asset.assetPath);
+        Assert.Equal(new AssetPath(new AssetSourceID(), string.Empty), asset.assetPath);
         Assert.False(asset.isMissing);
         Assert.Equal(0, asset.contentVersion);
         Assert.True(asset.runtimePayload.IsEmpty);
@@ -79,7 +79,7 @@ public sealed class AssetCoreTests
         Assert.Equal(new string('A', 64), lower.value);
         Assert.Equal(lower, upper);
         Assert.False(lower.isEmpty);
-        Assert.True(AssetArtifactKey.empty.isEmpty);
+        Assert.True(default(AssetArtifactKey).isEmpty);
     }
 
     [Fact]
@@ -108,11 +108,11 @@ public sealed class AssetCoreTests
     [Fact]
     public void RuntimeContentSummaryOwnsItsFrozenSourceInventory()
     {
-        List<AssetSourceID> sources = [AssetSourceID.project];
+        List<AssetSourceID> sources = [new AssetSourceID()];
         var summary = new AssetRuntimeContentInfo(sources, 2, 1, 4);
         sources[0] = new AssetSourceID("replacement");
         sources.Clear();
-        Assert.Equal(AssetSourceID.project, Assert.Single(summary.sources));
+        Assert.Equal(new AssetSourceID(), Assert.Single(summary.sources));
         Assert.Throws<NotSupportedException>(() => ((IList<AssetSourceID>)summary.sources).Clear());
         Assert.Throws<ArgumentNullException>(() => new AssetRuntimeContentInfo(null!, 0, 0, 0));
     }
@@ -123,7 +123,7 @@ public sealed class AssetCoreTests
         Guid id = Guid.NewGuid();
         var info = new AssetInfo(
             id,
-            AssetPath.Project("Scripts/Player.cs"),
+            new AssetPath(new AssetSourceID(), "Scripts/Player.cs"),
             AssetSourceKind.File,
             AssetImportStatus.Imported,
             "inno.editor.csharp-script",
@@ -149,16 +149,16 @@ public sealed class AssetCoreTests
         var change = new AssetChange(
             AssetChangeKind.Moved,
             id,
-            AssetPath.Project("B/value.txt"),
-            AssetPath.Project("A/value.txt")
+            new AssetPath(new AssetSourceID(), "B/value.txt"),
+            new AssetPath(new AssetSourceID(), "A/value.txt")
         );
         var set = new AssetChangeSet(42, new List<AssetChange> { change });
 
         Assert.Equal(42, set.revision);
         Assert.False(set.isEmpty);
         Assert.Equal(id, set.changes[0].persistentID);
-        Assert.Equal(AssetPath.Project("A/value.txt"), set.changes[0].previousAssetPath);
-        Assert.Equal(AssetPath.Project("B/value.txt"), set.changes[0].assetPath);
+        Assert.Equal(new AssetPath(new AssetSourceID(), "A/value.txt"), set.changes[0].previousAssetPath);
+        Assert.Equal(new AssetPath(new AssetSourceID(), "B/value.txt"), set.changes[0].assetPath);
     }
 
     private sealed class PendingResolver : IAssetReferenceResolver

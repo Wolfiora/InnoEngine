@@ -8,9 +8,9 @@ using Inno.Editor.Assets;
 
 namespace Inno.Editor.Avalonia;
 
-internal static class AvaloniaFormFields
+internal sealed class AvaloniaFormFields
 {
-    internal static TextBox Text(
+    internal TextBox Text(
         string value,
         Action<string> update
     ) {
@@ -22,7 +22,7 @@ internal static class AvaloniaFormFields
         return input;
     }
 
-    internal static NumericUpDown PositiveInt(
+    internal NumericUpDown PositiveInt(
         int value,
         Action<int> update
     ) {
@@ -47,7 +47,7 @@ internal static class AvaloniaFormFields
         return input;
     }
 
-    internal static CheckBox Check(
+    internal CheckBox Check(
         bool value,
         Action<bool> update
     ) {
@@ -59,7 +59,7 @@ internal static class AvaloniaFormFields
         return input;
     }
 
-    internal static ComboBox Select<T>(
+    internal ComboBox Select<T>(
         IReadOnlyList<T> values,
         T selected,
         Func<T, string> label,
@@ -89,7 +89,7 @@ internal static class AvaloniaFormFields
         return input;
     }
 
-    internal static ComboBox SelectAssetReference(
+    internal ComboBox SelectAssetReference(
         string label,
         string? token,
         Func<IReadOnlyList<AssetReferenceChoice>> readChoices,

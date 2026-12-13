@@ -44,7 +44,7 @@ public sealed class BuildSettings : ISerializable
         {
             throw new ArgumentException("A default build target is required.", nameof(target));
         }
-        string portableID = ProjectID.FromName(projectName).value;
+        string portableID = new ProjectName().Project(projectName).value;
         this.pluginDisplayName = projectName;
         this.pluginOutputPath = $"Builds/{portableID}.iplugin";
         this.gameProductName = projectName;

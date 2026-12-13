@@ -57,7 +57,7 @@ internal sealed partial class EditorWorkbench
         {
             m_dock.SetIcon(
                 panel.id,
-                icons?.Resolve(panel.iconID, IconIDs.INNO) ?? EditorIcons.Resolve(panel.iconID, IconIDs.INNO)
+                icons?.Resolve(panel.iconID, IconIDs.INNO) ?? m_icons.Resolve(panel.iconID, IconIDs.INNO)
             );
             if (panel.isClosing)
             {
@@ -173,7 +173,7 @@ internal sealed partial class EditorWorkbench
         BottomPane.IsVisible = visible;
         BottomSplitter.IsVisible = visible;
         upper.Height = new GridLength(visible ? 1 - m_bottomFraction : 1, GridUnitType.Star);
-        splitter.Height = visible ? REGION_GUTTER : new GridLength(0);
+        splitter.Height = visible ? m_regionGutter : new GridLength(0);
         bottom.MinHeight = visible ? 84 : 0;
         bottom.Height = new GridLength(visible ? m_bottomFraction : 0, GridUnitType.Star);
     }
@@ -214,10 +214,10 @@ internal sealed partial class EditorWorkbench
         EditorPanelContent content,
         bool fillsPanel
     ) => fillsPanel
-         ? AvaloniaContentControls.CreateWorkspace(content, m_interactions, m_fileBrowser.ResolveDraggedAsset)
+         ? m_contentControls.CreateWorkspace(content, m_interactions, m_fileBrowser.ResolveDraggedAsset)
          : new ScrollViewer
          {
-             Content = AvaloniaContentControls.Create(content, m_interactions, m_fileBrowser.ResolveDraggedAsset),
-             Padding = AvaloniaContentControls.PANEL_CONTENT_INSET
+             Content = m_contentControls.Create(content, m_interactions, m_fileBrowser.ResolveDraggedAsset),
+             Padding = new Thickness(AvaloniaContentControls.PANEL_CONTENT_INSET)
          };
 }

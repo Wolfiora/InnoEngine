@@ -25,6 +25,6 @@ internal sealed class TogglePanelAction : EditorArgumentAction<string>
     /// </returns>
     protected override EditorActionResult Execute(EditorActionArgumentContext<string> context)
         => context.interactions.TogglePanel(context.argument)
-           ? EditorActionResult.Success()
-           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The panel is unavailable in this generation.");
+           ? new EditorActionResult()
+           : new EditorActionResult(EditorActionStatus.Unavailable, "The panel is unavailable in this generation.");
 }

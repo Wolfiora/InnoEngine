@@ -38,7 +38,7 @@ public sealed class DiagnosticHubTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => previous.RegisterSink(sink));
         using DiagnosticReporter reporter = previous.CreateReporter(new DiagnosticSource("project", "Project"));
         using IDisposable scope = previous.EnterScope();
-        Diagnostic failure = Diagnostic.Error("BUILD", "Build failed.");
+        var failure = new Diagnostic(DiagnosticSeverity.Error, "BUILD", "Build failed.");
         Diagnostics.Set(COMPILATION_DIAGNOSTICS, failure);
 
         previous.Dispose();
@@ -91,11 +91,11 @@ public sealed class DiagnosticHubTests : IDisposable
         var sink = new CountingSink();
         m_hub.RegisterSink(sink);
         var source = new DiagnosticSource("tests.snapshot", "Snapshot");
-        m_hub.Set(source, [Diagnostic.Error("FIRST", "Original")]);
+        m_hub.Set(source, [new Diagnostic(DiagnosticSeverity.Error, "FIRST", "Original")]);
         int publications = sink.replaceCount;
         IReadOnlyList<DiagnosticReport> snapshot = m_hub.Capture();
         Assert.Equal(publications, sink.replaceCount);
-        m_hub.Set(source, [Diagnostic.Warning("SECOND", "Replacement")]);
+        m_hub.Set(source, [new Diagnostic(DiagnosticSeverity.Warning, "SECOND", "Replacement")]);
         m_hub.Clear(source);
         Assert.Empty(m_hub.Capture());
         Assert.Equal("FIRST", Assert.Single(Assert.Single(snapshot).diagnostics).code);
@@ -103,13 +103,13 @@ public sealed class DiagnosticHubTests : IDisposable
     }
 
     [Fact]
-    public void DiagnosticFactoriesCreateTheRequestedSeverityAndLocation()
+    public void DiagnosticConstructorPreservesTheRequestedSeverityAndLocation()
     {
         var location = new DiagnosticLocation("Assets/Test.cs", 4, 2);
 
-        Diagnostic info = Diagnostic.Info("I", "Info", location);
-        Diagnostic warning = Diagnostic.Warning("W", "Warning");
-        Diagnostic error = Diagnostic.Error("E", "Error");
+        var info = new Diagnostic(DiagnosticSeverity.Info, "I", "Info", location);
+        var warning = new Diagnostic(DiagnosticSeverity.Warning, "W", "Warning");
+        var error = new Diagnostic(DiagnosticSeverity.Error, "E", "Error");
 
         Assert.Equal(DiagnosticSeverity.Info, info.severity);
         Assert.Equal(location, info.location);
@@ -125,14 +125,17 @@ public sealed class DiagnosticHubTests : IDisposable
 
         Diagnostics.Set(
             COMPILATION_DIAGNOSTICS,
-            Diagnostic.Error("CS1001", "Expected identifier.", new DiagnosticLocation("Assets/Test.cs", 4, 2))
+            new Diagnostic(DiagnosticSeverity.Error, "CS1001", "Expected identifier.", new DiagnosticLocation("Assets/Test.cs", 4, 2))
         );
         DiagnosticReport firstReport = Assert.Single(sink.reports);
         Diagnostic first = Assert.Single(firstReport.diagnostics);
         Assert.Equal("CS1001", first.code);
         Assert.Equal("Assets/Test.cs", first.location?.sourcePath);
 
-        Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Warning("CS0168", "Variable is declared but never used."));
+        Diagnostics.Set(
+            COMPILATION_DIAGNOSTICS,
+            new Diagnostic(DiagnosticSeverity.Warning, "CS0168", "Variable is declared but never used.")
+        );
 
         DiagnosticReport replacementReport = Assert.Single(sink.reports);
         Diagnostic replacement = Assert.Single(replacementReport.diagnostics);
@@ -146,8 +149,8 @@ public sealed class DiagnosticHubTests : IDisposable
     {
         var sink = new ProbeSink();
         m_hub.RegisterSink(sink);
-        Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "First"));
-        Diagnostics.Set(RELOAD_DIAGNOSTICS, Diagnostic.Warning("B", "Second"));
+        Diagnostics.Set(COMPILATION_DIAGNOSTICS, new Diagnostic(DiagnosticSeverity.Error, "A", "First"));
+        Diagnostics.Set(RELOAD_DIAGNOSTICS, new Diagnostic(DiagnosticSeverity.Warning, "B", "Second"));
 
         Diagnostics.Set(COMPILATION_DIAGNOSTICS, []);
 
@@ -165,13 +168,13 @@ public sealed class DiagnosticHubTests : IDisposable
         Diagnostics.Set(
             m_assetID,
             IMPORT_DIAGNOSTICS,
-            Diagnostic.Error("A", "First asset"),
+            new Diagnostic(DiagnosticSeverity.Error, "A", "First asset"),
             displayName: "Assets/First.asset"
         );
         Diagnostics.Set(
             otherAssetID,
             IMPORT_DIAGNOSTICS,
-            Diagnostic.Warning("B", "Second asset"),
+            new Diagnostic(DiagnosticSeverity.Warning, "B", "Second asset"),
             displayName: "Assets/Second.asset"
         );
 
@@ -188,7 +191,7 @@ public sealed class DiagnosticHubTests : IDisposable
     {
         var sink = new ProbeSink();
         m_hub.RegisterSink(sink);
-        Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "Primary caller"));
+        Diagnostics.Set(COMPILATION_DIAGNOSTICS, new Diagnostic(DiagnosticSeverity.Error, "A", "Primary caller"));
         OtherProducer.SetCompilation();
 
         Assert.Equal(2, sink.reports.Count);
@@ -201,8 +204,8 @@ public sealed class DiagnosticHubTests : IDisposable
     [Fact]
     public void RegisterSinkReplaysEveryActiveReport()
     {
-        Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "First"));
-        Diagnostics.Set(RELOAD_DIAGNOSTICS, Diagnostic.Warning("B", "Second"));
+        Diagnostics.Set(COMPILATION_DIAGNOSTICS, new Diagnostic(DiagnosticSeverity.Error, "A", "First"));
+        Diagnostics.Set(RELOAD_DIAGNOSTICS, new Diagnostic(DiagnosticSeverity.Warning, "B", "Second"));
         var sink = new ProbeSink();
 
         m_hub.RegisterSink(sink);
@@ -219,7 +222,7 @@ public sealed class DiagnosticHubTests : IDisposable
         m_hub.RegisterSink(failingSink);
         m_hub.RegisterSink(sink);
 
-        Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("A", "Visible"));
+        Diagnostics.Set(COMPILATION_DIAGNOSTICS, new Diagnostic(DiagnosticSeverity.Error, "A", "Visible"));
 
         Assert.Single(sink.reports);
         m_hub.UnregisterSink(failingSink);
@@ -248,10 +251,10 @@ public sealed class DiagnosticHubTests : IDisposable
         var sink = new CountingSink();
         m_hub.RegisterSink(sink);
         using DiagnosticReporter reporter = m_hub.CreateReporter(new DiagnosticSource("tests.frame", "Frame"));
-        reporter.Publish(Diagnostic.Error("FRAME", "Same failure"));
+        reporter.Publish(new Diagnostic(DiagnosticSeverity.Error, "FRAME", "Same failure"));
         int published = sink.replaceCount;
 
-        reporter.Publish(Diagnostic.Error("FRAME", "Same failure"));
+        reporter.Publish(new Diagnostic(DiagnosticSeverity.Error, "FRAME", "Same failure"));
         Assert.Equal(published, sink.replaceCount);
 
         reporter.Resolve("FRAME");
@@ -268,10 +271,10 @@ public sealed class DiagnosticHubTests : IDisposable
         m_hub.RegisterSink(sink);
         var source = new DiagnosticSource("tests.renderer", "Renderer");
         using DiagnosticReporter previous = m_hub.CreateReporter(source);
-        previous.Publish(Diagnostic.Error("OLD", "Old generation"));
+        previous.Publish(new Diagnostic(DiagnosticSeverity.Error, "OLD", "Old generation"));
         using DiagnosticReporter current = m_hub.CreateReporter(source);
-        current.Publish(Diagnostic.Warning("NEW", "Current generation"));
-        Assert.Throws<ObjectDisposedException>(() => previous.Publish(Diagnostic.Error("OLD", "Stale")));
+        current.Publish(new Diagnostic(DiagnosticSeverity.Warning, "NEW", "Current generation"));
+        Assert.Throws<ObjectDisposedException>(() => previous.Publish(new Diagnostic(DiagnosticSeverity.Error, "OLD", "Stale")));
         previous.Dispose();
         Assert.Equal("NEW", Assert.Single(Assert.Single(sink.reports).diagnostics).code);
     }
@@ -282,8 +285,8 @@ public sealed class DiagnosticHubTests : IDisposable
         var sink = new ProbeSink();
         m_hub.RegisterSink(sink);
         using DiagnosticReporter reporter = m_hub.CreateReporter(new DiagnosticSource("tests.graph", "Graph"));
-        reporter.Publish(Diagnostic.Info("GOOD", "Last good"));
-        Diagnostic duplicate = Diagnostic.Error("BAD", "Duplicate");
+        reporter.Publish(new Diagnostic(DiagnosticSeverity.Info, "GOOD", "Last good"));
+        var duplicate = new Diagnostic(DiagnosticSeverity.Error, "BAD", "Duplicate");
         Assert.Throws<ArgumentException>(() => reporter.Replace([duplicate, duplicate]));
         Assert.Equal("GOOD", Assert.Single(Assert.Single(sink.reports).diagnostics).code);
     }
@@ -326,7 +329,7 @@ public sealed class DiagnosticHubTests : IDisposable
     private static class OtherProducer
     {
         internal static void SetCompilation()
-            => Diagnostics.Set(COMPILATION_DIAGNOSTICS, Diagnostic.Error("B", "Other caller"));
+            => Diagnostics.Set(COMPILATION_DIAGNOSTICS, new Diagnostic(DiagnosticSeverity.Error, "B", "Other caller"));
 
         internal static void ClearCompilation() => Diagnostics.Clear(COMPILATION_DIAGNOSTICS);
     }

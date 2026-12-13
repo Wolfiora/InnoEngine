@@ -9,12 +9,26 @@ namespace Inno.Editor.PlayMode;
 /// <summary>
 /// Encodes one RGBA8 readback as an uncompressed-filter PNG image.
 /// </summary>
-internal static class EditorPreviewPng
+internal sealed class EditorPreviewPng
 {
     private const int CHUNK_OVERHEAD_BYTES = 12;
-    private static readonly uint[] CRC_TABLE = CreateCrcTable();
 
-    internal static byte[] Encode(RenderTextureReadbackResult readback)
+    private readonly uint[] m_crcTable = new uint[256];
+
+    internal EditorPreviewPng()
+    {
+        for (uint index = 0; index < m_crcTable.Length; index++)
+        {
+            uint checksum = index;
+            for (int bit = 0; bit < 8; bit++)
+            {
+                checksum = (checksum & 1) != 0 ? 0xEDB8_8320u ^ (checksum >> 1) : checksum >> 1;
+            }
+            m_crcTable[index] = checksum;
+        }
+    }
+
+    internal byte[] Encode(RenderTextureReadbackResult readback)
     {
         RenderTextureDescriptor descriptor = readback.descriptor;
         if (descriptor.format is not (RenderTextureFormat.RGBA8 or RenderTextureFormat.RGBA8Srgb))
@@ -56,7 +70,7 @@ internal static class EditorPreviewPng
         return bytes;
     }
 
-    private static void WriteChunk(
+    private void WriteChunk(
         Stream stream,
         ReadOnlySpan<byte> type,
         ReadOnlySpan<byte> data
@@ -71,29 +85,14 @@ internal static class EditorPreviewPng
         stream.Write(word);
     }
 
-    private static uint Update(
+    private uint Update(
         uint crc,
         ReadOnlySpan<byte> data
     ) {
         foreach (byte value in data)
         {
-            crc = CRC_TABLE[(crc ^ value) & 0xFF] ^ (crc >> 8);
+            crc = m_crcTable[(crc ^ value) & 0xFF] ^ (crc >> 8);
         }
         return crc;
-    }
-
-    private static uint[] CreateCrcTable()
-    {
-        var table = new uint[256];
-        for (uint n = 0; n < table.Length; n++)
-        {
-            uint c = n;
-            for (int k = 0; k < 8; k++)
-            {
-                c = (c & 1) != 0 ? 0xEDB8_8320u ^ (c >> 1) : c >> 1;
-            }
-            table[n] = c;
-        }
-        return table;
     }
 }

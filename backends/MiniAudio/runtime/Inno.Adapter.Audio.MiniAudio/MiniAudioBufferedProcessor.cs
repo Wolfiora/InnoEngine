@@ -4,8 +4,6 @@ using Inno.Audio;
 using Inno.Core.Execution;
 using Inno.Native.MiniAudio;
 
-using NativeApi = Inno.Native.MiniAudio.MiniAudio;
-
 namespace Inno.Adapter.Audio.MiniAudio;
 
 internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
@@ -13,6 +11,7 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
     internal const int CAPACITY = 4096;
     private const int BLOCK = 256;
 
+    private readonly MiniAudioContext m_api;
     private readonly int m_channels;
     private readonly int m_sampleRate;
     private readonly float[] m_block;
@@ -28,11 +27,13 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
     private ulong m_submitted;
 
     internal MiniAudioBufferedProcessor(
+        MiniAudioContext api,
         MaNodeGraph* engineGraph,
         int channels,
         int sampleRate,
         AudioProcessorConfiguration configuration
     ) {
+        m_api = api;
         m_channels = channels;
         m_sampleRate = sampleRate;
         m_configuration = configuration;
@@ -40,17 +41,17 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
         try
         {
             m_input = (MaNodeGraph*)NativeMemory.AllocZeroed((nuint)sizeof(MaNodeGraph));
-            MaNodeGraphConfig graph = NativeApi.NodeGraphConfigInit((uint)channels);
-            Check(NativeApi.Raw.NodeGraphInit(&graph, null, m_input));
+            MaNodeGraphConfig graph = m_api.NodeGraphConfigInit((uint)channels);
+            Check(m_api.Raw.NodeGraphInit(&graph, null, m_input));
             m_graphReady = true;
             m_output = (MaPcmRb*)NativeMemory.AllocZeroed((nuint)sizeof(MaPcmRb));
-            Check(NativeApi.Raw.PcmRbInit(MaFormat.ma_format_f32, (uint)channels, CAPACITY, null, null, m_output));
+            Check(m_api.Raw.PcmRbInit(MaFormat.ma_format_f32, (uint)channels, CAPACITY, null, null, m_output));
             m_ringReady = true;
-            NativeApi.Raw.PcmRbSetSampleRate(m_output, (uint)sampleRate);
+            m_api.Raw.PcmRbSetSampleRate(m_output, (uint)sampleRate);
             m_node = (MaDataSourceNode*)NativeMemory.AllocZeroed((nuint)sizeof(MaDataSourceNode));
             MaDataSourceNodeConfig output;
-            NativeApi.Raw.DataSourceNodeConfigInit(m_output, &output);
-            Check(NativeApi.Raw.DataSourceNodeInit(engineGraph, &output, null, m_node));
+            m_api.Raw.DataSourceNodeConfigInit(m_output, &output);
+            Check(m_api.Raw.DataSourceNodeInit(engineGraph, &output, null, m_node));
             m_nodeReady = true;
         }
         catch
@@ -68,7 +69,7 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
         {
             m_processor?.Dispose();
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
         {
             ReleaseNodes();
             throw;
@@ -84,8 +85,8 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
         get
         {
             if (!m_nodeReady) return 0;
-            ulong requested = NativeApi.Raw.NodeGetTime(m_node);
-            ulong consumed = m_submitted - NativeApi.Raw.PcmRbAvailableRead(m_output);
+            ulong requested = m_api.Raw.NodeGetTime(m_node);
+            ulong consumed = m_submitted - m_api.Raw.PcmRbAvailableRead(m_output);
             return requested > consumed ? checked((long)(requested - consumed)) : 0;
         }
     }
@@ -96,11 +97,11 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
         ulong frame,
         AudioBlockProcessor processor
     ) {
-        Check(NativeApi.Raw.NodeGraphSetTime(m_input, frame));
-        if (NativeApi.Raw.NodeAttachOutputBus(m_node, 0, target, 0) != MaResult.MA_SUCCESS) return false;
-        if (NativeApi.Raw.NodeAttachOutputBus(upstream, 0, NativeApi.Raw.NodeGraphGetEndpoint(m_input), 0) != MaResult.MA_SUCCESS)
+        Check(m_api.Raw.NodeGraphSetTime(m_input, frame));
+        if (m_api.Raw.NodeAttachOutputBus(m_node, 0, target, 0) != MaResult.MA_SUCCESS) return false;
+        if (m_api.Raw.NodeAttachOutputBus(upstream, 0, m_api.Raw.NodeGraphGetEndpoint(m_input), 0) != MaResult.MA_SUCCESS)
         {
-            NativeApi.Raw.NodeDetachOutputBus(m_node, 0);
+            m_api.Raw.NodeDetachOutputBus(m_node, 0);
             return false;
         }
         m_processor = processor;
@@ -114,7 +115,7 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
         {
             throw new InvalidOperationException("An audio effect cannot recursively process its own bus.");
         }
-        uint remaining = Math.Min(maximumFrames, NativeApi.Raw.PcmRbAvailableWrite(m_output));
+        uint remaining = Math.Min(maximumFrames, m_api.Raw.PcmRbAvailableWrite(m_output));
         m_processing = true;
         try
         {
@@ -122,26 +123,26 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
             {
                 uint count = Math.Min(remaining, BLOCK);
                 void* destination = null;
-                Check(NativeApi.Raw.PcmRbAcquireWrite(m_output, &count, &destination));
+                Check(m_api.Raw.PcmRbAcquireWrite(m_output, &count, &destination));
                 if (count == 0) return;
                 Span<float> samples = m_block.AsSpan(0, checked((int)count * m_channels));
                 ulong read = 0;
                 fixed (float* buffer = samples)
                 {
-                    Check(NativeApi.Raw.NodeGraphReadPcmFrames(m_input, buffer, count, &read));
+                    Check(m_api.Raw.NodeGraphReadPcmFrames(m_input, buffer, count, &read));
                 }
                 samples[checked((int)read * m_channels)..].Clear();
                 try
                 {
                     m_processor!.Process(samples, m_channels, m_sampleRate, m_configuration);
                 }
-                catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+                catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
                 {
                     samples.Clear();
                     lastFailure = $"Processor '{m_configuration.id}' silenced its block: {failure.Message}";
                 }
                 samples.CopyTo(new Span<float>(destination, samples.Length));
-                Check(NativeApi.Raw.PcmRbCommitWrite(m_output, count));
+                Check(m_api.Raw.PcmRbCommitWrite(m_output, count));
                 m_submitted += count;
                 remaining -= count;
             }
@@ -155,9 +156,9 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
     private void ReleaseNodes()
     {
         m_processor = null;
-        if (m_nodeReady) NativeApi.Raw.DataSourceNodeUninit(m_node, null);
-        if (m_graphReady) NativeApi.Raw.NodeGraphUninit(m_input, null);
-        if (m_ringReady) NativeApi.Raw.PcmRbUninit(m_output);
+        if (m_nodeReady) m_api.Raw.DataSourceNodeUninit(m_node, null);
+        if (m_graphReady) m_api.Raw.NodeGraphUninit(m_input, null);
+        if (m_ringReady) m_api.Raw.PcmRbUninit(m_output);
         m_nodeReady = m_graphReady = m_ringReady = false;
         NativeMemory.Free(m_node);
         NativeMemory.Free(m_input);
@@ -167,7 +168,7 @@ internal sealed unsafe class MiniAudioBufferedProcessor : IDisposable
         m_output = null;
     }
 
-    private static void Check(MaResult result)
+    private void Check(MaResult result)
     {
         if (result != MaResult.MA_SUCCESS)
         {

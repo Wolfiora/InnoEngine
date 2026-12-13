@@ -9,6 +9,6 @@ public sealed class RebuildDuringAction(TypeCatalog types) : EditorAction
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         types.Rebuild();
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

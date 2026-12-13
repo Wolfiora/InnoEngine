@@ -22,6 +22,7 @@ internal sealed class TaskRuntimePackageInputs
         ISet<string> inputs,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
         string assets = project.GetPropertyValue("ProjectAssetsFile");
         if (assets.Length == 0)
         {
@@ -60,7 +61,7 @@ internal sealed class TaskRuntimePackageInputs
             JsonElement library = libraries.GetProperty(dependency.Name);
             string relative = library.GetProperty("path").GetString()
                               ?? throw new InvalidDataException("A restored task package has no location.");
-            string? directory = folders.Select(folder => PathBoundary.Resolve(folder, relative))
+            string? directory = folders.Select(folder => paths.Resolve(folder, relative))
                 .FirstOrDefault(Directory.Exists);
             if (directory is null)
             {
@@ -98,7 +99,7 @@ internal sealed class TaskRuntimePackageInputs
                 {
                     continue;
                 }
-                string input = PathBoundary.Resolve(directory, relativeInput);
+                string input = paths.Resolve(directory, relativeInput);
                 if (!File.Exists(input))
                 {
                     throw new FileNotFoundException(

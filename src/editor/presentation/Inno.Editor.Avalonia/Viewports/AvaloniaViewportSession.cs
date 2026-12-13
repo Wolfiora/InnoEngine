@@ -16,6 +16,7 @@ internal sealed class AvaloniaViewportSession(
     ProjectSettingsStore settings
 ) : EditorModule
 {
+    private readonly RenderOutputInput m_suspendedInput = new(interactionEnabled: false);
     private long m_settingsRevision = -1;
     private GamePresentationSettings m_presentation = new();
 
@@ -42,7 +43,7 @@ internal sealed class AvaloniaViewportSession(
     ) {
         if (m_settingsRevision != settings.revision)
         {
-            m_presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
+            m_presentation = settings.Get<GamePresentationSettings>(new ProjectSettingID(GamePresentationSettings.SETTING_PROTOCOL_ID));
             m_settingsRevision = settings.revision;
         }
         return m_presentation.CalculateViewport(width, height);
@@ -53,7 +54,7 @@ internal sealed class AvaloniaViewportSession(
         int height
     ) => playMode.isPlaying
          ? inputs.GetOutputInput(EditorViewportInputs.GAME_VIEW, loop.inputSnapshot, width, height)
-         : RenderOutputInput.suspended;
+         : m_suspendedInput;
 
     internal void ReportGameOutput(
         ulong generation,

@@ -14,6 +14,7 @@ namespace Inno.Rendering.Assets.Authoring;
 [StableTypeID("dcfd81b7-a22d-5b35-a79a-a608e69b7ad8")]
 public sealed class ShaderGraphSourceStore
 {
+    private readonly GraphDocumentCodec m_graphCodec = new();
     private readonly AssetSourceStore m_sources;
     private readonly SerializationRegistry m_serialization;
 
@@ -49,7 +50,7 @@ public sealed class ShaderGraphSourceStore
     {
         Validate(path);
         AssetSourceSnapshot source = m_sources.Read(path);
-        return new(GraphDocumentCodec.Decode(source.bytes, m_serialization), source.contentHash, source.isReadOnly);
+        return new(m_graphCodec.Decode(source.bytes, m_serialization), source.contentHash, source.isReadOnly);
     }
 
     /// <summary>
@@ -80,7 +81,7 @@ public sealed class ShaderGraphSourceStore
     ) {
         ArgumentNullException.ThrowIfNull(graph);
         Validate(path);
-        return m_sources.Save(path, GraphDocumentCodec.Encode(graph, m_serialization), expectedHash);
+        return m_sources.Save(path, m_graphCodec.Encode(graph, m_serialization), expectedHash);
     }
 
     private void Validate(AssetPath path)

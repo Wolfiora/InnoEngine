@@ -15,6 +15,8 @@ namespace Inno.Build.TaskHosting;
 public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
 {
     private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
+    private readonly AtomicFile m_atomicFile = new();
+    private readonly FileLeaseSource m_leases = new();
     private readonly object m_lifecycle = new();
     private readonly CancellationTokenSource m_cancellation = new();
     private bool m_completed;
@@ -100,7 +102,7 @@ public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
             cancellation.ThrowIfCancellationRequested();
             if (!File.Exists(destination) || !content.AsSpan().SequenceEqual(File.ReadAllBytes(destination)))
             {
-                AtomicFile.WriteAllBytes(destination, content);
+                m_atomicFile.WriteAllBytes(destination, content);
             }
             MaterializedSource = destination;
             return true;
@@ -172,7 +174,7 @@ public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
         {
             throw new ArgumentException("Host bindings must belong to their Native project's Generated directory.");
         }
-        return FileLease.AcquireAsync(
+        return m_leases.AcquireAsync(
             Path.Combine(owner, "obj", "bindings", "generation.lock"),
             Timeout.InfiniteTimeSpan,
             cancellationToken

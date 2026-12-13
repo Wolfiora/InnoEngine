@@ -9,6 +9,14 @@ namespace Inno.Assets;
 public record struct AssetSourceID
 {
     /// <summary>
+    /// Creates the identifier for the writable project mount.
+    /// </summary>
+    public AssetSourceID()
+    {
+        this.value = "project";
+    }
+
+    /// <summary>
     /// Creates a globally stable source identifier.
     /// </summary>
     /// <param name="value">
@@ -30,11 +38,6 @@ public record struct AssetSourceID
         }
         this.value = normalized;
     }
-
-    /// <summary>
-    /// Gets the writable project source identifier.
-    /// </summary>
-    public static AssetSourceID project => new("project");
 
     /// <summary>
     /// Gets or sets the globally stable source value.

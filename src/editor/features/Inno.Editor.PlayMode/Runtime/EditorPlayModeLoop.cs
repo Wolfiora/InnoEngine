@@ -8,6 +8,7 @@ namespace Inno.Editor.PlayMode;
 /// </summary>
 public sealed class EditorPlayModeLoop
 {
+    private readonly InputSnapshot m_emptySnapshot = new(0);
     private readonly IDisposable m_emptyScope = new EmptyScope();
 
     private EditorPlayModeController? m_owner;
@@ -20,7 +21,7 @@ public sealed class EditorPlayModeLoop
     /// <summary>
     /// Gets the last completed Play input frame, or an empty frame outside Play.
     /// </summary>
-    public InputSnapshot inputSnapshot => m_owner?.inputSnapshot ?? InputSnapshot.empty;
+    public InputSnapshot inputSnapshot => m_owner?.inputSnapshot ?? m_emptySnapshot;
 
     /// <summary>
     /// Gets the current Play identity or the empty identity outside isolated Play.
@@ -83,7 +84,7 @@ public sealed class EditorPlayModeLoop
 
     internal void Attach(EditorPlayModeController owner)
     {
-        if (m_owner is not null && !ReferenceEquals(m_owner, owner))
+        if (m_owner is not null)
         {
             throw new InvalidOperationException("The editor host already owns an active Play Mode module.");
         }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 
 namespace Inno.Editor.Interactions;
 
@@ -219,7 +220,7 @@ internal sealed partial class EditorHistory
         protected override EditorHistoryResult Undo()
         {
             m_apply(m_before);
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
 
         /// <summary>
@@ -231,7 +232,7 @@ internal sealed partial class EditorHistory
         protected override EditorHistoryResult Redo()
         {
             m_apply(m_after);
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
 
         /// <summary>
@@ -290,12 +291,12 @@ internal sealed partial class EditorHistory
         /// <summary>
         /// Gets the estimated resident-memory cost in bytes.
         /// </summary>
-        public override long estimatedMemorySize => Sum(m_children, static operation => operation.estimatedMemorySize);
+        public override long estimatedMemorySize => m_children.Sum(static operation => operation.estimatedMemorySize);
 
         /// <summary>
         /// Gets the estimated spill-file cost in bytes.
         /// </summary>
-        public override long estimatedDiskSize => Sum(m_children, static operation => operation.estimatedDiskSize);
+        public override long estimatedDiskSize => m_children.Sum(static operation => operation.estimatedDiskSize);
 
         internal Guid id => transactionID;
         internal int count => m_children.Count;
@@ -332,7 +333,7 @@ internal sealed partial class EditorHistory
                 return CombineFailure(result, compensationFailures, "undo");
             }
 
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
 
         /// <summary>
@@ -367,7 +368,7 @@ internal sealed partial class EditorHistory
                 return CombineFailure(result, compensationFailures, "redo");
             }
 
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
 
         /// <summary>
@@ -399,7 +400,7 @@ internal sealed partial class EditorHistory
                     return availability;
                 }
             }
-            return EditorHistoryAvailability.Available();
+            return new EditorHistoryAvailability();
         }
 
         internal override EditorHistoryAvailability QueryAvailability(EditorHistoryDirection direction)
@@ -435,7 +436,10 @@ internal sealed partial class EditorHistory
             }
             catch (Exception exception)
             {
-                return EditorHistoryResult.StateIntegrityLost($"Child '{childName}' threw during {transition}: {exception.Message}");
+                return new EditorHistoryResult(
+                    $"Child '{childName}' threw during {transition}: {exception.Message}",
+                    statePreserved: false
+                );
             }
         }
 
@@ -452,7 +456,7 @@ internal sealed partial class EditorHistory
                 "; ",
                 compensationFailures
             )}";
-            return EditorHistoryResult.StateIntegrityLost($"Transaction {transition} failed: {original.message} {compensation}");
+            return new EditorHistoryResult($"Transaction {transition} failed: {original.message} {compensation}", statePreserved: false);
         }
     }
 }

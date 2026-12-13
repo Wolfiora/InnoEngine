@@ -10,6 +10,8 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaShaderGraphPanel
 {
+    private readonly ShaderNodeLabels m_nodeLabels = new();
+    private readonly GraphNodePalette m_palette = new();
     private readonly Dictionary<Guid, GraphViewKey> m_lastViews = [];
     private readonly Dictionary<(Guid document, GraphViewKey view), GraphViewState> m_viewStates = [];
     private ShaderGraphView[] m_views = [];
@@ -138,7 +140,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
             ));
             string label = stageIndex < 0 ? "All Stages" : ViewLabel(m_views[stageIndex]);
             string title = snapshot.document.FindNode(neighbor) is { } node
-                           ? m_graphLabels?.titles.GetValueOrDefault(neighbor) ?? NodeTitle(node.definitionID)
+                           ? m_graphLabels?.titles.GetValueOrDefault(neighbor) ?? m_nodeLabels.NodeTitle(node.definitionID)
                            : neighbor.value;
             links.Items.Add(
                 Item($"{label} · {title}", () =>
@@ -168,7 +170,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         return view.pass.Length == 0 || !hasPassOptions ? stage : $"{view.pass} › {stage}";
     }
 
-    private static GraphViewKey ViewKey(ShaderGraphView view) => new(view.pass, view.stageID);
+    private GraphViewKey ViewKey(ShaderGraphView view) => new(view.pass, view.stageID);
 
     private readonly record struct GraphViewKey(
         string? pass,

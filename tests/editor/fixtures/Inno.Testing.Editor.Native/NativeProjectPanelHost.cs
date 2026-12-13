@@ -30,6 +30,7 @@ namespace Inno.Testing.Editor.Native;
 /// </remarks>
 public sealed class NativeProjectPanelHost : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoNativeProjectPanels", Guid.NewGuid().ToString("N"));
     private readonly EngineHost m_engine;
     private readonly RuntimeSession m_session;
@@ -72,14 +73,14 @@ public sealed class NativeProjectPanelHost : IDisposable
             identities,
             m_engine.diagnostics,
             m_engine.logs,
-            AssetPipelineOptions.Create(source, library) with { enableFileSystemWatcher = false }
+            new AssetPipelineOptions(source, library) with { enableFileSystemWatcher = false }
         );
         m_settings = new ProjectSettingsStore(
             new FileByteDocumentStore(Path.Combine(m_root, "Settings.Project.inno")),
             m_engine.types,
             m_engine.serialization,
             new ProjectID("tests.native-panels"),
-            AssetSerializationContext.Create(assets)
+            m_assetSerializationContext.Create(assets)
         );
         var pluginSources = new PluginSourceService(m_engine.serialization, pluginRoot, library);
         m_plugins = new PluginEnvironment(

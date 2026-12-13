@@ -99,11 +99,6 @@ public sealed class InputSnapshot
     }
 
     /// <summary>
-    /// Gets an empty initial snapshot.
-    /// </summary>
-    public static InputSnapshot empty { get; } = new(0);
-
-    /// <summary>
     /// Gets the runtime frame that owns this snapshot.
     /// </summary>
     public long frameIndex { get; }

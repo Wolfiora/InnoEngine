@@ -22,8 +22,8 @@ internal sealed class RemoveSystemCommand(SceneEdits edits) : EditorAction<GameS
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext<GameSystem> context)
         => !context.target.isDestroyed
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("The system has been destroyed.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("The system has been destroyed.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -36,6 +36,6 @@ internal sealed class RemoveSystemCommand(SceneEdits edits) : EditorAction<GameS
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<GameSystem> context)
         => edits.RemoveSystem(context.target)
-           ? EditorActionResult.Success()
-           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The target could not be removed.");
+           ? new EditorActionResult()
+           : new EditorActionResult(EditorActionStatus.Unavailable, "The target could not be removed.");
 }

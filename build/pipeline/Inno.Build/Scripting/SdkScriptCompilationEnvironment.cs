@@ -25,6 +25,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
     private readonly InstalledScriptFramework.Resolver m_installedScriptFrameworkResolver = new();
     private readonly ScriptPackageSnapshot.Reader m_scriptPackageSnapshotReader = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ProcessDirectoryStore m_directories = new();
     private readonly string m_dotnetHost;
     private readonly string m_projectRoot;
     private readonly SemaphoreSlim m_frameworkGate = new(1, 1);
@@ -115,7 +116,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
             m_projectRoot,
             cancellationToken
         ).ConfigureAwait(false);
-        using ProcessOwnedDirectory owner = await ProcessOwnedDirectory.CreateAsync(requests, cancellationToken).ConfigureAwait(false);
+        using ProcessOwnedDirectory owner = await m_directories.CreateAsync(requests, cancellationToken).ConfigureAwait(false);
         string project = Path.Combine(owner.directory, "Packages.csproj");
         new XDocument(
             new XElement(
@@ -286,7 +287,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
             m_projectRoot,
             cancellationToken
         ).ConfigureAwait(false);
-        using ProcessOwnedDirectory owner = await ProcessOwnedDirectory.CreateAsync(requests, cancellationToken).ConfigureAwait(false);
+        using ProcessOwnedDirectory owner = await m_directories.CreateAsync(requests, cancellationToken).ConfigureAwait(false);
         string project = Path.Combine(owner.directory, "Framework.csproj");
         await File.WriteAllTextAsync(project, """
             <Project>

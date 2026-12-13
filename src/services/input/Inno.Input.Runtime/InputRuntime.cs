@@ -14,6 +14,8 @@ namespace Inno.Input.Runtime;
 [RuntimeSubsystem("inno.runtime.input", order = -1000)]
 public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInputDeviceSource
 {
+    private readonly InputExecutionContext m_inputExecutionContext = new();
+
     private readonly IInputBackend m_backend;
     private TextRequest? m_textRequest;
     private bool m_capturingBackend;
@@ -46,7 +48,7 @@ public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInp
     /// <summary>
     /// Gets the immutable input state captured at the beginning of the current frame.
     /// </summary>
-    public InputSnapshot snapshot { get; private set; } = InputSnapshot.empty;
+    public InputSnapshot snapshot { get; private set; } = new(0);
 
     /// <inheritdoc/>
     protected override void OnActivate() => m_backend.AttachDevices(this);
@@ -73,7 +75,7 @@ public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInp
             snapshot = snapshot.WithDevices(m_connections.Select(static device => device.Capture()), m_changes);
             m_changes.Clear();
         }
-        OwnFrameScope(InputExecutionContext.EnterScope(this));
+        OwnFrameScope(m_inputExecutionContext.EnterScope(this));
     }
 
     /// <summary>

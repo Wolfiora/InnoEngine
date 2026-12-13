@@ -23,11 +23,11 @@ public sealed partial class EditorHostTests
         using EditorActionClient client = host.interactions.CreateClient();
         EditorActionResult started = StartPreview(host, client, source, 5);
         EditorObjectReference preview = Assert.Single(started.objects);
-        Assert.NotEqual(EditorObjectReference.Capture(source), preview);
+        Assert.NotEqual(new EditorObjectReference(source), preview);
         SceneObjectSnapshot system = Assert.Single(queries!.GetSystems(preview));
         Assert.False(system.isEditable);
         Assert.Equal(preview, system.scene);
-        Assert.Single(queries.GetSystems(EditorObjectReference.Capture(source)));
+        Assert.Single(queries.GetSystems(new EditorObjectReference(source)));
         Assert.True(client.Execute(new EditorActionRequest("preview/step", started.objects)).succeeded);
         ScenePropertySnapshot[] properties = queries.GetProperties(system.reference).ToArray();
         Assert.Equal("6", properties.Single(property => property.inspection.name == "count").json);

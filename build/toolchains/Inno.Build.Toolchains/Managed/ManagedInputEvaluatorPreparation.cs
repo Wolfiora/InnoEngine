@@ -25,6 +25,9 @@ internal sealed class ManagedInputEvaluatorPreparation
         DotNetSdkDescriptor sdk,
         CancellationToken cancellationToken
     ) {
+        var leases = new FileLeaseSource();
+        var directories = new ProcessDirectoryStore();
+        var atomicDirectory = new AtomicDirectory();
         using Stream source = typeof(ManagedInputEvaluatorPreparation).Assembly.GetManifestResourceStream(
             "Inno.Build.Toolchains.Managed.ManagedInputGraphTask.cs.txt"
         )
@@ -91,7 +94,7 @@ internal sealed class ManagedInputEvaluatorPreparation
                 throw;
             }
         }
-        using (FileLease generation = await FileLease.AcquireAsync(
+        using (FileLease generation = await leases.AcquireAsync(
             directory + ".generation.lock",
             Timeout.InfiniteTimeSpan,
             cancellationToken
@@ -100,7 +103,7 @@ internal sealed class ManagedInputEvaluatorPreparation
             Verify("managed-evaluator-lock");
             if (!m_buildArtifactManifest.IsComplete(directory, fingerprint, ["Outputs"], context))
             {
-                using ProcessOwnedDirectory candidateOwner = await ProcessOwnedDirectory.CreateAsync(
+                using ProcessOwnedDirectory candidateOwner = await directories.CreateAsync(
                     Path.GetDirectoryName(directory)!,
                     cancellationToken
                 ).ConfigureAwait(false);
@@ -178,7 +181,7 @@ internal sealed class ManagedInputEvaluatorPreparation
                     ).ConfigureAwait(false);
                     try
                     {
-                        AtomicDirectory.Install(candidate, directory);
+                        atomicDirectory.Install(candidate, directory);
                     }
                     catch (DirectoryCleanupException cleanupFailure)
                     {

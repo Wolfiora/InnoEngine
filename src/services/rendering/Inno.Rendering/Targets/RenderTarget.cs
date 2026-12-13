@@ -7,18 +7,18 @@ namespace Inno.Rendering;
 /// </summary>
 public readonly record struct RenderTarget
 {
-    private RenderTarget(
-        RenderTargetKind kind,
-        RenderTexture? texture
-    ) {
-        this.kind = kind;
+    /// <summary>
+    /// Creates an offscreen render target.
+    /// </summary>
+    /// <param name="texture">
+    /// Persistent offscreen texture description.
+    /// </param>
+    public RenderTarget(RenderTexture texture)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        this.kind = RenderTargetKind.Texture;
         this.texture = texture;
     }
-
-    /// <summary>
-    /// Gets a target representing the main application backbuffer.
-    /// </summary>
-    public static RenderTarget backbuffer { get; } = new(RenderTargetKind.Backbuffer, null);
 
     /// <summary>
     /// Gets the target kind.
@@ -29,21 +29,6 @@ public readonly record struct RenderTarget
     /// Gets the offscreen texture, or <see langword="null"/> for the backbuffer.
     /// </summary>
     public RenderTexture? texture { get; }
-
-    /// <summary>
-    /// Creates an offscreen render target.
-    /// </summary>
-    /// <param name="texture">
-    /// Persistent offscreen texture description.
-    /// </param>
-    /// <returns>
-    /// A target referencing <paramref name="texture"/>.
-    /// </returns>
-    public static RenderTarget FromTexture(RenderTexture texture)
-    {
-        ArgumentNullException.ThrowIfNull(texture);
-        return new RenderTarget(RenderTargetKind.Texture, texture);
-    }
 }
 
 /// <summary>

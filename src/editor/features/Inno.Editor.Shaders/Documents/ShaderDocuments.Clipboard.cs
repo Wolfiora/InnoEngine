@@ -18,37 +18,37 @@ public sealed partial class ShaderDocuments
     ) {
         if (!TryGet(entry, out ShaderDocument source) || source.readOnly || paste.data is null || paste.data.Length == 0)
         {
-            return EditorActionAvailability.Unavailable("A writable Shader document and copied fragment are required.");
+            return new EditorActionAvailability("A writable Shader document and copied fragment are required.");
         }
         GraphDocument destination = Read(source).document;
-        GraphDocument fragment = GraphDocumentCodec.Decode(paste.data, m_serialization);
+        GraphDocument fragment = m_graphCodec.Decode(paste.data, m_serialization);
         if (paste.stageID is null || paste.stageID.Length != 0
             && destination.FindNode(new GraphNodeID(paste.stageID))?.definitionID != ShaderGraphDocument.OUTPUT_DEFINITION_ID
         ) {
-            return EditorActionAvailability.Unavailable("The explicitly selected destination stage is unavailable.");
+            return new EditorActionAvailability("The explicitly selected destination stage is unavailable.");
         }
         if (paste.stageID.Length == 0)
         {
             foreach (GraphNodeRecord node in fragment.nodes)
             {
-                string stage = ShaderGraphDocument.Read(node, "stage", string.Empty, m_serialization, context);
+                string stage = m_shaderGraphDocument.Read(node, "stage", string.Empty, m_serialization, context);
                 if (stage.Length != 0 && fragment.FindNode(new GraphNodeID(stage)) is null
                     && (paste.sourceAssetID != source.id || destination.FindNode(new GraphNodeID(stage)) is null)
                 ) {
-                    return EditorActionAvailability.Unavailable("Choose a destination stage for the copied nodes.");
+                    return new EditorActionAvailability("Choose a destination stage for the copied nodes.");
                 }
             }
         }
         HashSet<ShaderStage> existingStages = destination.nodes
             .Where(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
-            .Select(node => ShaderGraphDocument.Read(node, "settings", new ShaderGraphStageSettings(), m_serialization, context).stage)
+            .Select(node => m_shaderGraphDocument.Read(node, "settings", new ShaderGraphStageSettings(), m_serialization, context).stage)
             .ToHashSet();
         bool duplicates = fragment.nodes.Where(static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
-            .Select(node => ShaderGraphDocument.Read(node, "settings", new ShaderGraphStageSettings(), m_serialization, context).stage)
+            .Select(node => m_shaderGraphDocument.Read(node, "settings", new ShaderGraphStageSettings(), m_serialization, context).stage)
             .Any(existingStages.Contains);
         return duplicates
-               ? EditorActionAvailability.Unavailable("The Shader already contains one of the copied stages.")
-               : EditorActionAvailability.available;
+               ? new EditorActionAvailability("The Shader already contains one of the copied stages.")
+               : new EditorActionAvailability();
     }
 
     internal EditorActionResult PasteGraph(EditorActionContext<AssetFileEntry, ShaderGraphPaste> action)
@@ -57,10 +57,10 @@ public sealed partial class ShaderDocuments
         ShaderGraphSnapshot snapshot = Read(source);
         if (source.documentID != action.argument.documentID || snapshot.token != action.argument.revision)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The Shader destination changed after paste was prepared.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "The Shader destination changed after paste was prepared.");
         }
-        GraphDocument fragment = GraphDocumentCodec.Decode(action.argument.data, m_serialization);
-        ShaderGraphPasteResult pasted = ShaderGraphClipboard.Paste(
+        GraphDocument fragment = m_graphCodec.Decode(action.argument.data, m_serialization);
+        ShaderGraphPasteResult pasted = m_shaderGraphClipboard.Paste(
             snapshot.document,
             fragment,
             action.argument.sourceAssetID == source.id,
@@ -75,7 +75,7 @@ public sealed partial class ShaderDocuments
         };
         EditorActionResult result = ApplyEdit(edit, action.operationID, action.cancellationToken);
         return result.succeeded
-               ? EditorActionResult.SuccessWithValues(InsertedNodes(pasted), EditorObjectReference.Capture(action.target))
+               ? new EditorActionResult(InsertedNodes(pasted), new EditorObjectReference(action.target))
                : result;
     }
 
@@ -87,9 +87,9 @@ public sealed partial class ShaderDocuments
             return failure;
         }
         GraphNodeID[] nodes = action.argument.nodeIDs.Select(static value => new GraphNodeID(value)).ToArray();
-        ShaderGraphPasteResult pasted = ShaderGraphClipboard.Paste(
+        ShaderGraphPasteResult pasted = m_shaderGraphClipboard.Paste(
             snapshot.document,
-            ShaderGraphClipboard.Copy(snapshot.document, nodes, m_serialization, context),
+            m_shaderGraphClipboard.Copy(snapshot.document, nodes, m_serialization, context),
             true,
             action.argument.stageID.Length == 0 ? null : new GraphNodeID(action.argument.stageID),
             m_serialization,

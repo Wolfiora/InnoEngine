@@ -18,6 +18,8 @@ public sealed class DevelopmentAppHostSdkTests
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
+    private readonly ProcessDirectoryStore m_directories = new();
+
     [Fact]
     public async Task DirectAppHostUsesItsLoadedRuntimeBeforeAnUnrelatedPath()
     {
@@ -25,7 +27,7 @@ public sealed class DevelopmentAppHostSdkTests
         string host = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", executable));
         Assert.True(File.Exists(host));
         // Process claims belong to the temporary owner, not the verified assembly deployment.
-        using ProcessOwnedDirectory owner = await ProcessOwnedDirectory.CreateAsync(
+        using ProcessOwnedDirectory owner = await m_directories.CreateAsync(
             Path.Combine(Path.GetTempPath(), "InnoSdkHostFixtures")
         );
         string project = Path.Combine(owner.directory, "SdkHostProbe.csproj");

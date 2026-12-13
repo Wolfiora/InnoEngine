@@ -10,6 +10,10 @@ namespace Inno.Runtime;
 
 public sealed partial class RuntimeSession
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
+    private readonly SerializationContext m_emptyContext = new();
+
     /// <summary>
     /// Captures the loaded scene graphs on the session owner between simulation frames.
     /// </summary>
@@ -187,5 +191,5 @@ public sealed partial class RuntimeSession
     }
 
     private SerializationContext CreateSceneSetContext()
-        => (m_snapshotAssets is { } assets ? AssetSerializationContext.Create(assets) : SerializationContext.empty).With(m_references);
+        => (m_snapshotAssets is { } assets ? m_assetSerializationContext.Create(assets) : m_emptyContext).With(m_references);
 }

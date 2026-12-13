@@ -23,6 +23,39 @@ namespace Inno.Editor.Application.Tests;
 public sealed partial class EditorHostTests
 {
     [Fact]
+    public void ReopeningTheProjectRevokesPreviousPreviewQueriesAndRoutes()
+    {
+        using var inputs = new EditorViewportInputs(_ => 7);
+        EditorPreviewOptions options = PreviewComposition(routing: inputs);
+        using InteractionFixture first = OpenPreviews(options);
+        GameScene original = first.scenes.LoadNewSceneAdditive();
+        _ = original.AddSystem<PreviewCounterSystem>();
+        using EditorActionClient retired = first.interactions.CreateClient();
+        Assert.True(StartPreview(first, retired, original, 2).succeeded);
+        Assert.True(first.interactions.TryGetModule(out IEditorPreviewSessions? previous));
+        string oldViewport = "inno.editor.preview." + Assert.Single(previous!.Capture()).id.ToString("N");
+        Assert.True(inputs.Contains(oldViewport));
+
+        first.Dispose();
+        Assert.False(inputs.Contains(oldViewport));
+        using InteractionFixture reopened = OpenPreviews(options);
+        Assert.True(reopened.interactions.TryGetModule(out IEditorPreviewSessions? active));
+        Assert.Empty(active!.Capture());
+        GameScene source = reopened.scenes.LoadNewSceneAdditive();
+        _ = source.AddSystem<PreviewCounterSystem>();
+        using EditorActionClient current = reopened.interactions.CreateClient();
+        Assert.True(StartPreview(reopened, current, source, 3).succeeded);
+        string viewport = "inno.editor.preview." + Assert.Single(active.Capture()).id.ToString("N");
+
+        retired.Dispose();
+        Assert.Throws<InvalidOperationException>(() => previous.Capture());
+        Assert.True(inputs.Contains(viewport));
+        current.Dispose();
+        Assert.False(inputs.Contains(viewport));
+        Assert.Empty(active.Capture());
+    }
+
+    [Fact]
     public void PreviewActionsOwnIndependentRoutedInputAndRetireTheirEndpoints()
     {
         using var inputs = new EditorViewportInputs(_ => 7);
@@ -221,7 +254,7 @@ public sealed partial class EditorHostTests
                 host.interactions.CreateRequest(
                     EditorPreviewActionIDs.START,
                     new EditorPreviewStart { initializer = Guid.NewGuid() },
-                    [EditorObjectReference.Capture(source)]
+                    [new EditorObjectReference(source)]
                 )
             ).status
         );
@@ -245,7 +278,7 @@ public sealed partial class EditorHostTests
         EditorActionRequest request = host.interactions.CreateRequest(
             EditorPreviewActionIDs.START,
             new EditorPreviewStart(),
-            [EditorObjectReference.Capture(source)]
+            [new EditorObjectReference(source)]
         );
         Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(request).status);
         using EditorActionClient client = host.interactions.CreateClient();
@@ -279,7 +312,7 @@ public sealed partial class EditorHostTests
             initialState = [initial],
             frameRate = frameRate,
             paused = true
-        }, [EditorObjectReference.Capture(source)])
+        }, [new EditorObjectReference(source)])
     );
 
     private static GameScene ResolvePreview(
@@ -311,8 +344,8 @@ public sealed partial class EditorHostTests
             created?.Invoke(input);
             return
             [
-                RuntimeSubsystemBinding.For<InputRuntime>(_ => new InputRuntime(input.CreateBackend(), session.identities, session.events)),
-                RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
+                new RuntimeSubsystemBinding<InputRuntime>(_ => new InputRuntime(input.CreateBackend(), session.identities, session.events)),
+                new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
             ];
         }
     };

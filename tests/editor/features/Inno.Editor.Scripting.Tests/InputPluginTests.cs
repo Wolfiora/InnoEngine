@@ -37,9 +37,10 @@ public sealed class InputPluginTests : ScriptingPipelineFixture
                 if (frame.composition?.text != "later" || frame.textInput[0] != "你好"
                     || frame.changes[1].kind != InputChangeKind.TextCommitted || frame.WasKeyPressed(KeyCode.Enter))
                     throw new InvalidOperationException("Text ownership or ordering was lost.");
+                var controls = new Gamepad();
                 InputDeviceState controller = frame.devices[0];
-                if (controller.typeID != Gamepad.TYPE_ID || Gamepad.GetValue(controller, GamepadControl.South) != 1
-                    || frame.deviceChanges[1].controlID != Gamepad.GetControlID(GamepadControl.South))
+                if (controller.typeID != Gamepad.TYPE_ID || controls.GetValue(controller, GamepadControl.South) != 1
+                    || frame.deviceChanges[1].controlID != controls.GetControlID(GamepadControl.South))
                     throw new InvalidOperationException("The standard device did not reach the plugin.");
                 m_text = Input.BeginTextInput(new TextInputArea(4f, 8f, 1f, 18f));
                 m_text.Update(new TextInputArea(6f, 8f, 1f, 18f));
@@ -82,7 +83,7 @@ public sealed class InputPluginTests : ScriptingPipelineFixture
         {
             kind = RuntimeSessionKind.Play,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createSubsystems = owner => [RuntimeSubsystemBinding.For<InputRuntime>(
+            createSubsystems = owner => [new RuntimeSubsystemBinding<InputRuntime>(
                 _ => new InputRuntime(input.CreateBackend(), owner.identities, owner.events)
             )]
         });

@@ -6,13 +6,13 @@ using Inno.Core.Diagnostics;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptCompilerCacheSerialization
+internal sealed class ScriptCompilerCacheSerialization
 {
     private const int DIAGNOSTIC_MAGIC = 0x494E_4447;
     private const int TYPE_MANIFEST_MAGIC = 0x494E_544D;
     private const int MAX_ENTRY_COUNT = 1_000_000;
 
-    internal static byte[] EncodeDiagnostics(IEnumerable<ScriptDiagnostic> diagnostics)
+    internal byte[] EncodeDiagnostics(IEnumerable<ScriptDiagnostic> diagnostics)
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
 
@@ -40,7 +40,7 @@ internal static class ScriptCompilerCacheSerialization
         return stream.ToArray();
     }
 
-    internal static ScriptDiagnostic[] DecodeDiagnostics(ReadOnlySpan<byte> bytes)
+    internal ScriptDiagnostic[] DecodeDiagnostics(ReadOnlySpan<byte> bytes)
     {
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
         using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: false);
@@ -62,7 +62,7 @@ internal static class ScriptCompilerCacheSerialization
         return diagnostics;
     }
 
-    internal static byte[] EncodeTypeManifest(ScriptTypeManifest manifest)
+    internal byte[] EncodeTypeManifest(ScriptTypeManifest manifest)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         using var stream = new MemoryStream();
@@ -87,7 +87,7 @@ internal static class ScriptCompilerCacheSerialization
         return stream.ToArray();
     }
 
-    internal static ScriptTypeManifest DecodeTypeManifest(ReadOnlySpan<byte> bytes)
+    internal ScriptTypeManifest DecodeTypeManifest(ReadOnlySpan<byte> bytes)
     {
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
         using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: false);
@@ -114,7 +114,7 @@ internal static class ScriptCompilerCacheSerialization
         return new ScriptTypeManifest(assemblyName, types);
     }
 
-    private static int ReadCount(
+    private int ReadCount(
         BinaryReader reader,
         string entryName
     ) {
@@ -127,7 +127,7 @@ internal static class ScriptCompilerCacheSerialization
         return count;
     }
 
-    private static Guid ReadGuid(
+    private Guid ReadGuid(
         BinaryReader reader,
         string fieldName
     ) {
@@ -139,7 +139,7 @@ internal static class ScriptCompilerCacheSerialization
         return new Guid(bytes);
     }
 
-    private static void ValidateMagic(
+    private void ValidateMagic(
         BinaryReader reader,
         int expectedMagic,
         string artifactName
@@ -150,7 +150,7 @@ internal static class ScriptCompilerCacheSerialization
         }
     }
 
-    private static void ValidateEndOfArtifact(
+    private void ValidateEndOfArtifact(
         MemoryStream stream,
         string artifactName
     ) {

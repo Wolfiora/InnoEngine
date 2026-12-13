@@ -42,6 +42,8 @@ public sealed class BackendPrebuiltArchive
         string archivePath,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         using FileStream manifest = File.OpenRead(inventoryPath);
         Inventory inventory = Read(manifest);
         string destination = Path.GetFullPath(archivePath);
@@ -59,7 +61,7 @@ public sealed class BackendPrebuiltArchive
                 long total = 0;
                 foreach (FileRecord file in inventory.files)
                 {
-                    string source = PathBoundary.RequireUnlinkedPath(staging, PathBoundary.Resolve(staging, file.path));
+                    string source = paths.RequireUnlinkedPath(staging, paths.Resolve(staging, file.path));
                     using FileStream input = File.OpenRead(source);
                     total = checked(total + input.Length);
                     if (total > MAX_BYTES)
@@ -82,7 +84,7 @@ public sealed class BackendPrebuiltArchive
                 }
             }
             cancellationToken.ThrowIfCancellationRequested();
-            AtomicFile.Install(candidate, destination);
+            atomicFile.Install(candidate, destination);
         }
         finally
         {
@@ -119,6 +121,10 @@ public sealed class BackendPrebuiltArchive
         string destination,
         CancellationToken cancellationToken = default
     ) {
+        var directories = new ProcessDirectoryStore();
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
+        var atomicDirectory = new AtomicDirectory();
         string output = Path.GetFullPath(destination);
         string parent = Path.GetDirectoryName(output)!;
         using FileStream stream = File.OpenRead(archivePath);
@@ -143,7 +149,7 @@ public sealed class BackendPrebuiltArchive
         {
             throw new InvalidDataException("Backend target or inventory does not match the request.");
         }
-        using ProcessOwnedDirectory staging = await ProcessOwnedDirectory.CreateAsync(parent, cancellationToken).ConfigureAwait(false);
+        using ProcessOwnedDirectory staging = await directories.CreateAsync(parent, cancellationToken).ConfigureAwait(false);
         string payload = Path.Combine(staging.directory, "payload");
         Directory.CreateDirectory(payload);
         Dictionary<string, FileRecord> expected = inventory.files.ToDictionary(static file => file.path, StringComparer.Ordinal);
@@ -160,7 +166,7 @@ public sealed class BackendPrebuiltArchive
             ) {
                 throw new InvalidDataException("Unexpected, duplicate, linked or excessive backend ZIP entry: " + entry.FullName);
             }
-            string path = PathBoundary.Resolve(payload, entry.FullName);
+            string path = paths.Resolve(payload, entry.FullName);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using Stream input = entry.Open();
             using var targetFile = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -171,8 +177,8 @@ public sealed class BackendPrebuiltArchive
             throw new InvalidDataException("Missing backend ZIP entries.");
         }
         byte[] manifestBytes = JsonSerializer.SerializeToUtf8Bytes(inventory);
-        AtomicFile.WriteAllBytes(Path.Combine(payload, MANIFEST), manifestBytes);
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(Path.Combine(payload, MANIFEST), manifestBytes);
+        atomicFile.WriteAllBytes(
             Path.Combine(payload, "receipt.json"),
             JsonSerializer.SerializeToUtf8Bytes(new
             {
@@ -181,7 +187,7 @@ public sealed class BackendPrebuiltArchive
                 manifestSha256 = Convert.ToHexStringLower(SHA256.HashData(manifestBytes))
             })
         );
-        AtomicDirectory.Publish(payload, output, cancellationToken);
+        atomicDirectory.Publish(payload, output, cancellationToken);
     }
 
     private Inventory Read(Stream input)

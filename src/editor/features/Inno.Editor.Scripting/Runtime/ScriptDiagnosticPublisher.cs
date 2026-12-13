@@ -5,62 +5,77 @@ using Inno.Scripting.Compiler;
 
 namespace Inno.Editor.Scripting;
 
-internal static class ScriptDiagnosticPublisher
+/// <summary>
+/// Publishes and clears the active scripting module's reports in its project's borrowed diagnostic hub.
+/// </summary>
+internal sealed class ScriptDiagnosticPublisher
 {
-    private const string COMPILER_DIAGNOSTICS = "Script Compiler";
-    private const string IDE_PROJECTION_DIAGNOSTICS = "Script IDE Projection";
-    private const string RELOAD_DIAGNOSTICS = "Script Reload";
-    private const string UNLOAD_DIAGNOSTICS = "Script Unload";
+    private readonly DiagnosticHub m_hub;
+    private readonly Guid m_moduleID = Guid.NewGuid();
+    private readonly DiagnosticSource m_compiler;
+    private readonly DiagnosticSource m_projection;
+    private readonly DiagnosticSource m_reload;
+    private readonly DiagnosticSource m_unload;
 
-    internal static void PublishCompilation(ScriptCompilationResult result)
+    internal ScriptDiagnosticPublisher(DiagnosticHub hub)
+    {
+        ArgumentNullException.ThrowIfNull(hub);
+
+        m_hub = hub;
+        m_compiler = CreateSource("Script Compiler");
+        m_projection = CreateSource("Script IDE Projection");
+        m_reload = CreateSource("Script Reload");
+        m_unload = CreateSource("Script Unload");
+    }
+
+    internal void PublishCompilation(ScriptCompilationResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        Diagnostics.Set(COMPILER_DIAGNOSTICS, result.diagnostics.Select(CreateCompilationDiagnostic));
+
+        // The same compiler code can occur at multiple locations in a single report.
+        m_hub.Set(m_compiler, result.diagnostics.Select(CreateCompilationDiagnostic));
     }
 
-    internal static void PublishReloadFailure(Exception exception)
+    internal void PublishReloadFailure(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
-        Diagnostics.Set(RELOAD_DIAGNOSTICS, Diagnostic.Error("INNO-RELOAD", exception.ToString()));
+
+        m_hub.Set(m_reload, [new Diagnostic("INNO-RELOAD", exception.ToString(), DiagnosticSeverity.Error)]);
     }
 
-    internal static void PublishIdeProjectionFailure(Exception exception)
+    internal void PublishIdeProjectionFailure(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
-        Diagnostics.Set(IDE_PROJECTION_DIAGNOSTICS, Diagnostic.Warning("INNO-IDE-PROJECTION", exception.ToString()));
+
+        m_hub.Set(m_projection, [new Diagnostic("INNO-IDE-PROJECTION", exception.ToString(), DiagnosticSeverity.Warning)]);
     }
 
-    internal static void PublishUnloadFailure(Exception exception)
+    internal void PublishUnloadFailure(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
-        Diagnostics.Set(UNLOAD_DIAGNOSTICS, Diagnostic.Error("INNO-ALC-UNLOAD", exception.Message));
+
+        m_hub.Set(m_unload, [new Diagnostic("INNO-ALC-UNLOAD", exception.Message, DiagnosticSeverity.Error)]);
     }
 
-    internal static void ClearReload() => Diagnostics.Clear(RELOAD_DIAGNOSTICS);
+    internal void ClearReload() => m_hub.Clear(m_reload);
 
-    internal static void ClearIdeProjection() => Diagnostics.Clear(IDE_PROJECTION_DIAGNOSTICS);
+    internal void ClearIdeProjection() => m_hub.Clear(m_projection);
 
-    internal static void ClearUnload() => Diagnostics.Clear(UNLOAD_DIAGNOSTICS);
-
-    internal static void ClearAll()
+    internal void ClearAll()
     {
-        Diagnostics.Clear(COMPILER_DIAGNOSTICS);
-        Diagnostics.Clear(IDE_PROJECTION_DIAGNOSTICS);
-        Diagnostics.Clear(RELOAD_DIAGNOSTICS);
-        Diagnostics.Clear(UNLOAD_DIAGNOSTICS);
+        m_hub.Clear(m_compiler);
+        m_hub.Clear(m_projection);
+        m_hub.Clear(m_reload);
+        m_hub.Clear(m_unload);
     }
 
-    private static Diagnostic CreateCompilationDiagnostic(ScriptDiagnostic diagnostic)
+    private DiagnosticSource CreateSource(string group) => new($"Inno.Editor.Scripting/{group}/{m_moduleID:N}", group);
+
+    private Diagnostic CreateCompilationDiagnostic(ScriptDiagnostic diagnostic)
     {
         DiagnosticLocation? location = string.IsNullOrWhiteSpace(diagnostic.filePath)
                                        ? null
                                        : new DiagnosticLocation(diagnostic.filePath, diagnostic.line, diagnostic.column);
-        return diagnostic.severity switch
-        {
-            DiagnosticSeverity.Info => Diagnostic.Info(diagnostic.id, diagnostic.message, location),
-            DiagnosticSeverity.Warning => Diagnostic.Warning(diagnostic.id, diagnostic.message, location),
-            DiagnosticSeverity.Error => Diagnostic.Error(diagnostic.id, diagnostic.message, location),
-            _ => Diagnostic.Error(diagnostic.id, diagnostic.message, location)
-        };
+        return new(diagnostic.id, diagnostic.message, diagnostic.severity, location: location);
     }
 }

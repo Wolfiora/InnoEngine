@@ -16,6 +16,7 @@ namespace Inno.Scene;
 [RequiresSerializationConverter]
 public sealed class GameScene : EngineObject, ISerializable
 {
+    private readonly ComponentFactory m_componentFactory = new();
     private readonly SceneTypeCatalog m_types;
     private readonly SceneStore m_store;
     private readonly HierarchyService m_hierarchy;
@@ -236,7 +237,7 @@ public sealed class GameScene : EngineObject, ISerializable
     public GameObject? FindObjectWithTag(string tag)
     {
         EnsureNotDestroyed();
-        return m_store.FindObjectWithTag(GameObject.NormalizeTag(tag));
+        return m_store.FindObjectWithTag(new ObjectTag(tag).value);
     }
 
     /// <summary>
@@ -254,7 +255,7 @@ public sealed class GameScene : EngineObject, ISerializable
     public IReadOnlyList<GameObject> FindObjectsWithTag(string tag)
     {
         EnsureNotDestroyed();
-        return m_store.FindObjectsWithTag(GameObject.NormalizeTag(tag));
+        return m_store.FindObjectsWithTag(new ObjectTag(tag).value);
     }
 
     /// <summary>
@@ -541,7 +542,7 @@ public sealed class GameScene : EngineObject, ISerializable
         }
 
         bool allowsMultiple = descriptor.allowsMultiple;
-        GameComponent component = ComponentFactory.Create(componentType, m_types.snapshot);
+        GameComponent component = m_componentFactory.Create(componentType, m_types.snapshot);
         if (component is GameBehavior createdBehavior)
         {
             createdBehavior.lifecyclePhases = descriptor.behaviorPhases;

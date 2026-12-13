@@ -6,7 +6,7 @@ namespace Inno.Engine.Default;
 internal sealed class TextSubsystem
 {
     internal RuntimeSubsystemBinding Create(EngineSessionComposition context)
-        => RuntimeSubsystemBinding.For(_ => new TextRuntime(
+        => new RuntimeSubsystemBinding<TextRuntime>(_ => new TextRuntime(
             context.adapters.text.CreateBackend(context.selection.text),
             context.artifacts
         ));

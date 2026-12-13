@@ -20,6 +20,9 @@ internal sealed partial class AvaloniaHierarchy : TreeView
 {
     internal const string SELECT = "editor/select";
     internal const string CLEAR_SELECTION = "editor/clear-selection";
+    private readonly AvaloniaPanelQuery m_panelQuery = new();
+    private readonly EditorIcons m_icons = new();
+    private readonly AvaloniaRenameGesture m_rename = new();
 
     private readonly IEditorInteractionHost m_interactions;
     private readonly Action<Action> m_enqueue;
@@ -147,7 +150,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
             m_typeIcons.Clear();
             Items.Clear();
             _ = m_interactions.TryGetModule(out EditorTypeIcons? icons);
-            List<SceneObjectSnapshot> scenes = AvaloniaPanelQuery.Capture<SceneObjectSnapshot>(
+            List<SceneObjectSnapshot> scenes = m_panelQuery.Capture<SceneObjectSnapshot>(
                 m_interactions,
                 m_reportStatus,
                 "scene/scenes"
@@ -156,7 +159,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
             {
                 TreeViewItem sceneItem = AddItem(scene, icons);
                 Items.Add(sceneItem);
-                List<SceneObjectSnapshot> objects = AvaloniaPanelQuery.Capture<SceneObjectSnapshot>(
+                List<SceneObjectSnapshot> objects = m_panelQuery.Capture<SceneObjectSnapshot>(
                     m_interactions,
                     m_reportStatus,
                     "scene/objects",
@@ -191,7 +194,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     {
         foreach ((Guid typeID, TextBlock label) in m_typeIcons)
         {
-            EditorIcons.SetGlyph(label, icons.GetTypeIcon(typeID, IconIDs.OBJECT));
+            m_icons.SetGlyph(label, icons.GetTypeIcon(typeID, IconIDs.OBJECT));
         }
     }
 
@@ -200,12 +203,12 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         EditorTypeIcons? icons
     ) {
         bool isScene = snapshot.kind == SceneObjectKind.Scene;
-        EditorIcon icon = icons?.GetTypeIcon(snapshot.typeID, IconIDs.OBJECT) ?? EditorIcons.Resolve(IconIDs.OBJECT);
-        Grid header = EditorIcons.Label(icon, snapshot.name, out TextBlock glyph, out TextBlock caption);
+        EditorIcon icon = icons?.GetTypeIcon(snapshot.typeID, IconIDs.OBJECT) ?? m_icons.Resolve(IconIDs.OBJECT);
+        Grid header = m_icons.Label(icon, snapshot.name, out TextBlock glyph, out TextBlock caption);
         m_typeIcons.Add((snapshot.typeID, glyph));
         var item = new TreeViewItem { Header = header, Tag = snapshot, IsExpanded = true };
         m_itemActions.BindRename(
-            InlineEditableCaption.ReplaceLabel(header, caption),
+            m_rename.ReplaceLabel(header, caption),
             () => ReferenceEquals(SelectedItem, item) ? ItemActions(item) : default
         );
         if (isScene)

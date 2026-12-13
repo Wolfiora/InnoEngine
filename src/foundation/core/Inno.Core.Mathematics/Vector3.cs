@@ -16,48 +16,6 @@ namespace Inno.Core.Mathematics;
 public struct Vector3 : IEquatable<Vector3>
 {
     /// <summary>
-    /// A value whose components are all zero.
-    /// </summary>
-
-    // Common static vectors
-    public static readonly Vector3 ZERO = new(0, 0, 0);
-
-    /// <summary>
-    /// A value whose components are all one.
-    /// </summary>
-    public static readonly Vector3 ONE = new(1, 1, 1);
-
-    /// <summary>
-    /// The up value used as part of this type's public representation.
-    /// </summary>
-    public static readonly Vector3 UP = new(0, 1, 0);
-
-    /// <summary>
-    /// The down value used as part of this type's public representation.
-    /// </summary>
-    public static readonly Vector3 DOWN = new(0, -1, 0);
-
-    /// <summary>
-    /// The left value used as part of this type's public representation.
-    /// </summary>
-    public static readonly Vector3 LEFT = new(-1, 0, 0);
-
-    /// <summary>
-    /// The right value used as part of this type's public representation.
-    /// </summary>
-    public static readonly Vector3 RIGHT = new(1, 0, 0);
-
-    /// <summary>
-    /// The forward value used as part of this type's public representation.
-    /// </summary>
-    public static readonly Vector3 FORWARD = new(0, 0, 1);
-
-    /// <summary>
-    /// The back value used as part of this type's public representation.
-    /// </summary>
-    public static readonly Vector3 BACK = new(0, 0, -1);
-
-    /// <summary>
     /// The horizontal or first component.
     /// </summary>
     [DataMember]
@@ -105,7 +63,7 @@ public struct Vector3 : IEquatable<Vector3>
         get
         {
             float len = Length();
-            return len > 0 ? this / len : ZERO;
+            return len > 0 ? this / len : default(Vector3);
         }
     }
 
@@ -127,7 +85,11 @@ public struct Vector3 : IEquatable<Vector3>
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float LengthSquared() => SimdMath.Dot3(x, y, z, x, y, z);
+    public float LengthSquared()
+    {
+        var simd = new SimdMath();
+        return simd.Dot3(x, y, z, x, y, z);
+    }
 
     /// <summary>
     /// Determines whether this value and the supplied value represent the same logical state.
@@ -170,9 +132,6 @@ public struct Vector3 : IEquatable<Vector3>
     /// <summary>
     /// Returns a unit-length value while handling degenerate input according to the method contract.
     /// </summary>
-    /// <param name="value">
-    /// The concrete value read or transformed by this operation.
-    /// </param>
     /// <param name="epsilon">
     /// The positive tolerance below which input is treated as degenerate.
     /// </param>
@@ -180,20 +139,15 @@ public struct Vector3 : IEquatable<Vector3>
     /// The validated vector3 that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector3 NormalizeSafe(
-        Vector3 value,
-        float epsilon = MathHelper.TOLERANCE
-    ) {
-        float len = value.Length();
-        return len > epsilon ? value / len : ZERO;
+    public Vector3 NormalizeSafe(float epsilon = MathHelper.TOLERANCE)
+    {
+        float len = Length();
+        return len > epsilon ? this / len : default(Vector3);
     }
 
     /// <summary>
     /// Calculates the scalar dot product of two values.
     /// </summary>
-    /// <param name="a">
-    /// The first operand or interpolation endpoint.
-    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -203,17 +157,15 @@ public struct Vector3 : IEquatable<Vector3>
 
     // Dot product
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float Dot(
-        Vector3 a,
-        Vector3 b
-    ) => SimdMath.Dot3(a.x, a.y, a.z, b.x, b.y, b.z);
+    public float Dot(Vector3 b)
+    {
+        var simd = new SimdMath();
+        return simd.Dot3(x, y, z, b.x, b.y, b.z);
+    }
 
     /// <summary>
     /// Calculates the unsigned angle in radians between two values.
     /// </summary>
-    /// <param name="from">
-    /// The starting value used by the operation.
-    /// </param>
     /// <param name="to">
     /// The destination value used by the operation.
     /// </param>
@@ -221,17 +173,15 @@ public struct Vector3 : IEquatable<Vector3>
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float Angle(
-        Vector3 from,
-        Vector3 to
-    ) {
-        float denom = from.Length() * to.Length();
+    public float Angle(Vector3 to)
+    {
+        float denom = Length() * to.Length();
         if (denom <= MathHelper.TOLERANCE)
         {
             return 0f;
         }
 
-        float cos = Dot(from, to) / denom;
+        float cos = Dot(to) / denom;
         cos = Math.Clamp(cos, -1f, 1f);
         return MathF.Acos(cos);
     }
@@ -239,9 +189,6 @@ public struct Vector3 : IEquatable<Vector3>
     /// <summary>
     /// Calculates the signed angle in radians from one value to another.
     /// </summary>
-    /// <param name="from">
-    /// The starting value used by the operation.
-    /// </param>
     /// <param name="to">
     /// The destination value used by the operation.
     /// </param>
@@ -252,23 +199,19 @@ public struct Vector3 : IEquatable<Vector3>
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float SignedAngle(
-        Vector3 from,
+    public float SignedAngle(
         Vector3 to,
         Vector3 axis
     ) {
-        float unsigned = Angle(from, to);
-        Vector3 cross = Cross(from, to);
-        float sign = MathF.Sign(Dot(axis, cross));
+        float unsigned = Angle(to);
+        Vector3 cross = Cross(to);
+        float sign = MathF.Sign(axis.Dot(cross));
         return unsigned * sign;
     }
 
     /// <summary>
     /// Projects the supplied value onto the requested dimensional space.
     /// </summary>
-    /// <param name="vector">
-    /// The concrete value read or transformed by this operation.
-    /// </param>
     /// <param name="onto">
     /// The onto consumed by project; ownership remains with the caller unless explicitly stated otherwise.
     /// </param>
@@ -276,25 +219,20 @@ public struct Vector3 : IEquatable<Vector3>
     /// The validated vector3 that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector3 Project(
-        Vector3 vector,
-        Vector3 onto
-    ) {
-        float denom = Dot(onto, onto);
+    public Vector3 Project(Vector3 onto)
+    {
+        float denom = onto.Dot(onto);
         if (denom <= MathHelper.TOLERANCE)
         {
-            return ZERO;
+            return default(Vector3);
         }
 
-        return onto * (Dot(vector, onto) / denom);
+        return onto * (Dot(onto) / denom);
     }
 
     /// <summary>
     /// Calculates the vector perpendicular to both supplied vectors.
     /// </summary>
-    /// <param name="a">
-    /// The first operand or interpolation endpoint.
-    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -304,17 +242,11 @@ public struct Vector3 : IEquatable<Vector3>
 
     // Cross product
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector3 Cross(
-        Vector3 a,
-        Vector3 b
-    ) => new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+    public Vector3 Cross(Vector3 b) => new(y * b.z - z * b.y, z * b.x - x * b.z, x * b.y - y * b.x);
 
     /// <summary>
     /// Calculates the Euclidean distance between two points.
     /// </summary>
-    /// <param name="a">
-    /// The first operand or interpolation endpoint.
-    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -324,17 +256,11 @@ public struct Vector3 : IEquatable<Vector3>
 
     // Distance
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float Distance(
-        Vector3 a,
-        Vector3 b
-    ) => (a - b).Length();
+    public float Distance(Vector3 b) => (this - b).Length();
 
     /// <summary>
     /// Interpolates linearly after clamping the interpolation factor to [0, 1].
     /// </summary>
-    /// <param name="a">
-    /// The first operand or interpolation endpoint.
-    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -347,18 +273,14 @@ public struct Vector3 : IEquatable<Vector3>
 
     // Lerp
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector3 Lerp(
-        Vector3 a,
+    public Vector3 Lerp(
         Vector3 b,
         float t
-    ) => a + (b - a) * Math.Clamp(t, 0f, 1f);
+    ) => this + (b - this) * Math.Clamp(t, 0f, 1f);
 
     /// <summary>
     /// Reflects an incident value across the supplied normal.
     /// </summary>
-    /// <param name="dir">
-    /// The dir consumed by reflect; ownership remains with the caller unless explicitly stated otherwise.
-    /// </param>
     /// <param name="normal">
     /// The surface normal used by the operation.
     /// </param>
@@ -368,17 +290,11 @@ public struct Vector3 : IEquatable<Vector3>
 
     // Reflect
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector3 Reflect(
-        Vector3 dir,
-        Vector3 normal
-    ) => dir - 2f * Dot(dir, normal) * normal;
+    public Vector3 Reflect(Vector3 normal) => this - 2f * Dot(normal) * normal;
 
     /// <summary>
     /// Transforms a position as a column vector with an implicit homogeneous coordinate of one.
     /// </summary>
-    /// <param name="position">
-    /// The input position.
-    /// </param>
     /// <param name="matrix">
     /// The transformation matrix applied to the supplied value.
     /// </param>
@@ -386,35 +302,31 @@ public struct Vector3 : IEquatable<Vector3>
     /// The transformed XYZ components, including translation. No perspective divide is performed.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector3 Transform(
-        Vector3 position,
-        Matrix matrix
-    ) {
+    public Vector3 Transform(Matrix matrix)
+    {
+        var simd = new SimdMath();
         if (Sse.IsSupported || AdvSimd.IsSupported)
         {
-            Vector128<float> v = Vector128.Create(position.x, position.y, position.z, 1f);
+            Vector128<float> v = Vector128.Create(this.x, this.y, this.z, 1f);
             Vector128<float> row1 = Vector128.Create(matrix.m11, matrix.m12, matrix.m13, matrix.m14);
             Vector128<float> row2 = Vector128.Create(matrix.m21, matrix.m22, matrix.m23, matrix.m24);
             Vector128<float> row3 = Vector128.Create(matrix.m31, matrix.m32, matrix.m33, matrix.m34);
 
-            float x = SimdMath.Dot4(row1, v);
-            float y = SimdMath.Dot4(row2, v);
-            float z = SimdMath.Dot4(row3, v);
+            float x = simd.Dot4(row1, v);
+            float y = simd.Dot4(row2, v);
+            float z = simd.Dot4(row3, v);
             return new Vector3(x, y, z);
         }
 
-        float tx = matrix.m11 * position.x + matrix.m12 * position.y + matrix.m13 * position.z + matrix.m14;
-        float ty = matrix.m21 * position.x + matrix.m22 * position.y + matrix.m23 * position.z + matrix.m24;
-        float tz = matrix.m31 * position.x + matrix.m32 * position.y + matrix.m33 * position.z + matrix.m34;
+        float tx = matrix.m11 * this.x + matrix.m12 * this.y + matrix.m13 * this.z + matrix.m14;
+        float ty = matrix.m21 * this.x + matrix.m22 * this.y + matrix.m23 * this.z + matrix.m24;
+        float tz = matrix.m31 * this.x + matrix.m32 * this.y + matrix.m33 * this.z + matrix.m34;
         return new Vector3(tx, ty, tz);
     }
 
     /// <summary>
     /// Transforms the supplied value by the requested transformation.
     /// </summary>
-    /// <param name="value">
-    /// The concrete value read or transformed by this operation.
-    /// </param>
     /// <param name="rotation">
     /// The rotation applied to the supplied value.
     /// </param>
@@ -422,13 +334,11 @@ public struct Vector3 : IEquatable<Vector3>
     /// The validated vector3 that represents the completed operation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector3 Transform(
-        Vector3 value,
-        Quaternion rotation
-    ) {
-        float x = value.x;
-        float y = value.y;
-        float z = value.z;
+    public Vector3 Transform(Quaternion rotation)
+    {
+        float x = this.x;
+        float y = this.y;
+        float z = this.z;
         float qx = rotation.x;
         float qy = rotation.y;
         float qz = rotation.z;
@@ -448,9 +358,6 @@ public struct Vector3 : IEquatable<Vector3>
     /// <summary>
     /// Applies the matrix's upper-left 3-by-3 linear transform without translation.
     /// </summary>
-    /// <param name="normal">
-    /// The surface normal used by the operation.
-    /// </param>
     /// <param name="matrix">
     /// The transformation matrix applied to the supplied value.
     /// </param>
@@ -458,26 +365,25 @@ public struct Vector3 : IEquatable<Vector3>
     /// The transformed components without normalization or an automatically computed inverse transpose.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector3 TransformNormal(
-        Vector3 normal,
-        Matrix matrix
-    ) {
+    public Vector3 TransformNormal(Matrix matrix)
+    {
+        var simd = new SimdMath();
         if (Sse.IsSupported || AdvSimd.IsSupported)
         {
-            Vector128<float> v = Vector128.Create(normal.x, normal.y, normal.z, 0f);
+            Vector128<float> v = Vector128.Create(this.x, this.y, this.z, 0f);
             Vector128<float> row1 = Vector128.Create(matrix.m11, matrix.m12, matrix.m13, 0f);
             Vector128<float> row2 = Vector128.Create(matrix.m21, matrix.m22, matrix.m23, 0f);
             Vector128<float> row3 = Vector128.Create(matrix.m31, matrix.m32, matrix.m33, 0f);
 
-            float x = SimdMath.Dot4(row1, v);
-            float y = SimdMath.Dot4(row2, v);
-            float z = SimdMath.Dot4(row3, v);
+            float x = simd.Dot4(row1, v);
+            float y = simd.Dot4(row2, v);
+            float z = simd.Dot4(row3, v);
             return new Vector3(x, y, z);
         }
 
-        float tx = matrix.m11 * normal.x + matrix.m12 * normal.y + matrix.m13 * normal.z;
-        float ty = matrix.m21 * normal.x + matrix.m22 * normal.y + matrix.m23 * normal.z;
-        float tz = matrix.m31 * normal.x + matrix.m32 * normal.y + matrix.m33 * normal.z;
+        float tx = matrix.m11 * this.x + matrix.m12 * this.y + matrix.m13 * this.z;
+        float ty = matrix.m21 * this.x + matrix.m22 * this.y + matrix.m23 * this.z;
+        float tz = matrix.m31 * this.x + matrix.m32 * this.y + matrix.m33 * this.z;
         return new Vector3(tx, ty, tz);
     }
 
@@ -601,9 +507,12 @@ public struct Vector3 : IEquatable<Vector3>
     public static bool operator ==(
         Vector3 a,
         Vector3 b
-    ) => MathHelper.AlmostEquals(a.x, b.x)
-         && MathHelper.AlmostEquals(a.y, b.y)
-         && MathHelper.AlmostEquals(a.z, b.z);
+    ) {
+        var scalars = new MathHelper();
+        return scalars.AlmostEquals(a.x, b.x)
+               && scalars.AlmostEquals(a.y, b.y)
+               && scalars.AlmostEquals(a.z, b.z);
+    }
 
     /// <summary>
     /// Determines whether the supplied values differ under the type's equality tolerance.

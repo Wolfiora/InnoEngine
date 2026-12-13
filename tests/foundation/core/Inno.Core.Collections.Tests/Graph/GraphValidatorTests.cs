@@ -13,6 +13,9 @@ namespace Inno.Core.Collections.Tests;
 
 public sealed class GraphValidatorTests : IDisposable
 {
+    private readonly GraphValidator m_graphValidator = new();
+    private readonly GraphDocumentCodec m_graphCodec = new();
+
     private readonly string m_testRoot = Path.Combine(
         Path.GetTempPath(),
         "InnoCoreGraphsTests",
@@ -49,7 +52,7 @@ public sealed class GraphValidatorTests : IDisposable
     {
         GraphDocument document = CreateConnectedDocument("float", "float");
 
-        GraphValidationResult result = GraphValidator.Validate(document, new Resolver(m_serialization));
+        GraphValidationResult result = m_graphValidator.Validate(document, new Resolver(m_serialization));
 
         Assert.True(result.isValid);
         Assert.Empty(result.diagnostics);
@@ -60,7 +63,7 @@ public sealed class GraphValidatorTests : IDisposable
     {
         GraphDocument document = CreateConnectedDocument("float", "vector3");
 
-        GraphValidationResult result = GraphValidator.Validate(
+        GraphValidationResult result = m_graphValidator.Validate(
             document,
             new Resolver(m_serialization),
             new Conversion()
@@ -74,7 +77,7 @@ public sealed class GraphValidatorTests : IDisposable
     {
         GraphDocument document = CreateConnectedDocument("texture2d", "float");
 
-        GraphValidationResult result = GraphValidator.Validate(document, new Resolver(m_serialization));
+        GraphValidationResult result = m_graphValidator.Validate(document, new Resolver(m_serialization));
 
         Assert.False(result.isValid);
         Assert.Contains(result.diagnostics, diagnostic => diagnostic.code == "GRAPH_INCOMPATIBLE_TYPES");
@@ -87,7 +90,7 @@ public sealed class GraphValidatorTests : IDisposable
         var node = new GraphNodeRecord(new GraphNodeID("missing"), "plugin.removed");
         document.AddNode(node);
 
-        GraphValidationResult result = GraphValidator.Validate(document, new Resolver(m_serialization));
+        GraphValidationResult result = m_graphValidator.Validate(document, new Resolver(m_serialization));
 
         Assert.True(result.isValid);
         Assert.Single(document.nodes);
@@ -105,7 +108,7 @@ public sealed class GraphValidatorTests : IDisposable
         document.AddEdge(CreateEdge("left-right", left.id, right.id));
         document.AddEdge(CreateEdge("right-left", right.id, left.id));
 
-        GraphValidationResult result = GraphValidator.Validate(document, new Resolver(m_serialization));
+        GraphValidationResult result = m_graphValidator.Validate(document, new Resolver(m_serialization));
 
         Assert.False(result.isValid);
         Assert.Contains(result.diagnostics, diagnostic => diagnostic.code == "GRAPH_CYCLE");
@@ -141,8 +144,8 @@ public sealed class GraphValidatorTests : IDisposable
         string outputType
     ) {
         var node = new GraphNodeRecord(new GraphNodeID(id), $"node.{id}");
-        node.SetValue("inputType", GraphDocumentCodec.EncodeValue(inputType, m_serialization));
-        node.SetValue("outputType", GraphDocumentCodec.EncodeValue(outputType, m_serialization));
+        node.SetValue("inputType", m_graphCodec.EncodeValue(inputType, m_serialization));
+        node.SetValue("outputType", m_graphCodec.EncodeValue(outputType, m_serialization));
         return node;
     }
 
@@ -178,13 +181,15 @@ public sealed class GraphValidatorTests : IDisposable
         SerializationRegistry serialization
     ) : GraphNodeDefinition(id, id, "Tests")
     {
+        private readonly GraphDocumentCodec m_graphCodec = new();
+
         public override IReadOnlyList<GraphPortDefinition> GetPorts(GraphNodeRecord node)
         {
             string inputType = node.TryGetValue("inputType", out GraphSerializedValue? input)
-                               ? GraphDocumentCodec.DecodeValue<string>(input!, serialization)
+                               ? m_graphCodec.DecodeValue<string>(input!, serialization)
                                : "float";
             string outputType = node.TryGetValue("outputType", out GraphSerializedValue? output)
-                                ? GraphDocumentCodec.DecodeValue<string>(output!, serialization)
+                                ? m_graphCodec.DecodeValue<string>(output!, serialization)
                                 : "float";
 
             return

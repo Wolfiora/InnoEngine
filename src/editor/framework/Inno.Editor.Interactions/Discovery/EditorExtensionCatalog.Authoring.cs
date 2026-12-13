@@ -17,6 +17,8 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         AuthoringManifest manifest
     ) {
         Snapshot snapshot = extensions;
+        ActionRegistration[] actions = ProjectActions(snapshot, session, manifest);
+        QueryRegistration[] textQueries = ProjectQueries(snapshot, session, manifest);
         var languages = new Dictionary<string, TextLanguageRegistration>(StringComparer.Ordinal);
         foreach (AuthoringLanguage language in manifest.languages)
         {
@@ -64,7 +66,12 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         foreach (AuthoringPanel panel in manifest.panels)
         {
             var attribute = new EditorPanelAttribute(panel.id, panel.title, defaultOpen: panel.defaultOpen);
-            var view = new ProjectPanel(panel);
+            IEditorPreviewPanelFactory? factory = panel.preview is null
+                                                  ? null
+                                                  : snapshot.hostModules.Select(static item => item.module)
+                                                      .OfType<IEditorPreviewPanelFactory>()
+                                                      .Single();
+            var view = new ProjectPanel(panel, factory);
             PanelRegistration? previous = snapshot.panels.FirstOrDefault(item => item.attribute.id == panel.id);
             bool open = m_state.TryGetPanelOpen(panel.id, out bool saved) ? saved : panel.defaultOpen;
             view.SetOpen(previous?.panel.isOpen ?? open);
@@ -81,7 +88,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             history.Add(new HistoryHandlerRegistration(attribute, typeof(ProjectHistory), handler));
         }
         EditorHistory.HandlerUpdate handlers = m_interactions.historyHost.PrepareHandlerUpdate(CreateHistoryHandlerMap(history));
-        return new ProjectChange(this, snapshot, modules.ToArray(), registrations, languages, handlers);
+        return new ProjectChange(this, snapshot, modules.ToArray(), registrations, languages, actions, textQueries, handlers);
     }
 
     internal void AttachAuthoring() => m_hostServices.OfType<EditorReloadCoordinator>().SingleOrDefault()?.AttachAuthoring(this);
@@ -94,13 +101,19 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         ModuleRegistration[] modules,
         PanelRegistration[] panels,
         Dictionary<string, TextLanguageRegistration> languages,
+        ActionRegistration[] actions,
+        QueryRegistration[] queries,
         EditorHistory.HandlerUpdate handlers
     ) : IGenerationChange
     {
+        private readonly Guid m_generation = snapshot.generation;
+        private readonly ActionRegistration[] m_previousActions = snapshot.actions;
+        private readonly QueryRegistration[] m_previousQueries = snapshot.queries;
         private readonly ModuleRegistration[] m_previousModules = snapshot.modules;
         private readonly StateRegistration[] m_previousState = snapshot.state;
         private readonly PanelRegistration[] m_previous = snapshot.panels;
         private readonly Dictionary<string, TextLanguageRegistration> m_languages = catalog.m_projectLanguages;
+        private bool m_transition;
 
         /// <inheritdoc/>
         public void PrepareForActivation()
@@ -114,12 +127,18 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         /// <inheritdoc/>
         public void Apply()
         {
+            catalog.m_interactions.RetireClientEdit();
+            catalog.m_interactions.PrepareGenerationTransition();
+            m_transition = true;
             handlers.Activate();
             if (m_previousModules.Length > snapshot.hostModules.Length)
             {
                 catalog.SaveState();
             }
             StateRegistration[] state = catalog.CreateStateRegistrations(modules[snapshot.hostModules.Length..], []);
+            snapshot.generation = Guid.NewGuid();
+            snapshot.actions = actions;
+            snapshot.queries = queries;
             snapshot.modules = modules;
             snapshot.state = [.. snapshot.hostState, .. state];
             for (int index = snapshot.hostModules.Length; index < modules.Length; index++)
@@ -145,6 +164,14 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         public void Complete()
         {
             handlers.Complete();
+            catalog.m_interactions.CompleteGenerationTransition();
+            foreach (ModuleRegistration registration in snapshot.hostModules)
+            {
+                if (registration.module is IEditorPreviewPanelFactory factory)
+                {
+                    factory.RetirePreviews();
+                }
+            }
             Detach(m_previous);
             Stop(m_previousModules);
             catalog.NotifyExtensionsChanged();
@@ -153,6 +180,9 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         /// <inheritdoc/>
         public void RollbackStructure()
         {
+            snapshot.generation = m_generation;
+            snapshot.actions = m_previousActions;
+            snapshot.queries = m_previousQueries;
             snapshot.panels = m_previous;
             snapshot.modules = m_previousModules;
             snapshot.state = m_previousState;
@@ -160,6 +190,10 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             Detach(panels);
             Stop(modules);
             handlers.Rollback();
+            if (m_transition)
+            {
+                catalog.m_interactions.RollbackGenerationTransition();
+            }
         }
 
         /// <inheritdoc/>
@@ -192,13 +226,21 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         }
     }
 
-    private sealed class ProjectPanel(AuthoringPanel declaration) : EditorContentPanel
+    private sealed class ProjectPanel(
+        AuthoringPanel declaration,
+        IEditorPreviewPanelFactory? factory
+    ) : EditorContentPanel
     {
         /// <inheritdoc/>
         protected override void BuildContent(
             EditorPanelContent content,
             EditorContext context
         ) {
+            if (declaration.preview is { } preview)
+            {
+                EditorActionRequest request = factory!.CreatePreview(context, preview.initializer, preview.initialState, preview.paused);
+                content.StartPreview(context.actions, request);
+            }
             foreach (string label in declaration.labels)
             {
                 content.AddLabel(label);
@@ -228,7 +270,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             EditorHistoryDirection direction
         ) {
             string error = Transition(change, direction, false);
-            return error.Length == 0 ? EditorHistoryAvailability.Available() : EditorHistoryAvailability.Unavailable(error);
+            return error.Length == 0 ? new EditorHistoryAvailability() : new EditorHistoryAvailability(error);
         }
 
         /// <inheritdoc/>
@@ -238,7 +280,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             EditorHistoryDirection direction
         ) {
             string error = Transition(change, direction, true);
-            return error.Length == 0 ? EditorHistoryResult.Success() : EditorHistoryResult.Failure(error);
+            return error.Length == 0 ? new EditorHistoryResult() : new EditorHistoryResult(error);
         }
 
         private string Transition(

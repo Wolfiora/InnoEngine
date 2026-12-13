@@ -17,8 +17,8 @@ internal sealed class OpenSceneAssetAction(IEditorSceneWorkspace workspace) : Ed
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext<SceneAsset> context)
         => workspace.canPersist
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Scenes cannot be opened in this Editor session.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("Scenes cannot be opened in this Editor session.");
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -32,6 +32,6 @@ internal sealed class OpenSceneAssetAction(IEditorSceneWorkspace workspace) : Ed
     protected override EditorActionResult Execute(EditorActionContext<SceneAsset> context)
     {
         GameScene scene = workspace.Open(context.target.assetPath.ToString());
-        return EditorActionResult.Success(EditorObjectReference.Capture(scene));
+        return new EditorActionResult(new EditorObjectReference(scene));
     }
 }

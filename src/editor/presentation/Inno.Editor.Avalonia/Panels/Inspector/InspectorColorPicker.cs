@@ -12,14 +12,17 @@ namespace Inno.Editor.Avalonia;
 internal sealed class InspectorColorPicker : StackPanel
 {
     private const double WIDTH = 258;
+
+    private readonly InspectorColorPalette m_colorPalette = new();
     private readonly ComboBox m_mode = new() { ItemsSource = new[] { "RGB", "HSB" }, SelectedIndex = 0 };
     private readonly TextBox[] m_channels = new TextBox[4];
     private readonly TextBlock[] m_labels = new TextBlock[4];
-    private readonly TextBox m_hex = CreateInput("Hex");
+    private readonly InspectorColorText m_colorText = new();
+    private readonly TextBox m_hex;
     private readonly InspectorColorSurface m_spectrum;
     private readonly InspectorColorSurface m_hue;
     private readonly InspectorColorSurface m_alpha;
-    private readonly InspectorColorSurface m_preview = new(InspectorColorSurfaceKind.Preview) { Width = 36, Height = 36, radius = 18 };
+    private readonly InspectorColorSurface m_preview;
     private readonly Action<Color> m_changed;
     private HsvColor m_color;
     private TextBox? m_active;
@@ -30,12 +33,14 @@ internal sealed class InspectorColorPicker : StackPanel
         Color[] recent,
         Action<Color> changed
     ) {
+        m_preview = new InspectorColorSurface(InspectorColorSurfaceKind.Preview, m_colorPalette) { Width = 36, Height = 36, radius = 18 };
+        m_hex = CreateInput("Hex");
         Width = WIDTH;
         Spacing = 8;
         Focusable = true;
         m_color = initial.ToHsv();
         m_changed = changed;
-        m_spectrum = new InspectorColorSurface(InspectorColorSurfaceKind.Spectrum)
+        m_spectrum = new InspectorColorSurface(InspectorColorSurfaceKind.Spectrum, m_colorPalette)
         {
             Height = WIDTH,
             sampled = (
@@ -43,7 +48,7 @@ internal sealed class InspectorColorPicker : StackPanel
                 y
             ) => Change(new HsvColor(m_color.A, m_color.H, s, 1 - y))
         };
-        m_hue = new InspectorColorSurface(InspectorColorSurfaceKind.Hue)
+        m_hue = new InspectorColorSurface(InspectorColorSurfaceKind.Hue, m_colorPalette)
         {
             Height = 14,
             sampled = (
@@ -51,7 +56,7 @@ internal sealed class InspectorColorPicker : StackPanel
                 _
             ) => Change(new HsvColor(m_color.A, h * 359.999, m_color.S, m_color.V))
         };
-        m_alpha = new InspectorColorSurface(InspectorColorSurfaceKind.Alpha)
+        m_alpha = new InspectorColorSurface(InspectorColorSurfaceKind.Alpha, m_colorPalette)
         {
             Height = 14,
             sampled = (
@@ -110,10 +115,10 @@ internal sealed class InspectorColorPicker : StackPanel
         }
         foreach (Color color in recent)
         {
-            var surface = new InspectorColorSurface(InspectorColorSurfaceKind.Preview) { Width = 20, Height = 17 };
+            var surface = new InspectorColorSurface(InspectorColorSurfaceKind.Preview, m_colorPalette) { Width = 20, Height = 17 };
             surface.SetColor(color.ToHsv());
             var swatch = new Button { Classes = { "inspector-color-recent" }, Content = surface };
-            AutomationProperties.SetName(swatch, Hex(color));
+            AutomationProperties.SetName(swatch, m_colorText.Hex(color));
             swatch.Click += (
                 _,
                 _
@@ -126,31 +131,6 @@ internal sealed class InspectorColorPicker : StackPanel
     internal bool isModeOpen => m_mode.IsDropDownOpen;
 
     internal bool AcceptText() => m_active is null || ApplyText(m_active);
-
-    internal static string Hex(Color color)
-        => color.A == byte.MaxValue
-           ? $"#{color.R:X2}{color.G:X2}{color.B:X2}"
-           : $"#{color.R:X2}{color.G:X2}{color.B:X2}{color.A:X2}";
-
-    internal static bool TryParseHex(
-        string value,
-        byte alpha,
-        out Color color
-    ) {
-        string digits = value.Trim().TrimStart('#');
-        if (digits.Length is 6 or 8 && uint.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint number))
-        {
-            if (digits.Length == 8)
-            {
-                alpha = (byte)number;
-                number >>= 8;
-            }
-            color = Color.FromArgb(alpha, (byte)(number >> 16), (byte)(number >> 8), (byte)number);
-            return true;
-        }
-        color = default;
-        return false;
-    }
 
     private void Watch(TextBox input)
     {
@@ -185,7 +165,7 @@ internal sealed class InspectorColorPicker : StackPanel
         Color rgb = m_color.ToRgb();
         if (input == m_hex)
         {
-            if (!TryParseHex(input.Text ?? string.Empty, rgb.A, out Color parsed))
+            if (!m_colorText.TryParseHex(input.Text ?? string.Empty, rgb.A, out Color parsed))
             {
                 return false;
             }
@@ -266,11 +246,11 @@ internal sealed class InspectorColorPicker : StackPanel
         }
         if (m_hex != m_active)
         {
-            m_hex.Text = Hex(rgb);
+            m_hex.Text = m_colorText.Hex(rgb);
         }
     }
 
-    private static TextBox CreateInput(string name)
+    private TextBox CreateInput(string name)
     {
         var input = new TextBox { Classes = { "inspector-color-input" }, TextAlignment = TextAlignment.Center };
         AutomationProperties.SetName(input, name);

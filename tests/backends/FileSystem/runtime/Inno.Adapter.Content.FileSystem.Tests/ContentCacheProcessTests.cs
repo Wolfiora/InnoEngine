@@ -20,6 +20,7 @@ public sealed class ContentCacheProcessTests
         File.WriteAllBytes(Path.Combine(sourceRoot, "repair.bin"), [4, 5, 6]);
         try
         {
+            var preparation = new FileContentPreparation(new FileContentCacheOptions(cacheRoot));
             using ContentTestStore source = ContentTestStore.FromDirectory(sourceRoot);
             await using Probe first = Start(sourceRoot, cacheRoot);
             await using Probe second = Start(sourceRoot, cacheRoot);
@@ -34,25 +35,18 @@ public sealed class ContentCacheProcessTests
             Assert.Single(Directory.GetDirectories(Path.Combine(cache, "generations")));
 
             File.WriteAllBytes(Path.Combine(oldDirectory, "repair.bin"), [6, 5, 4]);
-            using (FileContentStore repaired = await FileContentPreparation.PrepareAsync(
-                source,
-                new FileContentCacheOptions(cacheRoot)
-            )) {
+            using (FileContentStore repaired = await preparation.PrepareAsync(source))
+            {
                 Assert.NotEqual(generation, File.ReadAllText(Path.Combine(cache, "current")));
                 Assert.True(Directory.Exists(oldDirectory));
             }
             await first.ReleaseAsync();
-            using (FileContentStore next = await FileContentPreparation.PrepareAsync(
-                source,
-                new FileContentCacheOptions(cacheRoot)
-            )) {
+            using (FileContentStore next = await preparation.PrepareAsync(source))
+            {
                 Assert.True(Directory.Exists(oldDirectory));
             }
             await second.ReleaseAsync();
-            using FileContentStore final = await FileContentPreparation.PrepareAsync(
-                source,
-                new FileContentCacheOptions(cacheRoot)
-            );
+            using FileContentStore final = await preparation.PrepareAsync(source);
             Assert.False(Directory.Exists(oldDirectory));
             Assert.Single(Directory.GetDirectories(Path.Combine(cache, "generations")));
         }

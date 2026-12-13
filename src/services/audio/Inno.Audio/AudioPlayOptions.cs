@@ -11,7 +11,7 @@ public readonly record struct AudioPlayOptions
     /// Creates default playback parameters.
     /// </summary>
     public AudioPlayOptions()
-        : this(1f, 1f, 0f, false, 0, AudioBusID.master, AudioClipLoadMode.Automatic, null) {}
+        : this(1f, 1f, 0f, false, 0, new AudioBusID(AudioBusID.MASTER_ID), AudioClipLoadMode.Automatic, null) {}
 
     /// <summary>
     /// Creates playback parameters.
@@ -72,7 +72,7 @@ public readonly record struct AudioPlayOptions
         {
             throw new ArgumentOutOfRangeException(nameof(loadMode));
         }
-        AudioBusID resolvedBus = bus ?? AudioBusID.master;
+        AudioBusID resolvedBus = bus ?? new AudioBusID(AudioBusID.MASTER_ID);
         if (!resolvedBus.isValid)
         {
             throw new ArgumentException("A valid destination bus is required.", nameof(bus));
@@ -86,11 +86,6 @@ public readonly record struct AudioPlayOptions
         this.loadMode = loadMode;
         this.spatial = spatial;
     }
-
-    /// <summary>
-    /// Gets the default playback parameters.
-    /// </summary>
-    public static AudioPlayOptions defaultValue { get; } = new();
 
     /// <summary>
     /// Gets the linear voice gain.

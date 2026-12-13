@@ -13,9 +13,9 @@ internal sealed class AutomationStagingArtifactAction : EditorAction
     {
         var bytes = new byte[BYTE_COUNT];
         Array.Fill(bytes, (byte)0xFB);
-        return EditorActionResult.SuccessWithArtifact(
+        return new EditorActionResult(
             new Dictionary<string, string> { ["publication"] = "saved" },
-            EditorActionArtifact.FromOwnedBytes("application/octet-stream", bytes)
+            new EditorActionArtifact("application/octet-stream", bytes, takeOwnership: true)
         );
     }
 }

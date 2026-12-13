@@ -23,9 +23,9 @@ public sealed partial class EditorHostTests
         string original = first.name;
         host.interactions.SetSelection(unrelated);
         IEditorActions actions = host.interactions;
-        EditorObjectReference[] targets = [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)];
+        EditorObjectReference[] targets = [new EditorObjectReference(first), new EditorObjectReference(second)];
         EditorActionRequest request = actions.CreateRequest("tests/request", "Renamed", targets);
-        targets[0] = EditorObjectReference.Capture(unrelated);
+        targets[0] = new EditorObjectReference(unrelated);
         byte[] bytes = request.ReadArguments();
         bytes[0] ^= 255;
         string? previousHistory = host.interactions.history.undoName;
@@ -51,7 +51,7 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameObject target = edits!.CreateGameObject(host.scenes.LoadNewSceneAdditive());
         IEditorActions actions = host.interactions;
-        EditorActionRequest valid = actions.CreateRequest("tests/request", "Changed", [EditorObjectReference.Capture(target)]);
+        EditorActionRequest valid = actions.CreateRequest("tests/request", "Changed", [new EditorObjectReference(target)]);
         byte[] bytes = valid.ReadArguments();
         var corrupt = new EditorActionRequest(valid.action, valid.argumentContract, bytes.AsSpan(0, bytes.Length / 2), valid.targets);
         var wrongContract = new EditorActionRequest(valid.action, "unregistered/type", bytes, valid.targets);
@@ -74,7 +74,7 @@ public sealed partial class EditorHostTests
         using InteractionFixture other = OpenInteractions(otherFixture.CreateOptions());
         Assert.True(first.interactions.TryGetModule(out SceneEdits? edits));
         GameObject target = edits!.CreateGameObject(first.scenes.LoadNewSceneAdditive());
-        EditorActionRequest request = first.interactions.CreateRequest("tests/request", "Changed", [EditorObjectReference.Capture(target)]);
+        EditorActionRequest request = first.interactions.CreateRequest("tests/request", "Changed", [new EditorObjectReference(target)]);
         var foreign = new EditorActionRequest(request.action, request.argumentContract, request.ReadArguments(), request.targets);
         Assert.Equal(EditorActionStatus.TargetUnavailable, other.interactions.Execute(foreign).status);
         Assert.Equal(EditorActionStatus.Canceled, first.interactions.Execute(request, new CancellationToken(true)).status);

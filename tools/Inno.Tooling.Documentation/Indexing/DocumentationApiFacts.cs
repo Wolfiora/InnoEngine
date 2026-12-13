@@ -195,7 +195,10 @@ internal static class DocumentationApiFacts
     internal static string Resolve(
         string root,
         string relative
-    ) => PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(root, relative));
+    ) {
+        var paths = new PathBoundary();
+        return paths.RequireUnlinkedPath(root, paths.Resolve(root, relative));
+    }
 
     private static string? String(
         JsonElement value,

@@ -16,6 +16,8 @@ public sealed class SupportPackPreparationCacheTests : IDisposable
     private static readonly BuildTargetID TARGET = new("fixture-target");
 
     private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
+    private readonly ProcessDirectoryStore m_directories = new();
+    private readonly FileLeaseSource m_leases = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoPackPreparationCache", Guid.NewGuid().ToString("N"));
     private readonly Source m_source;
 
@@ -186,7 +188,7 @@ public sealed class SupportPackPreparationCacheTests : IDisposable
                 .PublishAsync(m_root, output, TARGET, "unused");
             Assert.Contains(published.diagnostics, static message => message.Contains("could not be removed", StringComparison.Ordinal));
             Assert.True(File.Exists(Path.Combine(published.directory, "References", "Inno.Fixture.dll")));
-            ProcessOwnedDirectoryDescriptor retained = Assert.Single(ProcessOwnedDirectory.ReadClaims(output));
+            ProcessOwnedDirectoryDescriptor retained = Assert.Single(m_directories.ReadClaims(output));
             Assert.True(File.Exists(Path.Combine(retained.directory, "owned-cleanup.bin")));
         }
         finally
@@ -203,7 +205,7 @@ public sealed class SupportPackPreparationCacheTests : IDisposable
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         m_source.onPlan = entered.SetResult;
         Task<PlayerSupportPackPublication> waiting;
-        using (FileLease owner = await FileLease.AcquireAsync(Path.Combine(output, TARGET.value + ".lock"), TimeSpan.FromSeconds(5)))
+        using (FileLease owner = await m_leases.AcquireAsync(Path.Combine(output, TARGET.value + ".lock"), TimeSpan.FromSeconds(5)))
         {
             waiting = new PlayerSupportPackPublisher([m_source]).PublishAsync(m_root, output, TARGET, "unused").AsTask();
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));

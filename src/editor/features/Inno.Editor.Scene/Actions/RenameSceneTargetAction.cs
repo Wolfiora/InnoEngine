@@ -14,7 +14,7 @@ internal sealed class RenameSceneTargetAction(SceneEdits edits) : EditorAction<E
             GameObject gameObject => edits.CanEdit(gameObject),
             GameScene scene => edits.CanEdit(scene),
             _ => false
-        } ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("The name or target is not editable.");
+        } ? new EditorActionAvailability() : new EditorActionAvailability("The name or target is not editable.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<EngineObject, string> context)
@@ -31,6 +31,6 @@ internal sealed class RenameSceneTargetAction(SceneEdits edits) : EditorAction<E
             default:
                 throw new InvalidOperationException("The target is not a scene or game object.");
         }
-        return EditorActionResult.Success(EditorObjectReference.Capture(context.target));
+        return new EditorActionResult(new EditorObjectReference(context.target));
     }
 }

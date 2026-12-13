@@ -10,6 +10,7 @@ namespace Inno.Editor.Settings;
 internal sealed class EditorSettingsStore
 {
     internal const string FILE_NAME = SettingsFileNames.EDITOR;
+    private readonly EditorSettingsPathUtility m_editorSettingsPathUtility = new();
 
     private readonly SettingsDocumentStore<EditorSettingsDocument> m_documents;
     private Dictionary<string, EditorSettingObject> m_values;
@@ -91,7 +92,7 @@ internal sealed class EditorSettingsStore
 
     private void Write(ReadOnlySpan<byte> document) => m_documents.Restore(document);
 
-    private static Dictionary<string, EditorSettingObject> ValidateAndCopy(IReadOnlyDictionary<string, EditorSettingObject> values)
+    private Dictionary<string, EditorSettingObject> ValidateAndCopy(IReadOnlyDictionary<string, EditorSettingObject> values)
     {
         ArgumentNullException.ThrowIfNull(values);
         var result = new Dictionary<string, EditorSettingObject>(values.Count, StringComparer.Ordinal);
@@ -100,7 +101,7 @@ internal sealed class EditorSettingsStore
             string normalized;
             try
             {
-                normalized = EditorSettingsPathUtility.Normalize(path);
+                normalized = m_editorSettingsPathUtility.Normalize(path);
             }
             catch (ArgumentException exception)
             {
@@ -120,7 +121,7 @@ internal sealed class EditorSettingsStore
         return result;
     }
 
-    private static Dictionary<string, EditorSettingObject> Copy(IReadOnlyDictionary<string, EditorSettingObject> values)
+    private Dictionary<string, EditorSettingObject> Copy(IReadOnlyDictionary<string, EditorSettingObject> values)
     {
         var result = new Dictionary<string, EditorSettingObject>(values.Count, StringComparer.Ordinal);
         foreach ((string path, EditorSettingObject value) in values)
@@ -130,7 +131,7 @@ internal sealed class EditorSettingsStore
         return result;
     }
 
-    private static void ValidateDocumentValue(EditorSettingsDocument document)
+    private void ValidateDocumentValue(EditorSettingsDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
         _ = ValidateAndCopy(document.values);

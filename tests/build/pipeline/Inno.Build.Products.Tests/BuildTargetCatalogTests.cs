@@ -13,7 +13,7 @@ public sealed class BuildTargetCatalogTests : BuildPipelineFixture
     public void ProjectSettingsUseTheHostSuppliedInitialIdentity()
     {
         Assert.Equal("tests.build", m_settings.projectID.value);
-        Assert.False(m_settings.HasProjectOverride(ProjectIdentitySettings.settingID));
+        Assert.False(m_settings.HasProjectOverride(new ProjectSettingID(ProjectIdentitySettings.SETTING_PROTOCOL_ID)));
     }
 
     [Fact]

@@ -13,6 +13,8 @@ namespace Inno.UI.Tests;
 
 public sealed class UIRuntimeTests
 {
+    private readonly InputExecutionContext m_inputExecutionContext = new();
+
     [Fact]
     public void FrameScopeCapturesInputAndBindsTheScriptFacade()
     {
@@ -27,7 +29,7 @@ public sealed class UIRuntimeTests
             modifiers: KeyModifier.Control,
             textInput: ["界"]
         );
-        using IDisposable input = InputExecutionContext.EnterScope(new FixedInput(snapshot));
+        using IDisposable input = m_inputExecutionContext.EnterScope(new FixedInput(snapshot));
         var frame = new RuntimeFrame(7, 1f, 1f, 0.016f, 0.016f, 1f, false);
         runtime.Attach();
 
@@ -170,7 +172,7 @@ public sealed class UIRuntimeTests
             UIInputSnapshot input
         ) => lastInput = input;
 
-        public UIRenderFrame Render(UIContextHandle context) => UIRenderFrame.empty;
+        public UIRenderFrame Render(UIContextHandle context) => new UIRenderFrame();
 
         public IReadOnlyList<UIEvent> DrainEvents(UIContextHandle context) => [];
 

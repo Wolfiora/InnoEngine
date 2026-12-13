@@ -11,8 +11,13 @@ namespace Inno.Editor.Automation;
 /// <summary>
 /// Runs requests against an existing Editor session's local automation endpoint.
 /// </summary>
-public static partial class EditorCliApplication
+public sealed partial class EditorCliApplication
 {
+    private readonly EditorCliParser m_editorCliParser = new();
+    private readonly EditorAutomationSessions m_editorAutomationSessions = new();
+    private readonly EditorAutomationProtocol m_editorAutomationProtocol = new();
+    private readonly EditorAutomationOperations m_editorAutomationOperations = new();
+
     /// <summary>
     /// Lists running sessions or executes requests over an attached connection.
     /// </summary>
@@ -39,7 +44,7 @@ public static partial class EditorCliApplication
     /// This client never saves document changes implicitly.
     /// Input may omit session/request identities; supplied identities are preserved and never rebound across sessions.
     /// </remarks>
-    public static async Task<int> RunAsync(
+    public async Task<int> RunAsync(
         string[] arguments,
         TextReader input,
         TextWriter output,
@@ -52,7 +57,7 @@ public static partial class EditorCliApplication
         ArgumentNullException.ThrowIfNull(error);
         try
         {
-            EditorCliOptions options = EditorCliOptions.Parse(arguments);
+            EditorCliOptions options = m_editorCliParser.Parse(arguments);
             return await ExecuteAsync(options, input, output, error, cancellationToken);
         }
         catch (OperationCanceledException)
@@ -72,7 +77,7 @@ public static partial class EditorCliApplication
         }
     }
 
-    private static async Task<int> ExecuteAsync(
+    private async Task<int> ExecuteAsync(
         EditorCliOptions options,
         TextReader input,
         TextWriter output,
@@ -84,7 +89,7 @@ public static partial class EditorCliApplication
             return await ListSessionsAsync(options, output, error, cancellationToken);
         }
         EditorAutomationRequest? fileRequest = options.file is null ? null : ReadFile(options.file);
-        EditorAutomationSession session = EditorAutomationSessions.Discover(options.discovery).SingleOrDefault(candidate => (
+        EditorAutomationSession session = m_editorAutomationSessions.Discover(options.discovery).SingleOrDefault(candidate => (
             candidate.sessionID == options.sessionID
         )) ?? throw new InvalidOperationException("The selected Editor session has no discovery record.");
         using EditorAutomationClient client = await ConnectAsync(session, options.timeout, cancellationToken);
@@ -110,18 +115,18 @@ public static partial class EditorCliApplication
             {
                 continue;
             }
-            EditorAutomationRequest request = EditorAutomationProtocol.ReadRequest(Encoding.UTF8.GetBytes(line));
+            EditorAutomationRequest request = m_editorAutomationProtocol.ReadRequest(Encoding.UTF8.GetBytes(line));
             result = Math.Max(result, await SendAsync(request, client, options.timeout, output, cancellationToken));
         }
     }
 
-    private static async Task<EditorAutomationClient> ConnectAsync(
+    private async Task<EditorAutomationClient> ConnectAsync(
         EditorAutomationSession session,
         TimeSpan timeout,
         CancellationToken cancellationToken
     ) {
         using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         startup.CancelAfter(timeout);
-        return await EditorAutomationClient.ConnectAsync(session, startup.Token);
+        return await m_editorAutomationSessions.ConnectAsync(session, startup.Token);
     }
 }

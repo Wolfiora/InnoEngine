@@ -36,11 +36,13 @@ internal static class DocumentationApiSynchronization
         CancellationToken cancellationToken
     ) {
         var buildCacheOwnerCatalog = new BuildCacheOwnerCatalog();
-        string output = PathBoundary.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", "api-sync"));
+        var paths = new PathBoundary();
+        var leases = new FileLeaseSource();
+        string output = paths.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", "api-sync"));
         var publisher = new BuildCachePublisher(output, BuildCacheArtifactRole.ReusableWorkspace);
         buildCacheOwnerCatalog.Register(root, output, "documentation-api-sync", publisher.role, cancellationToken);
         using FileLease activity = await publisher.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
-        using FileLease writing = await FileLease.AcquireAsync(
+        using FileLease writing = await leases.AcquireAsync(
             Path.Combine(output, "writer.lock"),
             Timeout.InfiniteTimeSpan,
             cancellationToken
@@ -53,6 +55,7 @@ internal static class DocumentationApiSynchronization
         string root,
         CancellationToken cancellationToken
     ) {
+        var atomicFile = new AtomicFile();
         string bindingPath = DocumentationApiFacts.Resolve(root, "reference/engine.lock.json");
         byte[] bindingBytes = File.ReadAllBytes(bindingPath);
         DocumentationBinding binding = JsonSerializer.Deserialize<DocumentationBinding>(bindingBytes)
@@ -108,7 +111,7 @@ internal static class DocumentationApiSynchronization
                 }
                 else
                 {
-                    AtomicFile.WriteAllBytes(path, Encoding.UTF8.GetBytes(edit.text));
+                    atomicFile.WriteAllBytes(path, Encoding.UTF8.GetBytes(edit.text));
                 }
             }
         }
@@ -122,7 +125,7 @@ internal static class DocumentationApiSynchronization
                 }
                 else
                 {
-                    AtomicFile.WriteAllBytes(original.Key, original.Value);
+                    atomicFile.WriteAllBytes(original.Key, original.Value);
                 }
             }
             throw;

@@ -23,7 +23,7 @@ public sealed record ContentPackDescriptor
         string contentHash,
         string fileName
     ) {
-        this.contentHash = ContentEntry.NormalizeHash(contentHash);
+        this.contentHash = new ContentHash(contentHash).value;
         if (!string.Equals(fileName, $"content-{this.contentHash}.pack", StringComparison.Ordinal))
         {
             throw new ArgumentException("The pack file name must match its content identity.", nameof(fileName));

@@ -26,7 +26,7 @@ public sealed partial class EditorHostTests
         int before = host.interactions.GetHistory().undoCount;
 
         EditorActionResult duplicated = host.interactions.Execute(
-            new EditorActionRequest(SceneActionIDs.DUPLICATE_GAME_OBJECT, [EditorObjectReference.Capture(parent)])
+            new EditorActionRequest(SceneActionIDs.DUPLICATE_GAME_OBJECT, [new EditorObjectReference(parent)])
         );
 
         Assert.True(duplicated.succeeded, duplicated.message);
@@ -64,7 +64,7 @@ public sealed partial class EditorHostTests
         EditorActionResult copied = host.interactions.Execute(
             new EditorActionRequest(
                 SceneActionIDs.COPY_COMPONENT_VALUES,
-                [EditorObjectReference.Capture(source), EditorObjectReference.Capture(destination)]
+                [new EditorObjectReference(source), new EditorObjectReference(destination)]
             )
         );
 
@@ -79,7 +79,7 @@ public sealed partial class EditorHostTests
         EditorActionResult mismatch = host.interactions.Execute(
             new EditorActionRequest(
                 SceneActionIDs.COPY_COMPONENT_VALUES,
-                [EditorObjectReference.Capture(source), EditorObjectReference.Capture(second.transform)]
+                [new EditorObjectReference(source), new EditorObjectReference(second.transform)]
             )
         );
         Assert.False(mismatch.succeeded);
@@ -108,7 +108,7 @@ public sealed partial class EditorHostTests
                         edits.CreatePropertyAssignment(target, "linked", other)
                     ]
                 },
-                [EditorObjectReference.Capture(target)]
+                [new EditorObjectReference(target)]
             )
         );
 
@@ -132,7 +132,7 @@ public sealed partial class EditorHostTests
                         edits.CreatePropertyAssignment(target, "amount", 42)
                     ]
                 },
-                [EditorObjectReference.Capture(target)]
+                [new EditorObjectReference(target)]
             )
         );
         Assert.Equal(EditorActionStatus.Failed, rejected.status);

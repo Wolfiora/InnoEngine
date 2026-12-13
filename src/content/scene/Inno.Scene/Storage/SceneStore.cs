@@ -354,7 +354,7 @@ internal sealed class SceneStore
 
     internal IReadOnlyList<GameObject> FindObjectsWithLayers(GameLayerMask layers)
     {
-        if (layers == GameLayerMask.none)
+        if (layers == default(GameLayerMask))
         {
             return [];
         }

@@ -51,7 +51,9 @@ public sealed class NativeBindingCompilationTests
             );
             string engine = TestRepository.GetRoot(typeof(NativeBindingCompilationTests).Assembly);
             BuildHostDescriptor host = m_standardBuildHosts.Capture();
-            PlatformTargetDescriptor[] targets = [WindowsX64BuildModule.target, MacOSArm64BuildModule.target];
+            var windowsModule = new WindowsX64BuildModule();
+            var macModule = new MacOSArm64BuildModule();
+            PlatformTargetDescriptor[] targets = [windowsModule.target, macModule.target];
             string targetID = Assert.Single(
                 targets.Where(target => (target.platform == host.system && target.architecture == host.architecture))
             ).id.value;

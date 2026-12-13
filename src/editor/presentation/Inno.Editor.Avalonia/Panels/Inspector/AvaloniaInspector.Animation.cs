@@ -131,7 +131,7 @@ internal sealed partial class AvaloniaInspector
                 _
             ) => m_animationPresentation?.apply?.Invoke();
             m_inspectorHeader.Content = CreateInspectorTitleHeader(
-                EditorIcons.Create(EditorIcons.Resolve(IconIDs.ANIMATION)),
+                m_icons.Create(m_icons.Resolve(IconIDs.ANIMATION)),
                 m_animationHeaderTitle,
                 "Animation"
             );
@@ -191,7 +191,7 @@ internal sealed partial class AvaloniaInspector
 
         try
         {
-            bool editable = path.source == AssetSourceID.project && selected is not AssetFileEntry { isReadOnly: true };
+            bool editable = path.source == new AssetSourceID() && selected is not AssetFileEntry { isReadOnly: true };
             EditorDocumentContext? document = editable ? m_interactions.documents.Open(path.localPath, info.persistentID) : null;
             Guid revision = document is null ? Guid.Empty : documents.GetRevision(info.persistentID);
             AssetArtifactKey artifact = document is null ? info.lastSuccessfulArtifactKey : default;
@@ -219,7 +219,7 @@ internal sealed partial class AvaloniaInspector
             m_animationAssetSnapshot = snapshot;
             var preview = new AnimationAssetPreview(documents, asset, info.persistentID, m_interactions, m_resolveAssetDrag);
             m_animationAssetPreview = preview;
-            var (parameters, read, _) = AnimationParameterControls.CreateEditor(asset.parameters, document is not null, Order);
+            var (parameters, read, _) = m_parameterControls.CreateEditor(asset.parameters, document is not null, Order);
             var runtime = new ContentControl
             {
                 Classes = { "document-inspector-host" },
@@ -273,7 +273,7 @@ internal sealed partial class AvaloniaInspector
                 {
                     apply.IsVisible = !play;
                 }
-                IAnimationControllerPlayer? player = play ? AnimationDocuments.FindSelectedPlayer(m_context, snapshot.assetID) : null;
+                IAnimationControllerPlayer? player = play ? m_animationSelection.FindSelectedPlayer(m_context, snapshot.assetID) : null;
                 preview.Advance(play, player);
                 if (!play)
                 {
@@ -282,13 +282,13 @@ internal sealed partial class AvaloniaInspector
                     update = null;
                     return;
                 }
-                EditorObjectReference? reference = player is GameComponent component ? EditorObjectReference.Capture(component) : null;
+                EditorObjectReference? reference = player is GameComponent component ? new EditorObjectReference(component) : null;
                 if (runtime.Content is null || shownPlayer != reference)
                 {
                     shownPlayer = reference;
                     if (reference is { } live && player is IAnimationPlaybackParameters && player.controller is { } controller)
                     {
-                        var (liveParameters, _, refresh) = AnimationParameterControls.CreateEditor(
+                        var (liveParameters, _, refresh) = m_parameterControls.CreateEditor(
                             controller.parameters,
                             false,
                             Order,
@@ -315,8 +315,8 @@ internal sealed partial class AvaloniaInspector
             ) => m_enqueue(() =>
             {
                 if (m_animationAssetSnapshot == snapshot
-                    && AnimationDocuments.FindSelectedPlayer(m_context, snapshot.assetID) is GameComponent current
-                    && EditorObjectReference.Capture(current) == target
+                    && m_animationSelection.FindSelectedPlayer(m_context, snapshot.assetID) is GameComponent current
+                    && new EditorObjectReference(current) == target
                 ) {
                     m_execute(m_interactions.CreateRequest("animation/set-playback-parameter", value, [target]), null);
                 }

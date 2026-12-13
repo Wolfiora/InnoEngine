@@ -4,9 +4,9 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
-internal static class AvaloniaPanelQuery
+internal sealed class AvaloniaPanelQuery
 {
-    internal static List<T> Capture<T>(
+    internal List<T> Capture<T>(
         IEditorInteractionHost interactions,
         Action<string?> reportStatus,
         string query,

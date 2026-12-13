@@ -4,8 +4,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Graph;
 
-internal static class GraphHistoryTransition
+internal sealed class GraphHistoryTransition
 {
+    private readonly GraphHistoryCodec m_graphHistoryCodec = new();
+    private readonly GraphHistoryDocumentCodec m_graphHistoryDocumentCodec = new();
+
     /// <summary>
     /// Applies a validated change atomically at the caller-controlled commit point.
     /// </summary>
@@ -21,18 +24,18 @@ internal static class GraphHistoryTransition
     /// <returns>
     /// The validated graph history transition result that represents the completed operation.
     /// </returns>
-    public static GraphHistoryTransitionResult Apply(
+    public GraphHistoryTransitionResult Apply(
         GraphEditorModule module,
         EditorHistoryChange change,
         EditorHistoryDirection direction
     ) {
         try
         {
-            GraphHistoryData data = GraphHistoryData.Decode(change.payload.ReadBytes(), module.serialization);
+            GraphHistoryData data = m_graphHistoryCodec.Decode(change.payload.ReadBytes(), module.serialization);
             if (!module.TryResolve(data.documentID, out GraphDocumentSession? session) || session is null)
             {
                 return new GraphHistoryTransitionResult(
-                    EditorHistoryResult.Failure($"Graph document '{data.documentID}' is not open."),
+                    new EditorHistoryResult($"Graph document '{data.documentID}' is not open."),
                     false
                 );
             }
@@ -41,9 +44,9 @@ internal static class GraphHistoryTransition
             byte[] content = direction == EditorHistoryDirection.Undo ? data.before : data.after;
             try
             {
-                session.document.ReplaceContents(GraphHistoryDocumentCodec.Decode(content, module.serialization));
+                session.document.ReplaceContents(m_graphHistoryDocumentCodec.Decode(content, module.serialization));
                 session.Advance(content);
-                return new GraphHistoryTransitionResult(EditorHistoryResult.Success(), false);
+                return new GraphHistoryTransitionResult(new EditorHistoryResult(), false);
             }
             catch (Exception exception)
             {
@@ -54,20 +57,20 @@ internal static class GraphHistoryTransition
                 catch (Exception rollbackException)
                 {
                     return new GraphHistoryTransitionResult(
-                        EditorHistoryResult.Failure(
+                        new EditorHistoryResult(
                             $"Graph transition failed: {exception.Message} Rollback failed: {rollbackException.Message}"
                         ),
                         true
                     );
                 }
 
-                return new GraphHistoryTransitionResult(EditorHistoryResult.Failure(exception.Message), false);
+                return new GraphHistoryTransitionResult(new EditorHistoryResult(exception.Message), false);
             }
         }
         catch (Exception exception)
         {
             return new GraphHistoryTransitionResult(
-                EditorHistoryResult.Failure($"Graph History payload is invalid: {exception.Message}"),
+                new EditorHistoryResult($"Graph History payload is invalid: {exception.Message}"),
                 false
             );
         }

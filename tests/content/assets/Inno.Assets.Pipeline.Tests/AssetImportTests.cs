@@ -26,7 +26,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
     public void DuplicateChildIdentityRejectsImportAndRetainsLastGoodPrimary()
     {
         using var workspace = new TestWorkspace();
-        AssetPath path = AssetPath.Project("sample.childasset");
+        var path = new AssetPath(new AssetSourceID(), "sample.childasset");
         workspace.WriteText("sample.childasset", "one");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         MutableAsset primary = Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset)));
@@ -49,7 +49,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
     public void CatalogWriteFailureDoesNotPublishCandidateChildren(string blockedFile)
     {
         using var workspace = new TestWorkspace();
-        AssetPath path = AssetPath.Project("sample.childasset");
+        var path = new AssetPath(new AssetSourceID(), "sample.childasset");
         workspace.WriteText("sample.childasset", "one");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         MutableAsset primary = Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset)));
@@ -75,7 +75,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
     public void ChildReloadFailureRetainsLastGoodGeneration()
     {
         using var workspace = new TestWorkspace();
-        AssetPath path = AssetPath.Project("sample.childasset");
+        var path = new AssetPath(new AssetSourceID(), "sample.childasset");
         workspace.WriteText("sample.childasset", "one");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         MutableAsset primary = Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset)));
@@ -94,7 +94,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
     public void ChildrenKeepIdentityAcrossReimportAndRestartAndAreNotFiles()
     {
         using var workspace = new TestWorkspace();
-        AssetPath path = AssetPath.Project("sample.childasset");
+        var path = new AssetPath(new AssetSourceID(), "sample.childasset");
         workspace.WriteText("sample.childasset", "one");
         Guid primaryID;
         Guid childID;
@@ -153,7 +153,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
             m_diagnostics,
             m_logs,
             [
-                new AssetSourceMount(AssetSourceID.project, workspace.assetRoot, false),
+                new AssetSourceMount(new AssetSourceID(), workspace.assetRoot, false),
                 new AssetSourceMount(source, package.assetRoot, true)
             ],
             workspace.libraryRoot
@@ -173,15 +173,15 @@ public sealed class AssetImportTests : AssetLoaderFixture
         workspace.WriteText("Config/game.txt", "one");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
 
-        Assert.True(loader.Import(AssetPath.Project("Config/game.txt")));
+        Assert.True(loader.Import(new AssetPath(new AssetSourceID(), "Config/game.txt")));
         Assert.True(File.Exists(workspace.SourcePath("Config/game.txt.imeta")));
-        Assert.True(loader.TryGetPersistentID(AssetPath.Project("Config/game.txt"), out Guid persistentID));
+        Assert.True(loader.TryGetPersistentID(new AssetPath(new AssetSourceID(), "Config/game.txt"), out Guid persistentID));
         Assert.NotEqual(Guid.Empty, persistentID);
         Assert.True(loader.TryGetArtifact(persistentID, "runtime", out AssetArtifactInfo? artifact));
         Assert.NotNull(artifact);
         using ArtifactLease imported = loader.AcquireArtifact(persistentID, "runtime");
         Assert.NotEmpty(imported.ReadAllBytes());
-        Assert.True(loader.TryGetAssetType(AssetPath.Project("Config/game.txt"), out Type? assetType));
+        Assert.True(loader.TryGetAssetType(new AssetPath(new AssetSourceID(), "Config/game.txt"), out Type? assetType));
         Assert.Equal(typeof(TextAsset), assetType);
         Assert.Empty(loader.GetLoadedPaths());
     }
@@ -193,11 +193,11 @@ public sealed class AssetImportTests : AssetLoaderFixture
         workspace.WriteText("Text/shared.txt", "shared");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
 
-        TextAsset byPath = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("Text/shared.txt"), typeof(TextAsset)));
+        TextAsset byPath = Assert.IsType<TextAsset>(loader.Load(new AssetPath(new AssetSourceID(), "Text/shared.txt"), typeof(TextAsset)));
         TextAsset byID = Assert.IsType<TextAsset>(loader.Load(byPath.identity.persistentID, typeof(TextAsset)));
 
         Assert.Same(byPath, byID);
-        Assert.Equal(new[] { AssetPath.Project("Text/shared.txt") }, loader.GetLoadedPaths());
+        Assert.Equal(new[] { new AssetPath(new AssetSourceID(), "Text/shared.txt") }, loader.GetLoadedPaths());
     }
 
     [Fact]
@@ -219,11 +219,11 @@ public sealed class AssetImportTests : AssetLoaderFixture
         );
 
         TextAsset asset = Assert.IsType<TextAsset>(
-            loader.Load(AssetPath.Project("Text/cached.txt"), typeof(TextAsset))
+            loader.Load(new AssetPath(new AssetSourceID(), "Text/cached.txt"), typeof(TextAsset))
         );
 
         Assert.Equal("cached", asset.content);
-        Assert.True(loader.TryGetInfo(AssetPath.Project("Text/cached.txt"), out AssetInfo? info));
+        Assert.True(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "Text/cached.txt"), out AssetInfo? info));
         Assert.Equal(AssetImportStatus.Failed, info!.status);
         Assert.Contains(info.diagnostics, diagnostic => diagnostic.Contains("IOException", StringComparison.Ordinal));
     }
@@ -235,14 +235,14 @@ public sealed class AssetImportTests : AssetLoaderFixture
         workspace.WriteText("Text/touched.txt", "value");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         TextAsset before = Assert.IsType<TextAsset>(
-            loader.Load(AssetPath.Project("Text/touched.txt"), typeof(TextAsset))
+            loader.Load(new AssetPath(new AssetSourceID(), "Text/touched.txt"), typeof(TextAsset))
         );
         long version = before.contentVersion;
         string sourcePath = workspace.SourcePath("Text/touched.txt");
         File.SetLastWriteTimeUtc(sourcePath, File.GetLastWriteTimeUtc(sourcePath).AddSeconds(1));
 
         TextAsset after = Assert.IsType<TextAsset>(
-            loader.Load(AssetPath.Project("Text/touched.txt"), typeof(TextAsset))
+            loader.Load(new AssetPath(new AssetSourceID(), "Text/touched.txt"), typeof(TextAsset))
         );
 
         Assert.Same(before, after);
@@ -256,7 +256,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
         workspace.WriteText("Import/schema.inc", "schema");
         workspace.WriteText("Import/root.importgraph", "Import/schema.inc");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        Assert.True(loader.Import(AssetPath.Project("Import/root.importgraph")));
+        Assert.True(loader.Import(new AssetPath(new AssetSourceID(), "Import/root.importgraph")));
         using var sourceLock = new FileStream(
             workspace.SourcePath("Import/schema.inc"),
             FileMode.Open,
@@ -265,11 +265,11 @@ public sealed class AssetImportTests : AssetLoaderFixture
         );
 
         ImportGraphAsset asset = Assert.IsType<ImportGraphAsset>(
-            loader.Load(AssetPath.Project("Import/root.importgraph"), typeof(ImportGraphAsset))
+            loader.Load(new AssetPath(new AssetSourceID(), "Import/root.importgraph"), typeof(ImportGraphAsset))
         );
 
         Assert.False(asset.isMissing);
-        Assert.True(loader.TryGetInfo(AssetPath.Project("Import/root.importgraph"), out AssetInfo? info));
+        Assert.True(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "Import/root.importgraph"), out AssetInfo? info));
         Assert.Equal(AssetImportStatus.Failed, info!.status);
     }
 
@@ -281,10 +281,10 @@ public sealed class AssetImportTests : AssetLoaderFixture
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         using var cancellation = new CancellationTokenSource();
 
-        ValueTask<AssetObject?> first = loader.LoadAsync(AssetPath.Project("Slow/item.slowasset"), typeof(SlowAsset));
+        ValueTask<AssetObject?> first = loader.LoadAsync(new AssetPath(new AssetSourceID(), "Slow/item.slowasset"), typeof(SlowAsset));
         Assert.True(SlowAssetImporter.IMPORT_STARTED.Wait(TimeSpan.FromSeconds(3)));
         ValueTask<AssetObject?> second = loader.LoadAsync(
-            AssetPath.Project("Slow/item.slowasset"),
+            new AssetPath(new AssetSourceID(), "Slow/item.slowasset"),
             typeof(SlowAsset),
             cancellation.Token
         );
@@ -306,7 +306,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
         workspace.WriteText("Import/root.importgraph", "Import/schema.inc");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         ImportGraphAsset before = Assert.IsType<ImportGraphAsset>(
-            loader.Load(AssetPath.Project("Import/root.importgraph"), typeof(ImportGraphAsset))
+            loader.Load(new AssetPath(new AssetSourceID(), "Import/root.importgraph"), typeof(ImportGraphAsset))
         );
         long version = before.contentVersion;
         string dependency = workspace.SourcePath("Import/schema.inc");
@@ -315,7 +315,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
         File.SetLastWriteTimeUtc(dependency, timestamp);
 
         ImportGraphAsset after = Assert.IsType<ImportGraphAsset>(
-            loader.Load(AssetPath.Project("Import/root.importgraph"), typeof(ImportGraphAsset))
+            loader.Load(new AssetPath(new AssetSourceID(), "Import/root.importgraph"), typeof(ImportGraphAsset))
         );
 
         Assert.Same(before, after);
@@ -331,7 +331,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("Text/reload.txt", "one");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        TextAsset before = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("Text/reload.txt"), typeof(TextAsset)));
+        TextAsset before = Assert.IsType<TextAsset>(loader.Load(new AssetPath(new AssetSourceID(), "Text/reload.txt"), typeof(TextAsset)));
         Guid persistentID = before.identity.persistentID;
         long version = before.contentVersion;
         string sourcePath = workspace.SourcePath("Text/reload.txt");
@@ -342,7 +342,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
         {
             File.SetLastWriteTimeUtc(sourcePath, sourceTime);
         }
-        TextAsset after = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("Text/reload.txt"), typeof(TextAsset)));
+        TextAsset after = Assert.IsType<TextAsset>(loader.Load(new AssetPath(new AssetSourceID(), "Text/reload.txt"), typeof(TextAsset)));
 
         Assert.Same(before, after);
         Assert.Equal(persistentID, after.identity.persistentID);
@@ -358,9 +358,9 @@ public sealed class AssetImportTests : AssetLoaderFixture
         workspace.WriteText("Import/b.importgraph", "Import/a.importgraph");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
 
-        Assert.True(loader.Import(AssetPath.Project("Import/a.importgraph")));
-        Assert.False(loader.Import(AssetPath.Project("Import/b.importgraph")));
-        Assert.True(loader.TryGetInfo(AssetPath.Project("Import/b.importgraph"), out AssetInfo? info));
+        Assert.True(loader.Import(new AssetPath(new AssetSourceID(), "Import/a.importgraph")));
+        Assert.False(loader.Import(new AssetPath(new AssetSourceID(), "Import/b.importgraph")));
+        Assert.True(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "Import/b.importgraph"), out AssetInfo? info));
         Assert.NotNull(info);
         Assert.Equal(AssetImportStatus.Failed, info.status);
         string diagnostic = Assert.Single(info.diagnostics);
@@ -377,7 +377,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         var asset = new MutableAsset { value = "one" };
 
-        Assert.True(loader.Save(AssetPath.Project("Data/value.mutableasset"), asset));
+        Assert.True(loader.Save(new AssetPath(new AssetSourceID(), "Data/value.mutableasset"), asset));
         Guid persistentID = asset.identity.persistentID;
         long version = asset.contentVersion;
         asset.value = "two";
@@ -387,7 +387,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
         Assert.Equal(version + 1, asset.contentVersion);
         Assert.Equal("two", workspace.ReadText("Data/value.mutableasset"));
         Assert.Same(asset, loader.Load(persistentID, typeof(MutableAsset)));
-        Assert.Throws<InvalidOperationException>(() => loader.Save(AssetPath.Project("Data/copy.mutableasset"), asset));
+        Assert.Throws<InvalidOperationException>(() => loader.Save(new AssetPath(new AssetSourceID(), "Data/copy.mutableasset"), asset));
     }
 
     [Fact]
@@ -397,13 +397,13 @@ public sealed class AssetImportTests : AssetLoaderFixture
         workspace.WriteText("Data/stable.mutableasset", "one");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         MutableAsset asset = Assert.IsType<MutableAsset>(
-            loader.Load(AssetPath.Project("Data/stable.mutableasset"), typeof(MutableAsset))
+            loader.Load(new AssetPath(new AssetSourceID(), "Data/stable.mutableasset"), typeof(MutableAsset))
         );
         long version = asset.contentVersion;
 
         workspace.WriteText("Data/stable.mutableasset", "!invalid!");
-        Assert.False(loader.Import(AssetPath.Project("Data/stable.mutableasset")));
-        Assert.True(loader.TryGetInfo(AssetPath.Project("Data/stable.mutableasset"), out AssetInfo? info));
+        Assert.False(loader.Import(new AssetPath(new AssetSourceID(), "Data/stable.mutableasset")));
+        Assert.True(loader.TryGetInfo(new AssetPath(new AssetSourceID(), "Data/stable.mutableasset"), out AssetInfo? info));
         Assert.NotNull(info);
         Assert.Equal(AssetImportStatus.Failed, info.status);
         Assert.Contains(info.diagnostics, static value => value.Contains("InvalidDataException"));
@@ -423,11 +423,11 @@ public sealed class AssetImportTests : AssetLoaderFixture
         try
         {
             MutableAsset asset = Assert.IsType<MutableAsset>(
-                loader.Load(AssetPath.Project("Data/diagnostic.mutableasset"), typeof(MutableAsset))
+                loader.Load(new AssetPath(new AssetSourceID(), "Data/diagnostic.mutableasset"), typeof(MutableAsset))
             );
             workspace.WriteText("Data/diagnostic.mutableasset", "!invalid!");
 
-            Assert.False(loader.Import(AssetPath.Project("Data/diagnostic.mutableasset")));
+            Assert.False(loader.Import(new AssetPath(new AssetSourceID(), "Data/diagnostic.mutableasset")));
             DiagnosticReport report = Assert.Single(
                 sink.reports.Values.Where(value => (value.source.displayName == "Data/diagnostic.mutableasset"))
             );
@@ -436,7 +436,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
             Assert.Equal(DiagnosticSeverity.Error, diagnostic.severity);
 
             workspace.WriteText("Data/diagnostic.mutableasset", "recovered");
-            Assert.True(loader.Import(AssetPath.Project("Data/diagnostic.mutableasset")));
+            Assert.True(loader.Import(new AssetPath(new AssetSourceID(), "Data/diagnostic.mutableasset")));
             Assert.DoesNotContain(
                 sink.reports.Values,
                 value => value.source.displayName == "Data/diagnostic.mutableasset"
@@ -455,7 +455,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("Data/retry.mutableasset", "!invalid!");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        AssetPath path = AssetPath.Project("Data/retry.mutableasset");
+        var path = new AssetPath(new AssetSourceID(), "Data/retry.mutableasset");
         Assert.False(loader.Import(path));
         int failedAttempts = MutableAssetImporter.attempts;
         for (int index = 0; index < 5; index++)
@@ -476,7 +476,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
         var asset = new MutableAsset { value = "one" };
-        Assert.True(loader.Save(AssetPath.Project("Data/rollback.mutableasset"), asset));
+        Assert.True(loader.Save(new AssetPath(new AssetSourceID(), "Data/rollback.mutableasset"), asset));
         byte[] sourceBefore = File.ReadAllBytes(workspace.SourcePath("Data/rollback.mutableasset"));
         byte[] metaBefore = File.ReadAllBytes(workspace.SourcePath("Data/rollback.mutableasset.imeta"));
         Assert.True(loader.TryGetArtifact(asset.identity.persistentID, "runtime", out AssetArtifactInfo? artifact));

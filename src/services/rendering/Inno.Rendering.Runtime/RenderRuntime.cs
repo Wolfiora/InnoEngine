@@ -21,6 +21,8 @@ namespace Inno.Rendering.Runtime;
 public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink, IViewContentCollector
 {
     private const int MAX_QUEUED_REQUESTS = 4096;
+    private readonly InputExecutionContext m_inputExecutionContext = new();
+    private readonly GraphicsSettingsExecutionContext m_graphicsSettingsExecutionContext = new();
 
     private readonly RenderPhaseID m_presentationBackgroundPhase = new("inno.runtime.presentation-background");
 
@@ -51,6 +53,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     private readonly RenderFrameScratch m_scratch = new();
     private readonly Dictionary<FrameIssueKey, Diagnostic> m_previousFrameIssues = [];
     private readonly Dictionary<FrameIssueKey, Diagnostic> m_currentFrameIssues = [];
+    private readonly RenderOutputInput m_suspendedInput = new(interactionEnabled: false);
     private RenderContributorSnapshot m_contributorSnapshot;
     private RenderContributorSnapshot m_frameContributors;
     private long m_prunedTypeCacheVersion = -1;
@@ -66,7 +69,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     private RenderViewport? m_primaryPresentationViewport;
     private RenderOutputRoute? m_primaryRoute;
     private bool m_primaryModelOutputEnabled = true;
-    private InputSnapshot m_frameInput = InputSnapshot.empty;
+    private InputSnapshot m_frameInput;
 
     /// <summary>
     /// Creates a render runtime without installing any concrete pipeline.
@@ -154,6 +157,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
         m_primaryPresentationViewportProvider = primaryPresentationViewportProvider;
         m_modelOutputTarget = modelOutputTarget;
         m_extensions = new RenderExtensionRegistry(types);
+        m_frameInput = m_suspendedInput.snapshot;
         m_graphicsSettings = new GraphicsSettingsState(m_device.capabilities);
         m_resourceService = new RenderResourceService(m_device, m_diagnostics, targetArtifacts, resourceLimits);
         m_uploads = new RenderFrameUploadService(m_device, resourceLimits);
@@ -226,7 +230,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
             {
                 entry.source.Collect(context, sink);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -260,7 +264,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     public IDisposable EnterExecutionScope()
     {
         EnsureActive();
-        return GraphicsSettingsExecutionContext.Enter(m_graphicsSettings);
+        return m_graphicsSettingsExecutionContext.Enter(m_graphicsSettings);
     }
 
     /// <summary>

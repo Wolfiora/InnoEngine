@@ -15,6 +15,7 @@ internal sealed partial class App(
     bool showTemplateStatusIcon
 ) : Application
 {
+    private readonly EditorBranding m_branding = new();
     private Window? m_aboutWindow;
 
     /// <inheritdoc/>
@@ -49,7 +50,7 @@ internal sealed partial class App(
             menu.Add(showEditor);
             var statusIcon = new TrayIcon
             {
-                Icon = EditorBranding.LoadIcon(),
+                Icon = m_branding.LoadIcon(),
                 Menu = menu,
                 ToolTipText = "InnoEngine Editor",
                 IsVisible = true
@@ -78,7 +79,7 @@ internal sealed partial class App(
         var about = new Window
         {
             Title = "About InnoEngine Editor",
-            Icon = EditorBranding.LoadIcon(),
+            Icon = m_branding.LoadIcon(),
             Width = 320,
             SizeToContent = SizeToContent.Height,
             CanResize = false,

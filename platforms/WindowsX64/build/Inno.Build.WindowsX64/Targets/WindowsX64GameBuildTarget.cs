@@ -31,7 +31,7 @@ public sealed class WindowsX64GameBuildTarget : IGameBuildTarget
     /// <summary>
     /// Gets the Windows x64 target identity.
     /// </summary>
-    public BuildTargetID id => WindowsX64BuildModule.target.id;
+    public BuildTargetID id { get; } = new(WindowsX64BuildModule.TARGET_ID);
 
     /// <inheritdoc/>
     public ManagedDeploymentID defaultManagedDeployment => new ManagedDeploymentID(ManagedDeploymentID.CORE_CLR);
@@ -99,7 +99,7 @@ public sealed class WindowsX64GameBuildTarget : IGameBuildTarget
         return application;
     }
 
-    private static async ValueTask CopyDirectoryAsync(
+    private async ValueTask CopyDirectoryAsync(
         string source,
         string destination,
         bool excludeCompilerReferences,
@@ -132,7 +132,7 @@ public sealed class WindowsX64GameBuildTarget : IGameBuildTarget
         }
     }
 
-    private static bool IsCompilerReferencePath(string relativePath)
+    private bool IsCompilerReferencePath(string relativePath)
         => relativePath.Equals("References", StringComparison.OrdinalIgnoreCase)
            || relativePath.StartsWith("References" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 }

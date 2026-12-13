@@ -19,6 +19,7 @@ namespace Inno.Editor.Audio;
 /// </summary>
 public sealed class EditorAudioHost : IEditorAudioHost
 {
+    private readonly SceneContentSource m_sceneContentSource = new();
     private readonly IAssetArtifactLookup m_artifacts;
     private readonly Func<IAudioDevice> m_deviceFactory;
     private readonly DiagnosticHub m_diagnostics;
@@ -82,7 +83,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
     public RuntimeSubsystemBinding BindRuntimeSubsystem(RuntimeSession session)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        return RuntimeSubsystemBinding.For(context =>
+        return new RuntimeSubsystemBinding<AudioRuntime>(context =>
         {
             AudioRuntime runtime = CreateRuntime(session, context);
             context.resources.Own(new SessionAudioRegistration(this, session, runtime));
@@ -127,7 +128,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
         {
             throw new ArgumentException("Audio previews require an Edit Mode runtime session.", nameof(session));
         }
-        return GetRuntime(session).Play(clip, options ?? AudioPlayOptions.defaultValue);
+        return GetRuntime(session).Play(clip, options ?? new AudioPlayOptions());
     }
 
     /// <summary>
@@ -242,14 +243,14 @@ public sealed class EditorAudioHost : IEditorAudioHost
                     decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
                     automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
                 },
-                contentScopeProvider: () => SceneContentSource.CreateScope(session.scenes),
+                contentScopeProvider: () => m_sceneContentSource.CreateScope(session.scenes),
                 deviceRecoveryFactory: m_deviceFactory
             );
             if (settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
             {
                 throw new InvalidOperationException("The configured default Editor audio mixer could not be activated.");
             }
-            if (!runtime.SetBusVolume(AudioBusID.master, settings.masterVolume))
+            if (!runtime.SetBusVolume(new AudioBusID(AudioBusID.MASTER_ID), settings.masterVolume))
             {
                 throw new InvalidOperationException("The configured Editor master audio volume could not be applied.");
             }
@@ -345,7 +346,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
         {
             if (session.options.kind == RuntimeSessionKind.Edit)
             {
-                _ = runtime.SetBusPaused(AudioBusID.master, paused);
+                _ = runtime.SetBusPaused(new AudioBusID(AudioBusID.MASTER_ID), paused);
             }
         }
     }

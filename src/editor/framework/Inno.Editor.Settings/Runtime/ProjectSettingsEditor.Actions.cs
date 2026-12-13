@@ -76,16 +76,16 @@ public sealed partial class ProjectSettingsEditor
         if (edit.values is null || edit.resets is null || edit.values.Values.Any(static value => value is null || value.Length == 0)
             || edit.values.Keys.Concat(edit.resets).Any(string.IsNullOrWhiteSpace)
         ) {
-            return EditorActionAvailability.Unavailable("Project settings require protocol identities and property bytes.");
+            return new EditorActionAvailability("Project settings require protocol identities and property bytes.");
         }
-        return EditorActionAvailability.available;
+        return new EditorActionAvailability();
     }
 
     internal EditorActionResult ApplyEdit(ProjectSettingsEdit edit)
     {
         if (edit.ownerID != ownerID || edit.revision != revision)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "Project settings changed after these values were staged.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "Project settings changed after these values were staged.");
         }
         var values = new Dictionary<ProjectSettingID, ISerializable>();
         foreach ((string id, byte[] data) in edit.values)
@@ -95,6 +95,6 @@ public sealed partial class ProjectSettingsEditor
         }
         HashSet<ProjectSettingID> resets = edit.resets.Select(static id => new ProjectSettingID(id)).ToHashSet();
         bool changed = ApplyValues(values, resets);
-        return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { ["changed"] = changed ? "true" : "false" });
+        return new EditorActionResult(new Dictionary<string, string> { ["changed"] = changed ? "true" : "false" });
     }
 }

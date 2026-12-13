@@ -19,10 +19,10 @@ public sealed unsafe partial class Sdl3PlatformApplication
         {
             case SDLEventType.GamepadAdded:
                 if (m_gamepads.ContainsKey(native.Gdevice.Which)) return false;
-                SDLGamepad* handle = SDL.Raw.OpenGamepad(native.Gdevice.Which);
+                SDLGamepad* handle = m_api.Raw.OpenGamepad(native.Gdevice.Which);
                 if (handle is null)
                 {
-                    throw new InvalidOperationException(Sdl3NativeText.ReadError() ?? "The gamepad could not be opened.");
+                    throw new InvalidOperationException(windowOperations.text.ReadError() ?? "The gamepad could not be opened.");
                 }
                 Guid connection = Guid.NewGuid();
                 m_gamepads.Add(native.Gdevice.Which, ((nint)handle, connection));
@@ -30,7 +30,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
                 return true;
             case SDLEventType.GamepadRemoved:
                 if (!m_gamepads.Remove(native.Gdevice.Which, out var removed)) return false;
-                SDL.Raw.CloseGamepad((SDLGamepad*)removed.handle);
+                m_api.Raw.CloseGamepad((SDLGamepad*)removed.handle);
                 result = new GamepadEvent(removed.connection, GamepadEventKind.Disconnected);
                 return true;
             case SDLEventType.GamepadAxisMotion:
@@ -62,12 +62,12 @@ public sealed unsafe partial class Sdl3PlatformApplication
     {
         foreach (var device in m_gamepads.Values)
         {
-            SDL.Raw.CloseGamepad((SDLGamepad*)device.handle);
+            m_api.Raw.CloseGamepad((SDLGamepad*)device.handle);
         }
         m_gamepads.Clear();
     }
 
-    private static GamepadControl? TranslateAxis(SDLGamepadAxis axis)
+    private GamepadControl? TranslateAxis(SDLGamepadAxis axis)
         => axis switch
     {
         SDLGamepadAxis.SDL_GAMEPAD_AXIS_LEFTX => GamepadControl.LeftX,
@@ -79,7 +79,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
         _ => null
     };
 
-    private static GamepadControl? TranslateButton(SDLGamepadButton button)
+    private GamepadControl? TranslateButton(SDLGamepadButton button)
         => button switch
     {
         SDLGamepadButton.SDL_GAMEPAD_BUTTON_SOUTH => GamepadControl.South,

@@ -10,12 +10,13 @@ namespace Inno.Engine.Default;
 internal sealed class AudioSubsystem
 {
     internal RuntimeSubsystemBinding Create(EngineSessionComposition context)
-        => context.audioOverride ?? RuntimeSubsystemBinding.For(owner => CreateRuntime(context, owner));
+        => context.audioOverride ?? new RuntimeSubsystemBinding<AudioRuntime>(owner => CreateRuntime(context, owner));
 
     private AudioRuntime CreateRuntime(
         EngineSessionComposition composition,
         RuntimeSubsystemContext owner
     ) {
+        var sceneContentSource = new SceneContentSource();
         DiagnosticReporter diagnostics = owner.resources.Own(
             owner.diagnostics.CreateReporter(
                 new DiagnosticSource($"inno.audio.{composition.session.sessionID}", "Audio")
@@ -55,14 +56,14 @@ internal sealed class AudioSubsystem
                     decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
                     automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
                 },
-                contentScopeProvider: () => SceneContentSource.CreateScope(composition.session.scenes),
+                contentScopeProvider: () => sceneContentSource.CreateScope(composition.session.scenes),
                 deviceRecoveryFactory: () => composition.adapters.audio.CreateDevice(composition.selection.audio)
             );
             if (settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
             {
                 throw new InvalidOperationException("The configured default mixer could not be activated.");
             }
-            if (!runtime.SetBusVolume(AudioBusID.master, settings.masterVolume))
+            if (!runtime.SetBusVolume(new AudioBusID(AudioBusID.MASTER_ID), settings.masterVolume))
             {
                 throw new InvalidOperationException("The configured master volume could not be applied.");
             }

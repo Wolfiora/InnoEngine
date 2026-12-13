@@ -16,6 +16,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AvaloniaExportWindow : Window
 {
+    private readonly AvaloniaFormFields m_formFields = new();
     private readonly ExportWindowModule m_form;
     private readonly Action<Action> m_enqueue;
     private readonly StackPanel m_fields = new() { Spacing = 8 };
@@ -184,9 +185,9 @@ internal sealed class AvaloniaExportWindow : Window
     private void AddPluginFields()
     {
         AddField("Plugin ID", new TextBlock { Text = m_form.pluginID, TextWrapping = TextWrapping.Wrap });
-        AddField("Display Name", AvaloniaFormFields.Text(m_form.pluginDisplayName, value => m_form.pluginDisplayName = value));
-        AddField("Destination", AvaloniaFormFields.Text(m_form.pluginOutputPath, value => m_form.pluginOutputPath = value));
-        TextBox dependencies = AvaloniaFormFields.Text(
+        AddField("Display Name", m_formFields.Text(m_form.pluginDisplayName, value => m_form.pluginDisplayName = value));
+        AddField("Destination", m_formFields.Text(m_form.pluginOutputPath, value => m_form.pluginOutputPath = value));
+        TextBox dependencies = m_formFields.Text(
             string.Join(", ", m_form.pluginDependencyIDs),
             value => m_form.pluginDependencyIDs = value.Split(
                 ',',
@@ -198,27 +199,27 @@ internal sealed class AvaloniaExportWindow : Window
         AddField("Dependency Plugin IDs", dependencies);
         AddField(
             "Include Dependency Packages",
-            AvaloniaFormFields.Check(m_form.includePluginDependencies, value => m_form.includePluginDependencies = value)
+            m_formFields.Check(m_form.includePluginDependencies, value => m_form.includePluginDependencies = value)
         );
     }
 
     private void AddGameFields()
     {
         AddField("Application ID", new TextBlock { Text = m_form.gameApplicationID, TextWrapping = TextWrapping.Wrap });
-        AddField("Product Name", AvaloniaFormFields.Text(m_form.gameProductName, value => m_form.gameProductName = value));
+        AddField("Product Name", m_formFields.Text(m_form.gameProductName, value => m_form.gameProductName = value));
         AddField(
             "Persistent Data Folder",
-            AvaloniaFormFields.Text(m_form.gamePersistentDataPath, value => m_form.gamePersistentDataPath = value)
+            m_formFields.Text(m_form.gamePersistentDataPath, value => m_form.gamePersistentDataPath = value)
         );
-        AddField("Startup Scene", AvaloniaFormFields.Text(m_form.gameStartupScene, value => m_form.gameStartupScene = value));
-        AddField("Initial Width", AvaloniaFormFields.PositiveInt(m_form.gameWindowWidth, value => m_form.gameWindowWidth = value));
-        AddField("Initial Height", AvaloniaFormFields.PositiveInt(m_form.gameWindowHeight, value => m_form.gameWindowHeight = value));
+        AddField("Startup Scene", m_formFields.Text(m_form.gameStartupScene, value => m_form.gameStartupScene = value));
+        AddField("Initial Width", m_formFields.PositiveInt(m_form.gameWindowWidth, value => m_form.gameWindowWidth = value));
+        AddField("Initial Height", m_formFields.PositiveInt(m_form.gameWindowHeight, value => m_form.gameWindowHeight = value));
 
         var deploymentHost = new ContentControl();
         BuildTargetID[] targets = m_form.availableGameTargets.Append(m_form.gameTarget).Distinct().ToArray();
         AddField(
             "Target",
-            AvaloniaFormFields.Select(targets, m_form.gameTarget, m_form.GetGameTargetDisplayName, target =>
+            m_formFields.Select(targets, m_form.gameTarget, m_form.GetGameTargetDisplayName, target =>
             {
                 m_form.gameTarget = target;
                 deploymentHost.Content = CreateDeploymentField();
@@ -228,7 +229,7 @@ internal sealed class AvaloniaExportWindow : Window
         AddField("Managed Deployment", deploymentHost);
         AddField(
             "Output Directory",
-            AvaloniaFormFields.Text(m_form.gameOutputDirectory, value => m_form.gameOutputDirectory = value)
+            m_formFields.Text(m_form.gameOutputDirectory, value => m_form.gameOutputDirectory = value)
         );
     }
 
@@ -240,7 +241,7 @@ internal sealed class AvaloniaExportWindow : Window
             .Append(m_form.gameManagedDeployment)
             .Distinct()
             .ToArray();
-        return AvaloniaFormFields.Select(
+        return m_formFields.Select(
             deployments,
             m_form.gameManagedDeployment,
             static value => value?.value ?? "Platform default",

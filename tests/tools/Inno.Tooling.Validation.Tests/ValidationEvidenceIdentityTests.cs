@@ -20,6 +20,8 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
 {
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
 
+    private readonly FileLeaseSource m_leases = new();
+
     [Fact]
     public async Task SdkSelectedReferencePackContentInvalidatesEvidenceDespitePreservedTimestamp()
     {
@@ -218,7 +220,7 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
         using JsonDocument plan = await repository.PlanAsync();
         string artifacts = repository.BindWorkspace(plan.RootElement.GetProperty("artifacts").GetString()!);
         string parent = Path.GetDirectoryName(artifacts)!;
-        using FileLease writer = await FileLease.AcquireAsync(artifacts + ".lock", TimeSpan.FromSeconds(5));
+        using FileLease writer = await m_leases.AcquireAsync(artifacts + ".lock", TimeSpan.FromSeconds(5));
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         Task<int> competing = repository.RunAsync(cancellationToken: cancellation.Token);
         while (!m_buildCacheOwnerCatalog.ReadOwners(repository.PathOf(".")).Any(owner => owner.directory == parent))
@@ -234,7 +236,7 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
         Assert.False(File.Exists(repository.PathOf("artifacts/run/results.json")));
         await Assert.ThrowsAsync<TimeoutException>(async () =>
         {
-            using FileLease unavailable = await FileLease.AcquireAsync(artifacts + ".lock", TimeSpan.Zero);
+            using FileLease unavailable = await m_leases.AcquireAsync(artifacts + ".lock", TimeSpan.Zero);
         });
     }
 

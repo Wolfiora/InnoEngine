@@ -19,6 +19,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
     private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
     private readonly ManagedBuildInputSnapshot.Reader m_managedBuildInputSnapshotReader = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ProcessDirectoryStore m_directories = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoManagedInputTests", Guid.NewGuid().ToString("N"));
 
     public ManagedBuildInputSnapshotTests()
@@ -372,7 +373,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
             static directory => Assert.Contains(Path.GetFileName(directory), new[] { "evaluators", "requests" })
         );
         string requests = Path.Combine(m_root, "artifacts", "build-tools", "managed-inputs", "requests");
-        Assert.Empty(ProcessOwnedDirectory.ReadClaims(requests));
+        Assert.Empty(m_directories.ReadClaims(requests));
         Assert.Empty(Directory.EnumerateDirectories(requests));
         Assert.Single(Directory.EnumerateDirectories(Path.Combine(m_root, "artifacts", "build-tools", "managed-inputs", "evaluators")));
 

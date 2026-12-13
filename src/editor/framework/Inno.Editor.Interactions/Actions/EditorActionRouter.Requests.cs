@@ -30,9 +30,9 @@ internal sealed partial class EditorActionRouter
                 registration.type.Assembly.GetName().Name ?? string.Empty,
                 ContractName(registration.targetType),
                 ContractName(registration.argumentType),
-                EditorValueCodec.Describe(registration.argumentType, serialization),
+                m_editorValueCodec.Describe(registration.argumentType, serialization),
                 registration.attribute.transactional,
-                EditorXmlDocumentation.Describe(registration.type, registration.attribute.description)
+                m_editorXmlDocumentation.Describe(registration.type, registration.attribute.description)
             )).ToArray()
         );
         return action is null
@@ -73,7 +73,7 @@ internal sealed partial class EditorActionRouter
         context = null;
         if (request.expectedGeneration != Guid.Empty && request.expectedGeneration != catalog.extensions.generation)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The action catalog changed after this request was prepared.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "The action catalog changed after this request was prepared.");
         }
         EditorActionResult? targetFailure = ResolveTargets(request, out IReadOnlyList<object> targets);
         if (targetFailure is not null)
@@ -85,22 +85,22 @@ internal sealed partial class EditorActionRouter
         if (resolved is null)
         {
             return index.TryGetValue(request.action, out EditorExtensionCatalog.ActionRegistration[]? declared)
-                   ? EditorActionResult.Failure(
+                   ? new EditorActionResult(
                        EditorActionStatus.InvalidArguments,
                        DescribeMismatch(request, targets, declared)
                    )
-                   : EditorActionResult.Failure(EditorActionStatus.NotFound, $"No action is declared as '{request.action}'.");
+                   : new EditorActionResult(EditorActionStatus.NotFound, $"No action is declared as '{request.action}'.");
         }
         if (resolved.Value.conflict is string conflict)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, conflict);
+            return new EditorActionResult(EditorActionStatus.Conflict, conflict);
         }
         object? argument = null;
         if (resolved.Value.registration.argumentType is Type argumentType)
         {
             if (serialization is null)
             {
-                return EditorActionResult.Failure(
+                return new EditorActionResult(
                     EditorActionStatus.Unavailable,
                     "This Editor host has no argument serialization service."
                 );
@@ -110,7 +110,7 @@ internal sealed partial class EditorActionRouter
                 byte[]? structured = request.argumentJson is string json
                                      ? EncodeArgument(
                                          argumentType,
-                                         EditorValueCodec.ReadJson(json, argumentType, serialization)
+                                         m_editorValueCodec.ReadJson(json, argumentType, serialization)
                                          ?? throw new ArgumentException("The root action argument cannot be null."),
                                          serialization
                                      )
@@ -118,7 +118,7 @@ internal sealed partial class EditorActionRouter
                 argument = DecodeArgument(argumentType, structured is null ? request.argumentBytes : structured, serialization);
                 if (argument is null || !argumentType.IsInstanceOfType(argument))
                 {
-                    return EditorActionResult.Failure(
+                    return new EditorActionResult(
                         EditorActionStatus.InvalidArguments,
                         "The decoded argument does not satisfy its declaration."
                     );
@@ -126,11 +126,11 @@ internal sealed partial class EditorActionRouter
             }
             catch (OperationCanceledException)
             {
-                return EditorActionResult.Failure(EditorActionStatus.Canceled, "The action argument capture was canceled.");
+                return new EditorActionResult(EditorActionStatus.Canceled, "The action argument capture was canceled.");
             }
             catch (Exception exception)
             {
-                return EditorActionResult.Failure(
+                return new EditorActionResult(
                     EditorActionStatus.InvalidArguments,
                     $"The action argument could not be decoded: {exception.Message}"
                 );
@@ -178,7 +178,7 @@ internal sealed partial class EditorActionRouter
         }
     }
 
-    internal static string ContractName(Type? type)
+    internal string ContractName(Type? type)
         => type is null ? string.Empty : $"{type.Assembly.GetName().Name}/{type.FullName ?? type.Name}";
 
     private EditorActionResult? ResolveTargets(
@@ -193,7 +193,7 @@ internal sealed partial class EditorActionRouter
             if (!interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? target)
                 || target is null || target.identity.persistentID != reference.persistentID
             ) {
-                return EditorActionResult.Failure(
+                return new EditorActionResult(
                     EditorActionStatus.TargetUnavailable,
                     "An explicit target is no longer owned by this Editor session."
                 );
@@ -210,7 +210,7 @@ internal sealed partial class EditorActionRouter
     ) {
         string received = targets.Count == 0 ? "none" : string.Join(", ", targets.Select(static target => target.GetType().Name));
         IEnumerable<string> expected = declared.Select(
-            static registration => (
+            registration => (
                 $"target {registration.targetType?.Name ?? "none"}, area {registration.area ?? "any"}, "
                 + $"argument {(registration.argumentType is null ? "none" : ContractName(registration.argumentType))}"
             )

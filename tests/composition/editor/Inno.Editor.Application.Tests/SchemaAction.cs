@@ -6,5 +6,5 @@ namespace Inno.Editor.Application.Tests;
 public sealed class SchemaAction : EditorArgumentAction<ActionSchemaArgument>
 {
     protected override EditorActionResult Execute(EditorActionArgumentContext<ActionSchemaArgument> context)
-        => EditorActionResult.Success();
+        => new EditorActionResult();
 }

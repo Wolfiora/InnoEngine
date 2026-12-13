@@ -26,7 +26,7 @@ public sealed class NativeDeploymentIndexTests : IDisposable
         var source = new NativeDeploymentIndex("new-system-custom-abi", libraries, files);
         libraries.Clear();
         files.Clear();
-        NativeDeploymentIndex decoded = NativeDeploymentIndex.Decode(source.Encode());
+        var decoded = new NativeDeploymentIndex(source.Encode());
         Assert.Equal("new-system-custom-abi", decoded.targetID);
         Assert.Equal(OperatingSystem.IsWindows() ? @"\\?\" + payload : payload, decoded.ResolveLibrary(m_root, "renderer"));
         Assert.Equal(payload, decoded.ResolveFile(m_root, "compiler"));
@@ -50,8 +50,14 @@ public sealed class NativeDeploymentIndexTests : IDisposable
     [Fact]
     public void MissingAndUnknownIndexFieldsAreRejected()
     {
-        Assert.Throws<InvalidDataException>(() => NativeDeploymentIndex.Decode("{}"u8));
-        Assert.Throws<InvalidDataException>(() => NativeDeploymentIndex.Decode(
+        Assert.Throws<InvalidDataException>(() => new NativeDeploymentIndex("{}"u8));
+        Assert.Throws<InvalidDataException>(() => new NativeDeploymentIndex(
+            """{"targetId":" ","libraries":{},"files":{}}"""u8
+        ));
+        Assert.Throws<InvalidDataException>(() => new NativeDeploymentIndex(
+            """{"targetId":"fixture","libraries":{"lib":"../escape"},"files":{}}"""u8
+        ));
+        Assert.Throws<InvalidDataException>(() => new NativeDeploymentIndex(
             "{\"targetId\":\"fixture\",\"libraries\":{},\"files\":{},\"oldLayout\":true}"u8
         ));
     }

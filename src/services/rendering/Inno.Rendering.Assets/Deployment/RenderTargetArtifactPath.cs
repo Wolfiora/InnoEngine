@@ -11,7 +11,7 @@ namespace Inno.Rendering.Assets;
 /// Defines deterministic relative paths shared by target-artifact producers and runtime consumers.
 /// </summary>
 [StableTypeID("85da30f1-a679-56d0-9cdf-7d6cf19b83f0")]
-public static class RenderTargetArtifactPath
+public sealed class RenderTargetArtifactPath
 {
     /// <summary>
     /// Gets the relative deployment path for one target shader variant.
@@ -31,7 +31,7 @@ public static class RenderTargetArtifactPath
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="shaderID"/> is empty.
     /// </exception>
-    public static string GetShaderPath(
+    public string GetShaderPath(
         Guid shaderID,
         GraphicsApi backend,
         RenderShaderVariant variant
@@ -62,7 +62,7 @@ public static class RenderTargetArtifactPath
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="texture"/> is invalid.
     /// </exception>
-    public static string GetTexturePath(RenderTextureArtifactReference texture)
+    public string GetTexturePath(RenderTextureArtifactReference texture)
     {
         if (texture.assetID == Guid.Empty || string.IsNullOrWhiteSpace(texture.slot.id))
         {
@@ -77,8 +77,8 @@ public static class RenderTargetArtifactPath
         );
     }
 
-    private static string HashVariant(string value)
+    private string HashVariant(string value)
         => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    private static string HashSlot(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    private string HashSlot(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }

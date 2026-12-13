@@ -163,7 +163,7 @@ public abstract class EditorPanel
         {
             Close(context);
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
         {
             closeFailure = exception;
         }
@@ -171,7 +171,7 @@ public abstract class EditorPanel
         {
             OnDetach(context);
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             if (closeFailure is not null) throw new AggregateException(closeFailure, pendingRetirement);
             throw;
@@ -296,7 +296,7 @@ public abstract class EditorPanel
         {
             OnClose(context);
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
         {
             throw;
         }

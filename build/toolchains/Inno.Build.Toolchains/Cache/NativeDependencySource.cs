@@ -20,6 +20,7 @@ internal sealed class NativeDependencySource
         IEnumerable<string> paths,
         CancellationToken cancellationToken
     ) {
+        var pathsService = new PathBoundary();
         string index = await GitAsync(["ls-files", "--stage", "-z"]).ConfigureAwait(false);
         string[] modules = index
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
@@ -39,7 +40,7 @@ internal sealed class NativeDependencySource
         }
         foreach (string path in roots)
         {
-            _ = PathBoundary.Resolve(root, path);
+            _ = pathsService.Resolve(root, path);
         }
         string dirty = await GitAsync(
             ["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none", "--", ..roots]
@@ -82,6 +83,7 @@ internal sealed class NativeDependencySource
         string[] paths,
         CancellationToken cancellationToken
     ) {
+        var pathsService = new PathBoundary();
         var blobs = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string[] batch in paths.Chunk(80))
         {
@@ -103,11 +105,11 @@ internal sealed class NativeDependencySource
                     throw new InvalidDataException("Native source tree returned incomplete object metadata.");
                 }
                 string relative = entry[(separator + 1)..];
-                string path = PathBoundary.Resolve(root, relative);
-                PathBoundary.RequireUnlinkedPath(root, Path.GetDirectoryName(path)!);
+                string path = pathsService.Resolve(root, relative);
+                pathsService.RequireUnlinkedPath(root, Path.GetDirectoryName(path)!);
                 if (metadata[1] == "commit")
                 {
-                    PathBoundary.RequireUnlinkedPath(root, path);
+                    pathsService.RequireUnlinkedPath(root, path);
                     // A consumer does not need a third-party checkout. An initialized checkout is mutable and must be checked.
                     if (File.Exists(Path.Combine(path, ".git")) || Directory.Exists(Path.Combine(path, ".git")))
                     {
@@ -140,7 +142,7 @@ internal sealed class NativeDependencySource
                 }
                 else
                 {
-                    PathBoundary.RequireUnlinkedPath(root, path);
+                    pathsService.RequireUnlinkedPath(root, path);
                     if (!File.Exists(path))
                     {
                         throw new InvalidDataException("Native source is missing: " + relative);

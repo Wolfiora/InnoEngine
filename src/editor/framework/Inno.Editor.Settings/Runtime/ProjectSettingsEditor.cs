@@ -15,6 +15,7 @@ namespace Inno.Editor.Settings;
 [EditorModule("project-settings-editor", order: int.MinValue + 1)]
 public sealed partial class ProjectSettingsEditor : EditorModule
 {
+    private readonly ProjectSettingsHistory m_projectSettingsHistory = new();
     private readonly ProjectSettingEditorCatalog m_catalog;
     private readonly IEditorHistory m_history;
     private readonly ProjectSettingsStore m_settings;
@@ -157,7 +158,7 @@ public sealed partial class ProjectSettingsEditor : EditorModule
         byte[] after = m_settings.CaptureDocument();
         try
         {
-            using EditorHistoryChange change = ProjectSettingsHistory.CreateChange(before, after);
+            using EditorHistoryChange change = m_projectSettingsHistory.CreateChange(before, after);
             m_history.RecordApplied("Apply Project Settings", change);
         }
         catch

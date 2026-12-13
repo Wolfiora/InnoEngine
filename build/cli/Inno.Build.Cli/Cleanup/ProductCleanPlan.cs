@@ -16,6 +16,8 @@ internal sealed record ProductCleanPlan(
 ) {
     internal sealed class Planner
     {
+        private readonly PathBoundary m_paths = new();
+
         private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
         private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
@@ -71,7 +73,7 @@ internal sealed record ProductCleanPlan(
             ) {
                 throw new InvalidOperationException($"The selected product output is outside its '{category}' owner: '{path}'.");
             }
-            return PathBoundary.RequireUnlinkedPath(root, path);
+            return m_paths.RequireUnlinkedPath(root, path);
         }
     }
 }

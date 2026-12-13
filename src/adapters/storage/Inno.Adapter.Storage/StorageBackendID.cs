@@ -8,6 +8,16 @@ namespace Inno.Adapter.Storage;
 public readonly record struct StorageBackendID
 {
     /// <summary>
+    /// Identifies the bundled file system implementation.
+    /// </summary>
+    public const string FILE_SYSTEM = "inno.storage.file-system";
+
+    /// <summary>
+    /// Identifies the bundled browser implementation.
+    /// </summary>
+    public const string BROWSER = "inno.storage.browser";
+
+    /// <summary>
     /// Creates an ordinal, case-sensitive implementation identifier.
     /// </summary>
     /// <param name="value">
@@ -28,16 +38,6 @@ public readonly record struct StorageBackendID
         }
         this.value = value;
     }
-
-    /// <summary>
-    /// Gets the identifier of the bundled fileSystem implementation.
-    /// </summary>
-    public static StorageBackendID fileSystem { get; } = new("inno.storage.file-system");
-
-    /// <summary>
-    /// Gets the identifier of the bundled browser implementation.
-    /// </summary>
-    public static StorageBackendID browser { get; } = new("inno.storage.browser");
 
     /// <summary>
     /// Gets the stable identifier; a default value is unassigned.

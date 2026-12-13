@@ -6,7 +6,7 @@ namespace Inno.Input;
 /// <summary>
 /// Queries standard gamepads through the same session-owned device protocol as plugin devices.
 /// </summary>
-public static class Gamepad
+public sealed class Gamepad
 {
     /// <summary>
     /// The stable standard gamepad protocol identity.
@@ -22,7 +22,7 @@ public static class Gamepad
     /// <returns>
     /// The case-sensitive protocol control name.
     /// </returns>
-    public static string GetControlID(GamepadControl control)
+    public string GetControlID(GamepadControl control)
     {
         if (!Enum.IsDefined(control)) throw new ArgumentOutOfRangeException(nameof(control));
         return control.ToString();
@@ -44,7 +44,7 @@ public static class Gamepad
     /// <returns>
     /// The normalized value after dead-zone rescaling, or zero for an unreported control.
     /// </returns>
-    public static double GetValue(
+    public double GetValue(
         InputDeviceState device,
         GamepadControl control,
         double deadZone = 0.15

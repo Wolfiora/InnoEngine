@@ -7,9 +7,18 @@ namespace Inno.Native.LibraryLoading;
 /// <summary>
 /// Resolves explicitly deployed native binaries and files without consulting repository caches.
 /// </summary>
-public static class NativeDllLoader
+public sealed class NativeDllLoader
 {
-    private static readonly string S_OUTPUT_ROOT = ResolveOutputRoot();
+    private const string NATIVE_DIR_NAME = "native";
+    private readonly string m_nativeRoot;
+
+    /// <summary>
+    /// Binds lookups to this assembly's deployment directory, using the application directory for bundled products.
+    /// </summary>
+    public NativeDllLoader()
+    {
+        m_nativeRoot = Path.Combine(ResolveOutputRoot(), NATIVE_DIR_NAME);
+    }
 
     /// <summary>
     /// Resolves one logical module from the product's explicit deployment index without loading it.
@@ -29,11 +38,10 @@ public static class NativeDllLoader
     /// <exception cref="InvalidDataException">
     /// The deployment index is malformed.
     /// </exception>
-    public static string FindNativeLibrary(string libraryName)
+    public string FindNativeLibrary(string libraryName)
     {
         ValidateFileName(libraryName, nameof(libraryName));
-        string nativeRoot = Path.Combine(S_OUTPUT_ROOT, NativeDllConstants.NATIVE_DIR_NAME);
-        return ReadIndex(nativeRoot).ResolveLibrary(nativeRoot, libraryName);
+        return ReadIndex().ResolveLibrary(m_nativeRoot, libraryName);
     }
 
     /// <summary>
@@ -54,16 +62,15 @@ public static class NativeDllLoader
     /// <exception cref="InvalidDataException">
     /// The product's explicit deployment index is malformed.
     /// </exception>
-    public static string FindNativeFile(string fileName)
+    public string FindNativeFile(string fileName)
     {
         ValidateFileName(fileName, nameof(fileName));
-        string nativeRoot = Path.Combine(S_OUTPUT_ROOT, NativeDllConstants.NATIVE_DIR_NAME);
-        return ReadIndex(nativeRoot).ResolveFile(nativeRoot, fileName);
+        return ReadIndex().ResolveFile(m_nativeRoot, fileName);
     }
 
-    private static NativeDeploymentIndex ReadIndex(string nativeRoot)
+    private NativeDeploymentIndex ReadIndex()
     {
-        string path = Path.Combine(nativeRoot, NativeDeploymentIndex.FILE_NAME);
+        string path = Path.Combine(m_nativeRoot, NativeDeploymentIndex.FILE_NAME);
         if (!File.Exists(path))
         {
             throw new FileNotFoundException(
@@ -71,7 +78,7 @@ public static class NativeDllLoader
                 path
             );
         }
-        return NativeDeploymentIndex.Decode(File.ReadAllBytes(path));
+        return new NativeDeploymentIndex(File.ReadAllBytes(path));
     }
 
     [UnconditionalSuppressMessage(
@@ -79,13 +86,13 @@ public static class NativeDllLoader
         "IL3000",
         Justification = "Assembly-local outputs serve isolated hosts; an empty bundled assembly location explicitly selects the application directory."
     )]
-    private static string ResolveOutputRoot()
+    private string ResolveOutputRoot()
     {
         string location = typeof(NativeDllLoader).Assembly.Location;
         return string.IsNullOrEmpty(location) ? AppContext.BaseDirectory : Path.GetDirectoryName(location)!;
     }
 
-    private static void ValidateFileName(
+    private void ValidateFileName(
         string fileName,
         string parameterName
     ) {

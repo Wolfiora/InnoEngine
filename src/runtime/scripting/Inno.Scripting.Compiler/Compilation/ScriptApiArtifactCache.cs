@@ -9,6 +9,7 @@ namespace Inno.Scripting.Compiler;
 internal sealed class ScriptApiArtifactCache
 {
     private const long MAXIMUM_SIZE = 512L * 1024 * 1024;
+    private readonly FileLeaseSource m_leases = new();
     private readonly TimeSpan m_gracePeriod = TimeSpan.FromDays(7);
 
     internal int Collect(
@@ -41,11 +42,11 @@ internal sealed class ScriptApiArtifactCache
             }
             try
             {
-                using FileLease writer = FileLease.AcquireAsync(entry.path + ".lock", TimeSpan.Zero)
+                using FileLease writer = m_leases.AcquireAsync(entry.path + ".lock", TimeSpan.Zero)
                     .AsTask()
                     .GetAwaiter()
                     .GetResult();
-                using FileLease readers = FileLease.AcquireAsync(entry.path + ".readers", TimeSpan.Zero)
+                using FileLease readers = m_leases.AcquireAsync(entry.path + ".readers", TimeSpan.Zero)
                     .AsTask()
                     .GetAwaiter()
                     .GetResult();

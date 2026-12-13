@@ -39,7 +39,7 @@ public sealed partial class ShaderIrBuilder
         RequireOwned(condition);
         ArgumentNullException.ThrowIfNull(whenTrue);
         ArgumentNullException.ThrowIfNull(whenFalse);
-        if (!condition.type.IsEquivalentTo(ShaderSourceType.Atomic("bool")))
+        if (!condition.type.IsEquivalentTo(new ShaderSourceType("bool")))
         {
             throw new ArgumentException("A branch condition must be bool.", nameof(condition));
         }
@@ -89,7 +89,7 @@ public sealed partial class ShaderIrBuilder
         RequireOwned(iterations);
         ArgumentNullException.ThrowIfNull(initialState);
         ArgumentNullException.ThrowIfNull(body);
-        if (!iterations.type.IsEquivalentTo(ShaderSourceType.Atomic("uint")))
+        if (!iterations.type.IsEquivalentTo(new ShaderSourceType("uint")))
         {
             throw new ArgumentException("A loop count must be uint.", nameof(iterations));
         }
@@ -107,7 +107,7 @@ public sealed partial class ShaderIrBuilder
         {
             ShaderIrBlock region = BuildRegion(builder =>
             {
-                ShaderIrValue index = builder.RegionInput("iteration", ShaderSourceType.Atomic("uint"));
+                ShaderIrValue index = builder.RegionInput("iteration", new ShaderSourceType("uint"));
                 var carried = new Dictionary<string, ShaderIrValue>(StringComparer.Ordinal);
                 foreach ((string name, ShaderIrValue value) in initial)
                 {

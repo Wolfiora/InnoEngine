@@ -7,6 +7,7 @@ namespace Inno.Scene;
 /// </summary>
 internal sealed class GameBehaviorLifecycleRunner
 {
+    private readonly SceneLifecycle m_sceneLifecycle = new();
     private readonly GameScene m_scene;
     private readonly HashSet<GameBehavior> m_pendingActivationSet = [];
     private readonly HashSet<GameBehavior> m_pendingStartSet = [];
@@ -114,7 +115,7 @@ internal sealed class GameBehaviorLifecycleRunner
         GameBehaviorLifecyclePhase phases = GetPhases(behavior);
         if ((phases & GameBehaviorLifecyclePhase.Activation) != 0)
         {
-            SceneLifecycle.Destroy(behavior);
+            m_sceneLifecycle.Destroy(behavior);
         }
     }
 
@@ -159,7 +160,7 @@ internal sealed class GameBehaviorLifecycleRunner
             {
                 continue;
             }
-            _ = SceneLifecycle.Prepare(behavior, m_scene);
+            _ = m_sceneLifecycle.Prepare(behavior, m_scene);
             if (NeedsActivationPreparation(behavior))
             {
                 QueueActivation(behavior);
@@ -277,7 +278,7 @@ internal sealed class GameBehaviorLifecycleRunner
             return;
         }
 
-        _ = SceneLifecycle.Prepare(behavior, m_scene);
+        _ = m_sceneLifecycle.Prepare(behavior, m_scene);
         if (NeedsActivationPreparation(behavior))
         {
             QueueActivation(behavior);

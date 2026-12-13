@@ -31,7 +31,7 @@ namespace Inno.Core.Logging;
 /// The captured managed stack trace, or an empty string when no trace is available.
 /// </param>
 /// <param name="sessionID">
-/// The isolated runtime session that produced the entry, or <see cref="LogSessionID.none"/> for process-level work.
+/// The isolated runtime session that produced the entry, or the default identifier for process-level work.
 /// </param>
 public readonly struct LogEntry(
     LogLevel level,

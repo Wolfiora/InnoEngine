@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Input;
@@ -33,21 +34,9 @@ internal sealed class AvaloniaWorkbenchDock
 {
     private const double FLOATING_FRAME_WIDTH_ALLOWANCE = 24;
     private const double FLOATING_FRAME_HEIGHT_ALLOWANCE = 48;
+    private readonly EditorIcons m_icons = new();
 
-    private static readonly AttachedProperty<IDataTemplate?> BODY_TEMPLATE_PROPERTY = AvaloniaProperty
-        .RegisterAttached<AvaloniaWorkbenchDock, DeferredContentControl, IDataTemplate?>("BodyTemplate");
-
-    private static readonly AttachedProperty<EditorIcon> PANEL_ICON_PROPERTY = AvaloniaProperty
-        .RegisterAttached<AvaloniaWorkbenchDock, ContentControl, EditorIcon>(
-            "PanelIcon",
-            EditorIcons.Resolve(IconIDs.INNO)
-        );
-
-    private static readonly FuncDataTemplate<EditorIcon> PANEL_ICON_TEMPLATE = new((
-        icon,
-        _
-    ) => EditorIcons.Create(icon));
-
+    private readonly FuncDataTemplate<EditorIcon> m_panelIconTemplate;
     private readonly WorkbenchFactory m_factory = new();
     private readonly DockSerializer m_serializer = new();
     private readonly Dictionary<string, ContentControl> m_panelSlots = [];
@@ -62,24 +51,6 @@ internal sealed class AvaloniaWorkbenchDock
     private Region? m_previewRail;
     private Border? m_railMarker;
 
-    static AvaloniaWorkbenchDock()
-    {
-        BODY_TEMPLATE_PROPERTY.Changed.AddClassHandler<DeferredContentControl>((
-            presenter,
-            change
-        ) =>
-        {
-            if (change.OldValue is IDataTemplate previous)
-            {
-                presenter.DataTemplates.Remove(previous);
-            }
-            if (change.NewValue is IDataTemplate current)
-            {
-                presenter.DataTemplates.Add(current);
-            }
-        });
-    }
-
     internal AvaloniaWorkbenchDock(
         AvaloniaPlatformWindow window,
         AvaloniaEditorZoom zoom,
@@ -89,6 +60,10 @@ internal sealed class AvaloniaWorkbenchDock
         DockControl bottom,
         Action<string> closePanel
     ) {
+        m_panelIconTemplate = new FuncDataTemplate<EditorIcon>((
+            icon,
+            _
+        ) => m_icons.Create(icon));
         m_closePanel = closePanel;
         m_mainWindow = window.window;
         m_regions =
@@ -260,12 +235,12 @@ internal sealed class AvaloniaWorkbenchDock
     internal void SetIcon(
         string id,
         EditorIcon icon
-    ) => GetSlot(id).SetValue(PANEL_ICON_PROPERTY, icon);
+    ) => GetSlot(id).SetValue(HeaderedContentControl.HeaderProperty, icon);
 
     internal Control CreateIcon(string id)
     {
-        var view = new ContentControl { ContentTemplate = PANEL_ICON_TEMPLATE };
-        _ = view.Bind(ContentControl.ContentProperty, GetSlot(id).GetObservable((AvaloniaProperty)PANEL_ICON_PROPERTY));
+        var view = new ContentControl { ContentTemplate = m_panelIconTemplate };
+        _ = view.Bind(ContentControl.ContentProperty, GetSlot(id).GetObservable((AvaloniaProperty)HeaderedContentControl.HeaderProperty));
         return view;
     }
 
@@ -524,7 +499,7 @@ internal sealed class AvaloniaWorkbenchDock
             .OfType<DeferredContentControl>()
             .Name("PART_ContentPresenter"))
         {
-            Setters = { new Setter(BODY_TEMPLATE_PROPERTY, content) }
+            Setters = { new Setter(DeferredContentControl.ContentTemplateProperty, content) }
         });
         owner.Styles.Add(new Style(selector => selector.OfType<DocumentControl>())
         {
@@ -536,8 +511,9 @@ internal sealed class AvaloniaWorkbenchDock
     {
         if (!m_panelSlots.TryGetValue(id, out ContentControl? slot))
         {
-            slot = new ContentControl
+            slot = new PanelSlot
             {
+                Header = m_icons.Resolve(IconIDs.INNO),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 VerticalContentAlignment = VerticalAlignment.Stretch
             };
@@ -609,7 +585,7 @@ internal sealed class AvaloniaWorkbenchDock
         }
     }
 
-    private static void FitFloatingPlacement(
+    private void FitFloatingPlacement(
         HostWindow host,
         Window owner
     ) {
@@ -646,29 +622,35 @@ internal sealed class AvaloniaWorkbenchDock
         }
     }
 
-    private static bool ContainsDock(
+    private bool ContainsDock(
         IDock root,
         IDock target
     ) => root == target || (root.VisibleDockables ?? []).OfType<IDock>().Any(dock => ContainsDock(dock, target));
 
-    private static IEnumerable<IDocumentDock> DocumentDocks(IDock dock)
+    private IEnumerable<IDocumentDock> DocumentDocks(IDock dock)
         => dock is IDocumentDock documents
            ? [documents]
            : (dock.VisibleDockables ?? []).OfType<IDock>().SelectMany(DocumentDocks);
 
-    private static IDocumentDock RegionPane(Region region)
+    private IDocumentDock RegionPane(Region region)
     {
         IDocumentDock[] panes = DocumentDocks(region.root).ToArray();
         return panes.FirstOrDefault(static pane => pane.VisibleDockables is { Count: > 0 }) ?? panes.First();
     }
 
-    private static IEnumerable<Document> Documents(IDock dock)
-        => (dock.VisibleDockables ?? []).SelectMany(static item => item switch
+    private IEnumerable<Document> Documents(IDock dock)
+        => (dock.VisibleDockables ?? []).SelectMany(item => item switch
         {
             Document document => [document],
             IDock child => Documents(child),
             _ => []
         });
+
+    private sealed class PanelSlot : HeaderedContentControl
+    {
+        /// <inheritdoc/>
+        protected override Type StyleKeyOverride => typeof(ContentControl);
+    }
 
     private sealed class WorkbenchFactory : Factory, IDockDragSourcePreviewProvider
     {

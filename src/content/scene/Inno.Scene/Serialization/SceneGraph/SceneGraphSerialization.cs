@@ -11,7 +11,7 @@ using Inno.Scene.Layers;
 
 namespace Inno.Scene;
 
-internal static class SceneGraphSerialization
+internal sealed class SceneGraphSerialization
 {
     internal const string SCENE_ID_KEY = "sceneId";
     internal const string NAME_KEY = "name";
@@ -55,8 +55,9 @@ internal static class SceneGraphSerialization
     internal const string PREFAB_REMOVED_COMPONENTS_KEY = "prefabRemovedComponents";
     internal const string PREFAB_ADDED_OBJECTS_KEY = "prefabAddedObjects";
     internal const string PREFAB_ADDED_COMPONENTS_KEY = "prefabAddedComponents";
+    private readonly PrefabOverrideProcessor m_prefabOverrideProcessor = new();
 
-    internal static void WriteObjects(
+    internal void WriteObjects(
         SerializationWriter writer,
         IReadOnlyCollection<SceneObjectStructureSnapshot> entries,
         IReadOnlyDictionary<EngineObject, Guid> sourceIDs,
@@ -115,7 +116,7 @@ internal static class SceneGraphSerialization
                             ?? throw new InvalidOperationException(
                                 $"Prefab instance root '{gameObject.identity.persistentID}' has no connection mapping."
                             );
-                        capturedOverrides = PrefabOverrideProcessor.Capture(
+                        capturedOverrides = m_prefabOverrideProcessor.Capture(
                             connection,
                             gameObject.scene,
                             objectWriter.context,
@@ -160,7 +161,7 @@ internal static class SceneGraphSerialization
         );
     }
 
-    internal static RestoredSceneGraph RestoreObjects(
+    internal RestoredSceneGraph RestoreObjects(
         GameScene scene,
         IReadOnlyList<SerializationReader> objectReaders,
         bool preservePersistentIDs,
@@ -434,7 +435,7 @@ internal static class SceneGraphSerialization
         );
     }
 
-    internal static IReadOnlyDictionary<Guid, GameSystem> PreparePresentation(
+    internal IReadOnlyDictionary<Guid, GameSystem> PreparePresentation(
         SerializationReader reader,
         GameScene scene
     ) {
@@ -535,7 +536,7 @@ internal static class SceneGraphSerialization
         return retainedSystems;
     }
 
-    internal static void ValidateScene(SerializationReader reader)
+    internal void ValidateScene(SerializationReader reader)
     {
         EnsurePersistentID(reader.Read<Guid>(SCENE_ID_KEY), $"{reader.path}.{SCENE_ID_KEY}");
         _ = reader.Read<string>(NAME_KEY);
@@ -544,7 +545,7 @@ internal static class SceneGraphSerialization
         ValidateSystems(reader.ReadObjectArray(SYSTEMS_KEY));
     }
 
-    internal static void WriteSystems(
+    internal void WriteSystems(
         SerializationWriter writer,
         IReadOnlyCollection<GameSystem> systems,
         IReadOnlyDictionary<EngineObject, Guid> sourceIDs
@@ -568,7 +569,7 @@ internal static class SceneGraphSerialization
             WriteStateDependencies(systemWriter, dependencies);
         });
 
-    internal static IReadOnlyList<(GameSystem system, byte[] state)> CreateSystems(
+    internal IReadOnlyList<(GameSystem system, byte[] state)> CreateSystems(
         GameScene scene,
         IReadOnlyList<SerializationReader> systemReaders,
         bool preservePersistentIDs,
@@ -620,12 +621,12 @@ internal static class SceneGraphSerialization
         return result;
     }
 
-    internal static void RestoreMissingReferenceAliases(
+    internal void RestoreMissingReferenceAliases(
         RestoredSceneGraph graph,
         SceneGraphReferenceMap references
     ) => RestoreMissingReferenceAliases(graph.missingReferenceAliases, references, graph.missingPlaceholders);
 
-    internal static void ReconcilePrefabConnections(
+    internal void ReconcilePrefabConnections(
         GameScene scene,
         SerializationContext context,
         GameObject? restoredRoot = null,
@@ -645,11 +646,11 @@ internal static class SceneGraphSerialization
             {
                 continue;
             }
-            PrefabOverrideProcessor.Reconcile(roots[i].prefabConnection!, roots[i], context);
+            m_prefabOverrideProcessor.Reconcile(roots[i].prefabConnection!, roots[i], context);
         }
     }
 
-    internal static void ValidateObjects(IReadOnlyList<SerializationReader> objectReaders)
+    internal void ValidateObjects(IReadOnlyList<SerializationReader> objectReaders)
     {
         var objectIDs = new HashSet<Guid>();
         var componentIDs = new HashSet<Guid>();
@@ -665,7 +666,7 @@ internal static class SceneGraphSerialization
             _ = objectReader.Read<string>(NAME_KEY);
             if (objectReader.Contains(TAG_KEY))
             {
-                _ = GameObject.NormalizeTag(objectReader.Read<string>(TAG_KEY));
+                _ = new ObjectTag(objectReader.Read<string>(TAG_KEY)).value;
             }
             _ = objectReader.Read<bool>(ACTIVE_SELF_KEY);
             _ = objectReader.Read<Guid>(PARENT_ID_KEY);
@@ -748,7 +749,7 @@ internal static class SceneGraphSerialization
         }
     }
 
-    internal static IReadOnlyList<KeyValuePair<Guid, Guid>> ReadMissingReferenceAliases(SerializationReader rootReader)
+    internal IReadOnlyList<KeyValuePair<Guid, Guid>> ReadMissingReferenceAliases(SerializationReader rootReader)
     {
         Guid[] aliases = rootReader.Read<Guid[]>(MISSING_REFERENCE_SOURCE_IDS_KEY);
         Guid[] targets = rootReader.Read<Guid[]>(MISSING_REFERENCE_TARGET_IDS_KEY);
@@ -760,7 +761,7 @@ internal static class SceneGraphSerialization
         return result;
     }
 
-    internal static void ValidateMissingReferenceAliases(SerializationReader reader)
+    internal void ValidateMissingReferenceAliases(SerializationReader reader)
     {
         Guid[] aliases = reader.Read<Guid[]>(MISSING_REFERENCE_SOURCE_IDS_KEY);
         Guid[] targets = reader.Read<Guid[]>(MISSING_REFERENCE_TARGET_IDS_KEY);
@@ -778,7 +779,7 @@ internal static class SceneGraphSerialization
         }
     }
 
-    private static void ValidateSystems(IReadOnlyList<SerializationReader> systemReaders)
+    private void ValidateSystems(IReadOnlyList<SerializationReader> systemReaders)
     {
         var identities = new HashSet<Guid>();
         foreach (SerializationReader systemReader in systemReaders)
@@ -798,7 +799,7 @@ internal static class SceneGraphSerialization
         }
     }
 
-    private static IEnumerable<GameObject> EnumerateRestoredObjects(
+    private IEnumerable<GameObject> EnumerateRestoredObjects(
         GameObject root,
         bool includeRoot
     ) {
@@ -825,7 +826,7 @@ internal static class SceneGraphSerialization
         }
     }
 
-    private static Guid GetSourceID(
+    private Guid GetSourceID(
         IReadOnlyDictionary<EngineObject, Guid> sourceIDs,
         EngineObject engineObject
     ) => sourceIDs.TryGetValue(engineObject, out Guid sourceID)
@@ -834,7 +835,7 @@ internal static class SceneGraphSerialization
              $"Engine object '{engineObject.identity.persistentID}' has no source-local identity."
          );
 
-    private static void WriteMissingReferenceAliases(
+    private void WriteMissingReferenceAliases(
         SerializationWriter writer,
         IReadOnlyDictionary<EngineObject, Guid> sourceIDs
     ) {
@@ -884,7 +885,7 @@ internal static class SceneGraphSerialization
         writer.Write(MISSING_REFERENCE_TARGET_IDS_KEY, ordered.Select(static pair => pair.Value).ToArray());
     }
 
-    private static void RestoreMissingReferenceAliases(
+    private void RestoreMissingReferenceAliases(
         IReadOnlyList<KeyValuePair<Guid, Guid>> aliases,
         SceneGraphReferenceMap references,
         IReadOnlyList<EngineObject> missingPlaceholders
@@ -909,7 +910,7 @@ internal static class SceneGraphSerialization
         }
     }
 
-    private static void WritePrefabConnection(
+    private void WritePrefabConnection(
         SerializationWriter writer,
         PrefabConnectionRecord connection,
         PrefabOverrideSet overrides,
@@ -965,7 +966,7 @@ internal static class SceneGraphSerialization
         writer.Write(PREFAB_ADDED_COMPONENTS_KEY, overrides.addedComponents.ToArray());
     }
 
-    private static PrefabOverrideSet ReadPrefabOverrides(SerializationReader reader)
+    private PrefabOverrideSet ReadPrefabOverrides(SerializationReader reader)
     {
         var result = new PrefabOverrideSet();
         foreach (SerializationReader propertyReader in
@@ -1008,11 +1009,11 @@ internal static class SceneGraphSerialization
         return result;
     }
 
-    private static bool IsTransform(SerializationReader reader)
+    private bool IsTransform(SerializationReader reader)
         => TryResolveComponentType(reader.Read<Guid>(STABLE_TYPE_ID_KEY), reader.context, out Type? type)
            && type == typeof(Transform);
 
-    private static bool TryResolveComponentType(
+    private bool TryResolveComponentType(
         Guid stableTypeID,
         SerializationContext context,
         out Type? componentType
@@ -1031,7 +1032,7 @@ internal static class SceneGraphSerialization
         return true;
     }
 
-    private static bool TryResolveSystemType(
+    private bool TryResolveSystemType(
         Guid stableTypeID,
         SerializationContext context,
         out Type? systemType
@@ -1048,13 +1049,13 @@ internal static class SceneGraphSerialization
         return true;
     }
 
-    private static bool TryResolve(
+    private bool TryResolve(
         TypeRef typeRef,
         SerializationContext context,
         out Type? type
     ) => context.GetRequired<TypeCatalog>().TryResolve(typeRef, out type);
 
-    private static void WriteComponent(
+    private void WriteComponent(
         SerializationWriter writer,
         GameComponent component,
         IReadOnlyDictionary<EngineObject, Guid> sourceIDs
@@ -1086,7 +1087,7 @@ internal static class SceneGraphSerialization
         }
     }
 
-    private static AssetDependency[] WriteState(
+    private AssetDependency[] WriteState(
         SerializationWriter writer,
         ISerializable value
     ) {
@@ -1099,7 +1100,7 @@ internal static class SceneGraphSerialization
         return dependencies.dependencies.ToArray();
     }
 
-    private static void WriteStateDependencies(
+    private void WriteStateDependencies(
         SerializationWriter writer,
         IReadOnlyList<AssetDependency> dependencies
     ) {
@@ -1125,7 +1126,7 @@ internal static class SceneGraphSerialization
         writer.Write(STATE_DEPENDENCY_ASSETS_KEY, assets);
     }
 
-    private static AssetDependency[] ReadStateDependencies(SerializationReader reader)
+    private AssetDependency[] ReadStateDependencies(SerializationReader reader)
     {
         AssetDependency[] dependencies = reader.Read<AssetDependency[]>(STATE_DEPENDENCIES_KEY);
         AssetObject[] assets = reader.Read<AssetObject[]>(STATE_DEPENDENCY_ASSETS_KEY);
@@ -1147,7 +1148,7 @@ internal static class SceneGraphSerialization
         return dependencies;
     }
 
-    private static void EnsurePersistentID(
+    private void EnsurePersistentID(
         Guid persistentID,
         string path
     ) {
@@ -1157,7 +1158,7 @@ internal static class SceneGraphSerialization
         }
     }
 
-    private static void EnsureTypeName(
+    private void EnsureTypeName(
         string typeName,
         string path
     ) {

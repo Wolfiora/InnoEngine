@@ -8,6 +8,8 @@ namespace Inno.Editor.Settings;
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class EditorSettingPathAttribute : Attribute
 {
+    private readonly EditorSettingsPathUtility m_editorSettingsPathUtility = new();
+
     /// <summary>
     /// Creates a path placement. A definition that overrides its drawing method becomes a field;
     /// a definition that keeps the default drawing method describes the page at the complete path.
@@ -25,7 +27,7 @@ public sealed class EditorSettingPathAttribute : Attribute
         string path,
         int order = 0
     ) {
-        string normalized = EditorSettingsPathUtility.Normalize(path);
+        string normalized = m_editorSettingsPathUtility.Normalize(path);
         if (!string.Equals(normalized, "Editor", StringComparison.Ordinal)
             && !normalized.StartsWith("Editor/", StringComparison.Ordinal)
         ) {

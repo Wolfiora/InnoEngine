@@ -11,10 +11,12 @@ internal sealed class DataAssetReferences(
     bool requireAvailable = false
 ) : IEditorValueReferences
 {
+    private readonly AssetReferenceFormatter m_formatter = new();
+
     internal DataAssetReferences(
         AssetPipeline pipeline,
         AssetPath owner
-    ) : this(pipeline, AssetScopeRules.ReadPathScope(owner)) {}
+    ) : this(pipeline, new AssetScopeRules().ReadPathScope(owner)) {}
 
     /// <inheritdoc/>
     public object Read(
@@ -48,13 +50,6 @@ internal sealed class DataAssetReferences(
         ) {
             throw new InvalidOperationException("The reference is unavailable in the current asset catalog.");
         }
-        return Format(info);
+        return m_formatter.Format(info);
     }
-
-    internal static string Format(AssetInfo info) => Format(info.persistentID, info.stableAssetTypeID);
-
-    internal static string Format(
-        Guid id,
-        Guid type
-    ) => $"asset/{id:D}/{type:D}";
 }

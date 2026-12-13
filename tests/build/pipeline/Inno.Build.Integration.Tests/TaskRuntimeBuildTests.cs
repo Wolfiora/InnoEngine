@@ -21,6 +21,7 @@ namespace Inno.Build.Integration.Tests;
 public sealed class TaskRuntimeBuildTests : IDisposable
 {
     private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
+    private readonly FileLeaseSource m_leases = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoTaskRuntime", Guid.NewGuid().ToString("N"));
     private readonly string m_project;
 
@@ -160,7 +161,7 @@ public sealed class TaskRuntimeBuildTests : IDisposable
     {
         var engine = new RecordingEngine(() => true);
         BuildTaskRuntimeTask canceled = CreateTask(engine);
-        using (FileLease lease = await FileLease.AcquireAsync(
+        using (FileLease lease = await m_leases.AcquireAsync(
             Path.Combine(m_root, "bootstrap") + ".lock",
             TimeSpan.FromSeconds(10)
         )) {

@@ -12,22 +12,20 @@ public sealed class ContentCacheCancellationTests
     public async Task CancellationDuringCopyDiscardsCandidateAndPreservesThePreviousPointer()
     {
         using var fixture = new ContentCacheFixture();
-        using (FileContentStore first = await FileContentPreparation.PrepareAsync(fixture.source, fixture.options))
+        using (FileContentStore first = await fixture.preparation.PrepareAsync(fixture.source))
         {
         }
         string previous = fixture.current;
         File.Delete(Path.Combine(previous, "AssetDatabase", "Catalog.snapshot"));
         using var cancellation = new CancellationTokenSource();
         fixture.source.onRead = cancellation.Cancel;
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => FileContentPreparation.PrepareAsync(
-            fixture.source,
-            fixture.options,
-            cancellation.Token
-        ).AsTask());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => fixture.preparation.PrepareAsync(fixture.source, cancellation.Token).AsTask()
+        );
         Assert.Equal(previous, fixture.current);
         Assert.Empty(Directory.GetDirectories(Path.Combine(fixture.cache, "staging")));
         fixture.source.onRead = null;
-        using FileContentStore repaired = await FileContentPreparation.PrepareAsync(fixture.source, fixture.options);
+        using FileContentStore repaired = await fixture.preparation.PrepareAsync(fixture.source);
         Assert.NotEqual(previous, fixture.current);
     }
 
@@ -35,11 +33,9 @@ public sealed class ContentCacheCancellationTests
     public async Task PriorCancellationCreatesNoCacheDirectory()
     {
         using var fixture = new ContentCacheFixture();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => FileContentPreparation.PrepareAsync(
-            fixture.source,
-            fixture.options,
-            new CancellationToken(true)
-        ).AsTask());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => fixture.preparation.PrepareAsync(fixture.source, new CancellationToken(true)).AsTask()
+        );
         Assert.False(Directory.Exists(fixture.root));
     }
 }

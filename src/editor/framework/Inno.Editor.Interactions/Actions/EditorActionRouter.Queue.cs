@@ -48,9 +48,9 @@ internal sealed partial class EditorActionRouter
             );
             var pending = new PendingAction(
                 request,
-                EditorTargetReference.Capture(context.target),
+                new EditorTargetReference(context.target),
                 context.target is not null,
-                context.targets.Select(EditorTargetReference.Capture).ToArray(),
+                context.targets.Select(static target => new EditorTargetReference(target)).ToArray(),
                 context.isPresentation
             );
             m_pending.Enqueue(pending);

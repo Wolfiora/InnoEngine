@@ -17,6 +17,7 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 internal sealed partial class EditorInteractions : IEditorInteractionHost
 {
+    private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly EditorContext m_editor;
     private readonly Dictionary<IdentityDomainID, IdentityAllocator> m_identityDomains;
     private readonly int m_identityOwnerThread = Environment.CurrentManagedThreadId;
@@ -497,11 +498,11 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     {
         if (m_catalog is null || !m_catalog.TryGetPanelState(panelID, out _, out bool closing))
         {
-            return EditorActionAvailability.Unavailable("This host does not provide the requested panel.");
+            return new EditorActionAvailability("This host does not provide the requested panel.");
         }
         return closing
-               ? EditorActionAvailability.Unavailable("The panel's previous visible interval is still retiring.")
-               : EditorActionAvailability.available;
+               ? new EditorActionAvailability("The panel's previous visible interval is still retiring.")
+               : new EditorActionAvailability();
     }
 
     internal EditorActionPresentation GetPanelActionPresentation(
@@ -509,7 +510,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         bool toggle
     ) => m_catalog is not null && m_catalog.TryGetPanelState(panelID, out bool open, out _)
          ? new EditorActionPresentation(isChecked: toggle && open)
-         : EditorActionPresentation.hidden;
+         : new EditorActionPresentation(false);
 
     /// <summary>
     /// Toggles one panel in the currently active extension generation.
@@ -634,6 +635,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
 
     internal void Shutdown()
     {
+        events.dispatched -= m_journal.Record;
         actions.Clear();
         m_menus?.InvalidateDiscovery();
         drops.Cancel();
@@ -661,7 +663,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         object? target
     ) {
         m_focusedArea = area;
-        m_focus = target is null ? null : EditorTargetReference.Capture(target);
+        m_focus = target is null ? null : new EditorTargetReference(target);
     }
 
     internal EditorActionAvailability Query(
@@ -758,7 +760,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     ) {
         if (target is null || !drops.TryGetSource(identity, out IdentityObject? source) || source is null)
         {
-            return EditorDropStatus.rejected;
+            return new EditorDropStatus(false, EditorDropVisual.None);
         }
         return drops.Query(
             identity,
@@ -774,7 +776,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     ) {
         if (target is null || !drops.TryGetSource(identity, out IdentityObject? source) || source is null)
         {
-            return EditorDropResult.rejected;
+            return new EditorDropResult(false);
         }
         return drops.Drop(
             identity,

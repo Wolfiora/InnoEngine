@@ -566,7 +566,7 @@ public sealed partial class SerializationBehaviorTests : IDisposable
     public void SerializationContextIsImmutableAndUsesExactTypeKeys()
     {
         var service = new SampleContext();
-        SerializationContext original = SerializationContext.empty;
+        SerializationContext original = m_emptyContext;
         SerializationContext updated = original.With<ISampleContext>(service);
 
         Assert.False(original.TryGet<ISampleContext>(out _));

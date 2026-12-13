@@ -49,9 +49,12 @@ public sealed class ContentPackWriter
         SerializationGeneration serialization,
         CancellationToken cancellationToken
     ) {
+        var contentPackIndexCodec = new ContentPackIndexCodec();
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         Directory.CreateDirectory(contentRoot);
         string temporary = Path.Combine(contentRoot, ".content.pack.staging-" + Guid.NewGuid().ToString("N"));
-        string[] files = PathBoundary.EnumerateFiles(sourceRoot)
+        string[] files = paths.EnumerateFiles(sourceRoot)
             .Take(m_limits.entryCount + 1)
             .OrderBy(static value => value, StringComparer.Ordinal)
             .ToArray();
@@ -112,7 +115,7 @@ public sealed class ContentPackWriter
                     entries.Add(new ContentEntry(keys[index], length, Convert.ToHexString(hash.GetHashAndReset())));
                 }
                 var inventory = new ContentPackIndex(entries);
-                byte[] indexBytes = ContentPackIndexCodec.Encode(inventory, serialization);
+                byte[] indexBytes = contentPackIndexCodec.Encode(inventory, serialization);
                 if (indexBytes.Length > m_limits.indexBytes)
                 {
                     throw new InvalidDataException("The content inventory exceeds the pack writing budget.");
@@ -140,7 +143,7 @@ public sealed class ContentPackWriter
             }
             cancellationToken.ThrowIfCancellationRequested();
             string packPath = Path.Combine(contentRoot, $"content-{contentHash}.pack");
-            AtomicFile.Install(temporary, packPath);
+            atomicFile.Install(temporary, packPath);
             return (packPath, contentHash);
         }
         catch

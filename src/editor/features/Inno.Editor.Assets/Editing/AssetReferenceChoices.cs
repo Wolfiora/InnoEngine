@@ -5,9 +5,11 @@ using Inno.Assets.Pipeline;
 
 namespace Inno.Editor.Assets;
 
-internal static class AssetReferenceChoices
+internal sealed class AssetReferenceChoices
 {
-    internal static IReadOnlyList<AssetReferenceChoice> Read(
+    private readonly AssetReferenceFormatter m_assetReferenceFormatter = new();
+
+    internal IReadOnlyList<AssetReferenceChoice> Read(
         AssetPipeline pipeline,
         AssetDeploymentScope scope,
         Predicate<Type> matches
@@ -24,7 +26,7 @@ internal static class AssetReferenceChoices
             if (info.stableAssetTypeID != Guid.Empty
                 && pipeline.TryGetAssetType(path, out Type? assetType) && assetType is not null && matches(assetType)
             ) {
-                choices.Add(new AssetReferenceChoice(path, info.persistentID, path.ToString(), DataAssetReferences.Format(info)));
+                choices.Add(new AssetReferenceChoice(path, info.persistentID, path.ToString(), m_assetReferenceFormatter.Format(info)));
             }
             foreach (AssetChildInfo child in scoped.GetChildren(info.persistentID))
             {
@@ -35,7 +37,7 @@ internal static class AssetReferenceChoices
                             path,
                             child.persistentID,
                             $"{path} › {child.presentation.displayName}",
-                            DataAssetReferences.Format(child.persistentID, child.stableTypeID)
+                            m_assetReferenceFormatter.Format(child.persistentID, child.stableTypeID)
                         )
                     );
                 }

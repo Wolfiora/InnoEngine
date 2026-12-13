@@ -7,13 +7,15 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Build.Managed.DotNet;
 
-internal static class DotNetDeploymentPublisher
-{
-    internal static async ValueTask<ManagedDeploymentResult> PublishAsync(
+internal sealed class DotNetDeploymentPublisher(
+    string hostPath,
+    IToolchainWorkspaceProvider workspaces
+) {
+    private readonly DotNetPublishExecutor m_executor = new();
+
+    internal async ValueTask<ManagedDeploymentResult> PublishAsync(
         ManagedDeploymentID id,
         ManagedDeploymentCapabilities capabilities,
-        string hostPath,
-        IToolchainWorkspaceProvider workspaces,
         ManagedDeploymentRequest request,
         IReadOnlyList<string> properties,
         CancellationToken cancellationToken
@@ -29,7 +31,7 @@ internal static class DotNetDeploymentPublisher
             request.projectPath,
             cancellationToken
         ).ConfigureAwait(false);
-        return await DotNetPublishExecutor.PublishAsync(
+        return await m_executor.PublishAsync(
             new DotNetPublishRequest(sdk, id, request, properties, workspaces),
             cancellationToken
         ).ConfigureAwait(false);

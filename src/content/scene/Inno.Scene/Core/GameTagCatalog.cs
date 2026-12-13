@@ -19,13 +19,10 @@ public sealed class GameTagCatalog : ISerializable
     /// </summary>
     public const string SETTING_PROTOCOL_ID = "inno.scene.tags";
 
+    private readonly ProjectName m_projectNames = new();
+
     [SerializableProperty]
     private string[] m_tags = [GameObject.DEFAULT_TAG];
-
-    /// <summary>
-    /// Gets the stable project setting protocol for the project-wide tag catalog.
-    /// </summary>
-    public static ProjectSettingID settingID => new(SETTING_PROTOCOL_ID);
 
     /// <summary>
     /// Gets the defined tags with the immutable default tag first.
@@ -50,12 +47,12 @@ public sealed class GameTagCatalog : ISerializable
     /// </returns>
     public ProjectLocalID GetLocalID(string tag)
     {
-        string normalized = Normalize(tag);
+        string normalized = new GameTagName(tag).value;
         if (!IsDefined(normalized))
         {
             throw new KeyNotFoundException($"Game tag '{normalized}' is not defined.");
         }
-        return ProjectLocalID.FromName(normalized);
+        return m_projectNames.Local(normalized);
     }
 
     /// <summary>
@@ -89,7 +86,7 @@ public sealed class GameTagCatalog : ISerializable
     /// </exception>
     public bool IsDefined(string tag)
     {
-        string normalized = Normalize(tag);
+        string normalized = new GameTagName(tag).value;
         ValidateState();
         return m_tags.Contains(normalized, StringComparer.Ordinal);
     }
@@ -108,7 +105,7 @@ public sealed class GameTagCatalog : ISerializable
     /// </exception>
     public bool Add(string tag)
     {
-        string normalized = Normalize(tag);
+        string normalized = new GameTagName(tag).value;
         ValidateState();
         if (m_tags.Contains(normalized, StringComparer.Ordinal))
         {
@@ -136,7 +133,7 @@ public sealed class GameTagCatalog : ISerializable
     /// </exception>
     public bool Remove(string tag)
     {
-        string normalized = Normalize(tag);
+        string normalized = new GameTagName(tag).value;
         ValidateState();
         if (string.Equals(normalized, GameObject.DEFAULT_TAG, StringComparison.Ordinal))
         {
@@ -166,17 +163,6 @@ public sealed class GameTagCatalog : ISerializable
         return new GameTagCatalog { m_tags = (string[])m_tags.Clone() };
     }
 
-    internal static string Normalize(string tag)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(tag);
-        string normalized = tag.Trim();
-        if (normalized.Contains('\r') || normalized.Contains('\n'))
-        {
-            throw new ArgumentException("Tags cannot contain line breaks.", nameof(tag));
-        }
-        return normalized;
-    }
-
     [OnSerializableRestored]
     private void OnSerializableRestored() => ValidateState();
 
@@ -187,7 +173,7 @@ public sealed class GameTagCatalog : ISerializable
             throw new InvalidOperationException("A tag catalog must contain the built-in default tag.");
         }
         string[] normalized = m_tags
-            .Select(Normalize)
+            .Select(static tag => new GameTagName(tag).value)
             .OrderBy(static value => string.Equals(value, GameObject.DEFAULT_TAG, StringComparison.Ordinal) ? 0 : 1)
             .ThenBy(static value => value, StringComparer.Ordinal)
             .ToArray();
@@ -199,7 +185,7 @@ public sealed class GameTagCatalog : ISerializable
         {
             throw new InvalidOperationException("Project tag definitions must be unique.");
         }
-        if (normalized.Select(ProjectLocalID.FromName).Distinct().Count() != normalized.Length)
+        if (normalized.Select(m_projectNames.Local).Distinct().Count() != normalized.Length)
         {
             throw new InvalidOperationException("Project tag names must produce unique project-local identities.");
         }

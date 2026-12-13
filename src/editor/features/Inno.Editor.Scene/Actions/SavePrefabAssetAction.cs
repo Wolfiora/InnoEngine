@@ -13,13 +13,13 @@ internal sealed class SavePrefabAssetAction(IEditorSceneWorkspace workspace) : E
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<GameObject, string> context)
         => workspace.canPersist && context.targets.Count == 1 && context.target.isRuntimeValid
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Select exactly one object in a scene that can be persisted.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("Select exactly one object in a scene that can be persisted.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameObject, string> context)
     {
         string path = workspace.SavePrefab(context.target, context.argument);
-        return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { [SceneActionIDs.PATH_VALUE] = path });
+        return new EditorActionResult(new Dictionary<string, string> { [SceneActionIDs.PATH_VALUE] = path });
     }
 }

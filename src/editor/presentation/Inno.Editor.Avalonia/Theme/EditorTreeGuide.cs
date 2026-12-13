@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -10,29 +9,28 @@ internal sealed class EditorTreeGuide : Control
     private const double DISCLOSURE_OFFSET = 5;
     private const double DISCLOSURE_CLEARANCE = 2;
 
-    [SuppressMessage("InnoStyle", "NM-08", Justification = "Avalonia XAML requires the field name to match guideBrush plus Property.")]
-    internal static readonly StyledProperty<IBrush?> guideBrushProperty = AvaloniaProperty.Register<EditorTreeGuide, IBrush?>(
-        nameof(guideBrush)
-    );
-
-    [SuppressMessage("InnoStyle", "NM-08", Justification = "Avalonia XAML requires the field name to match indent plus Property.")]
-    internal static readonly StyledProperty<double> indentProperty = AvaloniaProperty.Register<EditorTreeGuide, double>(nameof(indent));
-
-    static EditorTreeGuide()
+    /// <summary>
+    /// Observes the current tree theme while drawing row guides.
+    /// </summary>
+    public EditorTreeGuide()
     {
-        AffectsRender<EditorTreeGuide>(guideBrushProperty, indentProperty);
+        ResourcesChanged += (
+            _,
+            _
+        ) => InvalidateVisual();
     }
 
     /// <inheritdoc/>
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        if (TemplatedParent is not TreeViewItem row || guideBrush is not { } brush)
-        {
+        if (TemplatedParent is not TreeViewItem row
+            || !this.TryFindResource("EditorTreeGuideBrush", out object? resource) || resource is not IBrush brush
+            || !this.TryFindResource("TreeViewItemIndent", out object? indent) || indent is not double unit
+        ) {
             return;
         }
         var pen = new Pen(brush, 1);
-        double unit = indent;
         double center = Bounds.Height / 2;
         var disclosureCenter = new Point(row.Level * unit + unit / 2, center);
         if (row.IsExpanded && row.ItemCount > 0)
@@ -59,18 +57,6 @@ internal sealed class EditorTreeGuide : Control
             }
             child = parent;
         }
-    }
-
-    internal IBrush? guideBrush
-    {
-        get => GetValue(guideBrushProperty);
-        set => SetValue(guideBrushProperty, value);
-    }
-
-    internal double indent
-    {
-        get => GetValue(indentProperty);
-        set => SetValue(indentProperty, value);
     }
 
     /// <inheritdoc/>

@@ -8,13 +8,18 @@ namespace Inno.Build.MacOSArm64;
 /// <summary>
 /// Owns the implemented MacOS target facts and complete publication contribution.
 /// </summary>
-public static class MacOSArm64BuildModule
+public sealed class MacOSArm64BuildModule
 {
+    /// <summary>
+    /// Identifies this platform in target, shader and native binding declarations.
+    /// </summary>
+    public const string TARGET_ID = "macos-arm64";
+
     /// <summary>
     /// Gets the explicit implemented product target, independent of the tool execution host.
     /// </summary>
-    public static PlatformTargetDescriptor target { get; } = new(
-        new BuildTargetID("macos-arm64"),
+    public PlatformTargetDescriptor target { get; } = new(
+        new BuildTargetID(TARGET_ID),
         "MacOS",
         "arm64",
         "darwin-arm64",
@@ -46,7 +51,7 @@ public static class MacOSArm64BuildModule
     /// <returns>
     /// A complete immutable contribution without starting tools or creating files.
     /// </returns>
-    public static BuildPlatformContribution CreateContribution(
+    public BuildPlatformContribution CreateContribution(
         BuildCompositionContext context,
         NativeProductContribution nativePlan,
         NativeProductContribution editorNativePlan,

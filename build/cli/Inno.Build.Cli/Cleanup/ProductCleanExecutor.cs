@@ -14,29 +14,33 @@ internal sealed class ProductCleanExecutor
     internal ValueTask<FileLease> AcquireAsync(
         BuildCommandContext context,
         CancellationToken cancellationToken
-    ) => FileLease.AcquireAsync(
-        Path.Combine(
-            context.root,
-            "artifacts",
-            "products",
-            "editor",
-            context.target.value,
-            context.configuration,
-            "product.lock"
-        ),
-        TimeSpan.FromSeconds(10),
-        cancellationToken
-    );
+    ) {
+        var leases = new FileLeaseSource();
+        return leases.AcquireAsync(
+            Path.Combine(
+                context.root,
+                "artifacts",
+                "products",
+                "editor",
+                context.target.value,
+                context.configuration,
+                "product.lock"
+            ),
+            TimeSpan.FromSeconds(10),
+            cancellationToken
+        );
+    }
 
     internal void Execute(
         ProductCleanPlan plan,
         bool dryRun,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
         cancellationToken.ThrowIfCancellationRequested();
         foreach (string directory in plan.directories)
         {
-            PathBoundary.RequireUnlinkedPath(plan.root, directory);
+            paths.RequireUnlinkedPath(plan.root, directory);
         }
         foreach (string directory in plan.directories)
         {

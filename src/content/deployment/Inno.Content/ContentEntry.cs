@@ -34,7 +34,7 @@ public sealed record ContentEntry
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         this.key = key;
         this.length = length;
-        this.contentHash = NormalizeHash(contentHash);
+        this.contentHash = new ContentHash(contentHash).value;
     }
 
     /// <summary>
@@ -51,20 +51,4 @@ public sealed record ContentEntry
     /// Gets the uppercase SHA-256 of decoded bytes.
     /// </summary>
     public string contentHash { get; }
-
-    internal static string NormalizeHash(string value)
-    {
-        if (value is not { Length: 64 })
-        {
-            throw new ArgumentException("Content identity requires a SHA-256 value.", nameof(value));
-        }
-        foreach (char character in value)
-        {
-            if (!Uri.IsHexDigit(character))
-            {
-                throw new ArgumentException("Content identity requires hexadecimal digits.", nameof(value));
-            }
-        }
-        return value.ToUpperInvariant();
-    }
 }

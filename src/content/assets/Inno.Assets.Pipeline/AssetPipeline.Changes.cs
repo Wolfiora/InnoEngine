@@ -148,7 +148,7 @@ public sealed partial class AssetPipeline
             }
         }
         AssetChange[] committed = CreateCommittedChanges(loader, changes, previousIDs, requiresFullRescan);
-        InvokeObservers(changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
+        InvokeObservers(m_changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
     }
 
     private void DrainPendingChanges(AssetFileSystem fileSystem)
@@ -180,7 +180,7 @@ public sealed partial class AssetPipeline
             .ToArray();
     }
 
-    private void OnAssetReloaded(AssetObject asset) => InvokeObservers(assetReloaded, asset);
+    private void OnAssetReloaded(AssetObject asset) => InvokeObservers(m_assetReloaded, asset);
 
     private void InvokeObservers(Action? handlers)
     {
@@ -241,7 +241,7 @@ public sealed partial class AssetPipeline
             string path = string.IsNullOrWhiteSpace(change.oldRelativePath)
                           ? change.relativePath
                           : change.oldRelativePath;
-            if (loader.TryGetPersistentID(AssetPath.Parse(path), out Guid id))
+            if (loader.TryGetPersistentID(new AssetPath(path), out Guid id))
             {
                 result[path] = id;
             }
@@ -257,7 +257,7 @@ public sealed partial class AssetPipeline
     ) {
         if (requiresFullRescan && changes.Count == 0)
         {
-            return [new AssetChange(AssetChangeKind.StatusChanged, Guid.Empty, AssetPath.Project(string.Empty))];
+            return [new AssetChange(AssetChangeKind.StatusChanged, Guid.Empty, new AssetPath(new AssetSourceID(), string.Empty))];
         }
 
         var result = new List<AssetChange>(changes.Count);
@@ -267,7 +267,7 @@ public sealed partial class AssetPipeline
             bool moved = change.changeType.HasFlag(WatcherChangeTypes.Renamed);
             bool deleted = change.changeType.HasFlag(WatcherChangeTypes.Deleted);
             Guid id = Guid.Empty;
-            if (!loader.TryGetPersistentID(AssetPath.Parse(change.relativePath), out id))
+            if (!loader.TryGetPersistentID(new AssetPath(change.relativePath), out id))
             {
                 string previousPath = moved ? change.oldRelativePath : change.relativePath;
                 _ = previousIDs.TryGetValue(previousPath, out id);
@@ -285,10 +285,10 @@ public sealed partial class AssetPipeline
                 new AssetChange(
                     kind,
                     id,
-                    AssetPath.Parse(change.relativePath),
+                    new AssetPath(change.relativePath),
                     string.IsNullOrWhiteSpace(change.oldRelativePath)
                     ? null
-                    : AssetPath.Parse(change.oldRelativePath)
+                    : new AssetPath(change.oldRelativePath)
                 )
             );
         }
@@ -296,5 +296,5 @@ public sealed partial class AssetPipeline
     }
 
     private void PublishMutation(AssetChange change)
-        => InvokeObservers(changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), [change]));
+        => InvokeObservers(m_changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), [change]));
 }

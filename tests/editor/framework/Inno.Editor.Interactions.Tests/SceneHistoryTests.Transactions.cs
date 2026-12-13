@@ -14,9 +14,9 @@ public sealed partial class SceneHistoryTests
         GameScene scene = CreateScene();
         GameObject source = scene.CreateObject("Template");
         source.AddComponent<HistoryComponent>();
-        IEditorSceneWorkspace documents = Assert.IsAssignableFrom<IEditorSceneWorkspace>(SceneHistoryProbe.documents);
+        IEditorSceneWorkspace documents = GetModule<IEditorSceneWorkspace>(m_runtime);
         string path = documents.SavePrefab(source, "Prefabs");
-        PrefabAsset prefab = m_assets.Load<PrefabAsset>(AssetPath.Project(path));
+        PrefabAsset prefab = m_assets.Load<PrefabAsset>(new AssetPath(new AssetSourceID(), path));
         Guid objectID;
         Guid componentID;
         using (EditorHistoryTransaction batch = m_runtime.interactions.history.BeginTransaction("Instantiate configured prefab"))

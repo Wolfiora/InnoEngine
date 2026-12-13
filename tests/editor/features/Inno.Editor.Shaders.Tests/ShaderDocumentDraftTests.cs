@@ -32,12 +32,17 @@ namespace Inno.Editor.Shaders.Tests;
 
 public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly GraphDocumentCodec m_graphCodec = new();
+
     [Fact]
     public void ExplicitShaderOpenLoadsTheDocumentWithoutChangingSelection()
     {
         AssetFileEntry entry = Create("Action Open.ishader");
         ShaderAsset asset = m_assets.Load<ShaderAsset>(AssetID(entry));
-        var request = new EditorActionRequest("editor/open", [EditorObjectReference.Capture(asset)]);
+        var request = new EditorActionRequest("editor/open", [new EditorObjectReference(asset)]);
         EditorActionResult opened = m_runtime.interactions.Execute(request);
         Assert.True(opened.succeeded, opened.message);
         m_runtime.Update(new EditorFrame(1f / 60, 0, true));
@@ -182,7 +187,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         GraphNodeID pending = Controller(entry).AddNode("tests.unsaved", new GraphPosition(40, 50));
         GraphDocument external = m_source.Read(entry.assetPath).document;
         external.AddNode(new GraphNodeRecord(new GraphNodeID("external"), "tests.external"));
-        byte[] externalBytes = GraphDocumentCodec.Encode(external, m_serialization);
+        byte[] externalBytes = m_graphCodec.Encode(external, m_serialization);
         File.WriteAllBytes(Path.Combine(m_root, "Assets", "Conflict.ishader"), externalBytes);
         Tick();
         Assert.False(m_runtime.interactions.documents.Save(Assert.Single(m_runtime.interactions.documents.documents).documentID));
@@ -207,7 +212,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         var externalNode = new GraphNodeID("external");
         external.AddNode(new GraphNodeRecord(externalNode, "tests.external"));
         string sourcePath = Path.Combine(m_root, "Assets", entry.assetPath.localPath);
-        byte[] externalBytes = GraphDocumentCodec.Encode(external, m_serialization);
+        byte[] externalBytes = m_graphCodec.Encode(external, m_serialization);
         File.WriteAllBytes(sourcePath, externalBytes);
         _ = m_assets.Import(entry.assetPath);
         Tick();
@@ -240,18 +245,18 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         long before = asset.contentVersion;
         GraphDocumentController controller = Controller(entry);
         GraphDocument graph = controller.document.Clone();
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(
             graph,
             m_serialization,
-            AssetSerializationContext.Create(m_assets)
+            m_assetSerializationContext.Create(m_assets)
         );
         definition.name = "Saved Change";
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(
-                m_serialization.Serialize(definition, AssetSerializationContext.Create(m_assets)),
+            m_shaderGraphDocument.Encode(
+                m_serialization.Serialize(definition, m_assetSerializationContext.Create(m_assets)),
                 m_serialization,
-                AssetSerializationContext.Create(m_assets)
+                m_assetSerializationContext.Create(m_assets)
             )
         );
         controller.ReplaceDocument(graph, "Rename Shader");
@@ -321,7 +326,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         byte[] disk = File.ReadAllBytes(Path.Combine(m_root, "Assets", entry.assetPath.localPath));
         RenderTextureFormat[] formats = Enum.GetValues<RenderTextureFormat>();
         var capabilities = new GraphicsCapabilities(
-            GraphicsApi.metal,
+            new GraphicsApi(GraphicsApi.METAL_ID),
             GraphicsCapability.None,
             new GraphicsLimits(256, 8, 8192, 16),
             formats,
@@ -335,29 +340,29 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         RenderShaderArtifact? canonical = null;
         for (int i = 0; i < 100 && canonical is null; i++)
         {
-            _ = m_artifacts.GetShaderArtifact(shader, RenderShaderVariant.empty, capabilities, out canonical);
+            _ = m_artifacts.GetShaderArtifact(shader, new RenderShaderVariant(), capabilities, out canonical);
             Thread.Sleep(1);
         }
 
         Assert.NotNull(canonical);
         GraphDocument draft = m_source.Read(entry.assetPath).document;
-        SerializationContext context = AssetSerializationContext.Create(m_assets);
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(draft, m_serialization, context);
+        SerializationContext context = m_assetSerializationContext.Create(m_assets);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(draft, m_serialization, context);
         ShaderPropertyDefinition property = definition.properties[0];
-        property.defaultValue = MaterialValue.FromColor(new EngineColor(0.23f, 1, 1, 1));
+        property.defaultValue = new MaterialValue(new EngineColor(0.23f, 1, 1, 1));
         definition.properties[0] = property;
         draft.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
+            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
         );
         Guid previewID = Guid.NewGuid();
         EditorShaderDraftCompilationSnapshot Poll(ulong revision)
         {
-            EditorShaderDraftCompilationSnapshot result = compilation.RequestDraft(previewID, draft, revision, RenderShaderVariant.empty);
+            EditorShaderDraftCompilationSnapshot result = compilation.RequestDraft(previewID, draft, revision, new RenderShaderVariant());
             for (int i = 0; i < 100 && result.state == EditorShaderCompilationState.Compiling; i++)
             {
                 Thread.Sleep(1);
-                result = compilation.RequestDraft(previewID, draft, revision, RenderShaderVariant.empty);
+                result = compilation.RequestDraft(previewID, draft, revision, new RenderShaderVariant());
             }
 
             return result;
@@ -375,7 +380,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         Assert.Equal(EditorShaderCompilationState.Failed, failed.state);
         Assert.True(failed.usingLastGood);
         Assert.Same(preview.artifact, failed.artifact);
-        _ = m_artifacts.GetShaderArtifact(shader, RenderShaderVariant.empty, capabilities, out RenderShaderArtifact? unchanged);
+        _ = m_artifacts.GetShaderArtifact(shader, new RenderShaderVariant(), capabilities, out RenderShaderArtifact? unchanged);
         Assert.Same(canonical, unchanged);
         Assert.Equal(disk, File.ReadAllBytes(Path.Combine(m_root, "Assets", entry.assetPath.localPath)));
         compilation.ReleaseDraft(previewID);

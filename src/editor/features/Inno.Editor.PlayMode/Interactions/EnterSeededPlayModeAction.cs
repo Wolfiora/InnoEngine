@@ -12,14 +12,14 @@ internal sealed class EnterSeededPlayModeAction(EditorPlayModeModule playMode) :
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionArgumentContext<EditorPlayModeEnter> context)
         => playMode.state is EditorPlayModeState.Editing or EditorPlayModeState.Failed
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Play Mode is already " + playMode.state + ".");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("Play Mode is already " + playMode.state + ".");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<EditorPlayModeEnter> context)
         => playMode.EnterPlayMode(context.argument.randomSeed)
-           ? EditorActionResult.Success()
-           : EditorActionResult.Failure(
+           ? new EditorActionResult()
+           : new EditorActionResult(
                EditorActionStatus.Unavailable,
                "The Play Mode request was rejected in state " + playMode.state + "."
            );

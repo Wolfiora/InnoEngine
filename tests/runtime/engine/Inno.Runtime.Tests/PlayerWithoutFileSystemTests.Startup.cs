@@ -35,6 +35,8 @@ namespace Inno.Runtime.Tests;
 
 public sealed partial class PlayerWithoutFileSystemTests
 {
+    private readonly OwnerThreadExecution m_ownerThread = new();
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -45,18 +47,18 @@ public sealed partial class PlayerWithoutFileSystemTests
         MemoryPlayerSource source = CreateDeployment(root);
         Assert.False(Directory.Exists(root));
         var modules = new DotNetAssemblyCatalogSource(typeof(PlayerWithoutFileSystemTests).Assembly);
-        GameCodeDeployment deployment = GameCodeDeployment.FromManifest(source.manifest.modules);
+        GameCodeDeployment deployment = source.manifest.CreateDeployment();
         var options = new PlayerLaunchOptions
         {
             adapterSelection = new AdapterSelection
             {
-                platform = PlatformBackendID.sdl3,
-                input = InputBackendID.events,
-                rendering = RenderingBackendID.bgfx,
-                storage = StorageBackendID.fileSystem,
-                audio = AudioBackendID.miniAudio,
-                text = TextBackendID.freeTypeHarfBuzz,
-                ui = UIBackendID.rmlUI
+                platform = new PlatformBackendID(PlatformBackendID.SDL3),
+                input = new InputBackendID(InputBackendID.EVENTS),
+                rendering = new RenderingBackendID(RenderingBackendID.BGFX),
+                storage = new StorageBackendID(StorageBackendID.FILE_SYSTEM),
+                audio = new AudioBackendID(AudioBackendID.MINI_AUDIO),
+                text = new TextBackendID(TextBackendID.FREE_TYPE_HARF_BUZZ),
+                ui = new UIBackendID(UIBackendID.RML_UI)
             },
             modules = modules,
             types = new ReflectionTypeCatalogSource(),
@@ -80,11 +82,11 @@ public sealed partial class PlayerWithoutFileSystemTests
         if (failFrame)
         {
             Assert.Throws<InvalidOperationException>(() =>
-                OwnerThreadExecution.Run(() => new PlayerApplication().RunAsync(options)));
+                m_ownerThread.Run(() => new PlayerApplication().RunAsync(options)));
         }
         else
         {
-            Assert.Equal(0, OwnerThreadExecution.Run(() => new PlayerApplication().RunAsync(options)));
+            Assert.Equal(0, m_ownerThread.Run(() => new PlayerApplication().RunAsync(options)));
         }
         Assert.Equal(1, source.metadataReads);
         Assert.Equal(1, source.preparations);
@@ -97,6 +99,7 @@ public sealed partial class PlayerWithoutFileSystemTests
 
     private static MemoryPlayerSource CreateDeployment(string root)
     {
+        var assetSerializationContext = new AssetSerializationContext();
         try
         {
             string assetsDirectory = Path.Combine(root, "Assets");
@@ -112,15 +115,15 @@ public sealed partial class PlayerWithoutFileSystemTests
                 identities,
                 engine.diagnostics,
                 engine.logs,
-                AssetPipelineOptions.Create(assetsDirectory, Path.Combine(root, "Library")) with
+                new AssetPipelineOptions(assetsDirectory, Path.Combine(root, "Library")) with
                 {
                     enableFileSystemWatcher = false
                 }
             );
             Assert.True(
                 assets.Save(
-                    AssetPath.Project("Startup.iscene"),
-                    SceneAsset.Capture(new GameScene("Memory scene"), engine.serialization, assets)
+                    new AssetPath(new AssetSourceID(), "Startup.iscene"),
+                    new SceneAsset(new GameScene("Memory scene"), engine.serialization, assets)
                 )
             );
             using var settings = new ProjectSettingsStore(
@@ -128,12 +131,13 @@ public sealed partial class PlayerWithoutFileSystemTests
                 engine.types,
                 engine.serialization,
                 new ProjectID("tests.memory.player"),
-                AssetSerializationContext.Create(assets)
+                assetSerializationContext.Create(assets)
             );
             string exported = Path.Combine(root, "Exported");
             assets.ExportRuntimeArtifacts(exported);
             File.WriteAllBytes(Path.Combine(exported, SettingsFileNames.PROJECT), settings.CaptureDocument());
             ContentTestStore content = ContentTestStore.FromDirectory(exported);
+            var envelope = new RuntimeManifestEnvelope();
             var manifest = new GameRuntimeManifest
             {
                 applicationId = "tests.memory.player",
@@ -155,7 +159,7 @@ public sealed partial class PlayerWithoutFileSystemTests
                 manifest,
                 content,
                 new PlayerContentMetadata(
-                    RuntimeManifestEnvelope.Encode(manifest, serialization),
+                    envelope.Encode(manifest, serialization),
                     serialization.Serialize(new RuntimeContentCatalog
                     {
                         contentHash = content.descriptor.contentHash,

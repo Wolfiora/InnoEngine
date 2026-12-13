@@ -15,24 +15,28 @@ namespace Inno.Scene.Components;
 [SerializationRevision("m_serializationRevision")]
 public sealed class Transform : GameComponent
 {
+    private readonly RotationFactory m_rotations = new();
+    private readonly MatrixFactory m_matrices = new();
+    private readonly MathHelper m_scalars = new();
     private readonly List<Transform> m_children = [];
     private readonly ReadOnlyCollection<Transform> m_readOnlyChildren;
     private ulong? m_serializationRevision = 0;
     private Transform? m_parent;
-    private Vector3 m_localPosition = Vector3.ZERO;
-    private Quaternion m_localRotation = Quaternion.identity;
+    private Vector3 m_localPosition;
+    private Quaternion m_localRotation = new(0, 0, 0, 1);
     private Vector3? m_localEulerAngles;
-    private Vector3 m_localScale = Vector3.ONE;
-    private Vector3 m_worldPosition = Vector3.ZERO;
-    private Quaternion m_worldRotation = Quaternion.identity;
-    private Vector3 m_worldScale = Vector3.ONE;
-    private Matrix m_localToWorldMatrix = Matrix.identity;
+    private Vector3 m_localScale = new(1, 1, 1);
+    private Vector3 m_worldPosition;
+    private Quaternion m_worldRotation = new(0, 0, 0, 1);
+    private Vector3 m_worldScale = new(1, 1, 1);
+    private Matrix m_localToWorldMatrix;
 
     /// <summary>
     /// Creates a transform with identity local values.
     /// </summary>
     public Transform()
     {
+        m_localToWorldMatrix = m_matrices.identity;
         m_readOnlyChildren = m_children.AsReadOnly();
     }
 
@@ -78,7 +82,7 @@ public sealed class Transform : GameComponent
         get => m_localEulerAngles ?? m_localRotation.ToEulerAnglesXYZDegrees();
         set
         {
-            localRotation = Quaternion.FromEulerAnglesXYZDegrees(value);
+            localRotation = m_rotations.FromEulerAnglesXYZDegrees(value);
             m_localEulerAngles = value;
         }
     }
@@ -142,7 +146,7 @@ public sealed class Transform : GameComponent
         get
         {
             EnsureInvertible(m_localToWorldMatrix);
-            return Matrix.Invert(m_localToWorldMatrix);
+            return m_localToWorldMatrix.Invert();
         }
     }
 
@@ -211,7 +215,7 @@ public sealed class Transform : GameComponent
     /// <returns>
     /// The corresponding world-space point.
     /// </returns>
-    public Vector3 TransformPoint(Vector3 point) => Vector3.Transform(point, m_localToWorldMatrix);
+    public Vector3 TransformPoint(Vector3 point) => point.Transform(m_localToWorldMatrix);
 
     /// <summary>
     /// Transforms a world-space point into this transform's local space.
@@ -222,7 +226,7 @@ public sealed class Transform : GameComponent
     /// <returns>
     /// The corresponding local-space point.
     /// </returns>
-    public Vector3 InverseTransformPoint(Vector3 point) => Vector3.Transform(point, worldToLocalMatrix);
+    public Vector3 InverseTransformPoint(Vector3 point) => point.Transform(worldToLocalMatrix);
 
     /// <summary>
     /// Restores this instance to its initial reusable state.
@@ -230,10 +234,10 @@ public sealed class Transform : GameComponent
     protected override void Reset()
     {
         AdvanceCaptureRevision();
-        m_localPosition = Vector3.ZERO;
-        m_localRotation = Quaternion.identity;
+        m_localPosition = default(Vector3);
+        m_localRotation = m_rotations.identity;
         m_localEulerAngles = null;
-        m_localScale = Vector3.ONE;
+        m_localScale = new Vector3(1, 1, 1);
         RecomputeWorldFromLocal();
     }
 
@@ -290,8 +294,8 @@ public sealed class Transform : GameComponent
             m_parent.RecomputeWorldFromLocal(notifyChildren: false);
             Matrix parentWorldToLocal = m_parent.worldToLocalMatrix;
             Vector3 parentScale = m_parent.m_worldScale;
-            Quaternion inverseParentRotation = Quaternion.Inverse(m_parent.m_worldRotation);
-            m_localPosition = Vector3.Transform(position, parentWorldToLocal);
+            Quaternion inverseParentRotation = m_parent.m_worldRotation.Inverse();
+            m_localPosition = position.Transform(parentWorldToLocal);
             m_localRotation = (inverseParentRotation * rotation).normalized;
             m_localScale = new Vector3(
                 SafeDivide(scale.x, parentScale.x),
@@ -340,9 +344,9 @@ public sealed class Transform : GameComponent
 
     private void RecomputeMatrixFromLocal()
     {
-        Matrix localMatrix = Matrix.CreateTranslation(m_localPosition)
-                             * Matrix.CreateFromQuaternion(m_localRotation)
-                             * Matrix.CreateScale(m_localScale);
+        Matrix localMatrix = m_matrices.CreateTranslation(m_localPosition)
+                             * m_matrices.CreateFromQuaternion(m_localRotation)
+                             * m_matrices.CreateScale(m_localScale);
         m_localToWorldMatrix = m_parent is null
                                ? localMatrix
                                : m_parent.m_localToWorldMatrix * localMatrix;
@@ -359,11 +363,11 @@ public sealed class Transform : GameComponent
     private float SafeDivide(
         float numerator,
         float denominator
-    ) => MathHelper.AlmostEquals(denominator, 0f) ? 0f : numerator / denominator;
+    ) => m_scalars.AlmostEquals(denominator, 0f) ? 0f : numerator / denominator;
 
     private void EnsureInvertible(Matrix matrix)
     {
-        if (MathF.Abs(Matrix.Determinant(matrix)) < MathHelper.TOLERANCE)
+        if (MathF.Abs(matrix.Determinant()) < MathHelper.TOLERANCE)
         {
             throw new InvalidOperationException(
                 "A transform hierarchy with zero scale cannot be converted from world space."

@@ -18,6 +18,9 @@ namespace Inno.Input.Tests;
 
 public sealed partial class InputRuntimeTests
 {
+    private readonly Gamepad m_gamepad = new();
+    private readonly InputExecutionContext m_inputExecutionContext = new();
+
     [Fact]
     public void CapturedFrameCannotReadTheNextFrameAfterItsScopeRetires()
     {
@@ -29,14 +32,14 @@ public sealed partial class InputRuntimeTests
         runtime.EndFrame(default);
 
         runtime.BeginFrame(default);
-        ExecutionContext.Run(previous, static state =>
+        ExecutionContext.Run(previous, state =>
         {
-            Assert.False(InputExecutionContext.TryGet(out _));
+            Assert.False(m_inputExecutionContext.TryGet(out _));
             Assert.Throws<InvalidOperationException>(() => Input.snapshot);
         }, null);
         Assert.Same(runtime, InputExecutionContext.current);
         runtime.EndFrame(default);
-        Assert.False(InputExecutionContext.TryGet(out _));
+        Assert.False(m_inputExecutionContext.TryGet(out _));
     }
 
     [Fact]
@@ -116,6 +119,33 @@ public sealed partial class InputRuntimeTests
     }
 
     [Fact]
+    public void ReopeningInputOnTheSameSourceRetiresThePreviousSubscriptionAndBinding()
+    {
+        using var source = new EventInputSource(windowID: 0);
+        using IInputBackend retired = source.CreateBackend();
+        using var previous = new InputRuntime(retired, new IdentityAllocator(), new EventDispatcher());
+        previous.Attach();
+        Assert.Throws<InvalidOperationException>(() => previous.Attach());
+        source.ProcessEvent(new KeyPressedEvent(42, KeyCode.Space));
+        previous.BeginFrame(default);
+        Assert.True(Input.IsKeyDown(KeyCode.Space));
+        ExecutionContext captured = ExecutionContext.Capture()!;
+        previous.EndFrame(default);
+        previous.Detach();
+
+        using var reopened = new InputRuntime(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
+        reopened.Attach();
+        source.ProcessEvent(new KeyPressedEvent(42, KeyCode.Enter));
+        reopened.BeginFrame(default);
+        Assert.Throws<ObjectDisposedException>(() => retired.Capture(1));
+        ExecutionContext.Run(captured, state => Assert.Throws<InvalidOperationException>(() => Input.snapshot), null);
+        Assert.Same(reopened, InputExecutionContext.current);
+        Assert.True(Input.IsKeyDown(KeyCode.Enter));
+        Assert.False(Input.WasKeyPressed(KeyCode.Space));
+        reopened.EndFrame(default);
+    }
+
+    [Fact]
     public void DisposingOneSessionDoesNotDisconnectOtherSessionSubscriptions()
     {
         using var source = new EventInputSource(windowID: 0);
@@ -189,8 +219,10 @@ public sealed partial class InputRuntimeTests
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
             createSubsystems = owner =>
             [
-                RuntimeSubsystemBinding.For(owner => new InputRuntime(source.CreateBackend(), owner.identities, owner.events)),
-                RuntimeSubsystemBinding.For(_ => new InputProbe(observations))
+                new RuntimeSubsystemBinding<InputRuntime>(
+                    owner => new InputRuntime(source.CreateBackend(), owner.identities, owner.events)
+                ),
+                new RuntimeSubsystemBinding<InputProbe>(_ => new InputProbe(observations))
             ]
         };
 

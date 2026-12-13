@@ -10,7 +10,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Inno.Build.Toolchains.Bgfx.Tools;
 
-internal static class WindowsProcessLauncher
+internal sealed class WindowsProcessLauncher
 {
     private const int MAX_PATH = 260;
     private const int STANDARD_INPUT_HANDLE = -10;
@@ -32,7 +32,7 @@ internal static class WindowsProcessLauncher
     private const uint TERMINATION_EXIT_CODE = 1;
     private const int PIPE_BUFFER_SIZE = 4096;
 
-    internal static (Process process, StreamReader standardOutput, StreamReader standardError) Start(ProcessStartInfo startInfo)
+    internal (Process process, StreamReader standardOutput, StreamReader standardError) Start(ProcessStartInfo startInfo)
     {
         ArgumentNullException.ThrowIfNull(startInfo);
         if (!OperatingSystem.IsWindows())
@@ -266,7 +266,7 @@ internal static class WindowsProcessLauncher
         }
     }
 
-    private static StreamReader CreateReader(
+    private StreamReader CreateReader(
         FileStream stream,
         Encoding? encoding
     ) => new(
@@ -276,7 +276,7 @@ internal static class WindowsProcessLauncher
         bufferSize: PIPE_BUFFER_SIZE
     );
 
-    private static void SetReadHandleNonInheritable(SafeFileHandle readHandle)
+    private void SetReadHandleNonInheritable(SafeFileHandle readHandle)
     {
         if (!SetHandleInformation(readHandle, HANDLE_FLAG_INHERIT, 0))
         {
@@ -284,7 +284,7 @@ internal static class WindowsProcessLauncher
         }
     }
 
-    private static SafeFileHandle DuplicateStandardInput()
+    private SafeFileHandle DuplicateStandardInput()
     {
         nint input = GetStdHandle(STANDARD_INPUT_HANDLE);
         if (input == nint.Zero || input == new nint(-1))
@@ -325,7 +325,7 @@ internal static class WindowsProcessLauncher
         return duplicate;
     }
 
-    private static void CreateHandleList(
+    private void CreateHandleList(
         SafeFileHandle standardInput,
         SafeFileHandle standardOutput,
         SafeFileHandle standardError,
@@ -380,7 +380,7 @@ internal static class WindowsProcessLauncher
         }
     }
 
-    private static string BuildCommandLine(ProcessStartInfo startInfo)
+    private string BuildCommandLine(ProcessStartInfo startInfo)
     {
         var commandLine = new StringBuilder(QuoteArgument(startInfo.FileName));
         foreach (string argument in startInfo.ArgumentList)
@@ -391,7 +391,7 @@ internal static class WindowsProcessLauncher
         return commandLine.ToString();
     }
 
-    private static string ToApplicationName(string path)
+    private string ToApplicationName(string path)
     {
         if (path.StartsWith("\\\\?\\", StringComparison.Ordinal)
             || path.StartsWith("\\\\.\\", StringComparison.Ordinal)
@@ -409,7 +409,7 @@ internal static class WindowsProcessLauncher
         return "\\\\?\\" + path;
     }
 
-    private static string QuoteArgument(string argument)
+    private string QuoteArgument(string argument)
     {
         if (argument.Length > 0 && argument.IndexOfAny([' ', '\t', '\n', '\r', '\v', '"']) < 0)
         {
@@ -442,7 +442,7 @@ internal static class WindowsProcessLauncher
         return quoted.ToString();
     }
 
-    private static Exception? CleanupStartFailure(
+    private Exception? CleanupStartFailure(
         Process? process,
         nint processHandle,
         bool processCreated,
@@ -498,7 +498,7 @@ internal static class WindowsProcessLauncher
         return failures.Count == 1 ? failures[0] : new AggregateException(failures);
     }
 
-    private static void DisposeResource(
+    private void DisposeResource(
         IDisposable? resource,
         List<Exception> failures
     ) {
@@ -513,7 +513,7 @@ internal static class WindowsProcessLauncher
         }
     }
 
-    private static void CloseNativeHandle(ref nint handle)
+    private void CloseNativeHandle(ref nint handle)
     {
         if (handle == nint.Zero) return;
         if (!CloseHandle(handle))
@@ -523,7 +523,7 @@ internal static class WindowsProcessLauncher
         handle = nint.Zero;
     }
 
-    private static void CloseHandleIfOpen(ref nint handle)
+    private void CloseHandleIfOpen(ref nint handle)
     {
         if (handle == nint.Zero) return;
         CloseHandle(handle);

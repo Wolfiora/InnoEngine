@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Inno.Tooling.Architecture;
 
@@ -163,7 +164,8 @@ internal static partial class ArchitectureRules
             {
                 XDocument document = XDocument.Load(project);
                 bool test = RepositorySourceInventory.IsTestPath(Relative(repositoryRoot, project));
-                if (document.Descendants("OutputType").Any(static value => value.Value == "Exe")
+                string relative = Relative(repositoryRoot, project);
+                if (document.Descendants("OutputType").Any(value => value.Value == "Exe" && !IsPrivateTaskHost(relative, value))
                     && !test
                     && Relative(repositoryRoot, project) != "tools/Inno.Tooling.Cli/Inno.Tooling.Cli.csproj"
                     && !executables.Contains(Path.GetFileNameWithoutExtension(project))
@@ -358,7 +360,7 @@ internal static partial class ArchitectureRules
                 continue;
             }
 
-            if (PublicNativeSignaturePattern().IsMatch(line) && !relative.StartsWith("native/", StringComparison.Ordinal))
+            if (PublicNativeSignaturePattern().IsMatch(line) && !IsNativeProject(relative))
             {
                 failures.Add($"{relative}:{lineNumber}: public or protected API leaks a native implementation type.");
             }
@@ -370,7 +372,11 @@ internal static partial class ArchitectureRules
         string source,
         ICollection<string> failures
     ) {
-        if (source.Contains("InternalsVisibleTo", StringComparison.Ordinal))
+        if (source.Contains("InternalsVisibleTo", StringComparison.Ordinal)
+            && SyntaxFactory.ParseCompilationUnit(source).DescendantTokens().Any(static token =>
+                token.IsKind(SyntaxKind.IdentifierToken) && token.ValueText is "InternalsVisibleTo" or "InternalsVisibleToAttribute"
+            )
+        )
         {
             failures.Add($"{relative}: tests cannot introduce friend-assembly access.");
         }
@@ -462,6 +468,14 @@ internal static partial class ArchitectureRules
             }
         }
     }
+
+    private static bool IsPrivateTaskHost(
+        string relative,
+        XElement output
+    ) => relative == "build/tasks/Inno.Build.Tasks/Inno.Build.Tasks.csproj"
+         && output.Parent?.Attribute("Condition")?.Value == "'$(InnoPrivateTaskRuntime)' == 'true'"
+         && output.Parent.Element("UseAppHost")?.Value == "false"
+         && output.Parent.Element("StartupObject")?.Value == "Inno.Build.Tasks.ShaderWorker";
 
     private static bool IsNativeProject(string path)
         => path.StartsWith("backends/", StringComparison.Ordinal) && path.Contains("/native/", StringComparison.Ordinal);

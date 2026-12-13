@@ -138,6 +138,8 @@ public sealed class EditorCommandLineOptions
         string value,
         out GraphicsApi api
     ) {
+        var graphicsApiParser = new GraphicsApiParser();
+
         if (string.Equals(value, "noop", StringComparison.OrdinalIgnoreCase))
         {
             api = default;
@@ -145,13 +147,13 @@ public sealed class EditorCommandLineOptions
         }
         api = value.ToLowerInvariant() switch
         {
-            "d3d11" => GraphicsApi.direct3D11,
-            "d3d12" => GraphicsApi.direct3D12,
-            "metal" => GraphicsApi.metal,
-            "vulkan" => GraphicsApi.vulkan,
-            "opengl" => GraphicsApi.openGL,
-            _ => GraphicsApi.TryParse(value, out GraphicsApi parsed) ? parsed : default
+            "d3d11" => new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
+            "d3d12" => new GraphicsApi(GraphicsApi.DIRECT3D12_ID),
+            "metal" => new GraphicsApi(GraphicsApi.METAL_ID),
+            "vulkan" => new GraphicsApi(GraphicsApi.VULKAN_ID),
+            "opengl" => new GraphicsApi(GraphicsApi.OPEN_GL_ID),
+            _ => graphicsApiParser.TryParse(value, out GraphicsApi parsed) ? parsed : default
         };
-        return api.isValid && api != GraphicsApi.noop;
+        return api.isValid && api != new GraphicsApi(GraphicsApi.NOOP_ID);
     }
 }

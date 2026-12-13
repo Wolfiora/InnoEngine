@@ -73,6 +73,34 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         ScriptCompilationResult revoked = m_fixture.Compile();
         Assert.Contains(revoked.diagnostics, static diagnostic => diagnostic.id == "CS0122");
 
+        ScriptCompilationResult friend = CompileFriend("Combat", "short", 5);
+        Assert.True(friend.success, FormatDiagnostics(friend));
+        ScriptCompilationResult body = CompileFriend("Combat", "a different implementation", 55_555);
+        Assert.True(body.success, FormatDiagnostics(body));
+        Assert.Contains("Foundation", body.compiledAssemblyNames);
+        Assert.Contains("Combat", body.reusedAssemblyNames);
+
+        ScriptCompilationResult denied = CompileFriend("Other", "a different implementation", 55_555);
+        Assert.False(denied.success);
+        Assert.Contains(denied.diagnostics, static diagnostic => diagnostic.id == "CS0122");
+
+        ScriptCompilationResult CompileFriend(
+            string consumer,
+            string text,
+            int value
+        ) {
+            m_fixture.Write("Foundation/Shared.cs", $$"""
+                [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("{{consumer}}")]
+                internal static class Shared
+                {
+                    internal static string Describe() => "{{text}}";
+                    internal static int Read() => {{value}};
+                    internal static int Next() => Read() + 1;
+                }
+                """);
+            return m_fixture.Compile();
+        }
+
         void Define(
             string name,
             string[] references
@@ -215,7 +243,9 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         {
             createSubsystems = _ =>
             [
-                RuntimeSubsystemBinding.For(owner => new InputRuntime(new EventInputBackend(1), owner.identities, owner.events))
+                new RuntimeSubsystemBinding<InputRuntime>(
+                    owner => new InputRuntime(new EventInputBackend(1), owner.identities, owner.events)
+                )
             ]
         });
         using ScriptReloadHost reload = fixture.CreateReloadHost();
@@ -294,13 +324,13 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             using InnoEngine.Assets;
             public static class SourceLocalPathProbe
             {
-                public static AssetPath Resolve() => Assets.LocalPath("Materials/Default.imaterial");
+                public static AssetPath Resolve() => new AssetPath("Materials/Default.imaterial").WithCallerSource();
             }
             """);
         ScriptCompilationResult result = runtimeDeployment ? m_fixture.CompileRuntimeDeployment() : m_fixture.Compile();
         Assert.True(result.success, FormatDiagnostics(result));
         AssetPath path = InvokePublicPathProbe(Path.Combine(result.outputDirectory!, "Inno.GameScripts.dll"));
-        Assert.Equal(AssetSourceID.project, path.source);
+        Assert.Equal(new AssetSourceID(), path.source);
         Assert.Equal("Materials/Default.imaterial", path.localPath);
     }
 
@@ -330,7 +360,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     using InnoEngine.Assets;
                     public static class SourceLocalPathProbe
                     {
-                        public static AssetPath Resolve() => Assets.LocalPath("Materials/Default.imaterial");
+                        public static AssetPath Resolve() => new AssetPath("Materials/Default.imaterial").WithCallerSource();
                     }
                     """),
                 ["Assets/Nested/SourceLocalPathProbe.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
@@ -353,7 +383,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             using InnoEngine.Assets;
             public static class SourceLocalPathProbe
             {
-                public static AssetPath Resolve() => Assets.LocalPath("Materials/Default.imaterial");
+                public static AssetPath Resolve() => new AssetPath("Materials/Default.imaterial").WithCallerSource();
             }
             """);
         m_fixture.Rescan();
@@ -671,7 +701,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             {
                 public string definitionID => "tests.shader-node-probe";
                 public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context)
-                    => [new("value", ShaderSourceType.Atomic("float"), GraphPortDirection.Output)];
+                    => [new("value", new ShaderSourceType("float"), GraphPortDirection.Output)];
                 public IReadOnlyDictionary<string, ShaderIrValue> Lower(ShaderNodeLoweringContext context)
                     => new Dictionary<string, ShaderIrValue> { ["value"] = context.builder.Constant(0.5f) };
             }
@@ -679,8 +709,10 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             [ShaderTarget("tests.script-target")]
             public sealed class ShaderTargetProbe : ShaderTarget
             {
+                private readonly ShaderGraphTemplates m_templates = new();
+
                 public override GraphDocument Expand(ShaderTargetContext context, CancellationToken cancellationToken)
-                    => ShaderGraphTemplates.CreateRaster(context.serialization, context.references);
+                    => m_templates.CreateRaster(context.serialization, context.references);
             }
 
             [ShaderGraphTemplate("tests.script-template", "Script Surface")]
@@ -688,11 +720,14 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             {
                 public override GraphDocument Create(SerializationRegistry serialization, SerializationContext context)
                 {
-                    GraphDocument graph = ShaderGraphTemplates.CreateRaster(serialization, context);
+                    var templates = new ShaderGraphTemplates();
+                    var document = new ShaderGraphDocument();
+                    var bindings = new ShaderGraphBindings();
+                    GraphDocument graph = templates.CreateRaster(serialization, context);
                     ShaderParameterPresentation.Write(graph, new("gain"), new()
                     { group = "Surface", description = "Preview gain", hasRange = true, minimum = 0, maximum = 2 }, serialization, context);
-                    ShaderGraphDocument.SetTarget(graph, "tests.script-target", serialization, context);
-                    return ShaderGraphBindings.RemoveNodes(graph, [], serialization, context);
+                    document.SetTarget(graph, "tests.script-target", serialization, context);
+                    return bindings.RemoveNodes(graph, [], serialization, context);
                 }
             }
 
@@ -1175,12 +1210,17 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         m_fixture.Write("Runtime.cs", "using InnoEngine.Scene; public sealed class RuntimeScript : GameBehavior { }");
         m_fixture.Write("~Examples/Example.cs", "using InnoEngine.Scene; public sealed class ExampleScript : GameBehavior { }");
         m_fixture.Rescan();
-        Assert.True(m_fixture.assets.TryGetFileSystemEntry(AssetPath.Project("~Examples"), out AssetFileEntry tildeRoot));
+        Assert.True(m_fixture.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "~Examples"), out AssetFileEntry tildeRoot));
         Assert.False(tildeRoot.isSample);
         Assert.False(tildeRoot.isSampleContent);
-        Assert.True(m_fixture.assets.TryGetFileSystemEntry(AssetPath.Project("~Examples/Example.cs"), out AssetFileEntry tildeSource));
+        Assert.True(
+            m_fixture.assets.TryGetFileSystemEntry(
+                new AssetPath(new AssetSourceID(), "~Examples/Example.cs"),
+                out AssetFileEntry tildeSource
+            )
+        );
         Assert.False(tildeSource.isSampleContent);
-        Assert.True(m_fixture.assets.TryGetInfo(AssetPath.Project("~Examples/Example.cs"), out _));
+        Assert.True(m_fixture.assets.TryGetInfo(new AssetPath(new AssetSourceID(), "~Examples/Example.cs"), out _));
         ScriptCompilationResult compilation = m_fixture.Compile();
         Assert.True(compilation.success, FormatDiagnostics(compilation));
         m_fixture.compiler.GenerateProjectFiles();
@@ -1237,7 +1277,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         string contentRoot = Path.Combine(m_fixture.projectRoot, "RuntimeContent");
         AssetRuntimeContentInfo exported = m_fixture.assets.ExportRuntimeArtifacts(contentRoot);
         Assert.True(result.success, FormatDiagnostics(result));
-        Assert.True(m_fixture.assets.TryGetInfo(AssetPath.Project("Scripts/Tracked.cs"), out AssetInfo? info));
+        Assert.True(m_fixture.assets.TryGetInfo(new AssetPath(new AssetSourceID(), "Scripts/Tracked.cs"), out AssetInfo? info));
         Assert.NotNull(info);
         Assert.Equal("inno.editor.csharp-script", info.importerID);
         Assert.True(m_fixture.assets.TryGetArtifact(info.persistentID, "source", out AssetArtifactInfo? source));
@@ -1256,7 +1296,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     [Fact]
     public void FailedResultHasNoActivationOrRuntimeArtifacts()
     {
-        ScriptCompilationResult result = ScriptCompilationResult.Failure(
+        var result = new ScriptCompilationResult(
             new ScriptDiagnostic("INNO-TEST", DiagnosticSeverity.Error, "Injected compilation failure.", filePath: null, line: 0, column: 0)
         );
         Assert.False(result.success);

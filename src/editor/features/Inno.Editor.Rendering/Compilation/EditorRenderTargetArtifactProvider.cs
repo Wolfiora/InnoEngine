@@ -25,6 +25,9 @@ namespace Inno.Editor.Rendering;
 /// </summary>
 public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetArtifactProvider, IDisposable
 {
+    private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly object m_sync = new();
     private readonly AssetPipeline m_assets;
     private readonly SerializationRegistry m_serialization;
@@ -135,7 +138,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
             long generation = m_types.current.version;
             if (entry.attemptedContentVersion != shader.contentVersion || entry.extensionGeneration != generation)
             {
-                string semanticHash = ShaderGraphArtifact.GetSemanticHash(ShaderGraphArtifact.Read(shader, m_assets), m_serialization);
+                string semanticHash = m_shaderGraphArtifact.GetSemanticHash(m_shaderGraphArtifact.Read(shader, m_assets), m_serialization);
                 if (entry.semanticHash != semanticHash || entry.extensionGeneration != generation)
                 {
                     StartShader(shader, target, variant, entry);
@@ -167,7 +170,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
         EnsureActive();
         return m_serialization.Deserialize<ShaderDefinition>(
             artifact.definitionData.Span,
-            AssetSerializationContext.Create(m_assets)
+            m_assetSerializationContext.Create(m_assets)
         );
     }
 
@@ -316,12 +319,12 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
                 variant,
                 m_types,
                 m_serialization,
-                AssetSerializationContext.Create(m_assets),
+                m_assetSerializationContext.Create(m_assets),
                 m_assets,
                 token
             ), token);
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
         {
             entry.cancellation.Dispose();
             entry.cancellation = null;
@@ -343,7 +346,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
         {
             return;
         }
-        if (pending.Exception is Exception failure && RetirementPendingException.Find(failure) is not null)
+        if (pending.Exception is Exception failure && new RetirementFailure(failure).FindPending() is not null)
         {
             throw failure;
         }
@@ -432,7 +435,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
                 ).ConfigureAwait(false);
             }, token);
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
         {
             entry.cancellation.Dispose();
             entry.cancellation = null;
@@ -449,7 +452,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
         {
             return;
         }
-        if (pending.Exception is Exception failure && RetirementPendingException.Find(failure) is not null)
+        if (pending.Exception is Exception failure && new RetirementFailure(failure).FindPending() is not null)
         {
             throw failure;
         }
@@ -498,7 +501,7 @@ public sealed partial class EditorRenderTargetArtifactProvider : IRenderTargetAr
                 {
                     return (await operation(cancellation).ConfigureAwait(false), null);
                 }
-                catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+                catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
                 {
                     return (default!, failure);
                 }

@@ -19,6 +19,10 @@ namespace Inno.Build.Toolchains.Bgfx.Tools;
 /// </summary>
 public sealed class BgfxGameContentCompiler : IGameContentCompiler
 {
+    private readonly RenderTargetArtifactPath m_renderTargetArtifactPath = new();
+    private readonly RenderShaderArtifactCodec m_renderShaderArtifactCodec = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly AssetPipeline m_assets;
     private readonly TypeCatalog m_types;
     private readonly BgfxShaderTargetProfile m_platform;
@@ -72,7 +76,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
         {
             throw new ArgumentException("At least one Player graphics backend is required.", nameof(backends));
         }
-        if (snapshot.Contains(GraphicsApi.noop))
+        if (snapshot.Contains(new GraphicsApi(GraphicsApi.NOOP_ID)))
         {
             throw new ArgumentException("A deployable Player cannot target the Noop graphics backend.", nameof(backends));
         }
@@ -143,7 +147,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
                             variant,
                             m_types,
                             m_serialization,
-                            AssetSerializationContext.Create(m_assets),
+                            m_assetSerializationContext.Create(m_assets),
                             m_assets,
                             cancellationToken
                         )
@@ -161,13 +165,13 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
                     }
                     string destination = ResolveOutput(
                         outputRoot,
-                        RenderTargetArtifactPath.GetShaderPath(shader.asset.identity.persistentID, backend, variant)
+                        m_renderTargetArtifactPath.GetShaderPath(shader.asset.identity.persistentID, backend, variant)
                     );
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     await File
                         .WriteAllBytesAsync(
                             destination,
-                            RenderShaderArtifactCodec.Encode(result.artifact!.CreateRuntimeArtifact()),
+                            m_renderShaderArtifactCodec.Encode(result.artifact!.CreateRuntimeArtifact()),
                             cancellationToken
                         )
                         .ConfigureAwait(false);
@@ -189,7 +193,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
                     .CompileKtxAsync(encoded, texture.reference.slot.colorSpace, cancellationToken)
                     .ConfigureAwait(false);
             }
-            string destination = ResolveOutput(outputRoot, RenderTargetArtifactPath.GetTexturePath(texture.reference));
+            string destination = ResolveOutput(outputRoot, m_renderTargetArtifactPath.GetTexturePath(texture.reference));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             await File.WriteAllBytesAsync(destination, bytes, cancellationToken).ConfigureAwait(false);
         }
@@ -221,7 +225,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
                 MaterialAsset material = m_assets.Load<MaterialAsset>(entry.assetPath);
                 if (material.shader is not null)
                 {
-                    materialVariants.Add((material.shader, RenderShaderVariant.FromMaterial(material)));
+                    materialVariants.Add((material.shader, new RenderShaderVariant(material)));
                 }
             }
             if (typeof(ShaderAsset).IsAssignableFrom(assetType))
@@ -230,7 +234,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
                 // Passless graphs are reusable authoring nodes, not executable shaders.
                 if (shader.definition is { passes.Length: > 0 })
                 {
-                    AddShader(shaders, mounts, shader, RenderShaderVariant.empty);
+                    AddShader(shaders, mounts, shader, new RenderShaderVariant());
                 }
             }
             if (typeof(IRenderTextureArtifactSource).IsAssignableFrom(assetType))
@@ -252,7 +256,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
         );
     }
 
-    private static void AddTextures(
+    private void AddTextures(
         IDictionary<TextureArtifactKey, TextureInput> textures,
         AssetObject asset
     ) {
@@ -281,7 +285,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
         }
     }
 
-    private static void AddShader(
+    private void AddShader(
         IDictionary<Guid, ShaderInput> shaders,
         IReadOnlyDictionary<AssetSourceID, AssetSourceMount> mounts,
         ShaderAsset shader,
@@ -297,7 +301,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
         input.variants.Add(variant);
     }
 
-    private static Guid RequireIdentity(AssetObject asset)
+    private Guid RequireIdentity(AssetObject asset)
     {
         Guid id = asset.identity.persistentID;
         if (id == Guid.Empty)
@@ -307,7 +311,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
         return id;
     }
 
-    private static void RequireMount(
+    private void RequireMount(
         IReadOnlyDictionary<AssetSourceID, AssetSourceMount> mounts,
         AssetPath path
     ) {
@@ -317,7 +321,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
         }
     }
 
-    private static string ResolveOutput(
+    private string ResolveOutput(
         string root,
         string relativePath
     ) {

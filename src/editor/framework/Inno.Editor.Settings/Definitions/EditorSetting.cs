@@ -12,6 +12,7 @@ namespace Inno.Editor.Settings;
 /// </summary>
 public abstract class EditorSetting
 {
+    private readonly EditorSettingsPathUtility m_editorSettingsPathUtility = new();
     private readonly ConditionalWeakTable<EditorSettingObject, EditorSettingObject> m_drawBaselines = new();
     private EditorSettingObject? m_boundDefaultValue;
     private string? m_label;
@@ -166,7 +167,7 @@ public abstract class EditorSetting
         string placementPath,
         int placementOrder
     ) {
-        string normalized = EditorSettingsPathUtility.Normalize(placementPath);
+        string normalized = m_editorSettingsPathUtility.Normalize(placementPath);
         if (m_path is not null
             && (!string.Equals(m_path, normalized, StringComparison.Ordinal) || m_order != placementOrder)
         ) {
@@ -177,7 +178,7 @@ public abstract class EditorSetting
 
         EditorSettingObject? declaredDefault = defaultValue;
         isPageDefinition = declaredDefault is null;
-        (string path, string parentPath, string label) = EditorSettingsPathUtility.Parse(normalized);
+        (string path, string parentPath, string label) = m_editorSettingsPathUtility.Parse(normalized);
         MethodInfo? drawMethod = GetType().GetMethod(nameof(OnDraw), BindingFlags.Instance | BindingFlags.NonPublic);
         MethodInfo? contentMethod = GetType().GetMethod(nameof(BuildContent), BindingFlags.Instance | BindingFlags.NonPublic);
         if (isPageDefinition

@@ -15,6 +15,6 @@ internal sealed class SelectEditorTargetAction : EditorAction<object>
     protected override EditorActionResult Execute(EditorActionContext<object> context)
     {
         context.interactions.SetSelection(context.target);
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

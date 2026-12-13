@@ -41,7 +41,7 @@ internal sealed class RenderReadbackOwner(
         {
             m_retirement.Dispose();
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
         {
             throw;
         }
@@ -99,7 +99,7 @@ internal sealed class RenderReadbackOwner(
                     pending.completion.TrySetResult(result!);
                     continue;
                 }
-                catch (Exception unfinished) when (RetirementPendingException.Find(unfinished) is not null)
+                catch (Exception unfinished) when (new RetirementFailure(unfinished).FindPending() is not null)
                 {
                     throw;
                 }
@@ -116,7 +116,7 @@ internal sealed class RenderReadbackOwner(
                     continue;
                 }
             }
-            catch (Exception unfinished) when (RetirementPendingException.Find(unfinished) is not null)
+            catch (Exception unfinished) when (new RetirementFailure(unfinished).FindPending() is not null)
             {
                 throw;
             }

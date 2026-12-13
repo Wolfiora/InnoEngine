@@ -24,7 +24,7 @@ public sealed partial class ShaderDocuments
     {
         ArgumentNullException.ThrowIfNull(graph);
         return graph.metadata.TryGetValue(ShaderGraphGroup.METADATA_KEY, out GraphSerializedValue? value)
-               ? ShaderGraphDocument.Decode<ShaderGraphGroup[]>(value, m_serialization, context)
+               ? m_shaderGraphDocument.Decode<ShaderGraphGroup[]>(value, m_serialization, context)
                : [];
     }
 
@@ -37,20 +37,20 @@ public sealed partial class ShaderDocuments
     ) {
         if (!TryGet(entry, out ShaderDocument source) || writes && source.readOnly)
         {
-            return EditorActionAvailability.Unavailable("The Shader source is not open or is read-only.");
+            return new EditorActionAvailability("The Shader source is not open or is read-only.");
         }
         GraphDocument graph = Read(source).document;
         string? invalid = ValidateSelection(graph, selection, requiresNodes);
         if (invalid is not null)
         {
-            return EditorActionAvailability.Unavailable(invalid);
+            return new EditorActionAvailability(invalid);
         }
         if (!allowsOutputs && selection.nodeIDs.Any(id => (
             graph.FindNode(new GraphNodeID(id))!.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID
         ))) {
-            return EditorActionAvailability.Unavailable("A Shader stage output cannot be duplicated.");
+            return new EditorActionAvailability("A Shader stage output cannot be duplicated.");
         }
-        return EditorActionAvailability.available;
+        return new EditorActionAvailability();
     }
 
     internal EditorActionResult RemoveSelection(
@@ -64,11 +64,11 @@ public sealed partial class ShaderDocuments
         }
         if (action.argument.nodeIDs.Length == 0 && action.argument.edgeID.Length == 0)
         {
-            return EditorActionResult.Success(EditorObjectReference.Capture(action.target));
+            return new EditorActionResult(new EditorObjectReference(action.target));
         }
         GraphNodeID[] nodes = action.argument.nodeIDs.Select(static id => new GraphNodeID(id)).ToArray();
         IReadOnlyDictionary<string, string>? values = copy ? CopyValues(source, snapshot.document, nodes) : null;
-        GraphDocument graph = ShaderGraphBindings.RemoveNodes(snapshot.document, nodes, m_serialization, context);
+        GraphDocument graph = m_shaderGraphBindings.RemoveNodes(snapshot.document, nodes, m_serialization, context);
         if (action.argument.edgeID.Length != 0)
         {
             graph.RemoveEdge(new GraphEdgeID(action.argument.edgeID));
@@ -78,7 +78,7 @@ public sealed partial class ShaderDocuments
             group.nodes = group.nodes.Where(id => graph.FindNode(new GraphNodeID(id)) is not null).ToArray();
             return group;
         }).Where(static group => group.nodes.Length != 0).ToArray();
-        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, ShaderGraphDocument.Encode(groups, m_serialization, context));
+        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, m_shaderGraphDocument.Encode(groups, m_serialization, context));
         return CompleteSelection(action, source, snapshot, graph, copy ? "Cut Shader Nodes" : "Delete Shader Nodes", values);
     }
 
@@ -90,9 +90,9 @@ public sealed partial class ShaderDocuments
             return failure;
         }
         GraphNodeID[] nodes = action.argument.nodeIDs.Select(static id => new GraphNodeID(id)).ToArray();
-        return EditorActionResult.SuccessWithValues(
+        return new EditorActionResult(
             CopyValues(source, snapshot.document, nodes),
-            EditorObjectReference.Capture(action.target)
+            new EditorObjectReference(action.target)
         );
     }
 
@@ -131,7 +131,7 @@ public sealed partial class ShaderDocuments
             nodes = (string[])action.argument.nodeIDs.Clone()
         };
         groups = [..groups, group];
-        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, ShaderGraphDocument.Encode(groups, m_serialization, context));
+        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, m_shaderGraphDocument.Encode(groups, m_serialization, context));
         return CompleteSelection(
             action,
             source,
@@ -156,7 +156,7 @@ public sealed partial class ShaderDocuments
             ? group.id != action.argument.groupID
             : !group.nodes.All(selected.Contains)
         )).ToArray();
-        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, ShaderGraphDocument.Encode(groups, m_serialization, context));
+        graph.SetMetadata(ShaderGraphGroup.METADATA_KEY, m_shaderGraphDocument.Encode(groups, m_serialization, context));
         return CompleteSelection(action, source, snapshot, graph, "Ungroup Shader Nodes");
     }
 
@@ -167,7 +167,7 @@ public sealed partial class ShaderDocuments
             action,
             source,
             snapshot,
-            ShaderGraphAutoLayout.Apply(snapshot.document, m_serialization, context, m_definitions.Describe),
+            m_shaderGraphAutoLayout.Apply(snapshot.document, m_serialization, context, m_definitions.Describe),
             "Format Shader Graph"
         );
     }
@@ -182,13 +182,13 @@ public sealed partial class ShaderDocuments
         action.cancellationToken.ThrowIfCancellationRequested();
         if (source.documentID != action.argument.documentID || snapshot.token != action.argument.revision)
         {
-            return EditorActionResult.Failure(
+            return new EditorActionResult(
                 EditorActionStatus.Conflict,
                 "The Shader selection was captured before the document changed."
             );
         }
         string? invalid = ValidateSelection(snapshot.document, action.argument, requiresNodes: false);
-        return invalid is null ? null : EditorActionResult.Failure(EditorActionStatus.InvalidArguments, invalid);
+        return invalid is null ? null : new EditorActionResult(EditorActionStatus.InvalidArguments, invalid);
     }
 
     internal EditorActionResult CompleteSelection(
@@ -206,8 +206,8 @@ public sealed partial class ShaderDocuments
             return result;
         }
         return values is null
-               ? EditorActionResult.Success(EditorObjectReference.Capture(action.target))
-               : EditorActionResult.SuccessWithValues(values, EditorObjectReference.Capture(action.target));
+               ? new EditorActionResult(new EditorObjectReference(action.target))
+               : new EditorActionResult(values, new EditorObjectReference(action.target));
     }
 
     private IReadOnlyDictionary<string, string> CopyValues(
@@ -217,7 +217,7 @@ public sealed partial class ShaderDocuments
     ) => new Dictionary<string, string>
     {
         ["clipboard"] = Convert.ToBase64String(
-            GraphDocumentCodec.Encode(ShaderGraphClipboard.Copy(graph, nodes, m_serialization, context), m_serialization)
+            m_graphCodec.Encode(m_shaderGraphClipboard.Copy(graph, nodes, m_serialization, context), m_serialization)
         ),
         ["sourceAssetID"] = source.id.ToString("D")
     };

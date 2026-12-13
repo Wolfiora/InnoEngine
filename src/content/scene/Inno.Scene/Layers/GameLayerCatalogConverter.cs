@@ -49,6 +49,6 @@ internal sealed class GameLayerCatalogConverter : SerializationConverter<GameLay
         string?[] names = reader.Read<string[]>("names")
             .Select(static name => string.IsNullOrEmpty(name) ? null : name)
             .ToArray();
-        return GameLayerCatalog.Restore(localIDs, names, reader.Read<uint[]>("interactionMasks"));
+        return new GameLayerCatalog(localIDs, names, reader.Read<uint[]>("interactionMasks"));
     }
 }

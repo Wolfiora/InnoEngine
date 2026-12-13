@@ -16,6 +16,10 @@ namespace Inno.Rendering.Runtime.Tests;
 
 public sealed class ContentRenderTargetArtifactProviderTests : IDisposable
 {
+    private readonly RenderTargetArtifactPath m_renderTargetArtifactPath = new();
+
+    private readonly SerializationContext m_emptyContext = new();
+
     private readonly string m_root = Path.Combine(
         Path.GetTempPath(),
         "InnoRenderTargetArtifactProviderTests",
@@ -45,12 +49,12 @@ public sealed class ContentRenderTargetArtifactProviderTests : IDisposable
         Guid persistentID = Guid.NewGuid();
         identities.InitializePersistentIdentity(texture, persistentID);
         RenderTextureArtifactReference reference = texture.GetTextureArtifactReference();
-        string artifactPath = Path.Combine(m_root, RenderTargetArtifactPath.GetTexturePath(reference));
+        string artifactPath = Path.Combine(m_root, m_renderTargetArtifactPath.GetTexturePath(reference));
         Directory.CreateDirectory(Path.GetDirectoryName(artifactPath)!);
         byte[] expected = [0xAB, 0x4B, 0x54, 0x58];
         File.WriteAllBytes(artifactPath, expected);
         using ContentTestStore content = ContentTestStore.FromDirectory(m_root);
-        var provider = new ContentRenderTargetArtifactProvider(content, m_serialization, SerializationContext.empty);
+        var provider = new ContentRenderTargetArtifactProvider(content, m_serialization, m_emptyContext);
 
         RenderTargetArtifactStatus status = provider.GetTextureArtifact(reference, out ReadOnlyMemory<byte> artifact);
 
@@ -68,7 +72,7 @@ public sealed class ContentRenderTargetArtifactProviderTests : IDisposable
         identities.InitializePersistentIdentity(texture, Guid.NewGuid());
         RenderTextureArtifactReference reference = texture.GetTextureArtifactReference();
         using ContentTestStore content = ContentTestStore.FromDirectory(m_root);
-        var provider = new ContentRenderTargetArtifactProvider(content, m_serialization, SerializationContext.empty);
+        var provider = new ContentRenderTargetArtifactProvider(content, m_serialization, m_emptyContext);
 
         RenderTargetArtifactStatus status = provider.GetTextureArtifact(reference, out ReadOnlyMemory<byte> artifact);
 
@@ -85,11 +89,11 @@ public sealed class ContentRenderTargetArtifactProviderTests : IDisposable
         var secondSlot = new RenderTextureArtifactSlot("page-b", "texture-page-b", TextureColorSpace.Linear);
         var first = new RenderTextureArtifactReference(assetID, 4, firstSlot);
         var second = new RenderTextureArtifactReference(assetID, 4, secondSlot);
-        string firstRelativePath = RenderTargetArtifactPath.GetTexturePath(first);
-        string secondRelativePath = RenderTargetArtifactPath.GetTexturePath(second);
+        string firstRelativePath = m_renderTargetArtifactPath.GetTexturePath(first);
+        string secondRelativePath = m_renderTargetArtifactPath.GetTexturePath(second);
 
         Assert.NotEqual(firstRelativePath, secondRelativePath);
-        Assert.Equal(firstRelativePath, RenderTargetArtifactPath.GetTexturePath(first));
+        Assert.Equal(firstRelativePath, m_renderTargetArtifactPath.GetTexturePath(first));
         Assert.StartsWith("TargetArtifacts/Textures/" + $"{assetID:D}/", firstRelativePath, StringComparison.Ordinal);
 
         string firstPath = Path.Combine(m_root, firstRelativePath);
@@ -98,7 +102,7 @@ public sealed class ContentRenderTargetArtifactProviderTests : IDisposable
         File.WriteAllBytes(firstPath, [0x01]);
         File.WriteAllBytes(secondPath, [0x02]);
         using ContentTestStore content = ContentTestStore.FromDirectory(m_root);
-        var provider = new ContentRenderTargetArtifactProvider(content, m_serialization, SerializationContext.empty);
+        var provider = new ContentRenderTargetArtifactProvider(content, m_serialization, m_emptyContext);
 
         Assert.Equal(RenderTargetArtifactStatus.Ready, provider.GetTextureArtifact(first, out ReadOnlyMemory<byte> firstBytes));
         Assert.Equal(RenderTargetArtifactStatus.Ready, provider.GetTextureArtifact(second, out ReadOnlyMemory<byte> secondBytes));

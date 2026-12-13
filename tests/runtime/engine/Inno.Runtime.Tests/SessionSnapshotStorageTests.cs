@@ -20,6 +20,8 @@ namespace Inno.Runtime.Tests;
 
 public sealed class SessionSnapshotStorageTests : IDisposable
 {
+    private readonly StorageExecutionContext m_storageExecutionContext = new();
+
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoSnapshotStorage", Guid.NewGuid().ToString("N"));
     private readonly IdentityAllocator m_identities = new();
     private readonly IDisposable m_scope;
@@ -44,7 +46,7 @@ public sealed class SessionSnapshotStorageTests : IDisposable
             m_identities,
             m_host.diagnostics,
             m_host.logs,
-            AssetPipelineOptions.Create(assets, Path.Combine(m_root, "Library")) with { enableFileSystemWatcher = false }
+            new AssetPipelineOptions(assets, Path.Combine(m_root, "Library")) with { enableFileSystemWatcher = false }
         );
         m_assets.Rescan();
     }
@@ -54,7 +56,7 @@ public sealed class SessionSnapshotStorageTests : IDisposable
     {
         var key = new StorageKey("saves/slot-1.bin");
         using RuntimeSession session = CreateSession("first");
-        using IDisposable storage = StorageExecutionContext.EnterScope(session.subsystems.GetRequiredSubsystem<StorageRuntime>());
+        using IDisposable storage = m_storageExecutionContext.EnterScope(session.subsystems.GetRequiredSubsystem<StorageRuntime>());
         var current = new SavedProgress
         {
             inventory = [new SavedItem { name = "Lamp", count = 2 }],
@@ -137,7 +139,7 @@ public sealed class SessionSnapshotStorageTests : IDisposable
             referenceResolvers = [m_assets],
             createSubsystems = _ =>
             [
-                RuntimeSubsystemBinding.For(_ => new StorageRuntime(
+                new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(
                     new FileSystemApplicationStorage(Path.Combine(m_root, storage))
                 ))
             ]

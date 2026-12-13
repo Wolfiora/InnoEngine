@@ -24,7 +24,7 @@ public static class Text
         FontAsset font,
         string text,
         TextStyle style
-    ) => TextExecutionContext.current.Shape(font, text, style, TextShapingOptions.automatic);
+    ) => TextExecutionContext.current.Shape(font, text, style, new TextShapingOptions());
 
     /// <summary>
     /// Shapes text with explicit language, script, and direction hints.

@@ -13,6 +13,8 @@ namespace Inno.Editor.Graph;
 /// </summary>
 public sealed class GraphDocumentController
 {
+    private readonly GraphHistoryDocumentCodec m_graphHistoryDocumentCodec = new();
+    private readonly GraphHistoryCodec m_graphHistoryCodec = new();
     private readonly Identity m_identity;
     private readonly IEditorHistory m_history;
     private readonly SerializationRegistry m_serialization;
@@ -58,7 +60,7 @@ public sealed class GraphDocumentController
     public void MarkSaved()
     {
         GraphDocumentSession current = session;
-        current.savedContent = GraphHistoryDocumentCodec.Encode(current.document, m_serialization);
+        current.savedContent = m_graphHistoryDocumentCodec.Encode(current.document, m_serialization);
         current.isDirty = false;
     }
 
@@ -403,17 +405,17 @@ public sealed class GraphDocumentController
             throw new InvalidOperationException($"Graph document '{documentID}' is closed.");
         }
 
-        byte[] before = GraphHistoryDocumentCodec.Encode(document, m_serialization);
+        byte[] before = m_graphHistoryDocumentCodec.Encode(document, m_serialization);
         try
         {
             mutation();
-            byte[] after = GraphHistoryDocumentCodec.Encode(document, m_serialization);
+            byte[] after = m_graphHistoryDocumentCodec.Encode(document, m_serialization);
             if (before.AsSpan().SequenceEqual(after))
             {
                 return;
             }
 
-            EditorHistoryChange change = GraphHistoryData.CreateChange(documentID, before, after, mergeKey);
+            EditorHistoryChange change = m_graphHistoryCodec.CreateChange(documentID, before, after, mergeKey);
             try
             {
                 m_history.RecordApplied(name, change);
@@ -428,7 +430,7 @@ public sealed class GraphDocumentController
         }
         catch
         {
-            document.ReplaceContents(GraphHistoryDocumentCodec.Decode(before, m_serialization));
+            document.ReplaceContents(m_graphHistoryDocumentCodec.Decode(before, m_serialization));
             throw;
         }
     }
@@ -439,7 +441,7 @@ public sealed class GraphDocumentController
 
     private GraphNodeID NewNodeID() => new(Guid.NewGuid().ToString("N"));
 
-    private static GraphNodeRecord CloneNode(
+    private GraphNodeRecord CloneNode(
         GraphNodeRecord source,
         GraphNodeID id,
         GraphPosition position
@@ -453,5 +455,5 @@ public sealed class GraphDocumentController
         return clone;
     }
 
-    private static GraphEdgeID NewEdgeID() => new(Guid.NewGuid().ToString("N"));
+    private GraphEdgeID NewEdgeID() => new(Guid.NewGuid().ToString("N"));
 }

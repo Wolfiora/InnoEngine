@@ -6,7 +6,7 @@ namespace Inno.Core.Mathematics;
 /// <summary>
 /// Contains commonly used precalculated values and mathematical operations.
 /// </summary>
-public static class MathHelper
+public readonly struct MathHelper
 {
   /// <summary>
   /// The c tolerance value used as part of this type's public representation.
@@ -35,7 +35,7 @@ public static class MathHelper
     /// otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool AlmostEquals(
+    public bool AlmostEquals(
         float a,
         float b,
         float relTolerance = TOLERANCE
@@ -63,7 +63,7 @@ public static class MathHelper
     /// Cartesian coordinate of the specified point with respect to the axis being used.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float Barycentric(
+    public float Barycentric(
         float value1,
         float value2,
         float value3,
@@ -95,7 +95,7 @@ public static class MathHelper
     /// A position that is the result of the Catmull-Rom interpolation.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static float CatmullRom(
+  public float CatmullRom(
       float value1,
       float value2,
       float value3,
@@ -124,7 +124,7 @@ public static class MathHelper
   /// Distance between the two values.
   /// </returns>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static float Distance(
+  public float Distance(
       float value1,
       float value2
   ) => MathF.Abs(value1 - value2);
@@ -151,7 +151,7 @@ public static class MathHelper
   /// The result of the Hermite spline interpolation.
   /// </returns>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static float Hermite(
+  public float Hermite(
       float value1,
       float tangent1,
       float value2,
@@ -197,7 +197,7 @@ public static class MathHelper
     /// See <see cref="M:MathHelper.LerpPrecise(System.Single,System.Single,System.Single)" /> for a less efficient version with more precision around edge cases.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float Lerp(
+    public float Lerp(
         float value1,
         float value2,
         float amount
@@ -219,7 +219,7 @@ public static class MathHelper
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float LerpUnclamped(
+    public float LerpUnclamped(
         float value1,
         float value2,
         float amount
@@ -255,7 +255,7 @@ public static class MathHelper
     /// Relevant StackOverflow Answer: http://stackoverflow.com/questions/4353525/floating-point-linear-interpolation#answer-23716956
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float LerpPrecise(
+    public float LerpPrecise(
         float value1,
         float value2,
         float amount
@@ -277,7 +277,7 @@ public static class MathHelper
     /// Interpolated value.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static float SmoothStep(
+  public float SmoothStep(
       float value1,
       float value2,
       float amount
@@ -301,7 +301,7 @@ public static class MathHelper
   /// Factor = 180 / pi
   /// </remarks>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static float ToDegrees(float radians) => radians * 57.29578f;
+  public float ToDegrees(float radians) => radians * 57.29578f;
 
   /// <summary>
   /// Converts degrees to radians.
@@ -318,7 +318,7 @@ public static class MathHelper
   /// Factor = pi / 180
   /// </remarks>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static float ToRadians(float degrees) => degrees * ((float) MathF.PI / 180f);
+  public float ToRadians(float degrees) => degrees * ((float) MathF.PI / 180f);
 
   /// <summary>
   /// Clamps a value to the inclusive range [min, max].
@@ -336,7 +336,7 @@ public static class MathHelper
   /// The scalar result calculated from the supplied inputs.
   /// </returns>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static float Clamp(
+  public float Clamp(
       float value,
       float min,
       float max
@@ -352,7 +352,7 @@ public static class MathHelper
   /// The scalar result calculated from the supplied inputs.
   /// </returns>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static float Saturate(float value) => Math.Clamp(value, 0f, 1f);
+  public float Saturate(float value) => Math.Clamp(value, 0f, 1f);
 
   /// <summary>
   /// Returns true if the value is finite (not NaN or infinity).
@@ -364,7 +364,7 @@ public static class MathHelper
   /// <see langword="true"/> when the operation succeeds or its condition is satisfied; otherwise, <see langword="false"/>.
   /// </returns>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+  public bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
   /// <summary>
   /// Reduces a given angle to a value between π and -π.
@@ -376,7 +376,7 @@ public static class MathHelper
   /// The new angle, in radians.
   /// </returns>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static float WrapAngle(float angle)
+  public float WrapAngle(float angle)
   {
     if ((double) angle > -3.1415927410125732 && (double) angle <= 3.1415927410125732)
     {
@@ -400,5 +400,5 @@ public static class MathHelper
   /// <see langword="true"/> if <c>value</c> is powered by two; otherwise <see langword="false"/>.
   /// </returns>
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static bool IsPowerOfTwo(int value) => value > 0 && (value & value - 1) == 0;
+  public bool IsPowerOfTwo(int value) => value > 0 && (value & value - 1) == 0;
 }

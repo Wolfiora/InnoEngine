@@ -12,6 +12,8 @@ namespace Inno.Build.ProductProfiles.Integration.Tests;
 
 public sealed class ApiReferenceBuildTests
 {
+    private readonly ProcessDirectoryStore m_directories = new();
+
     [Theory]
     [InlineData("Bgfx", "Inno.Adapter.Rendering.Bgfx", "CompileCompositionShaderGraphs", "InnoBgfxShaderApis", true)]
     [InlineData("Bgfx", "Inno.Adapter.Rendering.Bgfx", "CompileCompositionShaderGraphs", "InnoBgfxShaderApis", false)]
@@ -22,7 +24,7 @@ public sealed class ApiReferenceBuildTests
         string apiProperty,
         bool referenceBuild
     ) {
-        using ProcessOwnedDirectory outputs = await ProcessOwnedDirectory.CreateAsync(
+        using ProcessOwnedDirectory outputs = await m_directories.CreateAsync(
             Path.Combine(Path.GetTempPath(), "InnoApiReferenceTests")
         );
         List<string> arguments =

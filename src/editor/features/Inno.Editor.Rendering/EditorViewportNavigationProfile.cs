@@ -8,6 +8,13 @@ namespace Inno.Editor.Rendering;
 /// </summary>
 public sealed class EditorViewportNavigationProfile
 {
+    internal EditorViewportNavigationProfile()
+        : this(
+            new EditorViewportNavigationProfileID("inno.editor.navigation.disabled"),
+            EditorViewportNavigationCapabilities.None,
+            EditorViewportNavigationMode.Planar
+        ) {}
+
     /// <summary>
     /// Creates a provider-defined navigation profile.
     /// </summary>
@@ -69,7 +76,7 @@ public sealed class EditorViewportNavigationProfile
     /// <summary>
     /// Gets or sets the provider-defined world-up direction.
     /// </summary>
-    public Vector3 worldUp { get; set; } = Vector3.UP;
+    public Vector3 worldUp { get; set; } = new(0, 1, 0);
 
     /// <summary>
     /// Gets or sets the optional current selection bound.
@@ -115,15 +122,6 @@ public sealed class EditorViewportNavigationProfile
     /// Gets or sets additional framing space around selection bounds.
     /// </summary>
     public float framePadding { get; set; } = 1.25f;
-
-    /// <summary>
-    /// Gets a disabled fallback profile used when no provider navigation contract exists.
-    /// </summary>
-    public static EditorViewportNavigationProfile disabled { get; } = new(
-        new EditorViewportNavigationProfileID("inno.editor.navigation.disabled"),
-        EditorViewportNavigationCapabilities.None,
-        EditorViewportNavigationMode.Planar
-    );
 
     /// <summary>
     /// Determines whether this profile supports the requested camera mode.

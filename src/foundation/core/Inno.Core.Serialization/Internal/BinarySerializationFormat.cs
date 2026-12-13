@@ -5,17 +5,22 @@ using System.Text;
 
 namespace Inno.Core.Serialization;
 
-internal static partial class BinarySerializationFormat
+internal readonly partial struct BinarySerializationFormat : IComparer<KeyValuePair<SerializationNode, SerializationNode>>
 {
     private const string MAGIC = "INNO-BINARY-CURRENT";
     private const int MAX_COLLECTION_COUNT = 16_777_216;
 
-    internal static byte[] Encode(
+    int IComparer<KeyValuePair<SerializationNode, SerializationNode>>.Compare(
+        KeyValuePair<SerializationNode, SerializationNode> left,
+        KeyValuePair<SerializationNode, SerializationNode> right
+    ) => CompareBytes(EncodeNode(left.Key), EncodeNode(right.Key));
+
+    internal byte[] Encode(
         SerializationNode root,
         int maximumBytes = int.MaxValue
     ) => Encode(root, includeMagic: true, maximumBytes: maximumBytes);
 
-    internal static void WriteTo(
+    internal void WriteTo(
         Stream destination,
         SerializationNode root
     ) {
@@ -25,7 +30,7 @@ internal static partial class BinarySerializationFormat
         writer.Flush();
     }
 
-    internal static SerializationNode Decode(ReadOnlySpan<byte> bytes)
+    internal SerializationNode Decode(ReadOnlySpan<byte> bytes)
     {
         try
         {
@@ -37,7 +42,8 @@ internal static partial class BinarySerializationFormat
                 throw new InvalidDataException($"Invalid serialization magic '{magic}'.");
             }
 
-            SerializationNode root = ReadNode(reader, "$");
+            NullSerializationNode? nullNode = null;
+            SerializationNode root = ReadNode(reader, "$", ref nullNode);
             if (stream.Position != stream.Length)
             {
                 throw new InvalidDataException("Serialization payload at '$' contains trailing data.");
@@ -54,7 +60,7 @@ internal static partial class BinarySerializationFormat
         }
     }
 
-    private static void WriteNode(
+    private void WriteNode(
         BinaryWriter writer,
         SerializationNode node,
         bool useObjectCache = true
@@ -99,10 +105,7 @@ internal static partial class BinarySerializationFormat
             case MapSerializationNode map:
                 writer.Write((byte)NodeKind.Map);
                 KeyValuePair<SerializationNode, SerializationNode>[] entries = [.. map.values];
-                Array.Sort(entries, static (
-                    left,
-                    right
-                ) => CompareBytes(EncodeNode(left.Key), EncodeNode(right.Key)));
+                entries.AsSpan().Sort(this);
                 writer.Write(entries.Length);
                 for (int i = 0; i < entries.Length; i++)
                 {
@@ -115,14 +118,15 @@ internal static partial class BinarySerializationFormat
         }
     }
 
-    private static SerializationNode ReadNode(
+    private SerializationNode ReadNode(
         BinaryReader reader,
-        string path
+        string path,
+        ref NullSerializationNode? nullNode
     ) {
         NodeKind kind = (NodeKind)reader.ReadByte();
         return kind switch
         {
-            NodeKind.Null => NullSerializationNode.instance,
+            NodeKind.Null => nullNode ??= new NullSerializationNode(),
             NodeKind.Boolean => new ScalarSerializationNode(reader.ReadBoolean()),
             NodeKind.Byte => new ScalarSerializationNode(reader.ReadByte()),
             NodeKind.SByte => new ScalarSerializationNode(reader.ReadSByte()),
@@ -138,14 +142,14 @@ internal static partial class BinarySerializationFormat
             NodeKind.String => new ScalarSerializationNode(reader.ReadString()),
             NodeKind.Guid => new ScalarSerializationNode(ReadGuid(reader, path)),
             NodeKind.Binary => new BinarySerializationNode(ReadBytes(reader, path)),
-            NodeKind.Object => ReadObject(reader, path),
-            NodeKind.Array => ReadArray(reader, path),
-            NodeKind.Map => ReadMap(reader, path),
+            NodeKind.Object => ReadObject(reader, path, ref nullNode),
+            NodeKind.Array => ReadArray(reader, path, ref nullNode),
+            NodeKind.Map => ReadMap(reader, path, ref nullNode),
             _ => throw new InvalidDataException($"Unknown serialization node kind '{(byte)kind}' at '{path}'.")
         };
     }
 
-    private static void WriteScalar(
+    private void WriteScalar(
         BinaryWriter writer,
         object value
     ) {
@@ -214,9 +218,10 @@ internal static partial class BinarySerializationFormat
         }
     }
 
-    private static ObjectSerializationNode ReadObject(
+    private ObjectSerializationNode ReadObject(
         BinaryReader reader,
-        string path
+        string path,
+        ref NullSerializationNode? nullNode
     ) {
         int count = ReadCount(reader, "object member", path);
         var node = new ObjectSerializationNode();
@@ -224,7 +229,7 @@ internal static partial class BinarySerializationFormat
         {
             string name = reader.ReadString();
             string memberPath = AppendPath(path, name);
-            if (!node.values.TryAdd(name, ReadNode(reader, memberPath)))
+            if (!node.values.TryAdd(name, ReadNode(reader, memberPath, ref nullNode)))
             {
                 throw new InvalidDataException($"Serialization object at '{path}' contains duplicate key '{name}'.");
             }
@@ -232,23 +237,25 @@ internal static partial class BinarySerializationFormat
         return node;
     }
 
-    private static ArraySerializationNode ReadArray(
+    private ArraySerializationNode ReadArray(
         BinaryReader reader,
-        string path
+        string path,
+        ref NullSerializationNode? nullNode
     ) {
         int count = ReadCount(reader, "array element", path);
         var node = new ArraySerializationNode();
         node.values.Capacity = count;
         for (int i = 0; i < count; i++)
         {
-            node.values.Add(ReadNode(reader, $"{path}[{i}]"));
+            node.values.Add(ReadNode(reader, $"{path}[{i}]", ref nullNode));
         }
         return node;
     }
 
-    private static MapSerializationNode ReadMap(
+    private MapSerializationNode ReadMap(
         BinaryReader reader,
-        string path
+        string path,
+        ref NullSerializationNode? nullNode
     ) {
         int count = ReadCount(reader, "map entry", path);
         var node = new MapSerializationNode();
@@ -257,15 +264,15 @@ internal static partial class BinarySerializationFormat
         {
             node.values.Add(
                 new KeyValuePair<SerializationNode, SerializationNode>(
-                    ReadNode(reader, $"{path}[{i}].key"),
-                    ReadNode(reader, $"{path}[{i}].value")
+                    ReadNode(reader, $"{path}[{i}].key", ref nullNode),
+                    ReadNode(reader, $"{path}[{i}].value", ref nullNode)
                 )
             );
         }
         return node;
     }
 
-    private static byte[] ReadBytes(
+    private byte[] ReadBytes(
         BinaryReader reader,
         string path
     ) {
@@ -278,7 +285,7 @@ internal static partial class BinarySerializationFormat
         return bytes;
     }
 
-    private static Guid ReadGuid(
+    private Guid ReadGuid(
         BinaryReader reader,
         string path
     ) {
@@ -290,7 +297,7 @@ internal static partial class BinarySerializationFormat
         return new Guid(bytes);
     }
 
-    private static int ReadCount(
+    private int ReadCount(
         BinaryReader reader,
         string kind,
         string path
@@ -303,14 +310,14 @@ internal static partial class BinarySerializationFormat
         return count;
     }
 
-    private static string AppendPath(
+    private string AppendPath(
         string path,
         string name
     ) => path == "$" ? $"$.{name}" : $"{path}.{name}";
 
-    private static byte[] EncodeNode(SerializationNode node) => Encode(node, includeMagic: false);
+    private byte[] EncodeNode(SerializationNode node) => Encode(node, includeMagic: false);
 
-    private static byte[] Encode(
+    private byte[] Encode(
         SerializationNode node,
         bool includeMagic,
         bool useObjectCache = true,
@@ -337,7 +344,7 @@ internal static partial class BinarySerializationFormat
         return data;
     }
 
-    private static int CompareBytes(
+    private int CompareBytes(
         byte[] left,
         byte[] right
     ) {

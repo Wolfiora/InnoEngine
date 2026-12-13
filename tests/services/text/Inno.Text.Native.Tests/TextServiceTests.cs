@@ -19,6 +19,8 @@ namespace Inno.Text.Native.Tests;
 
 public sealed class TextServiceTests : IDisposable
 {
+    private readonly FontMetadataCodec m_fontMetadataCodec = new();
+
     private readonly DiagnosticHub m_diagnostics = new();
     private readonly IdentityAllocator m_identities = new();
     private readonly IDisposable m_identityScope;
@@ -52,8 +54,8 @@ public sealed class TextServiceTests : IDisposable
     {
         var expected = new FontMetadata(3, 4096);
 
-        Assert.Equal(expected, FontMetadataCodec.Decode(FontMetadataCodec.Encode(expected)));
-        Assert.Throws<InvalidOperationException>(() => FontMetadataCodec.Decode([1, 2, 3]));
+        Assert.Equal(expected, m_fontMetadataCodec.Decode(m_fontMetadataCodec.Encode(expected)));
+        Assert.Throws<InvalidOperationException>(() => m_fontMetadataCodec.Decode([1, 2, 3]));
     }
 
     [Fact]
@@ -63,7 +65,7 @@ public sealed class TextServiceTests : IDisposable
         File.WriteAllBytes(Path.Combine(m_assets, "Interface.ttf"), source);
         using AssetLoader loader = CreateLoader();
 
-        FontAsset font = Assert.IsType<FontAsset>(loader.Load(AssetPath.Project("Interface.ttf"), typeof(FontAsset)));
+        FontAsset font = Assert.IsType<FontAsset>(loader.Load(new AssetPath(new AssetSourceID(), "Interface.ttf"), typeof(FontAsset)));
 
         Assert.Equal(1, font.metadata!.Value.faceCount);
         Assert.Equal(source.Length, font.metadata.Value.encodedByteLength);
@@ -74,12 +76,42 @@ public sealed class TextServiceTests : IDisposable
     }
 
     [Fact]
+    public void FontHandlesCannotAliasAcrossOverlappingOrReopenedSessions()
+    {
+        byte[] data = File.ReadAllBytes(FontPath());
+        TextFontHandle retired;
+        using (var first = new FreeTypeHarfBuzzTextBackend())
+        using (var second = new FreeTypeHarfBuzzTextBackend())
+        {
+            retired = first.LoadFont(data, 0);
+            TextFontHandle active = second.LoadFont(data, 0);
+            Assert.NotEqual(retired, active);
+            Assert.Throws<InvalidOperationException>(() => second.ReleaseFont(retired));
+            first.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => first.ReleaseFont(retired));
+            Assert.Throws<InvalidOperationException>(() => second.Rasterize(retired, 1, 16f));
+            TextLayout layout = second.Shape(active, "active", new TextStyle(16f), TextShapingOptions.automatic);
+            Assert.NotEmpty(layout.glyphs);
+            second.ReleaseFont(active);
+            Assert.Throws<InvalidOperationException>(() => second.ReleaseFont(active));
+        }
+
+        using var reopened = new FreeTypeHarfBuzzTextBackend();
+        TextFontHandle current = reopened.LoadFont(data, 0);
+        Assert.Throws<InvalidOperationException>(
+            () =>
+                reopened.Shape(retired, "stale", new TextStyle(16f), TextShapingOptions.automatic)
+        );
+        reopened.ReleaseFont(current);
+    }
+
+    [Fact]
     public void NativeBackendShapesAndRasterizesUnicodeText()
     {
         using var backend = new FreeTypeHarfBuzzTextBackend();
         TextFontHandle font = backend.LoadFont(File.ReadAllBytes(FontPath()), 0);
 
-        TextLayout layout = backend.Shape(font, "Hello, UI!", new TextStyle(28f), TextShapingOptions.automatic);
+        TextLayout layout = backend.Shape(font, "Hello, UI!", new TextStyle(28f), new TextShapingOptions());
 
         Assert.NotEmpty(layout.glyphs);
         Assert.True(layout.width > 0f);

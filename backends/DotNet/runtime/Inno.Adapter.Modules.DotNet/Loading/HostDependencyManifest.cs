@@ -8,9 +8,9 @@ using System.Text.Json;
 
 namespace Inno.Adapter.Modules.DotNet;
 
-internal static class HostDependencyManifest
+internal sealed class HostDependencyManifest
 {
-    internal static IReadOnlyDictionary<string, string> GetInnoRuntimeAssemblies(IReadOnlyList<Assembly> rootAssemblies)
+    internal IReadOnlyDictionary<string, string> GetInnoRuntimeAssemblies(IReadOnlyList<Assembly> rootAssemblies)
     {
         ArgumentNullException.ThrowIfNull(rootAssemblies);
 
@@ -24,7 +24,7 @@ internal static class HostDependencyManifest
 
     [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification =
         "Bundled assemblies have no sidecar manifest; empty locations are skipped and CLR references remain available.")]
-    private static IReadOnlyList<string> GetDependencyFiles(IReadOnlyList<Assembly> rootAssemblies)
+    private IReadOnlyList<string> GetDependencyFiles(IReadOnlyList<Assembly> rootAssemblies)
     {
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (Assembly rootAssembly in rootAssemblies)
@@ -43,7 +43,7 @@ internal static class HostDependencyManifest
         return paths.ToArray();
     }
 
-    private static void ReadRuntimeAssemblyNames(
+    private void ReadRuntimeAssemblyNames(
         string dependencyFile,
         IDictionary<string, string> names
     ) {

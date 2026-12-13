@@ -43,9 +43,112 @@ public readonly struct RenderShaderVariant : IEquatable<RenderShaderVariant>
     }
 
     /// <summary>
-    /// Gets the empty default variant.
+    /// Parses the canonical representation stored in a deployed artifact.
     /// </summary>
-    public static RenderShaderVariant empty => default;
+    /// <param name="value">
+    /// The canonical semicolon-separated keyword selections.
+    /// </param>
+    /// <exception cref="FormatException">
+    /// Thrown when the representation is malformed, unordered, or contains duplicate keyword IDs.
+    /// </exception>
+    public RenderShaderVariant(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (value.Length == 0)
+        {
+            return;
+        }
+
+        var options = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string selection in value.Split(';', StringSplitOptions.None))
+        {
+            int separator = selection.IndexOf('=', StringComparison.Ordinal);
+            if (separator <= 0 || separator == selection.Length - 1 || selection.IndexOf('=', separator + 1) >= 0)
+            {
+                throw new FormatException($"Shader variant selection '{selection}' is malformed.");
+            }
+            string keyword = selection[..separator];
+            string option = selection[(separator + 1)..];
+            if (!options.TryAdd(keyword, option))
+            {
+                throw new FormatException($"Shader variant repeats keyword '{keyword}'.");
+            }
+        }
+
+        var result = new RenderShaderVariant(options);
+        if (!string.Equals(result.value, value, StringComparison.Ordinal))
+        {
+            throw new FormatException("Shader variant selections are not in canonical order.");
+        }
+        this = result;
+    }
+
+    /// <summary>
+    /// Resolves the deterministic variant selected by a material.
+    /// </summary>
+    /// <param name="material">
+    /// The material whose declared keyword options are evaluated.
+    /// </param>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when the material has no shader definition or selects an unknown or conflicting option.
+    /// </exception>
+    public RenderShaderVariant(MaterialAsset material)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+        ShaderAsset shader = material.shader
+                             ?? throw new InvalidOperationException($"Material '{material.assetPath}' has no shader reference.");
+        ShaderDefinition definition = shader.definition
+                                      ?? throw new InvalidOperationException($"Shader '{shader.assetPath}' has no committed definition.");
+        this = new RenderShaderVariant(material, definition);
+    }
+
+    /// <summary>
+    /// Resolves material keyword selections against an exact published shader contract.
+    /// </summary>
+    /// <param name="material">
+    /// Material whose selected options are evaluated.
+    /// </param>
+    /// <param name="definition">
+    /// Captured shader contract, which may be the last successful publication.
+    /// </param>
+    /// <exception cref="InvalidOperationException">
+    /// A selected option is unknown or conflicts with another option.
+    /// </exception>
+    public RenderShaderVariant(
+        MaterialAsset material,
+        ShaderDefinition definition
+    ) {
+        ArgumentNullException.ThrowIfNull(material);
+        ArgumentNullException.ThrowIfNull(definition);
+        if (material.keywords.Count == 0)
+        {
+            return;
+        }
+        HashSet<string> enabled = material.keywords.ToHashSet(StringComparer.Ordinal);
+        var selections = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (ShaderKeywordDefinition keyword in definition.keywords)
+        {
+            string[] selected = keyword.options.Where(enabled.Contains).ToArray();
+            if (selected.Length > 1)
+            {
+                throw new InvalidOperationException(
+                    $"Material '{material.assetPath}' selects multiple options for keyword '{keyword.id}'."
+                );
+            }
+            if (selected.Length == 1)
+            {
+                selections.Add(keyword.id, selected[0]);
+            }
+        }
+
+        string? unknown = enabled.FirstOrDefault(option => !definition.keywords.Any(keyword =>
+            keyword.options.Contains(option, StringComparer.Ordinal)));
+        if (unknown is not null)
+        {
+            throw new InvalidOperationException($"Material '{material.assetPath}' enables unknown option '{unknown}'.");
+        }
+        this = new RenderShaderVariant(selections);
+    }
 
     /// <summary>
     /// Gets the immutable stable keyword selections.
@@ -96,123 +199,6 @@ public readonly struct RenderShaderVariant : IEquatable<RenderShaderVariant>
     public override string ToString() => value;
 
     /// <summary>
-    /// Parses the canonical representation stored in a deployed artifact.
-    /// </summary>
-    /// <param name="value">
-    /// The canonical semicolon-separated keyword selections.
-    /// </param>
-    /// <returns>
-    /// The validated shader variant represented by <paramref name="value"/>.
-    /// </returns>
-    /// <exception cref="FormatException">
-    /// Thrown when the representation is malformed, unordered, or contains duplicate keyword IDs.
-    /// </exception>
-    public static RenderShaderVariant Parse(string value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        if (value.Length == 0)
-        {
-            return empty;
-        }
-
-        var options = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string selection in value.Split(';', StringSplitOptions.None))
-        {
-            int separator = selection.IndexOf('=', StringComparison.Ordinal);
-            if (separator <= 0 || separator == selection.Length - 1 || selection.IndexOf('=', separator + 1) >= 0)
-            {
-                throw new FormatException($"Shader variant selection '{selection}' is malformed.");
-            }
-            string keyword = selection[..separator];
-            string option = selection[(separator + 1)..];
-            if (!options.TryAdd(keyword, option))
-            {
-                throw new FormatException($"Shader variant repeats keyword '{keyword}'.");
-            }
-        }
-
-        var result = new RenderShaderVariant(options);
-        if (!string.Equals(result.value, value, StringComparison.Ordinal))
-        {
-            throw new FormatException("Shader variant selections are not in canonical order.");
-        }
-        return result;
-    }
-
-    /// <summary>
-    /// Resolves the deterministic variant selected by a material.
-    /// </summary>
-    /// <param name="material">
-    /// The material whose declared keyword options are evaluated.
-    /// </param>
-    /// <returns>
-    /// The canonical variant shared by authoring compilation and runtime lookup.
-    /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// Thrown when the material has no shader definition or selects an unknown or conflicting option.
-    /// </exception>
-    public static RenderShaderVariant FromMaterial(MaterialAsset material)
-    {
-        ArgumentNullException.ThrowIfNull(material);
-        ShaderAsset shader = material.shader
-                             ?? throw new InvalidOperationException($"Material '{material.assetPath}' has no shader reference.");
-        ShaderDefinition definition = shader.definition
-                                      ?? throw new InvalidOperationException($"Shader '{shader.assetPath}' has no committed definition.");
-        return FromMaterial(material, definition);
-    }
-
-    /// <summary>
-    /// Resolves material keyword selections against an exact published shader contract.
-    /// </summary>
-    /// <param name="material">
-    /// Material whose selected options are evaluated.
-    /// </param>
-    /// <param name="definition">
-    /// Captured shader contract, which may be the last successful publication.
-    /// </param>
-    /// <returns>
-    /// The canonical keyword selection for this publication.
-    /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// A selected option is unknown or conflicts with another option.
-    /// </exception>
-    public static RenderShaderVariant FromMaterial(
-        MaterialAsset material,
-        ShaderDefinition definition
-    ) {
-        ArgumentNullException.ThrowIfNull(material);
-        ArgumentNullException.ThrowIfNull(definition);
-        if (material.keywords.Count == 0)
-        {
-            return empty;
-        }
-        HashSet<string> enabled = material.keywords.ToHashSet(StringComparer.Ordinal);
-        var selections = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (ShaderKeywordDefinition keyword in definition.keywords)
-        {
-            string[] selected = keyword.options.Where(enabled.Contains).ToArray();
-            if (selected.Length > 1)
-            {
-                throw new InvalidOperationException(
-                    $"Material '{material.assetPath}' selects multiple options for keyword '{keyword.id}'."
-                );
-            }
-            if (selected.Length == 1)
-            {
-                selections.Add(keyword.id, selected[0]);
-            }
-        }
-
-        string? unknown = enabled.FirstOrDefault(option => !definition.keywords.Any(keyword =>
-            keyword.options.Contains(option, StringComparer.Ordinal)));
-        if (unknown is not null)
-        {
-            throw new InvalidOperationException($"Material '{material.assetPath}' enables unknown option '{unknown}'.");
-        }
-        return new RenderShaderVariant(selections);
-    }
-
-    /// <summary>
     /// Determines whether two variants select identical stable options.
     /// </summary>
     /// <param name="left">
@@ -246,7 +232,7 @@ public readonly struct RenderShaderVariant : IEquatable<RenderShaderVariant>
         RenderShaderVariant right
     ) => !left.Equals(right);
 
-    private static void ValidatePart(
+    private void ValidatePart(
         string value,
         string parameterName
     ) {

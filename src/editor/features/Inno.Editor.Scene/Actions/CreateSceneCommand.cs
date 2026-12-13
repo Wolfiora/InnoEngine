@@ -22,6 +22,6 @@ internal sealed class CreateSceneCommand(SceneEdits edits) : EditorAction
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         GameScene scene = edits.CreateScene();
-        return EditorActionResult.Success(EditorObjectReference.Capture(scene));
+        return new EditorActionResult(new EditorObjectReference(scene));
     }
 }

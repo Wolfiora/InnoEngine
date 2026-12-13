@@ -42,11 +42,6 @@ public readonly struct AssetArtifactKey : IEquatable<AssetArtifactKey>
     }
 
     /// <summary>
-    /// Gets an empty artifact key.
-    /// </summary>
-    public static AssetArtifactKey empty => default;
-
-    /// <summary>
     /// Gets the normalized SHA-256 hexadecimal fingerprint, or an empty value for an unassigned key.
     /// </summary>
     public string value => m_value ?? string.Empty;

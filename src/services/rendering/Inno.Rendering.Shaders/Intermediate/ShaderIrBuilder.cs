@@ -172,7 +172,7 @@ public sealed partial class ShaderIrBuilder
         {
             throw new ArgumentException($"Operation '{operation}' is not defined for '{left.type.id}'.", nameof(operation));
         }
-        ShaderIrValue output = NewValue(comparison ? ShaderSourceType.Atomic("bool") : left.type);
+        ShaderIrValue output = NewValue(comparison ? new ShaderSourceType("bool") : left.type);
         m_instructions.Add(new ShaderIrInstruction(operation, [left, right], [output]));
         return output;
     }
@@ -207,7 +207,7 @@ public sealed partial class ShaderIrBuilder
         {
             throw new ArgumentException("Resource bindings cannot be selected as ordinary values.", nameof(whenTrue));
         }
-        if (!condition.type.IsEquivalentTo(ShaderSourceType.Atomic("bool")) || !whenTrue.type.IsEquivalentTo(whenFalse.type))
+        if (!condition.type.IsEquivalentTo(new ShaderSourceType("bool")) || !whenTrue.type.IsEquivalentTo(whenFalse.type))
         {
             throw new ArgumentException("Selection requires a scalar bool and two values of identical type.");
         }
@@ -252,7 +252,7 @@ public sealed partial class ShaderIrBuilder
         }
         else if (TryNumeric(type, out string scalar, out int columns, out int rows) && columns * rows > 1)
         {
-            expected = Enumerable.Repeat(ShaderSourceType.Atomic(scalar), columns * rows).ToArray();
+            expected = Enumerable.Repeat(new ShaderSourceType(scalar), columns * rows).ToArray();
         }
         else
         {
@@ -311,7 +311,7 @@ public sealed partial class ShaderIrBuilder
         else if (TryNumeric(type, out string scalar, out int columns, out int rows) && columns * rows > 1)
         {
             count = columns;
-            memberType = ShaderSourceType.Atomic(rows == 1 ? scalar : scalar + rows);
+            memberType = new ShaderSourceType(rows == 1 ? scalar : scalar + rows);
         }
         else
         {
@@ -437,7 +437,7 @@ public sealed partial class ShaderIrBuilder
         string type,
         ulong bits
     ) {
-        ShaderIrValue output = NewValue(ShaderSourceType.Atomic(type));
+        ShaderIrValue output = NewValue(new ShaderSourceType(type));
         m_instructions.Add(new ShaderIrInstruction(ShaderIrOperation.Constant, [], [output], constantBits: bits));
         return output;
     }

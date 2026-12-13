@@ -29,6 +29,7 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
     private readonly StandardBuildCaches m_standardBuildCaches = new();
     private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
+    private readonly FileLeaseSource m_leases = new();
     private readonly object m_gate = new();
     private CancellationTokenSource? m_cancellation;
     private bool m_canceled;
@@ -250,7 +251,7 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
         string path,
         CancellationToken cancellationToken
     ) {
-        Task<FileLease> pending = FileLease.AcquireAsync(path, Timeout.InfiniteTimeSpan, cancellationToken).AsTask();
+        Task<FileLease> pending = m_leases.AcquireAsync(path, Timeout.InfiniteTimeSpan, cancellationToken).AsTask();
         if (pending.IsCompleted)
         {
             return pending.GetAwaiter().GetResult();

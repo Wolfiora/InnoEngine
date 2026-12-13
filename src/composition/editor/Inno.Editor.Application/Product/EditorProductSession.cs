@@ -28,6 +28,7 @@ namespace Inno.Editor.Application;
 /// </summary>
 public sealed class EditorProductSession : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly LifetimeScope m_resources;
     private readonly int m_ownerThread;
     private readonly EngineHost m_engine;
@@ -73,7 +74,7 @@ public sealed class EditorProductSession : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         EngineHost engine = resources.Own(options.createEngineHost());
         EditorProject project = resources.Own(
-            EditorProject.Open(
+            new EditorProject(
                 options.projectDirectory,
                 engine,
                 options.dotnetHost,
@@ -82,7 +83,7 @@ public sealed class EditorProductSession : IDisposable
             )
         );
         ScopedAssetLookup authoringAssets = project.assets.ForScope(AssetDeploymentScope.AuthoringOnly);
-        using IDisposable assetsScope = AssetExecutionContext.EnterScope(authoringAssets);
+        using IDisposable assetsScope = new AssetExecutionContext().EnterScope(authoringAssets);
         using IDisposable settingsScope = project.settings.EnterExecutionScope();
         var frameBoundary = new Queue<Action>();
         EditorReloadCoordinator reloads = options.deferReloadsToFrameBoundary
@@ -206,7 +207,7 @@ public sealed class EditorProductSession : IDisposable
             m_engine.diagnostics,
             m_engine.types,
             m_engine.serialization,
-            AssetSerializationContext.Create(project.assets.ForScope(AssetDeploymentScope.AuthoringOnly)),
+            m_assetSerializationContext.Create(project.assets.ForScope(AssetDeploymentScope.AuthoringOnly)),
             m_session,
             scenes,
             identities,

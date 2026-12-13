@@ -18,6 +18,8 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
 {
     private readonly TaskRuntimePreparation m_taskRuntimePreparation = new();
     private readonly TaskRuntimeRequestKey m_taskRuntimeRequestKey = new();
+    private readonly PathBoundary m_paths = new();
+    private readonly FileLeaseSource m_leases = new();
     private readonly object m_cancellationGate = new();
     private readonly CancellationTokenSource m_cancellation = new();
     private bool m_finished;
@@ -88,7 +90,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
             string load = RequireAbsolute(LoadDirectory);
             string taskRoot = Path.GetDirectoryName(Path.GetDirectoryName(load))!;
             string cache = Path.Combine(Path.GetDirectoryName(taskRoot)!, "hosts");
-            PathBoundary.RequireUnlinkedPath(taskRoot, load);
+            m_paths.RequireUnlinkedPath(taskRoot, load);
             string[] targets = Targets.ToArray();
             string[] removed = RemoveProperties.ToArray();
             if (!File.Exists(project) || targets.Length == 0 || targets.Any(string.IsNullOrWhiteSpace))
@@ -129,7 +131,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
             engine.Yield();
             try
             {
-                ownership = FileLease.AcquireAsync(
+                ownership = m_leases.AcquireAsync(
                     artifacts + ".lock",
                     Timeout.InfiniteTimeSpan,
                     token

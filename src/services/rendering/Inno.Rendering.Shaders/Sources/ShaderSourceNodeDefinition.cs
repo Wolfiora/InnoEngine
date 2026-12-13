@@ -84,7 +84,7 @@ public sealed class ShaderSourceNodeDefinition : GraphNodeDefinition
         return m_ports;
     }
 
-    private static string TypeIdentity(ShaderSourceType type)
+    private string TypeIdentity(ShaderSourceType type)
     {
         if (type.elementType is null && type.fields.Count == 0 && type.storage is null)
         {

@@ -301,10 +301,12 @@ public sealed class NativeBuildRecipe
                     "DirectoryCleanupException.cs",
                     "FileSystemRename.cs",
                     "FileLease.cs",
+                    "FileLeaseSource.cs",
                     "PathBoundary.cs",
                     "ProcessOwnerStamp.cs",
                     "ProcessOwnerState.cs",
                     "ProcessOwnedDirectory.cs",
+                    "ProcessDirectoryStore.cs",
                     "ProcessOwnedDirectoryDescriptor.cs",
                     "CoordinatedFileLease.cs"
                 }

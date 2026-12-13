@@ -13,6 +13,8 @@ internal sealed class AvaloniaItemActions(
     IEditorInteractionHost interactions,
     Action<EditorActionRequest> enqueue
 ) {
+    private readonly AvaloniaRenameGesture m_rename = new();
+
     internal void Bind(
         Control target,
         Func<Selection> selected,
@@ -24,11 +26,11 @@ internal sealed class AvaloniaItemActions(
             args
         ) =>
         {
-            if (InlineEditableCaption.IsEditingSource(args.Source))
+            if (m_rename.IsEditingSource(args.Source))
             {
                 return;
             }
-            if (AvaloniaRenameGesture.Matches(args))
+            if (m_rename.Matches(args))
             {
                 args.Handled = Rename(FindCaption(selectedRow()), selected());
             }
@@ -108,7 +110,7 @@ internal sealed class AvaloniaItemActions(
              return null;
          });
 
-    private static InlineEditableCaption? FindCaption(Control? row)
+    private InlineEditableCaption? FindCaption(Control? row)
     {
         if (row is TreeViewItem { Header: Panel header })
         {
@@ -117,7 +119,7 @@ internal sealed class AvaloniaItemActions(
         return row?.FindDescendantOfType<InlineEditableCaption>();
     }
 
-    private static KeyModifiers PrimaryModifier(Control target)
+    private KeyModifiers PrimaryModifier(Control target)
         => target.GetPlatformSettings()?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
 
     internal readonly record struct Selection(

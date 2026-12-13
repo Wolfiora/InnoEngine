@@ -64,7 +64,7 @@ internal sealed partial class EditorExtensionCatalog
 
     private HotKeyGesture CreateShortcutGesture(EditorShortcutAttribute shortcut)
         => shortcut.primary
-           ? HotKeyGesture.Primary(shortcut.key, m_context.keyboard, shortcut.modifiers)
+           ? new HotKeyGesture(shortcut.key, m_context.keyboard, shortcut.modifiers)
            : new HotKeyGesture(shortcut.key, shortcut.modifiers, m_context.keyboard.superModifierLabel);
 
     private void ValidateActions(ActionRegistration[] actions)

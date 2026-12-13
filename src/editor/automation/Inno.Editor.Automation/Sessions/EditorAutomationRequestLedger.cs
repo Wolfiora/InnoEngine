@@ -12,6 +12,7 @@ internal sealed class EditorAutomationRequestLedger(
     int maximumRequests,
     int maximumResponseBytes
 ) {
+    private readonly EditorAutomationProtocol m_editorAutomationProtocol = new();
     private readonly Lock m_gate = new();
     private readonly Dictionary<Guid, Entry> m_seen = [];
     private readonly Dictionary<Guid, byte[]> m_responses = [];
@@ -23,7 +24,7 @@ internal sealed class EditorAutomationRequestLedger(
         EditorAutomationRequest request,
         Func<bool> enqueue
     ) {
-        byte[] digest = SHA256.HashData(EditorAutomationProtocol.WriteRequest(request));
+        byte[] digest = SHA256.HashData(m_editorAutomationProtocol.WriteRequest(request));
         lock (m_gate)
         {
             if (m_seen.TryGetValue(request.requestID, out Entry? previous))
@@ -139,7 +140,7 @@ internal sealed class EditorAutomationRequestLedger(
         artifactTransfer = null;
         if (receipt.artifact is not { disposition: EditorAutomationArtifactDisposition.InlineAvailable } artifact)
         {
-            return EditorAutomationProtocol.WriteResponse(receipt);
+            return m_editorAutomationProtocol.WriteResponse(receipt);
         }
         lock (m_gate)
         {
@@ -152,7 +153,7 @@ internal sealed class EditorAutomationRequestLedger(
             {
                 try
                 {
-                    byte[] metadata = EditorAutomationProtocol.WriteResponse(receipt);
+                    byte[] metadata = m_editorAutomationProtocol.WriteResponse(receipt);
                     artifactTransfer = new ArtifactTransfer(this, transfer);
                     return metadata;
                 }
@@ -162,7 +163,7 @@ internal sealed class EditorAutomationRequestLedger(
                     throw;
                 }
             }
-            return EditorAutomationProtocol.WriteResponse(
+            return m_editorAutomationProtocol.WriteResponse(
                 receipt with { artifact = artifact with { disposition = disposition } }
             );
         }
@@ -191,17 +192,17 @@ internal sealed class EditorAutomationRequestLedger(
         EditorActionArtifact? payload,
         Guid? connectionID
     ) {
-        byte[] bytes = EditorAutomationProtocol.WriteResponse(response);
+        byte[] bytes = m_editorAutomationProtocol.WriteResponse(response);
         if (response.artifact is { } artifact && payload is not null)
         {
             EditorAutomationResponse quota = response with
             {
-                artifact = EditorAutomationProtocol.Omit(artifact, EditorAutomationArtifactOmissionReason.QuotaExhausted)
+                artifact = m_editorAutomationProtocol.Omit(artifact, EditorAutomationArtifactOmissionReason.QuotaExhausted)
             };
             // A replay can lose its transfer slot or its bytes, so the longest pipe omission must also fit.
-            byte[] omissionBytes = EditorAutomationProtocol.WriteResponse(quota);
+            byte[] omissionBytes = m_editorAutomationProtocol.WriteResponse(quota);
             if (bytes.Length > maximumResponseBytes
-                || !EditorAutomationProtocol.FitsInlineResponse(bytes.Length, payload.byteCount)
+                || !m_editorAutomationProtocol.FitsInlineResponse(bytes.Length, payload.byteCount)
             ) {
                 response = quota;
                 bytes = omissionBytes;
@@ -212,8 +213,8 @@ internal sealed class EditorAutomationRequestLedger(
                 bytes = omissionBytes;
                 if (omitted.reason != EditorAutomationArtifactOmissionReason.QuotaExhausted)
                 {
-                    response = response with { artifact = EditorAutomationProtocol.Omit(artifact, omitted.reason) };
-                    bytes = EditorAutomationProtocol.WriteResponse(response);
+                    response = response with { artifact = m_editorAutomationProtocol.Omit(artifact, omitted.reason) };
+                    bytes = m_editorAutomationProtocol.WriteResponse(response);
                 }
             }
         }
@@ -248,7 +249,7 @@ internal sealed class EditorAutomationRequestLedger(
         {
             return Failure(replyID, "Running", "The request has not produced an outcome yet.") with
             {
-                data = EditorAutomationProtocol.Capture(
+                data = m_editorAutomationProtocol.Capture(
                     new Dictionary<string, string>(StringComparer.Ordinal) { ["requestState"] = entry.state.ToString() }
                 )
             };
@@ -262,7 +263,7 @@ internal sealed class EditorAutomationRequestLedger(
                 + "Query current state; do not repeat it with a new identity."
             );
         }
-        return EditorAutomationProtocol.ReadResponse(bytes) with { requestID = replyID };
+        return m_editorAutomationProtocol.ReadResponse(bytes) with { requestID = replyID };
     }
 
     private EditorAutomationResponse Failure(

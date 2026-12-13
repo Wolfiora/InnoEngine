@@ -4,14 +4,16 @@ using System.Reflection;
 
 namespace Inno.Core.Serialization;
 
-internal static class PropertySnapshotPipeline
+internal readonly struct PropertySnapshotPipeline
 {
-    internal static BinarySerializationNode CaptureData(
+    internal BinarySerializationNode CaptureData(
         ISerializable value,
         SerializationContext context,
         ConverterRegistryLease converters,
         BinarySerializationNode? previous
     ) {
+        var values = new ValuePipeline();
+        var propertyFormat = new PropertySnapshotBinaryFormat();
         IReadOnlyList<SerializationMemberMetadata> members = context
             .GetRequired<ISerializationMetadataSource>()
             .GetMetadata(value.GetType()).members;
@@ -32,7 +34,7 @@ internal static class PropertySnapshotPipeline
                                            && string.Equals(before[count].Key, member.name, StringComparison.Ordinal)
                                            ? before[count].Value
                                            : null;
-                SerializationNode node = ValuePipeline.Write(
+                SerializationNode node = values.Write(
                     member.GetValue(value),
                     member.type,
                     operation,
@@ -69,10 +71,10 @@ internal static class PropertySnapshotPipeline
             captured.RemoveRange(count, captured.Count - count);
         }
         var state = new PropertyDataCapture([.. captured]) { hasConverters = operation.converterWrites != 0 };
-        return new BinarySerializationNode(PropertySnapshotBinaryFormat.Encode(state.members)) { properties = state };
+        return new BinarySerializationNode(propertyFormat.Encode(state.members)) { properties = state };
     }
 
-    internal static SerializationPropertySnapshot CaptureProperty(
+    internal SerializationPropertySnapshot CaptureProperty(
         ISerializable value,
         string propertyName,
         SerializationContext context,
@@ -97,7 +99,7 @@ internal static class PropertySnapshotPipeline
         );
     }
 
-    internal static IReadOnlyList<SerializationPropertySnapshot> Capture(
+    internal IReadOnlyList<SerializationPropertySnapshot> Capture(
         ISerializable value,
         SerializationContext context,
         ConverterRegistryLease converters
@@ -119,13 +121,15 @@ internal static class PropertySnapshotPipeline
         return snapshots;
     }
 
-    internal static SerializationPropertyRestoreResult Restore(
+    internal SerializationPropertyRestoreResult Restore(
         ISerializable target,
         IReadOnlyList<SerializationPropertySnapshot> snapshots,
         SerializationPropertyRestoreMode mode,
         SerializationContext context,
         ConverterRegistryLease converters
     ) {
+        var binaryFormat = new BinarySerializationFormat();
+        var values = new ValuePipeline();
         IReadOnlyList<SerializationMemberMetadata> members = context
             .GetRequired<ISerializationMetadataSource>()
             .GetMetadata(target.GetType()).members;
@@ -158,8 +162,8 @@ internal static class PropertySnapshotPipeline
                 SerializationOperation.Checkpoint checkpoint = operation.CreateCheckpoint();
                 try
                 {
-                    SerializationNode node = BinarySerializationFormat.Decode(snapshot.dataSpan);
-                    object? value = ValuePipeline.Read(
+                    SerializationNode node = binaryFormat.Decode(snapshot.dataSpan);
+                    object? value = values.Read(
                         node,
                         member.type,
                         operation,
@@ -196,7 +200,7 @@ internal static class PropertySnapshotPipeline
         }
     }
 
-    private static void ValidateSnapshots(IReadOnlyList<SerializationPropertySnapshot> snapshots)
+    private void ValidateSnapshots(IReadOnlyList<SerializationPropertySnapshot> snapshots)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         for (int i = 0; i < snapshots.Count; i++)
@@ -213,23 +217,25 @@ internal static class PropertySnapshotPipeline
         }
     }
 
-    private static SerializationPropertySnapshot CaptureMember(
+    private SerializationPropertySnapshot CaptureMember(
         ISerializable value,
         SerializationMemberMetadata member,
         SerializationContext context,
         ConverterRegistryLease converters
     ) {
+        var values = new ValuePipeline();
+        var binaryFormat = new BinarySerializationFormat();
         var operation = new SerializationOperation(context, converters);
         try
         {
-            SerializationNode node = ValuePipeline.Write(
+            SerializationNode node = values.Write(
                 member.GetValue(value),
                 member.type,
                 operation,
                 AppendPath(member.name),
                 allowDefaultObject: false
             );
-            return new SerializationPropertySnapshot(member.name, member.type, BinarySerializationFormat.Encode(node));
+            return new SerializationPropertySnapshot(member.name, member.type, binaryFormat.Encode(node));
         }
         finally
         {
@@ -237,16 +243,16 @@ internal static class PropertySnapshotPipeline
         }
     }
 
-    private static bool IsRecoverable(Exception exception)
+    private bool IsRecoverable(Exception exception)
         => exception is not OutOfMemoryException
            and not StackOverflowException
            and not AccessViolationException
            and not OperationCanceledException;
 
-    private static Exception Unwrap(Exception exception)
+    private Exception Unwrap(Exception exception)
         => exception is TargetInvocationException { InnerException: not null } invocation
            ? invocation.InnerException!
            : exception;
 
-    private static string AppendPath(string name) => "$." + name;
+    private string AppendPath(string name) => "$." + name;
 }

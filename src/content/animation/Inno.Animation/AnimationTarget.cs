@@ -13,6 +13,14 @@ public readonly struct AnimationTarget : IEquatable<AnimationTarget>
     private readonly bool m_samplingOnly;
 
     /// <summary>
+    /// Creates a sampling-only target without a live object binding.
+    /// </summary>
+    public AnimationTarget()
+    {
+        m_samplingOnly = true;
+    }
+
+    /// <summary>
     /// Captures one currently registered destination in its original identity domain.
     /// </summary>
     /// <param name="identity">
@@ -28,18 +36,6 @@ public readonly struct AnimationTarget : IEquatable<AnimationTarget>
         m_identity = identity;
         m_samplingOnly = false;
     }
-
-    private AnimationTarget(bool samplingOnly)
-    {
-        m_identity = default;
-        m_runtimeIdentity = default;
-        m_samplingOnly = samplingOnly;
-    }
-
-    /// <summary>
-    /// Gets an explicit destination for sampling and markers without object binding.
-    /// </summary>
-    public static AnimationTarget samplingOnly => new(true);
 
     /// <summary>
     /// Gets whether this target deliberately omits object binding.

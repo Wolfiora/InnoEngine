@@ -79,18 +79,14 @@ public sealed class PlayerApplication
         {
             PlayerContentMetadata metadata = await options.contentSource.ReadMetadataAsync(cancellationToken);
             using SerializationGeneration serialization = engine.serialization.CaptureGeneration();
-            GameRuntimeManifest manifest = RuntimeManifestEnvelope.Decode(metadata.manifest.Span, serialization);
+            GameRuntimeManifest manifest = new RuntimeManifestEnvelope().Decode(metadata.manifest.Span, serialization);
             RuntimeContentCatalog catalog = serialization.Deserialize<RuntimeContentCatalog>(metadata.catalog.Span);
             catalog.Validate();
             if (catalog.runtimeAssemblyCount != manifest.modules.Sum(static module => module.assemblies.Length))
             {
                 throw new InvalidDataException("The content catalog and runtime manifest have different code closures.");
             }
-            ActivateRuntimeModules(
-                options.moduleActivator,
-                engine.modules,
-                GameCodeDeployment.FromManifest(manifest.modules)
-            );
+            ActivateRuntimeModules(options.moduleActivator, engine.modules, manifest.CreateDeployment());
             var pack = new ContentPackDescriptor(catalog.contentHash, catalog.packFileName);
             content = await options.contentSource.PrepareAsync(
                 pack,

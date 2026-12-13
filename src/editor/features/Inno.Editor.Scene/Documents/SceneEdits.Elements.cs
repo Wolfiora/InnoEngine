@@ -15,6 +15,8 @@ namespace Inno.Editor.Scene;
 
 public sealed partial class SceneEdits
 {
+    private readonly SceneElementSerialization m_sceneElementSerialization = new();
+
     /// <summary>
     /// Adds one component and records its identity, stable type, index, and persistent properties.
     /// </summary>
@@ -68,8 +70,8 @@ public sealed partial class SceneEdits
         GameObject owner = component.gameObject;
         GameScene scene = owner.scene;
         TypeRef typeRef = GetElementType(component);
-        byte[] state = SceneElementSerialization.CaptureState(component, m_workspace.serialization, m_workspace.assets);
-        SceneIncomingReferenceState[] incoming = SceneReferenceIndex.CaptureIncoming(component, scene, m_workspace);
+        byte[] state = m_sceneElementSerialization.CaptureState(component, m_workspace.serialization, m_workspace.assets);
+        SceneIncomingReferenceState[] incoming = m_workspace.references.CaptureIncoming(component, scene);
         int index = owner.GetComponentIndex(component);
         Guid componentID = component.identity.persistentID;
         Type componentType = component.GetType();
@@ -106,7 +108,7 @@ public sealed partial class SceneEdits
 
             RollbackAndRethrow(exception, () =>
             {
-                GameComponent restored = SceneElementSerialization.RestoreComponent(
+                GameComponent restored = m_sceneElementSerialization.RestoreComponent(
                     owner,
                     typeRef,
                     componentID,
@@ -116,7 +118,7 @@ public sealed partial class SceneEdits
                     m_workspace.assets
                 );
                 RequireElementRestore(restored, state);
-                RequireReferenceRestore(SceneReferenceIndex.RestoreIncoming(incoming, m_workspace));
+                RequireReferenceRestore(m_workspace.references.RestoreIncoming(incoming));
             });
         }
 
@@ -140,12 +142,12 @@ public sealed partial class SceneEdits
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(component.gameObject.scene);
         GameObject owner = component.gameObject;
-        byte[] before = SceneElementSerialization.CaptureState(component, m_workspace.serialization, m_workspace.assets);
+        byte[] before = m_sceneElementSerialization.CaptureState(component, m_workspace.serialization, m_workspace.assets);
         byte[] after;
         try
         {
             owner.ResetComponent(component);
-            after = SceneElementSerialization.CaptureState(component, m_workspace.serialization, m_workspace.assets);
+            after = m_sceneElementSerialization.CaptureState(component, m_workspace.serialization, m_workspace.assets);
         }
         catch (Exception exception)
         {
@@ -296,8 +298,8 @@ public sealed partial class SceneEdits
         {
             return false;
         }
-        byte[] state = SceneElementSerialization.CaptureState(system, m_workspace.serialization, m_workspace.assets);
-        SceneIncomingReferenceState[] incoming = SceneReferenceIndex.CaptureIncoming(system, scene, m_workspace);
+        byte[] state = m_sceneElementSerialization.CaptureState(system, m_workspace.serialization, m_workspace.assets);
+        SceneIncomingReferenceState[] incoming = m_workspace.references.CaptureIncoming(system, scene);
         int index = scene.GetSystemIndex(system);
         Guid systemID = system.identity.persistentID;
         TypeRef typeRef = GetElementType(system);
@@ -335,7 +337,7 @@ public sealed partial class SceneEdits
 
             RollbackAndRethrow(exception, () =>
             {
-                GameSystem restored = SceneElementSerialization.RestoreSystem(
+                GameSystem restored = m_sceneElementSerialization.RestoreSystem(
                     scene,
                     typeRef,
                     systemID,
@@ -345,7 +347,7 @@ public sealed partial class SceneEdits
                     m_workspace.assets
                 );
                 RequireElementRestore(restored, state);
-                RequireReferenceRestore(SceneReferenceIndex.RestoreIncoming(incoming, m_workspace));
+                RequireReferenceRestore(m_workspace.references.RestoreIncoming(incoming));
             });
         }
 
@@ -369,12 +371,12 @@ public sealed partial class SceneEdits
         GameScene scene = ResolveOwnerScene(system);
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
-        byte[] before = SceneElementSerialization.CaptureState(system, m_workspace.serialization, m_workspace.assets);
+        byte[] before = m_sceneElementSerialization.CaptureState(system, m_workspace.serialization, m_workspace.assets);
         byte[] after;
         try
         {
             scene.ResetSystem(system);
-            after = SceneElementSerialization.CaptureState(system, m_workspace.serialization, m_workspace.assets);
+            after = m_sceneElementSerialization.CaptureState(system, m_workspace.serialization, m_workspace.assets);
         }
         catch (Exception exception)
         {
@@ -517,7 +519,7 @@ public sealed partial class SceneEdits
         GameScene scene = owner?.scene ?? ResolveOwnerScene((MissingGameSystem)target);
         m_workspace.EnsureEditable(scene);
         int index = owner is null ? scene.GetSystemIndex((GameSystem)target) : owner.GetComponentIndex((GameComponent)target);
-        byte[] before = SceneElementSerialization.CaptureState(target, m_workspace.serialization, m_workspace.assets);
+        byte[] before = m_sceneElementSerialization.CaptureState(target, m_workspace.serialization, m_workspace.assets);
         byte[] after;
         try
         {
@@ -529,7 +531,7 @@ public sealed partial class SceneEdits
             {
                 ((MissingGameSystem)target).ReplaceSerializedState(candidate.properties);
             }
-            after = SceneElementSerialization.CaptureState(target, m_workspace.serialization, m_workspace.assets);
+            after = m_sceneElementSerialization.CaptureState(target, m_workspace.serialization, m_workspace.assets);
         }
         catch (Exception exception)
         {
@@ -570,7 +572,7 @@ public sealed partial class SceneEdits
         try
         {
             TypeRef typeRef = GetElementType(component);
-            byte[] state = SceneElementSerialization.CaptureState(component, m_workspace.serialization, m_workspace.assets);
+            byte[] state = m_sceneElementSerialization.CaptureState(component, m_workspace.serialization, m_workspace.assets);
             RecordElement(
                 historyName,
                 new SceneElementHistoryData(
@@ -623,7 +625,7 @@ public sealed partial class SceneEdits
                     existsBefore: false,
                     existsAfter: true,
                     beforeState: [],
-                    afterState: SceneElementSerialization.CaptureState(system, m_workspace.serialization, m_workspace.assets),
+                    afterState: m_sceneElementSerialization.CaptureState(system, m_workspace.serialization, m_workspace.assets),
                     incomingReferences: []
                 )
             );
@@ -653,5 +655,5 @@ public sealed partial class SceneEdits
     private void RequireElementRestore(
         EngineObject element,
         ReadOnlySpan<byte> data
-    ) => SceneElementSerialization.RestoreState(element, data, m_workspace.serialization, m_workspace.assets);
+    ) => m_sceneElementSerialization.RestoreState(element, data, m_workspace.serialization, m_workspace.assets);
 }

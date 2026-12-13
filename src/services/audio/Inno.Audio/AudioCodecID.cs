@@ -8,7 +8,22 @@ namespace Inno.Audio;
 public readonly record struct AudioCodecID
 {
     /// <summary>
-    /// Creates an open codec identifier.
+    /// Protocol value for the standard Waveform Audio codec.
+    /// </summary>
+    public const string WAV_ID = "audio/wav";
+
+    /// <summary>
+    /// Protocol value for the standard Free Lossless Audio Codec identifier.
+    /// </summary>
+    public const string FLAC_ID = "audio/flac";
+
+    /// <summary>
+    /// Protocol value for the standard MPEG Layer III codec.
+    /// </summary>
+    public const string MP3_ID = "audio/mpeg";
+
+    /// <summary>
+    /// Creates an open codec.
     /// </summary>
     /// <param name="value">
     /// Globally stable codec protocol value.
@@ -18,21 +33,6 @@ public readonly record struct AudioCodecID
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         this.value = value;
     }
-
-    /// <summary>
-    /// Gets the standard Waveform Audio codec identifier.
-    /// </summary>
-    public static AudioCodecID wav { get; } = new("audio/wav");
-
-    /// <summary>
-    /// Gets the standard Free Lossless Audio Codec identifier.
-    /// </summary>
-    public static AudioCodecID flac { get; } = new("audio/flac");
-
-    /// <summary>
-    /// Gets the standard MPEG Layer III codec identifier.
-    /// </summary>
-    public static AudioCodecID mp3 { get; } = new("audio/mpeg");
 
     /// <summary>
     /// Gets the globally stable protocol value.

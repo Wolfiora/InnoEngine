@@ -81,7 +81,7 @@ public sealed class RenderGraphValidationTests
         => new(
             1,
             new GraphicsCapabilities(
-                GraphicsApi.noop,
+                new GraphicsApi(GraphicsApi.NOOP_ID),
                 GraphicsCapability.None,
                 new GraphicsLimits(maxViews, 8, 16_384, 16),
                 Enum.GetValues<RenderTextureFormat>(),

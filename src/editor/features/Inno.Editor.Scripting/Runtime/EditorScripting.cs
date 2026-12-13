@@ -21,6 +21,10 @@ namespace Inno.Editor.Scripting;
 [EditorModule("editor-scripting", order: 100)]
 internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IEditorAuthoring
 {
+    internal const string MAIN_MENU_AREA = "editor/main-menu";
+    internal const string RELOAD_SCRIPTING = "scripting/reload";
+    internal const string RELOAD_PLUGINS = "scripting/reload-plugins";
+
     private readonly AssetPipeline m_assets;
     private readonly ModuleHost m_modules;
     private readonly PluginEnvironment m_plugins;
@@ -29,8 +33,10 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     private readonly ScriptAuthoringSession m_authoring;
     private readonly Logger m_log;
     private readonly DiagnosticHub m_diagnostics;
+    private readonly ScriptDiagnosticPublisher m_reports;
     private ScriptReloadHost? m_manager;
-    private ScriptExecutionSession? m_execution;
+    private ExecutionRegistration? m_binding;
+    private bool m_stopping;
     private bool m_refreshAuthoring;
     private Task<ScriptCompilationResult>? m_compilation;
     private ScriptCompilationTicket? m_compilationTicket;
@@ -59,8 +65,11 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(compiler);
         ArgumentNullException.ThrowIfNull(reloads);
-        ArgumentNullException.ThrowIfNull(authoring);
+        ArgumentNullException.ThrowIfNull(logs);
         ArgumentNullException.ThrowIfNull(diagnostics);
+        ArgumentNullException.ThrowIfNull(authoring);
+
+        m_reports = new ScriptDiagnosticPublisher(diagnostics);
         m_diagnostics = diagnostics;
         m_assets = assets;
         m_plugins = plugins;
@@ -68,7 +77,6 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         m_compiler = compiler;
         m_authoring = authoring;
         m_reloads = reloads;
-        ArgumentNullException.ThrowIfNull(logs);
         m_log = logs.CreateLogger<EditorScripting>();
     }
 
@@ -78,11 +86,18 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     public override bool blocksFollowingUpdates => m_blockFollowingUpdates;
 
     /// <inheritdoc/>
-    public ScriptAuthoringSession authoring => m_authoring;
+    public ScriptAuthoringSession authoring
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(m_stopping, this);
+            return m_authoring;
+        }
+    }
 
     /// <inheritdoc/>
     public bool requiresExclusiveProgress
-        => m_execution is null && isCompiling
+        => m_binding is null && isCompiling
            && (m_compilation is not null || m_liveProjection is not null
                || m_hideCompilationOnNextUpdate)
            && m_reloads.CanActivateReload(out _);
@@ -128,7 +143,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         get
         {
             ScriptReloadProgress? current = m_manager?.progress;
-            string message = m_activationFailure ?? (m_execution is null && !m_reloads.CanActivateReload(out string? reason)
+            string message = m_activationFailure ?? (m_binding is null && !m_reloads.CanActivateReload(out string? reason)
                                                      ? reason ?? "Waiting for Play Mode to stop."
                                                      : current?.stage ?? "Initializing project scripting.");
             if (m_manager?.isCompilationTakingLong == true && m_activationFailure is null)
@@ -153,7 +168,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
 
     /// <inheritdoc/>
     public ScriptCompilationResult? authoringCompilation
-        => m_manager is { isFaulted: false } && !isCompiling ? m_manager.activeCompilation : null;
+        => !m_stopping && m_manager is { isFaulted: false } && !isCompiling ? m_manager.activeCompilation : null;
 
     /// <summary>
     /// Gets the ticket for the newest accepted compilation, or null when idle; rejected requests do not replace it.
@@ -164,12 +179,12 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     public IDisposable BindExecution(ScriptExecutionSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        if (m_execution is not null || session.active is null || m_manager is null)
+        if (m_binding is not null || session.active is null || !isAvailable)
         {
             throw new InvalidOperationException("Live compilation requires one published execution world.");
         }
-        m_execution = session;
-        return new ExecutionRegistration(this, session);
+        m_binding = new ExecutionRegistration(this, session);
+        return m_binding;
     }
 
     /// <summary>
@@ -182,6 +197,11 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     {
         var ticket = new ScriptCompilationTicket(++m_nextRequestID, "Script compilation is queued.");
         ScriptReloadHost? manager = m_manager;
+        if (m_stopping)
+        {
+            ticket.MarkFailed(result: null, "Project scripting has stopped.");
+            return ticket;
+        }
         if (!m_reloads.CanRequestReload(out string? reason))
         {
             ticket.MarkFailed(result: null, reason ?? "Stop Play Mode before requesting compilation.");
@@ -209,7 +229,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     /// <inheritdoc/>
     public void CancelCompilation(long operationID)
     {
-        if (m_manager?.progress.operationID == operationID)
+        if (!m_stopping && m_manager?.progress.operationID == operationID)
         {
             m_manager.CancelCompilation(operationID);
         }
@@ -221,9 +241,10 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     internal bool isCompiling
         => m_manager?.isFaulted != true && (hasActiveWork || m_manager?.isCompilationPending == true);
 
-    internal bool isAvailable => m_manager is not null;
+    internal bool isAvailable => !m_stopping && m_manager is not null;
 
-    internal bool canReload => m_manager is { isFaulted: false } && !hasActiveWork && m_reloads.CanRequestReload(out _);
+    internal bool canReload
+        => isAvailable && m_manager is { isFaulted: false } && !hasActiveWork && m_reloads.CanRequestReload(out _);
 
     /// <summary>
     /// Initializes this feature when its owning runtime becomes active.
@@ -233,6 +254,8 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     /// </param>
     protected override void OnStart(EditorContext context)
     {
+        ObjectDisposedException.ThrowIf(m_stopping, this);
+
         m_manager = new ScriptReloadHost(
             new ScriptReloadOptions(),
             m_compiler,
@@ -286,14 +309,14 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
             if (failure is not null && m_activationFailure != failure.Message)
             {
                 m_activationFailure = failure.Message;
-                ScriptDiagnosticPublisher.PublishUnloadFailure(failure);
+                m_reports.PublishUnloadFailure(failure);
                 m_showCompilation = false;
             }
             return;
         }
 
         // The live world publishes through its own frame gate. Authoring stays pinned until Play exits.
-        if (m_execution is null && !m_reloads.CanActivateReload(out string? waitingReason))
+        if (m_binding is null && !m_reloads.CanActivateReload(out string? waitingReason))
         {
             if (m_manager?.isCompilationPending == true && !m_reportedReloadWait)
             {
@@ -362,11 +385,11 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     private void CompleteCompilation()
     {
         Task<ScriptCompilationResult>? compilation = m_compilation;
-        if (compilation is null || !compilation.IsCompleted || m_manager is null)
+        if (m_stopping || compilation is null || !compilation.IsCompleted || m_manager is null)
         {
             return;
         }
-        if (m_execution is null && !m_reloads.CanActivateReload(out _))
+        if (m_binding is null && !m_reloads.CanActivateReload(out _))
         {
             return;
         }
@@ -378,14 +401,14 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
             ScriptCompilationResult result = compilation.GetAwaiter().GetResult();
             if (WaitForLatestInputs(ticket))
             {
-                m_execution?.Discard();
+                m_binding?.session?.Discard();
                 return;
             }
-            if (m_execution is { } execution)
+            if (m_binding?.session is { } execution)
             {
                 if (!execution.isPreparing)
                 {
-                    ScriptDiagnosticPublisher.PublishCompilation(result);
+                    m_reports.PublishCompilation(result);
                     if (!result.success)
                     {
                         m_plugins.RollbackPending();
@@ -401,13 +424,10 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
                 }
                 m_refreshAuthoring = true;
                 m_activationFailure = null;
-                ScriptDiagnosticPublisher.ClearReload();
+                m_reports.ClearReload();
                 // Project only frozen compiler inputs. Keep the first frame free of IDE file IO.
                 var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                Task work = JobResourceManager.instance.RunAsync(
-                    () => m_compiler.GenerateProjectFiles(result, cancellation.Token),
-                    cancellation.Token
-                );
+                Task work = GenerateLiveProjectionAsync(result, cancellation.Token);
                 m_playRetirement = m_playRetirement.IsCompletedSuccessfully
                                    ? execution.retirement
                                    : Task.WhenAll(m_playRetirement, execution.retirement);
@@ -419,7 +439,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
                 preparing = true;
                 return;
             }
-            ScriptDiagnosticPublisher.PublishCompilation(result);
+            m_reports.PublishCompilation(result);
             if (result.success)
             {
                 m_blockFollowingUpdates = true;
@@ -431,7 +451,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
                 }
 
                 m_activationFailure = null;
-                ScriptDiagnosticPublisher.ClearReload();
+                m_reports.ClearReload();
                 FinishCompletion(
                     new PendingCompletion(ticket, result, true, "Script generation compiled and published.")
                 );
@@ -443,7 +463,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
                 {
                     m_blockFollowingUpdates = true;
                     m_activationFailure = null;
-                    ScriptDiagnosticPublisher.ClearReload();
+                    m_reports.ClearReload();
                     FinishCompletion(
                         new PendingCompletion(
                             ticket,
@@ -475,7 +495,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
             }
             m_activationFailure = $"Script generation activation failed: {exception.Message}";
             ticket?.MarkFailed(ticket.result, $"Script generation activation failed: {exception.Message}");
-            ScriptDiagnosticPublisher.PublishReloadFailure(exception);
+            m_reports.PublishReloadFailure(exception);
             m_log.Write(LogLevel.Error, "Script assembly reload failed: {0}", [exception]);
         }
         finally
@@ -503,22 +523,31 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         return true;
     }
 
+    // Capture synchronous Jobs admission failures in the projection task after world publication.
+    private async Task GenerateLiveProjectionAsync(
+        ScriptCompilationResult result,
+        CancellationToken cancellationToken
+    ) => await JobResourceManager.instance.RunAsync(
+        () => m_compiler.GenerateProjectFiles(result, cancellationToken),
+        cancellationToken
+    ).ConfigureAwait(false);
+
     private void FinishLiveProjection(LiveProjection projection)
     {
         string status = "The requested Play generation was published.";
         try
         {
             projection.work.GetAwaiter().GetResult();
-            ScriptDiagnosticPublisher.ClearIdeProjection();
+            m_reports.ClearIdeProjection();
         }
-        catch (OperationCanceledException) when (m_manager?.isCompilationPending == true)
+        catch (OperationCanceledException) when (m_stopping || m_manager?.isCompilationPending == true)
         {
             status = "The Play generation was published, but IDE project generation was canceled.";
         }
         catch (Exception exception)
         {
             status = "The Play generation was published, but IDE project generation failed.";
-            ScriptDiagnosticPublisher.PublishIdeProjectionFailure(exception);
+            m_reports.PublishIdeProjectionFailure(exception);
             m_log.Write(LogLevel.Warn, "Play IDE project generation failed: {0}", [exception]);
         }
         finally
@@ -557,12 +586,12 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         {
             ScriptReloadHost manager = m_manager ?? throw new InvalidOperationException("Project scripting is not available.");
             manager.GenerateProjectFiles(compilation);
-            ScriptDiagnosticPublisher.ClearIdeProjection();
+            m_reports.ClearIdeProjection();
             return true;
         }
         catch (Exception exception)
         {
-            ScriptDiagnosticPublisher.PublishIdeProjectionFailure(exception);
+            m_reports.PublishIdeProjectionFailure(exception);
             m_log.Write(LogLevel.Warn, "Script generation activated, but IDE project generation failed: {0}", [exception]);
             return false;
         }
@@ -599,12 +628,10 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
 
     private void DisposeManager()
     {
-        if (m_manager is null)
-        {
-            ScriptDiagnosticPublisher.ClearAll();
-            return;
-        }
+        m_stopping = true;
+        if (m_manager is null) return;
 
+        m_binding?.Dispose();
         if (m_liveProjection is { } projection)
         {
             projection.cancellation.Cancel();
@@ -622,35 +649,49 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         }
         m_currentTicket?.MarkCanceled("Project scripting stopped before this request could activate.");
         m_manager = null;
+        m_currentTicket = null;
         m_compilation = null;
         m_compilationTicket = null;
         m_hideCompilationOnNextUpdate = false;
         m_showCompilation = false;
         m_blockFollowingUpdates = false;
         m_activationFailure = null;
-        ScriptDiagnosticPublisher.ClearAll();
+        m_reports.ClearAll();
     }
 
-    private sealed class ExecutionRegistration(
-        EditorScripting owner,
-        ScriptExecutionSession session
-    ) : IDisposable
+    private sealed class ExecutionRegistration : IDisposable
     {
+        private EditorScripting? m_owner;
+
+        internal ExecutionRegistration(
+            EditorScripting owner,
+            ScriptExecutionSession session
+        ) {
+            m_owner = owner;
+            this.session = session;
+        }
+
         /// <inheritdoc/>
         public void Dispose()
         {
-            if (!ReferenceEquals(owner.m_execution, session))
+            if (m_owner is not { } owner || !ReferenceEquals(owner.m_binding, this) || session is null)
             {
                 return;
             }
+
+            // Keep the registration retryable when a candidate is still retiring.
             session.Discard();
-            owner.m_execution = null;
-            if (owner.m_refreshAuthoring)
+            session = null;
+            m_owner = null;
+            owner.m_binding = null;
+            if (owner.m_refreshAuthoring && !owner.m_stopping)
             {
                 owner.m_refreshAuthoring = false;
                 owner.QueueReload(static manager => manager.RecompileScripting(), supersedeCurrentTicket: false);
             }
         }
+
+        internal ScriptExecutionSession? session { get; private set; }
     }
 
     private sealed record LiveProjection(

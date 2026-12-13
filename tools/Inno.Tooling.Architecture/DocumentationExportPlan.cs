@@ -18,6 +18,7 @@ internal static class DocumentationExportPlan
         CancellationToken cancellationToken
     ) {
         var managedProjectGraphCapture = new ManagedProjectGraphCapture();
+        var atomicFile = new AtomicFile();
         ArgumentNullException.ThrowIfNull(arguments);
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int index = 0; index < arguments.Length; index += 2)
@@ -186,7 +187,7 @@ internal static class DocumentationExportPlan
                 reusedScripts.Add(model, reused);
             }
         }
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             output,
             JsonSerializer.SerializeToUtf8Bytes(new
             {

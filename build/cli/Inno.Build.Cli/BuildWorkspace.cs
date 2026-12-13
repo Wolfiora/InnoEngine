@@ -26,6 +26,9 @@ namespace Inno.Build.Cli;
 internal sealed class BuildWorkspace : IDisposable
 {
     private readonly BuildComposition m_buildComposition = new();
+    private readonly AssetSample m_assetSample = new();
+    private readonly ProcessDirectoryStore m_directories = new();
+    private readonly AtomicDirectory m_atomicDirectory = new();
     private readonly EngineHost m_engine;
     private readonly ProjectSettingsStore m_settings;
     private readonly AssetPipeline m_assets;
@@ -148,7 +151,7 @@ internal sealed class BuildWorkspace : IDisposable
             .ToArray();
         string destination = Path.GetFullPath(outputDirectory);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        using ProcessOwnedDirectory stagingOwner = ProcessOwnedDirectory.CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken)
+        using ProcessOwnedDirectory stagingOwner = m_directories.CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -168,7 +171,7 @@ internal sealed class BuildWorkspace : IDisposable
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                AtomicDirectory.Install(staging, destination);
+                m_atomicDirectory.Install(staging, destination);
             }
             catch (DirectoryCleanupException cleanupFailure)
             {
@@ -210,8 +213,8 @@ internal sealed class BuildWorkspace : IDisposable
     private string FindDefaultStartupScene()
     {
         foreach (AssetFileEntry entry in m_assets.GetFileSystemEntries(includeDirectories: false)
-            .Where(static entry => entry.source == AssetSourceID.project)
-            .Where(static entry => !AssetSample.IsRuntimeExcluded(entry.assetPath, isDirectory: false))
+            .Where(static entry => entry.source == new AssetSourceID())
+            .Where(entry => !m_assetSample.IsRuntimeExcluded(entry.assetPath, isDirectory: false))
             .OrderBy(static entry => entry.assetPath.localPath, StringComparer.Ordinal)
         ) {
             if (m_assets.TryGetAssetType(entry.assetPath, out Type? type) && type == typeof(SceneAsset))
@@ -256,9 +259,9 @@ internal sealed class BuildWorkspace : IDisposable
                     .Build();
                 var sources = new PluginSourceService(engine.serialization, pluginsRoot, libraryRoot);
                 PluginScanResult scan = sources.Scan();
-                AssetPipelineOptions options = AssetPipelineOptions.Create(assetsRoot, libraryRoot);
+                var options = new AssetPipelineOptions(assetsRoot, libraryRoot);
                 AssetSourceMount projectMount = options.sourceMounts!.Single(static mount => (
-                    mount.id == AssetSourceID.project
+                    mount.id == new AssetSourceID()
                 ));
                 assets = new AssetPipeline(
                     engine.modules,
@@ -274,7 +277,7 @@ internal sealed class BuildWorkspace : IDisposable
                         sourceMounts =
                         [
                             projectMount,
-                            .. PluginSourceService.GetActivatableMounts(scan)
+                            .. scan.mounts
                         ]
                     }
                 );
@@ -282,8 +285,8 @@ internal sealed class BuildWorkspace : IDisposable
                     new FileByteDocumentStore(Path.GetFullPath(Path.Combine(projectRoot, SettingsFileNames.PROJECT))),
                     engine.types,
                     engine.serialization,
-                    ProjectID.FromName(new DirectoryInfo(projectRoot).Name),
-                    AssetSerializationContext.Create(assets)
+                    new ProjectName().Project(new DirectoryInfo(projectRoot).Name),
+                    new AssetSerializationContext().Create(assets)
                 );
                 plugins = new PluginEnvironment(
                     assets,

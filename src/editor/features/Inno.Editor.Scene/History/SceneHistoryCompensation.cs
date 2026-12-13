@@ -5,13 +5,12 @@ using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-internal static class SceneHistoryCompensation
+internal sealed class SceneHistoryCompensation(EditorSceneWorkspace workspace)
 {
-    internal static SceneHistoryCompensationResult RemoveCreatedObjects(
+    internal SceneHistoryCompensationResult RemoveCreatedObjects(
         GameScene scene,
         IReadOnlySet<GameObject> existing,
-        string description,
-        EditorSceneWorkspace workspace
+        string description
     ) {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(existing);
@@ -28,8 +27,7 @@ internal static class SceneHistoryCompensation
             SceneHistoryCompensationResult result = Remove(
                 gameObject,
                 () => scene.DestroyObject(gameObject),
-                $"{description} GameObject '{gameObject.identity.persistentID}'",
-                workspace
+                $"{description} GameObject '{gameObject.identity.persistentID}'"
             );
             statePreserved &= result.statePreserved;
             if (!string.IsNullOrWhiteSpace(result.message))
@@ -46,16 +44,13 @@ internal static class SceneHistoryCompensation
             statePreserved = false;
             messages.Add($"{description} left {survivors.Length} untracked GameObject(s) in the scene.");
         }
-        return statePreserved
-               ? SceneHistoryCompensationResult.Preserved(string.Join(" ", messages))
-               : SceneHistoryCompensationResult.Lost(string.Join(" ", messages));
+        return new SceneHistoryCompensationResult(statePreserved, string.Join(" ", messages));
     }
 
-    internal static SceneHistoryCompensationResult Remove(
+    internal SceneHistoryCompensationResult Remove(
         EngineObject target,
         Func<bool> remove,
-        string description,
-        EditorSceneWorkspace workspace
+        string description
     ) {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(remove);
@@ -75,7 +70,8 @@ internal static class SceneHistoryCompensation
         bool remainsRegistered = ReferenceEquals(workspace.Find<EngineObject>(persistentID), target);
         if (target.isDestroyed && !remainsRegistered)
         {
-            return SceneHistoryCompensationResult.Preserved(
+            return new SceneHistoryCompensationResult(
+                statePreserved: true,
                 failure is null
                 ? string.Empty
                 : $"{description} was removed, but its destruction callback failed: {failure.Message}"
@@ -84,12 +80,14 @@ internal static class SceneHistoryCompensation
 
         if (failure is not null)
         {
-            return SceneHistoryCompensationResult.Lost(
+            return new SceneHistoryCompensationResult(
+                statePreserved: false,
                 $"{description} did not reach the destroyed and unregistered postcondition "
                 + $"after removal threw: {failure.Message}"
             );
         }
-        return SceneHistoryCompensationResult.Lost(
+        return new SceneHistoryCompensationResult(
+            statePreserved: false,
             reportedRemoved
             ? $"{description} reported successful removal but did not reach the destroyed and unregistered postcondition."
             : $"{description} could not be fully destroyed and unregistered."
@@ -100,8 +98,4 @@ internal static class SceneHistoryCompensation
 internal readonly record struct SceneHistoryCompensationResult(
     bool statePreserved,
     string message
-) {
-    internal static SceneHistoryCompensationResult Preserved(string message) => new(true, message);
-
-    internal static SceneHistoryCompensationResult Lost(string message) => new(false, message);
-}
+);

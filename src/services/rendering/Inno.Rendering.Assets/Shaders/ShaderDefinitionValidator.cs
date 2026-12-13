@@ -11,7 +11,7 @@ namespace Inno.Rendering.Assets;
 /// Validates the source-free material, pass and technique contract shared by graph compilation and deployed shaders.
 /// </summary>
 [StableTypeID("196d9066-fe0d-5bd7-b763-0395296f7d88")]
-public static class ShaderDefinitionValidator
+public sealed class ShaderDefinitionValidator
 {
     /// <summary>
     /// Checks declaration identities, resource kinds, stage visibility and open technique mappings without mutating the candidate.
@@ -28,7 +28,7 @@ public static class ShaderDefinitionValidator
     /// <exception cref="ArgumentNullException">
     /// The definition is null.
     /// </exception>
-    public static IReadOnlyList<ShaderDiagnostic> Validate(
+    public IReadOnlyList<ShaderDiagnostic> Validate(
         ShaderDefinition definition,
         GraphicsCapabilities? capabilities = null
     ) {
@@ -53,7 +53,7 @@ public static class ShaderDefinitionValidator
         }
         foreach (ShaderPropertyDefinition property in definition.properties)
         {
-            if (!Enum.IsDefined(property.type) || !ShaderPropertyDefinition.IsBindingKindCompatible(property.type, property.bindingKind))
+            if (!Enum.IsDefined(property.type) || !property.IsBindingKindCompatible(property.type, property.bindingKind))
             {
                 Error(
                     "SHADER_PROPERTY_BINDING_INCOMPATIBLE",

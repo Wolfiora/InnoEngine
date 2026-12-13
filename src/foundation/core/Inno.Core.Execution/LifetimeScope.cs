@@ -97,7 +97,7 @@ public sealed class LifetimeScope : IDisposable, IAsyncDisposable
             lock (m_sync)
             {
                 return !m_canceling && !m_disposing && m_blockedWorkFailure is null && m_tasks.All(static task => (
-                    task.IsCompleted && (task.Exception is not Exception failure || RetirementPendingException.Find(failure) is null)
+                    task.IsCompleted && (task.Exception is not Exception failure || new RetirementFailure(failure).FindPending() is null)
                 ));
             }
         }
@@ -205,7 +205,7 @@ public sealed class LifetimeScope : IDisposable, IAsyncDisposable
         {
             m_cancellation.Cancel();
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is not null)
         {
             lock (m_sync)
             {
@@ -217,7 +217,7 @@ public sealed class LifetimeScope : IDisposable, IAsyncDisposable
         {
             lock (m_sync)
             {
-                RetirementPendingException.CollectCompletedFailures(exception, m_retirementFailures);
+                new RetirementFailure(exception).CollectCompletedFailures(m_retirementFailures);
             }
             throw;
         }
@@ -267,7 +267,7 @@ public sealed class LifetimeScope : IDisposable, IAsyncDisposable
             {
                 Cancel();
             }
-            catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
+            catch (Exception exception) when (new RetirementFailure(exception).FindPending() is not null)
             {
                 throw;
             }
@@ -305,7 +305,7 @@ public sealed class LifetimeScope : IDisposable, IAsyncDisposable
         {
             Cancel();
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is not null)
         {
             throw;
         }
@@ -345,7 +345,7 @@ public sealed class LifetimeScope : IDisposable, IAsyncDisposable
             {
                 if (task.Exception is not null)
                 {
-                    if (RetirementPendingException.Find(task.Exception) is not null)
+                    if (new RetirementFailure(task.Exception).FindPending() is not null)
                     {
                         m_blockedWorkFailure = task.Exception;
                         throw m_blockedWorkFailure;
@@ -370,9 +370,9 @@ public sealed class LifetimeScope : IDisposable, IAsyncDisposable
             {
                 resource.Dispose();
             }
-            catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
+            catch (Exception exception) when (new RetirementFailure(exception).FindPending() is not null)
             {
-                RetirementPendingException.CollectCompletedFailures(exception, m_retirementFailures);
+                new RetirementFailure(exception).CollectCompletedFailures(m_retirementFailures);
                 throw;
             }
             catch (Exception exception)
@@ -483,7 +483,7 @@ public sealed class LifetimeScope : IDisposable, IAsyncDisposable
                 m_tasks.Remove(completion.Task);
             }
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is not null)
         {
             completion.SetException(exception);
         }

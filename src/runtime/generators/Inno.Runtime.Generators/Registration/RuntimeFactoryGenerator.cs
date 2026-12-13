@@ -19,7 +19,7 @@ public sealed class RuntimeFactoryGenerator : IIncrementalGenerator
         IncrementalValueProvider<(Compilation left, AnalyzerConfigOptionsProvider right)> inputs = context.CompilationProvider.Combine(
             context.AnalyzerConfigOptionsProvider
         );
-        context.RegisterSourceOutput(inputs, static (
+        context.RegisterSourceOutput(inputs, (
             output,
             input
         ) =>
@@ -33,7 +33,7 @@ public sealed class RuntimeFactoryGenerator : IIncrementalGenerator
         });
     }
 
-    private static void Generate(
+    private void Generate(
         SourceProductionContext output,
         Compilation compilation
     ) {

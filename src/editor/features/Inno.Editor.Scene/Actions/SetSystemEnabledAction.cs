@@ -13,8 +13,8 @@ internal sealed class SetSystemEnabledAction(SceneEdits edits) : EditorAction<Ga
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<GameSystem, bool> context)
         => context.targets.Count == 1 && context.target is not MissingGameSystem && edits.CanEdit(context.target)
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Select exactly one available system in an editable scene.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("Select exactly one available system in an editable scene.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameSystem, bool> context)
@@ -25,6 +25,6 @@ internal sealed class SetSystemEnabledAction(SceneEdits edits) : EditorAction<Ga
             () => context.target.enabled = context.argument,
             context.argument ? "Enable GameSystem" : "Disable GameSystem"
         );
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

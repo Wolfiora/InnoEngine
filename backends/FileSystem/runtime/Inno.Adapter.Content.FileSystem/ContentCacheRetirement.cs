@@ -6,12 +6,14 @@ using Inno.Core.IO;
 
 namespace Inno.Adapter.Content.FileSystem;
 
-internal static class ContentCacheRetirement
+internal sealed class ContentCacheRetirement
 {
-    internal static async ValueTask<IReadOnlyList<string>> RetireAsync(
+    internal async ValueTask<IReadOnlyList<string>> RetireAsync(
         string cache,
         string current
     ) {
+        var paths = new PathBoundary();
+        var leasesService = new FileLeaseSource();
         List<string> failures = [];
         string root = Path.Combine(cache, "generations");
         foreach (string directory in Directory.EnumerateDirectories(root))
@@ -27,14 +29,14 @@ internal static class ContentCacheRetirement
                 {
                     throw new IOException("An unrecognized directory cannot be retired as a cache generation.");
                 }
-                PathBoundary.RequireUnlinkedPath(cache, directory);
-                string lockPath = PathBoundary.RequireUnlinkedPath(cache, Path.Combine(cache, "leases", name + ".lock"));
+                paths.RequireUnlinkedPath(cache, directory);
+                string lockPath = paths.RequireUnlinkedPath(cache, Path.Combine(cache, "leases", name + ".lock"));
                 if (!File.Exists(lockPath))
                 {
                     throw new IOException("The generation lease is missing; existing reader ownership cannot be proven.");
                 }
-                using FileLease lease = await FileLease.AcquireAsync(lockPath, TimeSpan.Zero).ConfigureAwait(false);
-                foreach (string file in PathBoundary.EnumerateFiles(directory))
+                using FileLease lease = await leasesService.AcquireAsync(lockPath, TimeSpan.Zero).ConfigureAwait(false);
+                foreach (string file in paths.EnumerateFiles(directory))
                 {
                     _ = file;
                 }

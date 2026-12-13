@@ -19,11 +19,6 @@ public sealed class GamePresentationSettings : ISerializable
     public const string SETTING_PROTOCOL_ID = "inno.runtime.game-presentation";
 
     /// <summary>
-    /// Gets the stable project-setting identity for game presentation.
-    /// </summary>
-    public static ProjectSettingID settingID => new(SETTING_PROTOCOL_ID);
-
-    /// <summary>
     /// Gets or sets whether the complete reference frame is fitted inside the available surface.
     /// </summary>
     [SerializableProperty]

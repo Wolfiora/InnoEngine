@@ -19,6 +19,8 @@ namespace Inno.Audio.Runtime;
 [RuntimeSubsystem("inno.runtime.audio", order = 500, dependencies = ["inno.runtime.scene"])]
 public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
 {
+    private readonly AudioExecutionContext m_audioExecutionContext = new();
+
     private readonly IAssetArtifactLookup m_artifacts;
     private readonly Func<ContentReadScope>? m_contentScopeProvider;
     private readonly Func<IAudioDevice>? m_deviceRecoveryFactory;
@@ -103,7 +105,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
         {
             m_mixer = new AudioMixerOwner(m_device, m_extensions, m_extensions.Fault, m_extensions.RetireBackend);
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -176,7 +178,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     public IDisposable EnterExecutionScope()
     {
         EnsureActive();
-        return AudioExecutionContext.EnterScope(this);
+        return m_audioExecutionContext.EnterScope(this);
     }
 
     /// <summary>
@@ -188,7 +190,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     /// <returns>
     /// A preparing voice handle owned by the current device generation.
     /// </returns>
-    public AudioVoiceHandle Play(AudioClipAsset clip) => Play(clip, AudioPlayOptions.defaultValue);
+    public AudioVoiceHandle Play(AudioClipAsset clip) => Play(clip, new AudioPlayOptions());
 
     /// <summary>
     /// Starts one clip using explicit playback parameters.
@@ -515,7 +517,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
         {
             replacementMixer = m_candidateRetirement.Prepare(m_mixer);
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -525,7 +527,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
             {
                 m_extensions.RetireBackend(m_candidateRetirement.Dispose);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -545,7 +547,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
             {
                 m_extensions.RetireBackend(m_candidateRetirement.Dispose);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -645,7 +647,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
             );
             return true;
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -658,7 +660,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
                     m_extensions.RetireBackend(candidate.Dispose);
                 }
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -775,7 +777,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
             {
                 m_extensions.Dispose();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -790,7 +792,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
         {
             m_candidateRetirement?.Dispose();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -839,7 +841,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
                         break;
                 }
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }

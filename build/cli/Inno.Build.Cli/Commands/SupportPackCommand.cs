@@ -15,6 +15,7 @@ internal sealed class SupportPackCommand
         BuildCommandLine options,
         CancellationToken cancellationToken
     ) {
+        var atomicFile = new AtomicFile();
         string output = options.Read("output", Path.Combine(context.root, "artifacts", "support-packs"));
         using PlayerSupportPackPublication pack = await context.distribution.supportPacks.PublishAsync(
             context.root,
@@ -39,7 +40,7 @@ internal sealed class SupportPackCommand
                     stream.Flush(flushToDisk: true);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
-                AtomicFile.Install(candidate, destination);
+                atomicFile.Install(candidate, destination);
             }
             finally
             {

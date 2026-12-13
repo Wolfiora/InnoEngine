@@ -58,7 +58,7 @@ internal sealed class MainThreadWorkQueue(
         {
             CompletePending();
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
         {
             throw;
         }
@@ -89,7 +89,7 @@ internal sealed class MainThreadWorkQueue(
             {
                 CompletePending();
             }
-            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+            catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
             {
                 if (m_failures.Count > 0)
                 {
@@ -117,7 +117,7 @@ internal sealed class MainThreadWorkQueue(
         {
             CompletePending();
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
         {
             throw;
         }
@@ -163,7 +163,7 @@ internal sealed class MainThreadWorkQueue(
                 throw new RetirementPendingException("An owner-thread job callback has unfinished retirement.");
             }
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
         {
             throw;
         }

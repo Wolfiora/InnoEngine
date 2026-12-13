@@ -28,12 +28,14 @@ public sealed class EditorLayoutInitializationTests : IDisposable
                                       rendering.shader-editor=true
                                       """ + "\n";
 
+    private readonly PathBoundary m_paths = new();
+
     private readonly string m_owner = Path.Combine(Path.GetTempPath(), "InnoInitialLayoutTests");
     private readonly string m_root;
 
     public EditorLayoutInitializationTests()
     {
-        m_root = PathBoundary.Resolve(m_owner, Guid.NewGuid().ToString("N"));
+        m_root = m_paths.Resolve(m_owner, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(m_root);
     }
 
@@ -122,7 +124,7 @@ public sealed class EditorLayoutInitializationTests : IDisposable
         Assert.Empty(context.GetLayoutSectionNames());
     }
 
-    public void Dispose() => Directory.Delete(PathBoundary.RequireUnlinkedPath(m_owner, m_root), recursive: true);
+    public void Dispose() => Directory.Delete(m_paths.RequireUnlinkedPath(m_owner, m_root), recursive: true);
 
     private EditorContext CreateContext(string? initialDocument)
         => new(m_root, new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl"), initialDocument);

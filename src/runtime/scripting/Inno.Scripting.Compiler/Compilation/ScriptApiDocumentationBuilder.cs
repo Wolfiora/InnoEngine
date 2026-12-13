@@ -9,11 +9,11 @@ using System.Xml.Linq;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptApiDocumentationBuilder
+internal sealed class ScriptApiDocumentationBuilder
 {
     internal const string SCHEMA = "inno-script-documentation/2";
 
-    internal static Inputs Capture(IReadOnlyList<ScriptApiTypeExport> exports)
+    internal Inputs Capture(IReadOnlyList<ScriptApiTypeExport> exports)
     {
         var documents = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
         var identity = new StringBuilder(SCHEMA);
@@ -32,7 +32,7 @@ internal static class ScriptApiDocumentationBuilder
         return new(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity.ToString()))), documents);
     }
 
-    internal static void Verify(Inputs inputs)
+    internal void Verify(Inputs inputs)
     {
         foreach (KeyValuePair<string, byte[]?> input in inputs.documents)
         {
@@ -44,7 +44,7 @@ internal static class ScriptApiDocumentationBuilder
         }
     }
 
-    internal static void Write(
+    internal void Write(
         string outputPath,
         string assemblyName,
         IReadOnlyList<ScriptApiTypeExport> exports,
@@ -157,7 +157,7 @@ internal static class ScriptApiDocumentationBuilder
         File.Move(temporaryPath, outputPath, overwrite: true);
     }
 
-    private static bool BelongsToType(
+    private bool BelongsToType(
         XElement member,
         string typeName
     ) {
@@ -174,15 +174,15 @@ internal static class ScriptApiDocumentationBuilder
                  && declarationName.StartsWith(typeName, StringComparison.Ordinal);
     }
 
-    private static string GetDocumentationTypeName(Type type) => (type.FullName ?? type.Name).Replace('+', '.');
+    private string GetDocumentationTypeName(Type type) => (type.FullName ?? type.Name).Replace('+', '.');
 
-    private static string GetRuntimeTypeName(Type type)
+    private string GetRuntimeTypeName(Type type)
     {
         int aritySeparator = type.Name.IndexOf('`');
         return aritySeparator < 0 ? type.Name : type.Name[..aritySeparator];
     }
 
-    private static void AddFallbackDocumentation(
+    private void AddFallbackDocumentation(
         ICollection<XElement> outputMembers,
         ISet<string> emittedNames,
         string memberName,
@@ -195,7 +195,7 @@ internal static class ScriptApiDocumentationBuilder
         outputMembers.Add(new XElement("member", new XAttribute("name", memberName), new XElement("summary", summary)));
     }
 
-    private static void RewriteDocumentationIdentities(
+    private void RewriteDocumentationIdentities(
         XElement member,
         IReadOnlyList<(string source, string target)> replacements
     ) {
@@ -214,7 +214,7 @@ internal static class ScriptApiDocumentationBuilder
         }
     }
 
-    private static (string source, string target)[] CreateIdentityReplacements(
+    private (string source, string target)[] CreateIdentityReplacements(
         IReadOnlyDictionary<string, string> namespaceMappings,
         IReadOnlyList<ScriptApiTypeMapping> typeMappings
     ) =>

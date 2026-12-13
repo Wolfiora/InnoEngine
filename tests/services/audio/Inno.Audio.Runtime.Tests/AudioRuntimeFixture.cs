@@ -18,6 +18,8 @@ namespace Inno.Audio.Runtime.Tests;
 
 public abstract class AudioRuntimeFixture : IDisposable
 {
+    private readonly AudioClipMetadataCodec m_audioClipMetadataCodec = new();
+
     protected readonly FakeArtifactLookup m_artifacts = new();
     protected readonly EventDispatcher m_events = new();
     private readonly string m_root;
@@ -68,12 +70,12 @@ public abstract class AudioRuntimeFixture : IDisposable
     protected AudioClipAsset CreateClip(long frameCount)
     {
         var clip = new AudioClipAsset();
-        byte[] payload = AudioClipMetadataCodec.Encode(
-            new AudioClipMetadata(AudioCodecID.wav, 2, 48_000, frameCount, 256)
+        byte[] payload = m_audioClipMetadataCodec.Encode(
+            new AudioClipMetadata(new AudioCodecID(AudioCodecID.WAV_ID), 2, 48_000, frameCount, 256)
         );
         new AssetRuntimeOwner().Initialize(
             clip,
-            AssetPath.Project($"Audio/{clip.identity.persistentID:N}.wav"),
+            new AssetPath(new AssetSourceID(), $"Audio/{clip.identity.persistentID:N}.wav"),
             "TEST",
             payload,
             isMissing: false,
@@ -184,10 +186,10 @@ public abstract class AudioRuntimeFixture : IDisposable
             AudioMixerBuilder builder,
             SerializedAudioExtensionState state
         ) {
-            builder.AddBus(new AudioBusID("tests.audio.bus.music"), AudioBusID.master);
+            builder.AddBus(new AudioBusID("tests.audio.bus.music"), new AudioBusID(AudioBusID.MASTER_ID));
             builder.AddProcessor(
                 new AudioBusID("tests.audio.bus.music"),
-                new AudioProcessorConfiguration(AudioProcessorID.lowPass)
+                new AudioProcessorConfiguration(new AudioProcessorID(AudioProcessorID.LOW_PASS_ID))
             );
         }
     }
@@ -454,7 +456,7 @@ public abstract class AudioRuntimeFixture : IDisposable
         internal bool GetBusPaused(AudioBusID id) => m_busPaused[id];
 
         internal IReadOnlyList<bool> GetMasterPauses()
-            => m_pausedHandles.Where(pair => m_busIDs[pair.Key] == AudioBusID.master)
+            => m_pausedHandles.Where(pair => m_busIDs[pair.Key] == new AudioBusID(AudioBusID.MASTER_ID))
                 .Select(pair => pair.Value)
                 .ToArray();
     }

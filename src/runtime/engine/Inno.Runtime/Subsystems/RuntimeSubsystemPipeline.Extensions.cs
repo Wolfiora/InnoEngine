@@ -15,6 +15,7 @@ public sealed partial class RuntimeSubsystemPipeline
         IReadOnlyList<RuntimeSubsystemBinding> configured
     ) : TypeRegistry<Generation>(pipeline.m_context.types, pipeline.m_retirementTimeout)
     {
+        private readonly AssemblyClassifier m_classifier = new();
         internal RuntimeSubsystemBinding[] ordered => current.ordered;
 
         /// <inheritdoc/>
@@ -26,7 +27,7 @@ public sealed partial class RuntimeSubsystemPipeline
             foreach (TypeRef reference in types.GetTypesWithAttribute<RuntimeSubsystemAttribute>())
             {
                 Type type = reference.Resolve(types);
-                if (composedTypes.Contains(type) || !type.Assembly.TryGetInnoAssemblyClassification(out AssemblyDomain domain, out _))
+                if (composedTypes.Contains(type) || !m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _))
                 {
                     continue;
                 }
@@ -120,7 +121,7 @@ public sealed partial class RuntimeSubsystemPipeline
                 {
                     pipeline.Attach(entry, binding);
                 }
-                catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+                catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
                 {
                     // Exception stack frames can keep a collectible candidate alive beyond rollback.
                     throw new InvalidOperationException($"Subsystem '{descriptor.id}' rejected activation: {failure.Message}");
@@ -163,7 +164,7 @@ public sealed partial class RuntimeSubsystemPipeline
                 {
                     pipeline.RetireEntry(entry);
                 }
-                catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+                catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
                 {
                     snapshot.failures.Add(exception);
                 }

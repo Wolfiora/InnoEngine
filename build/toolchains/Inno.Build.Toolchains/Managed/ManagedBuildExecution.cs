@@ -121,6 +121,9 @@ public sealed class ManagedBuildExecution : IDisposable
             IReadOnlyDictionary<string, string> properties,
             CancellationToken cancellationToken
         ) {
+        var leases = new FileLeaseSource();
+        var pathsService = new PathBoundary();
+        var atomicFile = new AtomicFile();
             string entry = Path.GetRelativePath(context.engineRoot, project);
             if (Path.IsPathRooted(entry) || entry == ".." || entry.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
@@ -154,7 +157,7 @@ public sealed class ManagedBuildExecution : IDisposable
                 cancellationToken
             );
             using FileLease cacheUse = await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
-            CoordinatedFileLease ownership = await CoordinatedFileLease.AcquireAsync(
+            CoordinatedFileLease ownership = await leases.AcquireCoordinatedAsync(
                 Path.Combine(Path.GetDirectoryName(workspace)!, "owner.lock"),
                 workspace + ".lock",
                 Timeout.InfiniteTimeSpan,
@@ -185,7 +188,7 @@ public sealed class ManagedBuildExecution : IDisposable
                                         ?? throw new InvalidDataException("A managed workspace has no owned input inventory.");
                     foreach (string removed in previous.Where(path => !paths.Contains(path)))
                     {
-                        string file = PathBoundary.RequireUnlinkedPath(sourceRoot, PathBoundary.Resolve(sourceRoot, removed));
+                        string file = pathsService.RequireUnlinkedPath(sourceRoot, pathsService.Resolve(sourceRoot, removed));
                         if (File.Exists(file))
                         {
                             File.Delete(file);
@@ -196,7 +199,7 @@ public sealed class ManagedBuildExecution : IDisposable
                 foreach (NativeInputSnapshot.Entry input in selected)
                 {
                     string relative = input.logicalPath["engine/".Length..];
-                    string destination = PathBoundary.Resolve(sourceRoot, relative);
+                    string destination = pathsService.Resolve(sourceRoot, relative);
                     await m_nativeInputMaterializer.CopyAsync(
                         context,
                         input.physicalPath,
@@ -210,11 +213,11 @@ public sealed class ManagedBuildExecution : IDisposable
                 {
                     File.WriteAllText(marker, "Managed execution source owner.", new UTF8Encoding(false));
                 }
-                AtomicFile.WriteAllBytes(metadata, JsonSerializer.SerializeToUtf8Bytes(paths.Order(StringComparer.Ordinal).ToArray()));
+                atomicFile.WriteAllBytes(metadata, JsonSerializer.SerializeToUtf8Bytes(paths.Order(StringComparer.Ordinal).ToArray()));
                 return new(
                     ownership,
                     sourceRoot,
-                    PathBoundary.Resolve(sourceRoot, entry),
+                    pathsService.Resolve(sourceRoot, entry),
                     fixedInputs.AsReadOnly(),
                     cache,
                     workspace,

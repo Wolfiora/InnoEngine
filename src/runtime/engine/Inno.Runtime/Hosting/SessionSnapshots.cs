@@ -81,10 +81,5 @@ public static class SessionSnapshots
     ) where T : class, ISerializable
         => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().DeserializeSnapshot<T>(bytes, cancellationToken);
 
-    internal static IDisposable EnterScope(RuntimeSession session)
-        => ExecutionBindingManager.instance.Enter<BindingKey, RuntimeSession>(session, threadAffine: true);
-
-    internal static IDisposable Suspend() => ExecutionBindingManager.instance.Suspend<BindingKey, RuntimeSession>();
-
-    private sealed class BindingKey;
+    internal sealed class BindingKey;
 }

@@ -37,10 +37,10 @@ internal sealed partial class BgfxShaderIrGenerator
         // Shaderc injects varying macros before function declarations. Isolate module-local names
         // that collide with those generated bindings, including exported function parameters.
         foreach (string varying in stage.inputs.Where(static input => input.kind == ShaderIrInputKind.Varying)
-            .Select(static input => VaryingName(input.semantic, input.location))
+            .Select(input => VaryingName(input.semantic, input.location))
             .Concat(
                 stage.outputs.Where(static output => output.kind == ShaderIrOutputKind.Varying)
-                    .Select(static output => VaryingName(output.semantic, output.location))
+                    .Select(output => VaryingName(output.semantic, output.location))
             )
         ) {
             symbols.TryAdd(varying, prefix + varying);
@@ -220,7 +220,7 @@ internal sealed partial class BgfxShaderIrGenerator
 
     private string Value(ShaderIrValue value) => m_values[value.index];
 
-    private static string Binary(
+    private string Binary(
         ShaderIrOperation operation,
         string left,
         string right
@@ -237,7 +237,7 @@ internal sealed partial class BgfxShaderIrGenerator
         _ => throw Error($"Unsupported typed operation '{operation}'.")
     };
 
-    private static string Constant(
+    private string Constant(
         ShaderSourceType type,
         ulong bits
     ) => type.id switch
@@ -249,21 +249,21 @@ internal sealed partial class BgfxShaderIrGenerator
         _ => throw Error("Only scalar constants have literal bit representations.")
     };
 
-    private static string FloatLiteral(float value)
+    private string FloatLiteral(float value)
     {
         string text = value.ToString("R", CultureInfo.InvariantCulture);
         return text.Contains('.') || text.Contains('E') || text.Contains('e') ? text : text + ".0";
     }
 
-    private static string TypeKey(ShaderSourceType type)
+    private string TypeKey(ShaderSourceType type)
         => type.elementType is not null
            ? $"{type.id.Length}:{type.id}[{type.elementCount}]{TypeKey(type.elementType)}"
            : $"{type.id.Length}:{type.id}"
              + string.Concat(type.fields.Select(field => $"{field.name.Length}:{field.name}{TypeKey(field.type)}"));
 
-    private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    private string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    private static string BindingName(
+    private string BindingName(
         string prefix,
         string id
     ) {
@@ -291,20 +291,20 @@ internal sealed partial class BgfxShaderIrGenerator
         return result.ToString();
     }
 
-    private static string MatrixElement(
+    private string MatrixElement(
         string matrix,
         int column,
         int row
     ) => $"inno_matrix_element({matrix},{column},{row})";
 
-    private static bool IsMatrix(ShaderSourceType type)
+    private bool IsMatrix(ShaderSourceType type)
         => type.id.Length == 8
            && type.id.StartsWith("float", StringComparison.Ordinal)
            && type.id[5] is >= '2' and <= '4'
            && type.id[6] == 'x'
            && type.id[7] is >= '2' and <= '4';
 
-    private static string FieldName(string name)
+    private string FieldName(string name)
     {
         if (name.Length == 0
             || !(char.IsAsciiLetter(name[0]) || name[0] == '_')
@@ -315,7 +315,7 @@ internal sealed partial class BgfxShaderIrGenerator
         return name;
     }
 
-    private static string AttributeName(ShaderIrStageInput input)
+    private string AttributeName(ShaderIrStageInput input)
         => (input.semantic, input.location) switch
     {
         ("position", 0) => "a_position",
@@ -330,7 +330,7 @@ internal sealed partial class BgfxShaderIrGenerator
         _ => throw Error($"BGFX cannot bind vertex semantic '{input.semantic}:{input.location}'.")
     };
 
-    private static string Semantic(
+    private string Semantic(
         string semantic,
         int location
     ) => (semantic, location) switch
@@ -347,7 +347,7 @@ internal sealed partial class BgfxShaderIrGenerator
         _ => throw Error($"BGFX cannot represent interface semantic '{semantic}:{location}'.")
     };
 
-    private static string VaryingName(
+    private string VaryingName(
         string semantic,
         int location
     ) {
@@ -359,7 +359,7 @@ internal sealed partial class BgfxShaderIrGenerator
         return "v_" + semantic + location;
     }
 
-    private static (string name, string type) Builtin(
+    private (string name, string type) Builtin(
         string semantic,
         ShaderStage kind
     ) => (semantic, kind) switch
@@ -377,7 +377,7 @@ internal sealed partial class BgfxShaderIrGenerator
         _ => throw Error($"BGFX has no '{semantic}' builtin for stage '{kind}'.")
     };
 
-    private static BgfxSourceSyntaxException Error(string message) => new(message, new ShaderSourcePosition("inno-generated-stage", 1, 1));
+    private BgfxSourceSyntaxException Error(string message) => new(message, new ShaderSourcePosition("inno-generated-stage", 1, 1));
 
-    private static void Fail(string message) => throw Error(message);
+    private void Fail(string message) => throw Error(message);
 }

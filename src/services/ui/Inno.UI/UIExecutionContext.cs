@@ -6,7 +6,7 @@ namespace Inno.UI;
 /// <summary>
 /// Binds one UI service to the current asynchronous execution context.
 /// </summary>
-public static class UIExecutionContext
+public sealed class UIExecutionContext
 {
     /// <summary>
     /// Gets the UI service bound to the current execution context.
@@ -22,7 +22,7 @@ public static class UIExecutionContext
     /// <returns>
     /// The caller-owned binding scope.
     /// </returns>
-    public static IDisposable EnterScope(IUIService ui)
+    public IDisposable EnterScope(IUIService ui)
     {
         ArgumentNullException.ThrowIfNull(ui);
         return ExecutionBindingManager.instance.Enter<BindingKey, IUIService>(ui);

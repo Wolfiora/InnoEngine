@@ -7,22 +7,30 @@ namespace Inno.Build.Toolchains.Bgfx;
 /// <summary>
 /// Publishes pinned graphics runtime libraries from an isolated source snapshot.
 /// </summary>
-public static class BgfxNativeBuild
+public sealed class BgfxNativeBuild
 {
+    internal const string NATIVE_PROJECT = "backends/Bgfx/native/Inno.Native.Bgfx/Inno.Native.Bgfx.csproj";
+    internal const string TOOLCHAIN_PROJECT = "backends/Bgfx/build/Inno.Build.Toolchains.Bgfx/Inno.Build.Toolchains.Bgfx.csproj";
+
+    private readonly BgfxBuildSession m_session = new(
+        new NativeComponentDescriptor(
+            "bgfx",
+            NATIVE_PROJECT,
+            TOOLCHAIN_PROJECT,
+            new NativeStaticBuildDefinition(
+                "backends/Bgfx/build/Inno.Build.Toolchains.Bgfx/Native/StaticLibraries.cmake",
+                ["extern/bgfx", "extern/bx", "extern/bimg"],
+                ["bgfxRelease", "bxRelease", "bimgRelease", "bimg_decodeRelease"]
+            ),
+            bindingDefinition: "backends/Bgfx/native/Inno.Native.Bgfx/Bindings/bindings.props"
+        ),
+        includeTools: false
+    );
+
     /// <summary>
     /// Gets the unique native and recipe owners used for sources and target-scoped intermediates.
     /// </summary>
-    public static NativeComponentDescriptor componentDescriptor { get; } = new(
-        "bgfx",
-        "backends/Bgfx/native/Inno.Native.Bgfx/Inno.Native.Bgfx.csproj",
-        "backends/Bgfx/build/Inno.Build.Toolchains.Bgfx/Inno.Build.Toolchains.Bgfx.csproj",
-        new NativeStaticBuildDefinition(
-            "backends/Bgfx/build/Inno.Build.Toolchains.Bgfx/Native/StaticLibraries.cmake",
-            ["extern/bgfx", "extern/bx", "extern/bimg"],
-            ["bgfxRelease", "bxRelease", "bimgRelease", "bimg_decodeRelease"]
-        ),
-        bindingDefinition: "backends/Bgfx/native/Inno.Native.Bgfx/Bindings/bindings.props"
-    );
+    public NativeComponentDescriptor componentDescriptor => m_session.component;
 
     /// <summary>
     /// Builds and installs graphics artifacts using explicit platform-owned SDK configuration.
@@ -48,11 +56,11 @@ public static class BgfxNativeBuild
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled.
     /// </exception>
-    public static Task<NativeBuildProduct> BuildAsync(
+    public Task<NativeBuildProduct> BuildAsync(
         NativeBuildContext context,
         BgfxNativeBuildProfile profile,
         CancellationToken cancellationToken = default
-    ) => BgfxBuildSession.PublishAsync(context, profile, false, cancellationToken);
+    ) => m_session.PublishAsync(context, profile, cancellationToken);
 
     /// <summary>
     /// Freezes runtime source, selected tools and profile arguments without generating or compiling.
@@ -81,8 +89,8 @@ public static class BgfxNativeBuild
     /// <exception cref="System.IO.IOException">
     /// A selected tool, build owner or required source checkout is unavailable.
     /// </exception>
-    public static NativeBuildRecipe CreateRecipe(
+    public NativeBuildRecipe CreateRecipe(
         NativeBuildContext context,
         BgfxNativeBuildProfile profile
-    ) => new BgfxBuildRequest(context, profile, false).recipe;
+    ) => m_session.CreateRequest(context, profile).recipe;
 }

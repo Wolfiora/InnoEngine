@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Core.Diagnostics;
 
 namespace Inno.Scripting.Compiler;
 
@@ -20,6 +21,7 @@ public sealed class ScriptCompilerWorker(
     Func<string, IScriptPresentationCompiler> createPresentation
 ) {
     private readonly ScriptApiCatalog m_api = new();
+    private readonly ScriptProjectGenerator m_projects = new();
     private ScriptCompilerEngine m_engine = new();
     private FrameworkReferenceResolver m_framework = new();
 
@@ -47,8 +49,30 @@ public sealed class ScriptCompilerWorker(
             m_engine = new ScriptCompilerEngine();
             m_framework = new FrameworkReferenceResolver();
         }
-        ScriptCompilerRequest request = JsonSerializer.Deserialize(payload, ScriptCompilerJsonContext.Default.ScriptCompilerRequest)
-                                        ?? throw new InvalidDataException($"Missing compiler request for revision {revision}.");
+        ScriptCompilerRequest? request = null;
+        try
+        {
+            request = JsonSerializer.Deserialize(payload, ScriptCompilerJsonContext.Default.ScriptCompilerRequest)
+                      ?? throw new InvalidDataException($"Missing compiler request for revision {revision}.");
+            return await ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is InvalidDataException
+                                          or ArgumentException
+                                          or IOException
+                                          or JsonException
+                                          or BadImageFormatException)
+        {
+            // A rejected input belongs to this revision. Return its diagnostic over the live connection.
+            string id = request?.manifest.deployment is null ? "INNO2014" : "INNO2012";
+            var diagnostic = new ScriptDiagnostic(id, DiagnosticSeverity.Error, exception.Message, null, 0, 0);
+            return EncodeResult(new ScriptCompilationResult(false, [diagnostic], null, null));
+        }
+    }
+
+    private async Task<byte[]> ExecuteAsync(
+        ScriptCompilerRequest request,
+        CancellationToken cancellationToken
+    ) {
         ScriptCompilationManifest manifest = request.manifest;
         var options = new ScriptCompilerOptions
         {
@@ -67,33 +91,17 @@ public sealed class ScriptCompilerWorker(
                 null,
                 cancellationToken
             ).ConfigureAwait(false);
-            var reply = new ScriptCompilerReply(
-                result.success,
-                result.diagnostics,
-                result.outputDirectory,
-                result.moduleDeployments,
-                result.compiledAssemblies,
-                result.reusedAssemblies,
-                result.stageTimings,
-                result.artifactFingerprints
-            );
-            return JsonSerializer.SerializeToUtf8Bytes(reply, ScriptCompilerJsonContext.Default.ScriptCompilerReply);
+            return EncodeResult(result);
         }
-        manifest.Verify(options.presentationCompiler);
+
         if (!manifest.sources.includesEditor || !Enum.IsDefined(request.operation))
         {
             throw new InvalidDataException("Invalid authoring project request.");
         }
-        var inputs = new ScriptProjectInputs(
-            options,
-            manifest.sources,
-            m_framework.Resolve(manifest, cancellationToken),
-            m_api.GetProfile(false),
-            m_api.GetProfile(true)
-        );
+        var inputs = new ScriptProjectInputs(options, manifest, m_framework, m_api, cancellationToken);
         if (request.operation == ScriptCompilerOperation.Project)
         {
-            new ScriptProjectGenerator().Publish(inputs, cancellationToken);
+            m_projects.Publish(inputs, cancellationToken);
         }
         else
         {
@@ -114,5 +122,20 @@ public sealed class ScriptCompilerWorker(
             );
         }
         return [];
+    }
+
+    private byte[] EncodeResult(ScriptCompilationResult result)
+    {
+        var reply = new ScriptCompilerReply(
+            result.success,
+            result.diagnostics,
+            result.outputDirectory,
+            result.moduleDeployments,
+            result.compiledAssemblies,
+            result.reusedAssemblies,
+            result.stageTimings,
+            result.artifactFingerprints
+        );
+        return JsonSerializer.SerializeToUtf8Bytes(reply, ScriptCompilerJsonContext.Default.ScriptCompilerReply);
     }
 }

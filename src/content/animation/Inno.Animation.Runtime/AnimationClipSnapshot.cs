@@ -4,7 +4,7 @@ namespace Inno.Animation.Runtime;
 
 internal sealed class AnimationClipSnapshot
 {
-    private AnimationClipSnapshot(AnimationClipAsset clip)
+    internal AnimationClipSnapshot(AnimationClipAsset clip)
     {
         this.duration = clip.duration;
         this.tracks = clip.tracks.Select(static track => new AnimationTrack(
@@ -24,6 +24,4 @@ internal sealed class AnimationClipSnapshot
     internal AnimationTrack[] tracks { get; }
 
     internal AnimationEventMarker[] events { get; }
-
-    internal static AnimationClipSnapshot Capture(AnimationClipAsset clip) => new(clip);
 }

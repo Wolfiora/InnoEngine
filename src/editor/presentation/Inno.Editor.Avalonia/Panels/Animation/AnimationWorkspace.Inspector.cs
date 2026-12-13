@@ -100,12 +100,12 @@ internal sealed partial class AnimationWorkspace
         var edits = new InspectionEdits();
         return CreateInspection(
             canEdit ? edits : null,
-            AnimationPreviewControls.PlaybackToggle(() => preview.isPlaying, preview.Play, preview.Stop),
+            m_previewControls.PlaybackToggle(() => preview.isPlaying, preview.Play, preview.Stop),
             BlendPreviewSurface(asset, tree, preview, pinned: true),
             null,
             index >= 0
-            ? AvaloniaInspectorControls.CreateInspectorSection("Motion", BlendChildFields(asset, tree, index, canEdit, edits))
-            : AvaloniaInspectorControls.CreateInspectorSection("Blend Tree", BlendTreeFields(asset, tree, canEdit, edits))
+            ? m_inspectorControls.CreateInspectorSection("Motion", BlendChildFields(asset, tree, index, canEdit, edits))
+            : m_inspectorControls.CreateInspectorSection("Blend Tree", BlendTreeFields(asset, tree, canEdit, edits))
         );
     }
 
@@ -153,7 +153,7 @@ internal sealed partial class AnimationWorkspace
             }
             fields = details;
         }
-        Control settings = AvaloniaInspectorControls.CreateInspectorSection(
+        Control settings = m_inspectorControls.CreateInspectorSection(
             "Clip Settings",
             ClipProperties(asset, motion, canEdit, edits)
         );
@@ -193,7 +193,7 @@ internal sealed partial class AnimationWorkspace
         var body = new StackPanel { Classes = { "document-inspector" } };
         if (previewTools is not null || preview is not null)
         {
-            body.Children.Add(AnimationPreviewControls.CreateSection(previewTools, preview, previewOptions));
+            body.Children.Add(m_previewControls.CreateSection(previewTools, preview, previewOptions));
         }
         foreach (Control section in sections)
         {
@@ -237,7 +237,7 @@ internal sealed partial class AnimationWorkspace
         ClipLane active,
         Control? details,
         bool canEdit
-    ) => AvaloniaInspectorControls.CreateInspectorSection(
+    ) => m_inspectorControls.CreateInspectorSection(
         "Track",
         details is null
         ? Column(ReadOnlyField("Binding", active.binding.label))
@@ -259,7 +259,7 @@ internal sealed partial class AnimationWorkspace
         IEnumerable<AnimationMotion> motions,
         Func<string, AnimationExtensionSegment> sample,
         bool pinned
-    ) => AnimationPreviewControls.CreateTracks(
+    ) => m_previewControls.CreateTracks(
         motions,
         m_document is null ? [] : m_documents?.trackEditors ?? [],
         editor => ClipTrackPreview(editor, () => sample(editor.bindingID), pinned)

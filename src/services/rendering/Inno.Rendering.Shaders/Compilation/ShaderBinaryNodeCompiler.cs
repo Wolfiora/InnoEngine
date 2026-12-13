@@ -25,14 +25,14 @@ public sealed class ShaderBinaryNodeCompiler : IShaderNodeCompiler
     /// </returns>
     public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context)
     {
-        ShaderSourceType type = ShaderSourceType.Atomic(context.Read("type", "float"));
+        var type = new ShaderSourceType(context.Read("type", "float"));
         ShaderIrOperation operation = Operation(context);
         return [
             new ShaderNodePort("left", type, GraphPortDirection.Input),
             new ShaderNodePort("right", type, GraphPortDirection.Input),
             new ShaderNodePort(
                 "value",
-                operation is ShaderIrOperation.Equal or ShaderIrOperation.LessThan ? ShaderSourceType.Atomic("bool") : type,
+                operation is ShaderIrOperation.Equal or ShaderIrOperation.LessThan ? new ShaderSourceType("bool") : type,
                 GraphPortDirection.Output
             )
         ];

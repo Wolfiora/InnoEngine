@@ -22,13 +22,13 @@ internal sealed class CreateChildGameObjectCommand(SceneEdits edits) : EditorAct
     protected override EditorActionAvailability Query(EditorActionContext<GameObject> context)
         => context.target.isRuntimeValid
            ? edits.CanEdit(context.target)
-             ? EditorActionAvailability.available
-             : EditorActionAvailability.Unavailable("The parent object belongs to a read-only scene.")
-           : EditorActionAvailability.Unavailable("The parent object is no longer valid.");
+             ? new EditorActionAvailability()
+             : new EditorActionAvailability("The parent object belongs to a read-only scene.")
+           : new EditorActionAvailability("The parent object is no longer valid.");
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext<GameObject> context)
-        => context.target.isRuntimeValid ? EditorActionPresentation.visible : EditorActionPresentation.hidden;
+        => context.target.isRuntimeValid ? new EditorActionPresentation(true) : new EditorActionPresentation(false);
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -42,6 +42,6 @@ internal sealed class CreateChildGameObjectCommand(SceneEdits edits) : EditorAct
     protected override EditorActionResult Execute(EditorActionContext<GameObject> context)
     {
         GameObject child = edits.CreateGameObject(context.target.scene, context.target.transform);
-        return EditorActionResult.Success(EditorObjectReference.Capture(child));
+        return new EditorActionResult(new EditorObjectReference(child));
     }
 }

@@ -15,6 +15,7 @@ public sealed class MacOSArm64NativeToolchainProvider : INativeToolchainProvider
 {
     private readonly NativeToolchainPreparation m_nativeToolchainPreparation = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly MacOSArm64LinkerSettings m_linker = new();
     private readonly string m_dotnetHost;
 
     /// <summary>
@@ -84,13 +85,13 @@ public sealed class MacOSArm64NativeToolchainProvider : INativeToolchainProvider
             environment,
             inputs,
             cmakeArguments,
-            MacOSArm64LinkerSettings.Create(),
+            m_linker.Create(),
             false,
             new NativeCompilerInputs(tools["clang"], tools["clang++"], sdk)
         );
     }
 
-    private static void ConfigureTools(
+    private void ConfigureTools(
         Dictionary<string, string> tools,
         Dictionary<string, string> environment,
         List<string> cmakeArguments

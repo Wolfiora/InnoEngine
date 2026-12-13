@@ -41,5 +41,5 @@ public sealed record EditorInspectorTarget(
     /// Gets whether this Inspector is displaying an asset from a read-only installed source.
     /// Views can continue to offer navigation and previews but must not submit asset edits.
     /// </summary>
-    public bool isReadOnly => assetPath is { } path && path.source != AssetSourceID.project;
+    public bool isReadOnly => assetPath is { } path && path.source != new AssetSourceID();
 }

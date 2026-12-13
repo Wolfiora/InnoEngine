@@ -7,7 +7,7 @@ namespace Inno.Editor.Interactions;
 /// <summary>
 /// Dispatches detached source analysis to a provider in the current Editor generation.
 /// </summary>
-public static class EditorTextLanguages
+public sealed class EditorTextLanguages
 {
     /// <summary>
     /// Checks whether a completed language query still belongs to the current document and provider inputs.
@@ -30,7 +30,7 @@ public static class EditorTextLanguages
     /// <returns>
     /// True only if the source revision and the registered provider inputs still match.
     /// </returns>
-    public static bool IsCurrent(
+    public bool IsCurrent(
         IEditorInteractionHost interactions,
         EditorTextSnapshot? current,
         EditorTextSnapshot requested,
@@ -59,7 +59,7 @@ public static class EditorTextLanguages
     /// <returns>
     /// The detached analysis, or null when the active provider does not supply synchronous analysis.
     /// </returns>
-    public static EditorTextAnalysis? Analyze(
+    public EditorTextAnalysis? Analyze(
         IEditorInteractionHost interactions,
         EditorTextSnapshot snapshot,
         CancellationToken cancellationToken = default
@@ -81,7 +81,7 @@ public static class EditorTextLanguages
     /// <returns>
     /// The active provider, or null if none is registered.
     /// </returns>
-    public static IEditorTextLanguageProvider? Find(
+    public IEditorTextLanguageProvider? Find(
         IEditorInteractionHost interactions,
         string languageID
     ) => Find(interactions, languageID, out _);
@@ -101,7 +101,7 @@ public static class EditorTextLanguages
     /// <returns>
     /// The active provider, or null if none is registered.
     /// </returns>
-    public static IEditorTextLanguageProvider? Find(
+    public IEditorTextLanguageProvider? Find(
         IEditorInteractionHost interactions,
         string languageID,
         out string? displayName

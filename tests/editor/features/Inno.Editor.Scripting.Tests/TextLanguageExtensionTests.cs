@@ -77,6 +77,8 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
         }
         """;
 
+    private readonly EditorTextLanguages m_editorTextLanguages = new();
+
     [Theory]
     [InlineData(true, true)]
     [InlineData(true, false)]
@@ -101,7 +103,7 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
             Assert.Contains("requires synchronous or semantic analysis", failure.Message);
             Assert.Null(reload.authoring.manifest);
             runtime.Start();
-            Assert.Null(EditorTextLanguages.Find(runtime.interactions, "example.commands"));
+            Assert.Null(m_editorTextLanguages.Find(runtime.interactions, "example.commands"));
             return;
         }
         Assert.True(reload.ApplyPendingReload());
@@ -128,10 +130,10 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime(reloads);
         runtime.Start();
         Assert.Contains("Multiple Editor extensions declared language 'example.commands'.", failure.Message);
-        Assert.Null(EditorTextLanguages.Find(runtime.interactions, "example.commands"));
+        Assert.Null(m_editorTextLanguages.Find(runtime.interactions, "example.commands"));
     }
 
-    private static void ExerciseLanguage(
+    private void ExerciseLanguage(
         IEditorInteractionHost interactions,
         bool synchronous,
         bool semantic
@@ -147,11 +149,11 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
             string.Empty
         );
         IEditorTextLanguageProvider provider = Assert.IsAssignableFrom<IEditorTextLanguageProvider>(
-            EditorTextLanguages.Find(interactions, requested.languageID, out string? displayName)
+            m_editorTextLanguages.Find(interactions, requested.languageID, out string? displayName)
         );
         Assert.False(provider is EditorModule);
         Assert.Equal("Command Text", displayName);
-        Assert.Null(EditorTextLanguages.Find(interactions, "unknown.language"));
+        Assert.Null(m_editorTextLanguages.Find(interactions, "unknown.language"));
         Assert.Equal(synchronous, provider is IEditorTextLanguage);
         Assert.Equal(semantic, provider is IEditorTextSemanticLanguage);
         var immediate = new EditorTextAnalysisCache();
@@ -176,9 +178,9 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
         EditorTextSnapshot current = requested with { revision = Guid.NewGuid(), text = "print hello\nprint" };
         IEditorTextSemanticRevision revision = Assert.IsAssignableFrom<IEditorTextSemanticRevision>(pending.GetAwaiter().GetResult());
         EditorTextAnalysis result = revision.AnalyzeAsync(CancellationToken.None).GetAwaiter().GetResult();
-        Assert.True(EditorTextLanguages.IsCurrent(interactions, requested, requested, provider, inputRevision));
-        Assert.False(EditorTextLanguages.IsCurrent(interactions, current, requested, provider, inputRevision));
-        Assert.False(EditorTextLanguages.IsCurrent(interactions, requested, requested, provider, inputRevision + 1));
+        Assert.True(m_editorTextLanguages.IsCurrent(interactions, requested, requested, provider, inputRevision));
+        Assert.False(m_editorTextLanguages.IsCurrent(interactions, current, requested, provider, inputRevision));
+        Assert.False(m_editorTextLanguages.IsCurrent(interactions, requested, requested, provider, inputRevision + 1));
 
         EditorTextStyle style = Assert.Single(result.spans).style;
         Assert.Equal("example.commands.command", style.ResolveKey(static _ => true));

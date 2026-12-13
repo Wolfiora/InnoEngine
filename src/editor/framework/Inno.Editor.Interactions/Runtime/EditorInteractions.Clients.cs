@@ -68,28 +68,28 @@ internal sealed partial class EditorInteractions
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (m_actionInvocations != 0)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "An executing callback cannot begin a multi-request edit.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "An executing callback cannot begin a multi-request edit.");
         }
         using ActionInvocation invocation = EnterActionScope();
         if (m_clientEdit is not null || m_actionClientsRetiring)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The workspace already owns a pending edit or is retiring.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "The workspace already owns a pending edit or is retiring.");
         }
         PrepareOperation();
         if (m_history.Capture().transactionDepth != 0)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "Another editing transaction must finish first.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "Another editing transaction must finish first.");
         }
         try
         {
             Guid id = Guid.NewGuid();
             EditorHistoryTransaction transaction = m_history.BeginTransaction(name);
             m_clientEdit = new ClientEdit(client, id, m_catalog!.extensions.generation, transaction);
-            return EditorActionResult.PendingEdit(id);
+            return new EditorActionResult(id);
         }
         catch (InvalidOperationException exception)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, exception.Message);
+            return new EditorActionResult(EditorActionStatus.Unavailable, exception.Message);
         }
     }
 
@@ -103,7 +103,7 @@ internal sealed partial class EditorInteractions
         ArgumentNullException.ThrowIfNull(request);
         if (m_actionInvocations != 0 && !(m_preparingPresentationAction && m_actionInvocations == 1))
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "A callback cannot reenter a client's editing operation.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "A callback cannot reenter a client's editing operation.");
         }
         using ActionInvocation invocation = EnterActionScope();
         if (edit != Guid.Empty && ValidateClientEdit(client, edit) is EditorActionResult rejected)
@@ -122,7 +122,7 @@ internal sealed partial class EditorInteractions
                 EditorActionResult rollback = CancelClientEdit();
                 if (!rollback.succeeded)
                 {
-                    return EditorActionResult.Failure(
+                    return new EditorActionResult(
                         EditorActionStatus.Failed,
                         $"The action failed: {result.message} Rollback did not complete: {rollback.message}"
                     );
@@ -145,7 +145,7 @@ internal sealed partial class EditorInteractions
         EnsureClient(client);
         if (m_actionInvocations != 0 && !(m_preparingPresentationAction && m_actionInvocations == 1))
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "An action callback cannot finish its surrounding edit.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "An action callback cannot finish its surrounding edit.");
         }
         using ActionInvocation invocation = EnterActionScope();
         if (ValidateClientEdit(client, edit) is EditorActionResult rejected)
@@ -160,11 +160,11 @@ internal sealed partial class EditorInteractions
         {
             m_clientEdit!.transaction.Commit();
             m_clientEdit = null;
-            return EditorActionResult.Success();
+            return new EditorActionResult();
         }
         catch (InvalidOperationException exception)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Failed, exception.Message);
+            return new EditorActionResult(EditorActionStatus.Failed, exception.Message);
         }
     }
 
@@ -175,10 +175,10 @@ internal sealed partial class EditorInteractions
         EnsureOwnerThread();
         if (!m_actionClients.Contains(client))
         {
-            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The editing client has retired with its workspace.");
+            return new EditorActionResult(EditorActionStatus.TargetUnavailable, "The editing client has retired with its workspace.");
         }
         using ActionInvocation invocation = EnterActionScope();
-        return ValidateClientEdit(client, edit) ?? EditorActionResult.PendingEdit(edit);
+        return ValidateClientEdit(client, edit) ?? new EditorActionResult(edit);
     }
 
     internal void ReleaseActionClient(Guid client)
@@ -211,11 +211,11 @@ internal sealed partial class EditorInteractions
         {
             return declaration.action is EditorBuiltInInteractionIDs.SELECT or EditorBuiltInInteractionIDs.CLEAR_SELECTION
                    ? null
-                   : EditorActionResult.Failure(EditorActionStatus.Conflict, "An edit rollback is restoring workspace state.");
+                   : new EditorActionResult(EditorActionStatus.Conflict, "An edit rollback is restoring workspace state.");
         }
         if (m_actionClientsRetiring)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The workspace is retiring its editing clients.");
+            return new EditorActionResult(EditorActionStatus.Unavailable, "The workspace is retiring its editing clients.");
         }
         if (m_clientEdit is not ClientEdit pending)
         {
@@ -223,13 +223,13 @@ internal sealed partial class EditorInteractions
         }
         if (pending.client != m_invokingClient || pending.id != m_invokingEdit)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "A client owns an unfinished workspace edit.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "A client owns an unfinished workspace edit.");
         }
         if (declaration.transactional)
         {
             return null;
         }
-        return EditorActionResult.Failure(
+        return new EditorActionResult(
             EditorActionStatus.Unavailable,
             "This action cannot be rolled back inside an editing operation."
         );
@@ -266,11 +266,11 @@ internal sealed partial class EditorInteractions
     ) {
         if (m_clientEdit is not ClientEdit pending || pending.id != edit || pending.generation != m_catalog!.extensions.generation)
         {
-            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The editing operation has completed or retired.");
+            return new EditorActionResult(EditorActionStatus.TargetUnavailable, "The editing operation has completed or retired.");
         }
         return pending.client == client
                ? null
-               : EditorActionResult.Failure(EditorActionStatus.Conflict, "The editing operation belongs to another client.");
+               : new EditorActionResult(EditorActionStatus.Conflict, "The editing operation belongs to another client.");
     }
 
     private EditorActionResult CancelClientEdit()
@@ -284,11 +284,11 @@ internal sealed partial class EditorInteractions
             {
                 m_clientEdit = null;
             }
-            return EditorActionResult.FromHistory(result);
+            return new EditorActionResult(result);
         }
         catch (InvalidOperationException exception)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Failed, exception.Message);
+            return new EditorActionResult(EditorActionStatus.Failed, exception.Message);
         }
         finally
         {

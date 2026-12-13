@@ -100,6 +100,10 @@ public sealed class ProductNativeDeployment
         bool ownedCandidate,
         CancellationToken cancellationToken
     ) {
+        var pathsService = new PathBoundary();
+        var leases = new FileLeaseSource();
+        var directories = new ProcessDirectoryStore();
+        var atomicDirectory = new AtomicDirectory();
         ArgumentNullException.ThrowIfNull(products);
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentException.ThrowIfNullOrWhiteSpace(applicationDirectory);
@@ -120,13 +124,13 @@ public sealed class ProductNativeDeployment
             {
                 throw new DirectoryNotFoundException("Native staging requires an existing caller-owned candidate.");
             }
-            PathBoundary.RequireUnlinkedPath(Path.GetFullPath(applicationDirectory), destination);
+            pathsService.RequireUnlinkedPath(Path.GetFullPath(applicationDirectory), destination);
             if (Directory.Exists(destination) || File.Exists(destination))
             {
                 throw new IOException("Native staging requires a candidate without a native subtree.");
             }
         }
-        using FileLease? ownership = ownedCandidate ? null : await FileLease.AcquireAsync(
+        using FileLease? ownership = ownedCandidate ? null : await leases.AcquireAsync(
             destination + ".lock",
             Timeout.InfiniteTimeSpan,
             cancellationToken
@@ -138,7 +142,7 @@ public sealed class ProductNativeDeployment
                                                           ?? new Dictionary<string, byte[]>();
         var metadata = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         StringComparer paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        HashSet<string> payloadPaths = files.Keys.Select(relative => PathBoundary.Resolve(destination, relative)).ToHashSet(paths);
+        HashSet<string> payloadPaths = files.Keys.Select(relative => pathsService.Resolve(destination, relative)).ToHashSet(paths);
         var metadataPaths = new HashSet<string>(paths);
         foreach ((string relative, byte[] content) in contributed)
         {
@@ -146,7 +150,7 @@ public sealed class ProductNativeDeployment
             {
                 throw new InvalidDataException("Native deployment metadata must use literal relative file paths.");
             }
-            string path = PathBoundary.Resolve(destination, relative);
+            string path = pathsService.Resolve(destination, relative);
             if (payloadPaths.Contains(path) || !metadataPaths.Add(path))
             {
                 throw new InvalidDataException("Native deployment metadata cannot replace a payload file.");
@@ -161,7 +165,7 @@ public sealed class ProductNativeDeployment
         }
         using ProcessOwnedDirectory? stagingOwner = ownedCandidate
             ? null
-            : await ProcessOwnedDirectory.CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken).ConfigureAwait(false);
+            : await directories.CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken).ConfigureAwait(false);
         string staging = stagingOwner?.directory ?? destination;
         if (ownedCandidate)
         {
@@ -186,7 +190,7 @@ public sealed class ProductNativeDeployment
             }
             foreach ((string relative, byte[] bytes) in metadata)
             {
-                string output = PathBoundary.Resolve(staging, relative);
+                string output = pathsService.Resolve(staging, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
                 await File.WriteAllBytesAsync(output, bytes, cancellationToken).ConfigureAwait(false);
             }
@@ -196,7 +200,7 @@ public sealed class ProductNativeDeployment
             {
                 if (!ownedCandidate)
                 {
-                    AtomicDirectory.Install(staging, destination);
+                    atomicDirectory.Install(staging, destination);
                 }
             }
             catch (DirectoryCleanupException cleanupFailure)
@@ -230,12 +234,13 @@ public sealed class ProductNativeDeployment
         IReadOnlyDictionary<string, byte[]> metadata,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
         if (!Directory.Exists(directory))
         {
             return false;
         }
         int count = 0;
-        foreach (string deployed in PathBoundary.EnumerateFiles(directory))
+        foreach (string deployed in paths.EnumerateFiles(directory))
         {
             cancellationToken.ThrowIfCancellationRequested();
             string relative = Path.GetRelativePath(directory, deployed);

@@ -21,6 +21,10 @@ namespace Inno.Editor.Assets;
 [EditorModule("assets.editing", order: 90)]
 public sealed partial class AssetEditingModule : EditorModule
 {
+    private readonly AssetSourceArchive m_assetSourceArchive = new();
+    private readonly AssetReferenceChoices m_assetReferenceChoices = new();
+    private readonly DataAssetPolicy m_dataAssetPolicy = new();
+    private readonly AssetScopeRules m_assetScopeRules = new();
     private readonly AssetPipeline m_pipeline;
     private readonly AssetEditorRegistry m_editors;
     private readonly AssetCreationRegistry m_creations;
@@ -107,7 +111,7 @@ public sealed partial class AssetEditingModule : EditorModule
     public IReadOnlyList<AssetReferenceChoice> GetReferenceChoices(
         string contract,
         AssetDeploymentScope scope
-    ) => AssetReferenceChoices.Read(m_pipeline, scope, type => DataAssetDocuments.MatchesType(type, contract));
+    ) => m_assetReferenceChoices.Read(m_pipeline, scope, type => m_dataAssetPolicy.MatchesType(type, contract));
 
     /// <summary>
     /// Lists selectable references for a declared asset type in the supplied deployment scope.
@@ -133,13 +137,13 @@ public sealed partial class AssetEditingModule : EditorModule
         ArgumentNullException.ThrowIfNull(assetType);
         if (owner is { } path)
         {
-            AssetDeploymentScope ownerScope = AssetScopeRules.ReadPathScope(path);
-            if (AssetScopeRules.CanReference(scope, ownerScope))
+            AssetDeploymentScope ownerScope = m_assetScopeRules.ReadPathScope(path);
+            if (m_assetScopeRules.CanReference(scope, ownerScope))
             {
                 scope = ownerScope;
             }
         }
-        return AssetReferenceChoices.Read(m_pipeline, scope, assetType.IsAssignableFrom);
+        return m_assetReferenceChoices.Read(m_pipeline, scope, assetType.IsAssignableFrom);
     }
 
     /// <summary>
@@ -163,7 +167,7 @@ public sealed partial class AssetEditingModule : EditorModule
         {
             return false;
         }
-        AssetPath path = AssetPath.Parse(directory);
+        var path = new AssetPath(directory);
         AssetSourceMount? mount = m_pipeline.sourceMounts.FirstOrDefault(source => source.id == path.source);
         return mount is { isReadOnly: false }
                && (string.IsNullOrEmpty(path.localPath)
@@ -197,7 +201,7 @@ public sealed partial class AssetEditingModule : EditorModule
             throw new InvalidOperationException("The selected Asset directory is not writable.");
         }
         AssetCreationMenuAttribute declaration = registration.declaration;
-        AssetPath parent = AssetPath.Parse(directory);
+        var parent = new AssetPath(directory);
         AssetSourceMount mount = m_pipeline.sourceMounts.Single(source => source.id == parent.source);
         string prefix = parent.localPath.TrimEnd('/');
         if (prefix.Length != 0)
@@ -276,14 +280,14 @@ public sealed partial class AssetEditingModule : EditorModule
         out AssetEditorContext? context
     ) {
         EditorContext editor = m_context ?? throw new InvalidOperationException("Asset editor module is not attached.");
-        if (!m_pipeline.TryGetFileSystemEntry(AssetPath.Parse(relativePath), out AssetFileEntry entry))
+        if (!m_pipeline.TryGetFileSystemEntry(new AssetPath(relativePath), out AssetFileEntry entry))
         {
             context = null;
             return false;
         }
 
-        _ = m_pipeline.TryGetInfo(AssetPath.Parse(relativePath), out AssetInfo? info);
-        _ = m_pipeline.TryGetAssetType(AssetPath.Parse(relativePath), out Type? assetType);
+        _ = m_pipeline.TryGetInfo(new AssetPath(relativePath), out AssetInfo? info);
+        _ = m_pipeline.TryGetAssetType(new AssetPath(relativePath), out Type? assetType);
         context = new AssetEditorContext(
             editor,
             entry.assetPath.ToString(),
@@ -316,9 +320,9 @@ public sealed partial class AssetEditingModule : EditorModule
                 editor.Open(context);
                 return true;
             }
-            AssetPath path = AssetPath.Parse(context.relativePath);
+            var path = new AssetPath(context.relativePath);
             if (!context.isDirectory && path.localPath.EndsWith(".iasset", StringComparison.OrdinalIgnoreCase)
-                && AssetScopeRules.ReadPathScope(path) != AssetDeploymentScope.Tests
+                && m_assetScopeRules.ReadPathScope(path) != AssetDeploymentScope.Tests
                 && m_interactions.TryGetModule(out DataAssetDocuments? documents) && documents is not null
             ) {
                 documents.Open(path);
@@ -398,7 +402,7 @@ public sealed partial class AssetEditingModule : EditorModule
         {
             m_interactions.history.RecordApplied(
                 "Rename Asset",
-                new EditorHistoryChange(AssetHistoryKinds.SOURCE_OPERATION, EditorHistoryPayload.FromBytes(data.Encode()))
+                new EditorHistoryChange(AssetHistoryKinds.SOURCE_OPERATION, new EditorHistoryPayload(data.Encode()))
             );
         }
         catch (Exception exception)
@@ -478,7 +482,7 @@ public sealed partial class AssetEditingModule : EditorModule
         {
             history.RecordApplied(
                 "Move Asset",
-                new EditorHistoryChange(AssetHistoryKinds.SOURCE_OPERATION, EditorHistoryPayload.FromBytes(data.Encode()))
+                new EditorHistoryChange(AssetHistoryKinds.SOURCE_OPERATION, new EditorHistoryPayload(data.Encode()))
             );
         }
         catch (Exception exception)
@@ -487,7 +491,7 @@ public sealed partial class AssetEditingModule : EditorModule
         }
 
         return m_pipeline.TryGetFileSystemEntry(
-            AssetPath.Parse(targetPath),
+            new AssetPath(targetPath),
             out AssetFileEntry moved
         ) ? moved : throw new InvalidOperationException($"Moved asset '{targetPath}' is unavailable after the transaction.");
     }
@@ -511,7 +515,7 @@ public sealed partial class AssetEditingModule : EditorModule
     ) {
         ArgumentNullException.ThrowIfNull(history);
         ArgumentNullException.ThrowIfNull(asset);
-        byte[] archive = AssetSourceArchive.Capture(m_pipeline, asset.relativePath, out bool isDirectory);
+        byte[] archive = m_assetSourceArchive.Capture(m_pipeline, asset.relativePath, out bool isDirectory);
         if (!Delete(asset))
         {
             return false;
@@ -527,14 +531,14 @@ public sealed partial class AssetEditingModule : EditorModule
         {
             history.RecordApplied(
                 "Delete Asset",
-                new EditorHistoryChange(AssetHistoryKinds.SOURCE_OPERATION, EditorHistoryPayload.FromBytes(data.Encode()))
+                new EditorHistoryChange(AssetHistoryKinds.SOURCE_OPERATION, new EditorHistoryPayload(data.Encode()))
             );
         }
         catch (Exception exception)
         {
             RollbackAndRethrow(
                 exception,
-                () => AssetSourceArchive.Restore(m_pipeline, Normalize(asset.relativePath), isDirectory, archive)
+                () => m_assetSourceArchive.Restore(m_pipeline, Normalize(asset.relativePath), isDirectory, archive)
             );
         }
 
@@ -550,7 +554,7 @@ public sealed partial class AssetEditingModule : EditorModule
     [ScriptingApiIgnore]
     public void SelectPath(string relativePath)
     {
-        object? target = m_pipeline.TryGetFileSystemEntry(AssetPath.Parse(relativePath), out AssetFileEntry entry) ? entry : null;
+        object? target = m_pipeline.TryGetFileSystemEntry(new AssetPath(relativePath), out AssetFileEntry entry) ? entry : null;
         m_interactions.SetSelection(target);
     }
 
@@ -618,7 +622,7 @@ public sealed partial class AssetEditingModule : EditorModule
         }
 
         string path = context.relativePath;
-        m_pipeline.Delete(AssetPath.Parse(path));
+        m_pipeline.Delete(new AssetPath(path));
         try
         {
             editor.OnDeleted(context);
@@ -671,23 +675,23 @@ public sealed partial class AssetEditingModule : EditorModule
         targetPath = string.Empty;
         if (string.IsNullOrEmpty(newName))
         {
-            return AssetOperationValidation.Invalid("An asset name is required.");
+            return new AssetOperationValidation("An asset name is required.");
         }
         if (newName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || newName.Contains('/') || newName.Contains('\\'))
         {
-            return AssetOperationValidation.Invalid("Asset names cannot contain path separators or invalid file-name characters.");
+            return new AssetOperationValidation("Asset names cannot contain path separators or invalid file-name characters.");
         }
 
         string renamedEntry = context.isDirectory ? newName : newName + Path.GetExtension(sourcePath);
         string parent = Normalize(Path.GetDirectoryName(sourcePath));
         targetPath = string.IsNullOrEmpty(parent) ? renamedEntry : $"{parent}/{renamedEntry}";
         if (!string.Equals(sourcePath, targetPath, StringComparison.OrdinalIgnoreCase)
-            && m_pipeline.TryGetFileSystemEntry(AssetPath.Parse(targetPath), out _)
+            && m_pipeline.TryGetFileSystemEntry(new AssetPath(targetPath), out _)
         ) {
-            return AssetOperationValidation.Invalid($"Asset '{targetPath}' already exists.");
+            return new AssetOperationValidation($"Asset '{targetPath}' already exists.");
         }
 
-        return validateEditor ? editor.ValidateRename(context, targetPath) : AssetOperationValidation.valid;
+        return validateEditor ? editor.ValidateRename(context, targetPath) : new AssetOperationValidation(true, string.Empty);
     }
 
     private bool TryPrepareMove(
@@ -703,9 +707,9 @@ public sealed partial class AssetEditingModule : EditorModule
         targetPath = string.Empty;
         string source = Normalize(sourcePath);
         string directory = Normalize(targetDirectory);
-        AssetPath isolatedSource = AssetPath.Parse(source);
-        AssetPath isolatedDirectory = AssetPath.Parse(directory);
-        if (isolatedSource.source != AssetSourceID.project || isolatedDirectory.source != AssetSourceID.project)
+        var isolatedSource = new AssetPath(source);
+        var isolatedDirectory = new AssetPath(directory);
+        if (isolatedSource.source != new AssetSourceID() || isolatedDirectory.source != new AssetSourceID())
         {
             return false;
         }
@@ -720,7 +724,7 @@ public sealed partial class AssetEditingModule : EditorModule
         }
 
         if (!string.IsNullOrEmpty(directory)
-            && (!m_pipeline.TryGetFileSystemEntry(AssetPath.Parse(directory), out AssetFileEntry destination) || !destination.isDirectory)
+            && (!m_pipeline.TryGetFileSystemEntry(new AssetPath(directory), out AssetFileEntry destination) || !destination.isDirectory)
         ) {
             return false;
         }
@@ -739,7 +743,7 @@ public sealed partial class AssetEditingModule : EditorModule
 
         string name = Path.GetFileName(source);
         targetPath = string.IsNullOrEmpty(directory) ? name : $"{directory}/{name}";
-        if (m_pipeline.TryGetFileSystemEntry(AssetPath.Parse(targetPath), out _))
+        if (m_pipeline.TryGetFileSystemEntry(new AssetPath(targetPath), out _))
         {
             return false;
         }
@@ -753,7 +757,7 @@ public sealed partial class AssetEditingModule : EditorModule
         string sourcePath,
         string targetPath
     ) {
-        m_pipeline.Move(AssetPath.Parse(sourcePath), AssetPath.Parse(targetPath));
+        m_pipeline.Move(new AssetPath(sourcePath), new AssetPath(targetPath));
         try
         {
             editor.OnRenamed(context, sourcePath, targetPath);
@@ -763,7 +767,7 @@ public sealed partial class AssetEditingModule : EditorModule
             m_log.Write(LogLevel.Error, "Asset editor rename hook failed for '{0}': {1}", [targetPath, exception]);
         }
 
-        return EditorHistoryResult.Success();
+        return new EditorHistoryResult();
     }
 
     private void RequireMove(
@@ -802,7 +806,7 @@ public sealed partial class AssetEditingModule : EditorModule
     private EditorValidationResult ToEditorValidation(AssetOperationValidation validation)
         => new(validation.isValid, validation.message);
 
-    private static string Normalize(string? path) => string.IsNullOrWhiteSpace(path) ? string.Empty : path.Replace('\\', '/').Trim('/');
+    private string Normalize(string? path) => string.IsNullOrWhiteSpace(path) ? string.Empty : path.Replace('\\', '/').Trim('/');
 
-    private static EditorDragData CreateDefaultDragData(AssetFileEntry entry) => new(entry, entry.name);
+    private EditorDragData CreateDefaultDragData(AssetFileEntry entry) => new(entry, entry.name);
 }

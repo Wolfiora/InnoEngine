@@ -6,9 +6,9 @@ using Inno.Editor.Annotations;
 
 namespace Inno.Editor.Inspection;
 
-internal static class InspectorConditionEvaluator
+internal sealed class InspectorConditionEvaluator
 {
-    internal static bool Evaluate(
+    internal bool Evaluate(
         object? value,
         InspectorCondition condition,
         object? expected
@@ -25,7 +25,7 @@ internal static class InspectorConditionEvaluator
         _ => throw new ArgumentOutOfRangeException(nameof(condition), condition, "Unknown Inspector condition.")
     };
 
-    private static bool IsTruthy(object? value)
+    private bool IsTruthy(object? value)
         => value switch
     {
         null => false,
@@ -35,7 +35,7 @@ internal static class InspectorConditionEvaluator
         _ => true
     };
 
-    private static bool IsAssigned(object? value)
+    private bool IsAssigned(object? value)
     {
         if (value is null)
         {
@@ -49,7 +49,7 @@ internal static class InspectorConditionEvaluator
                : true;
     }
 
-    private static bool AreEqual(
+    private bool AreEqual(
         object? value,
         object? expected
     ) {

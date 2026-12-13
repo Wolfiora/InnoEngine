@@ -18,6 +18,10 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class ScriptFontIconTests : ScriptingPipelineFixture
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
+    private readonly EditorFontIcons m_editorFontIcons = new();
+
     [Fact]
     public void InstalledTypeDeclaresItsIconAndModuleFollowsItsFontAcrossReplacementAndUnmount()
     {
@@ -36,7 +40,7 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         string source = Path.Combine(m_fixture.projectRoot, "Assets", FONT);
         File.WriteAllBytes(source, original);
         m_fixture.Rescan();
-        Assert.True(m_fixture.assets.TryGetInfo(AssetPath.Project(FONT), out AssetInfo? info));
+        Assert.True(m_fixture.assets.TryGetInfo(new AssetPath(new AssetSourceID(), FONT), out AssetInfo? info));
         Assert.NotNull(info);
         Guid fontID = info.persistentID;
         byte[] fontMetadata = File.ReadAllBytes(source + ".imeta");
@@ -58,7 +62,7 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime(
             reloads: null,
             previews: null,
-            AssetSerializationContext.Create(fixture.assets.ForScope(AssetDeploymentScope.AuthoringOnly))
+            m_assetSerializationContext.Create(fixture.assets.ForScope(AssetDeploymentScope.AuthoringOnly))
         );
         runtime.Start();
         IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
@@ -137,9 +141,9 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         File.WriteAllBytes(Path.Combine(projectAssets, LOCAL_FONT), original);
         File.WriteAllBytes(Path.Combine(projectAssets, TEST_FONT), original);
         fixture.Rescan();
-        AssetPath localPath = AssetPath.Project(LOCAL_FONT);
-        AssetPath movedPath = AssetPath.Project(MOVED_FONT);
-        Assert.True(fixture.assets.TryGetInfo(AssetPath.Project(TEST_FONT), out AssetInfo? testsFont));
+        var localPath = new AssetPath(new AssetSourceID(), LOCAL_FONT);
+        var movedPath = new AssetPath(new AssetSourceID(), MOVED_FONT);
+        Assert.True(fixture.assets.TryGetInfo(new AssetPath(new AssetSourceID(), TEST_FONT), out AssetInfo? testsFont));
         Assert.NotNull(testsFont);
         Assert.False(EditFont($"\"asset/{testsFont.persistentID:D}/{testsFont.stableAssetTypeID:D}\"").succeeded);
         AssetReferenceChoice local = configuration
@@ -268,12 +272,12 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static string? ReadPanelIcon(EditorInteractionRuntime runtime)
-        => Assert.Single(runtime.panels, panel => panel.id == "fixture.icons.panel").iconID;
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static IReadOnlyList<(string id, Guid fontID, AssetArtifactKey fontKey, string text)> ReadIcons(
+    private IReadOnlyList<(string id, Guid fontID, AssetArtifactKey fontKey, string text)> ReadIcons(
         ScriptingFixture fixture,
         EditorTypeIconCatalog icons
-    ) => EditorFontIcons.Read(icons, fixture.assets, fixture.host.types.current);
+    ) => m_editorFontIcons.Read(icons, fixture.assets, fixture.host.types.current);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string? ReadPanelIcon(EditorInteractionRuntime runtime)
+        => Assert.Single(runtime.panels, panel => panel.id == "fixture.icons.panel").iconID;
 }

@@ -53,7 +53,7 @@ public sealed partial class SceneSerializationTests
             () => first.transform.worldRotation = new Quaternion(0, 0.3f, 0.1f, 0.8f),
             () => first.transform.worldScale = new Vector3(3, 4, 5),
             () => second.transform.SetParent(first.transform),
-            () => second.transform.SetWorldTransform(new Vector3(1, 2, 3), Quaternion.identity, Vector3.ONE),
+            () => second.transform.SetWorldTransform(new Vector3(1, 2, 3), new Quaternion(0, 0, 0, 1), new Vector3(1, 1, 1)),
             () => second.transform.SetParent(null),
             () => second.transform.SetSiblingIndex(0),
             () => first.AddComponent<OrderComponentA>(),

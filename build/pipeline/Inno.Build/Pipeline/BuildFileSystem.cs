@@ -92,5 +92,8 @@ internal sealed class BuildFileSystem
     internal void InstallDirectoryAtomically(
         string source,
         string destination
-    ) => AtomicDirectory.Install(source, destination);
+    ) {
+        var atomicDirectory = new AtomicDirectory();
+        atomicDirectory.Install(source, destination);
+    }
 }

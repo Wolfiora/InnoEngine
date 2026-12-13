@@ -17,6 +17,7 @@ namespace Inno.Build.Integration.Tests;
 
 public sealed class OwnedRestoreTests : IDisposable
 {
+    private readonly FileLeaseSource m_leases = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoOwnedRestore", Guid.NewGuid().ToString("N"));
     private readonly string m_project;
 
@@ -63,7 +64,7 @@ public sealed class OwnedRestoreTests : IDisposable
     {
         var engine = new RecordingEngine(static () => true);
         RestoreOwnedProjectTask canceled = Create(engine);
-        using (FileLease lease = await FileLease.AcquireAsync(Path.Combine(m_root, "write.lock"), TimeSpan.FromSeconds(5)))
+        using (FileLease lease = await m_leases.AcquireAsync(Path.Combine(m_root, "write.lock"), TimeSpan.FromSeconds(5)))
         {
             Task<bool> pending = AsyncTask.Run(canceled.Execute);
             Assert.True(SpinWait.SpinUntil(() => engine.yielded, TimeSpan.FromSeconds(10)));

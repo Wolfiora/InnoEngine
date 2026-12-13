@@ -24,5 +24,15 @@ public interface IEditorLiveCompilation : IEditorScriptCompilation
     /// <returns>
     /// An owner-thread registration to release before retiring the world.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// The supplied session is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The module is inactive, the world has no published generation or another binding is active.
+    /// </exception>
+    /// <remarks>
+    /// The module releases any remaining binding when it stops. Releasing an old registration again
+    /// cannot detach a later binding of the same world.
+    /// </remarks>
     IDisposable BindExecution(ScriptExecutionSession session);
 }

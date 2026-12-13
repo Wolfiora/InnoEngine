@@ -13,14 +13,14 @@ internal sealed class CreateAssetCommand(AssetEditingModule edits) : EditorArgum
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionArgumentContext<AssetCreationRequest> context)
         => edits.CanCreateAsset(context.argument.directory, context.argument.template)
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("The template or writable destination is unavailable.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("The template or writable destination is unavailable.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<AssetCreationRequest> context)
     {
         context.cancellationToken.ThrowIfCancellationRequested();
         AssetFileEntry created = edits.CreateAsset(context.argument.directory, context.argument.template);
-        return EditorActionResult.Success(EditorObjectReference.Capture(created));
+        return new EditorActionResult(new EditorObjectReference(created));
     }
 }

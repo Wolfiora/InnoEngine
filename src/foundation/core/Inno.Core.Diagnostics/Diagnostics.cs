@@ -28,10 +28,7 @@ public static class Diagnostics
     public static void Set(
         string group,
         Diagnostic diagnostic
-    ) {
-        ArgumentNullException.ThrowIfNull(diagnostic);
-        Set(group, [diagnostic]);
-    }
+    ) => DiagnosticHub.current.SetForCaller(group, diagnostic);
 
     /// <summary>
     /// Atomically sets the complete current state of one diagnostic group owned by the calling type.
@@ -52,11 +49,7 @@ public static class Diagnostics
     public static void Set(
         string group,
         IEnumerable<Diagnostic> diagnostics
-    ) {
-        ArgumentNullException.ThrowIfNull(diagnostics);
-        DiagnosticHub hub = DiagnosticHub.current;
-        hub.Set(hub.callers.Resolve(group), diagnostics);
-    }
+    ) => DiagnosticHub.current.SetForCaller(group, diagnostics);
 
     /// <summary>
     /// Atomically sets the complete current state of one targeted diagnostic group owned by the calling type.
@@ -85,10 +78,7 @@ public static class Diagnostics
         string group,
         Diagnostic diagnostic,
         string? displayName = null
-    ) {
-        ArgumentNullException.ThrowIfNull(diagnostic);
-        Set(targetID, group, [diagnostic], displayName);
-    }
+    ) => DiagnosticHub.current.SetForCaller(group, diagnostic, targetID, displayName);
 
     /// <summary>
     /// Atomically sets the complete current state of one targeted diagnostic group owned by the calling type.
@@ -117,11 +107,7 @@ public static class Diagnostics
         string group,
         IEnumerable<Diagnostic> diagnostics,
         string? displayName = null
-    ) {
-        ArgumentNullException.ThrowIfNull(diagnostics);
-        DiagnosticHub hub = DiagnosticHub.current;
-        hub.Set(hub.callers.Resolve(group, targetID, displayName), diagnostics);
-    }
+    ) => DiagnosticHub.current.SetForCaller(group, diagnostics, targetID, displayName);
 
     /// <summary>
     /// Clears one diagnostic group owned by the calling type.

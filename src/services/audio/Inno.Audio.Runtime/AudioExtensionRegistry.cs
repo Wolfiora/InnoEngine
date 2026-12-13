@@ -164,7 +164,7 @@ internal sealed class AudioExtensionRegistry : TypeRegistry<AudioExtensionRegist
             {
                 decoder.Dispose();
             }
-            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
             {
                 CloseStream();
                 throw;
@@ -320,7 +320,7 @@ internal sealed class AudioExtensionRegistry : TypeRegistry<AudioExtensionRegist
             {
                 current.Dispose();
             }
-            catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+            catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
             {
                 Release();
                 throw;
@@ -360,23 +360,23 @@ internal sealed class AudioExtensionRegistry : TypeRegistry<AudioExtensionRegist
             m_types = types;
             foreach (AudioProcessorID builtin in new[]
             {
-                AudioProcessorID.lowPass,
-                AudioProcessorID.highPass,
-                AudioProcessorID.bandPass,
-                AudioProcessorID.notch,
-                AudioProcessorID.peak,
-                AudioProcessorID.lowShelf,
-                AudioProcessorID.highShelf,
-                AudioProcessorID.delay
+                new AudioProcessorID(AudioProcessorID.LOW_PASS_ID),
+                new AudioProcessorID(AudioProcessorID.HIGH_PASS_ID),
+                new AudioProcessorID(AudioProcessorID.BAND_PASS_ID),
+                new AudioProcessorID(AudioProcessorID.NOTCH_ID),
+                new AudioProcessorID(AudioProcessorID.PEAK_ID),
+                new AudioProcessorID(AudioProcessorID.LOW_SHELF_ID),
+                new AudioProcessorID(AudioProcessorID.HIGH_SHELF_ID),
+                new AudioProcessorID(AudioProcessorID.DELAY_ID)
             }) {
                 if (processors.ContainsKey(builtin.value))
                 {
                     throw new InvalidOperationException($"The standard audio processor ID '{builtin.value}' is already registered.");
                 }
             }
-            if (decoders.ContainsKey(AudioCodecID.wav.value)
-                || decoders.ContainsKey(AudioCodecID.flac.value)
-                || decoders.ContainsKey(AudioCodecID.mp3.value)
+            if (decoders.ContainsKey(AudioCodecID.WAV_ID)
+                || decoders.ContainsKey(AudioCodecID.FLAC_ID)
+                || decoders.ContainsKey(AudioCodecID.MP3_ID)
             ) {
                 throw new InvalidOperationException("A plugin decoder duplicates a standard audio codec ID.");
             }
@@ -401,7 +401,7 @@ internal sealed class AudioExtensionRegistry : TypeRegistry<AudioExtensionRegist
                 {
                     instance.Dispose();
                 }
-                catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+                catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
                 {
                     (failures ??= []).Add(exception);
                 }
@@ -545,7 +545,7 @@ internal sealed class AudioExtensionRegistry : TypeRegistry<AudioExtensionRegist
             {
                 m_lifetime.Dispose();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }

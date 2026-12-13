@@ -17,6 +17,9 @@ internal sealed partial class EditorActionRouter(
     EditorInteractions interactions,
     Logger log
 ) {
+    private readonly EditorTypeDistance m_editorTypeDistance = new();
+    private readonly EditorValueCodec m_editorValueCodec = new();
+    private readonly EditorXmlDocumentation m_editorXmlDocumentation = new();
     private readonly Queue<PendingAction> m_pending = [];
     private readonly List<PendingCompletion> m_pendingCompletions = [];
     private readonly HashSet<string> m_queryFailures = new(StringComparer.Ordinal);
@@ -46,11 +49,11 @@ internal sealed partial class EditorActionRouter(
         ResolvedAction? resolved = ResolveWithSpecificity(action, context);
         if (resolved is null)
         {
-            return EditorActionPresentation.hidden;
+            return new EditorActionPresentation(false);
         }
         if (resolved.Value.conflict is not null)
         {
-            return EditorActionPresentation.visible;
+            return new EditorActionPresentation(true);
         }
         try
         {
@@ -59,7 +62,7 @@ internal sealed partial class EditorActionRouter(
         catch (Exception exception)
         {
             ReportQueryFailure(action, exception);
-            return EditorActionPresentation.visible;
+            return new EditorActionPresentation(true);
         }
     }
 
@@ -154,7 +157,7 @@ internal sealed partial class EditorActionRouter(
             else if (result.status == EditorActionStatus.Running && result.completion is Task<EditorActionResult> completion)
             {
                 m_pendingCompletions.Add(new PendingCompletion(action, context.area, context.isPresentation, completion));
-                return EditorActionResult.Pending(completion);
+                return new EditorActionResult(completion);
             }
             return result;
         }
@@ -334,7 +337,7 @@ internal sealed partial class EditorActionRouter(
             Type? targetType = registration.targetType;
             if (targetType is not null)
             {
-                if (context.target is null || !EditorTypeDistance.TryGet(context.target.GetType(), targetType, out distance))
+                if (context.target is null || !m_editorTypeDistance.TryGet(context.target.GetType(), targetType, out distance))
                 {
                     continue;
                 }
@@ -378,7 +381,7 @@ internal sealed partial class EditorActionRouter(
 
     private HotKeyGesture CreateGesture(EditorShortcutAttribute shortcut)
         => shortcut.primary
-           ? HotKeyGesture.Primary(shortcut.key, editor.keyboard, shortcut.modifiers)
+           ? new HotKeyGesture(shortcut.key, editor.keyboard, shortcut.modifiers)
            : new HotKeyGesture(shortcut.key, shortcut.modifiers, editor.keyboard.superModifierLabel);
 
     private Dictionary<(KeyCode key, KeyModifier modifiers, string area), string[]> BuildShortcutIndex()
@@ -523,7 +526,7 @@ internal sealed partial class EditorActionRouter(
             interactions.PublishActionDiagnostic(group, diagnostic);
             m_executionDiagnostics.Add(group);
         }
-        return EditorActionResult.Failure(status, message, diagnostic);
+        return new EditorActionResult(status, message, diagnostic);
     }
 
     private bool HasExactShortcut(

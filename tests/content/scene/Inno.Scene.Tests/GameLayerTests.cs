@@ -13,6 +13,7 @@ namespace Inno.Scene.Tests;
 [Collection(SceneTestsCollection.NAME)]
 public sealed class GameLayerTests : IDisposable
 {
+    private readonly ProjectName m_projectNames = new();
     private readonly IDisposable m_sceneScope;
 
     public GameLayerTests(SceneTestsFixture fixture)
@@ -32,7 +33,7 @@ public sealed class GameLayerTests : IDisposable
     [Fact]
     public void GameLayerValidatesSupportedSlotRange()
     {
-        Assert.Equal(0, GameLayer.defaultLayer.index);
+        Assert.Equal(0, default(GameLayer).index);
         Assert.Equal(31, new GameLayer(31).index);
         Assert.Throws<ArgumentOutOfRangeException>(() => new GameLayer(-1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new GameLayer(32));
@@ -46,14 +47,14 @@ public sealed class GameLayerTests : IDisposable
     {
         var first = new GameLayer(1);
         var second = new GameLayer(2);
-        GameLayerMask mask = GameLayerMask.none.With(first).With(second);
+        GameLayerMask mask = default(GameLayerMask).With(first).With(second);
 
         Assert.True(mask.Contains(first));
         Assert.True(mask.Contains(second));
-        Assert.False(mask.Contains(GameLayer.defaultLayer));
+        Assert.False(mask.Contains(default(GameLayer)));
         Assert.True(mask.Without(first).Contains(second));
         Assert.False(mask.Without(first).Contains(first));
-        Assert.Equal(mask, GameLayerMask.FromLayers([first, second]));
+        Assert.Equal(mask, new GameLayerMask([first, second]));
     }
 
     /// <summary>
@@ -69,13 +70,13 @@ public sealed class GameLayerTests : IDisposable
         stack.Define(enemy, "Enemy");
         stack.SetInteraction(player, enemy, canInteract: false);
 
-        Assert.Equal("Default", stack.GetName(GameLayer.defaultLayer));
+        Assert.Equal("Default", stack.GetName(default(GameLayer)));
         Assert.True(stack.TryGetLayer("Player", out GameLayer resolved));
         Assert.Equal(player, resolved);
         Assert.False(stack.CanInteract(player, enemy));
         Assert.False(stack.CanInteract(enemy, player));
         Assert.Throws<ArgumentException>(() => stack.Define(new GameLayer(3), "Player"));
-        Assert.Throws<InvalidOperationException>(() => stack.Remove(GameLayer.defaultLayer));
+        Assert.Throws<InvalidOperationException>(() => stack.Remove(default(GameLayer)));
 
         GameLayerCatalog copy = stack.Clone();
         copy.SetInteraction(player, enemy, canInteract: true);
@@ -90,8 +91,8 @@ public sealed class GameLayerTests : IDisposable
     public void ProjectScopedIDsFollowProjectIdentityWithoutRewritingDefinitions()
     {
         var firstProject = new ProjectID("studio.first");
-        Assert.Equal("innoengine-rendering2d", ProjectID.FromName("InnoEngine.Rendering2D").value);
-        Assert.Equal("inno.project", ProjectID.FromName("项目").value);
+        Assert.Equal("innoengine-rendering2d", m_projectNames.Project("InnoEngine.Rendering2D").value);
+        Assert.Equal("inno.project", m_projectNames.Project("项目").value);
 
         var secondProject = new ProjectID("studio.second");
         var layer = new GameLayer(1);
@@ -130,7 +131,7 @@ public sealed class GameLayerTests : IDisposable
 
         Assert.Same(first, scene.FindObjectWithLayer(player));
         Assert.Equal([first], scene.FindObjectsWithLayer(player));
-        Assert.Equal([first, second], scene.FindObjectsWithLayers(GameLayerMask.FromLayers([player, enemy])));
+        Assert.Equal([first, second], scene.FindObjectsWithLayers(new GameLayerMask([player, enemy])));
 
         first.layer = enemy;
 

@@ -81,7 +81,7 @@ public sealed class AudioValueValidationTests
     [Fact]
     public void AnEmitterWithDefaultPlaybackOptionsInvalidatesItsContribution()
     {
-        using ContentReadScope content = ContentReadScope.empty;
+        using var content = new ContentReadScope([]);
         using var context = new AudioContentProviderContext(content, 0);
         var emitter = new AudioEmitterSnapshot(Guid.NewGuid(), new AudioClipAsset(), default, true);
         Assert.Throws<ArgumentException>(() => context.Submit(emitter));

@@ -1,4 +1,6 @@
 using System;
+using System.Reflection;
+using System.Runtime.Loader;
 using System.Runtime.Versioning;
 using Xunit;
 using Inno.Rendering;
@@ -8,6 +10,58 @@ namespace Inno.Adapter.Rendering.Bgfx.Native.Tests;
 [Trait("ProcessIsolation", "Required")]
 public sealed class BgfxProcessLifetimeTests
 {
+    [Fact]
+    public void IsolatedAdapterCannotAcquireTheNativeProcessRuntime()
+    {
+        var isolated = new AssemblyLoadContext("Isolated BGFX adapter", isCollectible: true);
+        try
+        {
+            Assembly adapter = isolated.LoadFromAssemblyPath(typeof(BgfxDevice).Assembly.Location);
+            Type deviceType = adapter.GetType(typeof(BgfxDevice).FullName!, throwOnError: true)!;
+            object options = adapter.CreateInstance(typeof(BgfxDeviceOptions).FullName!)!;
+            options.GetType().GetProperty(nameof(BgfxDeviceOptions.preferredBackend))!.SetValue(options, GraphicsApi.noop);
+
+            TargetInvocationException failure = Assert.Throws<TargetInvocationException>(
+                () => Activator.CreateInstance(deviceType, options)
+            );
+            InvalidOperationException rejected = Assert.IsType<InvalidOperationException>(failure.InnerException);
+            Assert.Contains("default load context", rejected.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            isolated.Unload();
+        }
+    }
+
+    [Fact]
+    public void RetiredDeviceCannotReleaseOrUseItsSuccessor()
+    {
+        if (NativeWindowTestHost.RunIfRequired(
+            nameof(BgfxProcessLifetimeTests) + "." + nameof(RetiredDeviceCannotReleaseOrUseItsSuccessor)
+        )) {
+            return;
+        }
+
+        var options = new BgfxDeviceOptions { preferredBackend = GraphicsApi.noop };
+        using var first = new BgfxDevice(options);
+        uint generation = first.generation;
+        Assert.Throws<InvalidOperationException>(() => new BgfxDevice(options));
+        first.BeginFrame();
+        var descriptor = new RenderTextureDescriptor(4, 4, RenderTextureFormat.RGBA8, RenderTextureUsage.Sampled);
+        PersistentTextureHandle texture = first.CreateTexture(descriptor, "Previous generation");
+        first.EndFrame();
+        first.Dispose();
+
+        using var successor = new BgfxDevice(options);
+        Assert.NotEqual(generation, successor.generation);
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => first.BeginFrame());
+        Assert.Throws<InvalidOperationException>(() => new BgfxDevice(options));
+        successor.BeginFrame();
+        Assert.Throws<ArgumentException>(() => successor.DestroyTexture(texture));
+        successor.EndFrame();
+    }
+
     [Fact]
     public void SingleThreadedRuntimeCannotRestartWithEitherThreadingPolicy()
     {
@@ -19,7 +73,7 @@ public sealed class BgfxProcessLifetimeTests
 
         using (var device = new BgfxDevice(new BgfxDeviceOptions
         {
-            preferredBackend = GraphicsApi.noop,
+            preferredBackend = new GraphicsApi(GraphicsApi.NOOP_ID),
             forceSingleThreaded = true
         })) {
             device.BeginFrame();
@@ -29,7 +83,7 @@ public sealed class BgfxProcessLifetimeTests
         {
             Assert.Throws<InvalidOperationException>(() => new BgfxDevice(new BgfxDeviceOptions
             {
-                preferredBackend = GraphicsApi.noop,
+                preferredBackend = new GraphicsApi(GraphicsApi.NOOP_ID),
                 forceSingleThreaded = inline
             }));
         }
@@ -52,7 +106,7 @@ public sealed class BgfxProcessLifetimeTests
                 forceSingleThreaded = true
             }));
         }
-        using var device = new BgfxDevice(new BgfxDeviceOptions { preferredBackend = GraphicsApi.noop });
+        using var device = new BgfxDevice(new BgfxDeviceOptions { preferredBackend = new GraphicsApi(GraphicsApi.NOOP_ID) });
         device.BeginFrame();
         device.EndFrame();
     }
@@ -68,10 +122,10 @@ public sealed class BgfxProcessLifetimeTests
         }
         using var device = new BgfxDevice(new BgfxDeviceOptions
         {
-            preferredBackend = GraphicsApi.metal,
+            preferredBackend = new GraphicsApi(GraphicsApi.METAL_ID),
             forceSingleThreaded = true
         });
-        Assert.Equal(GraphicsApi.metal, device.capabilities.backend);
+        Assert.Equal(new GraphicsApi(GraphicsApi.METAL_ID), device.capabilities.backend);
         Assert.Null(device.primaryPresentationSize);
 
         var readbackDescriptor = new RenderTextureDescriptor(

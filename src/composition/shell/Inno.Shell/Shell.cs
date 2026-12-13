@@ -439,7 +439,7 @@ public abstract class Shell : IDisposable
             {
                 throw new AggregateException("Adapter initialization and rollback failed.", [failure, .. m_retirementFailures]);
             }
-            if (RetirementPendingException.Find(failure) is null)
+            if (new RetirementFailure(failure).FindPending() is null)
             {
                 ReleaseOwnership();
             }
@@ -746,7 +746,7 @@ public abstract class Shell : IDisposable
         {
             release();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }

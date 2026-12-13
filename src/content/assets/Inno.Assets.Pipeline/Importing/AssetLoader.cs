@@ -31,6 +31,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
 {
     internal const string META_POSTFIX = ".imeta";
     private const string REJECTED_SOURCE_REFERENCE = "REJECTED_SOURCE_REFERENCE:";
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
 
     private readonly AssetRuntimeOwner m_runtimeOwner;
     private readonly ArtifactRetention m_artifactRetention = new();
@@ -127,7 +128,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
         identities,
         diagnostics,
         logs,
-        [new AssetSourceMount(AssetSourceID.project, assetRoot, isReadOnly: false)],
+        [new AssetSourceMount(new AssetSourceID(), assetRoot, isReadOnly: false)],
         libraryRoot,
         sourcePolicy
     ) {}
@@ -222,7 +223,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
         {
             throw new ArgumentException("Asset source mount IDs must be unique.", nameof(mounts));
         }
-        if (!byID.TryGetValue(AssetSourceID.project, out AssetSourceMount? project)
+        if (!byID.TryGetValue(new AssetSourceID(), out AssetSourceMount? project)
             || project.isReadOnly && !runtimeArtifactsOnly
         ) {
             throw new ArgumentException(
@@ -235,7 +236,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
 
         m_types = types;
         m_serialization = serialization;
-        m_serializationContext = AssetSerializationContext.Create(this);
+        m_serializationContext = m_assetSerializationContext.Create(this);
         m_identities = identities;
         m_diagnosticHub = diagnostics;
         m_diagnostics = new AssetDiagnosticPublisher(diagnostics);
@@ -258,7 +259,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
             Directory.CreateDirectory(mount.rootPath);
         }
         Directory.CreateDirectory(this.libraryRoot);
-        m_sourcePolicy = sourcePolicy ?? AssetSourcePolicy.defaultPolicy;
+        m_sourcePolicy = sourcePolicy ?? new AssetSourcePolicy();
         m_artifacts = new AssetArtifactStore(this.libraryRoot, serialization);
         m_catalog = new AssetCatalogStore(catalogLibraryRoot, serialization);
     }
@@ -392,7 +393,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
         }
     }
 
-    private static AssetDependency FindDescriptor(
+    private AssetDependency FindDescriptor(
         AssetMeta meta,
         Guid persistentID
     ) {

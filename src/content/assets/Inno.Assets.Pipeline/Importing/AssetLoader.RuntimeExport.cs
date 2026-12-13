@@ -26,6 +26,8 @@ namespace Inno.Assets.Pipeline;
 
 public sealed partial class AssetLoader
 {
+    private readonly AssetSample m_assetSample = new();
+
     /// <summary>
     /// Writes a source-free runtime catalog and its exact immutable artifact closure.
     /// </summary>
@@ -107,10 +109,10 @@ public sealed partial class AssetLoader
             throw new IOException("Runtime asset content destination must be empty.");
         }
         AssetRecord[] imported = m_recordsByID.Values
-            .Where(static record => (
+            .Where(record => (
                 !record.meta.isDirectory
                 && !record.meta.isTombstone
-                && !AssetSample.IsRuntimeExcluded(AssetPath.Parse(record.relativePath), isDirectory: false)
+                && !m_assetSample.IsRuntimeExcluded(new AssetPath(record.relativePath), isDirectory: false)
                 && (record.meta.importStatus == (int)AssetImportStatus.Imported
                     || !string.IsNullOrEmpty(record.meta.artifactKey)
                     || (!string.IsNullOrEmpty(record.meta.importerId)
@@ -128,9 +130,9 @@ public sealed partial class AssetLoader
             );
         }
         AssetRecord[] exported = imported
-            .Where(static record => AssetScopeRules.CanReference(
+            .Where(record => m_assetScopeRules.CanReference(
                 AssetDeploymentScope.Runtime,
-                AssetScopeRules.GetEffectiveScope(AssetPath.Parse(record.relativePath), (AssetDeploymentScope)record.meta.deploymentScope)
+                m_assetScopeRules.GetEffectiveScope(new AssetPath(record.relativePath), (AssetDeploymentScope)record.meta.deploymentScope)
             ))
             .ToArray();
         var validated = new HashSet<Guid>();
@@ -209,8 +211,8 @@ public sealed partial class AssetLoader
             .Sum(static path => new FileInfo(path).Length);
 
         AssetSourceID[] sources = exported
-            .Select(static record => AssetPath.Parse(record.relativePath).source)
-            .Append(AssetSourceID.project)
+            .Select(static record => new AssetPath(record.relativePath).source)
+            .Append(new AssetSourceID())
             .Distinct()
             .OrderBy(static source => source.value, StringComparer.Ordinal)
             .ToArray();

@@ -4,20 +4,20 @@ using System.Text;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptTypeIdentity
+internal sealed class ScriptTypeIdentity
 {
-    private static readonly Guid SCRIPT_SOURCE_NAMESPACE = Guid.Parse("6ca29f90-69d4-4f27-b42b-fdad7cc10e6a");
+    private readonly Guid m_scriptSourceNamespace = Guid.Parse("6ca29f90-69d4-4f27-b42b-fdad7cc10e6a");
 
-    internal static Guid CreateCanonical(Guid sourcePersistentID)
+    internal Guid CreateCanonical(Guid sourcePersistentID)
     {
         if (sourcePersistentID == Guid.Empty)
         {
             throw new ArgumentException("A script source identity is required.", nameof(sourcePersistentID));
         }
-        return CreateGuidV5(SCRIPT_SOURCE_NAMESPACE, sourcePersistentID.ToString("D"));
+        return CreateGuidV5(m_scriptSourceNamespace, sourcePersistentID.ToString("D"));
     }
 
-    private static Guid CreateGuidV5(
+    private Guid CreateGuidV5(
         Guid namespaceID,
         string name
     ) {
@@ -39,7 +39,7 @@ internal static class ScriptTypeIdentity
         return new Guid(guidBytes);
     }
 
-    private static void SwapGuidByteOrder(byte[] bytes)
+    private void SwapGuidByteOrder(byte[] bytes)
     {
         (bytes[0], bytes[3]) = (bytes[3], bytes[0]);
         (bytes[1], bytes[2]) = (bytes[2], bytes[1]);

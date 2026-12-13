@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -17,16 +18,23 @@ internal sealed class TypeIdentityRegistry
     private const string GENERATED_STABLE_TYPE_METADATA_KEY = "Inno.StableTypeId";
 
     // RFC 4122 DNS namespace UUID, used to build deterministic UUIDv5 for auto stable ids.
-    private static readonly Guid STABLE_NAMESPACE_GUID = Guid.Parse("6ba7b810-9dad-11d1-80b4-00c04fd430c8");
-
-    private static int s_nextRuntimeTypeID;
-
+    private readonly Guid m_stableNamespaceID = new(0x6BA7_B810, 0x9DAD, 0x11D1, 0x80, 0xB4, 0x00, 0xC0, 0x4F, 0xD4, 0x30, 0xC8);
+    private readonly StrongBox<int> m_runtimeSequence;
     private readonly Lock m_sync = new();
     private Dictionary<Type, Guid> m_stableByType = [];
     private Dictionary<Guid, Type> m_typeByStable = [];
     private Dictionary<Type, int> m_runtimeByType = [];
     private Dictionary<int, Type> m_typeByRuntime = [];
     private int m_version;
+
+    internal TypeIdentityRegistry()
+    {
+        lock (AppDomain.CurrentDomain)
+        {
+            m_runtimeSequence = (StrongBox<int>?)AppContext.GetData(RuntimeTypeIDManager.KEY)
+                                ?? RuntimeTypeIDManager.Acquire().state;
+        }
+    }
 
     /// <summary>
     /// Gets the scalar measurement or identity associated with the current state.
@@ -414,7 +422,7 @@ internal sealed class TypeIdentityRegistry
     /// <returns>
     /// The validated text representation owned by the caller.
     /// </returns>
-    public static string GetTypeLockKey(Type type)
+    private string GetTypeLockKey(Type type)
     {
         string assemblyName = type.Assembly.GetName().Name ?? "UnknownAssembly";
         string typeName = type.FullName ?? type.Name;
@@ -423,18 +431,20 @@ internal sealed class TypeIdentityRegistry
 
     private int AllocateRuntimeTypeID()
     {
-        int runtimeID = Interlocked.Increment(ref s_nextRuntimeTypeID);
-        if (runtimeID <= 0)
+        lock (m_runtimeSequence)
         {
-            throw new InvalidOperationException("The process-wide runtime type identity space is exhausted.");
+            if (m_runtimeSequence.Value == int.MaxValue)
+            {
+                throw new InvalidOperationException("The process-wide runtime type identity space is exhausted.");
+            }
+            return ++m_runtimeSequence.Value;
         }
-        return runtimeID;
     }
 
     private Guid CreateDeterministicStableID(Type type)
     {
         string key = GetTypeLockKey(type);
-        return CreateGuidV5(STABLE_NAMESPACE_GUID, key);
+        return CreateGuidV5(m_stableNamespaceID, key);
     }
 
     private IReadOnlyDictionary<Assembly, IReadOnlyDictionary<string, GeneratedStableTypeMapping>>

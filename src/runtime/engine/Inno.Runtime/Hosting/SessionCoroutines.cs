@@ -28,11 +28,7 @@ public static class SessionCoroutines
     public static CoroutineHandle Start(
         object owner,
         IEnumerator routine
-    ) {
-        ArgumentNullException.ThrowIfNull(owner);
-        ArgumentNullException.ThrowIfNull(routine);
-        return ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().StartCoroutine(owner, routine);
-    }
+    ) => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().StartCoroutine(owner, routine);
 
     /// <summary>
     /// Requests cancellation when the handle belongs to the current session generation.
@@ -55,10 +51,5 @@ public static class SessionCoroutines
     public static void StopAll(object owner)
         => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().StopCoroutines(owner);
 
-    internal static IDisposable EnterScope(RuntimeSession session)
-        => ExecutionBindingManager.instance.Enter<BindingKey, RuntimeSession>(session, threadAffine: true);
-
-    internal static IDisposable Suspend() => ExecutionBindingManager.instance.Suspend<BindingKey, RuntimeSession>();
-
-    private sealed class BindingKey;
+    internal sealed class BindingKey;
 }

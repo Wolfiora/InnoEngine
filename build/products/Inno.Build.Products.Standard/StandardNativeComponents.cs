@@ -15,6 +15,13 @@ namespace Inno.Build.Products.Standard;
 /// </summary>
 public sealed class StandardNativeComponents
 {
+    private readonly BgfxNativeBuild m_bgfx = new();
+    private readonly BgfxToolsBuild m_bgfxTools = new();
+    private readonly UIToolchain m_ui = new();
+    private readonly TextToolchain m_text = new();
+    private readonly Sdl3Toolchain m_sdl3 = new();
+    private readonly MiniAudioToolchain m_miniAudio = new();
+
     private readonly StandardNativeDeployment m_standardNativeDeployment = new();
 
     /// <summary>
@@ -122,15 +129,15 @@ public sealed class StandardNativeComponents
         Func<string, string, string, string?> layout
     ) => new(
         "bgfx-tools",
-        BgfxToolsBuild.componentDescriptor,
+        m_bgfxTools.componentDescriptor,
         options("bgfx-tools"),
         [],
         (
             context,
             dependencies,
             token
-        ) => BgfxToolsBuild.BuildAsync(context, profile, token),
-        context => BgfxToolsBuild.CreateRecipe(context, profile),
+        ) => m_bgfxTools.BuildAsync(context, profile, token),
+        context => m_bgfxTools.CreateRecipe(context, profile),
         (
             relative,
             target
@@ -145,15 +152,15 @@ public sealed class StandardNativeComponents
     ) => [
         new ProductNativeBuildStep(
             "bgfx",
-            BgfxNativeBuild.componentDescriptor,
+            m_bgfx.componentDescriptor,
             options("bgfx"),
             [],
             profile is null ? null : (
                 context,
                 dependencies,
                 token
-            ) => BgfxNativeBuild.BuildAsync(context, profile, token),
-            profile is null ? null : context => BgfxNativeBuild.CreateRecipe(context, profile),
+            ) => m_bgfx.BuildAsync(context, profile, token),
+            profile is null ? null : context => m_bgfx.CreateRecipe(context, profile),
             (
                 relative,
                 target
@@ -161,15 +168,15 @@ public sealed class StandardNativeComponents
         ),
         new ProductNativeBuildStep(
             "sdl3",
-            Sdl3Toolchain.componentDescriptor,
+            m_sdl3.componentDescriptor,
             options("sdl3"),
             [],
-            profile is null ? null : static (
+            profile is null ? null : (
                 context,
                 dependencies,
                 token
-            ) => Sdl3Toolchain.BuildAsync(context, token),
-            profile is null ? null : Sdl3Toolchain.CreateRecipe,
+            ) => m_sdl3.BuildAsync(context, token),
+            profile is null ? null : m_sdl3.CreateRecipe,
             (
                 relative,
                 target
@@ -177,15 +184,15 @@ public sealed class StandardNativeComponents
         ),
         new ProductNativeBuildStep(
             "miniaudio",
-            MiniAudioToolchain.componentDescriptor,
+            m_miniAudio.componentDescriptor,
             options("miniaudio"),
             [],
-            profile is null ? null : static (
+            profile is null ? null : (
                 context,
                 dependencies,
                 token
-            ) => MiniAudioToolchain.BuildAsync(context, token),
-            profile is null ? null : MiniAudioToolchain.CreateRecipe,
+            ) => m_miniAudio.BuildAsync(context, token),
+            profile is null ? null : m_miniAudio.CreateRecipe,
             (
                 relative,
                 target
@@ -193,15 +200,15 @@ public sealed class StandardNativeComponents
         ),
         new ProductNativeBuildStep(
             "text",
-            TextToolchain.componentDescriptor,
+            m_text.componentDescriptor,
             options("text"),
             [],
-            profile is null ? null : static (
+            profile is null ? null : (
                 context,
                 dependencies,
                 token
-            ) => TextToolchain.BuildAsync(context, token),
-            profile is null ? null : TextToolchain.CreateRecipe,
+            ) => m_text.BuildAsync(context, token),
+            profile is null ? null : m_text.CreateRecipe,
             (
                 relative,
                 target
@@ -209,15 +216,15 @@ public sealed class StandardNativeComponents
         ),
         new ProductNativeBuildStep(
             "ui",
-            UIToolchain.componentDescriptor,
+            m_ui.componentDescriptor,
             options("ui"),
             [],
-            profile is null ? null : static (
+            profile is null ? null : (
                 context,
                 dependencies,
                 token
-            ) => UIToolchain.BuildAsync(context, token),
-            profile is null ? null : UIToolchain.CreateRecipe,
+            ) => m_ui.BuildAsync(context, token),
+            profile is null ? null : m_ui.CreateRecipe,
             (
                 relative,
                 target

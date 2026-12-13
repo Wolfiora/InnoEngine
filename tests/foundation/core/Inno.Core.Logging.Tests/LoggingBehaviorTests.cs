@@ -13,6 +13,7 @@ namespace Inno.Core.Logging.Tests;
 [Collection("Logging")]
 public sealed class LoggingBehaviorTests : IDisposable
 {
+    private readonly LogSessionContext m_logContext = new();
     private readonly LogRouter m_router = new();
     private readonly IDisposable m_scope;
 
@@ -169,8 +170,8 @@ public sealed class LoggingBehaviorTests : IDisposable
     public void CallSiteIsCapturedForPlainAndFormattedMessagesWithoutMethodReflection()
     {
         using var sink = new ProbeSink();
-        LogSessionID session = LogSessionID.Create();
-        using IDisposable scope = LogSessionContext.Enter(session);
+        var session = new LogSessionID();
+        using IDisposable scope = m_logContext.Enter(session);
         m_router.RegisterSink(sink);
 
         Log.Info("plain");

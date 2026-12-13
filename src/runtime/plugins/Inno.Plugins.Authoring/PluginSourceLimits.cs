@@ -6,11 +6,6 @@ namespace Inno.Plugins.Authoring;
 public sealed class PluginSourceLimits
 {
     /// <summary>
-    /// Gets default conservative local Plugin limits.
-    /// </summary>
-    public static PluginSourceLimits defaults { get; } = new();
-
-    /// <summary>
     /// Gets or initializes the maximum number of source entries.
     /// </summary>
     public int maximumEntryCount { get; init; } = 100_000;

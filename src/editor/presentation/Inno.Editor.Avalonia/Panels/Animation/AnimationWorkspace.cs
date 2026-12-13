@@ -17,8 +17,14 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
 {
-    private static readonly Thickness INSET = AvaloniaContentControls.PANEL_CONTENT_INSET;
-    private static readonly string[] VIEWS = ["Clip Timeline", "State Machine"];
+    private const double INSET = AvaloniaContentControls.PANEL_CONTENT_INSET;
+
+    private readonly AnimationSelection m_animationSelection = new();
+    private readonly AnimationPreviewControls m_previewControls = new();
+    private readonly AvaloniaInspectorControls m_inspectorControls = new();
+    private readonly GraphNodePalette m_palette = new();
+    private readonly InspectorColorText m_colorText = new();
+    private readonly AnimationParameterControls m_parameterControls = new();
     private readonly EditorContext m_context;
     private readonly IEditorInteractionHost m_interactions;
     private readonly Func<DragEventArgs, Guid?> m_resolveDrag;
@@ -26,9 +32,9 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
     private readonly Action<Window, Window> m_showModal;
     private readonly Queue<Action> m_commands = new();
     private readonly ComboBox m_sources = new() { MinWidth = 120, MaxWidth = 235 };
-    private readonly ComboBox m_views = new() { ItemsSource = VIEWS, SelectedIndex = 0 };
+    private readonly ComboBox m_views = new() { ItemsSource = new[] { "Clip Timeline", "State Machine" }, SelectedIndex = 0 };
     private readonly EditorDocumentStatus m_status = new() { IsVisible = false, MaxWidth = 160 };
-    private readonly TextBlock m_diagnostic = new() { IsVisible = false, Margin = INSET, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock m_diagnostic = new() { IsVisible = false, Margin = new Thickness(INSET), TextWrapping = TextWrapping.Wrap };
     private readonly ContentControl m_body = new();
     private EditorDocumentContext? m_document;
     private AnimationDocuments? m_documents;
@@ -57,7 +63,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             Children = { Row(m_sources, m_views), m_status }
         };
         Grid.SetColumn(m_status, 1);
-        var header = new Border { Classes = { "editor-panel" }, Padding = new Thickness(INSET.Left, 4), Child = tools };
+        var header = new Border { Classes = { "editor-panel" }, Padding = new Thickness(INSET, 4), Child = tools };
         SetDock(header, DockEdge.Top);
         SetDock(m_diagnostic, DockEdge.Bottom);
         Children.Add(header);
@@ -301,7 +307,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             SetInspection(null, null, false);
         }
         m_status.IsVisible = false;
-        m_body.Content = new TextBlock { Text = message, Margin = INSET, TextWrapping = TextWrapping.Wrap };
+        m_body.Content = new TextBlock { Text = message, Margin = new Thickness(INSET), TextWrapping = TextWrapping.Wrap };
     }
 
     private void ReleaseDraftPresentation()
@@ -370,9 +376,9 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
     private Control ReadOnlyField(
         string label,
         string value
-    ) => Field(label, AvaloniaInspectorControls.CreatePropertyLabel(value, value));
+    ) => Field(label, m_inspectorControls.CreatePropertyLabel(value, value));
 
-    private static Button Button(
+    private Button Button(
         string title,
         Action clicked
     ) {
@@ -384,7 +390,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         return button;
     }
 
-    private static ComboBox Picker<T>(
+    private ComboBox Picker<T>(
         IEnumerable<Choice<T>> values,
         T active
     ) {
@@ -397,10 +403,10 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         };
     }
 
-    private static Control Field(
+    private Control Field(
         string label,
         Control editor
-    ) => AvaloniaInspectorControls.CreatePropertyRow(label, editor);
+    ) => m_inspectorControls.CreatePropertyRow(label, editor);
 
     private sealed record Choice<T>(
         T id,

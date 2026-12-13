@@ -47,7 +47,8 @@ internal sealed class WindowsX64ExecutionSurface : AvaloniaExecutionSurface
     }
 
     /// <inheritdoc/>
-    public override PlatformNativeHandles nativeHandles => new(m_handle, handleKind: PlatformNativeHandleID.win32);
+    public override PlatformNativeHandles nativeHandles
+        => new(m_handle, handleKind: new PlatformNativeHandleID(PlatformNativeHandleID.WIN32));
 
     /// <inheritdoc/>
     public override void Dispose()

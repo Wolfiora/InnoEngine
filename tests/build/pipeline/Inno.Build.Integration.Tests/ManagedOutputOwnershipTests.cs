@@ -16,12 +16,14 @@ public sealed class ManagedOutputOwnershipTests
 {
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
+    private readonly PathBoundary m_paths = new();
+
     [Fact]
     public async Task ProductOutputOwnersRemainStableAcrossCheckoutBindings()
     {
         string root = TestRepository.GetRoot(typeof(ManagedOutputOwnershipTests).Assembly);
         string owner = Path.Combine(Path.GetTempPath(), "InnoManagedOutputTests");
-        string fixture = PathBoundary.Resolve(owner, Guid.NewGuid().ToString("N"));
+        string fixture = m_paths.Resolve(owner, Guid.NewGuid().ToString("N"));
         string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
                       ?? m_toolchainEnvironment.ResolveExecutable("dotnet");
         List<Dictionary<string, string>> outputs = [];
@@ -68,7 +70,7 @@ public sealed class ManagedOutputOwnershipTests
         }
         finally
         {
-            Directory.Delete(PathBoundary.RequireUnlinkedPath(owner, fixture), recursive: true);
+            Directory.Delete(m_paths.RequireUnlinkedPath(owner, fixture), recursive: true);
         }
     }
 
@@ -83,7 +85,7 @@ public sealed class ManagedOutputOwnershipTests
     ) {
         string root = TestRepository.GetRoot(typeof(ManagedOutputOwnershipTests).Assembly);
         string owner = Path.Combine(Path.GetTempPath(), "InnoManagedOutputTests");
-        string fixture = PathBoundary.Resolve(owner, Guid.NewGuid().ToString("N"));
+        string fixture = m_paths.Resolve(owner, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(fixture);
         try
         {
@@ -184,7 +186,7 @@ public sealed class ManagedOutputOwnershipTests
         }
         finally
         {
-            Directory.Delete(PathBoundary.RequireUnlinkedPath(owner, fixture), recursive: true);
+            Directory.Delete(m_paths.RequireUnlinkedPath(owner, fixture), recursive: true);
         }
     }
 

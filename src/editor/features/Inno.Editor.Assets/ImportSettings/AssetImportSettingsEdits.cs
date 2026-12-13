@@ -18,6 +18,7 @@ namespace Inno.Editor.Assets;
 public sealed partial class AssetImportSettingsEdits : EditorModule
 {
     internal const string HISTORY = "inno.assets/import-settings";
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly AssetPipeline m_assets;
     private readonly SerializationRegistry m_serialization;
     private readonly TypeCatalog m_types;
@@ -78,7 +79,7 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
         {
             reader.RestoreProperties(settings);
             return true;
-        }, AssetSerializationContext.Create(m_assets));
+        }, m_assetSerializationContext.Create(m_assets));
         // Import failure is a valid persisted authoring state, not a failed history transaction.
         m_assets.SaveImportSettings(path, settings, current.fingerprint);
     }
@@ -129,12 +130,12 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
             return m_assets.TryGetInfo(id, out AssetInfo? info) && info?.status == AssetImportStatus.Imported;
         }
         bool imported = m_assets.SaveImportSettings(path, settings, expectedFingerprint);
-        var change = new EditorHistoryChange(HISTORY, EditorHistoryPayload.FromBytes(m_serialization.Serialize(data)));
+        var change = new EditorHistoryChange(HISTORY, new EditorHistoryPayload(m_serialization.Serialize(data)));
         try
         {
             m_interactions.history.RecordApplied("Change Import Settings", change);
         }
-        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
         {
             change.Dispose();
             try
@@ -178,7 +179,7 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
     }
 
     private byte[] Capture(ISerializable value)
-        => m_serialization.Encode(writer => writer.WriteProperties(value), AssetSerializationContext.Create(m_assets));
+        => m_serialization.Encode(writer => writer.WriteProperties(value), m_assetSerializationContext.Create(m_assets));
 
     private sealed class ChangeData : ISerializable
     {

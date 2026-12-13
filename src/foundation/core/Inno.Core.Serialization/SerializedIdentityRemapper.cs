@@ -9,6 +9,9 @@ namespace Inno.Core.Serialization;
 /// </summary>
 public sealed class SerializedIdentityRemapper
 {
+    private readonly BinarySerializationFormat m_binaryFormat = new();
+    private readonly PropertySnapshotBinaryFormat m_propertyFormat = new();
+
     /// <summary>
     /// Replaces exact Guid and string values while retaining the binary serialization structure.
     /// </summary>
@@ -35,12 +38,12 @@ public sealed class SerializedIdentityRemapper
         ArgumentNullException.ThrowIfNull(identities);
         if (HasMagic(source, "INNO-BINARY-CURRENT"u8))
         {
-            return BinarySerializationFormat.Encode(RewriteNode(BinarySerializationFormat.Decode(source), identities, paths));
+            return m_binaryFormat.Encode(RewriteNode(m_binaryFormat.Decode(source), identities, paths));
         }
         if (HasMagic(source, "INNO-PROPERTY-SNAPSHOT-CURRENT"u8))
         {
-            IReadOnlyList<SerializationPropertySnapshot> snapshots = PropertySnapshotBinaryFormat.Decode(source);
-            return PropertySnapshotBinaryFormat.Encode(
+            IReadOnlyList<SerializationPropertySnapshot> snapshots = m_propertyFormat.Decode(source);
+            return m_propertyFormat.Encode(
                 snapshots.Select(snapshot =>
                     new SerializationPropertySnapshot(
                         snapshot.name,

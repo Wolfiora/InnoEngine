@@ -21,15 +21,19 @@ using Inno.Storage;
 
 namespace Inno.Player.WindowsX64;
 
-internal static class WindowsX64PlayerComposition
+internal sealed class WindowsX64PlayerComposition
 {
-    internal static int Run(string[] arguments)
+    private readonly WindowsX64ApplicationLocations m_locations = new();
+
+    internal int Run(string[] arguments)
     {
+        var ownerThread = new OwnerThreadExecution();
         try
         {
             var command = new PlayerCommandLineOptions(arguments);
-            string dataRoot = WindowsX64ApplicationLocations.userDataRoot;
-            var storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(dataRoot)]);
+            string dataRoot = m_locations.userDataRoot;
+            var storageProvider = new FileSystemStorageBackendProvider(dataRoot);
+            var storage = new StorageBackendCatalog([storageProvider]);
             var adapterCatalog = new DefaultAdapterCatalog(new DefaultAdapterCatalogOptions
             {
                 platform = new PlatformBackendCatalog([
@@ -40,14 +44,17 @@ internal static class WindowsX64PlayerComposition
                     new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration())
                 ])
             });
-            return OwnerThreadExecution.Run(() => new PlayerApplication().RunAsync(new PlayerLaunchOptions
+            return ownerThread.Run(() => new PlayerApplication().RunAsync(new PlayerLaunchOptions
             {
                 modules = Generated.PlayerMetadataComposition.CreateModules(),
                 types = Generated.PlayerMetadataComposition.CreateTypes(),
                 serializationMetadata = Generated.PlayerMetadataComposition.CreateSerialization(),
                 adapters = adapterCatalog,
-                adapterSelection = new StandardAdapterSelection().Create(StorageBackendID.fileSystem),
-                contentSource = new WindowsX64PlayerContentSource(AppContext.BaseDirectory, dataRoot),
+                adapterSelection = new StandardAdapterSelection().Create(storageProvider.id),
+                contentSource = new WindowsX64PlayerContentSource(
+                    m_locations.GetPlayerContentDirectory(AppContext.BaseDirectory),
+                    dataRoot
+                ),
                 createStorage = manifest => new FileSystemApplicationStorage(
                     Path.Combine(ResolveDataRoot(dataRoot, manifest), "Storage")
                 ),
@@ -70,7 +77,7 @@ internal static class WindowsX64PlayerComposition
         }
     }
 
-    private static string ResolveDataRoot(
+    private string ResolveDataRoot(
         string root,
         GameRuntimeManifest manifest
     ) => Path.Combine(root, manifest.persistentDataPath.Length == 0 ? manifest.applicationId : manifest.persistentDataPath);

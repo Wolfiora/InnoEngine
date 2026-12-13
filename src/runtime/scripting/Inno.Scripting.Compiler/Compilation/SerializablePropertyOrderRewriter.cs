@@ -93,7 +93,7 @@ internal sealed class SerializablePropertyOrderRewriter : CSharpSyntaxRewriter
         return member.ReplaceNode(attribute, rewrittenAttribute);
     }
 
-    private static bool TryFindSerializableAttribute(
+    private bool TryFindSerializableAttribute(
         SyntaxList<AttributeListSyntax> attributeLists,
         out AttributeSyntax result
     ) {
@@ -111,7 +111,7 @@ internal sealed class SerializablePropertyOrderRewriter : CSharpSyntaxRewriter
         return false;
     }
 
-    private static bool HasExplicitOrder(AttributeSyntax attribute)
+    private bool HasExplicitOrder(AttributeSyntax attribute)
         => attribute.ArgumentList?.Arguments.Any(static argument =>
                                                                                     string.Equals(
                                                                                         argument.NameEquals?.Name.Identifier.ValueText,
@@ -119,7 +119,7 @@ internal sealed class SerializablePropertyOrderRewriter : CSharpSyntaxRewriter
                                                                                         StringComparison.Ordinal
                                                                                     )) == true;
 
-    private static string GetRightmostName(NameSyntax name)
+    private string GetRightmostName(NameSyntax name)
         => name switch
     {
         IdentifierNameSyntax identifier => identifier.Identifier.ValueText,

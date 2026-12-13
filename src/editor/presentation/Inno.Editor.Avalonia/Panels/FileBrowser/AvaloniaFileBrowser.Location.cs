@@ -14,6 +14,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaFileBrowser
 {
+    private readonly PathBoundary m_paths = new();
     private readonly TextBox m_location = new() { Classes = { "asset-location" }, IsEnabled = false };
     private readonly TextBlock m_locationError = new() { Classes = { "asset-location-error" }, IsVisible = false };
 
@@ -58,7 +59,7 @@ internal sealed partial class AvaloniaFileBrowser
         const string ROOT_LABEL = @"\~";
         bool editing = m_location.IsFocused;
         string suffix = m_directory is { } path ? FormatLocation(path, editing) : string.Empty;
-        m_locationPrefix.Text = m_directory?.source == AssetSourceID.project ? @"Assets:\" : @"Plugins:\";
+        m_locationPrefix.Text = m_directory?.source == new AssetSourceID() ? @"Assets:\" : @"Plugins:\";
         m_location.PlaceholderText = suffix.Length == 0 ? ROOT_LABEL : null;
         m_location.Text = suffix.Length == 0 && !editing ? ROOT_LABEL : suffix;
         SetLocationError(null);
@@ -90,7 +91,7 @@ internal sealed partial class AvaloniaFileBrowser
             SetLocationError("Enter a folder path within the selected source.");
             return;
         }
-        bool project = m_directory?.source == AssetSourceID.project;
+        bool project = m_directory?.source == new AssetSourceID();
         if (!project && segments.Length == 0)
         {
             Navigate(null);
@@ -115,8 +116,8 @@ internal sealed partial class AvaloniaFileBrowser
         directory = default;
         try
         {
-            AssetSourceID source = project ? AssetSourceID.project : new AssetSourceID(segments[0]);
-            if ((!project && source == AssetSourceID.project)
+            AssetSourceID source = project ? new AssetSourceID() : new AssetSourceID(segments[0]);
+            if ((!project && source == new AssetSourceID())
                 || !m_fileMounts.TryGetValue(source, out AssetSourceMount? mount)
             ) {
                 return false;
@@ -127,8 +128,8 @@ internal sealed partial class AvaloniaFileBrowser
             {
                 return false;
             }
-            string path = PathBoundary.Resolve(mount.rootPath, directory.localPath);
-            return Directory.Exists(PathBoundary.RequireUnlinkedPath(mount.rootPath, path));
+            string path = m_paths.Resolve(mount.rootPath, directory.localPath);
+            return Directory.Exists(m_paths.RequireUnlinkedPath(mount.rootPath, path));
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
         {
@@ -143,20 +144,20 @@ internal sealed partial class AvaloniaFileBrowser
         m_locationError.IsVisible = message is not null;
     }
 
-    private static string FormatLocation(
+    private string FormatLocation(
         AssetPath path,
         bool editing
     ) {
         string localPath = path.localPath;
         if (localPath.Length == 0)
         {
-            return path.source == AssetSourceID.project ? string.Empty : path.source.value;
+            return path.source == new AssetSourceID() ? string.Empty : path.source.value;
         }
         if (!editing)
         {
             return localPath[(localPath.LastIndexOf('/') + 1)..];
         }
         string relative = localPath.Replace('/', '\\');
-        return path.source == AssetSourceID.project ? relative : path.source.value + @"\" + relative;
+        return path.source == new AssetSourceID() ? relative : path.source.value + @"\" + relative;
     }
 }

@@ -29,7 +29,7 @@ public class OfflineAudioBenchmarks
     public void DecodeToReady()
     {
         m_clip = m_device.CreateClip(
-            new AudioClipDescriptor(AudioCodecID.wav, AudioClipLoadMode.Decode, 1, RATE, FRAMES, m_source.length),
+            new AudioClipDescriptor(new AudioCodecID(AudioCodecID.WAV_ID), AudioClipLoadMode.Decode, 1, RATE, FRAMES, m_source.length),
             m_source
         );
         if (!m_clip.isValid || !SpinWait.SpinUntil(
@@ -45,10 +45,10 @@ public class OfflineAudioBenchmarks
     public void Dry() => PrepareMixer(null);
 
     [IterationSetup(Target = nameof(MixBiquad))]
-    public void Biquad() => PrepareMixer(AudioProcessorID.lowPass);
+    public void Biquad() => PrepareMixer(new AudioProcessorID(AudioProcessorID.LOW_PASS_ID));
 
     [IterationSetup(Target = nameof(MixDelay))]
-    public void Delay() => PrepareMixer(AudioProcessorID.delay);
+    public void Delay() => PrepareMixer(new AudioProcessorID(AudioProcessorID.DELAY_ID));
 
     [IterationSetup(Target = nameof(MixExternal))]
     public void PrepareExternal()
@@ -90,7 +90,7 @@ public class OfflineAudioBenchmarks
     {
         Open();
         DecodeToReady();
-        AudioBusHandle bus = m_device.CreateBus(AudioBusID.master);
+        AudioBusHandle bus = m_device.CreateBus(new AudioBusID(AudioBusID.MASTER_ID));
         if (!bus.isValid || (processor is { } id && !m_device.AddBusProcessor(bus, new AudioProcessorConfiguration(id))))
         {
             throw new InvalidOperationException("Failed to create offline mixer graph.");

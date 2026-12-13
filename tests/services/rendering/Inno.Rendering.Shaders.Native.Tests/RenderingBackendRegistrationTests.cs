@@ -20,7 +20,9 @@ public sealed class RenderingBackendRegistrationTests
         Assert.Equal(id, Assert.Single(runtime.supportedBackends));
         Assert.Equal(id, Assert.Single(authoring.supportedBackends));
         Assert.False(provider.wasCreated);
-        Assert.Throws<NotSupportedException>(() => runtime.CreateDevice(RenderingBackendID.bgfx, new RenderingBackendOptions()));
+        Assert.Throws<NotSupportedException>(
+            () => runtime.CreateDevice(new RenderingBackendID(RenderingBackendID.BGFX), new RenderingBackendOptions())
+        );
         Assert.False(provider.wasCreated);
     }
 
@@ -33,7 +35,7 @@ public sealed class RenderingBackendRegistrationTests
         var runtime = new RenderingBackendCatalog([new RuntimeProvider(id)]);
         Assert.Throws<ArgumentException>(() => new RenderingAuthoringBackendCatalog(runtime, []));
         Assert.Throws<ArgumentException>(
-            () => new RenderingAuthoringBackendCatalog(runtime, [new AuthoringProvider(RenderingBackendID.bgfx)])
+            () => new RenderingAuthoringBackendCatalog(runtime, [new AuthoringProvider(new RenderingBackendID(RenderingBackendID.BGFX))])
         );
         Assert.Throws<ArgumentException>(() => new RenderingBackendID("invalid id"));
         Assert.False(default(RenderingBackendID).isValid);
@@ -55,8 +57,10 @@ public sealed class RenderingBackendRegistrationTests
 
     private sealed class AuthoringProvider(RenderingBackendID id) : RenderingAuthoringBackendProvider(id)
     {
+        private readonly WindowsX64BgfxShaderProfiles m_profiles = new();
+
         public override IShaderCompilerToolchain CreateShaderCompilerToolchain()
-            => new BgfxShadercToolchain(WindowsX64BgfxShaderProfiles.target);
+            => new BgfxShadercToolchain(m_profiles.target);
 
         public override ITextureTargetCompiler CreateTextureTargetCompiler() => new BgfxTextureTargetCompiler();
     }

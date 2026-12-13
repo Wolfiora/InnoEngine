@@ -68,7 +68,7 @@ internal sealed partial class AvaloniaInspector
         if (count > 1)
         {
             m_inspectorHeader.Content = CreateInspectorTitleHeader(
-                EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)),
+                m_icons.Create(m_icons.Resolve(IconIDs.FILE)),
                 $"{count} selected"
             );
             return true;
@@ -76,7 +76,7 @@ internal sealed partial class AvaloniaInspector
 
         if (selected is AssetFileEntry { isDirectory: true } folder)
         {
-            m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.FOLDER), folder.name, "Folder");
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(m_icons.Create(EditorIcons.FOLDER), folder.name, "Folder");
             return true;
         }
 
@@ -88,7 +88,7 @@ internal sealed partial class AvaloniaInspector
         var (kind, rows, diagnostics) = inspection.Inspect(path, selected as AssetObject);
         m_inspectorHeader.Content = path.isValid
                                     ? CreateInspectorAssetHeader(path, kind)
-                                    : CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)), kind);
+                                    : CreateInspectorTitleHeader(m_icons.Create(m_icons.Resolve(IconIDs.FILE)), kind);
         if (TryAddDocumentInspector(path, selected))
         {
             return true;
@@ -104,7 +104,7 @@ internal sealed partial class AvaloniaInspector
         if (
             !path.isValid || !IsInspectorVisible()
             || Path.GetExtension(path.localPath).Equals(".iasset", StringComparison.OrdinalIgnoreCase)
-            || (path.source == AssetSourceID.project && selected is AssetFileEntry { isReadOnly: true })
+            || (path.source == new AssetSourceID() && selected is AssetFileEntry { isReadOnly: true })
             || !m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
             || !assets.pipeline.TryGetInfo(path, out AssetInfo? info) || info is null || info.status == AssetImportStatus.Missing
             || !assets.pipeline.TryGetAssetType(path, out Type? assetType) || assetType is null

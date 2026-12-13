@@ -10,6 +10,8 @@ namespace Inno.Build.Bindings;
 
 internal sealed class BindingGenerationPublication : IDisposable
 {
+    private readonly ProcessDirectoryStore m_directories = new();
+    private readonly AtomicDirectory m_atomicDirectory = new();
     private readonly ProcessOwnedDirectory m_owner;
     private readonly Dictionary<string, string> m_candidates = new(StringComparer.Ordinal);
     private readonly bool m_target;
@@ -25,7 +27,7 @@ internal sealed class BindingGenerationPublication : IDisposable
     ) {
         this.managedDestination = destination;
         this.nativeDestination = native;
-        m_owner = ProcessOwnedDirectory.CreateAsync(workingRoot, cancellationToken).AsTask().GetAwaiter().GetResult();
+        m_owner = m_directories.CreateAsync(workingRoot, cancellationToken).AsTask().GetAwaiter().GetResult();
         m_workingRoot = workingRoot;
         m_target = target;
         m_candidates.Add(destination, Path.Combine(m_owner.directory, "Managed"));
@@ -60,7 +62,7 @@ internal sealed class BindingGenerationPublication : IDisposable
         {
             try
             {
-                AtomicDirectory.Install(targetCandidate, managedDestination);
+                m_atomicDirectory.Install(targetCandidate, managedDestination);
             }
             catch (DirectoryCleanupException committedCleanup)
             {

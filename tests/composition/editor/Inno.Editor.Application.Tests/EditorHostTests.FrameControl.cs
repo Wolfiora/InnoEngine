@@ -37,7 +37,7 @@ public sealed partial class EditorHostTests
             host.interactions.CreateRequest(
                 EditorPreviewActionIDs.START,
                 new EditorPreviewStart { paused = true, randomSeed = 42 },
-                [EditorObjectReference.Capture(source)]
+                [new EditorObjectReference(source)]
             )
         );
         GameScene preview = ResolvePreview(host, started);
@@ -57,7 +57,7 @@ public sealed partial class EditorHostTests
                 host.interactions.CreateRequest(EditorPreviewActionIDs.STEP, new EditorFrameStep { frames = 0 }, started.objects)
             ).status
         );
-        EditorObjectReference counter = EditorObjectReference.Capture(system);
+        var counter = new EditorObjectReference(system);
         Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.RESUME, started.objects)).succeeded);
         EditorActionResult alreadyMet = client.Execute(RunUntil(host, counter, EditorRunUntilComparison.Equal, system.count, 1));
         Assert.True(alreadyMet.succeeded, alreadyMet.message);
@@ -89,7 +89,7 @@ public sealed partial class EditorHostTests
             )
         );
         Assert.Equal(EditorActionStatus.InvalidArguments, unknown.status);
-        EditorObjectReference probe = EditorObjectReference.Capture(Assert.IsType<GameObject>(preview.FindObject("Probe")).transform);
+        var probe = new EditorObjectReference(Assert.IsType<GameObject>(preview.FindObject("Probe")).transform);
         EditorActionResult member = client.Execute(
             host.interactions.CreateRequest(
                 "runtime/run-until",
@@ -134,7 +134,7 @@ public sealed partial class EditorHostTests
         );
         PreviewCounterSystem playSystem = Assert.IsType<PreviewCounterSystem>(Assert.Single(playScene.GetSystems()));
         EditorActionResult played = host.interactions.Execute(
-            RunUntil(host, EditorObjectReference.Capture(playSystem), EditorRunUntilComparison.GreaterOrEqual, playSystem.count + 5, 50)
+            RunUntil(host, new EditorObjectReference(playSystem), EditorRunUntilComparison.GreaterOrEqual, playSystem.count + 5, 50)
         );
         Assert.True(played.succeeded, played.message);
         Assert.Equal("5", played.values["frames"]);

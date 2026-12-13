@@ -20,7 +20,7 @@ public sealed class BgfxRenderingBackendProvider : RenderingBackendProvider
     /// The integration is null.
     /// </exception>
     public BgfxRenderingBackendProvider(IBgfxSurfaceIntegration surfaceIntegration)
-        : base(RenderingBackendID.bgfx)
+        : base(new RenderingBackendID(RenderingBackendID.BGFX))
     {
         ArgumentNullException.ThrowIfNull(surfaceIntegration);
         m_surfaceIntegration = surfaceIntegration;

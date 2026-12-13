@@ -22,6 +22,8 @@ namespace Inno.Audio.Tests;
 
 public sealed class AudioScriptingApiTests
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
     [Fact]
     public async Task FacadeMixerProviderAndSceneComponentsCompileThroughLogicalNamespace()
     {
@@ -55,10 +57,7 @@ public sealed class AudioScriptingApiTests
                 identities,
                 host.diagnostics,
                 host.logs,
-                AssetPipelineOptions.Create(
-                    Path.Combine(projectRoot, "Assets"),
-                    Path.Combine(projectRoot, "Library")
-                ) with
+                new AssetPipelineOptions(Path.Combine(projectRoot, "Assets"), Path.Combine(projectRoot, "Library")) with
                 {
                     enableFileSystemWatcher = false
                 }
@@ -68,7 +67,7 @@ public sealed class AudioScriptingApiTests
                 host.types,
                 host.serialization,
                 new ProjectID("tests.audio.scripting"),
-                AssetSerializationContext.Create(assets)
+                m_assetSerializationContext.Create(assets)
             );
             using var plugins = new PluginEnvironment(
                 assets,
@@ -108,7 +107,7 @@ public sealed class AudioScriptingApiTests
                         AudioMixerBuilder builder,
                         SerializedAudioExtensionState state)
                     {
-                        builder.AddBus(new AudioBusID("tests.audio.bus"), AudioBusID.master);
+                        builder.AddBus(new AudioBusID("tests.audio.bus"), new AudioBusID(AudioBusID.MASTER_ID));
                     }
                 }
 

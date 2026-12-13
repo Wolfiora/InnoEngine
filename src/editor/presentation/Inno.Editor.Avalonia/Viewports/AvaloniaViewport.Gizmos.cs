@@ -97,9 +97,10 @@ internal sealed partial class AvaloniaViewport
         private const double ICON_SIZE = 24;
         private const double HIT_RADIUS = 20;
         private const string UNKNOWN_GLYPH = "\uf059";
-        private static readonly Pen LINE = new(Brushes.White, 2.5);
-        private static readonly Pen SHADOW = new(new ImmutableSolidColorBrush(Color.FromArgb(192, 0, 0, 0)), 3.5);
-        private static readonly Vector SHADOW_OFFSET = new(1, 1);
+        private readonly EditorIcons m_builtinIcons = new();
+        private readonly Pen m_line = new(Brushes.White, 2.5);
+        private readonly Pen m_shadow = new(new ImmutableSolidColorBrush(Color.FromArgb(192, 0, 0, 0)), 3.5);
+        private readonly Vector m_shadowOffset = new(1, 1);
         private readonly List<(Point start, Point end)> m_lines = [];
         private readonly List<(Point center, Identity owner, string glyph)> m_icons = [];
         private Rect m_region;
@@ -110,8 +111,8 @@ internal sealed partial class AvaloniaViewport
             using DrawingContext.PushedState clip = context.PushClip(m_region);
             foreach ((Point start, Point end) in m_lines)
             {
-                context.DrawLine(SHADOW, start + SHADOW_OFFSET, end + SHADOW_OFFSET);
-                context.DrawLine(LINE, start, end);
+                context.DrawLine(m_shadow, start + m_shadowOffset, end + m_shadowOffset);
+                context.DrawLine(m_line, start, end);
             }
             if (
                 m_icons.Count == 0
@@ -133,7 +134,7 @@ internal sealed partial class AvaloniaViewport
                 );
                 Point origin = center - new Vector(text.Width * 0.5, text.Height * 0.5);
                 text.SetForegroundBrush(Brushes.Black);
-                context.DrawText(text, origin + SHADOW_OFFSET);
+                context.DrawText(text, origin + m_shadowOffset);
                 text.SetForegroundBrush(Brushes.White);
                 context.DrawText(text, origin);
             }
@@ -171,7 +172,7 @@ internal sealed partial class AvaloniaViewport
                 EngineVector3 world,
                 out Point position
             ) {
-                EngineVector4 clip = EngineVector4.Transform(new EngineVector4(world.x, world.y, world.z, 1f), worldToClip);
+                EngineVector4 clip = new EngineVector4(world.x, world.y, world.z, 1f).Transform(worldToClip);
                 position = default;
                 if (clip.w <= 0.000001f)
                 {
@@ -203,7 +204,7 @@ internal sealed partial class AvaloniaViewport
             InvalidateVisual();
         }
 
-        private static string ResolveGlyph(string id)
+        private string ResolveGlyph(string id)
         {
             string stableID = id switch
             {
@@ -212,7 +213,7 @@ internal sealed partial class AvaloniaViewport
                 "canvas" => IconIDs.CANVAS,
                 _ => id
             };
-            return EditorIcons.IsBuiltIn(stableID) ? EditorIcons.Resolve(stableID).glyph : UNKNOWN_GLYPH;
+            return m_builtinIcons.IsBuiltIn(stableID) ? m_builtinIcons.Resolve(stableID).glyph : UNKNOWN_GLYPH;
         }
     }
 }

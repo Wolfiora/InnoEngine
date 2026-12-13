@@ -20,6 +20,7 @@ internal sealed partial class AvaloniaInspector
             return null;
         }
 
+        SceneQueries queries = m_context.modules.Get<SceneQueries>();
         ScenePropertySnapshot[]? properties = null;
         Type? ownerType = ResolveSceneInspectorType(target.reference);
         return CreateRegisteredInspector(
@@ -28,7 +29,11 @@ internal sealed partial class AvaloniaInspector
             name =>
             {
                 properties ??= CaptureInspectorProperties(target.reference)
-                    .Where(property => IsInspectorPropertyVisible(target, property))
+                    .Where(property => queries.IsInspectorPropertyRowVisible(
+                        target.kind,
+                        target.isEnabled is not null,
+                        property.inspection
+                    ))
                     .ToArray();
                 foreach (ScenePropertySnapshot property in properties)
                 {
@@ -84,7 +89,7 @@ internal sealed partial class AvaloniaInspector
             return null;
         }
         return content.isPropertySection
-               ? AvaloniaInspectorControls.CreateInspectorSection(title, controls, tooltip)
+               ? m_inspectorControls.CreateInspectorSection(title, controls, tooltip)
                : CreateInspectorPropertyRow(title, controls, tooltip);
     }
 
@@ -98,9 +103,9 @@ internal sealed partial class AvaloniaInspector
             return null;
         }
         AssetDeploymentScope scope = target.assetPath is { } path
-                                     ? AssetScopeRules.ReadPathScope(path)
+                                     ? m_assetScopeRules.ReadPathScope(path)
                                      : target.reference.HasValue ? AssetDeploymentScope.Runtime : AssetDeploymentScope.AuthoringOnly;
-        StackPanel controls = AvaloniaContentControls.Create(
+        StackPanel controls = m_contentControls.Create(
             content,
             m_interactions,
             m_resolveAssetDrag,

@@ -9,9 +9,9 @@ using Inno.Core.Serialization;
 
 namespace Inno.Assets.Pipeline;
 
-internal static class AssetSampleSnapshot
+internal sealed class AssetSampleSnapshot
 {
-    internal static List<string> Capture(
+    internal List<string> Capture(
         string source,
         string target,
         string targetLocalPath,
@@ -27,7 +27,7 @@ internal static class AssetSampleSnapshot
         return copied;
     }
 
-    internal static void RemapIdentities(
+    internal void RemapIdentities(
         string stagedSource,
         AssetPath source,
         AssetPath target,
@@ -99,7 +99,7 @@ internal static class AssetSampleSnapshot
         }
     }
 
-    private static List<string> CopyDirectory(
+    private List<string> CopyDirectory(
         string source,
         string target,
         string targetLocalPath,
@@ -137,7 +137,7 @@ internal static class AssetSampleSnapshot
         {
             string name = Path.GetFileName(files[index]);
             CopyStableFile(files[index], Path.Combine(target, name), cancellationToken);
-            if (!AssetSourcePolicy.IsGeneratedPath(name))
+            if (!sourcePolicy.IsGeneratedPath(name))
             {
                 copied.Add(targetLocalPath + "/" + name);
             }
@@ -159,7 +159,7 @@ internal static class AssetSampleSnapshot
         return copied;
     }
 
-    private static bool ShouldCopyFile(
+    private bool ShouldCopyFile(
         string path,
         AssetSourcePolicy sourcePolicy
     ) {
@@ -175,7 +175,7 @@ internal static class AssetSampleSnapshot
         return !sourcePolicy.IsIgnored(name, isDirectory: false);
     }
 
-    private static void CopyStableFile(
+    private void CopyStableFile(
         string source,
         string target,
         CancellationToken cancellationToken
@@ -210,7 +210,7 @@ internal static class AssetSampleSnapshot
         }
     }
 
-    private static byte[] HashFile(
+    private byte[] HashFile(
         string path,
         CancellationToken cancellationToken
     ) {
@@ -226,7 +226,7 @@ internal static class AssetSampleSnapshot
         return hash.GetHashAndReset();
     }
 
-    private static void EnsureRegularDirectory(string path)
+    private void EnsureRegularDirectory(string path)
     {
         if (!Directory.Exists(path))
         {
@@ -238,7 +238,7 @@ internal static class AssetSampleSnapshot
         }
     }
 
-    private static void EnsureRegularFile(string path)
+    private void EnsureRegularFile(string path)
     {
         if (!File.Exists(path))
         {

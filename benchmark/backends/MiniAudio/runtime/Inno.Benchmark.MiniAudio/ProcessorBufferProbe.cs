@@ -12,7 +12,7 @@ internal static class ProcessorBufferProbe
     {
         using var device = new MiniAudioDevice(new MiniAudioDeviceOptions { sampleRate = 48_000 });
         IAudioDevice backend = device;
-        AudioBusHandle master = backend.CreateBus(AudioBusID.master);
+        AudioBusHandle master = backend.CreateBus(new AudioBusID(AudioBusID.MASTER_ID));
         var counter = new FrameCounter();
         var configuration = new AudioProcessorConfiguration(new AudioProcessorID("benchmark.buffer"));
         if (device.state != AudioDeviceState.Ready || !device.AddBlockProcessor(master, configuration, counter))

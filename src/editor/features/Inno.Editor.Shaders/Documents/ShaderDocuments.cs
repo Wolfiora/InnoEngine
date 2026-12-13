@@ -29,6 +29,16 @@ public sealed partial class ShaderDocuments : EditorModule
 {
     internal const string PORT_SNAPSHOT = "inno.editor.ports";
     private const string NODE_DIAGNOSTIC_GROUP = "Shader Nodes";
+    private readonly ShaderGraphAutoLayout m_shaderGraphAutoLayout = new();
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderGraphClipboard m_shaderGraphClipboard = new();
+    private readonly ShaderGraphNodes m_shaderGraphNodes = new();
+    private readonly ShaderGraphBindings m_shaderGraphBindings = new();
+    private readonly ShaderGraphPrograms m_shaderGraphPrograms = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly GraphDocumentCodec m_graphCodec = new();
+    private readonly AtomicFile m_atomicFile = new();
     private readonly Dictionary<Guid, ShaderDocument> m_drafts = [];
     private readonly HashSet<AssetPath> m_pendingImports = [];
     private readonly GraphEditorModule m_graphs;
@@ -144,7 +154,7 @@ public sealed partial class ShaderDocuments : EditorModule
                                              or UnauthorizedAccessException
                                              or InvalidOperationException
                                              or FormatException)
-                                            && RetirementPendingException.Find(failure) is null)
+                                            && new RetirementFailure(failure).FindPending() is null)
             {
                 foreach (ShaderDocument draft in m_drafts.Values.Where(draft => draft.path == path))
                 {
@@ -187,7 +197,7 @@ public sealed partial class ShaderDocuments : EditorModule
         m_drafts.Clear();
     }
 
-    private SerializationContext context => AssetSerializationContext.Create(m_assets);
+    private SerializationContext context => m_assetSerializationContext.Create(m_assets);
 
     /// <summary>
     /// Borrows the existing graph owner for this active document; closed or retired handles fail.
@@ -239,7 +249,7 @@ public sealed partial class ShaderDocuments : EditorModule
                           : string.Empty;
         }
         catch (Exception failure) when ((failure is IOException or UnauthorizedAccessException or InvalidOperationException)
-                                        && RetirementPendingException.Find(failure) is null)
+                                        && new RetirementFailure(failure).FindPending() is null)
         {
             draft.error = "Recovery could not be written: " + failure.Message;
         }
@@ -275,7 +285,7 @@ public sealed partial class ShaderDocuments : EditorModule
             return true;
         }
         catch (Exception failure) when ((failure is IOException or UnauthorizedAccessException or InvalidOperationException)
-                                        && RetirementPendingException.Find(failure) is null)
+                                        && new RetirementFailure(failure).FindPending() is null)
         {
             draft.error = failure.Message;
             draft.status = "Not saved · recovery retained";
@@ -305,7 +315,7 @@ public sealed partial class ShaderDocuments : EditorModule
             return true;
         }
         catch (Exception failure) when ((failure is IOException or UnauthorizedAccessException or InvalidOperationException)
-                                        && RetirementPendingException.Find(failure) is null)
+                                        && new RetirementFailure(failure).FindPending() is null)
         {
             draft.error = failure.Message;
             return false;
@@ -318,7 +328,7 @@ public sealed partial class ShaderDocuments : EditorModule
         {
             return;
         }
-        AssetPath path = AssetPath.Parse(document.assetPath);
+        var path = new AssetPath(document.assetPath);
         string recoveryPath = RecoveryPath(document.assetID);
         RecoveryData? recovery = null;
         if (File.Exists(recoveryPath))
@@ -344,7 +354,7 @@ public sealed partial class ShaderDocuments : EditorModule
         }
         catch (Exception failure) when ((recovery is not null
                                          && failure is IOException or InvalidOperationException or FormatException)
-                                        && RetirementPendingException.Find(failure) is null)
+                                        && new RetirementFailure(failure).FindPending() is null)
         {
             missing = failure.Message;
         }
@@ -358,7 +368,7 @@ public sealed partial class ShaderDocuments : EditorModule
         bool canRecover = recovery is not null && (source is null || recovery.hash == source.contentHash);
         if (canRecover && !controller.isDirty)
         {
-            controller.ReplaceDocument(GraphDocumentCodec.Decode(recovery!.graph, m_serialization), "Recover Shader Edits");
+            controller.ReplaceDocument(m_graphCodec.Decode(recovery!.graph, m_serialization), "Recover Shader Edits");
         }
         else if (recovery is not null)
         {
@@ -408,7 +418,7 @@ public sealed partial class ShaderDocuments : EditorModule
     private void PreserveRecovery(
         ShaderDocument draft,
         GraphDocumentController controller
-    ) => AtomicFile.WriteAllBytes(
+    ) => m_atomicFile.WriteAllBytes(
         RecoveryPath(draft.id),
         m_serialization.Serialize(
             new RecoveryData
@@ -416,7 +426,7 @@ public sealed partial class ShaderDocuments : EditorModule
                 assetId = draft.id,
                 path = draft.path.ToString(),
                 hash = draft.hash,
-                graph = GraphDocumentCodec.Encode(CaptureSource(draft, controller.document), m_serialization)
+                graph = m_graphCodec.Encode(CaptureSource(draft, controller.document), m_serialization)
             }
         )
     );
@@ -431,7 +441,7 @@ public sealed partial class ShaderDocuments : EditorModule
         {
             if (draft.portSnapshots.TryGetValue(node.id, out ShaderPortSnapshot[]? ports))
             {
-                node.SetValue(PORT_SNAPSHOT, ShaderGraphDocument.Encode(ports, m_serialization, context));
+                node.SetValue(PORT_SNAPSHOT, m_shaderGraphDocument.Encode(ports, m_serialization, context));
             }
         }
         return snapshot;
@@ -504,7 +514,7 @@ public sealed partial class ShaderDocuments : EditorModule
                                              or UnauthorizedAccessException
                                              or InvalidOperationException
                                              or FormatException)
-                                            && RetirementPendingException.Find(failure) is null)
+                                            && new RetirementFailure(failure).FindPending() is null)
             {
                 draft.error = failure.Message;
             }
@@ -527,7 +537,7 @@ public sealed partial class ShaderDocuments : EditorModule
         return archive;
     }
 
-    private static void ClearNodeDiagnostics(ShaderDocument draft) => Diagnostics.Clear(draft.id, NODE_DIAGNOSTIC_GROUP);
+    private void ClearNodeDiagnostics(ShaderDocument draft) => Diagnostics.Clear(draft.id, NODE_DIAGNOSTIC_GROUP);
 
     private sealed class Provider(ShaderDocuments owner) : EditorDocumentProvider
     {
@@ -598,7 +608,7 @@ public sealed partial class ShaderDocuments : EditorModule
             {
                 File.Delete(recovery);
             }
-            ClearNodeDiagnostics(draft);
+            owner.ClearNodeDiagnostics(draft);
             owner.m_graphs.CloseDocument(draft.id);
             owner.m_drafts.Remove(draft.id);
         }

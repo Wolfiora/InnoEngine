@@ -6,7 +6,7 @@ namespace Inno.Engine.Default;
 internal sealed class UISubsystem
 {
     internal RuntimeSubsystemBinding Create(EngineSessionComposition context)
-        => RuntimeSubsystemBinding.For(_ => new UIRuntime(
+        => new RuntimeSubsystemBinding<UIRuntime>(_ => new UIRuntime(
             context.adapters.ui.CreateBackend(context.selection.ui),
             context.artifacts
         ));

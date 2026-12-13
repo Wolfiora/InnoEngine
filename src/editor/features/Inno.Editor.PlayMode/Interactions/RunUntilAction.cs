@@ -32,19 +32,19 @@ internal sealed class RunUntilAction(
             || request.timeoutSeconds <= 0f
             || !TryParse(request.value, out JsonNode? expected)
         ) {
-            return EditorActionResult.Failure(
+            return new EditorActionResult(
                 EditorActionStatus.InvalidArguments,
                 "Run-until requires a property, JSON value, 1.."
                 + EditorFrameStep.MAX_FRAMES
                 + " frames and a positive timeout."
             );
         }
-        EditorObjectReference subject = EditorObjectReference.Capture(context.target);
+        var subject = new EditorObjectReference(context.target);
         IReadOnlyList<GameScene> playing = playMode.PresentedScenes();
         GameScene? scene = OwnerScene(context.target, playing.Concat(previews.OwnedScenes(context.clientID)));
         if (scene is null)
         {
-            return EditorActionResult.Failure(
+            return new EditorActionResult(
                 EditorActionStatus.TargetUnavailable,
                 "The target does not belong to a preview or Play world."
             );
@@ -52,7 +52,7 @@ internal sealed class RunUntilAction(
         bool play = playing.Contains(scene);
         if (play && !playMode.isPaused && !playMode.Pause())
         {
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Play Mode is " + playMode.state + ".");
+            return new EditorActionResult(EditorActionStatus.Unavailable, "Play Mode is " + playMode.state + ".");
         }
         if (!play)
         {
@@ -81,7 +81,7 @@ internal sealed class RunUntilAction(
             }
             if (propertyJson is null)
             {
-                return EditorActionResult.Failure(
+                return new EditorActionResult(
                     EditorActionStatus.InvalidArguments,
                     unavailable ?? $"The target has no readable property '{path[0]}'."
                 );
@@ -91,7 +91,7 @@ internal sealed class RunUntilAction(
             {
                 if (actual is not JsonObject value || !value.TryGetPropertyValue(path[member], out actual))
                 {
-                    return EditorActionResult.Failure(
+                    return new EditorActionResult(
                         EditorActionStatus.InvalidArguments,
                         $"Property '{path[0]}' value {propertyJson} has no member path '{request.property}'."
                     );
@@ -101,14 +101,14 @@ internal sealed class RunUntilAction(
             bool? met = Compare(actual, expected, request.comparison);
             if (met is null)
             {
-                return EditorActionResult.Failure(
+                return new EditorActionResult(
                     EditorActionStatus.InvalidArguments,
                     $"Property '{request.property}' value {json} cannot be compared numerically with {request.value}."
                 );
             }
             if (met.Value)
             {
-                return EditorActionResult.SuccessWithValues(
+                return new EditorActionResult(
                     new Dictionary<string, string>
                     {
                         ["frames"] = frames.ToString(CultureInfo.InvariantCulture),
@@ -121,22 +121,22 @@ internal sealed class RunUntilAction(
             }
             if (frames == request.maxFrames)
             {
-                return EditorActionResult.Failure(
+                return new EditorActionResult(
                     EditorActionStatus.Failed,
                     $"Property '{request.property}' was {json} after {frames} frames without satisfying {request.comparison} {request.value}."
                 );
             }
             if (context.cancellationToken.IsCancellationRequested || clock.Elapsed.TotalSeconds >= request.timeoutSeconds)
             {
-                return EditorActionResult.Failure(
+                return new EditorActionResult(
                     EditorActionStatus.Canceled,
                     $"Run-until stopped after {frames} frames; property '{request.property}' was {json}."
                 );
             }
             EditorActionResult step = play
                                       ? playMode.Step(1)
-                                        ? EditorActionResult.Success()
-                                        : EditorActionResult.Failure(
+                                        ? new EditorActionResult()
+                                        : new EditorActionResult(
                                             EditorActionStatus.Failed,
                                             playMode.lastFailure ?? "Play Mode stopped while running."
                                         )

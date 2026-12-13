@@ -20,16 +20,17 @@ using Inno.Storage;
 
 namespace Inno.Player.BrowserWasm32;
 
-internal static class BrowserWasm32PlayerComposition
+internal sealed class BrowserWasm32PlayerComposition
 {
-    internal static async Task<int> RunAsync(string[] arguments)
+    internal async Task<int> RunAsync(string[] arguments)
     {
         try
         {
             var command = new PlayerCommandLineOptions(arguments);
             BrowserWasm32Bridge.SetStatus("Loading game content…");
             using var client = new HttpClient { BaseAddress = new Uri(BrowserWasm32Bridge.GetBaseUrl()) };
-            var storage = new StorageBackendCatalog([new BrowserWasm32StorageBackendProvider()]);
+            var storageProvider = new BrowserWasm32StorageBackendProvider();
+            var storage = new StorageBackendCatalog([storageProvider]);
 
             BrowserWasm32Bridge.SetStatus("Starting game…");
             BrowserWasm32Bridge.SetStatus(string.Empty);
@@ -48,10 +49,10 @@ internal static class BrowserWasm32PlayerComposition
                         new BgfxRenderingBackendProvider(new BrowserWasm32BgfxSurfaceIntegration())
                     ])
                 }),
-                adapterSelection = new StandardAdapterSelection().Create(StorageBackendID.browser),
+                adapterSelection = new StandardAdapterSelection().Create(storageProvider.id),
                 contentSource = new HttpPlayerContentSource(client),
                 createStorage = manifest => storage.CreateStorage(
-                    StorageBackendID.browser,
+                    storageProvider.id,
                     new StorageScope(manifest.applicationId)
                 ),
                 moduleActivator = Generated.PlayerMetadataComposition.CreateActivator(),
@@ -72,7 +73,7 @@ internal static class BrowserWasm32PlayerComposition
         }
     }
 
-    private static async ValueTask NextFrameAsync(CancellationToken cancellationToken)
+    private async ValueTask NextFrameAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Task opportunity = BrowserWasm32Bridge.WaitForFrame();

@@ -53,7 +53,7 @@ internal sealed class AssemblyCatalogCoordinator
             }
             return new AssemblyCatalogRefreshSet(transactions);
         }
-        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
         {
             m_retirementFailure = failure;
             m_retainedPreparation = (participants, transactions);
@@ -68,7 +68,7 @@ internal sealed class AssemblyCatalogCoordinator
                 {
                     transactions[i].Rollback();
                 }
-                catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+                catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
                 {
                     m_retirementFailure = new AggregateException(
                         "Catalog preparation failed and rollback remains pending.",

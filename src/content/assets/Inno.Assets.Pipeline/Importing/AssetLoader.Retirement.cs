@@ -127,7 +127,7 @@ public sealed partial class AssetLoader
         m_dependencyRetention.Remove(record.asset);
         m_runtimeOwner.Initialize(
             record.asset,
-            AssetPath.Parse(record.relativePath),
+            new AssetPath(record.relativePath),
             record.meta.sourceHash,
             ReadOnlyMemory<byte>.Empty,
             true,
@@ -204,7 +204,7 @@ public sealed partial class AssetLoader
         {
             m_retirement.Dispose();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -257,7 +257,7 @@ public sealed partial class AssetLoader
                 {
                     owner.m_runtimeOwner.Release(record.asset);
                 }
-                catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+                catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
                 {
                     throw;
                 }
@@ -271,7 +271,7 @@ public sealed partial class AssetLoader
             {
                 owner.m_identities.Unregister(record.asset);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }

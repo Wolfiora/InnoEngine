@@ -19,13 +19,16 @@ namespace Inno.Editor.Automation.Tests;
 
 public sealed partial class AutomationTests : IDisposable
 {
+    private readonly EditorAutomationProtocol m_editorAutomationProtocol = new();
+    private readonly EditorCliApplication m_editorCliApplication = new();
+    private readonly EditorAutomationSessions m_editorAutomationSessions = new();
     private readonly string m_project = Path.Combine(Path.GetTempPath(), "InnoAutomationTests", Guid.NewGuid().ToString("N"));
     private readonly Guid m_session = Guid.NewGuid();
 
     [Fact]
     public void MinimalProtocolRequestRetainsDeclaredDefaultsWhenBindingIdentities()
     {
-        EditorAutomationRequest request = EditorAutomationProtocol.ReadRequest("{\"operation\":\"actions\"}"u8);
+        EditorAutomationRequest request = m_editorAutomationProtocol.ReadRequest("{\"operation\":\"actions\"}"u8);
         Assert.Equal(EditorAutomationProtocol.PROTOCOL_VERSION, request.protocolVersion);
         Assert.Equal(100, request.count);
         Assert.Equal("editor/global", request.area);
@@ -55,7 +58,7 @@ public sealed partial class AutomationTests : IDisposable
         using var first = new EditorAutomationDispatcher(m_session, host.interactions);
         using var other = new EditorAutomationDispatcher(m_session, host.interactions);
         GameScene scene = product.scenes.LoadNewSceneAdditive();
-        EditorAutomationTarget address = EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session);
+        var address = new EditorAutomationTarget(new EditorObjectReference(scene), m_session);
         Guid operation = first.Dispatch(Request("begin", name: "Disconnect rollback")).data!.Value.GetProperty("operationID").GetGuid();
         var update = new EditorAutomationRequest
         {
@@ -106,10 +109,10 @@ public sealed partial class AutomationTests : IDisposable
         ];
         foreach (string json in invalid)
         {
-            Assert.Throws<JsonException>(() => EditorAutomationProtocol.ReadRequest(Encoding.UTF8.GetBytes(json)));
+            Assert.Throws<JsonException>(() => m_editorAutomationProtocol.ReadRequest(Encoding.UTF8.GetBytes(json)));
         }
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => EditorAutomationProtocol.ReadRequest(new byte[EditorAutomationProtocol.MAX_MESSAGE_BYTES + 1])
+            () => m_editorAutomationProtocol.ReadRequest(new byte[EditorAutomationProtocol.MAX_MESSAGE_BYTES + 1])
         );
     }
 
@@ -134,7 +137,7 @@ public sealed partial class AutomationTests : IDisposable
                     operation = "execute",
                     name = "created",
                     action = SceneActionIDs.CREATE_GAME_OBJECT,
-                    targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
+                    targets = [new EditorAutomationTarget(new EditorObjectReference(scene), m_session)]
                 },
                 new EditorAutomationRequest
                 {
@@ -147,10 +150,10 @@ public sealed partial class AutomationTests : IDisposable
                 }
             ]
         };
-        EditorAutomationRequest copied = EditorAutomationProtocol.ReadRequest(EditorAutomationProtocol.WriteRequest(batch));
+        EditorAutomationRequest copied = m_editorAutomationProtocol.ReadRequest(m_editorAutomationProtocol.WriteRequest(batch));
         EditorAutomationResponse response = dispatcher.Dispatch(copied);
         Assert.Equal("Succeeded", response.status);
-        EditorAutomationResponse decoded = EditorAutomationProtocol.ReadResponse(EditorAutomationProtocol.WriteResponse(response));
+        EditorAutomationResponse decoded = m_editorAutomationProtocol.ReadResponse(m_editorAutomationProtocol.WriteResponse(response));
         Assert.Equal(batch.requestID, decoded.requestID);
         Assert.True(decoded.data!.Value.TryGetProperty("created", out _));
         GameObject target = Assert.Single(scene.GetObjects());
@@ -185,7 +188,7 @@ public sealed partial class AutomationTests : IDisposable
                     operation = "execute",
                     name = "created",
                     action = SceneActionIDs.CREATE_GAME_OBJECT,
-                    targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
+                    targets = [new EditorAutomationTarget(new EditorObjectReference(scene), m_session)]
                 },
                 new EditorAutomationRequest
                 {
@@ -219,7 +222,7 @@ public sealed partial class AutomationTests : IDisposable
             operation = "execute",
             operationID = operation,
             action = SceneActionIDs.CREATE_GAME_OBJECT,
-            targets = [EditorAutomationTarget.Capture(EditorObjectReference.Capture(scene), m_session)]
+            targets = [new EditorAutomationTarget(new EditorObjectReference(scene), m_session)]
         };
         Assert.Equal("Succeeded", dispatcher.Dispatch(create).status);
         Assert.Single(scene.GetObjects());
@@ -264,10 +267,7 @@ public sealed partial class AutomationTests : IDisposable
         EditorInteractionRuntime host = OpenInteractions(resources, out EditorProductSession product);
         using var dispatcher = new EditorAutomationDispatcher(m_session, host.interactions);
         GameScene scene = product.scenes.LoadNewSceneAdditive();
-        EditorAutomationTarget foreignAddress = EditorAutomationTarget.Capture(
-            EditorObjectReference.Capture(scene),
-            Guid.NewGuid()
-        );
+        var foreignAddress = new EditorAutomationTarget(new EditorObjectReference(scene), Guid.NewGuid());
 
         EditorAutomationResponse response = dispatcher.Dispatch(
             Request("execute") with

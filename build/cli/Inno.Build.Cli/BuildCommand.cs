@@ -45,7 +45,7 @@ internal sealed class BuildCommand
 
     internal string? profilePath => m_values.GetValueOrDefault("profile");
 
-    internal AssetPath sampleSource => AssetPath.Parse(Require(m_values, "source"));
+    internal AssetPath sampleSource => new AssetPath(Require(m_values, "source"));
 
     internal string outputDirectory => Require(m_values, "output");
 
@@ -58,7 +58,7 @@ internal sealed class BuildCommand
         ArgumentNullException.ThrowIfNull(profile);
         if (m_values.TryGetValue("startup-scene", out string? scene))
         {
-            profile.startupScene = AssetPath.Parse(scene).ToString();
+            profile.startupScene = new AssetPath(scene).ToString();
         }
         if (m_values.TryGetValue("target", out string? target))
         {

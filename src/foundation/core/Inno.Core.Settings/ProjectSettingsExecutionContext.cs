@@ -10,7 +10,7 @@ namespace Inno.Core.Settings;
 /// This type is a composition boundary for Editor and Player hosts. Game code should use
 /// <see cref="Settings"/> instead of managing execution scopes directly.
 /// </remarks>
-public static class ProjectSettingsExecutionContext
+public readonly struct ProjectSettingsExecutionContext
 {
     /// <summary>
     /// Gets the settings lookup bound to the current asynchronous execution context.
@@ -49,7 +49,7 @@ public static class ProjectSettingsExecutionContext
     /// <exception cref="ObjectDisposedException">
     /// The supplied project has closed.
     /// </exception>
-    public static IDisposable EnterScope(IProjectSettingsLookup settings)
+    public IDisposable EnterScope(IProjectSettingsLookup settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ObjectDisposedException.ThrowIf(settings is ProjectSettingsStore { isInitialized: false }, settings);

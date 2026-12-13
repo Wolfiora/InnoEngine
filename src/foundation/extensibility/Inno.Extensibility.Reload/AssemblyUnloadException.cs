@@ -31,7 +31,12 @@ public sealed class AssemblyUnloadException : InvalidOperationException
         IReadOnlyList<string> retainedGenerations,
         TimeSpan elapsed,
         int collectionAttempts
-    ) : base(CreateMessage(retainedGenerations, elapsed, collectionAttempts))
+    ) : base(
+        $"Retired assembly generations remained reachable for {elapsed.TotalSeconds:F1} seconds across "
+        + $"{collectionAttempts} full garbage-collection attempts: {string.Join(", ", retainedGenerations ?? [])}. "
+        + "A Type, object, delegate, extension, task, subscription, thread, native callback, or other generation-bound "
+        + "reference is still retained. The reload subsystem is faulted and requires a host restart."
+    )
     {
         ArgumentNullException.ThrowIfNull(retainedGenerations);
         if (retainedGenerations.Count == 0)
@@ -57,21 +62,4 @@ public sealed class AssemblyUnloadException : InvalidOperationException
     /// Gets the number of full collection cycles performed before failure.
     /// </summary>
     public int collectionAttempts { get; }
-
-    private static string CreateMessage(
-        IReadOnlyList<string> retainedGenerations,
-        TimeSpan elapsed,
-        int collectionAttempts
-    ) {
-        ArgumentNullException.ThrowIfNull(retainedGenerations);
-        if (retainedGenerations.Count == 0)
-        {
-            throw new ArgumentException("An unload failure requires at least one retained generation.", nameof(retainedGenerations));
-        }
-        return
-            $"Retired assembly generations remained reachable for {elapsed.TotalSeconds:F1} seconds across "
-            + $"{collectionAttempts} full garbage-collection attempts: {string.Join(", ", retainedGenerations)}. "
-            + "A Type, object, delegate, extension, task, subscription, thread, native callback, or other generation-bound "
-            + "reference is still retained. The reload subsystem is faulted and requires a host restart.";
-    }
 }

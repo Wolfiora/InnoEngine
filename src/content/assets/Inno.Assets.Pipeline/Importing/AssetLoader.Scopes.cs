@@ -6,6 +6,8 @@ namespace Inno.Assets.Pipeline;
 
 public sealed partial class AssetLoader
 {
+    private readonly AssetScopeRules m_assetScopeRules = new();
+
     internal string? FindScopeViolation(
         Guid persistentID,
         AssetPath path,
@@ -27,13 +29,13 @@ public sealed partial class AssetLoader
             }
             if (record is null)
             {
-                return AssetScopeRules.CanReference(ownerScope, AssetScopeRules.ReadPathScope(candidatePath))
+                return m_assetScopeRules.CanReference(ownerScope, m_assetScopeRules.ReadPathScope(candidatePath))
                        ? null
                        : candidatePath.ToString();
             }
             AssetDeploymentScope declared = (AssetDeploymentScope)record.meta.deploymentScope;
-            AssetDeploymentScope target = AssetScopeRules.GetEffectiveScope(AssetPath.Parse(record.relativePath), declared);
-            if (!AssetScopeRules.CanReference(ownerScope, target))
+            AssetDeploymentScope target = m_assetScopeRules.GetEffectiveScope(new AssetPath(record.relativePath), declared);
+            if (!m_assetScopeRules.CanReference(ownerScope, target))
             {
                 return record.relativePath;
             }
@@ -48,7 +50,7 @@ public sealed partial class AssetLoader
             }
             foreach (AssetDependencyData dependency in record.meta.runtimeDependencies)
             {
-                string? violation = Visit(dependency.persistentId, AssetPath.Parse(dependency.lastKnownPath), target);
+                string? violation = Visit(dependency.persistentId, new AssetPath(dependency.lastKnownPath), target);
                 if (violation is not null)
                 {
                     return violation;

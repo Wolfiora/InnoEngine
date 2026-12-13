@@ -17,8 +17,8 @@ public sealed class ReferenceCatalogTests
         var unassigned = new ReferenceDescriptor(KIND, Guid.Empty);
         var missing = new ReferenceDescriptor(KIND, Guid.NewGuid(), lastKnownName: "Portrait");
 
-        ReferenceResolution unassignedResult = ReferenceCatalog.empty.Resolve(unassigned);
-        ReferenceResolution missingResult = ReferenceCatalog.empty.Resolve(missing);
+        ReferenceResolution unassignedResult = new ReferenceCatalog().Resolve(unassigned);
+        ReferenceResolution missingResult = new ReferenceCatalog().Resolve(missing);
 
         Assert.Equal(ReferenceResolutionState.Unassigned, unassignedResult.state);
         Assert.Equal(ReferenceResolutionState.Missing, missingResult.state);
@@ -32,7 +32,7 @@ public sealed class ReferenceCatalogTests
         var first = new FixedResolver(KIND, null);
         var second = new FixedResolver(KIND, null);
 
-        Assert.Throws<InvalidOperationException>(() => ReferenceCatalog.Create(1, [first, second]));
+        Assert.Throws<InvalidOperationException>(() => new ReferenceCatalog(1, [first, second]));
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public sealed class ReferenceCatalogTests
         var target = new Target();
         Assert.True(allocator.Register(target));
         var descriptor = new ReferenceDescriptor(KIND, target.identity.persistentID);
-        ReferenceCatalog catalog = ReferenceCatalog.Create(1, [new FixedResolver(KIND, target.identity.runtimeIdentity)]);
+        var catalog = new ReferenceCatalog(1, [new FixedResolver(KIND, target.identity.runtimeIdentity)]);
         List<string> events = [];
         var first = new RecordingParticipant("first", events);
         var second = new RecordingParticipant("second", events, failApply: true);
@@ -68,7 +68,7 @@ public sealed class ReferenceCatalogTests
         var target = new Target();
         allocator.Register(target);
         var descriptor = new ReferenceDescriptor(KIND, target.identity.persistentID);
-        ReferenceCatalog catalog = ReferenceCatalog.Create(1, [new FixedResolver(KIND, target.identity.runtimeIdentity)]);
+        var catalog = new ReferenceCatalog(1, [new FixedResolver(KIND, target.identity.runtimeIdentity)]);
         List<string> events = [];
         var state = new SerializedMissingState(new ReferenceKey(Guid.NewGuid(), "asset"), descriptor, [1]);
         var transaction = new ReferenceRecoveryTransaction(
@@ -95,8 +95,8 @@ public sealed class ReferenceCatalogTests
             new ReferenceDescriptor(KIND, Guid.NewGuid()),
             []
         );
-        Assert.Throws<ArgumentException>(() => new ReferenceRecoveryTransaction(ReferenceCatalog.empty, [state, state], []));
-        var transaction = new ReferenceRecoveryTransaction(ReferenceCatalog.empty, [state], []);
+        Assert.Throws<ArgumentException>(() => new ReferenceRecoveryTransaction(new ReferenceCatalog(), [state, state], []));
+        var transaction = new ReferenceRecoveryTransaction(new ReferenceCatalog(), [state], []);
         Assert.Throws<InvalidOperationException>(transaction.Apply);
         Assert.Throws<InvalidOperationException>(transaction.Complete);
         Assert.Throws<InvalidOperationException>(transaction.RestorePreviousState);

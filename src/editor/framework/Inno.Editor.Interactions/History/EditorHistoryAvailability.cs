@@ -7,6 +7,27 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public readonly record struct EditorHistoryAvailability
 {
+    /// <summary>
+    /// Creates an available transition result.
+    /// </summary>
+    public EditorHistoryAvailability()
+        : this(true, string.Empty) {}
+
+    /// <summary>
+    /// Creates an unavailable transition result.
+    /// </summary>
+    /// <param name="message">
+    /// The non-empty diagnostic explaining why the transition is unavailable.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="message"/> is empty.
+    /// </exception>
+    public EditorHistoryAvailability(string message)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        this = new EditorHistoryAvailability(false, message);
+    }
+
     private EditorHistoryAvailability(
         bool isAvailable,
         string message
@@ -24,30 +45,4 @@ public readonly record struct EditorHistoryAvailability
     /// Gets the diagnostic explaining why the transition is unavailable, or an empty string when available.
     /// </summary>
     public string message { get; }
-
-    /// <summary>
-    /// Creates an available transition result.
-    /// </summary>
-    /// <returns>
-    /// An availability value that permits the transition.
-    /// </returns>
-    public static EditorHistoryAvailability Available() => new(true, string.Empty);
-
-    /// <summary>
-    /// Creates an unavailable transition result.
-    /// </summary>
-    /// <param name="message">
-    /// The non-empty diagnostic explaining why the transition is unavailable.
-    /// </param>
-    /// <returns>
-    /// An availability value that rejects the transition.
-    /// </returns>
-    /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="message"/> is empty.
-    /// </exception>
-    public static EditorHistoryAvailability Unavailable(string message)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(message);
-        return new EditorHistoryAvailability(false, message);
-    }
 }

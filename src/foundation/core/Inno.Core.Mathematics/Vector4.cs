@@ -16,38 +16,6 @@ namespace Inno.Core.Mathematics;
 public struct Vector4 : IEquatable<Vector4>
 {
     /// <summary>
-    /// A value whose components are all zero.
-    /// </summary>
-
-    // Common vectors
-    public static readonly Vector4 ZERO = new(0, 0, 0, 0);
-
-    /// <summary>
-    /// A value whose components are all one.
-    /// </summary>
-    public static readonly Vector4 ONE = new(1, 1, 1, 1);
-
-    /// <summary>
-    /// A unit value aligned with the x axis.
-    /// </summary>
-    public static readonly Vector4 UNIT_X = new(1, 0, 0, 0);
-
-    /// <summary>
-    /// A unit value aligned with the y axis.
-    /// </summary>
-    public static readonly Vector4 UNIT_Y = new(0, 1, 0, 0);
-
-    /// <summary>
-    /// A unit value aligned with the z axis.
-    /// </summary>
-    public static readonly Vector4 UNIT_Z = new(0, 0, 1, 0);
-
-    /// <summary>
-    /// A unit value aligned with the w axis.
-    /// </summary>
-    public static readonly Vector4 UNIT_W = new(0, 0, 0, 1);
-
-    /// <summary>
     /// The horizontal or first component.
     /// </summary>
     [DataMember]
@@ -106,7 +74,7 @@ public struct Vector4 : IEquatable<Vector4>
         get
         {
             float len = Length();
-            return len > 0 ? this / len : ZERO;
+            return len > 0 ? this / len : default(Vector4);
         }
     }
 
@@ -128,7 +96,11 @@ public struct Vector4 : IEquatable<Vector4>
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float LengthSquared() => SimdMath.Dot4(x, y, z, w, x, y, z, w);
+    public float LengthSquared()
+    {
+        var simd = new SimdMath();
+        return simd.Dot4(x, y, z, w, x, y, z, w);
+    }
 
     /// <summary>
     /// Projects the supplied value onto the requested dimensional space.
@@ -190,9 +162,6 @@ public struct Vector4 : IEquatable<Vector4>
     /// <summary>
     /// Calculates the scalar dot product of two values.
     /// </summary>
-    /// <param name="a">
-    /// The first operand or interpolation endpoint.
-    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -202,17 +171,15 @@ public struct Vector4 : IEquatable<Vector4>
 
     // Dot product
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float Dot(
-        Vector4 a,
-        Vector4 b
-    ) => SimdMath.Dot4(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w);
+    public float Dot(Vector4 b)
+    {
+        var simd = new SimdMath();
+        return simd.Dot4(x, y, z, w, b.x, b.y, b.z, b.w);
+    }
 
     /// <summary>
     /// Interpolates linearly after clamping the interpolation factor to [0, 1].
     /// </summary>
-    /// <param name="a">
-    /// The first operand or interpolation endpoint.
-    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -225,18 +192,14 @@ public struct Vector4 : IEquatable<Vector4>
 
     // Lerp
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector4 Lerp(
-        Vector4 a,
+    public Vector4 Lerp(
         Vector4 b,
         float t
-    ) => a + (b - a) * Math.Clamp(t, 0f, 1f);
+    ) => this + (b - this) * Math.Clamp(t, 0f, 1f);
 
     /// <summary>
     /// Reflects an incident value across the supplied normal.
     /// </summary>
-    /// <param name="vec">
-    /// The vec consumed by reflect; ownership remains with the caller unless explicitly stated otherwise.
-    /// </param>
     /// <param name="normal">
     /// The surface normal used by the operation.
     /// </param>
@@ -246,17 +209,11 @@ public struct Vector4 : IEquatable<Vector4>
 
     // Reflect
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector4 Reflect(
-        Vector4 vec,
-        Vector4 normal
-    ) => vec - 2f * Dot(vec, normal) * normal;
+    public Vector4 Reflect(Vector4 normal) => this - 2f * Dot(normal) * normal;
 
     /// <summary>
     /// Transforms the supplied value by the requested transformation.
     /// </summary>
-    /// <param name="v">
-    /// The concrete value read or transformed by this operation.
-    /// </param>
     /// <param name="m">
     /// The transformation matrix applied to the supplied value.
     /// </param>
@@ -266,29 +223,28 @@ public struct Vector4 : IEquatable<Vector4>
 
     // Transform by Matrix (assumes Vector4 is column vector)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector4 Transform(
-        Vector4 v,
-        Matrix m
-    ) {
+    public Vector4 Transform(Matrix m)
+    {
+        var simd = new SimdMath();
         if (Sse.IsSupported || AdvSimd.IsSupported)
         {
-            Vector128<float> vec = Vector128.Create(v.x, v.y, v.z, v.w);
+            Vector128<float> vec = Vector128.Create(x, y, z, w);
             Vector128<float> row1 = Vector128.Create(m.m11, m.m12, m.m13, m.m14);
             Vector128<float> row2 = Vector128.Create(m.m21, m.m22, m.m23, m.m24);
             Vector128<float> row3 = Vector128.Create(m.m31, m.m32, m.m33, m.m34);
             Vector128<float> row4 = Vector128.Create(m.m41, m.m42, m.m43, m.m44);
 
-            float tx = SimdMath.Dot4(row1, vec);
-            float ty = SimdMath.Dot4(row2, vec);
-            float tz = SimdMath.Dot4(row3, vec);
-            float tw = SimdMath.Dot4(row4, vec);
+            float tx = simd.Dot4(row1, vec);
+            float ty = simd.Dot4(row2, vec);
+            float tz = simd.Dot4(row3, vec);
+            float tw = simd.Dot4(row4, vec);
             return new Vector4(tx, ty, tz, tw);
         }
 
-        float sx = m.m11 * v.x + m.m12 * v.y + m.m13 * v.z + m.m14 * v.w;
-        float sy = m.m21 * v.x + m.m22 * v.y + m.m23 * v.z + m.m24 * v.w;
-        float sz = m.m31 * v.x + m.m32 * v.y + m.m33 * v.z + m.m34 * v.w;
-        float sw = m.m41 * v.x + m.m42 * v.y + m.m43 * v.z + m.m44 * v.w;
+        float sx = m.m11 * x + m.m12 * y + m.m13 * z + m.m14 * w;
+        float sy = m.m21 * x + m.m22 * y + m.m23 * z + m.m24 * w;
+        float sz = m.m31 * x + m.m32 * y + m.m33 * z + m.m34 * w;
+        float sw = m.m41 * x + m.m42 * y + m.m43 * z + m.m44 * w;
         return new Vector4(sx, sy, sz, sw);
     }
 
@@ -435,10 +391,13 @@ public struct Vector4 : IEquatable<Vector4>
     public static bool operator ==(
         Vector4 a,
         Vector4 b
-    ) => MathHelper.AlmostEquals(a.x, b.x)
-         && MathHelper.AlmostEquals(a.y, b.y)
-         && MathHelper.AlmostEquals(a.z, b.z)
-         && MathHelper.AlmostEquals(a.w, b.w);
+    ) {
+        var scalars = new MathHelper();
+        return scalars.AlmostEquals(a.x, b.x)
+               && scalars.AlmostEquals(a.y, b.y)
+               && scalars.AlmostEquals(a.z, b.z)
+               && scalars.AlmostEquals(a.w, b.w);
+    }
 
     /// <summary>
     /// Determines whether the supplied values differ under the type's equality tolerance.

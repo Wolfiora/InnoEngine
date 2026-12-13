@@ -81,22 +81,23 @@ public sealed partial class CliWorkflowTests
 
             public sealed class PreviewAudio
             {
+                private readonly TestAssert m_assert = new();
                 private readonly GameScene? m_constructedScene = SceneManager.activeScene;
                 private readonly UIContextHandle m_ui = UI.CreateContext(new UIContextOptions("Play test", 64, 64));
 
                 public PreviewAudio()
                 {
-                    TestAssert.True(Audio.SetBusVolume(AudioBusID.master, 0.25f), "Preview audio is unavailable during construction.");
+                    m_assert.True(Audio.SetBusVolume(new AudioBusID(AudioBusID.MASTER_ID), 0.25f), "Preview audio is unavailable during construction.");
                 }
 
                 [PlayTest]
                 public void UsesPreviewAudio(PlayTestContext context)
                 {
-                    TestAssert.Equal(context.scene, m_constructedScene);
-                    TestAssert.Equal(context.scene, SceneManager.activeScene);
+                    m_assert.Equal(context.scene, m_constructedScene);
+                    m_assert.Equal(context.scene, SceneManager.activeScene);
                     UI.SetViewport(m_ui, 96, 64);
                     ulong generation = context.outputGeneration;
-                    TestAssert.True(generation != 0, "The preview output generation is unavailable.");
+                    m_assert.True(generation != 0, "The preview output generation is unavailable.");
                     var zeroGenerationInput = new EditorRuntimeInput
                     {
                         kind = EditorRuntimeInputKind.FocusAcquire,
@@ -113,7 +114,7 @@ public sealed partial class CliWorkflowTests
                     {
                         zeroGenerationRejected = true;
                     }
-                    TestAssert.True(
+                    m_assert.True(
                         zeroGenerationRejected && zeroGenerationInput.outputGeneration == 0,
                         "The explicit zero generation was not rejected unchanged."
                     );
@@ -134,7 +135,7 @@ public sealed partial class CliWorkflowTests
                     {
                         staleGenerationRejected = true;
                     }
-                    TestAssert.True(
+                    m_assert.True(
                         staleGenerationRejected && staleGenerationInput.outputGeneration == staleGeneration,
                         "The explicit stale generation was not rejected unchanged."
                     );
@@ -155,7 +156,7 @@ public sealed partial class CliWorkflowTests
                     {
                         unfocusedKeyDownRejected = true;
                     }
-                    TestAssert.True(
+                    m_assert.True(
                         unfocusedKeyDownRejected && unfocusedKeyDown.outputGeneration == generation,
                         "Current-generation key input was accepted before focus acquisition."
                     );
@@ -167,12 +168,12 @@ public sealed partial class CliWorkflowTests
                     context.scene.name = "PlayTest input awaiting press";
                     context.KeyDown(KeyCode.A);
                     context.Step();
-                    TestAssert.True(context.scene.name == "PlayTest key down", "The preview did not read the injected key.");
+                    m_assert.True(context.scene.name == "PlayTest key down", "The preview did not read the injected key.");
                     context.KeyUp(KeyCode.A);
                     context.Step();
-                    TestAssert.True(context.scene.name == "PlayTest key up", "The preview did not read the released key.");
-                    TestAssert.True(Audio.SetBusVolume(AudioBusID.master, 0.5f), "Preview audio scope was lost after stepping.");
-                    TestAssert.Equal(context.scene, SceneManager.activeScene);
+                    m_assert.True(context.scene.name == "PlayTest key up", "The preview did not read the released key.");
+                    m_assert.True(Audio.SetBusVolume(new AudioBusID(AudioBusID.MASTER_ID), 0.5f), "Preview audio scope was lost after stepping.");
+                    m_assert.Equal(context.scene, SceneManager.activeScene);
                     UI.DestroyContext(m_ui);
                 }
             }

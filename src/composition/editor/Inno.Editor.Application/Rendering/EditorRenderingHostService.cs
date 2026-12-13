@@ -307,7 +307,7 @@ public sealed class EditorRenderingHostService :
                 m_runtime.resources.ValidateShaderArtifact(state.artifact!);
                 snapshot = new(EditorShaderCompilationState.Succeeded, []);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -613,7 +613,7 @@ public sealed class EditorRenderingHostService :
             state.generation = checked(++m_nextOutputGeneration);
         }
 
-        RenderTarget target = RenderTarget.FromTexture(state.target);
+        var target = new RenderTarget(state.target);
         var viewport = new RenderViewport(0, 0, composition.pixelWidth, composition.pixelHeight);
         RenderRequest[] layers = composition.layers.Select(layer =>
             new RenderRequest(
@@ -731,7 +731,7 @@ public sealed class EditorRenderingHostService :
             ReleaseAll();
             ReleaseAllPreviews();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             DrainPendingReadbacksForShutdown(pendingRetirement);
             throw;
@@ -831,7 +831,7 @@ public sealed class EditorRenderingHostService :
                     m_submittedCaptures.RemoveAt(index);
                 }
             }
-            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
             {
                 m_submittedCaptures.RemoveAt(index);
                 if (capture.cancellationToken.IsCancellationRequested)
@@ -918,7 +918,7 @@ public sealed class EditorRenderingHostService :
             );
             m_submittedCaptures.Add(capture);
         }
-        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
         {
             capture.TrySetException(failure);
         }
@@ -943,7 +943,7 @@ public sealed class EditorRenderingHostService :
                     $"Editor/{capture.viewportID}/Capture"
                 );
             }
-            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
             {
                 state.capture = null;
                 capture.TrySetException(failure);

@@ -4,6 +4,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiNamespace("InnoEngine.Rendering", "Inno.Rendering", ScriptingApiScope.Runtime)]
 
 [assembly: ScriptingApiExport(typeof(GraphicsApi), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(GraphicsApiParser), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(RenderDeviceAllocationCounters), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(GraphicsCapability), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(GraphicsLimits), ScriptingApiScope.Runtime)]
@@ -48,6 +49,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(RenderDepthCompare), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(RenderBlendFactor), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(RenderBlendEquation), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(RenderBlendMode), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(RenderBlendState), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(RenderStencilCompare), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(RenderStencilOperation), ScriptingApiScope.Runtime)]

@@ -31,6 +31,7 @@ internal static class ValidationRunner
         CancellationToken cancellationToken = default
     ) {
         var managedProjectGraphCapture = new ManagedProjectGraphCapture();
+        var atomicFile = new AtomicFile();
         HashSet<string>? selectedChecks = shard?.checks.ToHashSet(StringComparer.Ordinal);
         ValidationCheck[] checks = plan.checks.Where(check => selectedChecks is null || selectedChecks.Contains(check.id)).ToArray();
         ValidationResult[] imported = shard is null ? [] : ValidationShards.Prerequisites(plan, shard, prerequisites ?? []);
@@ -53,7 +54,7 @@ internal static class ValidationRunner
         Directory.CreateDirectory(directory);
         if (documentationCatalog is not null)
         {
-            AtomicFile.WriteAllBytes(
+            atomicFile.WriteAllBytes(
                 Path.Combine(directory, "documentation-catalog.json"),
                 JsonSerializer.SerializeToUtf8Bytes(documentationCatalog)
             );

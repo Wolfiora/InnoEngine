@@ -22,6 +22,12 @@ namespace Inno.Rendering.Assets.Authoring.Tests;
 [Collection("Rendering assets serialization")]
 public sealed class ShaderCompilerTests : IDisposable
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderGraphPrograms m_shaderGraphPrograms = new();
+    private readonly ShaderGraphTemplates m_shaderGraphTemplates = new();
+
+    private readonly SerializationContext m_emptyContext = new();
+
     private readonly ModuleHost m_modules = new(
         new ModuleHostOptions() { catalogSource = new DotNetAssemblyCatalogSource(typeof(ShaderCompilerTests).Assembly)}
     );
@@ -107,23 +113,23 @@ public sealed class ShaderCompilerTests : IDisposable
             }
             if (node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
             {
-                ShaderGraphStageSettings settings = ShaderGraphDocument.Read<ShaderGraphStageSettings>(
+                ShaderGraphStageSettings settings = m_shaderGraphDocument.Read<ShaderGraphStageSettings>(
                     node,
                     "settings",
                     null!,
                     m_serialization,
-                    SerializationContext.empty
+                    m_emptyContext
                 );
-                node.SetValue("settings", ShaderGraphDocument.Encode(settings, m_serialization, SerializationContext.empty));
+                node.SetValue("settings", m_shaderGraphDocument.Encode(settings, m_serialization, m_emptyContext));
             }
             else
             {
                 node.SetValue(
                     "stage",
-                    ShaderGraphDocument.Encode(
-                        "alternate." + ShaderGraphDocument.Read(node, "stage", string.Empty, m_serialization, SerializationContext.empty),
+                    m_shaderGraphDocument.Encode(
+                        "alternate." + m_shaderGraphDocument.Read(node, "stage", string.Empty, m_serialization, m_emptyContext),
                         m_serialization,
-                        SerializationContext.empty
+                        m_emptyContext
                     )
                 );
             }
@@ -150,14 +156,14 @@ public sealed class ShaderCompilerTests : IDisposable
         ];
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
+            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, m_emptyContext)
         );
-        graph = ShaderGraphPrograms.Bind(
+        graph = m_shaderGraphPrograms.Bind(
             graph,
             "Clustered",
             [new GraphNodeID("alternate.vertex"), new GraphNodeID("alternate.fragment")],
             m_serialization,
-            SerializationContext.empty
+            m_emptyContext
         );
         var toolchain = new FakeToolchain();
         ShaderCompilationResult result = await CompileAsync(new ShaderCompiler(toolchain), graph);
@@ -177,8 +183,8 @@ public sealed class ShaderCompilerTests : IDisposable
         var store = new ShaderLastGoodStore();
         ShaderCompilationResult success = await CompileAsync(new ShaderCompiler(new FakeToolchain()), Template());
         ShaderCompilationResult failure = await CompileAsync(new ShaderCompiler(new FakeToolchain { reportError = true }), Template());
-        ShaderArtifactSelection first = store.Select(shaderID, success.artifact!.targetKey, RenderShaderVariant.empty, success);
-        ShaderArtifactSelection second = store.Select(shaderID, success.artifact.targetKey, RenderShaderVariant.empty, failure);
+        ShaderArtifactSelection first = store.Select(shaderID, success.artifact!.targetKey, new RenderShaderVariant(), success);
+        ShaderArtifactSelection second = store.Select(shaderID, success.artifact.targetKey, new RenderShaderVariant(), failure);
         Assert.True(first.candidateSucceeded);
         Assert.False(second.candidateSucceeded);
         Assert.True(second.usingLastGood);
@@ -193,10 +199,10 @@ public sealed class ShaderCompilerTests : IDisposable
         m_modules.Dispose();
     }
 
-    private GraphDocument Template() => ShaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
+    private GraphDocument Template() => m_shaderGraphTemplates.CreateRaster(m_serialization, m_emptyContext);
 
     private ShaderDefinition Definition(GraphDocument graph)
-        => ShaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty);
+        => m_shaderGraphDocument.ReadDefinition(graph, m_serialization, m_emptyContext);
 
     private ValueTask<ShaderCompilationResult> CompileAsync(
         ShaderCompiler compiler,
@@ -207,11 +213,11 @@ public sealed class ShaderCompilerTests : IDisposable
             "tests.fake",
             new Dictionary<GraphNodeID, ShaderSourceModuleAnalysis>(),
             m_serialization,
-            SerializationContext.empty
+            m_emptyContext
         );
         RenderTextureFormat[] formats = Enum.GetValues<RenderTextureFormat>();
         var capabilities = new GraphicsCapabilities(
-            GraphicsApi.metal,
+            new GraphicsApi(GraphicsApi.METAL_ID),
             GraphicsCapability.None,
             new GraphicsLimits(256, 8, 8192, 16),
             formats,
@@ -225,9 +231,9 @@ public sealed class ShaderCompilerTests : IDisposable
             Definition(graph),
             program,
             compiler.CreateTarget(capabilities),
-            RenderShaderVariant.empty,
+            new RenderShaderVariant(),
             m_serialization,
-            SerializationContext.empty
+            m_emptyContext
         );
     }
 

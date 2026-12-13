@@ -21,7 +21,7 @@ internal sealed class WindowsX64EditorSharedImage : AvaloniaSharedImage
         BgfxDevice device,
         RenderTextureDescriptor source
     ) {
-        if (device.capabilities.backend != GraphicsApi.direct3D11
+        if (device.capabilities.backend != new GraphicsApi(GraphicsApi.DIRECT3D11_ID)
             || source.dimension != RenderTextureDimension.Texture2D
             || source.sampleCount != 1
             || source.arrayLayers != 1

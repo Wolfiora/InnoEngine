@@ -34,14 +34,14 @@ public sealed class ShaderSampleNodeCompiler : IShaderNodeCompiler
         };
         List<ShaderNodePort> ports =
         [
-            new ShaderNodePort("texture", ShaderSourceType.Atomic(type), GraphPortDirection.Input),
-            new ShaderNodePort("coordinate", ShaderSourceType.Atomic(coordinate), GraphPortDirection.Input)
+            new ShaderNodePort("texture", new ShaderSourceType(type), GraphPortDirection.Input),
+            new ShaderNodePort("coordinate", new ShaderSourceType(coordinate), GraphPortDirection.Input)
         ];
         if (context.Read("explicitLevel", false))
         {
-            ports.Add(new ShaderNodePort("level", ShaderSourceType.Atomic("float"), GraphPortDirection.Input));
+            ports.Add(new ShaderNodePort("level", new ShaderSourceType("float"), GraphPortDirection.Input));
         }
-        ports.Add(new ShaderNodePort("value", ShaderSourceType.Atomic("float4"), GraphPortDirection.Output));
+        ports.Add(new ShaderNodePort("value", new ShaderSourceType("float4"), GraphPortDirection.Output));
         return ports;
     }
 

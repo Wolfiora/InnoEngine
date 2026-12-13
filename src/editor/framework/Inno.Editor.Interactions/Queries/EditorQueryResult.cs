@@ -7,6 +7,16 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public sealed class EditorQueryResult
 {
+    internal EditorQueryResult(
+        object? value,
+        Type valueType
+    ) : this(EditorActionStatus.Succeeded, string.Empty, value, valueType) {}
+
+    internal EditorQueryResult(
+        EditorActionStatus status,
+        string message
+    ) : this(status, message, null, null) {}
+
     private EditorQueryResult(
         EditorActionStatus status,
         string message,
@@ -43,14 +53,4 @@ public sealed class EditorQueryResult
     /// Gets the declared result type on success.
     /// </summary>
     public Type? valueType { get; }
-
-    internal static EditorQueryResult Success(
-        object? value,
-        Type valueType
-    ) => new(EditorActionStatus.Succeeded, string.Empty, value, valueType);
-
-    internal static EditorQueryResult Failure(
-        EditorActionStatus status,
-        string message
-    ) => new(status, message, null, null);
 }

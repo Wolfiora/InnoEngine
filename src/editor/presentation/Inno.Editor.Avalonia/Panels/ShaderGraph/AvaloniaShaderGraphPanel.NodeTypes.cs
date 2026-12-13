@@ -61,7 +61,7 @@ internal sealed partial class AvaloniaShaderGraphPanel
         {
             return;
         }
-        m_nodeTypes = definitions.Select(static id => new NodeTypeChoice(id, NodeTitle(id))).ToArray();
+        m_nodeTypes = definitions.Select(id => new NodeTypeChoice(id, m_nodeLabels.NodeTitle(id))).ToArray();
         FilterNodeTypes();
     }
 

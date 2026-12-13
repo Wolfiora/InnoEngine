@@ -19,16 +19,38 @@ namespace Inno.Build.Toolchains.Bgfx.Shaders;
 /// </remarks>
 public sealed class ShaderBuildInputs
 {
+    private readonly AtomicFile m_atomicFile = new();
+
+    private readonly PathBoundary m_paths = new();
     private readonly string m_sourceRoot;
     private readonly NativeBuildInput[] m_files;
     private readonly string[] m_directories;
 
-    private ShaderBuildInputs(
-        string sourceRoot,
-        Inventory inventory,
-        CancellationToken cancellationToken
+    /// <summary>
+    /// Creates a snapshot of permanent authoring files and import metadata for this operation.
+    /// </summary>
+    /// <param name="assetRoot">
+    /// The existing physical authoring root, containing no source links.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels discovery and complete content hashing.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The source root is blank.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// A source cannot be read, does not exist, or crosses a link.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// Capture was canceled.
+    /// </exception>
+    public ShaderBuildInputs(
+        string assetRoot,
+        CancellationToken cancellationToken = default
     ) {
-        m_sourceRoot = sourceRoot;
+        ArgumentException.ThrowIfNullOrWhiteSpace(assetRoot);
+        m_sourceRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(assetRoot));
+        Inventory inventory = Discover(cancellationToken);
         m_files = inventory.files;
         m_directories = inventory.directories;
         this.fingerprint = ComputeFingerprint(inventory, cancellationToken);
@@ -56,61 +78,31 @@ public sealed class ShaderBuildInputs
     /// </exception>
     public void VerifyUnchanged(CancellationToken cancellationToken = default)
     {
-        string actual = ComputeFingerprint(Discover(m_sourceRoot, cancellationToken), cancellationToken);
+        string actual = ComputeFingerprint(Discover(cancellationToken), cancellationToken);
         if (!string.Equals(actual, fingerprint, StringComparison.Ordinal))
         {
             throw new InvalidDataException("Shader authoring inputs changed during compilation; the candidate cannot be published.");
         }
     }
 
-    /// <summary>
-    /// Captures permanent authoring files and their import metadata without consuming temporary publications.
-    /// </summary>
-    /// <param name="assetRoot">
-    /// The existing physical authoring root, containing no source links.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels discovery and complete content hashing.
-    /// </param>
-    /// <returns>
-    /// A fixed input inventory and content identity; physical source files remain owned by their author.
-    /// </returns>
-    /// <exception cref="ArgumentException">
-    /// The source root is blank.
-    /// </exception>
-    /// <exception cref="IOException">
-    /// A source cannot be read, does not exist, or crosses a link.
-    /// </exception>
-    /// <exception cref="OperationCanceledException">
-    /// Capture was canceled.
-    /// </exception>
-    public static ShaderBuildInputs Capture(
-        string assetRoot,
-        CancellationToken cancellationToken = default
-    ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(assetRoot);
-        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(assetRoot));
-        return new ShaderBuildInputs(root, Discover(root, cancellationToken), cancellationToken);
-    }
-
     internal string Materialize(
         string operationDirectory,
         CancellationToken cancellationToken
     ) {
-        string destination = PathBoundary.Resolve(operationDirectory, "Source");
+        string destination = m_paths.Resolve(operationDirectory, "Source");
         Directory.CreateDirectory(destination);
         foreach (string relative in m_directories)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Directory.CreateDirectory(PathBoundary.RequireUnlinkedPath(destination, PathBoundary.Resolve(destination, relative)));
+            Directory.CreateDirectory(m_paths.RequireUnlinkedPath(destination, m_paths.Resolve(destination, relative)));
         }
         List<NativeBuildInput> copies = [];
         foreach (NativeBuildInput input in m_files)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string relative = Path.GetRelativePath(m_sourceRoot, input.physicalPath);
-            string source = PathBoundary.RequireUnlinkedPath(m_sourceRoot, input.physicalPath);
-            string copy = PathBoundary.RequireUnlinkedPath(destination, PathBoundary.Resolve(destination, relative));
+            string source = m_paths.RequireUnlinkedPath(m_sourceRoot, input.physicalPath);
+            string copy = m_paths.RequireUnlinkedPath(destination, m_paths.Resolve(destination, relative));
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
             using (var reading = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
             using (var writing = new FileStream(copy, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -127,7 +119,7 @@ public sealed class ShaderBuildInputs
         return destination;
     }
 
-    private static string ComputeFingerprint(
+    private string ComputeFingerprint(
         Inventory inventory,
         CancellationToken cancellationToken
     ) => new NativeBuildFingerprint().Create(
@@ -136,10 +128,10 @@ public sealed class ShaderBuildInputs
         cancellationToken
     );
 
-    private static Inventory Discover(
-        string root,
-        CancellationToken cancellationToken
-    ) {
+    private Inventory Discover(CancellationToken cancellationToken)
+    {
+        string root = m_sourceRoot;
+        var paths = new PathBoundary();
         if (!Directory.Exists(root))
         {
             throw new DirectoryNotFoundException($"Shader authoring root '{root}' does not exist.");
@@ -148,11 +140,11 @@ public sealed class ShaderBuildInputs
         List<NativeBuildInput> files = [];
         List<string> directories = [];
         pending.Push(root);
-        AssetSourcePolicy policy = AssetSourcePolicy.defaultPolicy;
+        var policy = new AssetSourcePolicy();
         while (pending.TryPop(out string? directory))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            PathBoundary.RequireUnlinkedPath(root, directory);
+            paths.RequireUnlinkedPath(root, directory);
             directories.Add(directory == root ? string.Empty : Path.GetRelativePath(root, directory).Replace('\\', '/'));
             foreach (string child in Directory.EnumerateDirectories(directory))
             {
@@ -165,7 +157,7 @@ public sealed class ShaderBuildInputs
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string relative = Path.GetRelativePath(root, path).Replace('\\', '/');
-                if (AtomicFile.IsCandidatePath(relative))
+                if (m_atomicFile.IsCandidatePath(relative))
                 {
                     continue;
                 }
@@ -174,7 +166,7 @@ public sealed class ShaderBuildInputs
                 {
                     continue;
                 }
-                PathBoundary.RequireUnlinkedPath(root, path);
+                paths.RequireUnlinkedPath(root, path);
                 files.Add(new NativeBuildInput("shader-source/" + relative, path));
             }
         }

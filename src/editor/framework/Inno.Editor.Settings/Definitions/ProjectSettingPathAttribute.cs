@@ -8,6 +8,8 @@ namespace Inno.Editor.Settings;
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class ProjectSettingPathAttribute : Attribute
 {
+    private readonly EditorSettingsPathUtility m_editorSettingsPathUtility = new();
+
     /// <summary>
     /// Creates a project setting placement.
     /// </summary>
@@ -24,7 +26,7 @@ public sealed class ProjectSettingPathAttribute : Attribute
         string path,
         int order = 0
     ) {
-        string normalized = EditorSettingsPathUtility.Normalize(path);
+        string normalized = m_editorSettingsPathUtility.Normalize(path);
         if (!normalized.StartsWith("Project/", StringComparison.Ordinal))
         {
             throw new ArgumentException("A project setting editor path must begin with 'Project/'.", nameof(path));

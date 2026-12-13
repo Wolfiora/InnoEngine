@@ -9,7 +9,7 @@ internal sealed class EditorEventJournal : IEditorEvents
 {
     internal const int CAPACITY = 4096;
 
-    private static readonly IReadOnlyDictionary<string, string> EMPTY = new Dictionary<string, string>();
+    private readonly IReadOnlyDictionary<string, string> m_empty = new Dictionary<string, string>();
 
     private readonly Queue<EditorEventRecord> m_records = new();
     private readonly object m_sync = new();
@@ -70,7 +70,7 @@ internal sealed class EditorEventJournal : IEditorEvents
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(status);
         IReadOnlyDictionary<string, string> copy = values is null || values.Count == 0
-            ? EMPTY
+            ? m_empty
             : values.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal);
         lock (m_sync)
         {

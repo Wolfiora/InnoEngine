@@ -6,7 +6,7 @@ namespace Inno.Assets;
 /// <summary>
 /// Creates complete asset-aware converter contexts from an owner-provided reference generation.
 /// </summary>
-public static class AssetSerializationContext
+public sealed class AssetSerializationContext
 {
     /// <summary>
     /// Creates a context containing the required asset resolver and an optional dependency collector.
@@ -23,12 +23,13 @@ public static class AssetSerializationContext
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="references"/> is null.
     /// </exception>
-    public static SerializationContext Create(
+    public SerializationContext Create(
         IAssetReferenceResolver references,
         AssetDependencyCollection? dependencies = null
     ) {
+        var emptyContext = new SerializationContext();
         ArgumentNullException.ThrowIfNull(references);
-        SerializationContext context = SerializationContext.empty
+        SerializationContext context = emptyContext
             .With<IAssetReferenceResolver>(references);
         return dependencies is null ? context : context.With(dependencies);
     }

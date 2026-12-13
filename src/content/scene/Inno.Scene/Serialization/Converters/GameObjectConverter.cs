@@ -14,6 +14,10 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
 {
     private const string SOURCE_ROOT_ID_KEY = "sourceRootId";
 
+    private readonly SceneReferenceBindings m_referenceBindings = new();
+    private readonly SceneGraphSerialization m_sceneGraphSerialization = new();
+    private readonly PrefabOverrideProcessor m_prefabOverrideProcessor = new();
+
     /// <summary>
     /// Writes the supplied value through the owning subsystem's validated output boundary.
     /// </summary>
@@ -29,7 +33,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
     ) {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(value);
-        if (SceneReferenceScope.TryGetCurrent(out SceneReferenceScope? activeReferences))
+        if (m_referenceBindings.TryGetCurrent(out SceneReferenceScope? activeReferences))
         {
             WriteReference(writer, activeReferences!, value);
             return;
@@ -78,7 +82,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
         writer.Write(SOURCE_ROOT_ID_KEY, sourceIDs[value]);
         using (references.Enter())
         {
-            SceneGraphSerialization.WriteObjects(
+            m_sceneGraphSerialization.WriteObjects(
                 writer,
                 entries,
                 sourceIDs,
@@ -100,7 +104,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
     public override GameObject Read(SerializationReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
-        if (SceneReferenceScope.TryGetCurrent(out SceneReferenceScope? activeReferences))
+        if (m_referenceBindings.TryGetCurrent(out SceneReferenceScope? activeReferences))
         {
             return (GameObject)ReadReference(reader, activeReferences!);
         }
@@ -121,12 +125,12 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
         try
         {
             var references = new SceneGraphReferenceMap(scene);
-            RestoredSceneGraph restored = SceneGraphSerialization.RestoreObjects(
+            RestoredSceneGraph restored = m_sceneGraphSerialization.RestoreObjects(
                 scene,
                 reader.ReadObjectArray(SceneGraphSerialization.OBJECTS_KEY),
                 preservePersistentIDs: false,
                 references,
-                SceneGraphSerialization.ReadMissingReferenceAliases(reader),
+                m_sceneGraphSerialization.ReadMissingReferenceAliases(reader),
                 reader.context
             );
             Guid sourceRootID = reader.Read<Guid>(SOURCE_ROOT_ID_KEY);
@@ -141,7 +145,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
                                                && root.prefabInstance?.isRoot == true;
                 if (sourceRepresentsVariant)
                 {
-                    PrefabOverrideProcessor.Reconcile(embeddedConnection!, root, reader.context);
+                    m_prefabOverrideProcessor.Reconcile(embeddedConnection!, root, reader.context);
                 }
                 var connection = new PrefabConnectionRecord(sourceAsset, sourceRootID, sourceRepresentsVariant);
                 foreach ((Guid sourceObjectID, GameObject gameObject) in restored.objects)
@@ -201,7 +205,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
                     );
                 }
             }
-            SceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context, root);
+            m_sceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context, root);
             if (parent is not null)
             {
                 scene.SetParent(root.transform, parent, worldPositionStays: false);
@@ -251,14 +255,14 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
 
     private void ValidatePrefab(SerializationReader reader)
     {
-        SceneGraphSerialization.ValidateMissingReferenceAliases(reader);
+        m_sceneGraphSerialization.ValidateMissingReferenceAliases(reader);
         Guid rootID = reader.Read<Guid>(SOURCE_ROOT_ID_KEY);
         if (rootID == Guid.Empty)
         {
             throw new InvalidDataException($"Prefab source root identity at '{reader.path}' cannot be empty.");
         }
         IReadOnlyList<SerializationReader> objectReaders = reader.ReadObjectArray(SceneGraphSerialization.OBJECTS_KEY);
-        SceneGraphSerialization.ValidateObjects(objectReaders);
+        m_sceneGraphSerialization.ValidateObjects(objectReaders);
         if (!objectReaders.Any(objectReader => (
             objectReader.Read<Guid>(SceneGraphSerialization.OBJECT_ID_KEY) == rootID
         ))

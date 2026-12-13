@@ -10,6 +10,7 @@ namespace Inno.Assets.Pipeline;
 
 internal sealed class AssetSourceMetadataStage
 {
+    private readonly AtomicFile m_atomicFile = new();
     private readonly Dictionary<string, Entry> m_entries = new(StringComparer.Ordinal);
 
     internal byte[]? Read(string path) => GetEntry(path).value?.ToArray();
@@ -90,7 +91,7 @@ internal sealed class AssetSourceMetadataStage
     ) {
         if (value is not null)
         {
-            AtomicFile.WriteAllBytes(path, value);
+            m_atomicFile.WriteAllBytes(path, value);
         }
         else if (IOFile.Exists(path))
         {

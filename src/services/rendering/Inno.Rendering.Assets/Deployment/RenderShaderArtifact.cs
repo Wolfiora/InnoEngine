@@ -64,14 +64,15 @@ public sealed class RenderShaderArtifact
         this.shaderName = shaderName;
         this.targetKey = targetKey;
         this.variant = variant;
-        this.shaderInterface = RenderShaderPassArtifact.CloneInterface(shaderInterface);
+        this.shaderInterface = shaderInterface.Copy();
         m_passes = Array.AsReadOnly(passSnapshot);
         if (definitionData.IsEmpty)
         {
             throw new ArgumentException("A shader publication requires its captured runtime contract.", nameof(definitionData));
         }
         m_definitionData = definitionData.ToArray();
-        this.contentHash = Convert.ToHexString(SHA256.HashData(RenderShaderArtifactCodec.Encode(this)));
+        var codec = new RenderShaderArtifactCodec();
+        this.contentHash = Convert.ToHexString(SHA256.HashData(codec.Encode(this)));
     }
 
     /// <summary>

@@ -38,12 +38,12 @@ internal sealed class TogglePlayModeAction(IEditorPlayMode playMode) : EditorAct
         => playMode.state switch
     {
         EditorPlayModeState.Editing or EditorPlayModeState.Compiling or EditorPlayModeState.Playing or EditorPlayModeState.Failed
-            => EditorActionAvailability.available,
+            => new EditorActionAvailability(),
         EditorPlayModeState.Preparing when context.area == PlayModeInteractionIDs.WORKSPACE_TOOLBAR_AREA
-            => EditorActionAvailability.available,
-        EditorPlayModeState.Preparing => EditorActionAvailability.Unavailable("Play Mode is still preparing."),
-        EditorPlayModeState.Stopping => EditorActionAvailability.Unavailable("Edit Mode is still being restored."),
-        _ => EditorActionAvailability.Unavailable("Play Mode is unavailable in this Editor session.")
+            => new EditorActionAvailability(),
+        EditorPlayModeState.Preparing => new EditorActionAvailability("Play Mode is still preparing."),
+        EditorPlayModeState.Stopping => new EditorActionAvailability("Edit Mode is still being restored."),
+        _ => new EditorActionAvailability("Play Mode is unavailable in this Editor session.")
     };
 
     /// <inheritdoc/>
@@ -64,7 +64,7 @@ internal sealed class TogglePlayModeAction(IEditorPlayMode playMode) : EditorAct
             ),
             EditorPlayModeState.Stopping => new EditorActionPresentation(isChecked: true, displayName: "Restoring Edit Mode"),
             EditorPlayModeState.Failed => new EditorActionPresentation(displayName: "Retry Play Mode"),
-            _ => EditorActionPresentation.hidden
+            _ => new EditorActionPresentation(false)
         };
     }
 
@@ -83,7 +83,7 @@ internal sealed class TogglePlayModeAction(IEditorPlayMode playMode) : EditorAct
                         ? playMode.ExitPlayMode()
                         : playMode.EnterPlayMode();
         return accepted
-               ? EditorActionResult.Success()
-               : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The Play Mode transition was rejected.");
+               ? new EditorActionResult()
+               : new EditorActionResult(EditorActionStatus.Unavailable, "The Play Mode transition was rejected.");
     }
 }

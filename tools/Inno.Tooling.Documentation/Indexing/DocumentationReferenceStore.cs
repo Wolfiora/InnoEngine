@@ -21,6 +21,9 @@ internal static class DocumentationReferenceStore
         BuildCachePublisher publisher,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
+        var leasesService = new FileLeaseSource();
+        var atomicFile = new AtomicFile();
         var inputs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         List<DocumentationReferenceInfo> references = [];
         Dictionary<string, DocumentationProject> owners = projects.ToDictionary(static project => project.name, StringComparer.Ordinal);
@@ -102,12 +105,12 @@ internal static class DocumentationReferenceStore
                 throw new InvalidDataException("Repeated documentation reference path: " + reference.path);
             }
             string directory = Path.Combine(output, "references", reference.identity);
-            string file = PathBoundary.RequireUnlinkedPath(output, Path.Combine(directory, "reference.json"));
-            string lease = PathBoundary.RequireUnlinkedPath(
+            string file = paths.RequireUnlinkedPath(output, Path.Combine(directory, "reference.json"));
+            string lease = paths.RequireUnlinkedPath(
                 output,
                 Path.Combine(output, "leases", "reference-" + reference.identity + ".lock")
             );
-            using FileLease writing = await FileLease.AcquireAsync(
+            using FileLease writing = await leasesService.AcquireAsync(
                 lease,
                 Timeout.InfiniteTimeSpan,
                 cancellationToken
@@ -115,7 +118,7 @@ internal static class DocumentationReferenceStore
             if (!File.Exists(file) || DocumentationMarkdown.Hash(File.ReadAllBytes(file)) != reference.identity)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                AtomicFile.WriteAllBytes(file, bytes);
+                atomicFile.WriteAllBytes(file, bytes);
             }
             publisher.EnsureImmutableRegistration(directory, lease, [], null, cancellationToken);
             references.Add(reference);
@@ -137,7 +140,8 @@ internal static class DocumentationReferenceStore
         string root,
         string relative
     ) {
-        string path = PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(root, relative));
+        var paths = new PathBoundary();
+        string path = paths.RequireUnlinkedPath(root, paths.Resolve(root, relative));
         if (!relative.StartsWith("reference/", StringComparison.Ordinal) || !relative.EndsWith(".json", StringComparison.Ordinal)
             || relative != Path.GetRelativePath(root, path).Replace('\\', '/')
         ) {

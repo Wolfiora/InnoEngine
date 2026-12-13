@@ -14,5 +14,5 @@ internal sealed class Vector2PropertyTransition : AnimationPropertyTransition<Ve
         Vector2 left,
         Vector2 right,
         float progress
-    ) => Vector2.Lerp(left, right, progress);
+    ) => left.Lerp(right, progress);
 }

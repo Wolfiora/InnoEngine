@@ -20,17 +20,19 @@ namespace Inno.Editor.Application.Tests;
 
 public sealed partial class EditorHostTests
 {
+    private readonly GraphDocumentCodec m_graphCodec = new();
+
     [Fact]
     public void ImportSettingActionsPersistFailureStatesAndCancelWithoutPresentation()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out AssetImportSettingsEdits? edits));
-        AssetPath path = AssetPath.Project("Function.ishadersource");
+        var path = new AssetPath(new AssetSourceID(), "Function.ishadersource");
         File.WriteAllText(Path.Combine(m_project, "Assets", path.localPath), "float Evaluate(float input) { return input; }");
         host.project.assets.Rescan();
         Assert.False(host.project.assets.Import(path));
         Assert.True(host.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
-        EditorObjectReference target = EditorObjectReference.Capture(entry);
+        var target = new EditorObjectReference(entry);
         AssetImportSettingsSnapshot before = host.project.assets.GetImportSettings(path);
         ShaderSourceImportSettings settings = Assert.IsType<ShaderSourceImportSettings>(before.value);
         settings.catalogPath = "Functions/Shared";
@@ -85,7 +87,9 @@ public sealed partial class EditorHostTests
         );
         EditorObjectReference target = Assert.Single(created.objects);
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/open", [target])).succeeded);
-        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out AssetFileEntry entry));
+        Assert.True(
+            host.project.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "New Shader.ishader"), out AssetFileEntry entry)
+        );
         ShaderDocument source = documents!.Open(entry);
         string stage = documents.Read(source).document.nodes.First(
             static node => node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID
@@ -167,7 +171,7 @@ public sealed partial class EditorHostTests
         EditorActionResult copied = Run(ShaderActionIDs.COPY_TO_PROJECT, Selection());
         Assert.True(copied.succeeded, copied.message);
         EditorObjectReference copy = Assert.Single(copied.objects);
-        AssetPath copyPath = AssetPath.Project("New Shader Copy.ishader");
+        var copyPath = new AssetPath(new AssetSourceID(), "New Shader Copy.ishader");
         Assert.True(host.project.assets.TryGetFileSystemEntry(copyPath, out AssetFileEntry copyEntry));
         Assert.Equal(copy.persistentID, copyEntry.identity.persistentID);
         Assert.True(host.interactions.history.Undo().succeeded);
@@ -204,7 +208,9 @@ public sealed partial class EditorHostTests
         );
         EditorObjectReference target = Assert.Single(created.objects);
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/open", [target])).succeeded);
-        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out AssetFileEntry entry));
+        Assert.True(
+            host.project.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "New Shader.ishader"), out AssetFileEntry entry)
+        );
         ShaderDocument source = documents!.Open(entry);
         foreach (string nodeID in new[] { "first", "second" })
         {
@@ -306,7 +312,9 @@ public sealed partial class EditorHostTests
         );
         EditorObjectReference target = Assert.Single(created.objects);
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/open", [target])).succeeded);
-        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out AssetFileEntry entry));
+        Assert.True(
+            host.project.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "New Shader.ishader"), out AssetFileEntry entry)
+        );
         ShaderDocument source = documents!.Open(entry);
         var output = new ShaderOutputCreation
         {
@@ -348,7 +356,9 @@ public sealed partial class EditorHostTests
         Assert.True(created.succeeded, created.message);
         EditorObjectReference target = Assert.Single(created.objects);
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/open", [target])).succeeded);
-        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out AssetFileEntry entry));
+        Assert.True(
+            host.project.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "New Shader.ishader"), out AssetFileEntry entry)
+        );
         ShaderDocument source = documents!.Open(entry);
         ShaderGraphSnapshot before = documents.Read(source);
         var argument = new ShaderNodeCreation
@@ -401,7 +411,7 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
         var creation = new AssetCreationRequest
         {
-            directory = AssetPath.Project(string.Empty).ToString(),
+            directory = new AssetPath(new AssetSourceID(), string.Empty).ToString(),
             template = "inno.shader.raster"
         };
         EditorActionRequest request = host.interactions.CreateRequest(ShaderActionIDs.CREATE_ASSET, creation);
@@ -410,14 +420,16 @@ public sealed partial class EditorHostTests
         EditorActionResult created = host.interactions.Execute(request);
         Assert.True(created.succeeded, created.message);
         EditorObjectReference identity = Assert.Single(created.objects);
-        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out AssetFileEntry entry));
+        Assert.True(
+            host.project.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "New Shader.ishader"), out AssetFileEntry entry)
+        );
         Assert.Equal(identity.persistentID, entry.identity.persistentID);
         Assert.True(host.interactions.history.Undo().succeeded);
         Assert.False(File.Exists(Path.Combine(m_project, "Assets", "New Shader.ishader")));
         Assert.True(host.interactions.history.Redo().succeeded);
-        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out entry));
+        Assert.True(host.project.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "New Shader.ishader"), out entry));
         Assert.Equal(identity.persistentID, entry.identity.persistentID);
-        identity = EditorObjectReference.Capture(entry);
+        identity = new EditorObjectReference(entry);
         EditorActionResult opened = host.interactions.Execute(new EditorActionRequest("editor/open", [identity]));
         Assert.True(opened.succeeded, opened.message);
         Assert.Equal(identity, Assert.Single(opened.objects));
@@ -434,7 +446,7 @@ public sealed partial class EditorHostTests
         Assert.NotNull(documents.Read(source).document.FindNode(node.id));
         var save = new EditorActionRequest(ShaderActionIDs.SAVE, [identity]);
         Assert.True(host.interactions.Execute(save).succeeded);
-        GraphDocument saved = GraphDocumentCodec.Decode(
+        GraphDocument saved = m_graphCodec.Decode(
             File.ReadAllBytes(Path.Combine(m_project, "Assets", "New Shader.ishader")),
             engine!.serialization
         );
@@ -454,11 +466,11 @@ public sealed partial class EditorHostTests
         EngineHost? engine = null;
         using InteractionFixture host = OpenInteractions(CreateOptions(value => engine = value));
         Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
-        AssetPath path = AssetPath.Project("Fixture.ishader");
+        var path = new AssetPath(new AssetSourceID(), "Fixture.ishader");
         var graph = new GraphDocument();
         var node = new GraphNodeRecord(new GraphNodeID("value"), "inno.shader.constant");
         graph.AddNode(node);
-        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), GraphDocumentCodec.Encode(graph, engine!.serialization));
+        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), m_graphCodec.Encode(graph, engine!.serialization));
         host.project.assets.Rescan();
         _ = host.project.assets.Import(path);
         Assert.True(host.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
@@ -481,7 +493,7 @@ public sealed partial class EditorHostTests
                                    : host.interactions.CreateRequest(EditorDocumentActionIDs.SAVE, source.documentID);
         Assert.True(host.interactions.Execute(save).succeeded);
         Assert.False(documents.Read(source).isDirty);
-        GraphDocument saved = GraphDocumentCodec.Decode(
+        GraphDocument saved = m_graphCodec.Decode(
             File.ReadAllBytes(Path.Combine(m_project, "Assets", path.localPath)),
             engine.serialization
         );
@@ -502,7 +514,7 @@ public sealed partial class EditorHostTests
     [Fact]
     public void ShaderRecoverySurvivesHostShutdownWithoutSavingTheSource()
     {
-        AssetPath path = AssetPath.Project("Recovery.ishader");
+        var path = new AssetPath(new AssetSourceID(), "Recovery.ishader");
         var nodeID = new GraphNodeID("recoverable");
         ShaderDocument retired;
         ShaderDocuments oldOwner;
@@ -514,7 +526,7 @@ public sealed partial class EditorHostTests
             oldOwner = documents!;
             var graph = new GraphDocument();
             graph.AddNode(new GraphNodeRecord(nodeID, "inno.shader.constant"));
-            disk = GraphDocumentCodec.Encode(graph, engine!.serialization);
+            disk = m_graphCodec.Encode(graph, engine!.serialization);
             File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), disk);
             host.project.assets.Rescan();
             _ = host.project.assets.Import(path);
@@ -542,11 +554,11 @@ public sealed partial class EditorHostTests
         EngineHost? engine = null;
         using InteractionFixture host = OpenInteractions(CreateOptions(value => engine = value));
         Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
-        AssetPath path = AssetPath.Project("Constant.ishader");
+        var path = new AssetPath(new AssetSourceID(), "Constant.ishader");
         var graph = new GraphDocument();
         var id = new GraphNodeID("constant");
         graph.AddNode(new GraphNodeRecord(id, "inno.shader.constant"));
-        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), GraphDocumentCodec.Encode(graph, engine!.serialization));
+        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), m_graphCodec.Encode(graph, engine!.serialization));
         host.project.assets.Rescan();
         Assert.True(host.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
         ShaderDocument source = documents!.Open(entry);
@@ -571,11 +583,11 @@ public sealed partial class EditorHostTests
         EngineHost? engine = null;
         using InteractionFixture host = OpenInteractions(CreateOptions(value => engine = value));
         Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
-        AssetPath path = AssetPath.Project("Versioned.ishader");
+        var path = new AssetPath(new AssetSourceID(), "Versioned.ishader");
         var graph = new GraphDocument();
         var nodeID = new GraphNodeID("value");
         graph.AddNode(new GraphNodeRecord(nodeID, "inno.shader.constant"));
-        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), GraphDocumentCodec.Encode(graph, engine!.serialization));
+        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), m_graphCodec.Encode(graph, engine!.serialization));
         host.project.assets.Rescan();
         Assert.True(host.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
         ShaderDocument source = documents!.Open(entry);

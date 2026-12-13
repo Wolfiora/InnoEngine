@@ -13,7 +13,7 @@ using Request = Inno.Editor.Automation.EditorAutomationRequest;
 
 namespace Inno.Editor.Automation;
 
-public static partial class EditorCliApplication
+public sealed partial class EditorCliApplication
 {
     private const string MCP_PROTOCOL_VERSION = "2025-06-18";
 
@@ -22,12 +22,12 @@ public static partial class EditorCliApplication
                                             + "execute them, save explicitly and verify by querying again. "
                                             + "Never edit engine asset files directly.";
 
-    private static readonly JsonSerializerOptions MCP_OUTPUT = new()
+    private readonly JsonSerializerOptions m_mcpOutput = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    private static async Task<int> ServeMcpAsync(
+    private async Task<int> ServeMcpAsync(
         EditorCliMessageReader reader,
         EditorAutomationClient client,
         TimeSpan timeout,
@@ -165,13 +165,13 @@ public static partial class EditorCliApplication
         }
     }
 
-    private static bool IsMcpRequestID(JsonNode? id)
+    private bool IsMcpRequestID(JsonNode? id)
         => id is JsonValue value && (value.TryGetValue<string>(out _) || value.TryGetValue<long>(out _));
 
-    private static JsonArray McpToolList()
+    private JsonArray McpToolList()
     {
         var tools = new JsonArray();
-        foreach (EditorAutomationOperationDescriptor operation in EditorAutomationOperations.all)
+        foreach (EditorAutomationOperationDescriptor operation in m_editorAutomationOperations.all)
         {
             string[] requiredProperties = operation.required is { } required ? [required] : [];
             tools.Add(new JsonObject
@@ -187,7 +187,7 @@ public static partial class EditorCliApplication
         return tools;
     }
 
-    private static JsonObject McpObjectSchema(
+    private JsonObject McpObjectSchema(
         string[] properties,
         string[] required
     ) {
@@ -196,7 +196,7 @@ public static partial class EditorCliApplication
         {
             schema[property] = property == nameof(Request.steps)
                                ? McpBatchStepsSchema()
-                               : EditorAutomationProtocol.DescribeRequestProperty(property);
+                               : m_editorAutomationProtocol.DescribeRequestProperty(property);
         }
         var result = new JsonObject
         {
@@ -216,9 +216,9 @@ public static partial class EditorCliApplication
         return result;
     }
 
-    private static JsonObject McpBatchStepsSchema()
+    private JsonObject McpBatchStepsSchema()
     {
-        EditorAutomationOperationDescriptor execute = EditorAutomationOperations.execute;
+        EditorAutomationOperationDescriptor execute = m_editorAutomationOperations.execute;
         JsonObject step = McpObjectSchema(
             [.. execute.batchProperties!, nameof(Request.operation), nameof(Request.name)],
             [nameof(Request.operation), nameof(Request.name), execute.required!]
@@ -227,7 +227,7 @@ public static partial class EditorCliApplication
         return new JsonObject { ["type"] = "array", ["items"] = step };
     }
 
-    private static async Task<JsonObject> CallMcpToolAsync(
+    private async Task<JsonObject> CallMcpToolAsync(
         JsonObject parameters,
         JsonNode id,
         EditorAutomationClient client,
@@ -236,7 +236,7 @@ public static partial class EditorCliApplication
         CancellationToken cancellationToken
     ) {
         string name = parameters["name"] is JsonValue value && value.TryGetValue(out string? text) ? text : string.Empty;
-        EditorAutomationOperationDescriptor? tool = EditorAutomationOperations.Find(name);
+        EditorAutomationOperationDescriptor? tool = m_editorAutomationOperations.Find(name);
         if (tool is null)
         {
             return McpToolResult($"The tool '{name}' is unknown.", true);
@@ -262,7 +262,7 @@ public static partial class EditorCliApplication
         EditorAutomationRequest request;
         try
         {
-            request = EditorAutomationProtocol.ReadRequest(Encoding.UTF8.GetBytes(arguments.ToJsonString()));
+            request = m_editorAutomationProtocol.ReadRequest(Encoding.UTF8.GetBytes(arguments.ToJsonString()));
         }
         catch (Exception exception) when (exception is ArgumentException or JsonException or InvalidDataException)
         {
@@ -300,7 +300,7 @@ public static partial class EditorCliApplication
                                                 ? response
                                                 : response with { artifact = artifact with { base64 = null } };
         JsonObject result = McpToolResult(
-            Encoding.UTF8.GetString(EditorAutomationProtocol.WriteResponse(textResponse)),
+            Encoding.UTF8.GetString(m_editorAutomationProtocol.WriteResponse(textResponse)),
             response.status is not "Succeeded" and not "Running"
         );
         if (artifact is not null)
@@ -318,7 +318,7 @@ public static partial class EditorCliApplication
             if (content.ContainsKey("data") && artifact.base64 is string bytes)
             {
                 JsonObject envelope = McpResult(id.DeepClone(), result);
-                int overhead = Encoding.UTF8.GetByteCount(envelope.ToJsonString(MCP_OUTPUT));
+                int overhead = Encoding.UTF8.GetByteCount(envelope.ToJsonString(m_mcpOutput));
                 envelope.Remove("result");
                 if (bytes.Length <= EditorAutomationProtocol.MAX_INLINE_RESPONSE_BYTES - overhead)
                 {
@@ -328,10 +328,10 @@ public static partial class EditorCliApplication
                 {
                     const EditorAutomationArtifactOmissionReason REASON = EditorAutomationArtifactOmissionReason.QuotaExhausted;
                     contents[0]!["text"] = Encoding.UTF8.GetString(
-                        EditorAutomationProtocol.WriteResponse(
+                        m_editorAutomationProtocol.WriteResponse(
                             textResponse with
                             {
-                                artifact = EditorAutomationProtocol.Omit(artifact, REASON)
+                                artifact = m_editorAutomationProtocol.Omit(artifact, REASON)
                             }
                         )
                     );
@@ -342,7 +342,7 @@ public static partial class EditorCliApplication
         return result;
     }
 
-    private static string ArtifactOmissionMessage(EditorAutomationArtifactOmissionReason reason)
+    private string ArtifactOmissionMessage(EditorAutomationArtifactOmissionReason reason)
         => reason switch
     {
         EditorAutomationArtifactOmissionReason.QuotaExhausted
@@ -353,7 +353,7 @@ public static partial class EditorCliApplication
         _ => "The artifact is not available inline."
     };
 
-    private static JsonObject McpToolResult(
+    private JsonObject McpToolResult(
         string text,
         bool isError
     ) => new()
@@ -362,7 +362,7 @@ public static partial class EditorCliApplication
         ["isError"] = isError
     };
 
-    private static JsonObject McpResult(
+    private JsonObject McpResult(
         JsonNode id,
         JsonObject result
     ) => new()
@@ -372,7 +372,7 @@ public static partial class EditorCliApplication
         ["result"] = result
     };
 
-    private static JsonObject McpError(
+    private JsonObject McpError(
         JsonNode? id,
         int code,
         string message
@@ -383,11 +383,11 @@ public static partial class EditorCliApplication
         ["error"] = new JsonObject { ["code"] = code, ["message"] = message }
     };
 
-    private static async Task WriteMcpAsync(
+    private async Task WriteMcpAsync(
         TextWriter output,
         JsonObject message
     ) {
-        await output.WriteLineAsync(message.ToJsonString(MCP_OUTPUT));
+        await output.WriteLineAsync(message.ToJsonString(m_mcpOutput));
         await output.FlushAsync();
     }
 }

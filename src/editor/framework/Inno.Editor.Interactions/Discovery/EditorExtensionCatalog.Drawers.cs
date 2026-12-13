@@ -99,7 +99,7 @@ internal sealed partial class EditorExtensionCatalog
             content.Advance();
             return true;
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
         {
             QuarantineInspectorContent(snapshot, state.extension, exception);
             return false;
@@ -138,7 +138,7 @@ internal sealed partial class EditorExtensionCatalog
             snapshot.openDrawers.Add(content, (extension, isCurrent));
             return content;
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
         {
             content.Retire();
             QuarantineInspectorContent(snapshot, extension, exception);

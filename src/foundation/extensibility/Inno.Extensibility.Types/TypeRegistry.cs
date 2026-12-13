@@ -15,6 +15,7 @@ namespace Inno.Extensibility.Types;
 public abstract class TypeRegistry<TSnapshot> : IDisposable
     where TSnapshot : class
 {
+    private readonly TypeRegistryNoopTransaction m_noChange = new();
     private readonly object m_sync = new();
     private readonly TypeCatalog m_types;
     private readonly RegistryAdapter m_registryAdapter;
@@ -92,7 +93,7 @@ public abstract class TypeRegistry<TSnapshot> : IDisposable
                 transaction.Activate();
                 transaction.Complete();
             }
-            catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
             {
                 throw;
             }
@@ -450,7 +451,7 @@ public abstract class TypeRegistry<TSnapshot> : IDisposable
         {
             new RetirementBarrier($"{GetType().FullName}: {owner}", m_retirementTimeout).Wait(retire);
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is not null)
         {
             RetainFailedRetirement(exception, retire, owner);
             throw;
@@ -468,17 +469,17 @@ public abstract class TypeRegistry<TSnapshot> : IDisposable
             {
                 if (allowDisposed)
                 {
-                    return TypeRegistryNoopTransaction.instance;
+                    return m_noChange;
                 }
                 throw new ObjectDisposedException(GetType().FullName);
             }
             if (m_activationInProgress)
             {
-                return TypeRegistryNoopTransaction.instance;
+                return m_noChange;
             }
             if (m_current is not null && m_typeCacheVersion == types.version)
             {
-                return TypeRegistryNoopTransaction.instance;
+                return m_noChange;
             }
 
             m_activationInProgress = true;
@@ -496,7 +497,7 @@ public abstract class TypeRegistry<TSnapshot> : IDisposable
                 {
                     DisposeExtensions(m_candidateResources);
                 }
-                catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+                catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
                 {
                     throw;
                 }
@@ -524,7 +525,7 @@ public abstract class TypeRegistry<TSnapshot> : IDisposable
         {
             OnActivationRolledBack(previous, candidate);
         }
-        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
         {
             RetainFailedRetirement(failure, (previous, candidate), "activation rollback");
             throw;
@@ -557,7 +558,7 @@ public abstract class TypeRegistry<TSnapshot> : IDisposable
         {
             OnActivationCompleted(previous, candidate);
         }
-        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
         {
             RetainFailedRetirement(failure, (previous, candidate), "activation completion");
             throw;
@@ -666,7 +667,7 @@ public abstract class TypeRegistry<TSnapshot> : IDisposable
                     ObjectDisposedException.ThrowIf(owner.m_disposed, owner);
                 }
             }
-            catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
             {
                 owner.RetainFailedRetirement(failure, this, "activation retirement");
                 throw;
@@ -684,7 +685,7 @@ public abstract class TypeRegistry<TSnapshot> : IDisposable
                         activationFailure,
                         rollbackFailure
                     );
-                    if (RetirementPendingException.Find(combined) is not null)
+                    if (new RetirementFailure(combined).FindPending() is not null)
                     {
                         owner.RetainFailedRetirement(combined, this, "activation rollback");
                     }
@@ -795,7 +796,7 @@ public abstract class TypeRegistry<TSnapshot> : IDisposable
             {
                 action();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 if (failures.Count > 0)
                 {

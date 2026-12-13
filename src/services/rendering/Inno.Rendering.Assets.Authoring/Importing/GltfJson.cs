@@ -6,9 +6,9 @@ using Inno.Rendering;
 namespace Inno.Rendering.Assets.Authoring;
 
 [StableTypeID("d5d5c69c-6d36-541f-bdd6-305af58d8e18")]
-internal static class GltfJson
+internal sealed class GltfJson
 {
-    internal static JsonElement RequireObject(
+    internal JsonElement RequireObject(
         JsonElement element,
         string path
     ) {
@@ -16,7 +16,7 @@ internal static class GltfJson
         return element;
     }
 
-    internal static string RequireString(
+    internal string RequireString(
         JsonElement element,
         string path
     ) {
@@ -27,7 +27,7 @@ internal static class GltfJson
         return element.GetString()!;
     }
 
-    internal static void RequireKind(
+    internal void RequireKind(
         JsonElement element,
         JsonValueKind kind,
         string path
@@ -38,7 +38,7 @@ internal static class GltfJson
         }
     }
 
-    internal static bool RequireBoolean(
+    internal bool RequireBoolean(
         JsonElement element,
         string path
     ) => element.ValueKind switch
@@ -48,7 +48,7 @@ internal static class GltfJson
         _ => throw new RenderingAssetFormatException(path, "A boolean is required.")
     };
 
-    internal static int RequireInt32(
+    internal int RequireInt32(
         JsonElement element,
         string path
     ) => element.TryGetInt32(out int result)

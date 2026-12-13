@@ -29,8 +29,10 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     IAssetPropertyStateResolver,
     IAssetArtifactLookup,
     IAssetResidency,
-    IAssetSourceSnapshot
+    IAssetSourceSnapshot,
+    IAuthoringAssetLookup
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly Lock m_lifecycleLock = new();
     private readonly AssetCatalogParticipant m_catalogParticipant;
     private readonly AssetPipelineDiagnosticPublisher m_diagnostics;
@@ -39,7 +41,9 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     private readonly TypeCatalog m_types;
     private readonly IdentityAllocator m_identities;
     private readonly GenerationCoordinator m_generations;
-
+    private Action<AssetChangeSet>? m_changed;
+    private Action<AssetObject>? m_assetReloaded;
+    private Action? m_sourceMountsChanged;
     private AssetLoader? m_loader;
     private AssetFileSystem? m_fileSystem;
     private IDisposable? m_catalogParticipantRegistration;
@@ -116,8 +120,8 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
         lock (m_lifecycleLock)
         {
             AssetSourceMount[] mounts = options.sourceMounts?.ToArray()
-                                        ?? [new AssetSourceMount(AssetSourceID.project, options.assetRoot, isReadOnly: false)];
-            AssetSourceMount projectMount = mounts.SingleOrDefault(static mount => mount.id == AssetSourceID.project)
+                                        ?? [new AssetSourceMount(new AssetSourceID(), options.assetRoot, isReadOnly: false)];
+            AssetSourceMount projectMount = mounts.SingleOrDefault(static mount => mount.id == new AssetSourceID())
                                             ?? throw new ArgumentException("A project asset source mount is required.", nameof(options));
             if (projectMount.isReadOnly && options.mode != AssetPipelineMode.RuntimeArtifacts)
             {
@@ -223,21 +227,35 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     [ScriptingApiIgnore]
     public IdentityAllocator identities => m_identities;
 
+    AssetPipeline IAuthoringAssetLookup.authoringPipeline => this;
+
     /// <summary>
     /// Occurs after an asset database transaction has committed.
     /// </summary>
-    public event Action<AssetChangeSet>? changed;
+    public event Action<AssetChangeSet>? changed
+    {
+        add => Subscribe(ref m_changed, value);
+        remove => Unsubscribe(ref m_changed, value);
+    }
 
     /// <summary>
     /// Occurs after a canonical loaded asset has been updated in place.
     /// </summary>
-    public event Action<AssetObject>? assetReloaded;
+    public event Action<AssetObject>? assetReloaded
+    {
+        add => Subscribe(ref m_assetReloaded, value);
+        remove => Unsubscribe(ref m_assetReloaded, value);
+    }
 
     /// <summary>
     /// Occurs after a complete isolated source-mount generation is atomically replaced.
     /// </summary>
     [ScriptingApiIgnore]
-    public event Action? sourceMountsChanged;
+    public event Action? sourceMountsChanged
+    {
+        add => Subscribe(ref m_sourceMountsChanged, value);
+        remove => Unsubscribe(ref m_sourceMountsChanged, value);
+    }
 
     /// <summary>
     /// Creates a detached source editor sharing this owner's mounts, native converters and references.
@@ -299,7 +317,7 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
         {
             reader.RestoreProperties(target);
             return true;
-        }, AssetSerializationContext.Create(this));
+        }, m_assetSerializationContext.Create(this));
     }
 
     /// <summary>
@@ -339,6 +357,29 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
         ArgumentNullException.ThrowIfNull(source);
         AssetImporterRegistry registry = GetLoader().importerRegistry;
         return registry.PrepareAuthoring(declarations, source);
+    }
+
+    private void Subscribe<THandler>(
+        ref THandler? observers,
+        THandler? observer
+    ) where THandler : Delegate
+    {
+        lock (m_lifecycleLock)
+        {
+            ObjectDisposedException.ThrowIf(m_shutdown is not null, this);
+            observers = (THandler?)Delegate.Combine(observers, observer);
+        }
+    }
+
+    private void Unsubscribe<THandler>(
+        ref THandler? observers,
+        THandler? observer
+    ) where THandler : Delegate
+    {
+        lock (m_lifecycleLock)
+        {
+            observers = (THandler?)Delegate.Remove(observers, observer);
+        }
     }
 
     private IDisposable AcquireOperation()

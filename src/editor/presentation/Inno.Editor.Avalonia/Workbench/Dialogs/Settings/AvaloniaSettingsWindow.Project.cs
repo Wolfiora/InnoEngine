@@ -141,7 +141,7 @@ internal sealed partial class AvaloniaSettingsWindow
         {
             string slot = definition.layer.index.ToString(CultureInfo.InvariantCulture);
             content.Children.Add(new TextBlock { Text = $"Slot {slot}" });
-            if (definition.layer == GameLayer.defaultLayer)
+            if (definition.layer == default(GameLayer))
             {
                 content.Children.Add(new TextBlock { Text = definition.name });
                 continue;

@@ -27,7 +27,7 @@ internal sealed class TypeRegistryRefreshSet(IReadOnlyList<ITypeRegistryTransact
                 transactions[m_activatedCount].Activate();
             }
         }
-        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
         {
             m_failure = failure;
             throw;
@@ -45,7 +45,7 @@ internal sealed class TypeRegistryRefreshSet(IReadOnlyList<ITypeRegistryTransact
                     activationFailure,
                     rollbackFailure
                 );
-                if (RetirementPendingException.Find(combined) is not null)
+                if (new RetirementFailure(combined).FindPending() is not null)
                 {
                     m_failure = combined;
                 }
@@ -109,7 +109,7 @@ internal sealed class TypeRegistryRefreshSet(IReadOnlyList<ITypeRegistryTransact
         {
             cleanup();
         }
-        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
         {
             m_failure = failures.Count == 0 ? failure : new AggregateException(
                 "Registry cleanup remains pending after earlier failures.",

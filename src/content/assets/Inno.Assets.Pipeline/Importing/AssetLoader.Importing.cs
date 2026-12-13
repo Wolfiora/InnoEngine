@@ -236,12 +236,12 @@ public sealed partial class AssetLoader
             out (long generation, AssetSourceFileStamp source, AssetSourceFileStamp metadata, string kind, string id) previous
         )
             || previous.generation != m_types.current.version
-            || !AssetSourceFileStamp.TryCapture(GetSourcePath(relativePath), out AssetSourceFileStamp sourceStamp)
+            || !TryCaptureStamp(GetSourcePath(relativePath), out AssetSourceFileStamp sourceStamp)
             || sourceStamp != previous.source
         ) {
             return false;
         }
-        AssetSourceFileStamp.TryCapture(GetMetaPath(relativePath), out AssetSourceFileStamp metadataStamp);
+        TryCaptureStamp(GetMetaPath(relativePath), out AssetSourceFileStamp metadataStamp);
         if (metadataStamp != previous.metadata)
         {
             return false;
@@ -372,7 +372,7 @@ public sealed partial class AssetLoader
         {
             m_identities.InitializePersistentIdentity(product.asset, persistentID);
         }
-        AssetDeploymentScope effectiveScope = AssetScopeRules.GetEffectiveScope(context.assetPath, declaredScope);
+        AssetDeploymentScope effectiveScope = m_assetScopeRules.GetEffectiveScope(context.assetPath, declaredScope);
         AssetRecord[] children = BuildChildRecordsLocked(
             persistentID,
             context.assetPath,
@@ -384,7 +384,7 @@ public sealed partial class AssetLoader
         byte[] state = CaptureAssetState(product.asset);
         m_runtimeOwner.Initialize(
             product.asset,
-            AssetPath.Parse(relativePath),
+            new AssetPath(relativePath),
             sourceHash,
             product.runtimePayload,
             false,
@@ -445,7 +445,7 @@ public sealed partial class AssetLoader
                 AssetObject replaced = canonical;
                 m_runtimeOwner.Initialize(
                     replaced,
-                    AssetPath.Parse(build.meta.relativePath),
+                    new AssetPath(build.meta.relativePath),
                     build.meta.sourceHash,
                     replaced.runtimePayload,
                     true,
@@ -471,7 +471,7 @@ public sealed partial class AssetLoader
             {
                 WriteAtomic(sourcePath, sourceBytes);
             }
-            if (!AssetSourceFileStamp.TryCapture(sourcePath, out AssetSourceFileStamp sourceStamp))
+            if (!TryCaptureStamp(sourcePath, out AssetSourceFileStamp sourceStamp))
             {
                 throw new IOException($"Source '{build.meta.relativePath}' changed while its import was committing.");
             }
@@ -603,7 +603,7 @@ public sealed partial class AssetLoader
         }
         m_runtimeOwner.Initialize(
             asset,
-            AssetPath.Parse(meta.relativePath),
+            new AssetPath(meta.relativePath),
             meta.sourceHash,
             payload,
             meta.isTombstone,

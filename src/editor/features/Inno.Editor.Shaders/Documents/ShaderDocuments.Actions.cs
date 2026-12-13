@@ -59,7 +59,7 @@ public sealed partial class ShaderDocuments
             assetID = source.id,
             documentID = source.documentID,
             revision = token,
-            data = GraphDocumentCodec.Encode(candidate, m_serialization)
+            data = m_graphCodec.Encode(candidate, m_serialization)
         };
     }
 
@@ -72,11 +72,11 @@ public sealed partial class ShaderDocuments
         AssetDraftAssignment assignment = edit.assignment;
         if (string.IsNullOrWhiteSpace(edit.name) || edit.name.Length > 256 || assignment.data is null || assignment.data.Length == 0)
         {
-            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "A Shader edit requires graph data and a concise name.");
+            return new EditorActionResult(EditorActionStatus.InvalidArguments, "A Shader edit requires graph data and a concise name.");
         }
         if (!m_drafts.TryGetValue(assignment.assetID, out ShaderDocument? source) || source.documentID != assignment.documentID)
         {
-            return EditorActionResult.Failure(
+            return new EditorActionResult(
                 EditorActionStatus.TargetUnavailable,
                 "The Shader source is no longer open in this workspace."
             );
@@ -84,17 +84,17 @@ public sealed partial class ShaderDocuments
         GraphDocumentController controller = Controller(source);
         if (source.readOnly || !controller.isAvailable)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The Shader source is unavailable or read-only.");
+            return new EditorActionResult(EditorActionStatus.Unavailable, "The Shader source is unavailable or read-only.");
         }
         if (Revision(source, controller) != assignment.revision)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The Shader graph changed after this candidate was captured.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "The Shader graph changed after this candidate was captured.");
         }
-        GraphDocument candidate = GraphDocumentCodec.Decode(assignment.data, m_serialization);
+        GraphDocument candidate = m_graphCodec.Decode(assignment.data, m_serialization);
         cancellationToken.ThrowIfCancellationRequested();
         controller.ReplaceDocument(candidate, edit.name, operationID == Guid.Empty ? null : operationID.ToString("N"));
         Observe(source);
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 
     private Guid Revision(

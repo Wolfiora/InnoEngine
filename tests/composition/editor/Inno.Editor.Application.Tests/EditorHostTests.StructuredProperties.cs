@@ -19,7 +19,7 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         AssetSourceStore sources = host.project.assets.CreateSourceStore();
-        AssetPath path = AssetPath.Project("Referenced.txt");
+        var path = new AssetPath(new AssetSourceID(), "Referenced.txt");
         sources.Save(path, "Referenced content"u8.ToArray(), null);
         host.project.assets.Rescan();
         _ = host.project.assets.Import(path);
@@ -28,7 +28,7 @@ public sealed partial class EditorHostTests
         component.text = text;
         component.recursive = new JsonArgument();
         component.recursive.child = component.recursive;
-        EditorObjectReference reference = EditorObjectReference.Capture(component);
+        var reference = new EditorObjectReference(component);
         ScenePropertySnapshot[] captured = queries!.GetProperties(reference).ToArray();
         Assert.DoesNotContain(captured, item => item.inspection.name == "hidden");
         ScenePropertySnapshot recursive = captured.Single(item => item.inspection.name == "recursive");
@@ -69,7 +69,7 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         PropertyQueryComponent component = host.scenes.LoadNewSceneAdditive().CreateObject().AddComponent<PropertyQueryComponent>();
-        EditorObjectReference reference = EditorObjectReference.Capture(component);
+        var reference = new EditorObjectReference(component);
         ScenePropertySnapshot detail = queries!.GetProperties(reference).Single(item => item.inspection.name == "detail");
         Assert.False(detail.inspection.isVisible);
         Assert.Equal(["advanced"], detail.inspection.conditionMembers);
@@ -173,7 +173,7 @@ public sealed partial class EditorHostTests
         ActionWorkflowComponent component = owner.AddComponent<ActionWorkflowComponent>();
         component.linked = linked;
         component.details = new ActionPropertyValue { labels = ["before"], linked = linked };
-        EditorObjectReference reference = EditorObjectReference.Capture(component);
+        var reference = new EditorObjectReference(component);
         ScenePropertySnapshot details = queries!.GetProperties(reference).Single(item => item.inspection.name == "details");
         Assert.Equal(string.Empty, details.unavailableReason);
         Assert.Contains("scene/", details.json);
@@ -196,7 +196,7 @@ public sealed partial class EditorHostTests
         GameScene other = host.scenes.LoadNewSceneAdditive();
         ActionWorkflowComponent foreignOwner = other.CreateObject().AddComponent<ActionWorkflowComponent>();
         EditorActionResult foreign = host.interactions.Execute(
-            host.interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, assignment, [EditorObjectReference.Capture(foreignOwner)])
+            host.interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, assignment, [new EditorObjectReference(foreignOwner)])
         );
         Assert.False(foreign.succeeded);
         Assert.Null(foreignOwner.details);
@@ -222,14 +222,14 @@ public sealed partial class EditorHostTests
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         GameObject owner = scene.CreateObject();
         ActionWorkflowComponent component = owner.AddComponent<ActionWorkflowComponent>();
-        EditorObjectReference reference = EditorObjectReference.Capture(component);
+        var reference = new EditorObjectReference(component);
         ScenePropertySnapshot amount = queries!.GetProperties(reference).Single(item => item.inspection.name == "amount");
         using EditorActionClient client = host.interactions.CreateClient();
         Guid operation = client.BeginEdit("Invalid compound change").operationID;
         EditorActionRequest rename = host.interactions.CreateRequest(
             SceneActionIDs.RENAME,
             "Changed",
-            [EditorObjectReference.Capture(owner)]
+            [new EditorObjectReference(owner)]
         );
         Assert.True(client.Update(operation, rename).succeeded);
         var assignment = new ScenePropertyAssignment { property = "amount", valueContract = amount.contracts[0].contract, json = value };

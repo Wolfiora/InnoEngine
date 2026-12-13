@@ -15,6 +15,7 @@ public sealed class WindowsX64NativeToolchainProvider : INativeToolchainProvider
 {
     private readonly NativeToolchainPreparation m_nativeToolchainPreparation = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly WindowsX64LinkerSettings m_linker = new();
     private readonly string m_dotnetHost;
 
     /// <summary>
@@ -130,7 +131,7 @@ public sealed class WindowsX64NativeToolchainProvider : INativeToolchainProvider
             environment,
             inputs,
             cmakeArguments,
-            WindowsX64LinkerSettings.Create(),
+            m_linker.Create(),
             true,
             new NativeCompilerInputs(
                 tools["cl"],
@@ -140,7 +141,7 @@ public sealed class WindowsX64NativeToolchainProvider : INativeToolchainProvider
         );
     }
 
-    private static string RequireVariable(
+    private string RequireVariable(
         IReadOnlyDictionary<string, string> selected,
         string name
     ) => selected.TryGetValue(name, out string? value) && !string.IsNullOrWhiteSpace(value)

@@ -32,7 +32,7 @@ public sealed class AssetSourceMountTransaction : IDisposable, IAssetSourceSnaps
         this.catalogCandidate = catalogCandidate;
         this.candidateFileSystem = candidateFileSystem;
         m_recovery = new ReferenceRecoveryTransaction(
-            ReferenceCatalog.Create(generation, [candidateLoader]),
+            new ReferenceCatalog(generation, [candidateLoader]),
             previousStates,
             [new AssetSourceMountRecovery(owner, this)]
         );

@@ -21,9 +21,9 @@ public string definitionID => "inno.shader.discard";
     /// </returns>
 public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context)
     => [
-        new ShaderNodePort("condition", ShaderSourceType.Atomic("bool"), GraphPortDirection.Input),
-        new ShaderNodePort("after", ShaderSourceType.Atomic("bool"), GraphPortDirection.Input, false),
-        new ShaderNodePort("then", ShaderSourceType.Atomic("bool"), GraphPortDirection.Output)
+        new ShaderNodePort("condition", new ShaderSourceType("bool"), GraphPortDirection.Input),
+        new ShaderNodePort("after", new ShaderSourceType("bool"), GraphPortDirection.Input, false),
+        new ShaderNodePort("then", new ShaderSourceType("bool"), GraphPortDirection.Output)
     ];
 
     /// <summary>

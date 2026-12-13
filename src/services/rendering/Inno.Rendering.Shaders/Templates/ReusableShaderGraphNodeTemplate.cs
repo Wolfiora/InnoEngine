@@ -4,9 +4,12 @@ using Inno.Rendering.Assets;
 
 namespace Inno.Rendering.Shaders;
 
-[ShaderGraphTemplate(ShaderBuiltInIDs.NODE_TEMPLATE, "Reusable Node")]
+[ShaderGraphTemplate("inno.shader.node", "Reusable Node")]
 internal sealed class ReusableShaderGraphNodeTemplate : ShaderGraphTemplate
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderGraphNodes m_shaderGraphNodes = new();
+
     /// <summary>
     /// Creates a value using this implementation's validated inputs.
     /// </summary>
@@ -23,15 +26,15 @@ internal sealed class ReusableShaderGraphNodeTemplate : ShaderGraphTemplate
         SerializationRegistry serialization,
         SerializationContext context
     ) {
-        GraphDocument graph = ShaderGraphDocument.Create(new ShaderDefinition("Graph Node", [], [], []), serialization, context);
-        ShaderGraphNodes.WriteSettings(graph, new ShaderGraphNodeSettings(), serialization, context);
+        GraphDocument graph = m_shaderGraphDocument.Create(new ShaderDefinition("Graph Node", [], [], []), serialization, context);
+        m_shaderGraphNodes.WriteSettings(graph, new ShaderGraphNodeSettings(), serialization, context);
         var input = new GraphNodeRecord(new GraphNodeID("node-inputs"), ShaderGraphNodes.INPUT_DEFINITION_ID)
         {
             position = new(40, 120)
         };
         input.SetValue(
             ShaderGraphDocument.SETTINGS_KEY,
-            ShaderGraphDocument.Encode(new ShaderGraphNodeInputSettings
+            m_shaderGraphDocument.Encode(new ShaderGraphNodeInputSettings
             {
                 ports = [new ShaderGraphNodePortDefinition() { id = "value", type = new() { id = "float" } }]
             }, serialization, context)
@@ -42,7 +45,7 @@ internal sealed class ReusableShaderGraphNodeTemplate : ShaderGraphTemplate
         };
         output.SetValue(
             ShaderGraphDocument.SETTINGS_KEY,
-            ShaderGraphDocument.Encode(new ShaderGraphNodeOutputSettings
+            m_shaderGraphDocument.Encode(new ShaderGraphNodeOutputSettings
             {
                 ports = [new ShaderGraphNodePortDefinition() { id = "value", type = new() { id = "float" } }]
             }, serialization, context)

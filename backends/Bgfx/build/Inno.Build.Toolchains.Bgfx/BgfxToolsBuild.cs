@@ -7,16 +7,17 @@ namespace Inno.Build.Toolchains.Bgfx;
 /// <summary>
 /// Publishes pinned graphics tools from an isolated source snapshot.
 /// </summary>
-public static class BgfxToolsBuild
+public sealed class BgfxToolsBuild
 {
+    private readonly BgfxBuildSession m_session = new(
+        new NativeComponentDescriptor("bgfx-tools", BgfxNativeBuild.NATIVE_PROJECT, BgfxNativeBuild.TOOLCHAIN_PROJECT),
+        includeTools: true
+    );
+
     /// <summary>
     /// Gets the offline-tool producer sharing BGFX source and recipe owners without consuming runtime bindings.
     /// </summary>
-    public static NativeComponentDescriptor componentDescriptor { get; } = new(
-        "bgfx-tools",
-        BgfxNativeBuild.componentDescriptor.nativeProject,
-        BgfxNativeBuild.componentDescriptor.toolchainProject
-    );
+    public NativeComponentDescriptor componentDescriptor => m_session.component;
 
     /// <summary>
     /// Builds and installs graphics artifacts using explicit platform-owned SDK configuration.
@@ -42,11 +43,11 @@ public static class BgfxToolsBuild
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled.
     /// </exception>
-    public static Task<NativeBuildProduct> BuildAsync(
+    public Task<NativeBuildProduct> BuildAsync(
         NativeBuildContext context,
         BgfxNativeBuildProfile profile,
         CancellationToken cancellationToken = default
-    ) => BgfxBuildSession.PublishAsync(context, profile, true, cancellationToken);
+    ) => m_session.PublishAsync(context, profile, cancellationToken);
 
     /// <summary>
     /// Freezes offline-tool source, selected tools and profile arguments without compiling.
@@ -75,8 +76,8 @@ public static class BgfxToolsBuild
     /// <exception cref="System.IO.IOException">
     /// A selected tool, build owner or required source checkout is unavailable.
     /// </exception>
-    public static NativeBuildRecipe CreateRecipe(
+    public NativeBuildRecipe CreateRecipe(
         NativeBuildContext context,
         BgfxNativeBuildProfile profile
-    ) => new BgfxBuildRequest(context, profile, true).recipe;
+    ) => m_session.CreateRequest(context, profile).recipe;
 }

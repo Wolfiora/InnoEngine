@@ -15,6 +15,7 @@ public sealed class BuildCacheRetirementTests : IDisposable
     private readonly BuildArtifactManifest m_buildArtifactManifest = new();
     private readonly BuildArtifactReadLease.Source m_buildArtifactReadLeaseSource = new();
     private readonly BuildCacheCleanupPlan.Planner m_buildCacheCleanupPlanPlanner = new();
+    private readonly FileLeaseSource m_leases = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoCacheRetirement", Guid.NewGuid().ToString("N"));
     private readonly List<OwnedCache> m_owners = [];
 
@@ -159,7 +160,7 @@ public sealed class BuildCacheRetirementTests : IDisposable
             BuildCacheArtifactRole.ImmutableArtifact
         );
         BuildCacheCleanupPlan plan = CreatePlan();
-        using (FileLease producer = await FileLease.AcquireAsync(producerLease, TimeSpan.Zero))
+        using (FileLease producer = await m_leases.AcquireAsync(producerLease, TimeSpan.Zero))
         {
             BuildCacheCleanupResult blocked = await plan.ExecuteAsync();
             Assert.Empty(blocked.retired);
@@ -236,7 +237,7 @@ public sealed class BuildCacheRetirementTests : IDisposable
         Assert.Equal(0, preview.retiredBytes);
         Assert.Contains(artifact.directory, preview.skipped);
         Assert.True(Directory.Exists(artifact.directory));
-        using (FileLease update = await FileLease.AcquireAsync(owner.descriptor.coordinationPath, TimeSpan.Zero))
+        using (FileLease update = await m_leases.AcquireAsync(owner.descriptor.coordinationPath, TimeSpan.Zero))
         {
             owner.roots.Add(artifact.directory);
         }
@@ -256,7 +257,7 @@ public sealed class BuildCacheRetirementTests : IDisposable
         OwnedCache second = AddOwner("second");
         BuildCacheArtifactDescriptor parent = second.Add("parent", 2, [dependency.directory]);
         BuildCacheCleanupPlan plan = CreatePlan();
-        using FileLease publication = await FileLease.AcquireAsync(second.descriptor.coordinationPath, TimeSpan.Zero);
+        using FileLease publication = await m_leases.AcquireAsync(second.descriptor.coordinationPath, TimeSpan.Zero);
 
         BuildCacheCleanupResult result = await plan.ExecuteAsync();
 

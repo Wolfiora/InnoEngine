@@ -20,7 +20,7 @@ namespace Inno.Core.Mathematics;
 /// <para>
 /// Note on handedness:
 /// This <see cref="Matrix"/> type is <b>handedness-agnostic</b>. Handedness is determined by the specific factory
-/// (e.g. <see cref="CreateLookAt"/> and <see cref="CreatePerspectiveFieldOfView"/> are currently <b>left-handed</b>).
+/// (e.g. <see cref="MatrixFactory.CreateLookAt"/> and <see cref="MatrixFactory.CreatePerspectiveFieldOfView"/> are currently <b>left-handed</b>).
 /// If your engine convention is right-handed (-Z forward), add/use explicit RH variants (e.g. CreateLookAtRH / CreatePerspectiveFieldOfViewRH).
 /// </para>
 /// </remarks>
@@ -199,11 +199,6 @@ public struct Matrix : IEquatable<Matrix>
     }
 
     /// <summary>
-    /// Gets the identity matrix.
-    /// </summary>
-    public static Matrix identity => new Matrix(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-
-    /// <summary>
     /// Copies matrix elements into an array in column-major order.
     /// Useful for APIs like bgfx that expect column-major float[16].
     /// </summary>
@@ -302,408 +297,17 @@ public struct Matrix : IEquatable<Matrix>
            + $"[{m41}, {m42}, {m43}, {m44}]";
 
     /// <summary>
-    /// Creates a translation matrix.
-    /// </summary>
-    /// <param name="v">
-    /// The concrete value read or transformed by this operation.
-    /// </param>
-    /// <returns>
-    /// A translation matrix.
-    /// </returns>
-    public static Matrix CreateTranslation(Vector3 v) => CreateTranslation(v.x, v.y, v.z);
-
-    /// <summary>
-    /// Creates a translation matrix.
-    /// </summary>
-    /// <param name="x">
-    /// Translation on X axis.
-    /// </param>
-    /// <param name="y">
-    /// Translation on Y axis.
-    /// </param>
-    /// <param name="z">
-    /// Translation on Z axis.
-    /// </param>
-    /// <returns>
-    /// A translation matrix whose translation resides in (m14, m24, m34).
-    /// </returns>
-    public static Matrix CreateTranslation(
-        float x,
-        float y,
-        float z
-    ) => new Matrix(1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z, 0, 0, 0, 1);
-
-    /// <summary>
-    /// Creates a uniform scale matrix.
-    /// </summary>
-    /// <param name="scale">
-    /// The scale consumed by create scale; ownership remains with the caller unless explicitly stated otherwise.
-    /// </param>
-    /// <returns>
-    /// A scale matrix.
-    /// </returns>
-    public static Matrix CreateScale(float scale) => CreateScale(scale, scale, scale);
-
-    /// <summary>
-    /// Creates a non-uniform scale matrix.
-    /// </summary>
-    /// <param name="v">
-    /// The concrete value read or transformed by this operation.
-    /// </param>
-    /// <returns>
-    /// A scale matrix.
-    /// </returns>
-    public static Matrix CreateScale(Vector3 v) => CreateScale(v.x, v.y, v.z);
-
-    /// <summary>
-    /// Creates a non-uniform scale matrix.
-    /// </summary>
-    /// <param name="x">
-    /// Scale factor on X axis.
-    /// </param>
-    /// <param name="y">
-    /// Scale factor on Y axis.
-    /// </param>
-    /// <param name="z">
-    /// Scale factor on Z axis.
-    /// </param>
-    /// <returns>
-    /// A scale matrix.
-    /// </returns>
-    public static Matrix CreateScale(
-        float x,
-        float y,
-        float z
-    ) => new Matrix(x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1);
-
-    /// <summary>
-    /// Creates a rotation matrix around the X axis (radians).
-    /// </summary>
-    /// <param name="radians">
-    /// Rotation angle in radians.
-    /// </param>
-    /// <returns>
-    /// A rotation matrix.
-    /// </returns>
-    public static Matrix CreateRotationX(float radians)
-    {
-        float c = MathF.Cos(radians);
-        float s = MathF.Sin(radians);
-        return new Matrix(1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0, 0, 0, 0, 1);
-    }
-
-    /// <summary>
-    /// Creates a rotation matrix around the Y axis (radians).
-    /// </summary>
-    /// <param name="radians">
-    /// Rotation angle in radians.
-    /// </param>
-    /// <returns>
-    /// A rotation matrix.
-    /// </returns>
-    public static Matrix CreateRotationY(float radians)
-    {
-        float c = MathF.Cos(radians);
-        float s = MathF.Sin(radians);
-        return new Matrix(c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, 0, 0, 0, 1);
-    }
-
-    /// <summary>
-    /// Creates a rotation matrix around the Z axis (radians).
-    /// </summary>
-    /// <param name="radians">
-    /// Rotation angle in radians.
-    /// </param>
-    /// <returns>
-    /// A rotation matrix.
-    /// </returns>
-    public static Matrix CreateRotationZ(float radians)
-    {
-        float c = MathF.Cos(radians);
-        float s = MathF.Sin(radians);
-        return new Matrix(c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-    }
-
-    /// <summary>
-    /// Creates a rotation matrix from a quaternion.
-    /// </summary>
-    /// <param name="q">
-    /// Source quaternion.
-    /// </param>
-    /// <returns>
-    /// A rotation matrix.
-    /// </returns>
-    public static Matrix CreateFromQuaternion(Quaternion q)
-    {
-        float xx = q.x * q.x;
-        float yy = q.y * q.y;
-        float zz = q.z * q.z;
-        float xy = q.x * q.y;
-        float xz = q.x * q.z;
-        float yz = q.y * q.z;
-        float wx = q.w * q.x;
-        float wy = q.w * q.y;
-        float wz = q.w * q.z;
-
-        return new Matrix(
-            1 - 2 * (yy + zz),
-            2 * (xy - wz),
-            2 * (xz + wy),
-            0,
-            2 * (xy + wz),
-            1 - 2 * (xx + zz),
-            2 * (yz - wx),
-            0,
-            2 * (xz - wy),
-            2 * (yz + wx),
-            1 - 2 * (xx + yy),
-            0,
-            0,
-            0,
-            0,
-            1
-        );
-    }
-
-    /// <summary>
-    /// Creates a left-handed, perspective projection matrix ( depth range 0..1).
-    /// </summary>
-    /// <param name="fov">
-    /// Vertical field of view in radians.
-    /// </param>
-    /// <param name="aspect">
-    /// Viewport aspect ratio (width / height).
-    /// </param>
-    /// <param name="near">
-    /// Near plane distance (positive).
-    /// </param>
-    /// <param name="far">
-    /// Far plane distance (positive).
-    /// </param>
-    /// <returns>
-    /// A perspective projection matrix.
-    /// </returns>
-    public static Matrix CreatePerspectiveFieldOfView(
-        float fov,
-        float aspect,
-        float near,
-        float far
-    ) {
-        float f  = 1f / MathF.Tan(fov * 0.5f);
-        float nf = 1f / (far - near);
-
-        return new Matrix(f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, far * nf, -near * far * nf, 0, 0, 1, 0);
-    }
-
-    /// <summary>
-    /// Creates a right-handed, perspective projection matrix (depth range 0..1).
-    /// </summary>
-    /// <param name="fov">
-    /// The fov consumed by create perspective field of view rh; ownership remains with the caller unless explicitly stated otherwise.
-    /// </param>
-    /// <param name="aspect">
-    /// The aspect consumed by create perspective field of view rh; ownership remains with the caller unless explicitly stated otherwise.
-    /// </param>
-    /// <param name="near">
-    /// The near consumed by create perspective field of view rh; ownership remains with the caller unless explicitly stated otherwise.
-    /// </param>
-    /// <param name="far">
-    /// The far consumed by create perspective field of view rh; ownership remains with the caller unless explicitly stated otherwise.
-    /// </param>
-    /// <returns>
-    /// The validated matrix that represents the completed operation.
-    /// </returns>
-    public static Matrix CreatePerspectiveFieldOfViewRH(
-        float fov,
-        float aspect,
-        float near,
-        float far
-    ) {
-        float f = 1f / MathF.Tan(fov * 0.5f);
-        float nf = 1f / (near - far);
-
-        return new Matrix(f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, far * nf, near * far * nf, 0, 0, -1, 0);
-    }
-
-    /// <summary>
-    /// Creates an orthographic projection matrix (depth range 0..1).
-    /// </summary>
-    /// <param name="width">
-    /// View width.
-    /// </param>
-    /// <param name="height">
-    /// View height.
-    /// </param>
-    /// <param name="near">
-    /// Near plane in camera space.
-    /// </param>
-    /// <param name="far">
-    /// Far plane in camera space.
-    /// </param>
-    /// <returns>
-    /// An orthographic projection matrix.
-    /// </returns>
-    public static Matrix CreateOrthographic(
-        float width,
-        float height,
-        float near,
-        float far
-    ) => CreateOrthographicOffCenter(-width * 0.5f, width * 0.5f, -height * 0.5f, height * 0.5f, near, far);
-
-    /// <summary>
-    /// Creates an off-center orthographic projection matrix (depth range 0..1).
-    /// </summary>
-    /// <param name="left">
-    /// Left plane.
-    /// </param>
-    /// <param name="right">
-    /// Right plane.
-    /// </param>
-    /// <param name="bottom">
-    /// Bottom plane.
-    /// </param>
-    /// <param name="top">
-    /// Top plane.
-    /// </param>
-    /// <param name="near">
-    /// Near plane.
-    /// </param>
-    /// <param name="far">
-    /// Far plane.
-    /// </param>
-    /// <returns>
-    /// An orthographic projection matrix.
-    /// </returns>
-    public static Matrix CreateOrthographicOffCenter(
-        float left,
-        float right,
-        float bottom,
-        float top,
-        float near,
-        float far
-    ) {
-        float m00 = 2f / (right - left);
-        float m11 = 2f / (top - bottom);
-        float m22 = 1f / (far - near);
-        float m14 = -(right + left) / (right - left);
-        float m24 = -(top + bottom) / (top - bottom);
-        float m34 = -near / (far - near);
-
-        return new Matrix(m00, 0,   0,   m14, 0,   m11, 0,   m24, 0,   0,   m22, m34, 0,   0,   0,   1);
-    }
-
-    /// <summary>
-    /// Creates a left-handed view matrix that looks from <paramref name="eye"/> to <paramref name="target"/>.
-    /// </summary>
-    /// <param name="eye">
-    /// Camera position in world space.
-    /// </param>
-    /// <param name="target">
-    /// Target position in world space.
-    /// </param>
-    /// <param name="up">
-    /// Up direction in world space.
-    /// </param>
-    /// <returns>
-    /// A view matrix.
-    /// </returns>
-    public static Matrix CreateLookAt(
-        Vector3 eye,
-        Vector3 target,
-        Vector3 up
-    ) {
-        // LH: forward points from eye to target
-        // forward (+Z)
-        Vector3 z = (target - eye).normalized;
-        // right
-        Vector3 x = Vector3.Cross(up, z).normalized;
-        // up
-        Vector3 y = Vector3.Cross(z, x);
-
-        return new Matrix(
-            x.x,
-            x.y,
-            x.z,
-            -Vector3.Dot(x, eye),
-            y.x,
-            y.y,
-            y.z,
-            -Vector3.Dot(y, eye),
-            z.x,
-            z.y,
-            z.z,
-            -Vector3.Dot(z, eye),
-            0,
-            0,
-            0,
-            1
-        );
-    }
-
-    /// <summary>
-    /// Creates a right-handed view matrix that looks from <paramref name="eye"/> to <paramref name="target"/>.
-    /// </summary>
-    /// <param name="eye">
-    /// The eye consumed by create look at rh; ownership remains with the caller unless explicitly stated otherwise.
-    /// </param>
-    /// <param name="target">
-    /// The existing target that receives the validated result.
-    /// </param>
-    /// <param name="up">
-    /// The up consumed by create look at rh; ownership remains with the caller unless explicitly stated otherwise.
-    /// </param>
-    /// <returns>
-    /// The validated matrix that represents the completed operation.
-    /// </returns>
-    public static Matrix CreateLookAtRH(
-        Vector3 eye,
-        Vector3 target,
-        Vector3 up
-    ) {
-        // RH: forward points from eye to target but is -Z in view space
-        // forward (-Z)
-        Vector3 z = (eye - target).normalized;
-        // right
-        Vector3 x = Vector3.Cross(up, z).normalized;
-        // up
-        Vector3 y = Vector3.Cross(z, x);
-
-        return new Matrix(
-            x.x,
-            x.y,
-            x.z,
-            -Vector3.Dot(x, eye),
-            y.x,
-            y.y,
-            y.z,
-            -Vector3.Dot(y, eye),
-            z.x,
-            z.y,
-            z.z,
-            -Vector3.Dot(z, eye),
-            0,
-            0,
-            0,
-            1
-        );
-    }
-
-    /// <summary>
     /// Multiplies two matrices using standard matrix multiplication.
     /// </summary>
-    /// <param name="a">
-    /// Left operand.
-    /// </param>
     /// <param name="b">
     /// Right operand.
     /// </param>
     /// <returns>
     /// The product matrix <c>a * b</c>.
     /// </returns>
-    public static Matrix Multiply(
-        Matrix a,
-        Matrix b
-    ) {
+    public Matrix Multiply(Matrix b)
+    {
+        var simd = new SimdMath();
         if (Sse.IsSupported || AdvSimd.IsSupported)
         {
             Vector128<float> col0 = Vector128.Create(b.m11, b.m21, b.m31, b.m41);
@@ -711,84 +315,81 @@ public struct Matrix : IEquatable<Matrix>
             Vector128<float> col2 = Vector128.Create(b.m13, b.m23, b.m33, b.m43);
             Vector128<float> col3 = Vector128.Create(b.m14, b.m24, b.m34, b.m44);
 
-            Vector128<float> row0 = Vector128.Create(a.m11, a.m12, a.m13, a.m14);
-            Vector128<float> row1 = Vector128.Create(a.m21, a.m22, a.m23, a.m24);
-            Vector128<float> row2 = Vector128.Create(a.m31, a.m32, a.m33, a.m34);
-            Vector128<float> row3 = Vector128.Create(a.m41, a.m42, a.m43, a.m44);
+            Vector128<float> row0 = Vector128.Create(m11, m12, m13, m14);
+            Vector128<float> row1 = Vector128.Create(m21, m22, m23, m24);
+            Vector128<float> row2 = Vector128.Create(m31, m32, m33, m34);
+            Vector128<float> row3 = Vector128.Create(m41, m42, m43, m44);
 
             return new Matrix(
-                SimdMath.Dot4(row0, col0),
-                SimdMath.Dot4(row0, col1),
-                SimdMath.Dot4(row0, col2),
-                SimdMath.Dot4(row0, col3),
+                simd.Dot4(row0, col0),
+                simd.Dot4(row0, col1),
+                simd.Dot4(row0, col2),
+                simd.Dot4(row0, col3),
 
-                SimdMath.Dot4(row1, col0),
-                SimdMath.Dot4(row1, col1),
-                SimdMath.Dot4(row1, col2),
-                SimdMath.Dot4(row1, col3),
+                simd.Dot4(row1, col0),
+                simd.Dot4(row1, col1),
+                simd.Dot4(row1, col2),
+                simd.Dot4(row1, col3),
 
-                SimdMath.Dot4(row2, col0),
-                SimdMath.Dot4(row2, col1),
-                SimdMath.Dot4(row2, col2),
-                SimdMath.Dot4(row2, col3),
+                simd.Dot4(row2, col0),
+                simd.Dot4(row2, col1),
+                simd.Dot4(row2, col2),
+                simd.Dot4(row2, col3),
 
-                SimdMath.Dot4(row3, col0),
-                SimdMath.Dot4(row3, col1),
-                SimdMath.Dot4(row3, col2),
-                SimdMath.Dot4(row3, col3)
+                simd.Dot4(row3, col0),
+                simd.Dot4(row3, col1),
+                simd.Dot4(row3, col2),
+                simd.Dot4(row3, col3)
             );
         }
 
         return new Matrix(
-            a.m11 * b.m11 + a.m12 * b.m21 + a.m13 * b.m31 + a.m14 * b.m41,
-            a.m11 * b.m12 + a.m12 * b.m22 + a.m13 * b.m32 + a.m14 * b.m42,
-            a.m11 * b.m13 + a.m12 * b.m23 + a.m13 * b.m33 + a.m14 * b.m43,
-            a.m11 * b.m14 + a.m12 * b.m24 + a.m13 * b.m34 + a.m14 * b.m44,
+            m11 * b.m11 + m12 * b.m21 + m13 * b.m31 + m14 * b.m41,
+            m11 * b.m12 + m12 * b.m22 + m13 * b.m32 + m14 * b.m42,
+            m11 * b.m13 + m12 * b.m23 + m13 * b.m33 + m14 * b.m43,
+            m11 * b.m14 + m12 * b.m24 + m13 * b.m34 + m14 * b.m44,
 
-            a.m21 * b.m11 + a.m22 * b.m21 + a.m23 * b.m31 + a.m24 * b.m41,
-            a.m21 * b.m12 + a.m22 * b.m22 + a.m23 * b.m32 + a.m24 * b.m42,
-            a.m21 * b.m13 + a.m22 * b.m23 + a.m23 * b.m33 + a.m24 * b.m43,
-            a.m21 * b.m14 + a.m22 * b.m24 + a.m23 * b.m34 + a.m24 * b.m44,
+            m21 * b.m11 + m22 * b.m21 + m23 * b.m31 + m24 * b.m41,
+            m21 * b.m12 + m22 * b.m22 + m23 * b.m32 + m24 * b.m42,
+            m21 * b.m13 + m22 * b.m23 + m23 * b.m33 + m24 * b.m43,
+            m21 * b.m14 + m22 * b.m24 + m23 * b.m34 + m24 * b.m44,
 
-            a.m31 * b.m11 + a.m32 * b.m21 + a.m33 * b.m31 + a.m34 * b.m41,
-            a.m31 * b.m12 + a.m32 * b.m22 + a.m33 * b.m32 + a.m34 * b.m42,
-            a.m31 * b.m13 + a.m32 * b.m23 + a.m33 * b.m33 + a.m34 * b.m43,
-            a.m31 * b.m14 + a.m32 * b.m24 + a.m33 * b.m34 + a.m34 * b.m44,
+            m31 * b.m11 + m32 * b.m21 + m33 * b.m31 + m34 * b.m41,
+            m31 * b.m12 + m32 * b.m22 + m33 * b.m32 + m34 * b.m42,
+            m31 * b.m13 + m32 * b.m23 + m33 * b.m33 + m34 * b.m43,
+            m31 * b.m14 + m32 * b.m24 + m33 * b.m34 + m34 * b.m44,
 
-            a.m41 * b.m11 + a.m42 * b.m21 + a.m43 * b.m31 + a.m44 * b.m41,
-            a.m41 * b.m12 + a.m42 * b.m22 + a.m43 * b.m32 + a.m44 * b.m42,
-            a.m41 * b.m13 + a.m42 * b.m23 + a.m43 * b.m33 + a.m44 * b.m43,
-            a.m41 * b.m14 + a.m42 * b.m24 + a.m43 * b.m34 + a.m44 * b.m44
+            m41 * b.m11 + m42 * b.m21 + m43 * b.m31 + m44 * b.m41,
+            m41 * b.m12 + m42 * b.m22 + m43 * b.m32 + m44 * b.m42,
+            m41 * b.m13 + m42 * b.m23 + m43 * b.m33 + m44 * b.m43,
+            m41 * b.m14 + m42 * b.m24 + m43 * b.m34 + m44 * b.m44
         );
     }
 
     /// <summary>
     /// Returns the determinant of the matrix.
     /// </summary>
-    /// <param name="m">
-    /// The transformation matrix applied to the supplied value.
-    /// </param>
     /// <returns>
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
-    public static float Determinant(Matrix m)
+    public float Determinant()
     {
-        float a00 = m.m11;
-        float a01 = m.m12;
-        float a02 = m.m13;
-        float a03 = m.m14;
-        float a10 = m.m21;
-        float a11 = m.m22;
-        float a12 = m.m23;
-        float a13 = m.m24;
-        float a20 = m.m31;
-        float a21 = m.m32;
-        float a22 = m.m33;
-        float a23 = m.m34;
-        float a30 = m.m41;
-        float a31 = m.m42;
-        float a32 = m.m43;
-        float a33 = m.m44;
+        float a00 = m11;
+        float a01 = m12;
+        float a02 = m13;
+        float a03 = m14;
+        float a10 = m21;
+        float a11 = m22;
+        float a12 = m23;
+        float a13 = m24;
+        float a20 = m31;
+        float a21 = m32;
+        float a22 = m33;
+        float a23 = m34;
+        float a30 = m41;
+        float a31 = m42;
+        float a32 = m43;
+        float a33 = m44;
 
         float b00 = a00 * a11 - a01 * a10;
         float b01 = a00 * a12 - a02 * a10;
@@ -809,9 +410,6 @@ public struct Matrix : IEquatable<Matrix>
     /// <summary>
     /// Decomposes a matrix into scale, rotation and translation.
     /// </summary>
-    /// <param name="m">
-    /// The transformation matrix applied to the supplied value.
-    /// </param>
     /// <param name="scale">
     /// Receives basis-column lengths, with the X sign negated for a negative determinant.
     /// </param>
@@ -825,17 +423,17 @@ public struct Matrix : IEquatable<Matrix>
     /// False when a basis-column length is at most the default tolerance; otherwise true.
     /// Success does not certify that a matrix with shear or perspective is a pure TRS transform.
     /// </returns>
-    public static bool Decompose(
-        Matrix m,
+    public bool Decompose(
         out Vector3 scale,
         out Quaternion rotation,
         out Vector3 translation
     ) {
-        translation = new Vector3(m.m14, m.m24, m.m34);
+        var rotations = new RotationFactory();
+        translation = new Vector3(m14, m24, m34);
 
-        var col0 = new Vector3(m.m11, m.m21, m.m31);
-        var col1 = new Vector3(m.m12, m.m22, m.m32);
-        var col2 = new Vector3(m.m13, m.m23, m.m33);
+        var col0 = new Vector3(m11, m21, m31);
+        var col1 = new Vector3(m12, m22, m32);
+        var col2 = new Vector3(m13, m23, m33);
 
         float sx = col0.Length();
         float sy = col1.Length();
@@ -845,11 +443,11 @@ public struct Matrix : IEquatable<Matrix>
 
         if (sx <= MathHelper.TOLERANCE || sy <= MathHelper.TOLERANCE || sz <= MathHelper.TOLERANCE)
         {
-            rotation = Quaternion.identity;
+            rotation = new Quaternion(0, 0, 0, 1);
             return false;
         }
 
-        if (Determinant(m) < 0f)
+        if (Determinant() < 0f)
         {
             scale.x = -scale.x;
         }
@@ -873,77 +471,52 @@ public struct Matrix : IEquatable<Matrix>
             1f
         );
 
-        rotation = Quaternion.FromRotationMatrix(rot);
+        rotation = rotations.FromRotationMatrix(rot);
         return true;
     }
 
     /// <summary>
     /// Extracts the 2D-affine portion of a matrix (XY basis + XY translation).
     /// </summary>
-    /// <param name="m">
-    /// Source matrix.
-    /// </param>
     /// <returns>
-    /// A matrix representing the 2D transform embedded in <paramref name="m"/>.
+    /// A matrix representing the 2D transform embedded in this value.
     /// </returns>
-    public static Matrix Extract2DTransform(Matrix m) => new Matrix(m.m11, m.m12, 0, m.m14, m.m21, m.m22, 0, m.m24, 0, 0, 1, 0, 0, 0, 0, 1);
+    public Matrix Extract2DTransform() => new Matrix(m11, m12, 0, m14, m21, m22, 0, m24, 0, 0, 1, 0, 0, 0, 0, 1);
 
     /// <summary>
     /// Returns the transpose of a matrix.
     /// </summary>
-    /// <param name="a">
-    /// Source matrix.
-    /// </param>
     /// <returns>
     /// Transposed matrix.
     /// </returns>
-    public static Matrix Transpose(Matrix a)
-        => new Matrix(
-            a.m11,
-            a.m21,
-            a.m31,
-            a.m41,
-            a.m12,
-            a.m22,
-            a.m32,
-            a.m42,
-            a.m13,
-            a.m23,
-            a.m33,
-            a.m43,
-            a.m14,
-            a.m24,
-            a.m34,
-            a.m44
-        );
+    public Matrix Transpose()
+        => new Matrix(m11, m21, m31, m41, m12, m22, m32, m42, m13, m23, m33, m43, m14, m24, m34, m44);
 
     /// <summary>
     /// Returns the inverse, or identity when the absolute determinant is below the default tolerance.
     /// </summary>
-    /// <param name="m">
-    /// Source matrix.
-    /// </param>
     /// <returns>
-    /// Inverse matrix, or <see cref="identity"/> when the absolute determinant is less than <see cref="MathHelper.TOLERANCE"/>.
+    /// Inverse matrix, or <see cref="MatrixFactory.identity"/> when the absolute determinant is less than <see cref="MathHelper.TOLERANCE"/>.
     /// </returns>
-    public static Matrix Invert(Matrix m)
+    public Matrix Invert()
     {
-        float a00 = m.m11;
-        float a01 = m.m12;
-        float a02 = m.m13;
-        float a03 = m.m14;
-        float a10 = m.m21;
-        float a11 = m.m22;
-        float a12 = m.m23;
-        float a13 = m.m24;
-        float a20 = m.m31;
-        float a21 = m.m32;
-        float a22 = m.m33;
-        float a23 = m.m34;
-        float a30 = m.m41;
-        float a31 = m.m42;
-        float a32 = m.m43;
-        float a33 = m.m44;
+        var matrices = new MatrixFactory();
+        float a00 = m11;
+        float a01 = m12;
+        float a02 = m13;
+        float a03 = m14;
+        float a10 = m21;
+        float a11 = m22;
+        float a12 = m23;
+        float a13 = m24;
+        float a20 = m31;
+        float a21 = m32;
+        float a22 = m33;
+        float a23 = m34;
+        float a30 = m41;
+        float a31 = m42;
+        float a32 = m43;
+        float a33 = m44;
 
         float b00 = a00 * a11 - a01 * a10;
         float b01 = a00 * a12 - a02 * a10;
@@ -961,7 +534,7 @@ public struct Matrix : IEquatable<Matrix>
         float det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
         if (MathF.Abs(det) < MathHelper.TOLERANCE)
         {
-            return identity;
+            return matrices.identity;
         }
 
         float invDet = 1f / det;
@@ -1004,7 +577,7 @@ public struct Matrix : IEquatable<Matrix>
     public static Matrix operator *(
         Matrix a,
         Matrix b
-    ) => Multiply(a, b);
+    ) => a.Multiply(b);
 
     /// <summary>
     /// Tests matrices for approximate equality (per-element).
@@ -1021,22 +594,25 @@ public struct Matrix : IEquatable<Matrix>
     public static bool operator ==(
         Matrix matrix1,
         Matrix matrix2
-    ) => MathHelper.AlmostEquals(matrix1.m11, matrix2.m11)
-         && MathHelper.AlmostEquals(matrix1.m12, matrix2.m12)
-         && MathHelper.AlmostEquals(matrix1.m13, matrix2.m13)
-         && MathHelper.AlmostEquals(matrix1.m14, matrix2.m14)
-         && MathHelper.AlmostEquals(matrix1.m21, matrix2.m21)
-         && MathHelper.AlmostEquals(matrix1.m22, matrix2.m22)
-         && MathHelper.AlmostEquals(matrix1.m23, matrix2.m23)
-         && MathHelper.AlmostEquals(matrix1.m24, matrix2.m24)
-         && MathHelper.AlmostEquals(matrix1.m31, matrix2.m31)
-         && MathHelper.AlmostEquals(matrix1.m32, matrix2.m32)
-         && MathHelper.AlmostEquals(matrix1.m33, matrix2.m33)
-         && MathHelper.AlmostEquals(matrix1.m34, matrix2.m34)
-         && MathHelper.AlmostEquals(matrix1.m41, matrix2.m41)
-         && MathHelper.AlmostEquals(matrix1.m42, matrix2.m42)
-         && MathHelper.AlmostEquals(matrix1.m43, matrix2.m43)
-         && MathHelper.AlmostEquals(matrix1.m44, matrix2.m44);
+    ) {
+        var scalars = new MathHelper();
+        return scalars.AlmostEquals(matrix1.m11, matrix2.m11)
+               && scalars.AlmostEquals(matrix1.m12, matrix2.m12)
+               && scalars.AlmostEquals(matrix1.m13, matrix2.m13)
+               && scalars.AlmostEquals(matrix1.m14, matrix2.m14)
+               && scalars.AlmostEquals(matrix1.m21, matrix2.m21)
+               && scalars.AlmostEquals(matrix1.m22, matrix2.m22)
+               && scalars.AlmostEquals(matrix1.m23, matrix2.m23)
+               && scalars.AlmostEquals(matrix1.m24, matrix2.m24)
+               && scalars.AlmostEquals(matrix1.m31, matrix2.m31)
+               && scalars.AlmostEquals(matrix1.m32, matrix2.m32)
+               && scalars.AlmostEquals(matrix1.m33, matrix2.m33)
+               && scalars.AlmostEquals(matrix1.m34, matrix2.m34)
+               && scalars.AlmostEquals(matrix1.m41, matrix2.m41)
+               && scalars.AlmostEquals(matrix1.m42, matrix2.m42)
+               && scalars.AlmostEquals(matrix1.m43, matrix2.m43)
+               && scalars.AlmostEquals(matrix1.m44, matrix2.m44);
+    }
 
     /// <summary>
     /// Tests matrices for inequality.

@@ -39,12 +39,12 @@ internal sealed class AssetImportSettingsHistory(AssetImportSettingsEdits edits)
         try
         {
             edits.Validate(change, direction);
-            return EditorHistoryAvailability.Available();
+            return new EditorHistoryAvailability();
         }
         catch (Exception failure) when ((failure is IOException or InvalidOperationException or ArgumentException or FormatException)
-                                        && RetirementPendingException.Find(failure) is null)
+                                        && new RetirementFailure(failure).FindPending() is null)
         {
-            return EditorHistoryAvailability.Unavailable(failure.Message);
+            return new EditorHistoryAvailability(failure.Message);
         }
     }
 
@@ -71,12 +71,12 @@ internal sealed class AssetImportSettingsHistory(AssetImportSettingsEdits edits)
         try
         {
             edits.ApplyHistory(change, direction);
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
         catch (Exception failure) when ((failure is IOException or InvalidOperationException or ArgumentException or FormatException)
-                                        && RetirementPendingException.Find(failure) is null)
+                                        && new RetirementFailure(failure).FindPending() is null)
         {
-            return EditorHistoryResult.Failure(failure.Message);
+            return new EditorHistoryResult(failure.Message);
         }
     }
 }

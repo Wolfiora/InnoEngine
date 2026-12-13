@@ -7,12 +7,12 @@ using Inno.Assets.Pipeline;
 
 namespace Inno.Editor.Assets;
 
-internal static class AssetSourceArchive
+internal sealed class AssetSourceArchive
 {
     private const string SOURCE_ENTRY = "source";
     private const string META_ENTRY = "source.imeta";
 
-    internal static byte[] Capture(
+    internal byte[] Capture(
         AssetPipeline assets,
         string relativePath,
         out bool isDirectory
@@ -27,7 +27,7 @@ internal static class AssetSourceArchive
         return CapturePhysical(source, isDirectory, CancellationToken.None);
     }
 
-    internal static byte[] CapturePhysical(
+    internal byte[] CapturePhysical(
         string source,
         bool isDirectory,
         CancellationToken cancellationToken
@@ -70,7 +70,7 @@ internal static class AssetSourceArchive
         return stream.ToArray();
     }
 
-    internal static void Restore(
+    internal void Restore(
         AssetPipeline assets,
         string relativePath,
         bool isDirectory,
@@ -172,7 +172,7 @@ internal static class AssetSourceArchive
         }
     }
 
-    private static void WriteEntry(
+    private void WriteEntry(
         ZipArchive archive,
         string source,
         string entryName,
@@ -191,7 +191,7 @@ internal static class AssetSourceArchive
         }
     }
 
-    private static string ResolveDestination(
+    private string ResolveDestination(
         string stagingSource,
         string stagingMeta,
         bool isDirectory,
@@ -214,7 +214,7 @@ internal static class AssetSourceArchive
         throw new InvalidDataException($"Unknown asset history archive entry '{entryName}'.");
     }
 
-    private static string GetSourcePath(
+    private string GetSourcePath(
         AssetPipeline assets,
         string relativePath
     ) {
@@ -227,7 +227,7 @@ internal static class AssetSourceArchive
         return result;
     }
 
-    private static void MoveSource(
+    private void MoveSource(
         string source,
         string target,
         bool isDirectory

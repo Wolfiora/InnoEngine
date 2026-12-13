@@ -14,7 +14,7 @@ public sealed class AssetResidencyTests
     public async Task AssetLeaseRetainsCanonicalAssetAndReleasesExactlyOnce()
     {
         var provider = new FakeResidencyProvider();
-        AssetLease<TextAsset> lease = await provider.AcquireAsync<TextAsset>(AssetPath.Project("Text/readme.txt"));
+        AssetLease<TextAsset> lease = await provider.AcquireAsync<TextAsset>(new AssetPath(new AssetSourceID(), "Text/readme.txt"));
 
         Assert.Same(provider.asset, lease.asset);
         lease.Dispose();
@@ -84,7 +84,7 @@ public sealed class AssetResidencyTests
             Guid persistentID,
             CancellationToken cancellationToken = default
         ) where TAsset : AssetObject
-            => AcquireAsync<TAsset>(AssetPath.Project("Text/readme.txt"), cancellationToken);
+            => AcquireAsync<TAsset>(new AssetPath(new AssetSourceID(), "Text/readme.txt"), cancellationToken);
 
         public ArtifactLease AcquireArtifact(
             Guid persistentID,

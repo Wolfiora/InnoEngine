@@ -12,6 +12,7 @@ namespace Inno.Core.IO;
 /// </remarks>
 public sealed class AtomicFilePublication : IDisposable
 {
+    private readonly FileSystemRename m_rename = new();
     private readonly string m_candidate;
     private readonly string m_destination;
     private readonly bool m_overwrite;
@@ -61,7 +62,7 @@ public sealed class AtomicFilePublication : IDisposable
         {
             return false;
         }
-        FileSystemRename.MoveFile(m_candidate, m_destination, m_overwrite);
+        m_rename.MoveFile(m_candidate, m_destination, m_overwrite);
         m_disposed = true;
         return true;
     }

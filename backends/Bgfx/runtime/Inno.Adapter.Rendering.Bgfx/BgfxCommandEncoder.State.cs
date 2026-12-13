@@ -22,7 +22,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
 
         fixed (float* matrix = columnMajorMatrix)
         {
-            bgfx.Raw.encoder_set_transform(m_encoder, matrix, 1);
+            m_device.nativeContext.Raw.encoder_set_transform(m_encoder, matrix, 1);
         }
     }
 
@@ -88,7 +88,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         ArgumentOutOfRangeException.ThrowIfNegative(y);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        bgfx.set_view_rect(
+        m_device.nativeContext.set_view_rect(
             m_viewID,
             checked((ushort)x),
             checked((ushort)y),
@@ -122,7 +122,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         ArgumentOutOfRangeException.ThrowIfNegative(y);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        bgfx.Raw.encoder_set_scissor(
+        m_device.nativeContext.Raw.encoder_set_scissor(
             m_encoder,
             checked((ushort)x),
             checked((ushort)y),
@@ -131,7 +131,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         );
     }
 
-    private static ulong RasterState(RenderRasterState state)
+    private ulong RasterState(RenderRasterState state)
     {
         bgfx.StateFlags flags = bgfx.StateFlags.None;
         if ((state.colorWriteMask & 0x01) != 0)
@@ -215,7 +215,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         return (ulong)flags;
     }
 
-    private static bgfx.Access StorageAccess(RenderStorageAccess access)
+    private bgfx.Access StorageAccess(RenderStorageAccess access)
         => access switch
     {
         RenderStorageAccess.Read => bgfx.Access.Read,
@@ -224,7 +224,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         _ => throw new ArgumentOutOfRangeException(nameof(access))
     };
 
-    private static uint SamplerFlags(RenderSamplerState state)
+    private uint SamplerFlags(RenderSamplerState state)
     {
         bgfx.SamplerFlags flags = state.filter switch
         {
@@ -240,7 +240,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         return (uint)flags;
     }
 
-    private static bgfx.SamplerFlags AddressFlags(
+    private bgfx.SamplerFlags AddressFlags(
         RenderSamplerAddressMode mode,
         char axis
     ) => (axis, mode) switch
@@ -258,7 +258,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         _ => throw new ArgumentOutOfRangeException(nameof(mode))
     };
 
-    private static uint StencilFlags(
+    private uint StencilFlags(
         RenderStencilState state,
         RenderStencilFaceState face
     ) {
@@ -283,7 +283,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         return (uint)flags;
     }
 
-    private static bgfx.StencilFlags StencilOperation(
+    private bgfx.StencilFlags StencilOperation(
         RenderStencilOperation operation,
         int field
     ) {
@@ -309,7 +309,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         return (bgfx.StencilFlags)((uint)value << shift);
     }
 
-    private static ulong BlendFunction(RenderBlendState state)
+    private ulong BlendFunction(RenderBlendState state)
     {
         ulong colorSource = (ulong)BlendFactor(state.colorSource);
         ulong colorDestination = (ulong)BlendFactor(state.colorDestination);
@@ -320,14 +320,14 @@ internal sealed unsafe partial class BgfxCommandEncoder
                | ((alphaSource | (alphaDestination << 4)) << 8);
     }
 
-    private static ulong BlendEquation(RenderBlendState state)
+    private ulong BlendEquation(RenderBlendState state)
     {
         ulong color = (ulong)BlendEquation(state.colorEquation);
         ulong alpha = (ulong)BlendEquation(state.alphaEquation);
         return color | (alpha << 3);
     }
 
-    private static bgfx.StateFlags BlendEquation(RenderBlendEquation equation)
+    private bgfx.StateFlags BlendEquation(RenderBlendEquation equation)
         => equation switch
     {
         RenderBlendEquation.Add => bgfx.StateFlags.BlendEquationAdd,
@@ -338,7 +338,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         _ => throw new ArgumentOutOfRangeException(nameof(equation))
     };
 
-    private static bgfx.StateFlags BlendFactor(RenderBlendFactor factor)
+    private bgfx.StateFlags BlendFactor(RenderBlendFactor factor)
         => factor switch
     {
         RenderBlendFactor.Zero => bgfx.StateFlags.BlendZero,

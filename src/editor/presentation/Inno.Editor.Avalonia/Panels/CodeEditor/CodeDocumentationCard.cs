@@ -7,9 +7,9 @@ using Avalonia.Media;
 
 namespace Inno.Editor.Avalonia;
 
-internal static partial class CodeDocumentationCard
+internal sealed partial class CodeDocumentationCard
 {
-    internal static Control? Create(
+    internal Control? Create(
         string description,
         Func<string, IBrush?> brush
     ) {
@@ -106,17 +106,17 @@ internal static partial class CodeDocumentationCard
         }
     }
 
-    private static TextBlock Body(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
+    private TextBlock Body(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
 
-    private static TextBlock SectionTitle(string text) => new() { Text = text, Classes = { "code-doc-section" } };
+    private TextBlock SectionTitle(string text) => new() { Text = text, Classes = { "code-doc-section" } };
 
     [GeneratedRegex(
         @"\b(?<keyword>public|private|protected|internal|static|readonly|async|ref|in|out|void|bool|byte|short|int|long|"
         + @"uint|ulong|half|float[234]?|double|decimal|string|object|char|true|false|null|vec[234])\b|\b\w+(?=\()",
         RegexOptions.CultureInvariant
     )]
-    private static partial Regex SignatureTokens();
+    private partial Regex SignatureTokens();
 
     [GeneratedRegex(@"^(?<name>[\p{L}_][\p{L}\p{N}_]*):\s+(?<text>.+)$", RegexOptions.CultureInvariant)]
-    private static partial Regex ParameterLine();
+    private partial Regex ParameterLine();
 }

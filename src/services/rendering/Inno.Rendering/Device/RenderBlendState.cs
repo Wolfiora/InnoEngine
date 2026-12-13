@@ -6,56 +6,26 @@ namespace Inno.Rendering;
 public struct RenderBlendState
 {
     /// <summary>
-    /// Gets the disabled opaque blend state.
+    /// Initializes standard color and alpha factors for a blend mode.
     /// </summary>
-    public static RenderBlendState opaque
-        => new()
+    /// <param name="mode">
+    /// Composition mode.
+    /// </param>
+    public RenderBlendState(RenderBlendMode mode)
     {
-        enabled = false,
-        colorSource = RenderBlendFactor.One,
-        colorDestination = RenderBlendFactor.Zero,
-        alphaSource = RenderBlendFactor.One,
-        alphaDestination = RenderBlendFactor.Zero
-    };
-
-    /// <summary>
-    /// Gets conventional straight-alpha blending.
-    /// </summary>
-    public static RenderBlendState alpha
-        => new()
-    {
-        enabled = true,
-        colorSource = RenderBlendFactor.SourceAlpha,
-        colorDestination = RenderBlendFactor.InverseSourceAlpha,
-        alphaSource = RenderBlendFactor.One,
-        alphaDestination = RenderBlendFactor.InverseSourceAlpha
-    };
-
-    /// <summary>
-    /// Gets additive source-alpha blending.
-    /// </summary>
-    public static RenderBlendState additive
-        => new()
-    {
-        enabled = true,
-        colorSource = RenderBlendFactor.SourceAlpha,
-        colorDestination = RenderBlendFactor.One,
-        alphaSource = RenderBlendFactor.One,
-        alphaDestination = RenderBlendFactor.One
-    };
-
-    /// <summary>
-    /// Gets conventional premultiplied-alpha blending.
-    /// </summary>
-    public static RenderBlendState premultiplied
-        => new()
-    {
-        enabled = true,
-        colorSource = RenderBlendFactor.One,
-        colorDestination = RenderBlendFactor.InverseSourceAlpha,
-        alphaSource = RenderBlendFactor.One,
-        alphaDestination = RenderBlendFactor.InverseSourceAlpha
-    };
+        this.enabled = mode != RenderBlendMode.Opaque;
+        this.colorSource = mode is RenderBlendMode.Alpha or RenderBlendMode.Additive
+                           ? RenderBlendFactor.SourceAlpha
+                           : RenderBlendFactor.One;
+        this.alphaSource = RenderBlendFactor.One;
+        this.colorDestination = this.alphaDestination = mode switch
+        {
+            RenderBlendMode.Opaque => RenderBlendFactor.Zero,
+            RenderBlendMode.Additive => RenderBlendFactor.One,
+            RenderBlendMode.Alpha or RenderBlendMode.Premultiplied => RenderBlendFactor.InverseSourceAlpha,
+            _ => throw new System.ArgumentOutOfRangeException(nameof(mode))
+        };
+    }
 
     /// <summary>
     /// Gets or sets whether blending is enabled.

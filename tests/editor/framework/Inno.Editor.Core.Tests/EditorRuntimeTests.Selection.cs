@@ -300,7 +300,7 @@ public sealed partial class EditorRuntimeTests
         protected override EditorActionResult Execute(EditorActionContext<SelectionQueueTarget> context)
         {
             context.target.executions++;
-            return EditorActionResult.Success();
+            return new EditorActionResult();
         }
     }
 }

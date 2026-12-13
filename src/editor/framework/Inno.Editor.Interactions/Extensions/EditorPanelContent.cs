@@ -13,6 +13,7 @@ public sealed class EditorPanelContent
     private readonly List<ContentItem> m_items = [];
     private readonly Queue<Action> m_callbacks = new();
     private readonly List<Action> m_unmount = [];
+    private EditorActionResult? m_preview;
     private bool m_complete;
     private bool m_retired;
 
@@ -263,6 +264,15 @@ public sealed class EditorPanelContent
     [ScriptingApiIgnore]
     public void Advance()
     {
+        if (m_preview?.completion is { IsCompleted: true } completion)
+        {
+            m_preview = null;
+            EditorActionResult result = completion.GetAwaiter().GetResult();
+            if (!result.succeeded)
+            {
+                throw new InvalidOperationException(result.message);
+            }
+        }
         while (m_callbacks.TryDequeue(out Action? callback))
         {
             callback();
@@ -276,6 +286,7 @@ public sealed class EditorPanelContent
     public void Retire()
     {
         m_retired = true;
+        m_preview = null;
         m_items.Clear();
         m_callbacks.Clear();
         Action[] unmount = m_unmount.ToArray();
@@ -299,6 +310,21 @@ public sealed class EditorPanelContent
     }
 
     internal bool hasItems => m_items.Count != 0;
+
+    internal void StartPreview(
+        IEditorActions actions,
+        EditorActionRequest request
+    ) {
+        EnsureBuilding();
+        EditorActionClient client = actions.CreateClient();
+        m_unmount.Add(client.Dispose);
+        EditorActionResult result = client.Execute(request);
+        if (!result.succeeded && result.completion is null)
+        {
+            throw new InvalidOperationException(result.message);
+        }
+        m_preview = result;
+    }
 
     private void QueueEdit(Action action)
     {

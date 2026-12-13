@@ -10,22 +10,23 @@ namespace Inno.Adapter.Content.FileSystem.Tests;
 
 public sealed class ContentCachePublicationTests
 {
+    private readonly FileLeaseSource m_leases = new();
+
     [Fact]
     public async Task SourceFailurePreservesThePreviousPointerAndRemovesIncompleteStaging()
     {
         using var fixture = new ContentCacheFixture();
-        using (FileContentStore initial = await FileContentPreparation.PrepareAsync(fixture.source, fixture.options))
+        using (FileContentStore initial = await fixture.preparation.PrepareAsync(fixture.source))
         {
         }
         string previous = fixture.current;
         File.Delete(Path.Combine(previous, "Artifacts", "aa", "bb", "data"));
         fixture.source.onRead = () => throw new IOException("Expected source failure.");
-        await Assert.ThrowsAsync<IOException>(() =>
-            FileContentPreparation.PrepareAsync(fixture.source, fixture.options).AsTask());
+        await Assert.ThrowsAsync<IOException>(() => fixture.preparation.PrepareAsync(fixture.source).AsTask());
         Assert.Equal(previous, fixture.current);
         Assert.Empty(Directory.GetDirectories(Path.Combine(fixture.cache, "staging")));
         fixture.source.onRead = null;
-        using FileContentStore repaired = await FileContentPreparation.PrepareAsync(fixture.source, fixture.options);
+        using FileContentStore repaired = await fixture.preparation.PrepareAsync(fixture.source);
         Assert.NotEqual(previous, fixture.current);
     }
 
@@ -33,17 +34,16 @@ public sealed class ContentCachePublicationTests
     public async Task AWriterLeaseEnforcesBoundedWaitingAndCancellationWithoutChangingContent()
     {
         using var fixture = new ContentCacheFixture();
-        using FileLease writer = await FileLease.AcquireAsync(
+        using FileLease writer = await m_leases.AcquireAsync(
             Path.Combine(fixture.cache, "install.lock"),
             TimeSpan.Zero
         );
-        await Assert.ThrowsAsync<TimeoutException>(() => FileContentPreparation.PrepareAsync(
-            fixture.source,
-            new FileContentCacheOptions(fixture.root, TimeSpan.FromMilliseconds(40))
-        ).AsTask());
+        var options = new FileContentCacheOptions(fixture.root, TimeSpan.FromMilliseconds(40));
+        var preparation = new FileContentPreparation(options);
+        await Assert.ThrowsAsync<TimeoutException>(() => preparation.PrepareAsync(fixture.source).AsTask());
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(40));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            FileContentPreparation.PrepareAsync(fixture.source, fixture.options, cancellation.Token).AsTask());
+            fixture.preparation.PrepareAsync(fixture.source, cancellation.Token).AsTask());
         Assert.False(File.Exists(Path.Combine(fixture.cache, "current")));
     }
 
@@ -51,12 +51,12 @@ public sealed class ContentCachePublicationTests
     public async Task UnknownOldGenerationOwnershipIsReportedAfterTheNewContentHasCommitted()
     {
         using var fixture = new ContentCacheFixture();
-        using (FileContentStore initial = await FileContentPreparation.PrepareAsync(fixture.source, fixture.options))
+        using (FileContentStore initial = await fixture.preparation.PrepareAsync(fixture.source))
         {
         }
         string previous = fixture.current;
         File.Delete(Path.Combine(fixture.cache, "leases", Path.GetFileName(previous) + ".lock"));
-        using FileContentStore repaired = await FileContentPreparation.PrepareAsync(fixture.source, fixture.options);
+        using FileContentStore repaired = await fixture.preparation.PrepareAsync(fixture.source);
         Assert.NotEqual(previous, fixture.current);
         Assert.NotEmpty(repaired.retirementDiagnostics);
         using ContentReadLease lease = repaired.Acquire(new ContentKey("Artifacts/aa/bb/data"));

@@ -205,6 +205,44 @@ public sealed class ScriptAuthoringSession : IDisposable
         AuthoringTransition transition
     ) => ReadAsync<string>(generation, new AuthoringRequest(id: kind, transition: transition), CancellationToken.None);
 
+    /// <summary>
+    /// Invokes a declared action against the specified generation.
+    /// </summary>
+    /// <param name="generation">
+    /// Revision that supplied the descriptor.
+    /// </param>
+    /// <param name="id">
+    /// Action identifier.
+    /// </param>
+    /// <param name="input">
+    /// Captured host facts.
+    /// </param>
+    /// <returns>
+    /// The rejection reason, or an empty string on success.
+    /// </returns>
+    public Task<string> InvokeAsync(
+        long generation,
+        string id,
+        AuthoringActionInput input
+    ) => ReadAsync<string>(generation, new AuthoringRequest(id: id, action: input), CancellationToken.None);
+
+    /// <summary>
+    /// Reads a text query from its declaring worker.
+    /// </summary>
+    /// <param name="generation">
+    /// Revision that supplied the descriptor.
+    /// </param>
+    /// <param name="id">
+    /// Query identifier.
+    /// </param>
+    /// <returns>
+    /// The detached query value.
+    /// </returns>
+    public Task<string> CaptureTextAsync(
+        long generation,
+        string id
+    ) => ReadAsync<string>(generation, new AuthoringRequest(id: id, captureText: true), CancellationToken.None);
+
     /// <inheritdoc/>
     public void Dispose()
     {

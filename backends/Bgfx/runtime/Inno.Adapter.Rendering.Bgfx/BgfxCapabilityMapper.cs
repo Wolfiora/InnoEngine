@@ -5,7 +5,7 @@ using Inno.Rendering;
 
 namespace Inno.Adapter.Rendering.Bgfx;
 
-internal static class BgfxCapabilityMapper
+internal readonly struct BgfxCapabilityMapper
 {
     /// <summary>
     /// Creates the target representation from the supplied native value.
@@ -16,7 +16,7 @@ internal static class BgfxCapabilityMapper
     /// <returns>
     /// The validated graphics capabilities that represents the completed operation.
     /// </returns>
-    public static unsafe GraphicsCapabilities FromNative(bgfx.Caps* caps)
+    public unsafe GraphicsCapabilities FromNative(bgfx.Caps* caps)
     {
         if (caps is null)
         {
@@ -201,37 +201,37 @@ internal static class BgfxCapabilityMapper
     /// <returns>
     /// The validated bgfx.renderer type that represents the completed operation.
     /// </returns>
-    public static bgfx.RendererType ToNativeRenderer(GraphicsApi backend)
+    public bgfx.RendererType ToNativeRenderer(GraphicsApi backend)
     {
-        if (backend == GraphicsApi.noop)
+        if (backend == new GraphicsApi(GraphicsApi.NOOP_ID))
         {
             return bgfx.RendererType.Noop;
         }
-        if (backend == GraphicsApi.direct3D11)
+        if (backend == new GraphicsApi(GraphicsApi.DIRECT3D11_ID))
         {
             return bgfx.RendererType.Direct3d11;
         }
-        if (backend == GraphicsApi.direct3D12)
+        if (backend == new GraphicsApi(GraphicsApi.DIRECT3D12_ID))
         {
             return bgfx.RendererType.Direct3d12;
         }
-        if (backend == GraphicsApi.metal)
+        if (backend == new GraphicsApi(GraphicsApi.METAL_ID))
         {
             return bgfx.RendererType.Metal;
         }
-        if (backend == GraphicsApi.vulkan)
+        if (backend == new GraphicsApi(GraphicsApi.VULKAN_ID))
         {
             return bgfx.RendererType.Vulkan;
         }
-        if (backend == GraphicsApi.openGL)
+        if (backend == new GraphicsApi(GraphicsApi.OPEN_GL_ID))
         {
             return bgfx.RendererType.OpenGL;
         }
-        if (backend == GraphicsApi.openGLES)
+        if (backend == new GraphicsApi(GraphicsApi.OPEN_GLES_ID))
         {
             return bgfx.RendererType.OpenGLES;
         }
-        if (backend == GraphicsApi.webGPU)
+        if (backend == new GraphicsApi(GraphicsApi.WEB_GPU_ID))
         {
             return bgfx.RendererType.WebGPU;
         }
@@ -247,17 +247,17 @@ internal static class BgfxCapabilityMapper
     /// <returns>
     /// The validated graphics backend that represents the completed operation.
     /// </returns>
-    public static GraphicsApi ToGraphicsApi(bgfx.RendererType backend)
+    public GraphicsApi ToGraphicsApi(bgfx.RendererType backend)
         => backend switch
     {
-        bgfx.RendererType.Noop => GraphicsApi.noop,
-        bgfx.RendererType.Direct3d11 => GraphicsApi.direct3D11,
-        bgfx.RendererType.Direct3d12 => GraphicsApi.direct3D12,
-        bgfx.RendererType.Metal => GraphicsApi.metal,
-        bgfx.RendererType.Vulkan => GraphicsApi.vulkan,
-        bgfx.RendererType.OpenGL => GraphicsApi.openGL,
-        bgfx.RendererType.OpenGLES => GraphicsApi.openGLES,
-        bgfx.RendererType.WebGPU => GraphicsApi.webGPU,
+        bgfx.RendererType.Noop => new GraphicsApi(GraphicsApi.NOOP_ID),
+        bgfx.RendererType.Direct3d11 => new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
+        bgfx.RendererType.Direct3d12 => new GraphicsApi(GraphicsApi.DIRECT3D12_ID),
+        bgfx.RendererType.Metal => new GraphicsApi(GraphicsApi.METAL_ID),
+        bgfx.RendererType.Vulkan => new GraphicsApi(GraphicsApi.VULKAN_ID),
+        bgfx.RendererType.OpenGL => new GraphicsApi(GraphicsApi.OPEN_GL_ID),
+        bgfx.RendererType.OpenGLES => new GraphicsApi(GraphicsApi.OPEN_GLES_ID),
+        bgfx.RendererType.WebGPU => new GraphicsApi(GraphicsApi.WEB_GPU_ID),
         _ => throw new NotSupportedException($"BGFX renderer '{backend}' has no public Rendering.Core mapping.")
     };
 
@@ -270,7 +270,7 @@ internal static class BgfxCapabilityMapper
     /// <returns>
     /// The validated bgfx.texture format that represents the completed operation.
     /// </returns>
-    public static bgfx.TextureFormat ToNativeFormat(RenderTextureFormat format)
+    public bgfx.TextureFormat ToNativeFormat(RenderTextureFormat format)
         => format switch
     {
         RenderTextureFormat.R8 => bgfx.TextureFormat.R8,

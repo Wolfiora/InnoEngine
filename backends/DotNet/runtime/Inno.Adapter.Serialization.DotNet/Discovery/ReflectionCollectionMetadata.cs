@@ -11,9 +11,9 @@ namespace Inno.Adapter.Serialization.DotNet;
 /// <summary>
 /// Provides shared collection shape and copy construction rules for the serialization value pipeline.
 /// </summary>
-internal static class ReflectionCollectionMetadata
+internal sealed class ReflectionCollectionMetadata
 {
-    internal static bool TryGetSequenceElementType(
+    internal bool TryGetSequenceElementType(
         Type type,
         out Type elementType
     ) {
@@ -52,7 +52,7 @@ internal static class ReflectionCollectionMetadata
         return false;
     }
 
-    internal static bool TryGetMapTypes(
+    internal bool TryGetMapTypes(
         Type type,
         out Type keyType,
         out Type valueType
@@ -96,23 +96,7 @@ internal static class ReflectionCollectionMetadata
         return false;
     }
 
-    internal static List<object?> EnumerateSequence(object? sequence)
-    {
-        List<object?> values = [];
-        if (sequence is not IEnumerable enumerable)
-        {
-            return values;
-        }
-
-        foreach (object? value in enumerable)
-        {
-            values.Add(value);
-        }
-
-        return values;
-    }
-
-    internal static bool TryEnumerateMap(
+    internal bool TryEnumerateMap(
         object? map,
         Type mapType,
         out List<KeyValuePair<object?, object?>> entries
@@ -160,7 +144,7 @@ internal static class ReflectionCollectionMetadata
         return true;
     }
 
-    internal static object BuildSequence(
+    internal object BuildSequence(
         Type targetType,
         Type elementType,
         IReadOnlyList<object?> values
@@ -235,7 +219,7 @@ internal static class ReflectionCollectionMetadata
         );
     }
 
-    internal static object BuildMap(
+    internal object BuildMap(
         Type targetType,
         Type keyType,
         Type valueType,
@@ -285,7 +269,7 @@ internal static class ReflectionCollectionMetadata
         );
     }
 
-    private static object BuildTypedList(
+    private object BuildTypedList(
         Type elementType,
         IReadOnlyList<object?> values
     ) {
@@ -299,7 +283,7 @@ internal static class ReflectionCollectionMetadata
         return list;
     }
 
-    private static object BuildTypedDictionary(
+    private object BuildTypedDictionary(
         Type dictionaryType,
         IReadOnlyList<KeyValuePair<object?, object?>> entries
     ) {
@@ -313,7 +297,7 @@ internal static class ReflectionCollectionMetadata
         return dictionary;
     }
 
-    private static object BuildTypedKeyValueList(
+    private object BuildTypedKeyValueList(
         Type pairType,
         IReadOnlyList<KeyValuePair<object?, object?>> entries
     ) {
@@ -328,7 +312,7 @@ internal static class ReflectionCollectionMetadata
         return list;
     }
 
-    private static ConstructorInfo? FindSingleArgumentConstructor(
+    private ConstructorInfo? FindSingleArgumentConstructor(
         Type targetType,
         params Type[] candidateArgumentTypes
     ) {
@@ -355,7 +339,7 @@ internal static class ReflectionCollectionMetadata
         return null;
     }
 
-    private static MethodInfo? FindFactory(
+    private MethodInfo? FindFactory(
         Type targetType,
         Type argumentType
     ) => targetType
@@ -367,7 +351,7 @@ internal static class ReflectionCollectionMetadata
             && method.GetParameters()[0].ParameterType.IsAssignableFrom(argumentType)
         ));
 
-    private static MethodInfo? ResolveSequenceAddMethod(
+    private MethodInfo? ResolveSequenceAddMethod(
         Type targetType,
         Type elementType
     ) {
@@ -389,7 +373,7 @@ internal static class ReflectionCollectionMetadata
                : null;
     }
 
-    private static MethodInfo? ResolveMapAddMethod(
+    private MethodInfo? ResolveMapAddMethod(
         Type targetType,
         Type keyType,
         Type valueType
@@ -412,7 +396,7 @@ internal static class ReflectionCollectionMetadata
                : null;
     }
 
-    private static IEnumerable<Type> EnumerateSelfAndInterfaces(Type type)
+    private IEnumerable<Type> EnumerateSelfAndInterfaces(Type type)
     {
         yield return type;
         Type[] interfaces = type.GetInterfaces();

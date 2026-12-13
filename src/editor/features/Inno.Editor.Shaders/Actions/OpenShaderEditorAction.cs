@@ -19,7 +19,7 @@ internal sealed class OpenShaderEditorAction(
     /// <returns>
     /// The validated editor action state that represents the completed operation.
     /// </returns>
-    protected override EditorActionAvailability Query(EditorActionContext<ShaderAsset> context) => EditorActionAvailability.available;
+    protected override EditorActionAvailability Query(EditorActionContext<ShaderAsset> context) => new EditorActionAvailability();
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.
@@ -34,9 +34,9 @@ internal sealed class OpenShaderEditorAction(
     {
         if (!assets.TryGetFileSystemEntry(context.target.assetPath, out AssetFileEntry entry))
         {
-            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The shader source is unavailable.");
+            return new EditorActionResult(EditorActionStatus.TargetUnavailable, "The shader source is unavailable.");
         }
         _ = documents.Open(entry);
-        return EditorActionResult.Success(EditorObjectReference.Capture(entry));
+        return new EditorActionResult(new EditorObjectReference(entry));
     }
 }

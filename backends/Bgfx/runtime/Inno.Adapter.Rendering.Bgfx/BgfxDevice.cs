@@ -18,9 +18,9 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
 {
     private const uint TRANSIENT_CACHE_RETENTION_FRAMES = 8;
 
-    private static int s_nextGeneration;
-
-    private readonly BgfxProcessDeviceLease m_processLease;
+    private readonly BgfxProcessDeviceManager m_process;
+    private readonly uint m_processGeneration;
+    private readonly BgfxNativeModule m_module;
     private readonly int m_apiThreadID;
     private readonly int m_deferredDestroyFrames;
     private readonly bool m_hasPrimarySurface;
@@ -68,7 +68,8 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     /// Backend-neutral initialization options.
     /// </param>
     /// <exception cref="InvalidOperationException">
-    /// Thrown when another BGFX device is active or initialization fails.
+    /// Another device owns BGFX, this adapter is outside the default load context,
+    /// the process has already entered single-threaded mode, or initialization fails.
     /// </exception>
     /// <exception cref="NotSupportedException">
     /// The requested renderer requires a window, or the window lacks the native surface SPI required by BGFX.
@@ -77,8 +78,8 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     {
         ArgumentNullException.ThrowIfNull(options);
         GraphicsApi? requestedBackend = options.preferredBackend;
-        if (options.window is null && requestedBackend != GraphicsApi.noop
-            && requestedBackend != GraphicsApi.metal && requestedBackend != GraphicsApi.direct3D11
+        if (options.window is null && requestedBackend != new GraphicsApi(GraphicsApi.NOOP_ID)
+            && requestedBackend != new GraphicsApi(GraphicsApi.METAL_ID) && requestedBackend != new GraphicsApi(GraphicsApi.DIRECT3D11_ID)
         ) {
             throw new NotSupportedException("A windowless BGFX device requires an explicit Noop, Metal or Direct3D 11 renderer.");
         }
@@ -88,13 +89,14 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
               ? surface.nativeHandles
               : throw new NotSupportedException("BGFX requires a window that implements INativeWindowSurface.");
         m_surfaceIntegration = options.surfaceIntegration;
-        BgfxSurfaceDescriptor primarySurface = options.window is null
-            ? default
-            : BgfxSurfaceBinding.Validate(
-                (m_surfaceIntegration
-                 ?? throw new ArgumentException("A windowed BGFX device requires an explicit surface integration.", nameof(options)))
-                    .Resolve(nativeHandles, BgfxSurfaceRole.Primary)
-            );
+        BgfxSurfaceDescriptor primarySurface = default;
+        if (options.window is not null)
+        {
+            IBgfxSurfaceIntegration integration = m_surfaceIntegration
+                ?? throw new ArgumentException("A windowed BGFX device requires an explicit surface integration.", nameof(options));
+            primarySurface = integration.Resolve(nativeHandles, BgfxSurfaceRole.Primary);
+            primarySurface.Validate();
+        }
         m_apiThreadID = Environment.CurrentManagedThreadId;
         m_deferredDestroyFrames = options.deferredDestroyFrames;
         m_hasPrimarySurface = options.window is not null;
@@ -112,20 +114,22 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
                : bgfx.ResetFlags.None));
 
         bgfx.RendererType? preferredRenderer = requestedBackend is GraphicsApi backend
-                                               ? BgfxCapabilityMapper.ToNativeRenderer(backend)
+                                               ? capabilityMapper.ToNativeRenderer(backend)
                                                : null;
-        m_processLease = BgfxProcessDeviceLease.Acquire(options.forceSingleThreaded);
+        m_process = BgfxProcessDeviceManager.instance;
+        m_processGeneration = m_process.Acquire();
         bool nativeInitialized = false;
         try
         {
+            m_module = new BgfxNativeModule();
             if (options.forceSingleThreaded)
             {
-                bgfx.render_frame(0);
-                m_processLease.MarkSingleThreadedEntered();
+                nativeContext.render_frame(0);
+                m_process.MarkSingleThreadedEntered(m_processGeneration);
             }
 
             bgfx.Init init;
-            bgfx.Raw.init_ctor(&init);
+            nativeContext.Raw.init_ctor(&init);
             if (preferredRenderer.HasValue)
             {
                 init.type = preferredRenderer.Value;
@@ -133,7 +137,7 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
 
             if (options.window is not null)
             {
-                BgfxSurfaceBinding.Apply(ref init, primarySurface);
+                primarySurface.Apply(ref init);
             }
             else
             {
@@ -142,19 +146,13 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
             init.resolution.width = m_hasPrimarySurface ? checked((uint)m_backbufferWidth) : 0u;
             init.resolution.height = m_hasPrimarySurface ? checked((uint)m_backbufferHeight) : 0u;
             init.resolution.reset = m_resetFlags;
-            if (bgfx.Raw.init(&init) == 0)
+            if (nativeContext.Raw.init(&init) == 0)
             {
                 throw new InvalidOperationException("BGFX device initialization failed.");
             }
             nativeInitialized = true;
 
-            this.generation = unchecked((uint)Interlocked.Increment(ref s_nextGeneration));
-            if (generation == 0)
-            {
-                this.generation = unchecked((uint)Interlocked.Increment(ref s_nextGeneration));
-            }
-
-            this.capabilities = BgfxCapabilityMapper.FromNative(bgfx.Raw.get_caps());
+            this.capabilities = capabilityMapper.FromNative(nativeContext.Raw.get_caps());
             if (!m_hasPrimarySurface && capabilities.backend != requestedBackend)
             {
                 throw new NotSupportedException($"BGFX initialized {capabilities.backend} instead of {requestedBackend}.");
@@ -162,26 +160,28 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
         }
         catch (Exception exception)
         {
-            if (nativeInitialized)
+            if (m_module is not null)
             {
                 try
                 {
-                    bgfx.shutdown();
+                    if (nativeInitialized)
+                    {
+                        nativeContext.shutdown();
+                        nativeInitialized = false;
+                    }
+                    m_module.Dispose();
                 }
-                catch (Exception shutdownFailure)
+                catch (Exception cleanupFailure)
                 {
-                    m_processLease.RetainFailedInitialization(bgfx.shutdown);
+                    m_process.RetainFailedInitialization(m_processGeneration, m_module, nativeInitialized);
                     throw new AggregateException(
-                        "BGFX construction failed and native shutdown remains pending on the process lease.",
+                        "BGFX construction failed and native cleanup remains pending on the process owner.",
                         exception,
-                        new RetirementPendingException(
-                            "BGFX native shutdown must be retried before releasing its device.",
-                            shutdownFailure
-                        )
+                        new RetirementPendingException("BGFX native cleanup must be retried.", cleanupFailure)
                     );
                 }
             }
-            m_processLease.Dispose();
+            m_process.Release(m_processGeneration);
             throw;
         }
     }
@@ -211,7 +211,7 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     /// <summary>
     /// Gets the generation identity that owns this value.
     /// </summary>
-    public uint generation { get; private set; }
+    public uint generation => m_disposed ? 0 : m_processGeneration;
 
     /// <summary>
     /// Gets the current drawable pixel size of the main presentation surface.
@@ -247,6 +247,8 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     public uint backendFrame => m_backendFrame;
 
     internal int allocatedViewCount => m_nextViewID;
+    internal bgfxContext nativeContext => m_module.context;
+    internal BgfxCapabilityMapper capabilityMapper { get; } = new();
 
     internal void RecordDraw(int count = 1) => Interlocked.Add(ref m_drawCount, count);
 
@@ -295,26 +297,12 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
         }
     }
 
-    private static uint PackColor(RenderClearColor color)
+    private uint PackColor(RenderClearColor color)
     {
         byte r = (byte)(Math.Clamp(color.r, 0f, 1f) * 255f);
         byte g = (byte)(Math.Clamp(color.g, 0f, 1f) * 255f);
         byte b = (byte)(Math.Clamp(color.b, 0f, 1f) * 255f);
         byte a = (byte)(Math.Clamp(color.a, 0f, 1f) * 255f);
         return ((uint)r << 24) | ((uint)g << 16) | ((uint)b << 8) | a;
-    }
-
-    private static void AttemptCleanup(
-        Action cleanup,
-        List<Exception> failures
-    ) {
-        try
-        {
-            cleanup();
-        }
-        catch (Exception exception)
-        {
-            failures.Add(exception);
-        }
     }
 }

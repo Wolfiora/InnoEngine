@@ -37,11 +37,11 @@ internal sealed class PipelineDraftHistory(PipelineDocuments documents) : Editor
         try
         {
             documents.drafts.ValidateHistory(change, direction);
-            return EditorHistoryAvailability.Available();
+            return new EditorHistoryAvailability();
         }
-        catch (Exception error) when (PipelineDocuments.Recoverable(error))
+        catch (Exception error) when (documents.Recoverable(error))
         {
-            return EditorHistoryAvailability.Unavailable(error.Message);
+            return new EditorHistoryAvailability(error.Message);
         }
     }
 
@@ -68,11 +68,11 @@ internal sealed class PipelineDraftHistory(PipelineDocuments documents) : Editor
         try
         {
             documents.drafts.ApplyHistory(change, direction);
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
-        catch (Exception error) when (PipelineDocuments.Recoverable(error))
+        catch (Exception error) when (documents.Recoverable(error))
         {
-            return EditorHistoryResult.Failure(error.Message);
+            return new EditorHistoryResult(error.Message);
         }
     }
 

@@ -26,118 +26,13 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
 {
     private readonly LifetimeScope m_resources;
     private readonly EditorExecutionContent m_executionContent;
+    private readonly AssetPipeline m_assets;
+    private readonly IdentityAllocator m_identities;
+    private readonly PluginEnvironment m_plugins;
+    private readonly ScriptCompiler m_compiler;
+    private readonly ProjectSettingsStore m_settings;
+    private volatile bool m_retiring;
     private bool m_disposed;
-
-    private EditorProject(
-        LifetimeScope resources,
-        string projectDirectory,
-        ProjectSettingsStore settings,
-        AssetPipeline assets,
-        IdentityAllocator identities,
-        PluginEnvironment plugins,
-        ScriptCompiler compiler,
-        SerializationRegistry serialization
-    ) {
-        m_resources = resources;
-        m_executionContent = resources.Own(new EditorExecutionContent(projectDirectory, assets, serialization));
-        this.projectDirectory = projectDirectory;
-        this.settings = settings;
-        this.assets = assets;
-        this.identities = identities;
-        this.plugins = plugins;
-        this.compiler = compiler;
-    }
-
-    /// <summary>
-    /// Gets the normalized project directory whose exclusive write lease this owner holds.
-    /// </summary>
-    public string projectDirectory { get; }
-
-    /// <summary>
-    /// Gets the borrowed authoring asset pipeline, valid until this owner retires.
-    /// </summary>
-    public AssetPipeline assets { get; }
-
-    /// <summary>
-    /// Gets the asset identity allocator owned by this project.
-    /// </summary>
-    public IdentityAllocator identities { get; }
-
-    /// <summary>
-    /// Gets the selected plugin environment used by the Editor authoring pipeline.
-    /// </summary>
-    public PluginEnvironment plugins { get; }
-
-    /// <summary>
-    /// Gets the project compiler; its in-flight work must finish before this owner is disposed.
-    /// </summary>
-    public ScriptCompiler compiler { get; }
-
-    /// <summary>
-    /// Gets the borrowed project settings store.
-    /// </summary>
-    public ProjectSettingsStore settings { get; }
-
-    /// <summary>
-    /// Validates and lends the current runtime content pack to one Editor execution candidate.
-    /// </summary>
-    /// <typeparam name="TResult">
-    /// The result of consuming the pack.
-    /// </typeparam>
-    /// <param name="consume">
-    /// Copies the immutable pack into the candidate's own leased generation directory.
-    /// The path remains borrowed until this callback completes.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels preparation or copying.
-    /// </param>
-    /// <returns>
-    /// The result returned by the candidate owner.
-    /// </returns>
-    /// <remarks>
-    /// Start on the project owner thread. Await completion before replacing or disposing the project.
-    /// </remarks>
-    public Task<TResult> UseRuntimeContentPackAsync<TResult>(
-        Func<string, CancellationToken, Task<TResult>> consume,
-        CancellationToken cancellationToken = default
-    ) {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
-        return m_executionContent.UseAsync(consume, cancellationToken);
-    }
-
-    /// <summary>
-    /// Releases the resources owned by this instance.
-    /// </summary>
-    public void Dispose()
-    {
-        if (m_disposed)
-        {
-            return;
-        }
-        m_resources.Dispose();
-        m_disposed = true;
-    }
-
-    /// <summary>
-    /// Advances plugin discovery and asset reconciliation on the owning editor thread.
-    /// </summary>
-    public void Update() => Update(allowPluginRefresh: true);
-
-    /// <summary>
-    /// Advances asset reconciliation and, when allowed, processes pending Plugin source changes.
-    /// </summary>
-    /// <param name="allowPluginRefresh">
-    /// Whether the Editor currently permits publishing a Plugin generation.
-    /// </param>
-    public void Update(bool allowPluginRefresh)
-    {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
-        if (allowPluginRefresh)
-        {
-            plugins.Update();
-        }
-        assets.Update();
-    }
 
     /// <summary>
     /// Opens shared authoring services after acquiring exclusive project write ownership.
@@ -154,21 +49,18 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
     /// <param name="cancellationToken">
     /// Cancels before acquiring project ownership.
     /// </param>
-    /// <returns>
-    /// The independently owned project. Dispose it after sessions and compilation have retired.
-    /// </returns>
     /// <exception cref="TimeoutException">
     /// Another editor process already owns this project's write lease.
     /// </exception>
     /// <exception cref="OperationCanceledException">
     /// Startup was canceled before ownership transfer.
     /// </exception>
-    public static EditorProject Open(
+    public EditorProject(
         string projectDirectory,
         EngineHost engineHost,
         string dotnetHost,
         CancellationToken cancellationToken = default
-    ) => Open(projectDirectory, engineHost, dotnetHost, null, cancellationToken);
+    ) : this(projectDirectory, engineHost, dotnetHost, null, cancellationToken) {}
 
     /// <summary>
     /// Opens an editor project with the host's compiler for interactive presentation scripts.
@@ -188,17 +80,17 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
     /// <param name="cancellationToken">
     /// Cancels before acquiring project ownership.
     /// </param>
-    /// <returns>
-    /// The independently owned project. Dispose it after sessions and compilation have retired.
-    /// </returns>
-    /// <seealso cref="Open(string, EngineHost, string, CancellationToken)"/>
-    public static EditorProject Open(
+    /// <seealso cref="EditorProject(string, EngineHost, string, CancellationToken)"/>
+    public EditorProject(
         string projectDirectory,
         EngineHost engineHost,
         string dotnetHost,
         IScriptPresentationCompiler? presentationCompiler,
         CancellationToken cancellationToken
     ) {
+        var assetSerializationContext = new AssetSerializationContext();
+        var leases = new FileLeaseSource();
+        var projectNames = new ProjectName();
         ArgumentException.ThrowIfNullOrWhiteSpace(projectDirectory);
         ArgumentNullException.ThrowIfNull(engineHost);
         ArgumentException.ThrowIfNullOrWhiteSpace(dotnetHost);
@@ -214,7 +106,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         try
         {
             _ = resources.Own(
-                FileLease.AcquireAsync(
+                leases.AcquireAsync(
                     Path.Combine(libraryRoot, "Editor", "project.lock"),
                     TimeSpan.Zero,
                     cancellationToken
@@ -224,9 +116,9 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
             Directory.CreateDirectory(pluginRoot);
             var pluginSources = new PluginSourceService(engineHost.serialization, pluginRoot, libraryRoot);
             PluginScanResult pluginScan = pluginSources.Scan();
-            AssetPipelineOptions defaultOptions = AssetPipelineOptions.Create(assetRoot, libraryRoot);
+            var defaultOptions = new AssetPipelineOptions(assetRoot, libraryRoot);
             AssetSourceMount projectMount = defaultOptions.sourceMounts!.Single(
-                static mount => mount.id == AssetSourceID.project
+                static mount => mount.id == new AssetSourceID()
             );
             AssetPipeline assets = resources.Own(
                 new AssetPipeline(
@@ -242,7 +134,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
                         sourceMounts =
                         [
                             projectMount,
-                            .. PluginSourceService.GetActivatableMounts(pluginScan)
+                            .. pluginScan.mounts
                         ]
                     }
                 )
@@ -252,8 +144,8 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
                     new FileByteDocumentStore(Path.GetFullPath(Path.Combine(projectRoot, SettingsFileNames.PROJECT))),
                     engineHost.types,
                     engineHost.serialization,
-                    ProjectID.FromName(new DirectoryInfo(projectRoot).Name),
-                    AssetSerializationContext.Create(assets)
+                    projectNames.Project(new DirectoryInfo(projectRoot).Name),
+                    assetSerializationContext.Create(assets)
                 )
             );
             PluginEnvironment plugins = resources.Own(
@@ -289,12 +181,132 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
                 )
             );
             compiler.Prewarm();
-            return new EditorProject(resources, projectRoot, settings, assets, identities, plugins, compiler, engineHost.serialization);
+            m_resources = resources;
+            m_executionContent = resources.Own(new EditorExecutionContent(projectRoot, assets, engineHost.serialization));
+            this.projectDirectory = projectRoot;
+            m_settings = settings;
+            m_assets = assets;
+            m_identities = identities;
+            m_plugins = plugins;
+            m_compiler = compiler;
         }
         catch
         {
             resources.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Gets the normalized project directory whose exclusive write lease this owner holds.
+    /// </summary>
+    public string projectDirectory { get; }
+
+    /// <summary>
+    /// Gets the borrowed authoring asset pipeline, valid until this owner retires.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">
+    /// Project retirement has begun.
+    /// </exception>
+    public AssetPipeline assets => Borrow(m_assets);
+
+    /// <summary>
+    /// Gets the asset identity allocator owned by this project.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">
+    /// Project retirement has begun.
+    /// </exception>
+    public IdentityAllocator identities => Borrow(m_identities);
+
+    /// <summary>
+    /// Gets the selected plugin environment used by the Editor authoring pipeline.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">
+    /// Project retirement has begun.
+    /// </exception>
+    public PluginEnvironment plugins => Borrow(m_plugins);
+
+    /// <summary>
+    /// Gets the project compiler; its in-flight work must finish before this owner is disposed.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">
+    /// Project retirement has begun.
+    /// </exception>
+    public ScriptCompiler compiler => Borrow(m_compiler);
+
+    /// <summary>
+    /// Gets the borrowed project settings store.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">
+    /// Project retirement has begun.
+    /// </exception>
+    public ProjectSettingsStore settings => Borrow(m_settings);
+
+    /// <summary>
+    /// Validates and lends the current runtime content pack to one Editor execution candidate.
+    /// </summary>
+    /// <typeparam name="TResult">
+    /// The result of consuming the pack.
+    /// </typeparam>
+    /// <param name="consume">
+    /// Copies the immutable pack into the candidate's own leased generation directory.
+    /// The path remains borrowed until this callback completes.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels preparation or copying.
+    /// </param>
+    /// <returns>
+    /// The result returned by the candidate owner.
+    /// </returns>
+    /// <remarks>
+    /// Start on the project owner thread. Await completion before replacing or disposing the project.
+    /// </remarks>
+    public Task<TResult> UseRuntimeContentPackAsync<TResult>(
+        Func<string, CancellationToken, Task<TResult>> consume,
+        CancellationToken cancellationToken = default
+    ) {
+        ObjectDisposedException.ThrowIf(m_retiring, this);
+        return m_executionContent.UseAsync(consume, cancellationToken);
+    }
+
+    /// <summary>
+    /// Releases the resources owned by this instance.
+    /// </summary>
+    public void Dispose()
+    {
+        if (m_disposed)
+        {
+            return;
+        }
+        m_retiring = true;
+        m_resources.Dispose();
+        m_disposed = true;
+    }
+
+    /// <summary>
+    /// Advances plugin discovery and asset reconciliation on the owning editor thread.
+    /// </summary>
+    public void Update() => Update(allowPluginRefresh: true);
+
+    /// <summary>
+    /// Advances asset reconciliation and, when allowed, processes pending Plugin source changes.
+    /// </summary>
+    /// <param name="allowPluginRefresh">
+    /// Whether the Editor currently permits publishing a Plugin generation.
+    /// </param>
+    public void Update(bool allowPluginRefresh)
+    {
+        ObjectDisposedException.ThrowIf(m_retiring, this);
+        if (allowPluginRefresh)
+        {
+            plugins.Update();
+        }
+        assets.Update();
+    }
+
+    private T Borrow<T>(T resource)
+    {
+        ObjectDisposedException.ThrowIf(m_retiring, this);
+        return resource;
     }
 }

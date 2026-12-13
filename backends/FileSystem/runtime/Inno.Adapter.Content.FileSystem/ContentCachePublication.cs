@@ -9,13 +9,16 @@ using Inno.Core.IO;
 
 namespace Inno.Adapter.Content.FileSystem;
 
-internal static class ContentCachePublication
+internal sealed class ContentCachePublication(ContentCacheValidator validator)
 {
-    internal static async ValueTask<string> PublishAsync(
+    internal async ValueTask<string> PublishAsync(
         string cache,
         IRuntimeContentStore source,
         CancellationToken cancellationToken
     ) {
+        var leasesService = new FileLeaseSource();
+        var atomicDirectory = new AtomicDirectory();
+        var atomicFile = new AtomicFile();
         string generation = Guid.NewGuid().ToString("N");
         string candidate = Path.Combine(cache, "staging", generation);
         string target = Path.Combine(cache, "generations", generation);
@@ -25,7 +28,7 @@ internal static class ContentCachePublication
             foreach (ContentEntry entry in source.index.entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string output = ContentCacheValidator.Resolve(candidate, entry.key);
+                string output = validator.Resolve(candidate, entry.key);
                 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
                 using ContentReadLease lease = source.Acquire(entry.key);
                 using Stream input = lease.OpenRead();
@@ -66,20 +69,20 @@ internal static class ContentCachePublication
                     ArrayPool<byte>.Shared.Return(buffer);
                 }
             }
-            if (!ContentCacheValidator.Validate(candidate, source.index, cancellationToken))
+            if (!validator.Validate(candidate, source.index, cancellationToken))
             {
                 throw new InvalidDataException("The prepared content generation failed complete validation.");
             }
-            using (await FileLease.AcquireAsync(
+            using (await leasesService.AcquireAsync(
                 Path.Combine(cache, "leases", generation + ".lock"),
                 TimeSpan.Zero,
                 cancellationToken
             ).ConfigureAwait(false)
             ) {
-                AtomicDirectory.Publish(candidate, target, cancellationToken);
+                atomicDirectory.Publish(candidate, target, cancellationToken);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            AtomicFile.WriteAllBytes(Path.Combine(cache, "current"), Encoding.ASCII.GetBytes(generation));
+            atomicFile.WriteAllBytes(Path.Combine(cache, "current"), Encoding.ASCII.GetBytes(generation));
             return generation;
         }
         finally

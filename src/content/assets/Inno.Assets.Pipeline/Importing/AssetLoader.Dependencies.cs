@@ -66,7 +66,7 @@ public sealed partial class AssetLoader
         {
             string path = NormalizeRelativePath(asset.assetPath.ToString());
             return m_importGraph.GetDependencies(path, recursive)
-                .Select(AssetPath.Parse)
+                .Select(static path => new AssetPath(path))
                 .OrderBy(static value => value.source.value, StringComparer.Ordinal)
                 .ThenBy(static value => value.localPath, StringComparer.Ordinal)
                 .ToArray();
@@ -301,13 +301,13 @@ public sealed partial class AssetLoader
         string ownerPath,
         string dependencyPath
     ) {
-        AssetPath owner = AssetPath.Parse(ownerPath);
-        AssetPath dependency = AssetPath.Parse(dependencyPath);
-        if (owner.source == dependency.source || owner.source == AssetSourceID.project)
+        var owner = new AssetPath(ownerPath);
+        var dependency = new AssetPath(dependencyPath);
+        if (owner.source == dependency.source || owner.source == new AssetSourceID())
         {
             return;
         }
-        if (dependency.source == AssetSourceID.project)
+        if (dependency.source == new AssetSourceID())
         {
             throw new InvalidOperationException(
                 $"Plugin source '{owner.source}' cannot reference project asset '{dependency.localPath}'."
@@ -339,7 +339,7 @@ public sealed partial class AssetLoader
             case AssetImportDependencyKind.Source:
             {
                 string sourcePath = GetSourcePath(NormalizeRelativePath(dependency.key));
-                if (!AssetSourceFileStamp.TryCapture(sourcePath, out AssetSourceFileStamp sourceStamp))
+                if (!TryCaptureStamp(sourcePath, out AssetSourceFileStamp sourceStamp))
                 {
                     return "MISSING";
                 }

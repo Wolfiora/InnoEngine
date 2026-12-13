@@ -25,10 +25,7 @@ public static class EditorAssets
     public static AssetImportSettingsSnapshot GetChildSettings(
         AssetPath path,
         string contributorID
-    ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(contributorID);
-        return RequireAuthoringPipeline().GetImportSettings(path, contributorID);
-    }
+    ) => RequireAuthoringPipeline().GetChildSettings(path, contributorID);
 
     /// <summary>
     /// Saves producer settings and immediately reimports the source.
@@ -53,10 +50,7 @@ public static class EditorAssets
         string contributorID,
         ISerializable? settings,
         string expectedFingerprint
-    ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(contributorID);
-        return RequireAuthoringPipeline().SaveImportSettings(path, settings, expectedFingerprint, contributorID);
-    }
+    ) => RequireAuthoringPipeline().SaveChildSettings(path, settings, expectedFingerprint, contributorID);
 
     /// <summary>
     /// Encodes a detached native asset with the current authoring pipeline's converters and reference context.
@@ -67,11 +61,7 @@ public static class EditorAssets
     /// <returns>
     /// Reload-safe native asset bytes suitable for draft state and History payloads.
     /// </returns>
-    public static byte[] EncodeNative(AssetObject asset)
-    {
-        ArgumentNullException.ThrowIfNull(asset);
-        return RequireAuthoringPipeline().CreateSourceStore().Encode(asset);
-    }
+    public static byte[] EncodeNative(AssetObject asset) => RequireAuthoringPipeline().CreateSourceStore().Encode(asset);
 
     /// <summary>
     /// Decodes detached native asset bytes with the current authoring pipeline's converters and reference context.
@@ -86,11 +76,7 @@ public static class EditorAssets
     /// A detached asset value that can be edited without publishing it.
     /// </returns>
     public static TAsset DecodeNative<TAsset>(byte[] bytes)
-        where TAsset : AssetObject
-    {
-        ArgumentNullException.ThrowIfNull(bytes);
-        return RequireAuthoringPipeline().CreateSourceStore().Decode<TAsset>(bytes);
-    }
+        where TAsset : AssetObject => RequireAuthoringPipeline().DecodeNative<TAsset>(bytes);
 
     /// <summary>
     /// Reads native asset source bytes directly from the current authoring mount.
@@ -129,10 +115,7 @@ public static class EditorAssets
         AssetPath path,
         byte[] bytes,
         string expectedFingerprint
-    ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(expectedFingerprint);
-        return RequireAuthoringPipeline().SaveNativeSource(path, bytes, expectedFingerprint);
-    }
+    ) => RequireAuthoringPipeline().SaveNativeSource(path, bytes, expectedFingerprint);
 
     /// <summary>
     /// Captures reload-safe settings using the currently bound authoring owner's converters and references.
@@ -170,16 +153,10 @@ public static class EditorAssets
     public static bool Save(
         AssetPath path,
         AssetObject asset
-    ) {
-        ArgumentNullException.ThrowIfNull(asset);
-        return RequireAuthoringPipeline().Save(path, asset);
-    }
+    ) => RequireAuthoringPipeline().Save(path, asset);
 
     private static AssetPipeline RequireAuthoringPipeline()
-        => AssetExecutionContext.current switch
-    {
-        AssetPipeline pipeline => pipeline,
-        ScopedAssetLookup { authoringPipeline: { } pipeline } => pipeline,
-        _ => throw new InvalidOperationException("Editor asset operations require an authoring asset pipeline execution context.")
-    };
+        => AssetExecutionContext.current is IAuthoringAssetLookup lookup
+           ? lookup.authoringPipeline
+           : throw new InvalidOperationException("Editor asset operations require an authoring asset pipeline execution context.");
 }

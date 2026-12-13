@@ -21,6 +21,8 @@ internal sealed class TaskRuntimePreparation
         string load,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
+        var leases = new FileLeaseSource();
         var publisher = new BuildCachePublisher(cache, BuildCacheArtifactRole.ImmutableArtifact);
         using FileLease activity = publisher.AcquireUseAsync(cancellationToken).AsTask().GetAwaiter().GetResult();
         string index = Path.Combine(cache, request + ".request.json");
@@ -46,13 +48,13 @@ internal sealed class TaskRuntimePreparation
         string assembly = files.Single(static file => file.relative == "Inno.Build.Tasks.dll").source;
         string runtime = Path.GetDirectoryName(assembly)!;
         string publication = Path.GetDirectoryName(runtime)!;
-        PathBoundary.RequireUnlinkedPath(cache, publication);
+        paths.RequireUnlinkedPath(cache, publication);
         if (Path.GetRelativePath(cache, publication) != Fingerprint(files)
-            || files.Any(file => file.source != PathBoundary.Resolve(runtime, file.relative))
+            || files.Any(file => file.source != paths.Resolve(runtime, file.relative))
         ) {
             return null;
         }
-        using FileLease reading = FileLease.AcquireSharedAsync(publication + ".lock", TimeSpan.FromSeconds(30), cancellationToken)
+        using FileLease reading = leases.AcquireSharedAsync(publication + ".lock", TimeSpan.FromSeconds(30), cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -69,11 +71,12 @@ internal sealed class TaskRuntimePreparation
         string request,
         ITaskItem[] outputs
     ) {
+        var atomicFile = new AtomicFile();
         var publisher = new BuildCachePublisher(cache, BuildCacheArtifactRole.ImmutableArtifact);
         using FileLease activity = publisher.AcquireUseAsync().AsTask().GetAwaiter().GetResult();
         RuntimeFile[] files = FreezeFiles(outputs);
         string path = Path.Combine(cache, request + ".request.json");
-        AtomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(files));
+        atomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(files));
         publisher.RecordIndex(
             path,
             files.Select(static file => Path.GetDirectoryName(Path.GetDirectoryName(file.source)!)!)
@@ -96,12 +99,13 @@ internal sealed class TaskRuntimePreparation
         string load,
         CancellationToken cancellationToken
     ) {
+        var leases = new FileLeaseSource();
         RuntimeFile[] files = FreezeFiles(inputs);
         string fingerprint = Fingerprint(files);
         string destination = Path.Combine(cache, fingerprint);
         var publisher = new BuildCachePublisher(cache, BuildCacheArtifactRole.ImmutableArtifact);
         using FileLease activity = publisher.AcquireUseAsync(cancellationToken).AsTask().GetAwaiter().GetResult();
-        using FileLease lease = FileLease.AcquireAsync(destination + ".lock", Timeout.InfiniteTimeSpan, cancellationToken)
+        using FileLease lease = leases.AcquireAsync(destination + ".lock", Timeout.InfiniteTimeSpan, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -179,11 +183,12 @@ internal sealed class TaskRuntimePreparation
         IReadOnlyList<RuntimeFile> files,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
         if (!Directory.Exists(runtime))
         {
             return false;
         }
-        string[] actual = PathBoundary.EnumerateFiles(runtime)
+        string[] actual = paths.EnumerateFiles(runtime)
             .Select(path => Path.GetRelativePath(runtime, path).Replace('\\', '/'))
             .ToArray();
         if (!actual.ToHashSet(StringComparer.Ordinal).SetEquals(files.Select(static file => file.relative)))
@@ -193,7 +198,7 @@ internal sealed class TaskRuntimePreparation
         foreach (RuntimeFile file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (Hash(PathBoundary.Resolve(runtime, file.relative)) != file.hash)
+            if (Hash(paths.Resolve(runtime, file.relative)) != file.hash)
             {
                 return false;
             }
@@ -206,8 +211,10 @@ internal sealed class TaskRuntimePreparation
         IReadOnlyList<RuntimeFile> files,
         CancellationToken cancellationToken
     ) {
-        using ProcessOwnedDirectory candidateOwner = ProcessOwnedDirectory
-            .CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken)
+        var directories = new ProcessDirectoryStore();
+        var paths = new PathBoundary();
+        var atomicDirectory = new AtomicDirectory();
+        using ProcessOwnedDirectory candidateOwner = directories.CreateAsync(Path.GetDirectoryName(destination)!, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -218,7 +225,7 @@ internal sealed class TaskRuntimePreparation
             foreach (RuntimeFile file in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string output = PathBoundary.Resolve(runtime, file.relative);
+                string output = paths.Resolve(runtime, file.relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
                 File.Copy(file.source, output);
             }
@@ -230,7 +237,7 @@ internal sealed class TaskRuntimePreparation
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                AtomicDirectory.Install(staging, destination);
+                atomicDirectory.Install(staging, destination);
             }
             catch (DirectoryCleanupException cleanupFailure)
             {
@@ -263,9 +270,10 @@ internal sealed class TaskRuntimePreparation
         string load,
         string assembly
     ) {
+        var atomicFile = new AtomicFile();
         RegisterProcessOwner(load);
         Directory.CreateDirectory(load);
-        AtomicFile.WriteAllBytes(Path.Combine(load, "source-host.txt"), Encoding.UTF8.GetBytes(assembly));
+        atomicFile.WriteAllBytes(Path.Combine(load, "source-host.txt"), Encoding.UTF8.GetBytes(assembly));
         string operation = Path.GetDirectoryName(load)!;
         string root = Path.GetDirectoryName(operation)!;
         string host = Path.GetDirectoryName(Path.GetDirectoryName(assembly))!;

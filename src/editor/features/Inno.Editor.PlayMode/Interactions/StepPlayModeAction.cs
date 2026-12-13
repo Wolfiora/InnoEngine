@@ -15,14 +15,14 @@ internal sealed class StepPlayModeAction(IEditorPlayMode playMode) : EditorActio
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => playMode.isPaused
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Pause Play Mode before stepping frames.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("Pause Play Mode before stepping frames.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext context)
         => playMode.Step(1)
-           ? EditorActionResult.Success()
-           : EditorActionResult.Failure(
+           ? new EditorActionResult()
+           : new EditorActionResult(
                EditorActionStatus.Unavailable,
                "The Play Mode request was rejected in state " + playMode.state + "."
            );

@@ -50,7 +50,7 @@ public sealed partial class ShaderDocuments
         {
             if (!draft.portSnapshots.ContainsKey(node.id))
             {
-                draft.portSnapshots[node.id] = ShaderGraphDocument.Read(
+                draft.portSnapshots[node.id] = m_shaderGraphDocument.Read(
                     node,
                     PORT_SNAPSHOT,
                     Array.Empty<ShaderPortSnapshot>(),
@@ -63,7 +63,7 @@ public sealed partial class ShaderDocuments
             {
                 if (node.definitionID == ShaderGraphDocument.OUTPUT_DEFINITION_ID)
                 {
-                    ShaderGraphStageSettings settings = ShaderGraphDocument.Read(
+                    ShaderGraphStageSettings settings = m_shaderGraphDocument.Read(
                         node,
                         "settings",
                         new ShaderGraphStageSettings(),
@@ -74,7 +74,7 @@ public sealed partial class ShaderDocuments
                         settings.outputs.Select(
                             static output => new ShaderNodePort(
                                 output.id,
-                                ShaderSourceType.Atomic(
+                                new ShaderSourceType(
                                     output.kind == ShaderIrOutputKind.Depth
                                     ? "float"
                                     : output.kind == ShaderIrOutputKind.Varying ? "any" : "float4"
@@ -90,7 +90,7 @@ public sealed partial class ShaderDocuments
                 }
             }
             catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or FormatException)
-                                            && RetirementPendingException.Find(failure) is null)
+                                            && new RetirementFailure(failure).FindPending() is null)
             {
                 draft.nodeErrors[node.id] = failure.Message;
             }
@@ -121,7 +121,7 @@ public sealed partial class ShaderDocuments
                     static port => new ShaderPortSnapshot
                     {
                         id = port.id,
-                        type = ShaderGraphType.Capture(port.type),
+                        type = new ShaderGraphType(port.type),
                         direction = port.direction,
                         required = port.required
                     }
@@ -136,7 +136,7 @@ public sealed partial class ShaderDocuments
                 {
                     return;
                 }
-                ports.Add(new ShaderNodePort(endpoint.portID.value, ShaderSourceType.Atomic("missing"), direction, false));
+                ports.Add(new ShaderNodePort(endpoint.portID.value, new ShaderSourceType("missing"), direction, false));
                 draft.missingPorts.Add(endpoint);
             }
         }

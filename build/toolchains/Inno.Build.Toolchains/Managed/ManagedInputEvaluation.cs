@@ -50,6 +50,7 @@ internal sealed class ManagedInputEvaluation : IDisposable
             IReadOnlyDictionary<string, string> properties,
             CancellationToken cancellationToken
         ) {
+        var leases = new FileLeaseSource();
             // An explicitly supplied SDK layout remains the caller's owned concurrency boundary.
             if (properties.Keys.Any(static name => name.Equals("ArtifactsPath", StringComparison.OrdinalIgnoreCase)))
             {
@@ -76,7 +77,7 @@ internal sealed class ManagedInputEvaluation : IDisposable
             var cache = new BuildCachePublisher(root, BuildCacheArtifactRole.ReusableWorkspace);
             m_buildCacheOwnerCatalog.Register(context.engineRoot, root, "managed-evaluations", cache.role, cancellationToken);
             using FileLease activity = await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false);
-            CoordinatedFileLease ownership = await CoordinatedFileLease.AcquireAsync(
+            CoordinatedFileLease ownership = await leases.AcquireCoordinatedAsync(
                 Path.Combine(root, "owner.lock"),
                 directory + ".lock",
                 Timeout.InfiniteTimeSpan,

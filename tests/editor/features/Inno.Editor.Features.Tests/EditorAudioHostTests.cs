@@ -18,6 +18,8 @@ namespace Inno.Editor.Features.Tests;
 
 public sealed class EditorAudioHostTests : IDisposable
 {
+    private readonly AudioClipMetadataCodec m_audioClipMetadataCodec = new();
+
     private readonly FakeArtifactLookup m_artifacts = new();
     private readonly EngineHost m_engine;
     private readonly string m_root;
@@ -133,10 +135,12 @@ public sealed class EditorAudioHostTests : IDisposable
     private AudioClipAsset CreateClip()
     {
         var clip = new AudioClipAsset();
-        byte[] payload = AudioClipMetadataCodec.Encode(new AudioClipMetadata(AudioCodecID.wav, 1, 48_000, 480_000, 128));
+        byte[] payload = m_audioClipMetadataCodec.Encode(
+            new AudioClipMetadata(new AudioCodecID(AudioCodecID.WAV_ID), 1, 48_000, 480_000, 128)
+        );
         new AssetRuntimeOwner().Initialize(
             clip,
-            AssetPath.Project("Audio/Preview.wav"),
+            new AssetPath(new AssetSourceID(), "Audio/Preview.wav"),
             "TEST",
             payload,
             isMissing: false,

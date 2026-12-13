@@ -10,8 +10,10 @@ namespace Inno.Assets.Pipeline;
 /// <summary>
 /// Imports and exports editable asset source state through the common native serializer.
 /// </summary>
-public static partial class NativeAssetSourceSerialization
+public sealed partial class NativeAssetSourceSerialization
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
     /// <summary>
     /// Serializes one asset's editable properties and direct asset dependencies.
     /// </summary>
@@ -27,7 +29,7 @@ public static partial class NativeAssetSourceSerialization
     /// <returns>
     /// Deterministic native source bytes.
     /// </returns>
-    public static byte[] Export<TAsset>(
+    public byte[] Export<TAsset>(
         TAsset asset,
         AssetSerializationServices services
     ) where TAsset : AssetObject
@@ -67,7 +69,7 @@ public static partial class NativeAssetSourceSerialization
     /// <exception cref="InvalidOperationException">
     /// Thrown when the source type identity is incompatible.
     /// </exception>
-    public static TAsset Import<TAsset>(
+    public TAsset Import<TAsset>(
         ReadOnlySpan<byte> bytes,
         AssetSerializationServices services,
         out IReadOnlyList<AssetDependency> dependencies
@@ -95,7 +97,7 @@ public static partial class NativeAssetSourceSerialization
         }
         TAsset asset = (TAsset)(Activator.CreateInstance(assetType, nonPublic: true)
                                 ?? throw new InvalidOperationException($"Asset type '{assetType.FullName}' could not be created."));
-        SerializationContext context = AssetSerializationContext.Create(services.references);
+        SerializationContext context = m_assetSerializationContext.Create(services.references);
         _ = services.serialization.Decode(document.propertyData, reader =>
         {
             reader.RestoreProperties(asset);

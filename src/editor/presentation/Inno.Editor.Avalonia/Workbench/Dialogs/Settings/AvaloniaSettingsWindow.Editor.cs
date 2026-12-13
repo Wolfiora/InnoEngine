@@ -17,27 +17,27 @@ internal sealed partial class AvaloniaSettingsWindow
         EditorSettingObject value = m_session.GetValue(definition);
         Control? control = definition switch
         {
-            VerticalSyncSetting => Check(VerticalSyncSetting.Get(value), enabled =>
+            VerticalSyncSetting => Check(m_verticalSyncSetting.Get(value), enabled =>
             {
-                VerticalSyncSetting.Set(value, enabled);
+                m_verticalSyncSetting.Set(value, enabled);
                 m_session.UpdateDirty(field);
             }),
-            ClearConsoleOnPlaySetting => Check(ClearConsoleOnPlaySetting.Get(value), enabled =>
+            ClearConsoleOnPlaySetting => Check(m_clearConsoleOnPlaySetting.Get(value), enabled =>
             {
-                ClearConsoleOnPlaySetting.Set(value, enabled);
+                m_clearConsoleOnPlaySetting.Set(value, enabled);
                 m_session.UpdateDirty(field);
             }),
             MaximumFrameRateSetting => CreateIntegerField(
                 field,
-                MaximumFrameRateSetting.Get(value),
+                m_maximumFrameRateSetting.Get(value),
                 MaximumFrameRateSetting.LIMIT,
-                rate => MaximumFrameRateSetting.Set(value, rate)
+                rate => m_maximumFrameRateSetting.Set(value, rate)
             ),
             CodeAnalysisDelaySetting => CreateIntegerField(
                 field,
-                CodeAnalysisDelaySetting.Get(value),
+                m_codeAnalysisDelaySetting.Get(value),
                 CodeAnalysisDelaySetting.LIMIT,
-                milliseconds => CodeAnalysisDelaySetting.Set(value, milliseconds)
+                milliseconds => m_codeAnalysisDelaySetting.Set(value, milliseconds)
             ),
             _ => null
         };

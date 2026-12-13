@@ -35,7 +35,7 @@ internal sealed partial class AvaloniaSettingsWindow
     private TextBox Text(
         string value,
         Action<string> update
-    ) => AvaloniaFormFields.Text(value, text =>
+    ) => m_formFields.Text(value, text =>
     {
         update(text);
         UpdateButtons();
@@ -44,7 +44,7 @@ internal sealed partial class AvaloniaSettingsWindow
     private NumericUpDown PositiveInt(
         int value,
         Action<int> update
-    ) => AvaloniaFormFields.PositiveInt(value, number =>
+    ) => m_formFields.PositiveInt(value, number =>
     {
         update(number);
         UpdateButtons();
@@ -53,7 +53,7 @@ internal sealed partial class AvaloniaSettingsWindow
     private CheckBox Check(
         bool value,
         Action<bool> update
-    ) => AvaloniaFormFields.Check(value, enabled =>
+    ) => m_formFields.Check(value, enabled =>
     {
         update(enabled);
         UpdateButtons();
@@ -62,7 +62,7 @@ internal sealed partial class AvaloniaSettingsWindow
     private ComboBox GameTarget(BuildSettings value)
     {
         BuildTargetID[] targets = m_session.availableGameTargets.Append(value.gameTarget).Distinct().ToArray();
-        return AvaloniaFormFields.Select(targets, value.gameTarget, m_session.GetGameTargetLabel, target =>
+        return m_formFields.Select(targets, value.gameTarget, m_session.GetGameTargetLabel, target =>
         {
             value.gameTarget = target;
             RenderPage();
@@ -77,7 +77,7 @@ internal sealed partial class AvaloniaSettingsWindow
             .Append(value.gameManagedDeployment)
             .Distinct()
             .ToArray();
-        return AvaloniaFormFields.Select(modes, value.gameManagedDeployment, static mode => mode?.value ?? "Platform default", mode =>
+        return m_formFields.Select(modes, value.gameManagedDeployment, static mode => mode?.value ?? "Platform default", mode =>
         {
             value.gameManagedDeployment = mode;
             UpdateButtons();

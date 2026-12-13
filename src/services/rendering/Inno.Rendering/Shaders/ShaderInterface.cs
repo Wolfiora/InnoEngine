@@ -25,4 +25,24 @@ public sealed class ShaderInterface
     /// Gets stable expected bindings.
     /// </summary>
     public IReadOnlyList<ShaderInterfaceBinding> bindings { get; }
+
+    /// <summary>
+    /// Copies this interface and its binding descriptors into independently owned storage.
+    /// </summary>
+    /// <returns>
+    /// A detached shader interface.
+    /// </returns>
+    public ShaderInterface Copy()
+        => new(
+            bindings.Select(static binding => new ShaderInterfaceBinding(
+                binding.id,
+                binding.type,
+                binding.stages,
+                binding.arrayCount,
+                binding.bindingKind,
+                binding.storageAccess,
+                binding.nativeName,
+                binding.location
+            )).ToArray()
+        );
 }

@@ -10,8 +10,10 @@ namespace Inno.Editor.Rendering;
 /// <summary>
 /// Applies presentation-independent camera operations to a viewport's navigation state.
 /// </summary>
-public static class EditorViewportNavigation
+public sealed class EditorViewportNavigation
 {
+    private readonly EditorPlanarNavigation m_editorPlanarNavigation = new();
+
     /// <summary>
     /// Translates the camera and its orbit pivot along the image plane.
     /// </summary>
@@ -24,7 +26,7 @@ public static class EditorViewportNavigation
     /// <param name="height">
     /// The viewport's positive logical height.
     /// </param>
-    public static void Pan(
+    public void Pan(
         EditorViewportNavigationState navigation,
         Vector2 mouseDelta,
         float height
@@ -33,8 +35,8 @@ public static class EditorViewportNavigation
                              ? navigation.orthographicSize * 2f
                              : 2f * navigation.focusDistance * MathF.Tan(navigation.fieldOfView * MathF.PI / 360f);
         float unitsPerPixel = verticalSpan / height;
-        EngineVector3 right = EngineVector3.Transform(EngineVector3.RIGHT, navigation.rotation);
-        EngineVector3 up = EngineVector3.Transform(EngineVector3.UP, navigation.rotation);
+        EngineVector3 right = new EngineVector3(1, 0, 0).Transform(navigation.rotation);
+        EngineVector3 up = new EngineVector3(0, 1, 0).Transform(navigation.rotation);
         EngineVector3 delta = right * (-mouseDelta.X * unitsPerPixel) + up * (mouseDelta.Y * unitsPerPixel);
         navigation.position += delta;
         navigation.pivot += delta;
@@ -52,19 +54,20 @@ public static class EditorViewportNavigation
     /// <param name="mouseDelta">
     /// The logical-pixel pointer delta.
     /// </param>
-    public static void Orbit(
+    public void Orbit(
         EditorViewportNavigationState navigation,
         EditorViewportNavigationProfile profile,
         Vector2 mouseDelta
     ) {
+        var rotations = new Inno.Core.Mathematics.RotationFactory();
         EngineVector3 worldUp = GetWorldUp(profile);
         float sensitivity = GetPositive(profile.rotationSensitivity, 0.005f);
-        EngineQuaternion yaw = EngineQuaternion.CreateFromAxisAngle(worldUp, -mouseDelta.X * sensitivity);
+        EngineQuaternion yaw = rotations.CreateFromAxisAngle(worldUp, -mouseDelta.X * sensitivity);
         EngineQuaternion yawed = (yaw * navigation.rotation).normalized;
-        EngineVector3 right = EngineVector3.Transform(EngineVector3.RIGHT, yawed).normalized;
+        EngineVector3 right = new EngineVector3(1, 0, 0).Transform(yawed).normalized;
         navigation.rotation = ApplyConstrainedPitch(yawed, right, worldUp, -mouseDelta.Y * sensitivity);
         navigation.mode = EditorViewportNavigationMode.Orbit;
-        EngineVector3 forward = EngineVector3.Transform(EngineVector3.FORWARD, navigation.rotation);
+        EngineVector3 forward = new EngineVector3(0, 0, 1).Transform(navigation.rotation);
         navigation.position = navigation.pivot - forward * navigation.focusDistance;
     }
 
@@ -89,7 +92,7 @@ public static class EditorViewportNavigation
     /// <param name="deltaTime">
     /// The elapsed frame time in seconds.
     /// </param>
-    public static void Fly(
+    public void Fly(
         EditorViewportNavigationState navigation,
         EditorViewportNavigationProfile profile,
         Vector2 mouseDelta,
@@ -97,15 +100,16 @@ public static class EditorViewportNavigation
         bool fast,
         float deltaTime
     ) {
+        var rotations = new Inno.Core.Mathematics.RotationFactory();
         float sensitivity = GetPositive(profile.rotationSensitivity, 0.005f);
         EngineVector3 worldUp = GetWorldUp(profile);
-        EngineQuaternion yaw = EngineQuaternion.CreateFromAxisAngle(worldUp, -mouseDelta.X * sensitivity);
+        EngineQuaternion yaw = rotations.CreateFromAxisAngle(worldUp, -mouseDelta.X * sensitivity);
         EngineQuaternion yawed = (yaw * navigation.rotation).normalized;
-        EngineVector3 right = EngineVector3.Transform(EngineVector3.RIGHT, yawed).normalized;
+        EngineVector3 right = new EngineVector3(1, 0, 0).Transform(yawed).normalized;
         navigation.rotation = ApplyConstrainedPitch(yawed, right, worldUp, -mouseDelta.Y * sensitivity);
         navigation.mode = EditorViewportNavigationMode.Fly;
-        EngineVector3 forward = EngineVector3.Transform(EngineVector3.FORWARD, navigation.rotation);
-        right = EngineVector3.Transform(EngineVector3.RIGHT, navigation.rotation);
+        EngineVector3 forward = new EngineVector3(0, 0, 1).Transform(navigation.rotation);
+        right = new EngineVector3(1, 0, 0).Transform(navigation.rotation);
         EngineVector3 movement = right * axes.x + worldUp * axes.y + forward * axes.z;
         if (movement.LengthSquared() > 0.000001f)
         {
@@ -133,7 +137,7 @@ public static class EditorViewportNavigation
     /// <param name="aspect">
     /// The positive width-to-height ratio.
     /// </param>
-    public static void Zoom(
+    public void Zoom(
         EditorViewportNavigationState navigation,
         EditorViewportNavigationProfile profile,
         float wheel,
@@ -150,7 +154,7 @@ public static class EditorViewportNavigation
             float minimumSize = GetPositive(profile.minimumOrthographicSize, 0.001f);
             float maximumSize = MathF.Max(minimumSize, GetPositive(profile.maximumOrthographicSize, 100000f));
             float nextSize = Math.Clamp(
-                previousSize / EditorPlanarNavigation.WheelFactor(wheel, zoomSensitivity),
+                previousSize / m_editorPlanarNavigation.WheelFactor(wheel, zoomSensitivity),
                 minimumSize,
                 maximumSize
             );
@@ -165,11 +169,11 @@ public static class EditorViewportNavigation
         float minimumDistance = GetPositive(profile.minimumFocusDistance, 0.01f);
         float maximumDistance = MathF.Max(minimumDistance, GetPositive(profile.maximumFocusDistance, 1000000f));
         navigation.focusDistance = Math.Clamp(
-            navigation.focusDistance / EditorPlanarNavigation.WheelFactor(wheel, zoomSensitivity),
+            navigation.focusDistance / m_editorPlanarNavigation.WheelFactor(wheel, zoomSensitivity),
             minimumDistance,
             maximumDistance
         );
-        EngineVector3 direction = EngineVector3.Transform(EngineVector3.FORWARD, navigation.rotation);
+        EngineVector3 direction = new EngineVector3(0, 0, 1).Transform(navigation.rotation);
         navigation.position = navigation.pivot - direction * navigation.focusDistance;
     }
 
@@ -185,7 +189,7 @@ public static class EditorViewportNavigation
     /// <param name="focus">
     /// The bounds to fit.
     /// </param>
-    public static void Frame(
+    public void Frame(
         EditorViewportNavigationState navigation,
         EditorViewportNavigationProfile profile,
         EditorViewportFocusBounds focus
@@ -193,7 +197,7 @@ public static class EditorViewportNavigation
         float padding = GetPositive(profile.framePadding, 1.25f);
         float radius = MathF.Max(focus.radius, 0.01f);
         navigation.pivot = focus.center;
-        EngineVector3 forward = EngineVector3.Transform(EngineVector3.FORWARD, navigation.rotation);
+        EngineVector3 forward = new EngineVector3(0, 0, 1).Transform(navigation.rotation);
         if (navigation.projection == EditorViewportProjection.Orthographic)
         {
             float minimumSize = GetPositive(profile.minimumOrthographicSize, 0.001f);
@@ -215,27 +219,28 @@ public static class EditorViewportNavigation
         navigation.position = focus.center - forward * navigation.focusDistance;
     }
 
-    private static EngineQuaternion ApplyConstrainedPitch(
+    private EngineQuaternion ApplyConstrainedPitch(
         EngineQuaternion yawed,
         EngineVector3 right,
         EngineVector3 worldUp,
         float angle
     ) {
-        EngineQuaternion pitch = EngineQuaternion.CreateFromAxisAngle(right, angle);
+        var rotations = new Inno.Core.Mathematics.RotationFactory();
+        EngineQuaternion pitch = rotations.CreateFromAxisAngle(right, angle);
         EngineQuaternion candidate = (pitch * yawed).normalized;
-        EngineVector3 forward = EngineVector3.Transform(EngineVector3.FORWARD, candidate).normalized;
-        return MathF.Abs(EngineVector3.Dot(forward, worldUp)) < 0.999f ? candidate : yawed;
+        EngineVector3 forward = new EngineVector3(0, 0, 1).Transform(candidate).normalized;
+        return MathF.Abs(forward.Dot(worldUp)) < 0.999f ? candidate : yawed;
     }
 
-    private static EngineVector3 GetWorldUp(EditorViewportNavigationProfile profile)
-        => profile.worldUp.LengthSquared() > 0.000001f ? profile.worldUp.normalized : EngineVector3.UP;
+    private EngineVector3 GetWorldUp(EditorViewportNavigationProfile profile)
+        => profile.worldUp.LengthSquared() > 0.000001f ? profile.worldUp.normalized : new EngineVector3(0, 1, 0);
 
-    private static float GetPositive(
+    private float GetPositive(
         float value,
         float fallback
     ) => float.IsFinite(value) && value > 0f ? value : fallback;
 
-    private static EngineVector3 GetViewportOffset(
+    private EngineVector3 GetViewportOffset(
         float normalizedX,
         float normalizedY,
         float halfHeight,
@@ -243,6 +248,6 @@ public static class EditorViewportNavigation
         EngineQuaternion rotation
     ) {
         var local = new EngineVector3((normalizedX * 2f - 1f) * halfHeight * aspect, (1f - normalizedY * 2f) * halfHeight, 0f);
-        return EngineVector3.Transform(local, rotation);
+        return local.Transform(rotation);
     }
 }

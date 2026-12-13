@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Inno.Core.Logging;
 using Inno.Editor.Interactions;
 using Inno.Scene;
@@ -27,8 +28,7 @@ internal sealed class SceneOrderHistoryHandler : EditorHistoryHandler
     /// <param name="change">
     /// The borrowed history payload.
     /// </param>
-    protected override void Validate(EditorHistoryChange change)
-        => _ = SceneOrderHistoryData.Decode(change.payload.ReadBytes());
+    protected override void Validate(EditorHistoryChange change) => _ = Decode(change.payload.ReadBytes());
 
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
@@ -52,14 +52,14 @@ internal sealed class SceneOrderHistoryHandler : EditorHistoryHandler
     ) {
         try
         {
-            SceneOrderHistoryData data = SceneOrderHistoryData.Decode(change.payload.ReadBytes());
+            SceneOrderHistoryData data = Decode(change.payload.ReadBytes());
             return m_workspace.Find<GameScene>(data.sceneID) is { isLoaded: true, isDestroyed: false }
-                   ? EditorHistoryAvailability.Available()
-                   : EditorHistoryAvailability.Unavailable($"Scene '{data.sceneID}' is no longer loaded.");
+                   ? new EditorHistoryAvailability()
+                   : new EditorHistoryAvailability($"Scene '{data.sceneID}' is no longer loaded.");
         }
         catch (Exception exception)
         {
-            return EditorHistoryAvailability.Unavailable($"Scene order history payload is invalid: {exception.Message}");
+            return new EditorHistoryAvailability($"Scene order history payload is invalid: {exception.Message}");
         }
     }
 
@@ -85,11 +85,11 @@ internal sealed class SceneOrderHistoryHandler : EditorHistoryHandler
     ) {
         try
         {
-            SceneOrderHistoryData data = SceneOrderHistoryData.Decode(change.payload.ReadBytes());
+            SceneOrderHistoryData data = Decode(change.payload.ReadBytes());
             GameScene? scene = m_workspace.Find<GameScene>(data.sceneID);
             if (scene is not { isLoaded: true, isDestroyed: false })
             {
-                return EditorHistoryResult.Failure($"Scene '{data.sceneID}' is no longer loaded.");
+                return new EditorHistoryResult($"Scene '{data.sceneID}' is no longer loaded.");
             }
             int rollbackIndex = m_workspace.world.GetSceneIndex(scene);
             try
@@ -111,7 +111,7 @@ internal sealed class SceneOrderHistoryHandler : EditorHistoryHandler
                         $"Scene reorder failed: {exception.Message} Rollback failed: {rollbackException.Message}"
                     );
                 }
-                return EditorHistoryResult.Failure(exception.Message);
+                return new EditorHistoryResult(exception.Message);
             }
             try
             {
@@ -121,11 +121,24 @@ internal sealed class SceneOrderHistoryHandler : EditorHistoryHandler
             {
                 m_log.Write(LogLevel.Error, "Scene order selection notification failed: {0}", [exception]);
             }
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
         catch (Exception exception)
         {
-            return EditorHistoryResult.Failure(exception.Message);
+            return new EditorHistoryResult(exception.Message);
         }
+    }
+
+    private SceneOrderHistoryData Decode(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length != 24)
+        {
+            throw new InvalidDataException("Scene order history payload must contain exactly 24 bytes.");
+        }
+        return new SceneOrderHistoryData(
+            new Guid(bytes[..16]),
+            BitConverter.ToInt32(bytes[16..20]),
+            BitConverter.ToInt32(bytes[20..24])
+        );
     }
 }

@@ -20,8 +20,6 @@ internal sealed unsafe class WindowsX64EditorD3D11Texture : IDisposable
     private const int ACQUIRE_SYNC_SLOT = 8;
     // IDXGIKeyedMutex.ReleaseSync
     private const int RELEASE_SYNC_SLOT = 9;
-    private static readonly Guid IDXGI_RESOURCE = new("035F3AB4-482E-4E50-B41F-8A7F8BD8960B");
-    private static readonly Guid IDXGI_KEYED_MUTEX = new("9D8E1289-D7B3-465F-8126-250E349AF85D");
 
     private nint m_texture;
     private nint m_mutex;
@@ -60,8 +58,10 @@ internal sealed unsafe class WindowsX64EditorD3D11Texture : IDisposable
         m_texture = texture;
         try
         {
-            Check(Marshal.QueryInterface(texture, in IDXGI_KEYED_MUTEX, out m_mutex), "QueryInterface(IDXGIKeyedMutex)");
-            Check(Marshal.QueryInterface(texture, in IDXGI_RESOURCE, out nint resource), "QueryInterface(IDXGIResource)");
+            var keyedMutexID = new Guid("9D8E1289-D7B3-465F-8126-250E349AF85D");
+            var resourceID = new Guid("035F3AB4-482E-4E50-B41F-8A7F8BD8960B");
+            Check(Marshal.QueryInterface(texture, in keyedMutexID, out m_mutex), "QueryInterface(IDXGIKeyedMutex)");
+            Check(Marshal.QueryInterface(texture, in resourceID, out nint resource), "QueryInterface(IDXGIResource)");
             try
             {
                 delegate* unmanaged[Stdcall]<nint, nint*, int> getSharedHandle = (delegate* unmanaged[Stdcall]<nint, nint*, int>)
@@ -125,7 +125,7 @@ internal sealed unsafe class WindowsX64EditorD3D11Texture : IDisposable
         Check(result, "IDXGIKeyedMutex.ReleaseSync");
     }
 
-    private static void Check(
+    private void Check(
         int result,
         string operation
     ) {

@@ -129,7 +129,7 @@ public sealed class AvaloniaEditorDesktop
         var previews = new AvaloniaPreviewControls(context, () => (
             runtime?.interactions ?? throw new InvalidOperationException("The Avalonia workbench is not constructed.")
         ));
-        runtime = createRuntime([projects, workbench, previews]);
+        runtime = createRuntime([projects, workbench, previews, context.theme]);
         try
         {
             var editor = new AvaloniaEditorRuntime(runtime, context, projects);

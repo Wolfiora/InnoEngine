@@ -253,7 +253,7 @@ public sealed class ShaderSourceFrontendTests
             => new(
                 new ShaderSourceFunction(
                     request.entryPoint,
-                    ShaderSourceType.Atomic("float"),
+                    new ShaderSourceType("float"),
                     [],
                     new ShaderSourcePosition(request.source.assetPath, 1, 1)
                 ),

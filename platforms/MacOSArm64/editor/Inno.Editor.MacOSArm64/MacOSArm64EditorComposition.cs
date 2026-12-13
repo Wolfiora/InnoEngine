@@ -43,6 +43,12 @@ namespace Inno.Editor.MacOSArm64;
 /// </summary>
 public sealed class MacOSArm64EditorComposition
 {
+    private readonly AvaloniaScriptReferences m_references = new();
+    private readonly EditorAutomationSessions m_sessions = new();
+    private readonly MacOSArm64BuildModule m_buildModule = new();
+    private readonly MacOSArm64BgfxIntegration m_bgfx = new();
+    private readonly MacOSArm64ApplicationLocations m_locations = new();
+
     private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
     private readonly AvaloniaEditorDesktop m_desktop = new();
@@ -50,7 +56,7 @@ public sealed class MacOSArm64EditorComposition
     /// <summary>
     /// Gets the host-owned presentation contracts shared by authoring and worker modules.
     /// </summary>
-    public IReadOnlyList<Assembly> editorSharedAssemblies => AvaloniaScriptPresentationCompiler.hostAssemblies;
+    public IReadOnlyList<Assembly> editorSharedAssemblies => m_references.hostAssemblies;
 
     /// <summary>
     /// Runs the platform Editor on the caller's main thread; no directory opens the native folder dialog.
@@ -131,7 +137,7 @@ public sealed class MacOSArm64EditorComposition
         IRenderLayerCompositionProgramProvider programs = backend.CreateCompositionProgramProvider();
         IRenderDevice device = backend.CreateDevice(new RenderingBackendOptions
         {
-            preferredGraphicsApi = GraphicsApi.metal,
+            preferredGraphicsApi = new GraphicsApi(GraphicsApi.METAL_ID),
             verticalSync = false,
             forceSingleThreaded = true
         });
@@ -146,29 +152,29 @@ public sealed class MacOSArm64EditorComposition
     ) {
         cancellationToken.ThrowIfCancellationRequested();
         var command = new EditorCommandLineOptions(arguments);
-        _ = MacOSArm64ApplicationLocations.userDataRoot;
+        _ = m_locations.userDataRoot;
         string project = Path.GetFullPath(command.projectDirectory);
         string persistentRoot = Path.Combine(project, "Library", "PersistentData");
         IAuthoringAdapterCatalog adapters = CreateAdapterCatalog(persistentRoot);
         BuildCompositionContext buildContext = m_standardBuildEnvironment.Capture(
             Path.GetDirectoryName(typeof(MacOSArm64EditorComposition).Assembly.Location)!,
-            MacOSArm64BuildModule.target.id,
+            m_buildModule.target.id,
             nativeDependencies: command.nativeDependencies
         );
         var presentationCompiler = new AvaloniaScriptPresentationCompiler(buildContext.dotnetHost);
         var launch = new EditorLaunchOptions
         {
-            defaultBuildTarget = MacOSArm64BuildModule.target.id,
+            defaultBuildTarget = m_buildModule.target.id,
             projectDirectory = project,
             executionWorker = executionWorker,
-            automationDiscoveryDirectory = EditorAutomationSessions.defaultDirectory,
+            automationDiscoveryDirectory = m_sessions.defaultDirectory,
             keyboard = new EditorKeyboardPolicy(KeyModifier.Super, "Cmd"),
             adapterCatalog = adapters,
             shell = new ShellOptions
             {
-                adapters = new StandardAdapterSelection().Create(StorageBackendID.fileSystem) with
+                adapters = new StandardAdapterSelection().Create(new StorageBackendID(StorageBackendID.FILE_SYSTEM)) with
                 {
-                    platform = AvaloniaPlatformProvider.backendID
+                    platform = new PlatformBackendID(AvaloniaPlatformProvider.BACKEND_ID)
                 },
                 window = new PlatformWindowOptions
                 {
@@ -182,7 +188,7 @@ public sealed class MacOSArm64EditorComposition
                 preferredGraphicsApi = command.graphicsApi,
                 sRgbBackbuffer = true
             },
-            presentation = AvaloniaPresentationProvider.backendID,
+            presentation = new PresentationBackendID(AvaloniaPresentationProvider.BACKEND_ID),
             createPresentation = (
                 presentation,
                 createRuntime
@@ -220,12 +226,16 @@ public sealed class MacOSArm64EditorComposition
             new DefaultAdapterCatalogOptions
             {
                 platform = new PlatformBackendCatalog(
-                    [new AvaloniaPlatformProvider(_ => MacOSArm64EditorMetalLayer.Create(), extendClientArea: true)]
+                    [new AvaloniaPlatformProvider(_ =>
+                    {
+                        var owner = new MacOSArm64EditorMetalLayer();
+                        return (owner.nativeHandles, owner);
+                    }, extendClientArea: true)]
                 ),
                 rendering = new RenderingBackendCatalog([new BgfxRenderingBackendProvider(new MacOSArm64BgfxSurfaceIntegration())]),
                 storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
             },
-            [new BgfxAuthoringProvider(MacOSArm64BgfxIntegration.shaderProfile)],
+            [new BgfxAuthoringProvider(m_bgfx.shaderProfile)],
             [
                 new AvaloniaPresentationProvider(
                     static device => ((BgfxDevice)device).DescribeTexture,
@@ -281,7 +291,7 @@ public sealed class MacOSArm64EditorComposition
             IRenderLayerCompositionProgramProvider programs = backend.CreateCompositionProgramProvider();
             BgfxDevice device = (BgfxDevice)backend.CreateDevice(new RenderingBackendOptions
             {
-                preferredGraphicsApi = GraphicsApi.metal,
+                preferredGraphicsApi = new GraphicsApi(GraphicsApi.METAL_ID),
                 verticalSync = false,
                 forceSingleThreaded = true
             });

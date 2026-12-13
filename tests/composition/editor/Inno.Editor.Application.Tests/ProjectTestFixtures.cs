@@ -9,6 +9,7 @@ namespace Inno.Editor.Application.Tests;
 
 public sealed class ProjectTestFixtures
 {
+    private readonly TestAssert m_testAssert = new();
     private readonly GameScene? m_constructedScene = SceneManager.activeScene;
 
     public static int staticEditorInvocationCount { get; set; }
@@ -22,10 +23,10 @@ public sealed class ProjectTestFixtures
     public static string overloadedInvocation { get; set; } = string.Empty;
 
     [EditorTest]
-    public void EditorSeesOpenScenes(EditorTestContext context) => TestAssert.True(context.scenes.Count > 0, "No open scene.");
+    public void EditorSeesOpenScenes(EditorTestContext context) => m_testAssert.True(context.scenes.Count > 0, "No open scene.");
 
     [EditorTest]
-    public void EditorReportsAFailure() => TestAssert.Fail("Expected failure.");
+    public void EditorReportsAFailure() => m_testAssert.Fail("Expected failure.");
 
     [PlayTest(randomSeed = 7)]
     public void PlayStepsAPreviewCopy(PlayTestContext context)
@@ -34,20 +35,20 @@ public sealed class ProjectTestFixtures
         int before = system.count;
         context.Step();
         context.Step(2);
-        TestAssert.Equal(before + 3, system.count);
-        TestAssert.Equal(3L, context.frames);
+        m_testAssert.Equal(before + 3, system.count);
+        m_testAssert.Equal(3L, context.frames);
     }
 
     [PlayTest(randomSeed = 7)]
     public void PlayReplacesOnlyItsOwnScene(PlayTestContext context)
     {
-        TestAssert.Equal(context.scene, m_constructedScene);
+        m_testAssert.Equal(context.scene, m_constructedScene);
         context.Step();
-        TestAssert.Equal(context.scene, SceneManager.activeScene);
-        TestAssert.Equal(7, Inno.Runtime.Random.seed);
+        m_testAssert.Equal(context.scene, SceneManager.activeScene);
+        m_testAssert.Equal(7, Inno.Runtime.Random.seed);
         GameScene replacement = SceneManager.LoadNewScene("Play Test Replacement");
-        TestAssert.Equal(replacement, SceneManager.activeScene);
-        TestAssert.True(context.scene.isDestroyed, "The original preview scene was not replaced.");
+        m_testAssert.Equal(replacement, SceneManager.activeScene);
+        m_testAssert.True(context.scene.isDestroyed, "The original preview scene was not replaced.");
     }
 
     [EditorTest]
@@ -59,7 +60,7 @@ public sealed class ProjectTestFixtures
     [EditorTest]
     public static void OverloadedCheck(EditorTestContext context)
     {
-        TestAssert.True(context is not null, "Missing context.");
+        new TestAssert().True(context is not null, "Missing context.");
         overloadedInvocation = "static";
     }
 
@@ -85,6 +86,6 @@ public sealed class ProjectTestFixtures
     {
         staticPlayInvocationCount++;
         context.Step();
-        TestAssert.Equal(1L, context.frames);
+        new TestAssert().Equal(1L, context.frames);
     }
 }

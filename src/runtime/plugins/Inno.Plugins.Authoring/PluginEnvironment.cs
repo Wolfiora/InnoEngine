@@ -181,7 +181,7 @@ public sealed class PluginEnvironment : IDisposable
             {
                 return m_pending is null
                        ? m_catalog.activePlugins
-                       : PluginSourceService.GetActivatableCandidates(m_pending.candidateScan).ToArray();
+                       : m_pending.candidateScan.candidates.ToArray();
             }
         }
     }
@@ -261,13 +261,13 @@ public sealed class PluginEnvironment : IDisposable
         }
 
         PluginScanResult previous = CreateActiveScanSnapshot();
-        AssetSourceMount project = m_assets.sourceMounts.Single(static mount => mount.id == AssetSourceID.project);
+        AssetSourceMount project = m_assets.sourceMounts.Single(static mount => mount.id == new AssetSourceID());
         AssetSourceMountTransaction assets;
         try
         {
-            assets = m_assets.PrepareSourceMounts([project, .. PluginSourceService.GetActivatableMounts(scan)]);
+            assets = m_assets.PrepareSourceMounts([project, .. scan.mounts]);
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -322,7 +322,7 @@ public sealed class PluginEnvironment : IDisposable
             }
             return true;
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -360,7 +360,7 @@ public sealed class PluginEnvironment : IDisposable
     [ScriptingApiIgnore]
     public IGenerationChange CreateReloadChange()
         => new ReferenceRecoveryTransaction(
-            ReferenceCatalog.empty,
+            new ReferenceCatalog(),
             [],
             [new PluginRecoveryParticipant(this, m_assets, m_settings)]
         );
@@ -513,7 +513,7 @@ public sealed class PluginEnvironment : IDisposable
         {
             m_shutdown.Wait(m_background.Dispose);
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
         {
             throw;
         }
@@ -673,7 +673,7 @@ public sealed class PluginEnvironment : IDisposable
 
     private void PublishContributors(PluginScanResult scan)
         => m_settings.SetContributors(
-            PluginSourceService.GetActivatableCandidates(scan)
+            scan.candidates
                 .Select(static candidate => new ProjectSettingsContributor(
                     candidate.manifest.pluginId,
                     candidate.manifest.dependencies,
@@ -697,7 +697,7 @@ public sealed class PluginEnvironment : IDisposable
             {
                 ((Action)handler)();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 if (failures is not null)
                 {
@@ -725,16 +725,16 @@ public sealed class PluginEnvironment : IDisposable
 
     private PluginScanResult ActivateInitialCandidate(PluginScanResult initialScan)
     {
-        AssetSourceMount project = m_assets.sourceMounts.Single(static mount => mount.id == AssetSourceID.project);
+        AssetSourceMount project = m_assets.sourceMounts.Single(static mount => mount.id == new AssetSourceID());
         try
         {
-            m_assets.ReplaceSourceMounts([project, .. PluginSourceService.GetActivatableMounts(initialScan)]);
+            m_assets.ReplaceSourceMounts([project, .. initialScan.mounts]);
             m_catalog.Activate(initialScan);
             PublishContributors(initialScan);
             m_settings.RebuildCurrent(allowUnresolvedContributions: true);
             return initialScan;
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -785,7 +785,7 @@ public sealed class PluginEnvironment : IDisposable
         {
             rollback();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw new AggregateException($"Initial Plugin {stage} remains pending.", [.. failures, pendingRetirement]);
         }
@@ -801,10 +801,10 @@ public sealed class PluginEnvironment : IDisposable
         PluginScanResult previous,
         PluginScanResult candidate
     ) {
-        Dictionary<string, string> oldCode = PluginSourceService.GetActivatableCandidates(previous)
+        Dictionary<string, string> oldCode = previous.candidates
             .Where(static plugin => plugin.containsCode)
             .ToDictionary(static plugin => plugin.manifest.pluginId, static plugin => plugin.contentHash, StringComparer.Ordinal);
-        Dictionary<string, string> newCode = PluginSourceService.GetActivatableCandidates(candidate)
+        Dictionary<string, string> newCode = candidate.candidates
             .Where(static plugin => plugin.containsCode)
             .ToDictionary(static plugin => plugin.manifest.pluginId, static plugin => plugin.contentHash, StringComparer.Ordinal);
         return oldCode.Count != newCode.Count
@@ -817,7 +817,7 @@ public sealed class PluginEnvironment : IDisposable
     private string ComputeActiveFingerprint(PluginScanResult scan)
     {
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (PluginCandidate candidate in PluginSourceService.GetActivatableCandidates(scan))
+        foreach (PluginCandidate candidate in scan.candidates)
         {
             hash.AppendData(Encoding.UTF8.GetBytes(candidate.manifest.pluginId));
             hash.AppendData(Encoding.UTF8.GetBytes(candidate.contentHash));
@@ -825,7 +825,7 @@ public sealed class PluginEnvironment : IDisposable
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    private static string ComputeInstallationFingerprint(string pluginRoot)
+    private string ComputeInstallationFingerprint(string pluginRoot)
     {
         Directory.CreateDirectory(pluginRoot);
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);

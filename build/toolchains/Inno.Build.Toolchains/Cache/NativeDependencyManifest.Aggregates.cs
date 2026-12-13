@@ -38,6 +38,7 @@ public sealed partial class NativeDependencyManifest
         string output,
         CancellationToken cancellationToken
     ) {
+        var atomicFile = new AtomicFile();
         NativeBuildRecipe recipe = products.aggregateRecipe
                                    ?? throw new InvalidDataException("An aggregate export must retain its producer recipe.");
         NativeBuildProduct product = products.Single();
@@ -113,7 +114,7 @@ public sealed partial class NativeDependencyManifest
         );
         string path = Path.Combine(output, plan.productID + "-" + product.targetID + "-" + context.configuration + ".json");
         await VerifySourcesAsync(context.engineRoot, sources, cancellationToken).ConfigureAwait(false);
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             path,
             JsonSerializer.SerializeToUtf8Bytes(
                 new Selection([], [asset], "platform-packages"),
@@ -132,6 +133,7 @@ public sealed partial class NativeDependencyManifest
         ProductNativeBuildPlan plan,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
         string[] owners = plan.steps
             .Where(static step => step.component.bindingDefinition is not null)
             .Select(static step => step.component.nativeProject)
@@ -180,8 +182,8 @@ public sealed partial class NativeDependencyManifest
                         usesRuntimeImports = binding.runtimeImports,
                         artifactDirectory = location,
                         artifactOwnerDirectory = owner,
-                        bindingsPath = PathBoundary.Resolve(location, binding.managed),
-                        nativeDirectory = PathBoundary.Resolve(location, binding.native)
+                        bindingsPath = paths.Resolve(location, binding.managed),
+                        nativeDirectory = paths.Resolve(location, binding.native)
                     }
                 );
             }
@@ -205,7 +207,7 @@ public sealed partial class NativeDependencyManifest
             }
 
             await VerifySourcesAsync(root, asset.sources, cancellationToken).ConfigureAwait(false);
-            return new([product], new NativeBindingGenerationResult(bindings, readers), PathBoundary.Resolve(directory, asset.aggregate));
+            return new([product], new NativeBindingGenerationResult(bindings, readers), paths.Resolve(directory, asset.aggregate));
         }
         catch
         {
@@ -238,7 +240,7 @@ public sealed partial class NativeDependencyManifest
             {
                 throw new InvalidDataException("Aggregate dependency is outside its exact owner.");
             }
-            return PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(Path.Combine(root, "artifacts"), relative));
+            return paths.RequireUnlinkedPath(root, paths.Resolve(Path.Combine(root, "artifacts"), relative));
         }
 
         async Task<BuildArtifactReadLease> AcquireAsync(

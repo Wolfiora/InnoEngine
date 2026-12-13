@@ -15,13 +15,13 @@ public sealed class RetirementFailureTests
         var timeout = new RetirementTimeoutException("expired");
         var ordinary = new InvalidOperationException("completed failure");
         var wrapped = new InvalidOperationException("context", new AggregateException(ordinary, pending, timeout));
-        Assert.Same(timeout, RetirementPendingException.Find(wrapped));
-        Assert.Same(timeout, RetirementPendingException.Find(new RetirementPendingException("outer", wrapped)));
-        Assert.Null(RetirementPendingException.Find(ordinary));
-        Assert.Throws<ArgumentNullException>(() => RetirementPendingException.Find(null!));
+        Assert.Same(timeout, new RetirementFailure(wrapped).FindPending());
+        Assert.Same(timeout, new RetirementFailure(new RetirementPendingException("outer", wrapped)).FindPending());
+        Assert.Null(new RetirementFailure(ordinary).FindPending());
+        Assert.Throws<ArgumentNullException>(() => new RetirementFailure(null!).FindPending());
         List<Exception> failures = [];
-        RetirementPendingException.CollectCompletedFailures(wrapped, failures);
-        RetirementPendingException.CollectCompletedFailures(wrapped, failures);
+        new RetirementFailure(wrapped).CollectCompletedFailures(failures);
+        new RetirementFailure(wrapped).CollectCompletedFailures(failures);
         Assert.Same(ordinary, Assert.Single(failures));
     }
 
@@ -109,7 +109,7 @@ public sealed class RetirementFailureTests
             lifetime.Track(Task.FromException(failure));
         }
         Exception first = Assert.ThrowsAny<Exception>(lifetime.Dispose);
-        Assert.NotNull(RetirementPendingException.Find(first));
+        Assert.NotNull(new RetirementFailure(first).FindPending());
         Assert.Same(first, Assert.ThrowsAny<Exception>(lifetime.Dispose));
         Assert.Same(first, await Assert.ThrowsAnyAsync<Exception>(async () => await lifetime.DisposeAsync()));
         Assert.False(lifetime.isQuiescent);
@@ -264,7 +264,7 @@ public sealed class RetirementFailureTests
         Assert.Same(failure, await Assert.ThrowsAsync<OperationCanceledException>(async () => await operation));
         Assert.True(operation.IsFaulted);
         Assert.False(operation.IsCanceled);
-        Assert.Same(pending, RetirementPendingException.Find(Assert.Throws<AggregateException>(lifetime.Dispose)));
+        Assert.Same(pending, new RetirementFailure(Assert.Throws<AggregateException>(lifetime.Dispose)).FindPending());
         Assert.False(released);
     }
 

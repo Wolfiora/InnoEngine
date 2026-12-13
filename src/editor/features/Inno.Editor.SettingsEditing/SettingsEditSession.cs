@@ -16,6 +16,7 @@ namespace Inno.Editor.SettingsEditing;
 /// </summary>
 public sealed class SettingsEditSession : IDisposable
 {
+    private readonly BuildSettingsDefinitions m_buildSettingsDefinitions = new();
     private readonly EditorSettings m_editorSettings;
     private readonly ProjectSettingsEditor m_projectSettings;
     private readonly HashSet<string> m_editorInitiallyNonDefault = new(StringComparer.Ordinal);
@@ -103,7 +104,7 @@ public sealed class SettingsEditSession : IDisposable
                 m_projectInitiallyNonDefault.Add(definition.settingID);
             }
         }
-        foreach (BuildSettingsField definition in BuildSettingsDefinitions.fields)
+        foreach (BuildSettingsField definition in m_buildSettingsDefinitions.fields)
         {
             fields.Add(new SettingsField(definition));
         }
@@ -475,7 +476,7 @@ public sealed class SettingsEditSession : IDisposable
 
     internal bool isEditorDirty => m_editorModified.Count > 0 || m_editorResets.Count > 0;
     internal bool isProjectDirty => m_projectModified.Count > 0 || m_projectResets.Count > 0;
-    internal bool isBuildDirty => !BuildSettingsField.ValuesEqual(m_buildValue, m_buildOriginal);
+    internal bool isBuildDirty => !m_buildSettingsDefinitions.ValuesEqual(m_buildValue, m_buildOriginal);
 
     private bool ApplyEditor()
     {

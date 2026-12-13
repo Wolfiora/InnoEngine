@@ -158,7 +158,7 @@ public sealed partial class AssetPipeline
             ArgumentNullException.ThrowIfNull(catalog);
             if (!owner.isInitialized || owner.m_catalogParticipantRegistration is null)
             {
-                return new AssetCatalogTransaction(null, false, AssetImportHealthSnapshot.empty);
+                return new AssetCatalogTransaction(null, false, new AssetImportHealthSnapshot());
             }
             owner.EnsureOwnerThread();
             AssetImportHealthSnapshot existingFailures = owner.m_loader!.CaptureWritableImportHealth();

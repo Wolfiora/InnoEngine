@@ -6,6 +6,8 @@ using InnoEngine.Audio;
 
 public sealed class ToneImporter : IAuthoringAssetImporter
 {
+    private readonly AudioClipMetadataCodec m_metadataCodec = new();
+
     public AuthoringImporter importer => new("fixture.unsigned-pcm", [".knobpcm"], Guid.Parse("c64bbcb2-f7ee-48f2-85df-4506dc7b86d5"));
 
     public AuthoringAssetProduct Import(AuthoringSource source)
@@ -13,7 +15,7 @@ public sealed class ToneImporter : IAuthoringAssetImporter
         var metadata = new AudioClipMetadata(new AudioCodecID("fixture/unsigned-pcm"), 1, 48000, source.content.Length, source.content.Length);
         var outputs = new Dictionary<string, byte[]>
         {
-            ["runtime"] = AudioClipMetadataCodec.Encode(metadata),
+            ["runtime"] = m_metadataCodec.Encode(metadata),
             ["audio-data"] = source.content
         };
         return new AuthoringAssetProduct(new AudioClipAsset(), outputs);

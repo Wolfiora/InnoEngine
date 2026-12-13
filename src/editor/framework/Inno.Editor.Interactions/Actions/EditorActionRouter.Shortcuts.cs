@@ -72,7 +72,7 @@ internal sealed partial class EditorActionRouter
         return result;
     }
 
-    private static int CompareShortcuts(
+    private int CompareShortcuts(
         ShortcutCandidate left,
         ShortcutCandidate right
     ) {

@@ -27,7 +27,9 @@ public sealed partial class EditorAutomationServer
     {
         private const int MAX_ACTIVE_REQUESTS = 32;
         private const int MAX_REPLIES = 16;
-        private static readonly TimeSpan REPLY_LIFETIME = TimeSpan.FromSeconds(5);
+        private readonly EditorAutomationFrames m_editorAutomationFrames = new();
+        private readonly EditorAutomationProtocol m_editorAutomationProtocol = new();
+        private readonly TimeSpan m_replyLifetime = TimeSpan.FromSeconds(5);
         private readonly NamedPipeServerStream m_pipe;
         private readonly EditorAutomationSession m_session;
         private readonly ChannelWriter<PendingRequest> m_pending;
@@ -164,12 +166,12 @@ public sealed partial class EditorAutomationServer
         {
             while (!m_stopping.IsCancellationRequested)
             {
-                byte[]? bytes = await EditorAutomationFrames.ReadAsync(m_pipe, m_stopping.Token).ConfigureAwait(false);
+                byte[]? bytes = await m_editorAutomationFrames.ReadAsync(m_pipe, m_stopping.Token).ConfigureAwait(false);
                 if (bytes is null)
                 {
                     return;
                 }
-                Admit(EditorAutomationProtocol.ReadRequest(bytes));
+                Admit(m_editorAutomationProtocol.ReadRequest(bytes));
             }
         }
 
@@ -227,7 +229,7 @@ public sealed partial class EditorAutomationServer
                         requestID = request.requestID,
                         sessionID = m_session.sessionID,
                         status = "Succeeded",
-                        data = EditorAutomationProtocol.Capture(m_session)
+                        data = m_editorAutomationProtocol.Capture(m_session)
                     };
                 }
                 else
@@ -268,7 +270,7 @@ public sealed partial class EditorAutomationServer
                 {
                     try
                     {
-                        TimeSpan remaining = REPLY_LIFETIME - TimeProvider.System.GetElapsedTime(reply.queuedAt);
+                        TimeSpan remaining = m_replyLifetime - TimeProvider.System.GetElapsedTime(reply.queuedAt);
                         if (remaining <= TimeSpan.Zero)
                         {
                             return;
@@ -279,27 +281,27 @@ public sealed partial class EditorAutomationServer
                             TimeSpan lifetime = transfer.remainingLifetime;
                             if (lifetime <= TimeSpan.Zero)
                             {
-                                EditorAutomationResponse receipt = EditorAutomationProtocol.ReadResponse(reply.bytes);
-                                byte[] expired = EditorAutomationProtocol.WriteResponse(
+                                EditorAutomationResponse receipt = m_editorAutomationProtocol.ReadResponse(reply.bytes);
+                                byte[] expired = m_editorAutomationProtocol.WriteResponse(
                                     receipt with
                                     {
-                                        artifact = EditorAutomationProtocol.Omit(
+                                        artifact = m_editorAutomationProtocol.Omit(
                                             receipt.artifact!,
                                             EditorAutomationArtifactOmissionReason.Expired
                                         )
                                     }
                                 );
                                 flush.CancelAfter(remaining);
-                                await EditorAutomationFrames.WriteAsync(m_pipe, expired, flush.Token).ConfigureAwait(false);
+                                await m_editorAutomationFrames.WriteAsync(m_pipe, expired, flush.Token).ConfigureAwait(false);
                                 continue;
                             }
                             flush.CancelAfter(lifetime < remaining ? lifetime : remaining);
-                            await EditorAutomationFrames.WriteAsync(m_pipe, reply.bytes, flush.Token).ConfigureAwait(false);
-                            await EditorAutomationFrames.WriteArtifactAsync(m_pipe, transfer.payload, flush.Token).ConfigureAwait(false);
+                            await m_editorAutomationFrames.WriteAsync(m_pipe, reply.bytes, flush.Token).ConfigureAwait(false);
+                            await m_editorAutomationFrames.WriteArtifactAsync(m_pipe, transfer.payload, flush.Token).ConfigureAwait(false);
                             continue;
                         }
                         flush.CancelAfter(remaining);
-                        await EditorAutomationFrames.WriteAsync(m_pipe, reply.bytes, flush.Token).ConfigureAwait(false);
+                        await m_editorAutomationFrames.WriteAsync(m_pipe, reply.bytes, flush.Token).ConfigureAwait(false);
                     }
                     finally
                     {

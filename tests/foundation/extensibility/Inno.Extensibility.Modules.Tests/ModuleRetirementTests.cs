@@ -111,8 +111,8 @@ public sealed class ModuleRetirementTests
         }
         Assert.Equal(GenerationState.Faulted, modules.generations.state);
         Assert.Same(participant.failure, Assert.Throws<AggregateException>(reload.Dispose));
-        Assert.NotNull(RetirementPendingException.Find(Assert.ThrowsAny<Exception>(types.Dispose)));
-        Assert.NotNull(RetirementPendingException.Find(Assert.ThrowsAny<Exception>(modules.Dispose)));
+        Assert.NotNull(new RetirementFailure(Assert.ThrowsAny<Exception>(types.Dispose)).FindPending());
+        Assert.NotNull(new RetirementFailure(Assert.ThrowsAny<Exception>(modules.Dispose)).FindPending());
         Assert.Equal(0, unloads);
         Assert.NotEmpty(reload.context.previousCatalog.assemblies);
         Assert.NotEmpty(reload.context.candidateCatalog.assemblies);
@@ -152,12 +152,12 @@ public sealed class ModuleRetirementTests
             }
         });
         Assert.Contains(ordinary.failure, failure.Flatten().InnerExceptions);
-        Assert.Same(pending.failure, RetirementPendingException.Find(failure));
+        Assert.Same(pending.failure, new RetirementFailure(failure).FindPending());
         Assert.Same(failure, Assert.Throws<AggregateException>(reload.Dispose));
         Assert.Equal(GenerationState.Faulted, modules.generations.state);
         Assert.Equal(0, unloads);
-        Assert.NotNull(RetirementPendingException.Find(Assert.ThrowsAny<Exception>(types.Dispose)));
-        Assert.NotNull(RetirementPendingException.Find(Assert.ThrowsAny<Exception>(modules.Dispose)));
+        Assert.NotNull(new RetirementFailure(Assert.ThrowsAny<Exception>(types.Dispose)).FindPending());
+        Assert.NotNull(new RetirementFailure(Assert.ThrowsAny<Exception>(modules.Dispose)).FindPending());
     }
 
     [Fact]
@@ -179,11 +179,11 @@ public sealed class ModuleRetirementTests
         Context(reload.context.candidateCatalog).Unloading += _ => unloads++;
         AggregateException failure = Assert.Throws<AggregateException>(reload.Activate);
         Assert.Contains(participant.activationFailure, failure.Flatten().InnerExceptions);
-        Assert.Same(participant.failure, RetirementPendingException.Find(failure));
+        Assert.Same(participant.failure, new RetirementFailure(failure).FindPending());
         Assert.Same(failure, Assert.Throws<AggregateException>(reload.Dispose));
         Assert.Equal(0, unloads);
-        Assert.NotNull(RetirementPendingException.Find(Assert.ThrowsAny<Exception>(types.Dispose)));
-        Assert.NotNull(RetirementPendingException.Find(Assert.ThrowsAny<Exception>(modules.Dispose)));
+        Assert.NotNull(new RetirementFailure(Assert.ThrowsAny<Exception>(types.Dispose)).FindPending());
+        Assert.NotNull(new RetirementFailure(Assert.ThrowsAny<Exception>(modules.Dispose)).FindPending());
     }
 
     private static DotNetModuleSource Request(

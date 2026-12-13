@@ -26,7 +26,7 @@ public sealed class Controller : RuntimeSubsystem
         Console.WriteLine("Controller fixture input connected.");
         if (!context.isEditMode)
         {
-            Play(Assets.Load<AudioClipAsset>(Assets.LocalPath("Tone.knobpcm")));
+            Play(Assets.Load<AudioClipAsset>(new AssetPath("Tone.knobpcm").WithCallerSource()));
         }
     }
 
@@ -58,7 +58,10 @@ public sealed class Controller : RuntimeSubsystem
 public sealed class ControllerMixer : AudioMixerExtension
 {
     public override void Build(AudioMixerBuilder builder, SerializedAudioExtensionState state)
-        => builder.AddProcessor(AudioBusID.master, new AudioProcessorConfiguration(new AudioProcessorID("fixture.half")));
+        => builder.AddProcessor(
+            new AudioBusID(AudioBusID.MASTER_ID),
+            new AudioProcessorConfiguration(new AudioProcessorID("fixture.half"))
+        );
 }
 
 public sealed class WaitForVoice(Func<bool> completed) : YieldInstruction

@@ -12,12 +12,14 @@ namespace Inno.Benchmark.Input;
 [MemoryDiagnoser]
 public class InputBenchmarks : IInputService
 {
+    private readonly InputExecutionContext m_inputExecutionContext = new();
+
     private EventInputBackend m_backend = null!;
     private KeyPressedEvent m_press = null!;
     private MouseMovedEvent m_move = null!;
     private System.IDisposable? m_scope;
     private long m_frame;
-    public InputSnapshot snapshot { get; private set; } = InputSnapshot.empty;
+    public InputSnapshot snapshot { get; private set; } = new(0);
 
     [GlobalSetup(Targets = [nameof(CaptureIdle), nameof(ProcessAndCapture), nameof(QuerySnapshot), nameof(SameFrameEdges)])]
     public void Setup()
@@ -40,7 +42,7 @@ public class InputBenchmarks : IInputService
     public void SetupScope()
     {
         Setup();
-        m_scope = InputExecutionContext.EnterScope(this);
+        m_scope = m_inputExecutionContext.EnterScope(this);
     }
 
     [Benchmark(Description = "Capture idle frame (1 key held)")]

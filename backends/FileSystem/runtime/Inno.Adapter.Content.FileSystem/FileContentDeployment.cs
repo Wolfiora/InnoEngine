@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Inno.Adapter.Content.FileSystem;
 using Inno.Content;
 using Inno.Core.Jobs;
 using Inno.Core.Serialization;
@@ -16,6 +15,7 @@ namespace Inno.Adapter.Content.FileSystem;
 public sealed class FileContentDeployment
 {
     private const int METADATA_LIMIT = 16 * 1024 * 1024;
+    private readonly ContentPackReader m_contentPackReader = new();
 
     private readonly string m_contentDirectory;
     private readonly string m_cacheRoot;
@@ -89,20 +89,16 @@ public sealed class FileContentDeployment
         PackContentStore? source = null;
         try
         {
-            source = await JobResourceManager.instance.RunAsync(() => ContentPackReader.Open(
+            source = await JobResourceManager.instance.RunAsync(() => m_contentPackReader.Open(
                 stream,
                 pack,
                 serialization,
                 m_limits,
                 cancellationToken
             ), cancellationToken).ConfigureAwait(false);
-            return await FileContentPreparation
-                .PrepareAsync(
-                    source,
-                    new FileContentCacheOptions(Path.Combine(m_cacheRoot, scope.value!)),
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
+            var options = new FileContentCacheOptions(Path.Combine(m_cacheRoot, scope.value!));
+            var preparation = new FileContentPreparation(options);
+            return await preparation.PrepareAsync(source, cancellationToken).ConfigureAwait(false);
         }
         finally
         {

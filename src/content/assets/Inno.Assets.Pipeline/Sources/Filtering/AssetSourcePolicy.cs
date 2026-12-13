@@ -10,6 +10,7 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 public sealed class AssetSourcePolicy
 {
+    private readonly AtomicFile m_atomicFile = new();
     private readonly HashSet<string> m_fileNames;
     private readonly HashSet<string> m_directoryNames;
     private readonly string[] m_prefixes;
@@ -70,11 +71,6 @@ public sealed class AssetSourcePolicy
     }
 
     /// <summary>
-    /// Gets the default source policy.
-    /// </summary>
-    public static AssetSourcePolicy defaultPolicy => new();
-
-    /// <summary>
     /// Determines whether an entry is excluded from the source database.
     /// </summary>
     /// <param name="relativePath">
@@ -99,7 +95,7 @@ public sealed class AssetSourcePolicy
         {
             return true;
         }
-        if (!isDirectory && (m_fileNames.Contains(name) || IsGeneratedPath(name) || AtomicFile.IsCandidatePath(name)))
+        if (!isDirectory && (m_fileNames.Contains(name) || IsGeneratedPath(name) || m_atomicFile.IsCandidatePath(name)))
         {
             return true;
         }
@@ -129,7 +125,7 @@ public sealed class AssetSourcePolicy
     /// <returns>
     /// <see langword="true"/> when the operation succeeds or its condition is satisfied; otherwise, <see langword="false"/>.
     /// </returns>
-    public static bool IsGeneratedPath(string relativePath)
+    public bool IsGeneratedPath(string relativePath)
         => relativePath.EndsWith(".imeta", StringComparison.OrdinalIgnoreCase)
            || relativePath.EndsWith(".abin", StringComparison.OrdinalIgnoreCase);
 

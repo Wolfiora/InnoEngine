@@ -19,7 +19,7 @@ public sealed class ContentCacheIntegrityTests
     public async Task CompleteValidationRepairsEveryKindOfCacheCorruption(string fault)
     {
         using var fixture = new ContentCacheFixture();
-        using (FileContentStore first = await FileContentPreparation.PrepareAsync(fixture.source, fixture.options))
+        using (FileContentStore first = await fixture.preparation.PrepareAsync(fixture.source))
         {
         }
         string original = fixture.current;
@@ -47,7 +47,7 @@ public sealed class ContentCacheIntegrityTests
                 File.Delete(Path.Combine(fixture.cache, "leases", Path.GetFileName(original) + ".lock"));
                 break;
         }
-        using FileContentStore repaired = await FileContentPreparation.PrepareAsync(fixture.source, fixture.options);
+        using FileContentStore repaired = await fixture.preparation.PrepareAsync(fixture.source);
         Assert.NotEqual(original, fixture.current);
         using ContentReadLease lease = repaired.Acquire(new ContentKey("AssetDatabase/Catalog.snapshot"));
         using Stream input = lease.OpenRead();
@@ -71,7 +71,7 @@ public sealed class ContentCacheIntegrityTests
     public async Task ContentChangedAfterPreparationFailsReadingAndReleasesTheFailedStreamPin()
     {
         using var fixture = new ContentCacheFixture();
-        using FileContentStore store = await FileContentPreparation.PrepareAsync(fixture.source, fixture.options);
+        using FileContentStore store = await fixture.preparation.PrepareAsync(fixture.source);
         string original = fixture.current;
         string file = Path.Combine(original, "AssetDatabase", "Catalog.snapshot");
         DateTime time = File.GetLastWriteTimeUtc(file);
@@ -82,7 +82,7 @@ public sealed class ContentCacheIntegrityTests
             Assert.Throws<InvalidDataException>(() => lease.OpenRead());
         }
         store.Dispose();
-        using FileContentStore repaired = await FileContentPreparation.PrepareAsync(fixture.source, fixture.options);
+        using FileContentStore repaired = await fixture.preparation.PrepareAsync(fixture.source);
         Assert.False(Directory.Exists(original));
         Assert.Empty(repaired.retirementDiagnostics);
     }
@@ -91,10 +91,10 @@ public sealed class ContentCacheIntegrityTests
     public async Task ValidCacheReusePreservesGenerationAndDoesNotReadSourcePayloads()
     {
         using var fixture = new ContentCacheFixture();
-        using FileContentStore first = await FileContentPreparation.PrepareAsync(fixture.source, fixture.options);
+        using FileContentStore first = await fixture.preparation.PrepareAsync(fixture.source);
         string generation = fixture.current;
         fixture.source.onRead = () => throw new XunitException("A verified cache must not recopy payloads.");
-        using FileContentStore second = await FileContentPreparation.PrepareAsync(fixture.source, fixture.options);
+        using FileContentStore second = await fixture.preparation.PrepareAsync(fixture.source);
         Assert.Equal(generation, fixture.current);
     }
 }

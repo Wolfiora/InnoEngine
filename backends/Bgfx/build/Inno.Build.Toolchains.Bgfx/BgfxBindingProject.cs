@@ -9,16 +9,17 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Toolchains.Bgfx;
 
-internal static class BgfxBindingProject
-{
-    internal static async Task<string> PrepareAsync(
+internal sealed class BgfxBindingProject(
+    BgfxBuildRequest request,
+    BgfxNativeBuildProfile profile
+) {
+    internal async Task<string> PrepareAsync(
         NativeBuildContext context,
-        BgfxBuildRequest request,
-        BgfxNativeBuildProfile profile,
         string source,
         CancellationToken cancellationToken
     ) {
         var nativeCMakeExecutor = new NativeCMakeExecutor();
+        var atomicFile = new AtomicFile();
         context.RequireBindings(request.component);
         string definition = Path.Combine(request.component.GetToolchainRoot(context.engineRoot), "Native", "SharedBindings");
         string build = await nativeCMakeExecutor.BuildAsync(
@@ -40,11 +41,11 @@ internal static class BgfxBindingProject
                       + "project \"bgfx-shared-lib\"\nconfiguration {}\n"
                       + "links { " + Literal(linking.reference) + " }\n"
                       + "linkoptions { " + string.Join(", ", linking.arguments.Select(Literal)) + " }\n";
-        AtomicFile.WriteAllBytes(script, Encoding.UTF8.GetBytes(text));
+        atomicFile.WriteAllBytes(script, Encoding.UTF8.GetBytes(text));
         return script;
     }
 
-    private static string Literal(string value)
+    private string Literal(string value)
     {
         if (value.AsSpan().IndexOfAnyInRange('\0', '\x1f') >= 0)
         {

@@ -106,7 +106,7 @@ public sealed partial class RenderRuntime
             m_retirement.Add(m_extensions.Dispose);
             m_retirement.Add(() =>
             {
-                m_graphicsSettings.Clear();
+                m_graphicsSettings.Retire();
                 m_requestProviders = null;
                 lock (m_requestLock)
                 {
@@ -153,7 +153,7 @@ public sealed partial class RenderRuntime
         {
             m_extensions.Retire(m_retirement);
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -175,7 +175,7 @@ public sealed partial class RenderRuntime
         {
             m_resourceService.Dispose();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             m_resourceServiceNeedsFrameProgress = true;
             try
@@ -209,7 +209,7 @@ public sealed partial class RenderRuntime
             m_frameOpen = true;
             m_resourceServiceNeedsFrameProgress = false;
         }
-        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is null)
         {
             throw new RetirementPendingException(
                 "Rendering resources remain pending while the owner advances a retirement frame.",
@@ -232,7 +232,7 @@ public sealed partial class RenderRuntime
         {
             m_extensions.Retire(resources);
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }

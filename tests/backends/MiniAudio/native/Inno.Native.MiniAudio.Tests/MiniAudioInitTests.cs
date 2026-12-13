@@ -16,12 +16,13 @@ public sealed class MiniAudioInitTests
     [Fact]
     public unsafe void VersionLoadsTheCompleteNativeFunctionTable()
     {
+        using var module = new MiniAudioNativeModule();
         uint major = 0;
         uint minor = 0;
         uint revision = 0;
 
-        MiniAudio.Raw.Version(&major, &minor, &revision);
-        string? version = Marshal.PtrToStringUTF8((nint)MiniAudio.Raw.VersionString());
+        module.context.Raw.Version(&major, &minor, &revision);
+        string? version = Marshal.PtrToStringUTF8((nint)module.context.Raw.VersionString());
 
         m_output.WriteLine($"miniaudio version: {version}");
         Assert.Equal((uint)0, major);
@@ -33,15 +34,16 @@ public sealed class MiniAudioInitTests
     [Fact]
     public unsafe void EngineInitializesWithoutAnAudioDevice()
     {
-        MaEngineConfig config = MiniAudio.EngineConfigInit();
+        using var module = new MiniAudioNativeModule();
+        MaEngineConfig config = module.context.EngineConfigInit();
         config.NoDevice = 1;
         config.Channels = 2;
         config.SampleRate = 48_000;
         MaEngine engine = default;
 
-        MaResult result = MiniAudio.Raw.EngineInit(&config, &engine);
+        MaResult result = module.context.Raw.EngineInit(&config, &engine);
         Assert.Equal(MaResult.MA_SUCCESS, result);
 
-        MiniAudio.Raw.EngineUninit(&engine);
+        module.context.Raw.EngineUninit(&engine);
     }
 }

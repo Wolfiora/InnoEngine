@@ -6,9 +6,9 @@ using System.Linq;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptSourceLocations
+internal sealed class ScriptSourceLocations
 {
-    internal static ImmutableArray<KeyValuePair<string, string>> CreatePathMap(IReadOnlyList<ScriptSourceInput> sources)
+    internal ImmutableArray<KeyValuePair<string, string>> CreatePathMap(IReadOnlyList<ScriptSourceInput> sources)
         => sources
             .Select(static source => new KeyValuePair<string, string>(
                 Path.GetDirectoryName(source.sourcePath)!,
@@ -20,11 +20,11 @@ internal static class ScriptSourceLocations
             .ThenBy(static mapping => mapping.Key, StringComparer.Ordinal)
             .ToImmutableArray();
 
-    internal static string CreateProjectPathMap(IReadOnlyList<ScriptSourceInput> sources)
+    internal string CreateProjectPathMap(IReadOnlyList<ScriptSourceInput> sources)
     {
         string value = string.Join(
             ",",
-            CreatePathMap(sources).Select(static mapping => (
+            CreatePathMap(sources).Select(mapping => (
                 EscapeSeparators(mapping.Key) + "=" + EscapeSeparators(mapping.Value)
             ))
         );
@@ -34,6 +34,6 @@ internal static class ScriptSourceLocations
             .Replace(";", "%3B", StringComparison.Ordinal);
     }
 
-    private static string EscapeSeparators(string value)
+    private string EscapeSeparators(string value)
         => value.Replace(",", ",,", StringComparison.Ordinal).Replace("=", "==", StringComparison.Ordinal);
 }

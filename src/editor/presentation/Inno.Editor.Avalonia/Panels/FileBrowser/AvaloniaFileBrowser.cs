@@ -23,23 +23,19 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaFileBrowser : Grid
 {
+    private readonly EditorIcons m_icons = new();
+    private readonly AvaloniaRenameGesture m_rename = new();
     private readonly IEditorInteractionHost m_interactions;
     private readonly Action<Action> m_enqueue;
     private readonly Action<EditorActionRequest> m_execute;
     private readonly AvaloniaItemActions m_itemActions;
     private readonly ListBox m_entries = new() { SelectionMode = SelectionMode.Multiple };
     private readonly ComboBox m_source = new() { ItemsSource = new[] { "Assets", "Plugin" }, SelectedIndex = 0 };
-    private readonly Button m_back = CreateNavigationButton(Geometry.Parse("M 10 4 L 6 8 L 10 12"), "Back");
-    private readonly Button m_forward = CreateNavigationButton(EditorIcons.FORWARD_CHEVRON, "Forward");
+    private readonly Button m_back;
+    private readonly Button m_forward;
+    private readonly Button m_createFolder;
 
-    private readonly Button m_createFolder = CreateNavigationButton(
-        Geometry.Parse(
-            "M 1.5 4 Q 1.5 3 2.5 3 H 5.5 L 7 5 H 13.5 Q 14.5 5 14.5 6 V 12 Q 14.5 13 13.5 13 H 2.5 Q 1.5 13 1.5 12 Z M 6 9 H 10 M 8 7 V 11"
-        ),
-        "New Folder"
-    );
-
-    private AssetPath? m_directory = AssetPath.Project(string.Empty);
+    private AssetPath? m_directory = new AssetPath(new AssetSourceID(), string.Empty);
     private long m_assetRevision = -1;
     private ulong m_selectionVersion;
     private bool m_refreshEntries = true;
@@ -52,9 +48,18 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         Action<Action> enqueue,
         Action<EditorActionRequest> execute
     ) {
+        m_plugins = CreateFolderItem("Plugin", isExpanded: true);
         m_interactions = interactions;
         m_enqueue = enqueue;
         m_execute = execute;
+        m_back = CreateNavigationButton(Geometry.Parse("M 10 4 L 6 8 L 10 12"), "Back");
+        m_forward = CreateNavigationButton(Geometry.Parse("M 6 4 L 10 8 L 6 12"), "Forward");
+        m_createFolder = CreateNavigationButton(
+            Geometry.Parse(
+                "M 1.5 4 Q 1.5 3 2.5 3 H 5.5 L 7 5 H 13.5 Q 14.5 5 14.5 6 V 12 Q 14.5 13 13.5 13 H 2.5 Q 1.5 13 1.5 12 Z M 6 9 H 10 M 8 7 V 11"
+            ),
+            "New Folder"
+        );
         m_itemActions = new AvaloniaItemActions(interactions, Enqueue);
         RowDefinitions = new RowDefinitions("Auto,*");
 
@@ -82,7 +87,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         {
             if (!m_updating)
             {
-                Navigate(m_source.SelectedIndex == 0 ? AssetPath.Project(string.Empty) : null);
+                Navigate(m_source.SelectedIndex == 0 ? new AssetPath(new AssetSourceID(), string.Empty) : null);
             }
         };
 
@@ -110,7 +115,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         ) =>
         {
             ListBoxItem? item = (args.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
-            if (!InlineEditableCaption.IsEditingSource(args.Source) && item?.DataContext is EntryRow entry)
+            if (!m_rename.IsEditingSource(args.Source) && item?.DataContext is EntryRow entry)
             {
                 OpenEntry(entry);
                 args.Handled = true;
@@ -124,7 +129,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
             ) =>
             {
                 if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.None && m_entries.SelectedItem is EntryRow selected
-                    && !InlineEditableCaption.IsEditingSource(args.Source)
+                    && !m_rename.IsEditingSource(args.Source)
                 ) {
                     OpenEntry(selected);
                     args.Handled = true;
@@ -526,7 +531,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
             entries = pipeline.GetFileSystemEntries().Where(entry => entry.assetPath.localPath.Length > 0);
             entries = directory is { } current
                       ? entries.Where(entry => entry.source == current.source)
-                      : entries.Where(entry => entry.source != AssetSourceID.project && m_fileMounts.ContainsKey(entry.source));
+                      : entries.Where(entry => entry.source != new AssetSourceID() && m_fileMounts.ContainsKey(entry.source));
         }
         else
         {
@@ -583,7 +588,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
             .ThenBy(static entry => entry.name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static entry => entry.name, StringComparer.Ordinal);
 
-    private static EntryRow CreateChildEntry(
+    private EntryRow CreateChildEntry(
         EditorTypeIcons icons,
         EntryRow primary,
         AssetChildInfo child,
@@ -600,25 +605,25 @@ internal sealed partial class AvaloniaFileBrowser : Grid
         child
     );
 
-    private static EntryRow CreateEntry(
+    private EntryRow CreateEntry(
         EditorTypeIcons icons,
         AssetFileEntry entry,
         string? searchFolder = null
     ) => new(
         entry.assetPath,
         entry.parentAssetPath,
-        EditorObjectReference.Capture(entry),
+        new EditorObjectReference(entry),
         entry.name,
         entry.isDirectory,
         entry.isSample,
-        entry.isDirectory ? EditorIcons.Resolve(IconIDs.FOLDER) : icons.GetAssetIcon(entry.assetPath),
+        entry.isDirectory ? m_icons.Resolve(IconIDs.FOLDER) : icons.GetAssetIcon(entry.assetPath),
         searchFolder
     );
 
-    private static string DisplaySearchFolder(AssetPath folder)
+    private string DisplaySearchFolder(AssetPath folder)
     {
         string location = FormatLocation(folder, editing: true);
-        return folder.source == AssetSourceID.project
+        return folder.source == new AssetSourceID()
                ? @"Assets:\" + (location.Length > 0 ? location : "~")
                : @"Plugins:\" + location;
     }

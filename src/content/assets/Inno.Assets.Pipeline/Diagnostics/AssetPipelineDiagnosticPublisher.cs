@@ -29,7 +29,8 @@ internal sealed class AssetPipelineDiagnosticPublisher
         m_diagnostics.Set(
             m_sourceDatabase,
             [
-            Diagnostic.Error(
+            new Diagnostic(
+                DiagnosticSeverity.Error,
                 "ASSET-SOURCE",
                 $"Incremental refresh failed: {refreshException.Message} "
                 + $"Recovery rescan failed: {recoveryException.Message}"

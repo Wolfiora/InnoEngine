@@ -19,8 +19,8 @@ internal sealed class RunTestsAction(
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionArgumentContext<EditorTestRun> context)
         => interactions.TryGetModule(out IEditorPlayMode? playMode) && playMode is { isPlaying: true }
-           ? EditorActionAvailability.Unavailable("Exit Play Mode before running project tests.")
-           : EditorActionAvailability.available;
+           ? new EditorActionAvailability("Exit Play Mode before running project tests.")
+           : new EditorActionAvailability();
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<EditorTestRun> context)
@@ -41,10 +41,7 @@ internal sealed class RunTestsAction(
             string totals = $"Discovered {discovered.ToString(CultureInfo.InvariantCulture)}; "
                             + $"matched {matched.ToString(CultureInfo.InvariantCulture)}; "
                             + $"total {results.Count.ToString(CultureInfo.InvariantCulture)}; passed 0; failed 0.";
-            return EditorActionResult.Failure(
-                EditorActionStatus.Failed,
-                $"{outcome} {repair} Inspect test/list. {totals}"
-            );
+            return new EditorActionResult(EditorActionStatus.Failed, $"{outcome} {repair} Inspect test/list. {totals}");
         }
 
         int failed = results.Count(static result => !result.passed);
@@ -55,8 +52,8 @@ internal sealed class RunTestsAction(
             ["failed"] = failed.ToString(CultureInfo.InvariantCulture)
         };
         return failed == 0
-               ? EditorActionResult.SuccessWithValues(values)
-               : EditorActionResult.Failure(
+               ? new EditorActionResult(values)
+               : new EditorActionResult(
                    EditorActionStatus.Failed,
                    $"{failed} of {results.Count} tests failed: "
                    + string.Join(

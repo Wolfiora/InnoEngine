@@ -4,6 +4,10 @@
              xmlns:editor="using:Inno.Editor.Avalonia"
              x:Class="Inno.Editor.Avalonia.EditorWorkbench"
              Focusable="True" IsTabStop="False">
+  <UserControl.Resources>
+    <GridLength x:Key="RegionGutter">5</GridLength>
+    <GridLength x:Key="RailWidth">38</GridLength>
+  </UserControl.Resources>
   <Grid RowDefinitions="Auto,*,Auto">
     <Grid Background="{DynamicResource EditorTitleToolbarBrush}">
       <Grid x:Name="TitleToolbar" ColumnDefinitions="*,Auto,*">
@@ -13,7 +17,7 @@
         <Grid ColumnDefinitions="Auto,Auto,*" HorizontalAlignment="Left" VerticalAlignment="Center"
               ClipToBounds="True">
           <Menu x:Name="MainMenu" Height="30" Padding="0" PointerEntered="OnMenuPointerEntered">
-            <MenuItem x:Name="MainMenuEntry" Width="{Binding Value, Source={x:Static editor:EditorWorkbench.RAIL_WIDTH}}" Height="30"
+            <MenuItem x:Name="MainMenuEntry" Width="{Binding Value, Source={StaticResource RailWidth}}" Height="30"
                       Margin="0" Padding="0" AutomationProperties.Name="Main menu" ToolTip.Tip="Main menu">
               <MenuItem.Header>
                 <Image Source="{StaticResource EditorLogoDrawing}" Width="22" Height="22"
@@ -81,17 +85,17 @@
       </Grid.Styles>
       <Grid.RowDefinitions>
         <RowDefinition Height="3*" MinHeight="140" />
-        <RowDefinition Height="{x:Static editor:EditorWorkbench.REGION_GUTTER}" />
+        <RowDefinition Height="{StaticResource RegionGutter}" />
         <RowDefinition Height="*" MinHeight="84" />
       </Grid.RowDefinitions>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.RAIL_WIDTH}" />
+        <ColumnDefinition Width="{StaticResource RailWidth}" />
         <ColumnDefinition Width="256*" />
-        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.REGION_GUTTER}" />
+        <ColumnDefinition Width="{StaticResource RegionGutter}" />
         <ColumnDefinition Width="640*" MinWidth="240" />
-        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.REGION_GUTTER}" />
+        <ColumnDefinition Width="{StaticResource RegionGutter}" />
         <ColumnDefinition Width="304*" />
-        <ColumnDefinition Width="{x:Static editor:EditorWorkbench.RAIL_WIDTH}" />
+        <ColumnDefinition Width="{StaticResource RailWidth}" />
       </Grid.ColumnDefinitions>
       <editor:AvaloniaDockRail x:Name="LeftRail" Margin="4,2" Spacing="4" Background="Transparent" />
       <Border x:Name="LeftPane" Grid.Column="1" Classes="editor-panel">

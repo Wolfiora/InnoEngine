@@ -3,9 +3,9 @@ using System.Collections.Generic;
 
 namespace Inno.Rendering;
 
-internal static partial class RenderGraphCompiler
+internal sealed partial class RenderGraphCompiler
 {
-    private static int[] AllocateTextureSlots(
+    private int[] AllocateTextureSlots(
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderPassRecord> passes,
         IReadOnlyDictionary<int, int> schedulePositions
@@ -21,7 +21,7 @@ internal static partial class RenderGraphCompiler
         schedulePositions
     );
 
-    private static int[] AllocateBufferSlots(
+    private int[] AllocateBufferSlots(
         IReadOnlyList<RenderBufferRecord> buffers,
         IReadOnlyList<RenderPassRecord> passes,
         IReadOnlyDictionary<int, int> schedulePositions
@@ -37,7 +37,7 @@ internal static partial class RenderGraphCompiler
         schedulePositions
     );
 
-    private static int[] AllocateSlots(
+    private int[] AllocateSlots(
         int resourceCount,
         Func<int, bool> isImported,
         Func<int, int, bool> descriptorsEqual,

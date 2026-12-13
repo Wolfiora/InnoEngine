@@ -158,7 +158,7 @@ internal sealed class BgfxPreprocessorExpression(IReadOnlyList<BgfxSourceToken> 
     private void Fail(string message)
         => throw new BgfxSourceSyntaxException(message, tokens[Math.Clamp(m_offset, 0, tokens.Count - 1)].position);
 
-    private static int Precedence(string operation)
+    private int Precedence(string operation)
         => operation switch
     {
         "||" => 1,

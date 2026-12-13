@@ -10,7 +10,7 @@ internal sealed class AutomationPngArtifactAction : EditorAction
     internal const string BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
 
     protected override EditorActionResult Execute(EditorActionContext context)
-        => EditorActionResult.SuccessWithArtifact(
+        => new EditorActionResult(
             new Dictionary<string, string> { ["publication"] = "saved" },
             new EditorActionArtifact("image/png", Convert.FromBase64String(BASE64))
         );

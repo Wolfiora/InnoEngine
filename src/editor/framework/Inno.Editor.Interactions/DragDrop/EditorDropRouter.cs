@@ -10,6 +10,7 @@ internal sealed class EditorDropRouter(
     IReadOnlyDictionary<IdentityDomainID, IdentityAllocator> identityDomains,
     Logger log
 ) {
+    private readonly EditorTypeDistance m_editorTypeDistance = new();
     private readonly HashSet<string> m_queryFailures = new(StringComparer.Ordinal);
     private EditorDragData? m_activeDrag;
 
@@ -65,7 +66,7 @@ internal sealed class EditorDropRouter(
         if (!TryResolve(identity, context, out EditorExtensionCatalog.DropRegistration? registration)
             || registration is null
         ) {
-            return EditorDropStatus.rejected;
+            return new EditorDropStatus(false, EditorDropVisual.None);
         }
         try
         {
@@ -81,7 +82,7 @@ internal sealed class EditorDropRouter(
             {
                 log.Write(LogLevel.Error, "Editor drop query failed: {0}", [exception]);
             }
-            return EditorDropStatus.rejected;
+            return new EditorDropStatus(false, EditorDropVisual.None);
         }
     }
 
@@ -92,13 +93,13 @@ internal sealed class EditorDropRouter(
         if (!TryResolve(identity, context, out EditorExtensionCatalog.DropRegistration? registration)
             || registration is null
         ) {
-            return EditorDropResult.rejected;
+            return new EditorDropResult(false);
         }
         try
         {
             if (!registration.drop.Query(context).canDrop)
             {
-                return EditorDropResult.rejected;
+                return new EditorDropResult(false);
             }
             EditorDropResult result = registration.drop.Drop(context);
             if (result.accepted)
@@ -110,7 +111,7 @@ internal sealed class EditorDropRouter(
         catch (Exception exception)
         {
             log.Write(LogLevel.Error, "Editor drop failed: {0}", [exception]);
-            return EditorDropResult.rejected;
+            return new EditorDropResult(false);
         }
     }
 
@@ -144,8 +145,8 @@ internal sealed class EditorDropRouter(
             {
                 continue;
             }
-            if (!EditorTypeDistance.TryGet(sourceType, registration.sourceType, out int sourceDistance)
-                || !EditorTypeDistance.TryGet(targetType, registration.targetType, out int targetDistance)
+            if (!m_editorTypeDistance.TryGet(sourceType, registration.sourceType, out int sourceDistance)
+                || !m_editorTypeDistance.TryGet(targetType, registration.targetType, out int targetDistance)
             ) {
                 continue;
             }

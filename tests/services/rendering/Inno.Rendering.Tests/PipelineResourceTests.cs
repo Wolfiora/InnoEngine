@@ -213,7 +213,7 @@ public sealed class PipelineResourceTests
             RenderFrontFace.Clockwise,
             RenderDepthCompare.GreaterEqual,
             false,
-            RenderBlendState.premultiplied,
+            new RenderBlendState(RenderBlendMode.Premultiplied),
             0x07,
             false,
             RenderPrimitiveTopology.LineList
@@ -229,7 +229,7 @@ public sealed class PipelineResourceTests
         Assert.Equal(RenderFrontFace.Clockwise, raster.frontFace);
         Assert.Equal(RenderDepthCompare.GreaterEqual, raster.depthCompare);
         Assert.False(raster.depthWrite);
-        Assert.Equal(RenderBlendState.premultiplied, raster.blend);
+        Assert.Equal(new RenderBlendState(RenderBlendMode.Premultiplied), raster.blend);
         Assert.Equal((byte)0x07, raster.colorWriteMask);
         Assert.False(raster.multisampling);
         Assert.Equal(RenderPrimitiveTopology.LineList, raster.topology);

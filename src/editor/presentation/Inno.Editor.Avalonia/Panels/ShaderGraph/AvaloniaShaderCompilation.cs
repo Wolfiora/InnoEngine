@@ -20,7 +20,7 @@ internal sealed class AvaloniaShaderCompilation(
         Guid owner,
         GraphDocument draft,
         ulong revision
-    ) => compiler.RequestDraft(owner, draft, revision, RenderShaderVariant.empty);
+    ) => compiler.RequestDraft(owner, draft, revision, new RenderShaderVariant());
 
     internal GraphDocument PrepareDraft(GraphDocument draft) => providers.PrepareDraft(draft);
 

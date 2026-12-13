@@ -28,9 +28,9 @@ public sealed class AnimationRuntimeTests
         AnimationPlaybackHandle previous = default;
         for (int frame = 0; frame < 256; frame++)
         {
-            AnimationPlaybackHandle current = runtime.Play(CreateClip(), AnimationTarget.samplingOnly);
+            AnimationPlaybackHandle current = runtime.Play(CreateClip(), new AnimationTarget());
             Assert.NotEqual(previous, current);
-            Assert.Throws<InvalidOperationException>(() => runtime.Play(CreateClip(), AnimationTarget.samplingOnly));
+            Assert.Throws<InvalidOperationException>(() => runtime.Play(CreateClip(), new AnimationTarget()));
             Assert.Equal(1, runtime.playbackCount);
             Assert.True(runtime.Stop(current));
             Assert.False(runtime.Stop(previous));
@@ -46,7 +46,7 @@ public sealed class AnimationRuntimeTests
         var events = new EventDispatcher();
         var sink = new RecordingSink();
         using var runtime = new AnimationRuntime(events, sink);
-        AnimationPlaybackHandle handle = runtime.Play(CreateClip(), AnimationTarget.samplingOnly);
+        AnimationPlaybackHandle handle = runtime.Play(CreateClip(), new AnimationTarget());
 
         runtime.Update(0.5f, 0.5f);
 
@@ -59,7 +59,7 @@ public sealed class AnimationRuntimeTests
         Assert.True(runtime.Stop(handle));
         Assert.False(runtime.TryGetState(handle, out _, out _));
 
-        AnimationPlaybackHandle replacement = runtime.Play(CreateClip(), AnimationTarget.samplingOnly);
+        AnimationPlaybackHandle replacement = runtime.Play(CreateClip(), new AnimationTarget());
         Assert.NotEqual(handle, replacement);
         Assert.False(runtime.Stop(handle));
     }
@@ -69,21 +69,21 @@ public sealed class AnimationRuntimeTests
     {
         var sink = new RecordingSink();
         using var runtime = new AnimationRuntime(new EventDispatcher(), sink);
-        _ = runtime.Play(CreateConstantClip(0f), AnimationTarget.samplingOnly, new AnimationPlayOptions
+        _ = runtime.Play(CreateConstantClip(0f), new AnimationTarget(), new AnimationPlayOptions
         {
             speed = 1f,
             weight = 1f,
             layer = 0,
             clock = AnimationClock.Scaled
         });
-        _ = runtime.Play(CreateConstantClip(0.25f), AnimationTarget.samplingOnly, new AnimationPlayOptions
+        _ = runtime.Play(CreateConstantClip(0.25f), new AnimationTarget(), new AnimationPlayOptions
         {
             speed = 1f,
             weight = 1f,
             layer = 2,
             clock = AnimationClock.Scaled
         });
-        _ = runtime.Play(CreateConstantClip(0.75f), AnimationTarget.samplingOnly, new AnimationPlayOptions
+        _ = runtime.Play(CreateConstantClip(0.75f), new AnimationTarget(), new AnimationPlayOptions
         {
             speed = 1f,
             weight = 3f / 4f,
@@ -105,7 +105,7 @@ public sealed class AnimationRuntimeTests
         List<AnimationMarkerEvent> markers = [];
         using IDisposable subscription = hub.Listen<AnimationMarkerEvent>(markers.Add);
         using var runtime = new AnimationRuntime(dispatcher, new RecordingSink());
-        AnimationPlaybackHandle handle = runtime.Play(CreateClip(), AnimationTarget.samplingOnly);
+        AnimationPlaybackHandle handle = runtime.Play(CreateClip(), new AnimationTarget());
 
         runtime.Update(1f, 1f);
         dispatcher.Flush();
@@ -166,7 +166,7 @@ public sealed class AnimationRuntimeTests
                     new AnimationKeyframe(
                         0f,
                         new AnimationValue(AnimationValueKind.Scalar, 0f)
-                    ) { outgoingCurve = AnimationBezierCurve.linear },
+                    ) { outgoingCurve = new AnimationBezierCurve() },
                     new AnimationKeyframe(1f, new AnimationValue(AnimationValueKind.Scalar, 1f))
                 ]
             )

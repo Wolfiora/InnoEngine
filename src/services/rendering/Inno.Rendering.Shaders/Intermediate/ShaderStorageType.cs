@@ -8,6 +8,64 @@ namespace Inno.Rendering.Shaders;
 /// </summary>
 public sealed class ShaderStorageType
 {
+    /// <summary>
+    /// Creates a structured storage buffer with an explicit element layout.
+    /// </summary>
+    /// <param name="element">
+    /// Non-void value layout; resources cannot be embedded in buffer elements.
+    /// </param>
+    /// <param name="access">
+    /// Permitted memory operations.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The element contains void or resource handles.
+    /// </exception>
+    public ShaderStorageType(
+        ShaderSourceType element,
+        RenderStorageAccess access
+    ) : this(element, access, null, RenderTextureDimension.Texture2D, false)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ValidateElement(element);
+    }
+
+    /// <summary>
+    /// Creates a formatted storage image; target capabilities must separately support its access and format.
+    /// </summary>
+    /// <param name="format">
+    /// Linear, non-depth image format supported by the rendering contract.
+    /// </param>
+    /// <param name="access">
+    /// Permitted memory operations.
+    /// </param>
+    /// <param name="dimension">
+    /// Two-dimensional or three-dimensional image shape.
+    /// </param>
+    /// <param name="array">
+    /// Whether a two-dimensional image is an array.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The format or shape cannot represent storage image operations.
+    /// </exception>
+    public ShaderStorageType(
+        RenderTextureFormat format,
+        RenderStorageAccess access,
+        RenderTextureDimension dimension = RenderTextureDimension.Texture2D,
+        bool array = false
+    ) : this(new ShaderSourceType("float4"), access, format, dimension, array)
+    {
+        if (!Enum.IsDefined(format)
+            || format is RenderTextureFormat.RGBA8Srgb or RenderTextureFormat.Depth24Stencil8 or RenderTextureFormat.Depth32Float
+        ) {
+            throw new ArgumentException("A storage image requires a linear color format.", nameof(format));
+        }
+        if (dimension is not (RenderTextureDimension.Texture2D or RenderTextureDimension.Texture3D)
+            || (array && dimension != RenderTextureDimension.Texture2D)
+        ) {
+            throw new ArgumentException("Storage images support 2D, 2D array or 3D shapes.", nameof(dimension));
+        }
+    }
+
     private ShaderStorageType(
         ShaderSourceType valueType,
         RenderStorageAccess access,
@@ -69,71 +127,7 @@ public sealed class ShaderStorageType
         => other is not null && access == other.access && format == other.format && dimension == other.dimension
            && array == other.array && valueType.IsEquivalentTo(other.valueType);
 
-    /// <summary>
-    /// Creates a structured storage buffer with an explicit element layout.
-    /// </summary>
-    /// <param name="element">
-    /// Non-void value layout; resources cannot be embedded in buffer elements.
-    /// </param>
-    /// <param name="access">
-    /// Permitted memory operations.
-    /// </param>
-    /// <returns>
-    /// An immutable storage buffer description.
-    /// </returns>
-    /// <exception cref="ArgumentException">
-    /// The element contains void or resource handles.
-    /// </exception>
-    public static ShaderStorageType Buffer(
-        ShaderSourceType element,
-        RenderStorageAccess access
-    ) {
-        ArgumentNullException.ThrowIfNull(element);
-        ValidateElement(element);
-        return new(element, access, null, RenderTextureDimension.Texture2D, false);
-    }
-
-    /// <summary>
-    /// Creates a formatted storage image; target capabilities must separately support its access and format.
-    /// </summary>
-    /// <param name="format">
-    /// Linear, non-depth image format supported by the rendering contract.
-    /// </param>
-    /// <param name="access">
-    /// Permitted memory operations.
-    /// </param>
-    /// <param name="dimension">
-    /// Two-dimensional or three-dimensional image shape.
-    /// </param>
-    /// <param name="array">
-    /// Whether a two-dimensional image is an array.
-    /// </param>
-    /// <returns>
-    /// An immutable image description with float4 load/store values.
-    /// </returns>
-    /// <exception cref="ArgumentException">
-    /// The format or shape cannot represent storage image operations.
-    /// </exception>
-    public static ShaderStorageType Image(
-        RenderTextureFormat format,
-        RenderStorageAccess access,
-        RenderTextureDimension dimension = RenderTextureDimension.Texture2D,
-        bool array = false
-    ) {
-        if (!Enum.IsDefined(format)
-            || format is RenderTextureFormat.RGBA8Srgb or RenderTextureFormat.Depth24Stencil8 or RenderTextureFormat.Depth32Float
-        ) {
-            throw new ArgumentException("A storage image requires a linear color format.", nameof(format));
-        }
-        if (dimension is not (RenderTextureDimension.Texture2D or RenderTextureDimension.Texture3D)
-            || (array && dimension != RenderTextureDimension.Texture2D)
-        ) {
-            throw new ArgumentException("Storage images support 2D, 2D array or 3D shapes.", nameof(dimension));
-        }
-        return new(ShaderSourceType.Atomic("float4"), access, format, dimension, array);
-    }
-
-    private static void ValidateElement(ShaderSourceType type)
+    private void ValidateElement(ShaderSourceType type)
     {
         if (type.id == "void" || type.storage is not null || type.id.StartsWith("sampled-texture", StringComparison.Ordinal))
         {

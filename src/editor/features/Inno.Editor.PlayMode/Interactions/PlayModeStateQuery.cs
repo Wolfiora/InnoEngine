@@ -21,7 +21,7 @@ internal sealed class PlayModeStateQuery(EditorPlayModeModule playMode) : Editor
             state?.frameCount ?? playMode.frameCount,
             playMode.lastFailure,
             state?.randomSeed ?? playMode.session?.randomSeed,
-            playMode.PresentedScenes(state?.sceneIDs).Select(EditorObjectReference.Capture).ToArray(),
+            playMode.PresentedScenes(state?.sceneIDs).Select(static target => new EditorObjectReference(target)).ToArray(),
             playMode.outputGeneration
         );
     }

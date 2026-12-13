@@ -23,6 +23,7 @@ public sealed class FilePlayerSupportPackPreparation
     private readonly PlayerSupportPackPreparationIdentity.Reader m_playerSupportPackPreparationIdentityReader = new();
     private readonly ProductNativeDeployment m_productNativeDeployment = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly PathBoundary m_paths = new();
     private readonly BuildTargetID m_target;
     private readonly IPlayerSupportPackValidator m_validator;
     private readonly string m_runtimeIdentifier;
@@ -158,8 +159,8 @@ public sealed class FilePlayerSupportPackPreparation
     ) {
         ArgumentNullException.ThrowIfNull(context);
         cancellationToken.ThrowIfCancellationRequested();
-        string project = PathBoundary.Resolve(context.engineRoot, m_productProject);
-        string template = PathBoundary.Resolve(context.engineRoot, m_templateFile);
+        string project = m_paths.Resolve(context.engineRoot, m_productProject);
+        string template = m_paths.Resolve(context.engineRoot, m_templateFile);
         if (!File.Exists(template))
         {
             throw new FileNotFoundException("The Player publication template is absent.", template);
@@ -301,11 +302,11 @@ public sealed class FilePlayerSupportPackPreparation
         await CopyNativeRuntimeAsync(products, context.stagingDirectory, cancellationToken).ConfigureAwait(false);
         string link = Path.Combine(context.stagingDirectory, "PlayerLink");
         Directory.CreateDirectory(link);
-        File.Copy(PathBoundary.Resolve(context.engineRoot, m_templateFile), Path.Combine(link, "Player.csproj"));
+        File.Copy(m_paths.Resolve(context.engineRoot, m_templateFile), Path.Combine(link, "Player.csproj"));
         foreach (string input in m_linkInputs)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string source = PathBoundary.Resolve(context.engineRoot, input);
+            string source = m_paths.Resolve(context.engineRoot, input);
             File.Copy(source, Path.Combine(link, Path.GetFileName(source)));
         }
         await m_playerSupportPackFiles.CopyPlayerSourcesAsync(

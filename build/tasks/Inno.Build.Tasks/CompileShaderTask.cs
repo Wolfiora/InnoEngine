@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -11,6 +12,7 @@ using Inno.Build.Toolchains.Bgfx;
 using Inno.Build.Toolchains.Bgfx.Shaders;
 using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Core.IO;
+using Inno.Core.Jobs;
 using Inno.Rendering;
 
 using BuildTask = Microsoft.Build.Utilities.Task;
@@ -29,6 +31,11 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
     private readonly StandardBuildCaches m_standardBuildCaches = new();
     private readonly StandardBuildDistribution.Factory m_standardBuildDistributionFactory = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
+    private readonly GraphicsApiParser m_graphicsApiParser = new();
+
+    private readonly FileLeaseSource m_leases = new();
+    private readonly ProcessDirectoryStore m_directories = new();
+    private readonly AtomicDirectory m_atomicDirectory = new();
     private readonly object m_gate = new();
     private CancellationTokenSource? m_cancellation;
     private bool m_canceled;
@@ -110,11 +117,11 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
             BgfxShaderTargetProfile platform = m_standardBuildDistributionFactory
                 .Create(execution)
                 .ResolveShaderTarget(new BuildTargetID(Target));
-            if (!GraphicsApi.TryParse(Renderer, out GraphicsApi renderer))
+            if (!m_graphicsApiParser.TryParse(Renderer, out GraphicsApi renderer))
             {
                 throw new ArgumentException("The shader platform or rendering API is invalid.");
             }
-            ToolRunner tools = PrepareTools(out string compilerFingerprint, out BuildArtifactReadLease toolLease, cancellation.Token);
+            string[] tools = PrepareTools(out string compilerFingerprint, out BuildArtifactReadLease toolLease, cancellation.Token);
             using BuildArtifactReadLease toolOwnership = toolLease;
             CompileProduct(tools, compilerFingerprint, platform, renderer, cancellation.Token);
             return true;
@@ -145,7 +152,7 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         }
     }
 
-    private ToolRunner PrepareTools(
+    private string[] PrepareTools(
         out string compilerFingerprint,
         out BuildArtifactReadLease reading,
         CancellationToken cancellationToken
@@ -173,7 +180,7 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
             "native",
             ToolTarget + "-" + context.configuration + ".lock"
         );
-        using FileLease lease = FileLease.AcquireAsync(leasePath, Timeout.InfiniteTimeSpan, cancellationToken)
+        using FileLease lease = m_leases.AcquireAsync(leasePath, Timeout.InfiniteTimeSpan, cancellationToken)
             .GetAwaiter()
             .GetResult();
         using FileLease publicationUse = new BuildCachePublisher(
@@ -240,6 +247,8 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
                 context.statistics.nativeProcesses
             );
         }
+        compilerFingerprint = record[1];
+        string[] files = record[2..];
         reading = m_buildArtifactReadLeaseSource
             .AcquireAsync(
                 record[0],
@@ -251,28 +260,11 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
             .AsTask()
             .GetAwaiter()
             .GetResult();
-        try
-        {
-            string extension = execution.host.services.executableExtension;
-            Dictionary<BgfxTool, string> executables = [];
-            foreach (BgfxTool tool in Enum.GetValues<BgfxTool>())
-            {
-                string name = tool.ToString().ToLowerInvariant() + extension;
-                executables.Add(tool, record.Skip(2).Single(path => Path.GetFileName(path) == name));
-            }
-            compilerFingerprint = record[1];
-            string includes = Path.GetDirectoryName(record.Skip(2).Single(path => Path.GetFileName(path) == "bgfx_shader.sh"))!;
-            return new ToolRunner(executables, includes, execution.host.services.workspaces);
-        }
-        catch
-        {
-            reading.Dispose();
-            throw;
-        }
+        return files;
     }
 
     private void CompileProduct(
-        ToolRunner tools,
+        string[] tools,
         string compilerFingerprint,
         BgfxShaderTargetProfile platform,
         GraphicsApi renderer,
@@ -286,10 +278,10 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         }
         string directory = Path.GetDirectoryName(outputs)!;
         string runtime = Path.GetDirectoryName(typeof(CompileShaderTask).Assembly.Location)!;
-        using FileLease lease = FileLease.AcquireAsync(directory + ".lock", Timeout.InfiniteTimeSpan, cancellationToken)
+        using FileLease lease = m_leases.AcquireAsync(directory + ".lock", Timeout.InfiniteTimeSpan, cancellationToken)
             .GetAwaiter()
             .GetResult();
-        ShaderBuildInputs source = ShaderBuildInputs.Capture(AssetRoot, cancellationToken);
+        var source = new ShaderBuildInputs(AssetRoot, cancellationToken);
         string[] declarations =
         [
             source.fingerprint,
@@ -301,7 +293,8 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
             ShaderPath,
             Path.GetFileName(output)
         ];
-        NativeBuildInput[] inputs = Directory.EnumerateFiles(runtime, "*.dll")
+        NativeBuildInput[] inputs = Directory.EnumerateFiles(runtime)
+            .Where(static path => Path.GetExtension(path) is ".dll" or ".json")
             .Order(StringComparer.Ordinal)
             .Select(path => new NativeBuildInput("compiler-runtime/" + Path.GetFileName(path), path))
             .ToArray();
@@ -311,7 +304,7 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
             Log.LogMessage(MessageImportance.Normal, "INNO-SHADER reused {0}: {1}", Renderer, fingerprint);
             return;
         }
-        using ProcessOwnedDirectory candidateOwner = ProcessOwnedDirectory.CreateAsync(Path.GetDirectoryName(directory)!, cancellationToken)
+        using ProcessOwnedDirectory candidateOwner = m_directories.CreateAsync(Path.GetDirectoryName(directory)!, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -320,22 +313,7 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         Directory.CreateDirectory(candidateOutputs);
         try
         {
-            using (ProcessOwnedDirectory compilation = m_standardBuildCaches.CreateShaderWorkspaceAsync(EngineRoot, cancellationToken)
-                .AsTask()
-                .GetAwaiter()
-                .GetResult()
-            ) {
-                ShaderArtifactBuilder.CompileGraphicsProgram(
-                    source,
-                    compilation,
-                    ShaderPath,
-                    platform,
-                    renderer,
-                    Path.Combine(candidateOutputs, Path.GetFileName(output)),
-                    tools,
-                    cancellationToken
-                );
-            }
+            CompileInWorker(tools, source.fingerprint, Path.Combine(candidateOutputs, Path.GetFileName(output)), cancellationToken);
             source.VerifyUnchanged(cancellationToken);
             if (m_nativeBuildFingerprint.Create(declarations, inputs, cancellationToken) != fingerprint)
             {
@@ -345,7 +323,7 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                AtomicDirectory.Install(candidate, directory);
+                m_atomicDirectory.Install(candidate, directory);
             }
             catch (DirectoryCleanupException cleanupFailure)
             {
@@ -356,6 +334,41 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         finally
         {
             candidateOwner.Dispose();
+        }
+    }
+
+    private void CompileInWorker(
+        string[] tools,
+        string fingerprint,
+        string output,
+        CancellationToken cancellationToken
+    ) {
+        // MSBuild loads each snapshot privately. Engine services require a process with its own default load context.
+        var start = new ProcessStartInfo(m_standardBuildEnvironment.ResolveManagedHost()) { UseShellExecute = false };
+        start.ArgumentList.Add(typeof(ShaderWorker).Assembly.Location);
+        start.ArgumentList.Add(EngineRoot);
+        start.ArgumentList.Add(ToolTarget);
+        start.ArgumentList.Add(Target);
+        start.ArgumentList.Add(Renderer);
+        start.ArgumentList.Add(AssetRoot);
+        start.ArgumentList.Add(fingerprint);
+        start.ArgumentList.Add(ShaderPath);
+        start.ArgumentList.Add(output);
+        foreach (string path in tools)
+        {
+            start.ArgumentList.Add(path);
+        }
+        ProcessOutput result = JobResourceManager.instance.RunProcessAsync(start, cancellationToken: cancellationToken)
+            .GetAwaiter()
+            .GetResult();
+        Log.LogMessage(MessageImportance.Normal, "{0}", result.output);
+        if (result.exitCode != 0)
+        {
+            throw new InvalidDataException($"Shader compilation exited with code {result.exitCode}. {result.error}");
+        }
+        if (result.error.Length > 0)
+        {
+            Log.LogMessage(MessageImportance.High, "{0}", result.error);
         }
     }
 }

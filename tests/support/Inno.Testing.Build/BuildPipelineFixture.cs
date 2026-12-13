@@ -40,6 +40,9 @@ namespace Inno.Testing.Build;
 
 public abstract class BuildPipelineFixture : PlayerSupportPackFixture
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly MacOSArm64BgfxShaderProfiles m_macShaders = new();
+    private readonly WindowsX64BgfxShaderProfiles m_windowsShaders = new();
     protected readonly AssetPipeline m_assets;
     protected readonly EngineHost m_engine;
     protected readonly IdentityAllocator m_identities = new();
@@ -83,7 +86,7 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
             m_identities,
             m_engine.diagnostics,
             m_engine.logs,
-            AssetPipelineOptions.Create(assetRoot, libraryRoot) with
+            new AssetPipelineOptions(assetRoot, libraryRoot) with
             {
                 enableFileSystemWatcher = false
             }
@@ -93,7 +96,7 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
             m_engine.types,
             m_engine.serialization,
             new ProjectID("tests.build"),
-            AssetSerializationContext.Create(m_assets)
+            m_assetSerializationContext.Create(m_assets)
         );
         m_plugins = new PluginEnvironment(
             m_assets,
@@ -139,8 +142,8 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
         scene.CreateObject("Player");
         Assert.True(
             m_assets.Save(
-                AssetPath.Project("Scenes/Startup.iscene"),
-                SceneAsset.Capture(scene, m_engine.serialization, m_assets)
+                new AssetPath(new AssetSourceID(), "Scenes/Startup.iscene"),
+                new SceneAsset(scene, m_engine.serialization, m_assets)
             )
         );
     }
@@ -163,8 +166,8 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
                     m_assets,
                     m_engine.serialization,
                     m_engine.types,
-                    MacOSArm64BgfxIntegration.shaderProfile,
-                    [GraphicsApi.metal],
+                    m_macShaders.target,
+                    [new GraphicsApi(GraphicsApi.METAL_ID)],
                     new ToolRunner()
                 )
             ),
@@ -174,12 +177,12 @@ public abstract class BuildPipelineFixture : PlayerSupportPackFixture
                     m_assets,
                     m_engine.serialization,
                     m_engine.types,
-                    WindowsX64BgfxIntegration.shaderProfile,
+                    m_windowsShaders.target,
                     [
-                        GraphicsApi.direct3D11,
-                        GraphicsApi.direct3D12,
-                        GraphicsApi.vulkan,
-                        GraphicsApi.openGL
+                        new GraphicsApi(GraphicsApi.DIRECT3D11_ID),
+                        new GraphicsApi(GraphicsApi.DIRECT3D12_ID),
+                        new GraphicsApi(GraphicsApi.VULKAN_ID),
+                        new GraphicsApi(GraphicsApi.OPEN_GL_ID)
                     ],
                     new ToolRunner()
                 )

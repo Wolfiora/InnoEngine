@@ -12,6 +12,8 @@ internal sealed class AnimationPlaybackParameterHistory(SceneEdits edits) : Edit
 {
     internal const string KIND = "inno.animation/playback-parameter";
 
+    private readonly AnimationParameterReader m_reader = new();
+
     /// <inheritdoc/>
     protected override void Validate(EditorHistoryChange change) => _ = Decode(change);
 
@@ -23,9 +25,9 @@ internal sealed class AnimationPlaybackParameterHistory(SceneEdits edits) : Edit
     ) {
         Entry entry = Decode(change);
         return edits.AccessPlayComponent(entry.component) is { } target && entry.Matches(target)
-               && target is IAnimationControllerPlayer player && TryRead(player, entry.parameter, entry.isFloat, out _)
-               ? EditorHistoryAvailability.Available()
-               : EditorHistoryAvailability.Unavailable("The running Animation parameter is unavailable.");
+               && target is IAnimationControllerPlayer player && m_reader.TryRead(player, entry.parameter, entry.isFloat, out _)
+               ? new EditorHistoryAvailability()
+               : new EditorHistoryAvailability("The running Animation parameter is unavailable.");
     }
 
     /// <inheritdoc/>
@@ -37,28 +39,8 @@ internal sealed class AnimationPlaybackParameterHistory(SceneEdits edits) : Edit
         Entry entry = Decode(change);
         float value = direction == EditorHistoryDirection.Undo ? entry.before : entry.after;
         return entry.Set(edits, value)
-               ? EditorHistoryResult.Success()
-               : EditorHistoryResult.Failure("The running Animation parameter is unavailable.");
-    }
-
-    internal static bool TryRead(
-        IAnimationControllerPlayer player,
-        Guid parameter,
-        bool isFloat,
-        out float value
-    ) {
-        value = 0f;
-        if (player is not IAnimationPlaybackParameters reader)
-        {
-            return false;
-        }
-        if (isFloat)
-        {
-            return reader.TryGetFloat(parameter, out value);
-        }
-        bool found = reader.TryGetBool(parameter, out bool flag);
-        value = flag ? 1f : 0f;
-        return found;
+               ? new EditorHistoryResult()
+               : new EditorHistoryResult("The running Animation parameter is unavailable.");
     }
 
     private Entry Decode(EditorHistoryChange change)

@@ -12,14 +12,14 @@ namespace Inno.Editor.Shaders;
 internal sealed class ShaderGraphRasterPreview : ShaderPreviewProvider
 {
     internal const string CONTRACT = "inno.editor.shader-preview.clip-space";
-    internal static readonly ShaderPassRoleID ROLE = new("preview");
-    internal static readonly RenderDataChannelID CHANNEL = new(CONTRACT);
+    internal const string ROLE = "preview";
+    private readonly RenderDataChannelID m_channel = new(CONTRACT);
 
     /// <inheritdoc/>
     public override EditorViewportLayer CreateLayer(ShaderPreviewContext context)
     {
         var data = new RenderFrameData();
-        data.Set(CHANNEL, context);
+        data.Set(m_channel, context);
         return new EditorViewportLayer(CONTRACT, new RenderPipelineAsset { pipelineTypeId = CONTRACT }, data, 0);
     }
 }

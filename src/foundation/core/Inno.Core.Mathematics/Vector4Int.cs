@@ -11,38 +11,6 @@ namespace Inno.Core.Mathematics;
 public struct Vector4Int : IEquatable<Vector4Int>
 {
     /// <summary>
-    /// A value whose components are all zero.
-    /// </summary>
-
-    // Common vectors
-    public static readonly Vector4Int ZERO   = new(0, 0, 0, 0);
-
-    /// <summary>
-    /// A value whose components are all one.
-    /// </summary>
-    public static readonly Vector4Int ONE    = new(1, 1, 1, 1);
-
-    /// <summary>
-    /// A unit value aligned with the x axis.
-    /// </summary>
-    public static readonly Vector4Int UNIT_X = new(1, 0, 0, 0);
-
-    /// <summary>
-    /// A unit value aligned with the y axis.
-    /// </summary>
-    public static readonly Vector4Int UNIT_Y = new(0, 1, 0, 0);
-
-    /// <summary>
-    /// A unit value aligned with the z axis.
-    /// </summary>
-    public static readonly Vector4Int UNIT_Z = new(0, 0, 1, 0);
-
-    /// <summary>
-    /// A unit value aligned with the w axis.
-    /// </summary>
-    public static readonly Vector4Int UNIT_W = new(0, 0, 0, 1);
-
-    /// <summary>
     /// The horizontal or first component.
     /// </summary>
     [DataMember]
@@ -134,9 +102,6 @@ public struct Vector4Int : IEquatable<Vector4Int>
     /// <summary>
     /// Calculates the scalar dot product of two values.
     /// </summary>
-    /// <param name="a">
-    /// The first operand or interpolation endpoint.
-    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -146,17 +111,11 @@ public struct Vector4Int : IEquatable<Vector4Int>
 
     // Dot product
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static int Dot(
-        Vector4Int a,
-        Vector4Int b
-    ) => a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    public int Dot(Vector4Int b) => x * b.x + y * b.y + z * b.z + w * b.w;
 
     /// <summary>
     /// Clamps the interpolation factor to [0, 1] and truncates each interpolated component to an integer.
     /// </summary>
-    /// <param name="a">
-    /// The first operand or interpolation endpoint.
-    /// </param>
     /// <param name="b">
     /// The second operand or interpolation endpoint.
     /// </param>
@@ -169,26 +128,22 @@ public struct Vector4Int : IEquatable<Vector4Int>
 
     // Lerp (integer lerp)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector4Int Lerp(
-        Vector4Int a,
+    public Vector4Int Lerp(
         Vector4Int b,
         float t
     ) {
         t = Math.Clamp(t, 0f, 1f);
         return new Vector4Int(
-            (int)(a.x + (b.x - a.x) * t),
-            (int)(a.y + (b.y - a.y) * t),
-            (int)(a.z + (b.z - a.z) * t),
-            (int)(a.w + (b.w - a.w) * t)
+            (int)(x + (b.x - x) * t),
+            (int)(y + (b.y - y) * t),
+            (int)(z + (b.z - z) * t),
+            (int)(w + (b.w - w) * t)
         );
     }
 
     /// <summary>
     /// Reflects an incident value across the supplied normal.
     /// </summary>
-    /// <param name="vec">
-    /// The vec consumed by reflect; ownership remains with the caller unless explicitly stated otherwise.
-    /// </param>
     /// <param name="normal">
     /// The surface normal used by the operation.
     /// </param>
@@ -198,20 +153,15 @@ public struct Vector4Int : IEquatable<Vector4Int>
 
     // Reflect
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector4Int Reflect(
-        Vector4Int vec,
-        Vector4Int normal
-    ) {
-        int dot = Dot(vec, normal);
-        return vec - 2 * dot * normal;
+    public Vector4Int Reflect(Vector4Int normal)
+    {
+        int dot = Dot(normal);
+        return this - 2 * dot * normal;
     }
 
     /// <summary>
     /// Transforms the supplied value by the requested transformation.
     /// </summary>
-    /// <param name="v">
-    /// The concrete value read or transformed by this operation.
-    /// </param>
     /// <param name="m">
     /// The transformation matrix applied to the supplied value.
     /// </param>
@@ -221,14 +171,12 @@ public struct Vector4Int : IEquatable<Vector4Int>
 
     // Transform by Matrix (column vector)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector4Int Transform(
-        Vector4Int v,
-        Matrix m
-    ) {
-        int tx = (int)(m.m11 * v.x + m.m12 * v.y + m.m13 * v.z + m.m14 * v.w);
-        int ty = (int)(m.m21 * v.x + m.m22 * v.y + m.m23 * v.z + m.m24 * v.w);
-        int tz = (int)(m.m31 * v.x + m.m32 * v.y + m.m33 * v.z + m.m34 * v.w);
-        int tw = (int)(m.m41 * v.x + m.m42 * v.y + m.m43 * v.z + m.m44 * v.w);
+    public Vector4Int Transform(Matrix m)
+    {
+        int tx = (int)(m.m11 * x + m.m12 * y + m.m13 * z + m.m14 * w);
+        int ty = (int)(m.m21 * x + m.m22 * y + m.m23 * z + m.m24 * w);
+        int tz = (int)(m.m31 * x + m.m32 * y + m.m33 * z + m.m34 * w);
+        int tw = (int)(m.m41 * x + m.m42 * y + m.m43 * z + m.m44 * w);
         return new Vector4Int(tx, ty, tz, tw);
     }
 

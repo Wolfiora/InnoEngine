@@ -76,7 +76,9 @@ public sealed partial class EditorHostTests
         ProjectSettingsEdit edit = settings!.CaptureEdit(
             new Dictionary<ProjectSettingID, ISerializable>
             {
-                [ProjectIdentitySettings.settingID] = new ProjectIdentitySettings { projectId = renamed.value }
+                [new ProjectSettingID(
+                    ProjectIdentitySettings.SETTING_PROTOCOL_ID
+                )] = new ProjectIdentitySettings { projectId = renamed.value }
             },
             null,
             settings.ownerID,
@@ -172,7 +174,10 @@ public sealed partial class EditorHostTests
             );
             Assert.Equal(replacementAsset.persistentID, currentAsset.persistentID);
             Assert.True(
-                host.project.assets.TryGetFileSystemEntry(AssetPath.Project(currentAsset.path), out AssetFileEntry currentEntry)
+                host.project.assets.TryGetFileSystemEntry(
+                    new AssetPath(new AssetSourceID(), currentAsset.path),
+                    out AssetFileEntry currentEntry
+                )
             );
             Assert.NotEqual(currentAsset.persistentID, currentEntry.identity.persistentID);
             Assert.NotEqual(oldTarget.runtimeIdentity, currentAsset.openTarget!.Value.runtimeIdentity);
@@ -204,7 +209,7 @@ public sealed partial class EditorHostTests
             AssetSourceMount[] sourceMounts = host.project.assets.sourceMounts
                 .Select(
                     mount => (
-                        mount.id == AssetSourceID.project
+                        mount.id == new AssetSourceID()
                         ? new AssetSourceMount(
                             mount.id,
                             replacementMountRoot,
@@ -218,14 +223,17 @@ public sealed partial class EditorHostTests
             host.project.assets.ReplaceSourceMounts(sourceMounts);
             Assert.Equal(
                 replacementMountRoot,
-                host.project.assets.sourceMounts.Single(mount => mount.id == AssetSourceID.project).rootPath
+                host.project.assets.sourceMounts.Single(mount => mount.id == new AssetSourceID()).rootPath
             );
             SceneAssetSnapshot mountedAsset = Assert.Single(
                 queries.GetAssets().Where(value => value.path == originalAsset.path && value.openTarget.HasValue)
             );
             Assert.Equal(mountSourceAsset.persistentID, mountedAsset.persistentID);
             Assert.True(
-                host.project.assets.TryGetFileSystemEntry(AssetPath.Project(mountedAsset.path), out AssetFileEntry mountedEntry)
+                host.project.assets.TryGetFileSystemEntry(
+                    new AssetPath(new AssetSourceID(), mountedAsset.path),
+                    out AssetFileEntry mountedEntry
+                )
             );
             Assert.NotEqual(mountedAsset.persistentID, mountedEntry.identity.persistentID);
             Assert.NotEqual(currentAsset.openTarget!.Value.runtimeIdentity, mountedEntry.identity.runtimeIdentity);
@@ -257,8 +265,8 @@ public sealed partial class EditorHostTests
         string pendingPath = Path.Combine(assetRoot, "pending");
         Directory.CreateDirectory(pendingPath);
         host.project.assets.Rescan();
-        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("pending"), out AssetFileEntry pending));
-        EditorObjectReference pendingTarget = EditorObjectReference.Capture(pending);
+        Assert.True(host.project.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "pending"), out AssetFileEntry pending));
+        var pendingTarget = new EditorObjectReference(pending);
         EditorActionResult notIndexed = host.interactions.Execute(
             new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [pendingTarget])
         );
@@ -276,10 +284,10 @@ public sealed partial class EditorHostTests
         File.WriteAllText(textPath, "text");
         host.project.assets.Rescan();
         Assert.True(
-            host.project.assets.TryGetFileSystemEntry(AssetPath.Project("not-a-scene.txt"), out AssetFileEntry otherType)
+            host.project.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "not-a-scene.txt"), out AssetFileEntry otherType)
         );
         EditorActionResult typeMismatch = host.interactions.Execute(
-            new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [EditorObjectReference.Capture(otherType)])
+            new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [new EditorObjectReference(otherType)])
         );
         Assert.False(typeMismatch.succeeded);
         Assert.Contains("Only current scene assets", typeMismatch.message);
@@ -301,11 +309,13 @@ public sealed partial class EditorHostTests
         EditorActionResult saved = actions.Execute(new EditorActionRequest(SceneActionIDs.SAVE));
         Assert.True(saved.succeeded, saved.message);
         string path = Assert.Single(Directory.GetFiles(Path.Combine(m_project, "Assets"), "*.iscene"));
-        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project(Path.GetFileName(path)), out AssetFileEntry entry));
+        Assert.True(
+            host.project.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), Path.GetFileName(path)), out AssetFileEntry entry)
+        );
         EditorActionResult closed = actions.Execute(new EditorActionRequest(SceneActionIDs.UNLOAD_SCENE, [scene]));
         Assert.True(closed.succeeded, closed.message);
         Assert.Null(host.identities.Get<GameObject>(objectID));
-        var load = new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [EditorObjectReference.Capture(entry)]);
+        var load = new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [new EditorObjectReference(entry)]);
         EditorActionResult opened = actions.Execute(load);
         Assert.True(opened.succeeded, opened.message);
         EditorObjectReference reopened = Assert.Single(opened.objects);
@@ -368,7 +378,7 @@ public sealed partial class EditorHostTests
         GameObject second = edits.CreateGameObject(scene);
         host.interactions.SetSelection([first, second], first);
         host.interactions.ForSelection("tests/scene", first).Enqueue(SceneActionIDs.DELETE_GAME_OBJECT);
-        var request = new EditorActionRequest(SceneActionIDs.DELETE_GAME_OBJECT, [EditorObjectReference.Capture(second)]);
+        var request = new EditorActionRequest(SceneActionIDs.DELETE_GAME_OBJECT, [new EditorObjectReference(second)]);
         EditorActionResult removed = host.interactions.Execute(request);
         Assert.True(removed.succeeded, removed.message);
         host.Update(0);
@@ -442,7 +452,7 @@ public sealed partial class EditorHostTests
         Guid createdID;
         using (EditorHistoryTransaction transaction = host.interactions.history.BeginTransaction("Rejected creation"))
         {
-            var creation = new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [EditorObjectReference.Capture(scene)]);
+            var creation = new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [new EditorObjectReference(scene)]);
             EditorActionResult result = host.interactions.Execute(creation);
             Assert.True(result.succeeded, result.message);
             EditorObjectReference created = Assert.Single(result.objects);

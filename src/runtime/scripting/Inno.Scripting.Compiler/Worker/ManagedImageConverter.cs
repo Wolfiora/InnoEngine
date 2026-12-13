@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -26,7 +27,7 @@ internal sealed class ManagedImageConverter : JsonConverter<ImmutableArray<byte>
         ref Utf8JsonReader reader,
         Type typeToConvert,
         JsonSerializerOptions options
-    ) => ImmutableArray.Create(reader.GetBytesFromBase64());
+    ) => ImmutableCollectionsMarshal.AsImmutableArray(reader.GetBytesFromBase64());
 
     /// <summary>
     /// Writes immutable PE bytes as one base64 string.

@@ -14,27 +14,29 @@ namespace Inno.Rendering.Shaders.Native.Tests;
 
 public sealed class ShaderResourceIrTests
 {
+    private readonly MacOSArm64BgfxShaderProfiles m_shaderProfiles = new();
+
     [Fact]
     public void AggregateNamesCannotImpersonateGpuScalarVectorOrResourceTypes()
     {
         var builder = new ShaderIrBuilder();
-        ShaderSourceType impostor = ShaderSourceType.Structure("uint", [new ShaderSourceField("field", ShaderSourceType.Atomic("uint"))]);
+        var impostor = new ShaderSourceType("uint", [new ShaderSourceField("field", new ShaderSourceType("uint"))]);
         ShaderIrValue value = builder.Construct(impostor, builder.Constant(0u));
         ShaderIrValue storage = builder.Input(
             "storage",
-            ShaderSourceType.Storage(ShaderStorageType.Buffer(impostor, RenderStorageAccess.ReadWrite))
+            new ShaderSourceType(new ShaderStorageType(impostor, RenderStorageAccess.ReadWrite))
         );
         Assert.Throws<ArgumentException>(() => builder.AtomicAddStorage(storage, builder.Constant(0u), value));
-        ShaderSourceType textureType = ShaderSourceType.Structure(
+        var textureType = new ShaderSourceType(
             "sampled-texture2d",
-            [new ShaderSourceField("field", ShaderSourceType.Atomic("float"))]
+            [new ShaderSourceField("field", new ShaderSourceType("float"))]
         );
         ShaderIrValue texture = builder.Input("texture", textureType);
-        ShaderIrValue uv = builder.Construct(ShaderSourceType.Atomic("float2"), builder.Constant(0f), builder.Constant(0f));
+        ShaderIrValue uv = builder.Construct(new ShaderSourceType("float2"), builder.Constant(0f), builder.Constant(0f));
         Assert.Throws<ArgumentException>(() => builder.Sample(texture, uv));
         var color = new ShaderIrBuilder();
         ShaderIrValue fakeColor = color.Construct(
-            ShaderSourceType.Structure("float4", [new ShaderSourceField("field", ShaderSourceType.Atomic("float"))]),
+            new ShaderSourceType("float4", [new ShaderSourceField("field", new ShaderSourceType("float"))]),
             color.Constant(1f)
         );
         Assert.Throws<ArgumentException>(() => new ShaderIrStage(
@@ -52,16 +54,16 @@ public sealed class ShaderResourceIrTests
         Assert.True(read.IsEquivalentTo(Buffer("uint", RenderStorageAccess.Read)));
         Assert.False(read.IsEquivalentTo(Buffer("uint", RenderStorageAccess.ReadWrite)));
         Assert.False(read.IsEquivalentTo(Buffer("int", RenderStorageAccess.Read)));
-        Assert.False(read.IsEquivalentTo(ShaderSourceType.Atomic("storage")));
+        Assert.False(read.IsEquivalentTo(new ShaderSourceType("storage")));
         Assert.False(
             Image().IsEquivalentTo(
-                ShaderSourceType.Storage(ShaderStorageType.Image(RenderTextureFormat.RGBA8, RenderStorageAccess.ReadWrite, array: true))
+                new ShaderSourceType(new ShaderStorageType(RenderTextureFormat.RGBA8, RenderStorageAccess.ReadWrite, array: true))
             )
         );
-        Assert.Throws<ArgumentException>(() => ShaderStorageType.Buffer(read, RenderStorageAccess.Read));
-        Assert.Throws<ArgumentException>(() => ShaderStorageType.Image(RenderTextureFormat.RGBA8Srgb, RenderStorageAccess.Read));
+        Assert.Throws<ArgumentException>(() => new ShaderStorageType(read, RenderStorageAccess.Read));
+        Assert.Throws<ArgumentException>(() => new ShaderStorageType(RenderTextureFormat.RGBA8Srgb, RenderStorageAccess.Read));
         Assert.Throws<ArgumentException>(
-            () => ShaderStorageType.Image(RenderTextureFormat.RGBA8, RenderStorageAccess.Read, RenderTextureDimension.Cube)
+            () => new ShaderStorageType(RenderTextureFormat.RGBA8, RenderStorageAccess.Read, RenderTextureDimension.Cube)
         );
     }
 
@@ -121,8 +123,8 @@ public sealed class ShaderResourceIrTests
     public void ImplicitDerivativesAndDiscardCannotLeakIntoVertexOrComputeStages()
     {
         var builder = new ShaderIrBuilder();
-        ShaderIrValue texture = builder.Input("texture", ShaderSourceType.Atomic("sampled-texture2d"));
-        ShaderIrValue uv = builder.Construct(ShaderSourceType.Atomic("float2"), builder.Constant(0f), builder.Constant(0f));
+        ShaderIrValue texture = builder.Input("texture", new ShaderSourceType("sampled-texture2d"));
+        ShaderIrValue uv = builder.Construct(new ShaderSourceType("float2"), builder.Constant(0f), builder.Constant(0f));
         _ = builder.Sample(texture, uv);
         Assert.Throws<ArgumentException>(() => new ShaderIrStage(
             ShaderStage.Compute,
@@ -178,14 +180,14 @@ public sealed class ShaderResourceIrTests
             }
         ) {
             var builder = new ShaderIrBuilder();
-            ShaderSourceType type = ShaderSourceType.Storage(
-                ShaderStorageType.Image(RenderTextureFormat.RGBA16Float, RenderStorageAccess.ReadWrite, dimension, array)
+            var type = new ShaderSourceType(
+                new ShaderStorageType(RenderTextureFormat.RGBA16Float, RenderStorageAccess.ReadWrite, dimension, array)
             );
             ShaderIrValue image = builder.Input("image", type);
             ShaderIrValue zero = builder.Constant(0);
             ShaderIrValue coordinate = array || dimension == RenderTextureDimension.Texture3D
-                                       ? builder.Construct(ShaderSourceType.Atomic("int3"), zero, zero, zero)
-                                       : builder.Construct(ShaderSourceType.Atomic("int2"), zero, zero);
+                                       ? builder.Construct(new ShaderSourceType("int3"), zero, zero, zero)
+                                       : builder.Construct(new ShaderSourceType("int2"), zero, zero);
             ShaderIrValue loaded = builder.LoadStorage(image, coordinate);
             builder.StoreStorage(image, coordinate, builder.Binary(ShaderIrOperation.Add, loaded, loaded));
             var stage = new ShaderIrStage(
@@ -206,11 +208,11 @@ public sealed class ShaderResourceIrTests
         foreach (string kind in new[] { "sampled-texture2d", "sampled-texture2d-array", "sampled-texture3d", "sampled-texture-cube" })
         {
             var builder = new ShaderIrBuilder();
-            ShaderIrValue texture = builder.Input("texture", ShaderSourceType.Atomic(kind));
+            ShaderIrValue texture = builder.Input("texture", new ShaderSourceType(kind));
             ShaderIrValue zero = builder.Constant(0f);
             ShaderIrValue uv = kind == "sampled-texture2d"
-                               ? builder.Construct(ShaderSourceType.Atomic("float2"), zero, zero)
-                               : builder.Construct(ShaderSourceType.Atomic("float3"), zero, zero, zero);
+                               ? builder.Construct(new ShaderSourceType("float2"), zero, zero)
+                               : builder.Construct(new ShaderSourceType("float3"), zero, zero, zero);
             ShaderIrValue sampled = builder.Sample(texture, uv);
             ShaderIrValue level = builder.SampleLevel(texture, uv, zero);
             ShaderIrValue color = builder.Binary(ShaderIrOperation.Add, sampled, level);
@@ -228,15 +230,7 @@ public sealed class ShaderResourceIrTests
         }
     }
 
-    private static ShaderSourceType Buffer(
-        string element,
-        RenderStorageAccess access
-    ) => ShaderSourceType.Storage(ShaderStorageType.Buffer(ShaderSourceType.Atomic(element), access));
-
-    private static ShaderSourceType Image()
-        => ShaderSourceType.Storage(ShaderStorageType.Image(RenderTextureFormat.RGBA8, RenderStorageAccess.ReadWrite));
-
-    private static async Task<ShaderStageToolResult> CompileAsync(
+    private async Task<ShaderStageToolResult> CompileAsync(
         ShaderIrStage stage,
         GraphicsCapability features = GraphicsCapability.Compute
                                       | GraphicsCapability.StorageBuffer
@@ -244,9 +238,9 @@ public sealed class ShaderResourceIrTests
                                       | GraphicsCapability.Texture2DArray
                                       | GraphicsCapability.Texture3D
     ) {
-        var toolchain = new BgfxShadercToolchain(MacOSArm64BgfxShaderProfiles.target);
+        var toolchain = new BgfxShadercToolchain(m_shaderProfiles.target);
         var capabilities = new GraphicsCapabilities(
-            GraphicsApi.metal,
+            new GraphicsApi(GraphicsApi.METAL_ID),
             features,
             new GraphicsLimits(256, 8, 8192, 16),
             Enum.GetValues<RenderTextureFormat>(),
@@ -258,6 +252,14 @@ public sealed class ShaderResourceIrTests
         );
         return await new ShaderCompiler(toolchain).CompileAsync(stage, toolchain.CreateTarget(capabilities));
     }
+
+    private static ShaderSourceType Buffer(
+        string element,
+        RenderStorageAccess access
+    ) => new ShaderSourceType(new ShaderStorageType(new ShaderSourceType(element), access));
+
+    private static ShaderSourceType Image()
+        => ShaderSourceType.Storage(ShaderStorageType.Image(RenderTextureFormat.RGBA8, RenderStorageAccess.ReadWrite));
 
     private static void Success(ShaderStageToolResult result)
         => Assert.True(result.succeeded, string.Join("\n", result.diagnostics.Select(static value => value.message)));

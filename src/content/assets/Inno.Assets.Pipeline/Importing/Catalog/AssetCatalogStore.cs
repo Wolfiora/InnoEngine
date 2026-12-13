@@ -9,6 +9,7 @@ namespace Inno.Assets.Pipeline;
 
 internal sealed class AssetCatalogStore
 {
+    private readonly AtomicFile m_atomicFile = new();
     private readonly SerializationRegistry? m_serialization;
     private readonly SerializationGeneration? m_serializationGeneration;
 
@@ -74,10 +75,10 @@ internal sealed class AssetCatalogStore
         };
         byte[] bytes = Serialize(snapshot);
         byte[]? previousJournal = IOFile.Exists(m_journalPath) ? IOFile.ReadAllBytes(m_journalPath) : null;
-        AtomicFile.WriteAllBytes(m_journalPath, bytes);
+        m_atomicFile.WriteAllBytes(m_journalPath, bytes);
         try
         {
-            AtomicFile.WriteAllBytes(m_snapshotPath, bytes);
+            m_atomicFile.WriteAllBytes(m_snapshotPath, bytes);
         }
         catch (Exception failure)
         {
@@ -89,7 +90,7 @@ internal sealed class AssetCatalogStore
                 }
                 else
                 {
-                    AtomicFile.WriteAllBytes(m_journalPath, previousJournal);
+                    m_atomicFile.WriteAllBytes(m_journalPath, previousJournal);
                 }
             }
             catch (Exception rollback)
@@ -123,7 +124,7 @@ internal sealed class AssetCatalogStore
         }
         string destinationRoot = GetDatabaseRoot(destinationLibraryRoot);
         Directory.CreateDirectory(destinationRoot);
-        AtomicFile.WriteAllBytes(Path.Combine(destinationRoot, "Catalog.snapshot"), IOFile.ReadAllBytes(sourcePath));
+        m_atomicFile.WriteAllBytes(Path.Combine(destinationRoot, "Catalog.snapshot"), IOFile.ReadAllBytes(sourcePath));
     }
 
     internal void PromoteTo(string destinationLibraryRoot)
@@ -145,7 +146,7 @@ internal sealed class AssetCatalogStore
             }
             else
             {
-                AtomicFile.WriteAllBytes(destinationSnapshot, candidate);
+                m_atomicFile.WriteAllBytes(destinationSnapshot, candidate);
             }
             snapshotChanged = true;
             IOFile.Delete(destinationJournal);
@@ -162,7 +163,7 @@ internal sealed class AssetCatalogStore
                     }
                     else
                     {
-                        AtomicFile.WriteAllBytes(destinationSnapshot, previous);
+                        m_atomicFile.WriteAllBytes(destinationSnapshot, previous);
                     }
                 }
                 catch (Exception rollback)

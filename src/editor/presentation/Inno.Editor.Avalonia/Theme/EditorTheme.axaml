@@ -353,6 +353,7 @@
       <CornerRadius x:Key="EditorPanelCornerRadius">10</CornerRadius>
       <Thickness x:Key="ButtonPadding">12,3</Thickness>
       <Thickness x:Key="EditorDialogBodyPadding">16</Thickness>
+      <FontFamily x:Key="EditorCodeFont">avares://Inno.Editor.Avalonia/Fonts#JetBrains Mono</FontFamily>
       <FontFamily x:Key="EditorIconFont">avares://Inno.Editor.Avalonia/Icons#Font Awesome 6 Free</FontFamily>
       <!-- Vector geometry and fills from assets/branding/logo.svg by xdzzyq. -->
       <DrawingImage x:Key="EditorLogoDrawing">
@@ -1018,14 +1019,14 @@
     <Setter Property="LineHeight" Value="18" />
   </Style>
   <Style Selector="TextBlock.code-doc-signature">
-    <Setter Property="FontFamily" Value="{x:Static editor:EditorFonts.code}" />
+    <Setter Property="FontFamily" Value="{StaticResource EditorCodeFont}" />
     <Setter Property="FontWeight" Value="Medium" />
   </Style>
   <Style Selector="TextBlock.code-doc-section">
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Run.code-doc-parameter">
-    <Setter Property="FontFamily" Value="{x:Static editor:EditorFonts.code}" />
+    <Setter Property="FontFamily" Value="{StaticResource EditorCodeFont}" />
     <Setter Property="Foreground" Value="{DynamicResource CodeSyntax.parameter}" />
   </Style>
   <Style Selector="DocumentControl">

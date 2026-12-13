@@ -19,21 +19,21 @@ internal sealed class SetScenePropertyAction(SceneEdits edits) : EditorAction<En
         {
             if (context.targets.Count == 0 || context.targets.Any(static target => target is not EngineObject))
             {
-                return EditorActionAvailability.Unavailable("Every target must be a current scene object.");
+                return new EditorActionAvailability("Every target must be a current scene object.");
             }
             foreach (EngineObject target in context.targets.Cast<EngineObject>())
             {
                 edits.ValidatePropertyAssignment(target, context.argument);
             }
-            return EditorActionAvailability.available;
+            return new EditorActionAvailability();
         }
         catch (ArgumentException exception)
         {
-            return EditorActionAvailability.Unavailable(exception.Message);
+            return new EditorActionAvailability(exception.Message);
         }
         catch (InvalidOperationException exception)
         {
-            return EditorActionAvailability.Unavailable(exception.Message);
+            return new EditorActionAvailability(exception.Message);
         }
     }
 
@@ -44,6 +44,6 @@ internal sealed class SetScenePropertyAction(SceneEdits edits) : EditorAction<En
         string? mergeKey = context.operationID == Guid.Empty ? null : "gesture:" + context.operationID.ToString("N");
         EngineObject[] targets = context.targets.Cast<EngineObject>().ToArray();
         edits.ApplyPropertyAssignments(targets, context.argument, mergeKey, context.cancellationToken);
-        return EditorActionResult.Success(targets.Select(EditorObjectReference.Capture).ToArray());
+        return new EditorActionResult(targets.Select(static target => new EditorObjectReference(target)).ToArray());
     }
 }

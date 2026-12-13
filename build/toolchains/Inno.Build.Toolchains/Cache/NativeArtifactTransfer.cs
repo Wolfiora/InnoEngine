@@ -48,8 +48,10 @@ public sealed class NativeArtifactTransfer
         IReadOnlySet<string>? selectedArtifacts = null,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         string root = Path.GetFullPath(engineRoot);
-        string destination = PathBoundary.RequireUnlinkedPath(root, Path.GetFullPath(archivePath));
+        string destination = paths.RequireUnlinkedPath(root, Path.GetFullPath(archivePath));
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         string candidate = destination + ".staging-" + Guid.NewGuid().ToString("N");
         int count = 0;
@@ -91,7 +93,7 @@ public sealed class NativeArtifactTransfer
                             OutputRoots(parts[0]),
                             cancellationToken: cancellationToken
                         ).ConfigureAwait(false);
-                        foreach (string file in PathBoundary.EnumerateFiles(artifact.directory).Order(StringComparer.Ordinal))
+                        foreach (string file in paths.EnumerateFiles(artifact.directory).Order(StringComparer.Ordinal))
                         {
                             cancellationToken.ThrowIfCancellationRequested();
                             ZipArchiveEntry entry = zip.CreateEntry(
@@ -122,7 +124,7 @@ public sealed class NativeArtifactTransfer
                 throw new InvalidDataException("No registered immutable native generations are available for export.");
             }
             cancellationToken.ThrowIfCancellationRequested();
-            AtomicFile.Install(candidate, destination);
+            atomicFile.Install(candidate, destination);
             return count;
         }
         finally
@@ -160,6 +162,9 @@ public sealed class NativeArtifactTransfer
         string archivePath,
         CancellationToken cancellationToken = default
     ) {
+        var directories = new ProcessDirectoryStore();
+        var paths = new PathBoundary();
+        var leases = new FileLeaseSource();
         string root = Path.GetFullPath(engineRoot);
         string stagingRoot = Path.Combine(root, "artifacts", "native-transfer");
         m_buildCacheOwnerCatalog.Register(
@@ -169,7 +174,7 @@ public sealed class NativeArtifactTransfer
             BuildCacheArtifactRole.ProcessWorkingDirectory,
             cancellationToken
         );
-        using ProcessOwnedDirectory staging = await ProcessOwnedDirectory.CreateAsync(stagingRoot, cancellationToken).ConfigureAwait(false);
+        using ProcessOwnedDirectory staging = await directories.CreateAsync(stagingRoot, cancellationToken).ConfigureAwait(false);
         var artifacts = new HashSet<string>(StringComparer.Ordinal);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (ZipArchive zip = ZipFile.OpenRead(archivePath))
@@ -192,7 +197,7 @@ public sealed class NativeArtifactTransfer
                 string artifact = string.Join('/', parts.Take(4));
                 _ = RequireArtifactPath(artifact);
                 artifacts.Add(artifact);
-                string output = PathBoundary.Resolve(staging.directory, entry.FullName);
+                string output = paths.Resolve(staging.directory, entry.FullName);
                 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
                 using (Stream input = entry.Open())
                 using (var destination = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -209,7 +214,7 @@ public sealed class NativeArtifactTransfer
         {
             cancellationToken.ThrowIfCancellationRequested();
             string[] parts = RequireArtifactPath(artifact);
-            if (!m_buildArtifactManifest.IsComplete(PathBoundary.Resolve(staging.directory, artifact), parts[3], OutputRoots(parts[0])))
+            if (!m_buildArtifactManifest.IsComplete(paths.Resolve(staging.directory, artifact), parts[3], OutputRoots(parts[0])))
             {
                 throw new InvalidDataException("Native transfer failed exact manifest and payload verification: " + artifact);
             }
@@ -218,14 +223,14 @@ public sealed class NativeArtifactTransfer
         foreach (string artifact in artifacts.Order(StringComparer.Ordinal))
         {
             string[] parts = RequireArtifactPath(artifact);
-            string destination = PathBoundary.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", artifact));
+            string destination = paths.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", artifact));
             // An existing generation is never replaced by transport, including while a consumer reads it.
             // Its actual publisher remains responsible for completeness, repair and adoption.
             if (Directory.Exists(destination))
             {
                 continue;
             }
-            using CoordinatedFileLease writing = await CoordinatedFileLease.AcquireAsync(
+            using CoordinatedFileLease writing = await leases.AcquireCoordinatedAsync(
                 Path.Combine(root, "artifacts", parts[0], "owner.lock"),
                 destination + ".read.lock",
                 TimeSpan.FromSeconds(30),
@@ -238,7 +243,7 @@ public sealed class NativeArtifactTransfer
                 continue;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            Directory.Move(PathBoundary.Resolve(staging.directory, artifact), destination);
+            Directory.Move(paths.Resolve(staging.directory, artifact), destination);
             imported++;
         }
         return imported;

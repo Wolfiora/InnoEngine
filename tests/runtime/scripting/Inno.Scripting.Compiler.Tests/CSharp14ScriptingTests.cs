@@ -151,6 +151,9 @@ public sealed class CSharp14ScriptingTests
             {
                 source.Write(
                     Encoding.UTF8.GetBytes("""
+                    #if !NET10_0_OR_GREATER || !INNO_EDITOR || !DEBUG || !TRACE
+                    #error Plugin metadata must use the authoring manifest symbols.
+                    #endif
                     namespace LanguagePlugin;
                     public sealed class Counter
                     {
@@ -319,11 +322,16 @@ public sealed class CSharp14ScriptingTests
     /// <summary>
     /// Invalidates reference and script artifacts when framework bytes change without changing the public contract.
     /// </summary>
-    [Fact]
-    public void FrameworkContentChangesSelectNewArtifacts()
+    /// <param name="resident">
+    /// Whether to send the selected references through the resident worker.
+    /// </param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FrameworkContentChangesSelectNewArtifacts(bool resident)
     {
         var environment = new MutableCompilationEnvironment();
-        using var fixture = new CompilerFixture(compilationEnvironment: environment);
+        using var fixture = new CompilerFixture(compilationEnvironment: environment, resident: resident);
         fixture.Write("Counter.cs", "public sealed class Counter { public int count { get; set; } }");
         fixture.Rescan();
         string host = Path.Combine(
@@ -339,22 +347,37 @@ public sealed class CSharp14ScriptingTests
         }
         environment.inputs = new ScriptCompilationInputs(
             selected.sdkIdentity,
-            Directory.EnumerateFiles(destination, "*.dll"),
+            Directory.EnumerateFiles(destination, "*.dll").OrderDescending(StringComparer.Ordinal),
             selected.predefinedSymbols
         );
         ScriptCompilationResult first = fixture.Compile();
         Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
         string referenceRoot = Path.Combine(fixture.projectRoot, "Library", "ScriptApi", "Runtime");
         string[] references = Directory.GetDirectories(referenceRoot);
+        fixture.compiler.GenerateProjectFiles(first);
+        string project = Path.Combine(fixture.projectRoot, "Inno.GameScripts.csproj");
+        string original = File.ReadAllText(project);
+        Assert.Equal(
+            environment.inputs.frameworkReferences,
+            XDocument.Parse(original)
+                .Descendants("HintPath")
+                .Select(static path => path.Value)
+                .Where(path => Path.GetDirectoryName(path) == destination)
+        );
         using (var changed = new FileStream(Path.Combine(destination, "System.Runtime.dll"), FileMode.Append))
         {
             changed.WriteByte(0);
         }
+        InvalidDataException rejected = Assert.Throws<InvalidDataException>(() => fixture.compiler.GenerateProjectFiles(first));
+        Assert.Contains("System.Runtime.dll", rejected.Message, StringComparison.Ordinal);
+        Assert.Equal(original, File.ReadAllText(project));
         ScriptCompilationResult second = fixture.Compile();
         Assert.True(second.success, string.Join(Environment.NewLine, second.diagnostics));
         Assert.NotEqual(first.outputDirectory, second.outputDirectory);
         Assert.NotEmpty(second.compiledAssemblyNames);
         Assert.NotEmpty(Directory.GetDirectories(referenceRoot).Except(references));
+        fixture.compiler.GenerateProjectFiles(second);
+        Assert.NotEqual(original, File.ReadAllText(project));
     }
 
     /// <summary>

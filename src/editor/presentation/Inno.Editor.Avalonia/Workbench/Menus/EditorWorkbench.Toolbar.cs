@@ -34,7 +34,7 @@ internal sealed partial class EditorWorkbench
             var button = new Button
             {
                 Classes = { "toolbar", "icon" },
-                Content = EditorIcons.Create(
+                Content = m_icons.Create(
                     item.icon switch
                     {
                         EditorToolbarIcon.Play => EditorIcons.PLAY,

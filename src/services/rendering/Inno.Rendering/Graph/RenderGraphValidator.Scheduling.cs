@@ -2,9 +2,9 @@ using System.Collections.Generic;
 
 namespace Inno.Rendering;
 
-internal static partial class RenderGraphValidator
+internal sealed partial class RenderGraphValidator
 {
-    private static HashSet<int> FindLivePasses(
+    private HashSet<int> FindLivePasses(
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,
         IReadOnlyList<RenderPassRecord> passes,
@@ -51,7 +51,7 @@ internal static partial class RenderGraphValidator
         return live;
     }
 
-    private static List<int>? TopologicalSort(
+    private List<int>? TopologicalSort(
         int passCount,
         IReadOnlySet<int> livePasses,
         RenderGraphValidationWorkspace analysis

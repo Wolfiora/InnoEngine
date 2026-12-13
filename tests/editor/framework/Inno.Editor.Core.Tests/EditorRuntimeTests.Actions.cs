@@ -13,17 +13,17 @@ public sealed partial class EditorRuntimeTests
     public void ActionResultsCopyNamedValuesAndExposeNoWritableDictionary()
     {
         var supplied = new Dictionary<string, string> { ["nodeID"] = "created" };
-        EditorActionResult result = EditorActionResult.SuccessWithValues(supplied);
+        var result = new EditorActionResult(supplied);
         supplied["nodeID"] = "changed";
         supplied.Clear();
         Assert.Equal("created", result.values["nodeID"]);
         IDictionary<string, string> values = Assert.IsAssignableFrom<IDictionary<string, string>>(result.values);
         Assert.Throws<NotSupportedException>(() => values.Add("other", "value"));
         Assert.Throws<ArgumentException>(
-            () => EditorActionResult.SuccessWithValues(new Dictionary<string, string> { [" "] = "value" })
+            () => new EditorActionResult(new Dictionary<string, string> { [" "] = "value" })
         );
         Assert.Throws<ArgumentNullException>(
-            () => EditorActionResult.SuccessWithValues(new Dictionary<string, string> { ["key"] = null! })
+            () => new EditorActionResult(new Dictionary<string, string> { ["key"] = null! })
         );
     }
 

@@ -12,6 +12,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class AnimationAssetPreview : ContentControl, IDisposable
 {
+    private readonly AnimationPreviewControls m_previewControls = new();
     private readonly AnimationDocuments m_documents;
     private readonly AnimationAsset m_asset;
     private readonly Guid m_assetID;
@@ -64,13 +65,13 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
         m_simulating = simulating;
         if (m_transport is null)
         {
-            m_transport = AnimationPreviewControls.PlaybackToggle(() => m_playback.isPlaying, m_playback.Play, m_playback.Stop);
+            m_transport = m_previewControls.PlaybackToggle(() => m_playback.isPlaying, m_playback.Play, m_playback.Stop);
             IEnumerable<AnimationMotion> motions = m_clip is { } clip ? [clip] : m_asset.motions;
-            Control trackView = AnimationPreviewControls.CreateTracks(motions, m_documents.trackEditors, CreateTrack);
-            Content = AnimationPreviewControls.CreateSection(m_transport, trackView);
+            Control trackView = m_previewControls.CreateTracks(motions, m_documents.trackEditors, CreateTrack);
+            Content = m_previewControls.CreateSection(m_transport, trackView);
         }
         m_transport.IsEnabled = !simulating && m_tracks.Count > 0;
-        AnimationPreviewControls.UpdatePlaybackToggle(m_transport, m_playback.isPlaying);
+        m_previewControls.UpdatePlaybackToggle(m_transport, m_playback.isPlaying);
         m_livePlayer = player;
         try
         {

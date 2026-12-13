@@ -27,7 +27,7 @@ public sealed partial class AutomationTests
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var input = new McpInput();
         using var output = new McpOutput();
-        Task<int> adapter = EditorCliApplication.RunAsync(
+        Task<int> adapter = m_editorCliApplication.RunAsync(
             ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--mcp"],
             input,
             output,
@@ -136,10 +136,10 @@ public sealed partial class AutomationTests
         await using var fixture = new AutomationServerFixture(m_project, discovery);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        using EditorAutomationClient observer = await EditorAutomationClient.ConnectAsync(session, budget.Token);
+        using EditorAutomationClient observer = await m_editorAutomationSessions.ConnectAsync(session, budget.Token);
         using var input = new McpInput();
         using var output = new McpOutput();
-        Task<int> adapter = EditorCliApplication.RunAsync(
+        Task<int> adapter = m_editorCliApplication.RunAsync(
             ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--mcp"],
             input,
             output,
@@ -310,7 +310,7 @@ public sealed partial class AutomationTests
         );
         using var input = new StringReader(messages);
         using var output = new StringWriter();
-        int exitCode = await EditorCliApplication.RunAsync(
+        int exitCode = await m_editorCliApplication.RunAsync(
             ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--mcp"],
             input,
             output,

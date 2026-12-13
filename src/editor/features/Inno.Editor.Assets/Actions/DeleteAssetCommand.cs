@@ -17,7 +17,7 @@ internal sealed class DeleteAssetCommand(AssetEditingModule edits) : EditorActio
     protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
     {
         AssetOperationValidation validation = edits.ValidateDeleteSelection(Targets(context));
-        return validation.isValid ? EditorActionAvailability.available : EditorActionAvailability.Unavailable(validation.message);
+        return validation.isValid ? new EditorActionAvailability() : new EditorActionAvailability(validation.message);
     }
 
     /// <inheritdoc/>
@@ -25,7 +25,7 @@ internal sealed class DeleteAssetCommand(AssetEditingModule edits) : EditorActio
     {
         context.cancellationToken.ThrowIfCancellationRequested();
         edits.DeleteSelection(Targets(context));
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 
     private IReadOnlyList<AssetFileEntry> Targets(EditorActionContext<AssetFileEntry> context)

@@ -26,6 +26,7 @@ namespace Inno.Scripting.Reload;
 /// </summary>
 public sealed class ScriptAuthoringWorker
 {
+    private readonly PathBoundary m_paths = new();
     private readonly Dictionary<string, IAuthoringHandler> m_handlers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringImporter> m_importers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringAssetImporter> m_typedImporters = new(StringComparer.Ordinal);
@@ -34,6 +35,8 @@ public sealed class ScriptAuthoringWorker
     private readonly Dictionary<string, AuthoringPanel> m_panels = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, Type> m_elements = [];
     private readonly Stack<IDisposable> m_owners = [];
+    private readonly Dictionary<string, IAuthoringAction> m_actions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IAuthoringTextQuery> m_queries = new(StringComparer.Ordinal);
     private long? m_revision;
 
     /// <summary>
@@ -185,6 +188,14 @@ public sealed class ScriptAuthoringWorker
             {
                 throw new InvalidDataException("Missing authoring handler.");
             }
+            if (request.action is { } input)
+            {
+                return JsonSerializer.SerializeToUtf8Bytes(m_actions[request.id].Execute(input));
+            }
+            if (request.captureText)
+            {
+                return JsonSerializer.SerializeToUtf8Bytes(m_queries[request.id].Capture());
+            }
             if (request.text is { } text)
             {
                 return JsonSerializer.SerializeToUtf8Bytes(m_languages[request.id].Analyze(text));
@@ -236,7 +247,10 @@ public sealed class ScriptAuthoringWorker
         List<AuthoringLanguage> languages = [];
         List<AuthoringInspector> inspectors = [];
         List<AuthoringModule> modules = [];
+        List<AuthoringAction> actions = [];
+        List<AuthoringTextQuery> queries = [];
         HashSet<Guid> builtinIDs = builtins.types.Select(static type => type.stableID).ToHashSet();
+        var testScopes = new Dictionary<Assembly, bool>();
         foreach (TypeRef reference in types.types)
         {
             if (builtinIDs.Contains(reference.stableID))
@@ -244,7 +258,13 @@ public sealed class ScriptAuthoringWorker
                 continue;
             }
             Type type = reference.Resolve(types);
-            if (type.IsAbstract || type.ContainsGenericParameters)
+            if (!testScopes.TryGetValue(type.Assembly, out bool testScope))
+            {
+                testScope = type.Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                    .Any(static metadata => metadata.Key == "Inno.ScriptScope" && metadata.Value == "Tests");
+                testScopes.Add(type.Assembly, testScope);
+            }
+            if (testScope || type.IsAbstract || type.ContainsGenericParameters)
             {
                 continue;
             }
@@ -281,8 +301,8 @@ public sealed class ScriptAuthoringWorker
                         new FileByteDocumentStore(Path.Combine(directory, SettingsFileNames.PROJECT)),
                         catalog,
                         serialization,
-                        ProjectID.FromName(new DirectoryInfo(directory).Name),
-                        SerializationContext.empty
+                        new ProjectName().Project(new DirectoryInfo(directory).Name),
+                        new SerializationContext()
                     );
                     m_owners.Push(settings);
                 }
@@ -298,6 +318,8 @@ public sealed class ScriptAuthoringWorker
             if (!typeof(IAuthoringHandler).IsAssignableFrom(type)
                 && !typeof(IAuthoringImporter).IsAssignableFrom(type)
                 && !typeof(IAuthoringAssetImporter).IsAssignableFrom(type)
+                && !typeof(IAuthoringAction).IsAssignableFrom(type)
+                && !typeof(IAuthoringTextQuery).IsAssignableFrom(type)
                 && !typeof(IAuthoringModule).IsAssignableFrom(type)
                 && !typeof(IAuthoringInspector).IsAssignableFrom(type)
                 && !typeof(IAuthoringPanel).IsAssignableFrom(type)
@@ -321,6 +343,21 @@ public sealed class ScriptAuthoringWorker
             if (instance is IDisposable owner)
             {
                 m_owners.Push(owner);
+            }
+            if (instance is IAuthoringAction action)
+            {
+                AuthoringAction declaration = action.action;
+                ArgumentException.ThrowIfNullOrWhiteSpace(declaration.id);
+                ArgumentException.ThrowIfNullOrWhiteSpace(declaration.title);
+                m_actions.Add(declaration.id, action);
+                actions.Add(declaration);
+            }
+            if (instance is IAuthoringTextQuery query)
+            {
+                AuthoringTextQuery declaration = query.query;
+                ArgumentException.ThrowIfNullOrWhiteSpace(declaration.id);
+                m_queries.Add(declaration.id, query);
+                queries.Add(declaration);
             }
             if (instance is IAuthoringModule module)
             {
@@ -385,7 +422,9 @@ public sealed class ScriptAuthoringWorker
             languages,
             m_history.Keys.ToArray(),
             inspectors,
-            modules
+            modules,
+            actions,
+            queries
         );
     }
 
@@ -434,7 +473,7 @@ public sealed class ScriptAuthoringWorker
         CancellationToken cancellationToken
     ) {
         string root = Path.Combine(directory, "Library", "Artifacts", "ScriptAssemblies");
-        string candidate = PathBoundary.RequireUnlinkedPath(root, deployment.directory);
+        string candidate = m_paths.RequireUnlinkedPath(root, deployment.directory);
         if (deployment.artifacts.Count > 16_384 || deployment.modules.Length > deployment.artifacts.Count)
         {
             throw new InvalidDataException("Invalid authoring deployment size.");
@@ -453,7 +492,7 @@ public sealed class ScriptAuthoringWorker
             {
                 throw new InvalidDataException("Invalid artifact filename.");
             }
-            string path = PathBoundary.RequireUnlinkedPath(candidate, Path.Combine(candidate, file));
+            string path = m_paths.RequireUnlinkedPath(candidate, Path.Combine(candidate, file));
             await using FileStream stream = File.OpenRead(path);
             byte[] digest = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
             if (!string.Equals(Convert.ToHexString(digest), fingerprint, StringComparison.Ordinal))

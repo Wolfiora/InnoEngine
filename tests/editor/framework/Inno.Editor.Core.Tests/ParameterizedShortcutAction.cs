@@ -15,6 +15,6 @@ public sealed class ParameterizedShortcutAction : EditorArgumentAction<string>
     {
         received = context.argument;
         executeCount++;
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

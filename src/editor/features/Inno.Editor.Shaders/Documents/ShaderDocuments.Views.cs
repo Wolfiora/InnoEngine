@@ -25,7 +25,7 @@ public sealed partial class ShaderDocuments
     public IReadOnlyList<ShaderGraphView> ReadViews(GraphDocument graph)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        if (ShaderGraphNodes.IsNodeGraph(graph))
+        if (m_shaderGraphNodes.IsNodeGraph(graph))
         {
             return [];
         }
@@ -34,8 +34,8 @@ public sealed partial class ShaderDocuments
         ShaderGraphPassProgram[] programs = [];
         try
         {
-            passes = ShaderGraphDocument.ReadDefinition(graph, m_serialization, context).passes ?? [];
-            programs = ShaderGraphPrograms.Read(graph, m_serialization, context) ?? [];
+            passes = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, context).passes ?? [];
+            programs = m_shaderGraphPrograms.Read(graph, m_serialization, context) ?? [];
         }
         catch (Exception exception) when (IsUnavailableLabel(exception))
         {

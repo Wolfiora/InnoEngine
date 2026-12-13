@@ -6,13 +6,13 @@ namespace Inno.Core.Logging;
 /// <summary>
 /// Associates logs written on one asynchronous execution flow with an isolated runtime session.
 /// </summary>
-public static class LogSessionContext
+public readonly struct LogSessionContext
 {
     /// <summary>
     /// Gets the runtime session associated with the current asynchronous execution flow.
     /// </summary>
-    public static LogSessionID current
-        => ExecutionBindingManager.instance.TryGet<BindingKey, LogSessionID>(out LogSessionID session) ? session : LogSessionID.none;
+    public LogSessionID current
+        => ExecutionBindingManager.instance.TryGet<BindingKey, LogSessionID>(out LogSessionID session) ? session : default;
 
     /// <summary>
     /// Enters a nested execution scope whose emitted logs belong to the supplied runtime session.
@@ -26,7 +26,7 @@ public static class LogSessionContext
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="sessionID"/> does not identify a runtime session.
     /// </exception>
-    public static IDisposable Enter(LogSessionID sessionID)
+    public IDisposable Enter(LogSessionID sessionID)
     {
         if (!sessionID.isAssigned)
         {

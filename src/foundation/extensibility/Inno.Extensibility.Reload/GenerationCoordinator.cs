@@ -317,7 +317,7 @@ public sealed class GenerationCoordinator
             }
             return probe;
         }
-        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
         {
             retirementBlocked = true;
             RetainFailedRetirement(failure, (publication, snapshot));
@@ -343,7 +343,7 @@ public sealed class GenerationCoordinator
                     Attempt(snapshot[index].RestorePreviousState, rollback);
                 }
             }
-            catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+            catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
             {
                 retirementBlocked = true;
                 var combined = new AggregateException(
@@ -478,7 +478,7 @@ public sealed class GenerationCoordinator
         lock (m_sync)
         {
             m_failure ??= exception;
-            m_retirementFailure ??= RetirementPendingException.Find(exception);
+            m_retirementFailure ??= new RetirementFailure(exception).FindPending();
             m_state = GenerationState.Faulted;
         }
     }
@@ -524,7 +524,7 @@ public sealed class GenerationCoordinator
         {
             operation();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             if (failures.Count > 0)
             {

@@ -76,7 +76,7 @@ public sealed class PluginManifest : ISerializable
         {
             throw new InvalidDataException("Plugin.inno contains an invalid Plugin ID.", exception);
         }
-        if (string.Equals(pluginId, AssetSourceID.project.value, StringComparison.Ordinal))
+        if (string.Equals(pluginId, new AssetSourceID().value, StringComparison.Ordinal))
         {
             throw new InvalidDataException("Plugin ID 'project' is reserved by the writable project source.");
         }

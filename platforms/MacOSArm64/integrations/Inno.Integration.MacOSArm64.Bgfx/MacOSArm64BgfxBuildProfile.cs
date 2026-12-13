@@ -8,8 +8,10 @@ namespace Inno.Integration.MacOSArm64.Bgfx;
 
 internal sealed class MacOSArm64BgfxBuildProfile : BgfxNativeBuildProfile
 {
+    private readonly MacOSArm64BgfxToolContribution m_tools = new();
+
     /// <inheritdoc/>
-    public override string targetID => MacOSArm64BuildModule.target.id.value;
+    public override string targetID => MacOSArm64BuildModule.TARGET_ID;
 
     /// <inheritdoc/>
     public override IReadOnlyList<string> generatorArguments => ["--gcc=osx-arm64", "gmake"];
@@ -24,7 +26,7 @@ internal sealed class MacOSArm64BgfxBuildProfile : BgfxNativeBuildProfile
     public override NativeToolchainSelection SelectTools(
         NativeBuildContext context,
         bool includeTools
-    ) => MacOSArm64BgfxToolContribution.Select(context, includeTools);
+    ) => m_tools.Select(context, includeTools);
 
     /// <inheritdoc/>
     public override (string reference, IReadOnlyList<string> arguments) CreateBindingLinkSettings(string archivePath)

@@ -36,6 +36,7 @@ internal sealed partial class EditorSceneWorkspace
     /// </returns>
     public bool IsDirty(GameScene scene)
     {
+        EnsureAvailable();
         ArgumentNullException.ThrowIfNull(scene);
         if (m_playModeSession is not null)
         {
@@ -183,7 +184,7 @@ internal sealed partial class EditorSceneWorkspace
         EnsureCanPersist();
         EnsureEditable(gameObject.scene);
         string relativePath = CreateUniquePath(currentDirectory, gameObject.name, PREFAB_EXTENSION);
-        if (!m_assets.Save(AssetPath.Project(relativePath), PrefabAsset.Capture(gameObject, m_serialization, m_assets)))
+        if (!m_assets.Save(new AssetPath(new AssetSourceID(), relativePath), new PrefabAsset(gameObject, m_serialization, m_assets)))
         {
             throw new InvalidOperationException($"No asset importer could save prefab '{relativePath}'.");
         }
@@ -207,7 +208,7 @@ internal sealed partial class EditorSceneWorkspace
         }
         string relativePath = NormalizePath(prefabPath);
         return relativePath.EndsWith(PREFAB_EXTENSION, StringComparison.OrdinalIgnoreCase)
-               && m_assets.TryGetFileSystemEntry(AssetPath.Parse(relativePath), out AssetFileEntry entry)
+               && m_assets.TryGetFileSystemEntry(new AssetPath(relativePath), out AssetFileEntry entry)
                && !entry.isDirectory
                && !entry.isReadOnly;
     }
@@ -236,7 +237,7 @@ internal sealed partial class EditorSceneWorkspace
             throw new InvalidOperationException($"'{prefabPath}' is not an existing writable prefab source.");
         }
         string relativePath = NormalizePath(prefabPath);
-        if (!m_assets.Save(AssetPath.Parse(relativePath), PrefabAsset.Capture(gameObject, m_serialization, m_assets)))
+        if (!m_assets.Save(new AssetPath(relativePath), new PrefabAsset(gameObject, m_serialization, m_assets)))
         {
             throw new InvalidOperationException($"No asset importer could save prefab '{relativePath}'.");
         }
@@ -268,7 +269,7 @@ internal sealed partial class EditorSceneWorkspace
             return existing.scene;
         }
 
-        SceneAsset asset = m_assets.Load<SceneAsset>(AssetPath.Parse(normalizedPath));
+        SceneAsset asset = m_assets.Load<SceneAsset>(new AssetPath(normalizedPath));
         GameScene scene = asset.Restore(m_serialization, m_assets);
         scene.name = GetAssetName(normalizedPath);
         byte[] savedHash = ComputeSceneHash(scene);
@@ -296,6 +297,7 @@ internal sealed partial class EditorSceneWorkspace
         GameScene scene,
         out string relativePath
     ) {
+        EnsureAvailable();
         ArgumentNullException.ThrowIfNull(scene);
         if (m_playModeSession is PlayModeLease playModeSession)
         {
@@ -335,12 +337,12 @@ internal sealed partial class EditorSceneWorkspace
             );
         }
         scene.name = GetAssetName(relativePath);
-        bool exists = m_assets.TryLoad(AssetPath.Parse(relativePath), out SceneAsset? sceneAsset);
+        bool exists = m_assets.TryLoad(new AssetPath(relativePath), out SceneAsset? sceneAsset);
         sceneAsset ??= new SceneAsset();
         sceneAsset.CaptureFrom(scene, m_serialization, m_assets);
         bool saved = exists
                      ? m_assets.Save(sceneAsset)
-                     : m_assets.Save(AssetPath.Parse(relativePath), sceneAsset);
+                     : m_assets.Save(new AssetPath(relativePath), sceneAsset);
         if (!saved)
         {
             throw new InvalidOperationException($"No asset importer could save scene '{relativePath}'.");
@@ -383,7 +385,7 @@ internal sealed partial class EditorSceneWorkspace
         SceneDocument? document = null
     ) {
         var dependencies = new AssetDependencyCollection(includeLastKnownPaths: false);
-        SerializationContext context = AssetSerializationContext.Create(m_assets, dependencies);
+        SerializationContext context = m_assetSerializationContext.Create(m_assets, dependencies);
         SerializationSnapshot captured = m_serialization.CaptureSnapshot(scene, context, document?.observedSnapshot);
         if (document is not null && ReferenceEquals(captured, document.observedSnapshot))
         {
@@ -417,7 +419,7 @@ internal sealed partial class EditorSceneWorkspace
         directory = NormalizePath(directory);
         string fileName = SanitizeFileName(name);
         string candidate = Combine(directory, fileName + extension);
-        for (int suffix = 1; m_assets.TryGetFileSystemEntry(AssetPath.Parse(candidate), out _); suffix++)
+        for (int suffix = 1; m_assets.TryGetFileSystemEntry(new AssetPath(candidate), out _); suffix++)
         {
             candidate = Combine(directory, $"{fileName} {suffix}{extension}");
         }
@@ -460,12 +462,12 @@ internal sealed partial class EditorSceneWorkspace
         return string.IsNullOrWhiteSpace(sanitized) ? "Untitled" : sanitized;
     }
 
-    private static string Combine(
+    private string Combine(
         string directory,
         string fileName
     ) => string.IsNullOrEmpty(directory) ? fileName : $"{directory}/{fileName}";
 
-    private static string NormalizePath(string? path)
+    private string NormalizePath(string? path)
         => string.IsNullOrWhiteSpace(path)
            ? string.Empty
            : path.Replace('\\', '/').Trim('/');

@@ -10,6 +10,7 @@ namespace Inno.Editor.Interactions;
 
 internal sealed class EditorExtensionActivator
 {
+    private readonly EditorExtensionDiscovery m_discovery = new();
     private readonly EditorContext m_context;
     private readonly TypeCacheSnapshot m_types;
     private readonly EditorInteractions m_interactions;
@@ -59,7 +60,7 @@ internal sealed class EditorExtensionActivator
     internal bool CanCreate(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        return CanDiscover(type) && CanCreate(type, []);
+        return m_discovery.CanDiscover(type) && CanCreate(type, []);
     }
 
     internal EditorModule CreateModule(Type type) => (EditorModule)Create(type, typeof(EditorModule));
@@ -67,10 +68,6 @@ internal sealed class EditorExtensionActivator
     internal TExtension CreateExtension<TExtension>(Type type)
         where TExtension : class
             => (TExtension)Create(type, typeof(TExtension));
-
-    internal static bool CanDiscover(Type type)
-        => !type.Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Any(static metadata => metadata.Key == "Inno.ScriptScope" && metadata.Value == "Tests");
 
     private bool CanCreate(
         Type type,

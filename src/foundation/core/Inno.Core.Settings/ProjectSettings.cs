@@ -613,7 +613,7 @@ public sealed class ProjectSettings : IDisposable
         ProjectSettingsRegistry.Definition definition
     ) {
         ISerializable value = definition.Create();
-        if (id == ProjectIdentitySettings.settingID && value is ProjectIdentitySettings identity)
+        if (id == new ProjectSettingID(ProjectIdentitySettings.SETTING_PROTOCOL_ID) && value is ProjectIdentitySettings identity)
         {
             identity.projectId = m_defaultProjectID.value;
         }

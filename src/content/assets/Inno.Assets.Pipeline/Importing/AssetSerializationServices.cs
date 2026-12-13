@@ -10,6 +10,8 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 public sealed class AssetSerializationServices
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly SerializationContext m_emptyContext = new();
     private readonly Action<AssetDependency>? m_dependencySink;
     private readonly IAssetReferenceResolver? m_references;
     private readonly SerializationRegistry m_serialization;
@@ -123,8 +125,8 @@ public sealed class AssetSerializationServices
         where TValue : class, ISerializable
     {
         SerializationContext context = m_references is null
-                                       ? SerializationContext.empty
-                                       : AssetSerializationContext.Create(m_references);
+                                       ? m_emptyContext
+                                       : m_assetSerializationContext.Create(m_references);
         return m_serialization.Deserialize<TValue>(bytes, context);
     }
 
@@ -140,6 +142,6 @@ public sealed class AssetSerializationServices
 
     internal SerializationContext context
         => m_references is null
-           ? SerializationContext.empty
-           : AssetSerializationContext.Create(m_references);
+           ? m_emptyContext
+           : m_assetSerializationContext.Create(m_references);
 }

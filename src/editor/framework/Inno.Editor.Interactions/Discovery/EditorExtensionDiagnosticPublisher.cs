@@ -74,7 +74,8 @@ internal sealed class EditorExtensionDiagnosticPublisher : IDisposable
         }
         Diagnostics.Set(
             PANEL_ACTIVATION_GROUP,
-            failures.Select(static pair => Diagnostic.Error(
+            failures.Select(static pair => new Diagnostic(
+                DiagnosticSeverity.Error,
                 "EDITOR-PANEL",
                 $"Panel '{pair.Key}' failed to attach: {pair.Value}"
             ))

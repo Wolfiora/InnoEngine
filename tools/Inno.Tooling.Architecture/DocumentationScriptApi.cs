@@ -21,6 +21,8 @@ internal static class DocumentationScriptApi
         string[] arguments,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         var sources = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         for (int index = 0; index < arguments.Length; index += 2)
@@ -71,7 +73,7 @@ internal static class DocumentationScriptApi
         }
         var owners = new HashSet<string>(StringComparer.Ordinal)
         {
-            PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(root, options["--framework-project"]))
+            paths.RequireUnlinkedPath(root, paths.Resolve(root, options["--framework-project"]))
         };
         var sdk = new DocumentationProjectReferences(
             root,
@@ -94,7 +96,7 @@ internal static class DocumentationScriptApi
         HashSet<string> inventory = RepositorySourceInventory.Projects(root).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (Project project in capture.projects)
         {
-            if (!inventory.Contains(PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(root, project.project))))
+            if (!inventory.Contains(paths.RequireUnlinkedPath(root, paths.Resolve(root, project.project))))
             {
                 throw new InvalidDataException("Projected owner is absent from the actual project inventory: " + project.project);
             }
@@ -112,7 +114,7 @@ internal static class DocumentationScriptApi
             throw new ArgumentException("Script API output cannot replace its source reference.");
         }
         cancellationToken.ThrowIfCancellationRequested();
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             output,
             JsonSerializer.SerializeToUtf8Bytes(
                 capture,

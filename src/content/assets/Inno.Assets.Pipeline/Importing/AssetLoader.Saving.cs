@@ -172,7 +172,7 @@ public sealed partial class AssetLoader
             }
             m_runtimeOwner.Initialize(
                 asset,
-                AssetPath.Parse(relativePath),
+                new AssetPath(relativePath),
                 build.meta.sourceHash,
                 build.payload,
                 false,
@@ -193,7 +193,7 @@ public sealed partial class AssetLoader
         long version
     ) {
         RestoreAssetState(canonical, state);
-        m_runtimeOwner.Initialize(canonical, AssetPath.Parse(sourcePath), sourceHash, payload, isMissing, version);
+        m_runtimeOwner.Initialize(canonical, new AssetPath(sourcePath), sourceHash, payload, isMissing, version);
     }
 
     private byte[] CaptureAssetState(AssetObject asset)

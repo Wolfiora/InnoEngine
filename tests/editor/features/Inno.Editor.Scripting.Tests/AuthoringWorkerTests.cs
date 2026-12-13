@@ -86,7 +86,7 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         var query = new AuthoringQuery(initial.revision, 1, Guid.NewGuid(), "[]", "6");
         Assert.Equal(new AuthoringEdit("value", "6"), Assert.Single(Execute()));
         AuthoringEdit[] Execute() => session.ExecuteAsync("sample.edit", query).GetAwaiter().GetResult();
-        AssetPath path = AssetPath.Project("Content/demo.sampledata");
+        var path = new AssetPath(new AssetSourceID(), "Content/demo.sampledata");
         m_fixture.Write("Content/demo.sampledata", "12345");
         m_fixture.Rescan();
         Assert.Equal(4, m_fixture.assets.Load<BinaryAsset>(path).byteLength);
@@ -109,7 +109,7 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         Assert.Throws<InvalidOperationException>(() => Execute());
         m_fixture.Write("Content/broken.sampledata", "broken");
         m_fixture.Rescan();
-        Assert.False(m_fixture.assets.TryLoad<BinaryAsset>(AssetPath.Project("Content/broken.sampledata"), out _));
+        Assert.False(m_fixture.assets.TryLoad<BinaryAsset>(new AssetPath(new AssetSourceID(), "Content/broken.sampledata"), out _));
         Assert.Equal(new AuthoringEdit("value", "6"), Assert.Single(ExecuteCurrent()));
         using Process replacement = Process.GetProcessById(session.processID!.Value);
         string package = Path.Combine(m_fixture.projectRoot, "Plugins", "example.iplugin");

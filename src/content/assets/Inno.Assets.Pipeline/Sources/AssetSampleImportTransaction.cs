@@ -22,6 +22,7 @@ namespace Inno.Assets.Pipeline;
 /// </remarks>
 public sealed class AssetSampleImportTransaction : IDisposable
 {
+    private readonly AssetSampleSnapshot m_assetSampleSnapshot = new();
     private readonly AssetPipeline m_owner;
     private readonly LifetimeScope m_lifetime = new();
     private readonly LifetimeScope m_preparationResources = new();
@@ -64,14 +65,14 @@ public sealed class AssetSampleImportTransaction : IDisposable
             {
                 return await JobResourceManager.instance.RunAsync(() =>
                 {
-                    List<string> entries = AssetSampleSnapshot.Capture(
+                    List<string> entries = m_assetSampleSnapshot.Capture(
                         absoluteSource,
                         stagedSource,
                         target.localPath,
                         policy,
                         cancellationToken
                     );
-                    AssetSampleSnapshot.RemapIdentities(
+                    m_assetSampleSnapshot.RemapIdentities(
                         stagedSource,
                         source,
                         target,
@@ -290,8 +291,8 @@ public sealed class AssetSampleImportTransaction : IDisposable
                 throw new RetirementPendingException("Sample import retirement is waiting for canceled work.");
             }
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not RetirementTimeoutException
-                                        && RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not RetirementTimeoutException
+                                        && new RetirementFailure(pending).FindPending() is not null)
         {
             throw;
         }
@@ -370,7 +371,7 @@ public sealed class AssetSampleImportTransaction : IDisposable
 
     private void EnsureFailureDrained(Exception failure)
     {
-        if (RetirementPendingException.Find(failure) is null)
+        if (new RetirementFailure(failure).FindPending() is null)
         {
             return;
         }

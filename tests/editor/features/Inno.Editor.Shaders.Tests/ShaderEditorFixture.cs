@@ -37,6 +37,10 @@ namespace Inno.Editor.Shaders.Tests;
 
 public abstract class ShaderEditorFixture : IDisposable
 {
+    private readonly ShaderGraphTemplates m_shaderGraphTemplates = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly GraphDocumentCodec m_graphCodec = new();
     protected readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoShaderEditorWorkflow", Guid.NewGuid().ToString("N"));
     private readonly IdentityAllocator m_identities = new();
     private readonly IDisposable m_identityScope;
@@ -76,7 +80,7 @@ public abstract class ShaderEditorFixture : IDisposable
             m_identities,
             m_diagnostics,
             m_logs,
-            AssetPipelineOptions.Create(
+            new AssetPipelineOptions(
                 Path.Combine(m_root, "Assets"),
                 Path.Combine(m_root, "Library")
             )with { enableFileSystemWatcher = false }
@@ -114,7 +118,7 @@ public abstract class ShaderEditorFixture : IDisposable
         {
             exports = ["Evaluate"];
         }
-        AssetPath path = AssetPath.Project("Function.ishadersource");
+        var path = new AssetPath(new AssetSourceID(), "Function.ishadersource");
         File.WriteAllText(
             Path.Combine(m_root, "Assets", path.localPath),
             string.Join("\n", exports.Select(static function => $"float {function}(float input) {{ return input; }}"))
@@ -134,13 +138,13 @@ public abstract class ShaderEditorFixture : IDisposable
     {
         File.WriteAllBytes(
             Path.Combine(m_root, "Assets", name),
-            GraphDocumentCodec.Encode(
-                ShaderGraphTemplates.CreateRaster(m_serialization, AssetSerializationContext.Create(m_assets)),
+            m_graphCodec.Encode(
+                m_shaderGraphTemplates.CreateRaster(m_serialization, m_assetSerializationContext.Create(m_assets)),
                 m_serialization
             )
         );
-        Assert.True(m_assets.Import(AssetPath.Project(name)));
-        Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project(name), out AssetFileEntry entry));
+        Assert.True(m_assets.Import(new AssetPath(new AssetSourceID(), name)));
+        Assert.True(m_assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), name), out AssetFileEntry entry));
         return entry;
     }
 
@@ -148,7 +152,7 @@ public abstract class ShaderEditorFixture : IDisposable
     {
         RenderTextureFormat[] formats = Enum.GetValues<RenderTextureFormat>();
         var capabilities = new GraphicsCapabilities(
-            GraphicsApi.metal,
+            new GraphicsApi(GraphicsApi.METAL_ID),
             GraphicsCapability.None,
             new GraphicsLimits(256, 8, 8192, 16),
             formats,
@@ -181,7 +185,7 @@ public abstract class ShaderEditorFixture : IDisposable
     {
         AssetFileEntry shaderEntry = Create("MaterialSurface.ishader");
         ShaderAsset shader = m_assets.Load<ShaderAsset>(shaderEntry.assetPath);
-        AssetPath path = AssetPath.Project("Surface.imaterial");
+        var path = new AssetPath(new AssetSourceID(), "Surface.imaterial");
         AssetSourceStore sources = m_assets.CreateSourceStore();
         sources.Save(path, sources.Encode(new MaterialAsset { shader = shader }), null);
         Assert.True(m_assets.Import(path));

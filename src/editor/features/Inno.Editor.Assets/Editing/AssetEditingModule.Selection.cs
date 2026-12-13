@@ -28,7 +28,7 @@ public sealed partial class AssetEditingModule
         ArgumentNullException.ThrowIfNull(targets);
         if (targets.Count == 0)
         {
-            return AssetOperationValidation.Invalid("The selection contains unavailable entries.");
+            return new AssetOperationValidation("The selection contains unavailable entries.");
         }
         foreach (AssetFileEntry target in targets)
         {
@@ -37,7 +37,7 @@ public sealed partial class AssetEditingModule
                 || !TryCreateContext(target.assetPath.ToString(), out AssetEditorContext? context)
                 || context is null
             ) {
-                return AssetOperationValidation.Invalid("Every selected source must be available and writable.");
+                return new AssetOperationValidation("Every selected source must be available and writable.");
             }
             AssetOperationValidation validation = m_editors.Resolve(context.assetType).ValidateDelete(context);
             if (!validation.isValid)
@@ -46,7 +46,7 @@ public sealed partial class AssetEditingModule
             }
         }
 
-        return AssetOperationValidation.valid;
+        return new AssetOperationValidation(true, string.Empty);
     }
 
     /// <summary>

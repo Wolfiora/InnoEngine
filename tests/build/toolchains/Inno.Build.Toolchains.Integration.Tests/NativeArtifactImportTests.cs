@@ -283,8 +283,9 @@ public sealed class NativeArtifactImportTests : IDisposable
         string producer,
         string consumer
     ) {
-        string sourceDirectory = PathBoundary.RequireUnlinkedPath(producer, source.directory);
-        string destination = PathBoundary.Resolve(consumer, Path.GetRelativePath(producer, sourceDirectory));
+        var paths = new PathBoundary();
+        string sourceDirectory = paths.RequireUnlinkedPath(producer, source.directory);
+        string destination = paths.Resolve(consumer, Path.GetRelativePath(producer, sourceDirectory));
         foreach (string file in Directory.GetFiles(source.directory, "*", SearchOption.AllDirectories))
         {
             string target = Path.Combine(destination, Path.GetRelativePath(source.directory, file));

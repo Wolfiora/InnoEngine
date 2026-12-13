@@ -5,19 +5,20 @@ using System.Text;
 
 namespace Inno.Core.Serialization;
 
-internal static class PropertySnapshotBinaryFormat
+internal readonly struct PropertySnapshotBinaryFormat
 {
     private const string MAGIC = "INNO-PROPERTY-SNAPSHOT-CURRENT";
 
-    internal static byte[] Encode(IReadOnlyList<KeyValuePair<string, SerializationNode>> members)
+    internal byte[] Encode(IReadOnlyList<KeyValuePair<string, SerializationNode>> members)
     {
+        var binaryFormat = new BinarySerializationFormat();
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
         writer.Write(MAGIC);
         writer.Write(members.Count);
         foreach (KeyValuePair<string, SerializationNode> member in members)
         {
-            byte[] data = BinarySerializationFormat.Encode(member.Value);
+            byte[] data = binaryFormat.Encode(member.Value);
             writer.Write(member.Key);
             writer.Write(data.Length);
             writer.Write(data);
@@ -26,7 +27,7 @@ internal static class PropertySnapshotBinaryFormat
         return stream.ToArray();
     }
 
-    internal static byte[] Encode(IReadOnlyList<SerializationPropertySnapshot> snapshots)
+    internal byte[] Encode(IReadOnlyList<SerializationPropertySnapshot> snapshots)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
@@ -43,7 +44,7 @@ internal static class PropertySnapshotBinaryFormat
         return stream.ToArray();
     }
 
-    internal static IReadOnlyList<SerializationPropertySnapshot> Decode(ReadOnlySpan<byte> bytes)
+    internal IReadOnlyList<SerializationPropertySnapshot> Decode(ReadOnlySpan<byte> bytes)
     {
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
         using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: false);

@@ -29,6 +29,8 @@ internal sealed class PluginPackageBuilder
         ".exe", ".dylib", ".so", ".a", ".lib", ".pdb"
     };
 
+    private readonly AtomicFile m_atomicFile = new();
+    private readonly PortableManagedLibrary m_managedLibrary = new();
     private readonly AssetPipeline m_assets;
     private readonly PluginEnvironment m_plugins;
     private readonly ProjectSettingsStore m_settings;
@@ -134,7 +136,7 @@ internal sealed class PluginPackageBuilder
             )) {
                 contentHash = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
             }
-            AtomicFile.Install(temporary, destination);
+            m_atomicFile.Install(temporary, destination);
             progress?.Report(new BuildProgress("commit", 1d, "Plugin package committed atomically."));
             return m_buildResultFactory.Success(
                 destination,
@@ -157,7 +159,7 @@ internal sealed class PluginPackageBuilder
 
     private PluginPackagePlan CapturePlan(PluginBuildRequest request)
     {
-        AssetSourceMount projectMount = m_assets.sourceMounts.Single(static mount => mount.id == AssetSourceID.project);
+        AssetSourceMount projectMount = m_assets.sourceMounts.Single(static mount => mount.id == new AssetSourceID());
         PluginCandidate[] installedPlugins = m_plugins.activePlugins.ToArray();
         ValidateDependencyGraph(installedPlugins);
         var selectedIDs = new HashSet<string>(StringComparer.Ordinal);
@@ -214,7 +216,7 @@ internal sealed class PluginPackageBuilder
         }
 
         AssetFileEntry[] projectFiles = m_assets.GetFileSystemEntries(includeDirectories: false)
-            .Where(static entry => entry.source == AssetSourceID.project)
+            .Where(static entry => entry.source == new AssetSourceID())
             .OrderBy(static entry => entry.assetPath.localPath, StringComparer.Ordinal)
             .ToArray();
         if (projectFiles.Length == 0)
@@ -228,7 +230,9 @@ internal sealed class PluginPackageBuilder
         var managedDependencies = new HashSet<string>(StringComparer.Ordinal);
         foreach (string definition in definitions)
         {
-            ScriptAssemblyDefinitionAsset asset = m_assets.Load<ScriptAssemblyDefinitionAsset>(AssetPath.Project(definition));
+            ScriptAssemblyDefinitionAsset asset = m_assets.Load<ScriptAssemblyDefinitionAsset>(
+                new AssetPath(new AssetSourceID(), definition)
+            );
             int separator = definition.LastIndexOf('/');
             string prefix = definition[..(separator + 1)];
             managedDependencies.UnionWith(asset.managedReferences.Select(path => prefix + path));
@@ -272,7 +276,7 @@ internal sealed class PluginPackageBuilder
                 using var reader = new PEReader(stream);
                 try
                 {
-                    _ = PortableManagedLibrary.ReadName(reader, relative, Path.GetFileNameWithoutExtension(relative));
+                    _ = m_managedLibrary.ReadName(reader, relative, Path.GetFileNameWithoutExtension(relative));
                 }
                 catch (BadImageFormatException exception)
                 {

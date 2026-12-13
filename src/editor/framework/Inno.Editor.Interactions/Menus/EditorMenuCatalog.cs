@@ -119,7 +119,7 @@ internal sealed class EditorMenuCatalog(
         {
             IReadOnlyList<EditorMenuItem> children = Resolve(node.children, context);
             Placement? actionPlacement = null;
-            EditorActionPresentation presentation = EditorActionPresentation.hidden;
+            var presentation = new EditorActionPresentation(false);
             EditorActionContext? actionContext = null;
             int order = children.Count > 0 ? children[0].order : node.order;
             bool separatorBefore = false;
@@ -146,11 +146,11 @@ internal sealed class EditorMenuCatalog(
                 {
                     continue;
                 }
-                presentation = EditorActionPresentation.visible;
+                presentation = new EditorActionPresentation(true);
             }
             EditorActionAvailability availability = actionPlacement?.actionID is string placed
                                                     ? actions.Query(placed, actionContext!)
-                                                    : EditorActionAvailability.available;
+                                                    : new EditorActionAvailability();
             string label = string.IsNullOrWhiteSpace(presentation.displayName) ? node.label : presentation.displayName!;
             result.Add(
                 new EditorMenuItem(
@@ -267,10 +267,10 @@ internal sealed class EditorMenuCatalog(
         return result;
     }
 
-    private static TemplateNode[] FreezeTemplate(IEnumerable<MutableNode> nodes)
+    private TemplateNode[] FreezeTemplate(IEnumerable<MutableNode> nodes)
         => nodes.OrderBy(static value => value.order)
             .ThenBy(static value => value.label, StringComparer.Ordinal)
-            .Select(static node => new TemplateNode(
+            .Select(node => new TemplateNode(
                 node.label,
                 node.order,
                 node.separatorBefore,

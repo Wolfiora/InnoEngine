@@ -206,7 +206,7 @@ public sealed class InlineLogDeliveryTests
             string.Empty,
             0,
             string.Empty,
-            LogSessionID.none
+            default(LogSessionID)
         );
 
     private sealed class CallbackSink(Action<LogEntry> callback) : ILogSink

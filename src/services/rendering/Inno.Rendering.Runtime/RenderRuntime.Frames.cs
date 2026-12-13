@@ -24,9 +24,9 @@ public sealed partial class RenderRuntime
     /// </param>
     protected override void OnBeginFrame(RuntimeFrame frame)
     {
-        m_frameInput = InputExecutionContext.TryGet(out IInputService? input)
+        m_frameInput = m_inputExecutionContext.TryGet(out IInputService? input)
                        ? input!.snapshot
-                       : InputSnapshot.empty;
+                       : m_suspendedInput.snapshot;
         OwnFrameScope(EnterExecutionScope());
     }
 
@@ -96,7 +96,7 @@ public sealed partial class RenderRuntime
                 m_acceptingCurrentFrame = true;
             }
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             m_frameContributors = m_emptyContributors;
             m_scratch.Clear();
@@ -157,7 +157,7 @@ public sealed partial class RenderRuntime
             {
                 entry.provider.Submit(context);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -179,14 +179,14 @@ public sealed partial class RenderRuntime
     {
         if (m_contentScopeProvider is null)
         {
-            return ContentReadScope.empty;
+            return new ContentReadScope([]);
         }
         try
         {
             return m_contentScopeProvider()
                    ?? throw new InvalidOperationException("The host content-scope provider returned null.");
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -200,7 +200,7 @@ public sealed partial class RenderRuntime
                     "RenderRuntime"
                 )
             );
-            return ContentReadScope.empty;
+            return new ContentReadScope([]);
         }
     }
 
@@ -287,7 +287,7 @@ public sealed partial class RenderRuntime
                     {
                         status = RenderTargetArtifactStatus.Failed;
                     }
-                    m_scratch.outputDependencies[output] = RenderResourceService.CombineOutputDependencies(
+                    m_scratch.outputDependencies[output] = m_resourceService.CombineOutputDependencies(
                         m_scratch.outputDependencies.GetValueOrDefault(output),
                         status
                     );
@@ -313,7 +313,7 @@ public sealed partial class RenderRuntime
             m_resourceService.SweepUnused();
             m_uploads.SweepUnused();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             retirementPending = true;
             throw;
@@ -348,7 +348,7 @@ public sealed partial class RenderRuntime
         {
             _ = m_device.EndFrame();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             m_deviceFrameEndFailed = true;
             throw;
@@ -403,7 +403,7 @@ public sealed partial class RenderRuntime
             {
                 source.CompleteFrame(m_frameIndex);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }

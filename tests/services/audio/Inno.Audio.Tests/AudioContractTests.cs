@@ -10,13 +10,16 @@ namespace Inno.Audio.Tests;
 
 public sealed class AudioContractTests
 {
+    private readonly AudioExecutionContext m_audioExecutionContext = new();
+    private readonly AudioClipMetadataCodec m_audioClipMetadataCodec = new();
+
     [Fact]
     public void ExecutionContextForwardsFacadeAndEnforcesLifoDisposal()
     {
         var outer = new FakeAudioService(1);
         var inner = new FakeAudioService(2);
-        IDisposable outerScope = AudioExecutionContext.EnterScope(outer);
-        IDisposable innerScope = AudioExecutionContext.EnterScope(inner);
+        IDisposable outerScope = m_audioExecutionContext.EnterScope(outer);
+        IDisposable innerScope = m_audioExecutionContext.EnterScope(inner);
 
         Assert.Same(inner.capabilities, Audio.capabilities);
         Assert.Throws<InvalidOperationException>(outerScope.Dispose);
@@ -33,18 +36,18 @@ public sealed class AudioContractTests
         var music = new AudioBusID("game.audio.bus.music");
         var ambience = new AudioBusID("game.audio.bus.ambience");
         builder.AddBus(ambience, music);
-        builder.AddBus(music, AudioBusID.master);
+        builder.AddBus(music, new AudioBusID(AudioBusID.MASTER_ID));
         builder.AddProcessor(
             music,
             new AudioProcessorConfiguration(
-                AudioProcessorID.lowPass,
+                new AudioProcessorID(AudioProcessorID.LOW_PASS_ID),
                 [new AudioProcessorParameter(new AudioParameterID("frequency"), 12000f)]
             )
         );
 
         AudioMixer mixer = builder.Build();
 
-        Assert.Equal([AudioBusID.master, music, ambience], Enumerable.Select(mixer.buses, static bus => bus.id));
+        Assert.Equal([new AudioBusID(AudioBusID.MASTER_ID), music, ambience], Enumerable.Select(mixer.buses, static bus => bus.id));
         Assert.Single(mixer.buses[1].processors);
     }
 
@@ -66,14 +69,14 @@ public sealed class AudioContractTests
     [Fact]
     public void MetadataCodecRoundTripsCompactRuntimeHeader()
     {
-        var expected = new AudioClipMetadata(AudioCodecID.flac, 2, 48_000, 96_000, 123_456);
+        var expected = new AudioClipMetadata(new AudioCodecID(AudioCodecID.FLAC_ID), 2, 48_000, 96_000, 123_456);
 
-        byte[] payload = AudioClipMetadataCodec.Encode(expected);
-        AudioClipMetadata actual = AudioClipMetadataCodec.Decode(payload);
+        byte[] payload = m_audioClipMetadataCodec.Encode(expected);
+        AudioClipMetadata actual = m_audioClipMetadataCodec.Decode(payload);
 
         Assert.Equal(expected, actual);
         Assert.Equal(TimeSpan.FromSeconds(2), actual.duration);
-        Assert.Throws<InvalidOperationException>(() => AudioClipMetadataCodec.Decode(payload.AsSpan(1)));
+        Assert.Throws<InvalidOperationException>(() => m_audioClipMetadataCodec.Decode(payload.AsSpan(1)));
     }
 
     [Fact]

@@ -20,7 +20,7 @@ public sealed class Sdl3PlatformBackendProvider : PlatformBackendProvider
     /// Host integration is absent.
     /// </exception>
     public Sdl3PlatformBackendProvider(ISdl3HostIntegration hostIntegration)
-        : base(PlatformBackendID.sdl3)
+        : base(new PlatformBackendID(PlatformBackendID.SDL3))
     {
         ArgumentNullException.ThrowIfNull(hostIntegration);
         m_hostIntegration = hostIntegration;

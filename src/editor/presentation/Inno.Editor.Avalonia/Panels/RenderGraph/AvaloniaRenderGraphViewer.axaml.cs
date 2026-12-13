@@ -12,6 +12,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaRenderGraphViewer : UserControl
 {
+    private readonly EditorIcons m_icons = new();
     private readonly IEditorModules m_modules;
     private RenderGraphSnapshot? m_snapshot;
     private GraphSelection? m_selection;

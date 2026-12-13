@@ -23,14 +23,28 @@ namespace Inno.Build.Toolchains.Bgfx.Shaders;
 /// <summary>
 /// Compiles authored shader graphs through the standard import, IR and artifact pipeline.
 /// </summary>
-public static class ShaderArtifactBuilder
+public sealed class ShaderArtifactBuilder
 {
+    private readonly ShaderBuildInputs m_inputs;
+
+    /// <summary>
+    /// Creates a builder bound to one operation's captured shader source and permanent import metadata.
+    /// </summary>
+    /// <param name="inputs">
+    /// The source snapshot to materialize and verify before publishing each artifact.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// The input snapshot is null.
+    /// </exception>
+    public ShaderArtifactBuilder(ShaderBuildInputs inputs)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        m_inputs = inputs;
+    }
+
     /// <summary>
     /// Imports and compiles one shader graph for an explicitly selected graphics target.
     /// </summary>
-    /// <param name="inputs">
-    /// The operation's fixed source and permanent import-setting identity, copied before import.
-    /// </param>
     /// <param name="workspace">
     /// A fresh caller-owned operation directory retained until compilation returns. The caller releases it after all consumers finish.
     /// </param>
@@ -59,7 +73,7 @@ public static class ShaderArtifactBuilder
     /// A required shader path or output path is blank.
     /// </exception>
     /// <exception cref="ArgumentNullException">
-    /// The fixed input identity or workspace is null.
+    /// The workspace is null.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The borrowed workspace has been released or is not empty.
@@ -67,8 +81,7 @@ public static class ShaderArtifactBuilder
     /// <exception cref="OperationCanceledException">
     /// Import, copying, verification or compilation was canceled before publication.
     /// </exception>
-    public static void Compile(
-        ShaderBuildInputs inputs,
+    public void Compile(
         ProcessOwnedDirectory workspace,
         string shaderPath,
         BgfxShaderTargetProfile platform,
@@ -77,19 +90,19 @@ public static class ShaderArtifactBuilder
         ToolRunner? tools = null,
         CancellationToken cancellationToken = default
     ) {
+        var renderShaderArtifactCodec = new RenderShaderArtifactCodec();
+
+        var atomicFile = new AtomicFile();
         ArgumentException.ThrowIfNullOrWhiteSpace(outputFile);
-        RenderShaderArtifact artifact = CompileArtifact(inputs, workspace, shaderPath, platform, backend, tools, cancellationToken);
-        byte[] payload = RenderShaderArtifactCodec.Encode(artifact);
-        inputs.VerifyUnchanged(cancellationToken);
-        AtomicFile.WriteAllBytes(Path.GetFullPath(outputFile), payload);
+        RenderShaderArtifact artifact = CompileArtifact(workspace, shaderPath, platform, backend, tools, cancellationToken);
+        byte[] payload = renderShaderArtifactCodec.Encode(artifact);
+        m_inputs.VerifyUnchanged(cancellationToken);
+        atomicFile.WriteAllBytes(Path.GetFullPath(outputFile), payload);
     }
 
     /// <summary>
     /// Compiles one raster graph into device-only program facts for an embedded adapter distribution.
     /// </summary>
-    /// <param name="inputs">
-    /// The operation's fixed source and permanent import-setting identity, copied before import.
-    /// </param>
     /// <param name="workspace">
     /// A fresh caller-owned operation directory retained until compilation returns. The caller releases it after all consumers finish.
     /// </param>
@@ -118,7 +131,7 @@ public static class ShaderArtifactBuilder
     /// Compilation fails or the graph does not define exactly one raster program.
     /// </exception>
     /// <exception cref="ArgumentNullException">
-    /// The fixed input identity or workspace is null.
+    /// The workspace is null.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The borrowed workspace has been released or is not empty.
@@ -126,8 +139,7 @@ public static class ShaderArtifactBuilder
     /// <exception cref="OperationCanceledException">
     /// Import, copying, verification or compilation was canceled before publication.
     /// </exception>
-    public static void CompileGraphicsProgram(
-        ShaderBuildInputs inputs,
+    public void CompileGraphicsProgram(
         ProcessOwnedDirectory workspace,
         string shaderPath,
         BgfxShaderTargetProfile platform,
@@ -136,8 +148,9 @@ public static class ShaderArtifactBuilder
         ToolRunner? tools = null,
         CancellationToken cancellationToken = default
     ) {
+        var atomicFile = new AtomicFile();
         ArgumentException.ThrowIfNullOrWhiteSpace(outputFile);
-        RenderShaderArtifact artifact = CompileArtifact(inputs, workspace, shaderPath, platform, backend, tools, cancellationToken);
+        RenderShaderArtifact artifact = CompileArtifact(workspace, shaderPath, platform, backend, tools, cancellationToken);
         if (artifact.passes.Count != 1 || artifact.passes[0].programKind != ShaderProgramKind.Raster)
         {
             throw new InvalidDataException("A device graphics program requires exactly one raster pass.");
@@ -167,12 +180,11 @@ public static class ShaderArtifactBuilder
             pass.rasterState
         );
         byte[] payload = new GraphicsProgramArtifactCodec().Encode(descriptor);
-        inputs.VerifyUnchanged(cancellationToken);
-        AtomicFile.WriteAllBytes(Path.GetFullPath(outputFile), payload);
+        m_inputs.VerifyUnchanged(cancellationToken);
+        atomicFile.WriteAllBytes(Path.GetFullPath(outputFile), payload);
     }
 
-    private static RenderShaderArtifact CompileArtifact(
-        ShaderBuildInputs inputs,
+    private RenderShaderArtifact CompileArtifact(
         ProcessOwnedDirectory workspace,
         string shaderPath,
         BgfxShaderTargetProfile platform,
@@ -180,7 +192,6 @@ public static class ShaderArtifactBuilder
         ToolRunner? tools,
         CancellationToken cancellationToken
     ) {
-        ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentException.ThrowIfNullOrWhiteSpace(shaderPath);
         string scratch = workspace.directory;
@@ -188,7 +199,7 @@ public static class ShaderArtifactBuilder
         {
             throw new InvalidOperationException("Shader compilation requires a fresh, retained operation directory.");
         }
-        string assetRoot = inputs.Materialize(scratch, cancellationToken);
+        string assetRoot = m_inputs.Materialize(scratch, cancellationToken);
         var identities = new IdentityAllocator();
         using IDisposable identityScope = identities.EnterScope();
         var diagnostics = new DiagnosticHub();
@@ -209,7 +220,7 @@ public static class ShaderArtifactBuilder
             logs,
             new AssetPipelineOptions() { assetRoot = Path.GetFullPath(assetRoot), libraryRoot = Path.Combine(scratch, "Library") }
         );
-        AssetPath path = AssetPath.Project(shaderPath);
+        var path = new AssetPath(new AssetSourceID(), shaderPath);
         // A fresh source import must succeed. An earlier build artifact never masks current source errors.
         if (!assets.Import(path))
         {
@@ -222,10 +233,10 @@ public static class ShaderArtifactBuilder
         ShaderCompilationResult result = compiler.CompileGraphAsync(
             shader,
             target,
-            RenderShaderVariant.empty,
+            new RenderShaderVariant(),
             types,
             serialization,
-            AssetSerializationContext.Create(assets),
+            new AssetSerializationContext().Create(assets),
             assets,
             cancellationToken
         ).AsTask().GetAwaiter().GetResult();
@@ -238,7 +249,7 @@ public static class ShaderArtifactBuilder
             throw new InvalidDataException("Shader compilation failed; the output was not replaced.");
         }
         Console.WriteLine($"Compiled {path}: {result.artifact.passes.Count} passes, {target.key}");
-        inputs.VerifyUnchanged(cancellationToken);
+        m_inputs.VerifyUnchanged(cancellationToken);
         return result.artifact.CreateRuntimeArtifact();
     }
 

@@ -12,6 +12,7 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
 {
     private const int MAX_DEPTH = 128;
     private const int MAX_TOKENS = 1_000_000;
+    private readonly BgfxSourceLexer m_lexer = new();
     private readonly Dictionary<string, Macro> m_macros = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_dependencies = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_once = new(StringComparer.Ordinal);
@@ -23,7 +24,7 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
     {
         foreach ((string name, string value) in request.defines)
         {
-            List<BgfxSourceToken> replacement = BgfxSourceLexer.Tokenize(new ShaderSourceFile(request.source.assetPath, value));
+            List<BgfxSourceToken> replacement = m_lexer.Tokenize(new ShaderSourceFile(request.source.assetPath, value));
             m_macros.Add(name, new Macro(null, replacement.Where(static token => token.text != "\n").ToArray()));
         }
         return ProcessFile(request.source, 0);
@@ -44,7 +45,7 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
                 new ShaderSourcePosition(source.assetPath, 1, 1)
             );
         }
-        List<BgfxSourceToken> input = BgfxSourceLexer.Tokenize(source);
+        List<BgfxSourceToken> input = m_lexer.Tokenize(source);
         List<BgfxSourceToken> output = [];
         List<BgfxSourceToken> pending = [];
         var conditions = new Stack<Conditional>();
@@ -172,7 +173,7 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
                         }
                         catch (Exception failure) when (
                             failure is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException
-                            && RetirementPendingException.Find(failure) is null)
+                            && new RetirementFailure(failure).FindPending() is null)
                         {
                             throw new BgfxSourceSyntaxException(
                                 $"Cannot resolve include '{include}': {failure.Message}",
@@ -471,7 +472,7 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
         return Paste(substituted, invocation);
     }
 
-    private static List<BgfxSourceToken> Paste(
+    private List<BgfxSourceToken> Paste(
         List<BgfxSourceToken> substituted,
         BgfxSourceToken invocation
     ) {
@@ -488,7 +489,7 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
                 Fail("Token pasting requires two nonempty operands.", invocation);
             }
             string combined = output[^1].text + substituted[++i].text;
-            List<BgfxSourceToken> joined = BgfxSourceLexer.Tokenize(new ShaderSourceFile(invocation.position.assetPath, combined));
+            List<BgfxSourceToken> joined = m_lexer.Tokenize(new ShaderSourceFile(invocation.position.assetPath, combined));
             if (combined.Length > 0 && joined.Count != 1)
             {
                 Fail("Token pasting did not produce one preprocessing token.", invocation);
@@ -499,12 +500,12 @@ internal sealed class BgfxSourcePreprocessor(ShaderSourceRequest request)
         return output;
     }
 
-    private static bool SameParameters(
+    private bool SameParameters(
         string[]? first,
         string[]? second
     ) => first is null ? second is null : second is not null && first.SequenceEqual(second);
 
-    private static void Fail(
+    private void Fail(
         string message,
         BgfxSourceToken token
     ) => throw new BgfxSourceSyntaxException(message, token.position);

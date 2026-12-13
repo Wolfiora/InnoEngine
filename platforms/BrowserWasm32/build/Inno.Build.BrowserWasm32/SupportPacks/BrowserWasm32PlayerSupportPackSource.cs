@@ -23,9 +23,11 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
     private readonly PlayerSupportPackFiles m_playerSupportPackFiles = new();
     private readonly PlayerSupportPackPreparationIdentity.Reader m_playerSupportPackPreparationIdentityReader = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly FileLeaseSource m_leases = new();
     private readonly BuildHostDescriptor m_host;
     private readonly BuildTargetID m_toolsTarget;
     private readonly NativeProductContribution m_nativeProduct;
+    private readonly NativeComponentDescriptor m_component;
     private readonly INativeBindingGenerator m_bindingGenerator;
     private readonly IPlayerSupportPackValidator m_validator;
 
@@ -40,6 +42,9 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
     /// </param>
     /// <param name="nativePlan">
     /// The borrowed immutable Player component closure.
+    /// </param>
+    /// <param name="component">
+    /// The aggregate component that owns the publication templates and link inputs.
     /// </param>
     /// <param name="bindingGenerator">
     /// The borrowed generation service used by the Browser component batch.
@@ -57,23 +62,26 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         BuildHostDescriptor host,
         BuildTargetID toolsTarget,
         NativeProductContribution nativePlan,
+        NativeComponentDescriptor component,
         INativeBindingGenerator bindingGenerator,
         IPlayerSupportPackValidator supportPackValidator
     ) {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(nativePlan);
         ArgumentException.ThrowIfNullOrWhiteSpace(toolsTarget.value);
+        ArgumentNullException.ThrowIfNull(component);
         ArgumentNullException.ThrowIfNull(bindingGenerator);
         ArgumentNullException.ThrowIfNull(supportPackValidator);
         m_bindingGenerator = bindingGenerator;
         m_host = host;
         m_toolsTarget = toolsTarget;
         m_nativeProduct = nativePlan;
+        m_component = component;
         m_validator = supportPackValidator;
     }
 
     /// <inheritdoc/>
-    public BuildTargetID target => BrowserWasm32BuildModule.target.id;
+    public BuildTargetID target { get; } = new(BrowserWasm32BuildModule.TARGET_ID);
 
     /// <inheritdoc/>
     public async ValueTask<PlayerSupportPackPlan> CreatePlanAsync(
@@ -90,11 +98,8 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             "Inno.Player.BrowserWasm32",
             "Inno.Player.BrowserWasm32.csproj"
         );
-        string template = Path.Combine(
-            BrowserWasm32NativeProductExecutor.componentDescriptor.GetToolchainRoot(context.engineRoot),
-            "Templates",
-            "BrowserWasm32Player.project.xml"
-        );
+        string owner = m_component.GetToolchainRoot(context.engineRoot);
+        string template = Path.Combine(owner, "Templates", "BrowserWasm32Player.project.xml");
         if (!File.Exists(template))
         {
             throw new FileNotFoundException("The Browser publication template is absent.", template);
@@ -139,7 +144,6 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             m_dotNetSdkEnvironment.Create(sdk.hostPath, tools.environment),
             cancellationToken
         ).ConfigureAwait(false);
-        string owner = BrowserWasm32NativeProductExecutor.componentDescriptor.GetToolchainRoot(context.engineRoot);
         PlayerSupportPackPreparationIdentity identity = await m_playerSupportPackPreparationIdentityReader.CaptureAsync(
             nativeContext,
             m_nativeProduct.plan,
@@ -186,7 +190,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         context = new PlayerSupportPackBuildContext(execution.engineRoot, context.stagingDirectory, context.sdk);
         project = execution.project;
         string profileRoot = Path.Combine(context.engineRoot, "artifacts", "managed", "browser-references", artifacts[0].fingerprint);
-        using FileLease ownership = await FileLease.AcquireAsync(
+        using FileLease ownership = await m_leases.AcquireAsync(
             profileRoot + ".lock",
             Timeout.InfiniteTimeSpan,
             cancellationToken
@@ -250,12 +254,13 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         await execution.VerifyAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static void CopyLinkTemplate(
+    private void CopyLinkTemplate(
         string engineRoot,
         string staging,
         ProductNativeBuildResult artifacts,
         string productProject
     ) {
+        var paths = new PathBoundary();
         string template = Path.Combine(staging, "PlayerLink");
         string native = Path.Combine(template, "Native");
         string references = Path.Combine(template, "References");
@@ -263,7 +268,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         Directory.CreateDirectory(native);
         Directory.CreateDirectory(references);
         Directory.CreateDirectory(webRoot);
-        string owner = BrowserWasm32NativeProductExecutor.componentDescriptor.GetToolchainRoot(engineRoot);
+        string owner = m_component.GetToolchainRoot(engineRoot);
         CopyRequired(Path.Combine(owner, "Templates", "BrowserWasm32Player.project.xml"), Path.Combine(template, "Player.csproj"));
         foreach (string asset in new[] { "index.html", "main.js" })
         {
@@ -271,7 +276,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         }
         foreach (string archive in Directory.EnumerateFiles(artifacts.aggregateDirectory!, "*.a", SearchOption.AllDirectories))
         {
-            string destination = PathBoundary.Resolve(native, Path.GetRelativePath(artifacts.aggregateDirectory!, archive));
+            string destination = paths.Resolve(native, Path.GetRelativePath(artifacts.aggregateDirectory!, archive));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             CopyRequired(archive, destination);
         }
@@ -282,7 +287,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         }
     }
 
-    private static void CopyRequired(
+    private void CopyRequired(
         string source,
         string destination
     ) {

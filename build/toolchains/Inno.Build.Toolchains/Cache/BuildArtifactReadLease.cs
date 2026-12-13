@@ -93,6 +93,7 @@ public sealed class BuildArtifactReadLease : IDisposable
             NativeBuildContext? context,
             CancellationToken cancellationToken
         ) {
+        var leases = new FileLeaseSource();
             ArgumentException.ThrowIfNullOrWhiteSpace(directory);
             ArgumentException.ThrowIfNullOrWhiteSpace(fingerprint);
             ArgumentNullException.ThrowIfNull(outputDirectories);
@@ -102,7 +103,7 @@ public sealed class BuildArtifactReadLease : IDisposable
             }
             string path = GetLeasePath(directory);
             m_cachePaths.RequireChild(ownerDirectory, directory);
-            CoordinatedFileLease lease = await CoordinatedFileLease.AcquireAsync(
+            CoordinatedFileLease lease = await leases.AcquireCoordinatedAsync(
                 Path.Combine(ownerDirectory, "owner.lock"),
                 path,
                 TimeSpan.FromSeconds(30),

@@ -7,9 +7,11 @@ using System.Threading.Tasks;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptPackageResolver
+internal sealed class ScriptPackageResolver
 {
-    internal static async ValueTask<ScriptSourceSet> ResolveAsync(
+    private readonly ScriptManagedReferenceReader m_referenceReader = new();
+
+    internal async ValueTask<ScriptSourceSet> ResolveAsync(
         IScriptCompilationEnvironmentProvider environment,
         ScriptSourceSet sources,
         string runtimeIdentifier,
@@ -65,11 +67,12 @@ internal static class ScriptPackageResolver
                 }
             );
         }
-        ScriptSourceSet.ValidateManagedReferenceOwners(resolved);
-        return sources with { assemblies = resolved };
+        ScriptSourceSet result = sources with { assemblies = resolved };
+        result.ValidateManagedReferenceOwners();
+        return result;
     }
 
-    private static ScriptPackageReference[] GetRequirements(
+    private ScriptPackageReference[] GetRequirements(
         ScriptAssemblyInput assembly,
         IReadOnlyList<PackageGraph> upstream
     ) {
@@ -90,7 +93,7 @@ internal static class ScriptPackageResolver
         return requirements.Values.OrderBy(static reference => reference.id, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
-    private static async ValueTask<PackageGraph> RestoreGraphAsync(
+    private async ValueTask<PackageGraph> RestoreGraphAsync(
         IScriptCompilationEnvironmentProvider environment,
         IReadOnlyList<ScriptPackageReference> requirements,
         string runtimeIdentifier,
@@ -107,7 +110,7 @@ internal static class ScriptPackageResolver
         foreach (ScriptPackageAsset asset in assets.runtime.OrderBy(static asset => asset.path, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ScriptManagedReference reference = ScriptManagedReference.FromPackageAsset(asset);
+            ScriptManagedReference reference = m_referenceReader.FromPackageAsset(asset);
             if (!implementations.TryAdd(reference.name, reference))
             {
                 throw new InvalidDataException($"The SDK package graph selected multiple implementations of '{reference.name}'.");
@@ -117,7 +120,7 @@ internal static class ScriptPackageResolver
         foreach (ScriptPackageAsset asset in assets.compile.OrderBy(static asset => asset.path, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ScriptManagedReference reference = ScriptManagedReference.FromPackageAsset(asset);
+            ScriptManagedReference reference = m_referenceReader.FromPackageAsset(asset);
             if (!compile.TryAdd(reference.name, reference))
             {
                 throw new InvalidDataException($"The SDK package graph selected multiple compile references for '{reference.name}'.");

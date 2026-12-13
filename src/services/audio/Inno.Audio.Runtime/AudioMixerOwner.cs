@@ -63,7 +63,7 @@ internal sealed class AudioMixerOwner : IDisposable
         {
             DestroyBusSet(m_device, m_buses);
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -77,7 +77,7 @@ internal sealed class AudioMixerOwner : IDisposable
             {
                 DestroyBusSet(m_device, m_retiredBuses[^1]);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -137,7 +137,7 @@ internal sealed class AudioMixerOwner : IDisposable
         bool paused
     ) {
         if (!m_buses.TryGetValue(bus, out AudioBusHandle handle)
-            || !m_device.SetBusPaused(handle, paused || bus == AudioBusID.master && m_suspended)
+            || !m_device.SetBusPaused(handle, paused || bus == new AudioBusID(AudioBusID.MASTER_ID) && m_suspended)
         ) {
             return false;
         }
@@ -153,7 +153,10 @@ internal sealed class AudioMixerOwner : IDisposable
         }
         var masters = new List<KeyValuePair<AudioBusHandle, bool>>(m_retiredMasterPauses)
         {
-            new KeyValuePair<AudioBusHandle, bool>(m_buses[AudioBusID.master], m_busControls[AudioBusID.master].paused)
+            new KeyValuePair<AudioBusHandle, bool>(
+                m_buses[new AudioBusID(AudioBusID.MASTER_ID)],
+                m_busControls[new AudioBusID(AudioBusID.MASTER_ID)].paused
+            )
         };
         int applied = 0;
         try
@@ -205,7 +208,10 @@ internal sealed class AudioMixerOwner : IDisposable
         if (m_buses.Count > 0)
         {
             m_retiredBuses.Add(new Dictionary<AudioBusID, AudioBusHandle>(m_buses));
-            m_retiredMasterPauses.Add(m_buses[AudioBusID.master], m_busControls[AudioBusID.master].paused);
+            m_retiredMasterPauses.Add(
+                m_buses[new AudioBusID(AudioBusID.MASTER_ID)],
+                m_busControls[new AudioBusID(AudioBusID.MASTER_ID)].paused
+            );
         }
         m_buses.Clear();
         foreach ((AudioBusID id, AudioBusHandle handle) in candidate)
@@ -232,7 +238,7 @@ internal sealed class AudioMixerOwner : IDisposable
             }
             try
             {
-                AudioBusHandle master = retired[AudioBusID.master];
+                AudioBusHandle master = retired[new AudioBusID(AudioBusID.MASTER_ID)];
                 DestroyBusSet(m_device, retired);
                 m_retiredMasterPauses.Remove(master);
                 m_retiredBuses.RemoveAt(index);
@@ -269,7 +275,7 @@ internal sealed class AudioMixerOwner : IDisposable
                                         : new BusControlState(bus.volume, bus.muted, paused: false);
                 if (!device.SetBusVolume(handle, state.volume)
                     || !device.SetBusMuted(handle, state.muted)
-                    || (state.paused || bus.id == AudioBusID.master && m_suspended)
+                    || (state.paused || bus.id == new AudioBusID(AudioBusID.MASTER_ID) && m_suspended)
                        && !device.SetBusPaused(handle, paused: true)
                 ) {
                     throw new InvalidOperationException($"The backend rejected parameters for audio bus '{bus.id}'.");
@@ -290,7 +296,7 @@ internal sealed class AudioMixerOwner : IDisposable
             {
                 m_retire(() => DestroyBusSet(device, candidate));
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -326,7 +332,7 @@ internal sealed class AudioMixerOwner : IDisposable
         }
     }
 
-    private static void DestroyBusSet(
+    private void DestroyBusSet(
         IAudioDevice device,
         Dictionary<AudioBusID, AudioBusHandle> buses
     ) {
@@ -340,7 +346,7 @@ internal sealed class AudioMixerOwner : IDisposable
                     throw new InvalidOperationException("The backend refused audio bus retirement.");
                 }
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }

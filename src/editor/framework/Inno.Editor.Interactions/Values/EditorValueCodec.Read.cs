@@ -10,7 +10,7 @@ using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
 
-public static partial class EditorValueCodec
+public sealed partial class EditorValueCodec
 {
     /// <summary>
     /// Decodes bounded structured data against an exact current declaration and Core metadata.
@@ -34,7 +34,7 @@ public static partial class EditorValueCodec
     /// Call on the domain owner thread. No value is assigned to a live target. Invalid data throws before publication;
     /// converter-owned shapes require their owner's explicit representation. Neither types nor resolvers are retained.
     /// </remarks>
-    public static object? ReadJson(
+    public object? ReadJson(
         string json,
         Type type,
         SerializationRegistry serialization,
@@ -52,7 +52,7 @@ public static partial class EditorValueCodec
         return ReadValue(document.RootElement, type, serialization, references, "$", ref remaining);
     }
 
-    private static object? ReadValue(
+    private object? ReadValue(
         JsonElement value,
         Type type,
         SerializationRegistry serialization,
@@ -151,7 +151,7 @@ public static partial class EditorValueCodec
         }
     }
 
-    private static object ReadObject(
+    private object ReadObject(
         JsonElement value,
         SerializationTypeMetadata metadata,
         SerializationRegistry serialization,
@@ -188,7 +188,7 @@ public static partial class EditorValueCodec
         return target;
     }
 
-    private static object ReadCollection(
+    private object ReadCollection(
         JsonElement value,
         SerializationCollectionMetadata collection,
         SerializationRegistry serialization,
@@ -286,7 +286,7 @@ public static partial class EditorValueCodec
         return collection.buildMap!(pairs);
     }
 
-    private static void ValidateSetNames(
+    private void ValidateSetNames(
         IReadOnlyList<object?> entries,
         Type type,
         SerializationRegistry serialization,

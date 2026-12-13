@@ -6,5 +6,5 @@ namespace Inno.Editor.Core.Tests;
 public sealed class OverloadedPromptAction : EditorAction
 {
     protected override EditorActionResult Execute(EditorActionContext context)
-        => EditorActionResult.Failure(EditorActionStatus.Unavailable, "prompt implementation");
+        => new EditorActionResult(EditorActionStatus.Unavailable, "prompt implementation");
 }

@@ -18,7 +18,7 @@ internal sealed class AvaloniaViewportPresenter(
 {
     private const int SLOT_COUNT = 3;
 
-    private static readonly RenderPhaseID COPY_PHASE = new("inno.editor.avalonia.viewport-copy");
+    private readonly RenderPhaseID m_copyPhase = new("inno.editor.avalonia.viewport-copy");
 
     private readonly Dictionary<AvaloniaViewport, View> m_views = [];
     private readonly List<Task> m_retirements = [];
@@ -163,7 +163,7 @@ internal sealed class AvaloniaViewportPresenter(
             var region = new RenderTextureRegion(0, 0, 0, 0, descriptor.width, descriptor.height);
             graph.AddCopyPass(
                 view.copyPassName,
-                COPY_PHASE,
+                m_copyPhase,
                 (source, destination, region, slot, frame),
                 static (
                     copy,
@@ -224,7 +224,7 @@ internal sealed class AvaloniaViewportPresenter(
         view.slots.Clear();
     }
 
-    private static async Task RetireSurfaceAsync(
+    private async Task RetireSurfaceAsync(
         CompositionDrawingSurface surface,
         Task? presentation
     ) {

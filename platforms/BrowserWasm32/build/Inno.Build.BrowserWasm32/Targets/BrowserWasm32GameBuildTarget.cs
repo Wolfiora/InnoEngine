@@ -31,7 +31,7 @@ public sealed class BrowserWasm32GameBuildTarget : IGameBuildTarget
     /// <summary>
     /// Gets the browser WebAssembly target identity.
     /// </summary>
-    public BuildTargetID id => BrowserWasm32BuildModule.target.id;
+    public BuildTargetID id { get; } = new(BrowserWasm32BuildModule.TARGET_ID);
 
     /// <inheritdoc/>
     public ManagedDeploymentID defaultManagedDeployment => new ManagedDeploymentID(ManagedDeploymentID.MONO_WASM);
@@ -92,7 +92,7 @@ public sealed class BrowserWasm32GameBuildTarget : IGameBuildTarget
         return site;
     }
 
-    private static async ValueTask CopyDirectoryAsync(
+    private async ValueTask CopyDirectoryAsync(
         string source,
         string destination,
         CancellationToken cancellationToken

@@ -49,7 +49,7 @@ public sealed partial class ShaderDocuments
         {
             try
             {
-                properties = ShaderGraphDocument.ReadDefinition(graph, m_serialization, context).properties ?? [];
+                properties = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, context).properties ?? [];
             }
             catch (Exception exception) when (IsUnavailableLabel(exception))
             {
@@ -158,7 +158,7 @@ public sealed partial class ShaderDocuments
         Dictionary<GraphEndpoint, string> labels
     ) {
         foreach (IGrouping<(GraphPortDirection direction, string name), ShaderNodePort> group in sourcePorts.GroupBy(
-            static port => (port.direction, name: SourcePortName(port))
+            port => (port.direction, name: SourcePortName(port))
         )) {
             bool unique = group.Count() == 1;
             foreach (ShaderNodePort port in group)
@@ -187,7 +187,7 @@ public sealed partial class ShaderDocuments
         return FormatInterfaceName(input.id);
     }
 
-    private static string SourcePortName(ShaderNodePort port)
+    private string SourcePortName(ShaderNodePort port)
     {
         string path = SourcePortPath(port);
         string name = path[(path.LastIndexOf('.') + 1)..];
@@ -202,13 +202,13 @@ public sealed partial class ShaderDocuments
         };
     }
 
-    private static string SourcePortPath(ShaderNodePort port)
+    private string SourcePortPath(ShaderNodePort port)
     {
         string prefix = port.direction == GraphPortDirection.Input ? "input." : "output.";
         return port.id.StartsWith(prefix, StringComparison.Ordinal) ? port.id[prefix.Length..] : port.id;
     }
 
-    private static string FormatInterfaceName(string? name)
+    private string FormatInterfaceName(string? name)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -218,7 +218,7 @@ public sealed partial class ShaderDocuments
         return label.Length == 0 ? name : char.ToUpperInvariant(label[0]) + label[1..];
     }
 
-    private static bool IsUnavailableLabel(Exception failure)
+    private bool IsUnavailableLabel(Exception failure)
         => (failure is InvalidOperationException or ArgumentException or FormatException or InvalidDataException)
-           && RetirementPendingException.Find(failure) is null;
+           && new RetirementFailure(failure).FindPending() is null;
 }

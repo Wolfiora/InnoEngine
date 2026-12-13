@@ -7,6 +7,8 @@ namespace Inno.Editor.Settings;
 [EditorHistoryHandler(ProjectSettingsHistory.KIND)]
 internal sealed class ProjectSettingsHistoryHandler(ProjectSettingsEditor settings) : EditorHistoryHandler
 {
+    private readonly ProjectSettingsHistory m_projectSettingsHistory = new();
+
     /// <summary>
     /// Validates both serialized setting documents without changing current settings.
     /// </summary>
@@ -15,7 +17,7 @@ internal sealed class ProjectSettingsHistoryHandler(ProjectSettingsEditor settin
     /// </param>
     protected override void Validate(EditorHistoryChange change)
     {
-        (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = ProjectSettingsHistory.Read(change);
+        (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_projectSettingsHistory.Read(change);
         settings.ValidateDocument(before.Span);
         settings.ValidateDocument(after.Span);
     }
@@ -42,15 +44,15 @@ internal sealed class ProjectSettingsHistoryHandler(ProjectSettingsEditor settin
     ) {
         try
         {
-            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = ProjectSettingsHistory.Read(change);
+            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_projectSettingsHistory.Read(change);
             settings.ValidateDocument(before.Span);
             settings.ValidateDocument(after.Span);
-            return EditorHistoryAvailability.Available();
+            return new EditorHistoryAvailability();
         }
         catch (Exception exception) when (
             exception is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            return EditorHistoryAvailability.Unavailable(exception.Message);
+            return new EditorHistoryAvailability(exception.Message);
         }
     }
 
@@ -77,9 +79,9 @@ internal sealed class ProjectSettingsHistoryHandler(ProjectSettingsEditor settin
         byte[] original = settings.CaptureDocument();
         try
         {
-            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = ProjectSettingsHistory.Read(change);
+            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_projectSettingsHistory.Read(change);
             settings.RestoreFromHistory(direction == EditorHistoryDirection.Undo ? before.Span : after.Span);
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
         catch (Exception exception) when (
             exception is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException)
@@ -95,7 +97,7 @@ internal sealed class ProjectSettingsHistoryHandler(ProjectSettingsEditor settin
                     + $"Rollback failed: {rollbackException.Message}"
                 );
             }
-            return EditorHistoryResult.Failure(exception.Message);
+            return new EditorHistoryResult(exception.Message);
         }
     }
 }

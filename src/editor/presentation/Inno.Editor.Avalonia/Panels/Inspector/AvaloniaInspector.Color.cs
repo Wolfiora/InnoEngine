@@ -19,6 +19,8 @@ internal sealed partial class AvaloniaInspector
     private const string COLOR_CONTRACT = "Inno.Core.Mathematics/Inno.Core.Mathematics.Color";
     private const string COLOR_HISTORY = "InspectorColors";
     private const int RECENT_COUNT = 10;
+
+    private readonly InspectorColorPalette m_colorPalette = new();
     private Flyout? m_colorFlyout;
 
     private Control CreateInspectorColor(
@@ -28,7 +30,7 @@ internal sealed partial class AvaloniaInspector
         Action<JsonObject>? commit,
         Func<JsonObject, EditorActionRequest>? createRequest = null
     ) {
-        var swatch = new InspectorColorSurface(InspectorColorSurfaceKind.Preview) { Width = 17, Height = 15 };
+        var swatch = new InspectorColorSurface(InspectorColorSurfaceKind.Preview, m_colorPalette) { Width = 17, Height = 15 };
         TextBlock colorValue = InspectorLabel(string.Empty);
         var preview = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6 };
         if (!mixed)
@@ -37,7 +39,7 @@ internal sealed partial class AvaloniaInspector
             AddInspectorCell(preview, swatch, 0);
         }
         AddInspectorCell(preview, colorValue, 1);
-        colorValue.Text = mixed ? MIXED_VALUE : InspectorColorPicker.Hex(initial);
+        colorValue.Text = mixed ? MIXED_VALUE : m_colorText.Hex(initial);
         if (commit is null && createRequest is null)
         {
             return preview;
@@ -92,7 +94,7 @@ internal sealed partial class AvaloniaInspector
             });
             swatch.IsVisible = !mixed;
             swatch.SetColor(initial.ToHsv());
-            colorValue.Text = mixed ? MIXED_VALUE : InspectorColorPicker.Hex(initial);
+            colorValue.Text = mixed ? MIXED_VALUE : m_colorText.Hex(initial);
         };
         button.DetachedFromVisualTree += (
             _,
@@ -113,7 +115,7 @@ internal sealed partial class AvaloniaInspector
             }
             swatch.IsVisible = true;
             swatch.SetColor(next.ToHsv());
-            colorValue.Text = InspectorColorPicker.Hex(next);
+            colorValue.Text = m_colorText.Hex(next);
             if (createRequest is null)
             {
                 return;
@@ -177,7 +179,7 @@ internal sealed partial class AvaloniaInspector
         var colors = new List<Color>(RECENT_COUNT);
         foreach (string token in encoded.Split(',').Take(RECENT_COUNT))
         {
-            if (InspectorColorPicker.TryParseHex(token, 255, out Color color))
+            if (m_colorText.TryParseHex(token, 255, out Color color))
             {
                 colors.Add(color);
             }
@@ -188,7 +190,7 @@ internal sealed partial class AvaloniaInspector
     private void RememberColor(Color color)
     {
         IEnumerable<Color> colors = ReadRecentColors().Prepend(color).Distinct().Take(RECENT_COUNT);
-        string recent = string.Join(",", colors.Select(InspectorColorPicker.Hex));
+        string recent = string.Join(",", colors.Select(m_colorText.Hex));
         m_context.SetLayoutSection(COLOR_HISTORY, [new KeyValuePair<string, string>("Recent", recent)]);
     }
 
@@ -224,7 +226,7 @@ internal sealed partial class AvaloniaInspector
         return false;
     }
 
-    private static JsonObject EncodeColor(Color color)
+    private JsonObject EncodeColor(Color color)
         => new()
     {
         ["r"] = color.R / 255f,

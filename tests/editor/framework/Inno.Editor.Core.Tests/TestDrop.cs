@@ -5,11 +5,12 @@ namespace Inno.Editor.Core.Tests;
 [EditorDrop("tests/drop")]
 public sealed class TestDrop : EditorDrop<DragSource, DropTarget>
 {
-    protected override EditorDropStatus Query(EditorDropContext<DragSource, DropTarget> context) => EditorDropStatus.Accept();
+    protected override EditorDropStatus Query(EditorDropContext<DragSource, DropTarget> context)
+        => new EditorDropStatus(true, EditorDropVisual.Highlight);
 
     protected override EditorDropResult Drop(EditorDropContext<DragSource, DropTarget> context)
     {
         context.target.wasDropped = true;
-        return EditorDropResult.Accepted();
+        return new EditorDropResult(true);
     }
 }

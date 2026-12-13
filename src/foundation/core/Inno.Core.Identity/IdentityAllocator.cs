@@ -26,11 +26,11 @@ public sealed class IdentityAllocator : IDisposable
     }
 
     /// <summary>
-    /// Gets whether the current asynchronous execution context is bound to an allocator.
+    /// Gets whether this live allocator owns the calling execution scope.
     /// </summary>
-    public static bool hasCurrent
+    public bool isCurrent
         => ExecutionBindingManager.instance.TryGet<BindingKey, IdentityAllocator>(out IdentityAllocator? allocator)
-           && !allocator.m_registry.retired;
+           && ReferenceEquals(allocator, this) && !m_registry.retired;
 
     /// <summary>
     /// Gets the allocator bound to the current asynchronous execution context.

@@ -8,6 +8,21 @@ namespace Inno.Adapter.Platform;
 public readonly record struct PlatformNativeHandleID
 {
     /// <summary>
+    /// Identifies the Win32 HWND surface ABI.
+    /// </summary>
+    public const string WIN32 = "inno.surface.win32";
+
+    /// <summary>
+    /// Identifies the Cocoa window surface ABI.
+    /// </summary>
+    public const string COCOA = "inno.surface.cocoa";
+
+    /// <summary>
+    /// Identifies the UTF-8 canvas selector surface ABI.
+    /// </summary>
+    public const string BROWSER_CANVAS = "inno.surface.browser-canvas";
+
+    /// <summary>
     /// Creates an ordinal, case-sensitive ABI identifier.
     /// </summary>
     /// <param name="value">
@@ -28,21 +43,6 @@ public readonly record struct PlatformNativeHandleID
         }
         this.value = value;
     }
-
-    /// <summary>
-    /// Gets the Win32 HWND surface ABI.
-    /// </summary>
-    public static PlatformNativeHandleID win32 { get; } = new("inno.surface.win32");
-
-    /// <summary>
-    /// Gets the Cocoa window surface ABI.
-    /// </summary>
-    public static PlatformNativeHandleID cocoa { get; } = new("inno.surface.cocoa");
-
-    /// <summary>
-    /// Gets the UTF-8 canvas selector surface ABI.
-    /// </summary>
-    public static PlatformNativeHandleID browserCanvas { get; } = new("inno.surface.browser-canvas");
 
     /// <summary>
     /// Gets the stable identifier; the default value is unassigned.

@@ -9,14 +9,14 @@ using Inno.Core.IO;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptGenerationInventory
+internal sealed class ScriptGenerationInventory
 {
     private const string INVENTORY_FILE = "generation.cache";
     private const int ENTRY_LIMIT = 16_384;
     private const int ENTRY_SIZE = sizeof(long) + SHA256.HashSizeInBytes;
     private const long BYTE_LIMIT = 4L * 1024 * 1024 * 1024;
 
-    internal static IReadOnlyDictionary<string, string> Write(
+    internal IReadOnlyDictionary<string, string> Write(
         string directory,
         IReadOnlyList<string> files,
         CancellationToken cancellationToken
@@ -46,7 +46,7 @@ internal static class ScriptGenerationInventory
         return new ReadOnlyDictionary<string, string>(fingerprints);
     }
 
-    internal static IReadOnlyDictionary<string, string>? ReadVerified(
+    internal IReadOnlyDictionary<string, string>? ReadVerified(
         string directory,
         IReadOnlyList<string> files,
         IReadOnlyDictionary<string, string>? expectedDependencies,
@@ -92,13 +92,16 @@ internal static class ScriptGenerationInventory
         return new ReadOnlyDictionary<string, string>(fingerprints);
     }
 
-    private static FileStream OpenArtifact(
+    private FileStream OpenArtifact(
         string directory,
         string name
-    ) => new(
-        PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, name)),
-        FileMode.Open,
-        FileAccess.Read,
-        FileShare.Read | FileShare.Delete
-    );
+    ) {
+        var paths = new PathBoundary();
+        return new(
+            paths.RequireUnlinkedPath(directory, Path.Combine(directory, name)),
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read | FileShare.Delete
+        );
+    }
 }

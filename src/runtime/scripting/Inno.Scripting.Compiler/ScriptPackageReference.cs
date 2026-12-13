@@ -9,6 +9,17 @@ namespace Inno.Scripting.Compiler;
 /// </summary>
 public sealed partial class ScriptPackageReference
 {
+    internal ScriptPackageReference(string declaration)
+    {
+        Match match = DeclarationPattern().Match(declaration ?? string.Empty);
+        if (!match.Success)
+        {
+            throw new ArgumentException($"Package reference '{declaration}' must specify an ID and exact version as ID@Version.");
+        }
+        this.id = match.Groups["id"].Value;
+        this.version = match.Groups["version"].Value;
+    }
+
     [JsonConstructor]
     internal ScriptPackageReference(
         string id,
@@ -28,19 +39,9 @@ public sealed partial class ScriptPackageReference
     /// </summary>
     public string version { get; }
 
-    internal static ScriptPackageReference Parse(string declaration)
-    {
-        Match match = DeclarationPattern().Match(declaration ?? string.Empty);
-        if (!match.Success)
-        {
-            throw new ArgumentException($"Package reference '{declaration}' must specify an ID and exact version as ID@Version.");
-        }
-        return new ScriptPackageReference(match.Groups["id"].Value, match.Groups["version"].Value);
-    }
-
     [GeneratedRegex(
         @"\A(?<id>[A-Za-z0-9][A-Za-z0-9._-]{0,99})@(?<version>[0-9]+(?:\.[0-9]+){0,3}(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?(?:\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?)\z",
         RegexOptions.CultureInvariant
     )]
-    private static partial Regex DeclarationPattern();
+    private partial Regex DeclarationPattern();
 }

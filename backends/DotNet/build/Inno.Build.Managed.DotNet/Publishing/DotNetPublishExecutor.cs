@@ -10,9 +10,9 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Build.Managed.DotNet;
 
-internal static class DotNetPublishExecutor
+internal sealed class DotNetPublishExecutor
 {
-    internal static async ValueTask<ManagedDeploymentResult> PublishAsync(
+    internal async ValueTask<ManagedDeploymentResult> PublishAsync(
         DotNetPublishRequest request,
         CancellationToken cancellationToken
     ) {

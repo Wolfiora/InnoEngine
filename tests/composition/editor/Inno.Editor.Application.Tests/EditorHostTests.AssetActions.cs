@@ -46,10 +46,14 @@ public sealed partial class EditorHostTests
         Assert.True(Directory.Exists(Path.Combine(m_project, "Assets", "New Folder 1", "New Folder")));
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
         Assert.True(Directory.Exists(Path.Combine(m_project, "Assets", "New Folder")));
-        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Folder"), out AssetFileEntry restored));
-        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Folder 1"), out AssetFileEntry destination));
+        Assert.True(
+            host.project.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "New Folder"), out AssetFileEntry restored)
+        );
+        Assert.True(
+            host.project.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID(), "New Folder 1"), out AssetFileEntry destination)
+        );
         host.interactions.SetSelection(destination);
-        var delete = new EditorActionRequest(AssetActionIDs.DELETE, [EditorObjectReference.Capture(restored)]);
+        var delete = new EditorActionRequest(AssetActionIDs.DELETE, [new EditorObjectReference(restored)]);
         EditorActionResult removed = host.interactions.Execute(delete);
         Assert.True(removed.succeeded, removed.message);
         Assert.False(Directory.Exists(Path.Combine(m_project, "Assets", "New Folder")));
@@ -64,8 +68,8 @@ public sealed partial class EditorHostTests
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out AssetEditingModule? edits));
-        AssetFileEntry folder = edits!.CreateDirectory(AssetPath.Project(string.Empty));
-        EditorObjectReference reference = EditorObjectReference.Capture(folder);
+        AssetFileEntry folder = edits!.CreateDirectory(new AssetPath(new AssetSourceID(), string.Empty));
+        var reference = new EditorObjectReference(folder);
         int before = host.interactions.GetHistory().undoCount;
         EditorActionRequest invalid = host.interactions.CreateRequest(AssetActionIDs.RENAME, "../Outside", [reference]);
         Assert.False(host.interactions.Execute(invalid).succeeded);

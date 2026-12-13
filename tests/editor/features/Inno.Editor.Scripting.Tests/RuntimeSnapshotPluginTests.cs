@@ -61,6 +61,7 @@ public sealed class RuntimeSnapshotPluginTests : ScriptingPipelineFixture
         ScriptingFixture fixture,
         string name
     ) {
+        var assetExecutionContext = new AssetExecutionContext();
         using RuntimeSession session = fixture.host.CreateSession(new RuntimeSessionOptions
         {
             kind = RuntimeSessionKind.Play,
@@ -68,7 +69,7 @@ public sealed class RuntimeSnapshotPluginTests : ScriptingPipelineFixture
             referenceResolvers = [fixture.assets]
         });
         using IDisposable scope = session.EnterExecutionScope();
-        using IDisposable assets = AssetExecutionContext.EnterScope(fixture.assets);
+        using IDisposable assets = assetExecutionContext.EnterScope(fixture.assets);
         GameScene scene = SceneManager.LoadNewScene(name);
         Type type = fixture.ResolveActiveType("SnapshotSystem");
         scene.AddSystem(type);
@@ -106,7 +107,7 @@ public sealed class RuntimeSnapshotPluginTests : ScriptingPipelineFixture
         {
             protected override void Start()
             {
-                TextAsset definition = Assets.Load<TextAsset>(AssetPath.Project("definition.txt"));
+                TextAsset definition = Assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "definition.txt"));
                 if (scene.name == "capture")
                 {
                     var progress = new Progress

@@ -106,7 +106,7 @@ internal sealed class RenderExtensionRegistry : TypeRegistry<RenderExtensionRegi
         }
     }
 
-    internal static string GetConfigurationFingerprint(RenderPipelineAsset asset)
+    internal string GetConfigurationFingerprint(RenderPipelineAsset asset)
     {
         ArgumentNullException.ThrowIfNull(asset);
         using var stream = new MemoryStream();
@@ -161,7 +161,7 @@ internal sealed class RenderExtensionRegistry : TypeRegistry<RenderExtensionRegi
         return result;
     }
 
-    private static void WriteState(
+    private void WriteState(
         BinaryWriter writer,
         SerializedRenderExtensionState state
     ) {
@@ -288,7 +288,7 @@ internal sealed class RenderExtensionRegistry : TypeRegistry<RenderExtensionRegi
                 {
                     m_retire(candidate);
                 }
-                catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+                catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
                 {
                     throw;
                 }
@@ -385,7 +385,7 @@ internal sealed class RenderExtensionRegistry : TypeRegistry<RenderExtensionRegi
             {
                 m_lifetime.Dispose();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }

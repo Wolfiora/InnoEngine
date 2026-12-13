@@ -19,6 +19,8 @@ internal sealed class EditorTypeIcons(
     LogRouter logs
 ) : EditorModule
 {
+    private readonly EditorIcons m_icons = new();
+    private readonly EditorFontIcons m_editorFontIcons = new();
     private readonly Logger m_log = logs.CreateLogger<EditorTypeIcons>();
     private readonly EditorIconFonts m_fonts = new(logs.CreateLogger<EditorIconFonts>());
     private readonly HashSet<string> m_missing = new(StringComparer.Ordinal);
@@ -47,18 +49,18 @@ internal sealed class EditorTypeIcons(
             {
                 return icon;
             }
-            if (!EditorIcons.IsBuiltIn(iconID) && m_missing.Add(iconID))
+            if (!m_icons.IsBuiltIn(iconID) && m_missing.Add(iconID))
             {
                 m_log.Write(LogLevel.Warn, $"Editor icon '{iconID}' is not registered.");
             }
         }
-        return EditorIcons.Resolve(iconID, fallbackID);
+        return m_icons.Resolve(iconID, fallbackID);
     }
 
     internal EditorIcon GetAssetIcon(AssetPath path)
         => pipeline.TryGetInfo(path, out AssetInfo? info) && info is not null
            ? GetTypeIcon(info.stableAssetTypeID)
-           : EditorIcons.Resolve(null);
+           : m_icons.Resolve(null);
 
     internal EditorIcon GetTypeIcon(
         Guid id,
@@ -85,7 +87,7 @@ internal sealed class EditorTypeIcons(
     private Dictionary<string, EditorIcon> ReadCustomIcons(TypeCacheSnapshot catalog)
     {
         var icons = new Dictionary<string, EditorIcon>(StringComparer.Ordinal);
-        foreach (var glyph in EditorFontIcons.Read(typeIcons, pipeline, catalog))
+        foreach (var glyph in m_editorFontIcons.Read(typeIcons, pipeline, catalog))
         {
             if (m_fonts.Read(pipeline, glyph.fontID, glyph.fontKey, glyph.id, glyph.text) is { } icon)
             {

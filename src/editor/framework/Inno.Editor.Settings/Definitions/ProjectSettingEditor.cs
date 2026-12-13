@@ -13,6 +13,7 @@ namespace Inno.Editor.Settings;
 /// </summary>
 public abstract class ProjectSettingEditor
 {
+    private readonly EditorSettingsPathUtility m_editorSettingsPathUtility = new();
     private string? m_label;
     private int m_order;
     private string? m_pagePath;
@@ -161,7 +162,7 @@ public abstract class ProjectSettingEditor
         string placementPath,
         int placementOrder
     ) {
-        string normalized = EditorSettingsPathUtility.Normalize(placementPath);
+        string normalized = m_editorSettingsPathUtility.Normalize(placementPath);
         if (m_path is not null
             && (!string.Equals(m_path, normalized, StringComparison.Ordinal) || m_order != placementOrder)
         ) {
@@ -175,7 +176,7 @@ public abstract class ProjectSettingEditor
                 $"Project setting editor '{GetType().FullName}' returned an invalid setting ID."
             );
         }
-        (string path, string parentPath, string label) = EditorSettingsPathUtility.Parse(normalized);
+        (string path, string parentPath, string label) = m_editorSettingsPathUtility.Parse(normalized);
         if (parentPath.Length == 0)
         {
             throw new InvalidOperationException($"Project setting editor '{path}' requires a parent page.");

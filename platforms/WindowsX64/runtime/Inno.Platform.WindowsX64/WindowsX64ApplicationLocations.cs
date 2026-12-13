@@ -6,7 +6,7 @@ namespace Inno.Platform.WindowsX64;
 /// <summary>
 /// Defines Windows application layout and user data locations without implementing storage services.
 /// </summary>
-public static class WindowsX64ApplicationLocations
+public sealed class WindowsX64ApplicationLocations
 {
     /// <summary>
     /// Gets the current user's application data root according to Windows system conventions.
@@ -17,7 +17,7 @@ public static class WindowsX64ApplicationLocations
     /// <exception cref="InvalidOperationException">
     /// The system did not provide a usable user location.
     /// </exception>
-    public static string userDataRoot
+    public string userDataRoot
     {
         get
         {
@@ -46,7 +46,7 @@ public static class WindowsX64ApplicationLocations
     /// <exception cref="ArgumentException">
     /// The application directory is empty or relative.
     /// </exception>
-    public static string GetPlayerContentDirectory(string applicationDirectory)
+    public string GetPlayerContentDirectory(string applicationDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(applicationDirectory);
         if (!Path.IsPathFullyQualified(applicationDirectory))

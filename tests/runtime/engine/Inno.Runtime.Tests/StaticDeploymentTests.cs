@@ -20,7 +20,8 @@ public sealed class StaticDeploymentTests
             assemblies = [assembly],
             dependencies = dependencies
         };
-        GameCodeDeployment frozen = GameCodeDeployment.FromManifest([module]);
+        var manifest = new GameRuntimeManifest { modules = [module] };
+        GameCodeDeployment frozen = manifest.CreateDeployment();
         assembly.name = "Different.Code";
         assembly.contentFingerprint = new string('b', 64);
         module.name = "Different";

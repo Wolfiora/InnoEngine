@@ -3,7 +3,7 @@ namespace Inno.Animation;
 /// <summary>
 /// Provides backend-neutral interpolation and weighted composition used by animation runtimes.
 /// </summary>
-public static class AnimationSampling
+public sealed class AnimationSampling
 {
     /// <summary>
     /// Samples a validated numeric track at a clip-local time.
@@ -17,7 +17,7 @@ public static class AnimationSampling
     /// <returns>
     /// The keyframe value or interpolated value.
     /// </returns>
-    public static AnimationValue SampleTrack(
+    public AnimationValue SampleTrack(
         AnimationTrack track,
         float time
     ) {
@@ -63,11 +63,11 @@ public static class AnimationSampling
     /// <returns>
     /// The interpolated value.
     /// </returns>
-    public static AnimationValue Interpolate(
+    public AnimationValue Interpolate(
         AnimationValue left,
         AnimationValue right,
         float amount
-    ) => AnimationValue.Lerp(left, right, amount);
+    ) => left.Lerp(right, amount);
 
     /// <summary>
     /// Adds one weighted value to an accumulation of the same kind.
@@ -84,11 +84,11 @@ public static class AnimationSampling
     /// <returns>
     /// The updated sum.
     /// </returns>
-    public static AnimationValue AddWeighted(
+    public AnimationValue AddWeighted(
         AnimationValue sum,
         AnimationValue value,
         float weight
-    ) => AnimationValue.AddWeighted(sum, value, weight);
+    ) => sum.AddWeighted(value, weight);
 
     /// <summary>
     /// Normalizes a weighted sum, including quaternion normalization.
@@ -102,8 +102,8 @@ public static class AnimationSampling
     /// <returns>
     /// The final blended value.
     /// </returns>
-    public static AnimationValue CompleteWeighted(
+    public AnimationValue CompleteWeighted(
         AnimationValue sum,
         float inverseWeight
-    ) => AnimationValue.WeightedAverage(sum, inverseWeight);
+    ) => sum.WeightedAverage(inverseWeight);
 }

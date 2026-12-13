@@ -7,6 +7,8 @@ namespace Inno.Editor.Settings;
 [EditorHistoryHandler(EditorSettingsHistory.KIND)]
 internal sealed class EditorSettingsHistoryHandler(EditorSettings settings) : EditorHistoryHandler
 {
+    private readonly EditorSettingsHistory m_editorSettingsHistory = new();
+
     /// <summary>
     /// Validates both serialized setting documents without changing current settings.
     /// </summary>
@@ -15,7 +17,7 @@ internal sealed class EditorSettingsHistoryHandler(EditorSettings settings) : Ed
     /// </param>
     protected override void Validate(EditorHistoryChange change)
     {
-        (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = EditorSettingsHistory.Read(change);
+        (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_editorSettingsHistory.Read(change);
         settings.ValidateDocument(before.Span);
         settings.ValidateDocument(after.Span);
     }
@@ -42,15 +44,15 @@ internal sealed class EditorSettingsHistoryHandler(EditorSettings settings) : Ed
     ) {
         try
         {
-            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = EditorSettingsHistory.Read(change);
+            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_editorSettingsHistory.Read(change);
             settings.ValidateDocument(before.Span);
             settings.ValidateDocument(after.Span);
-            return EditorHistoryAvailability.Available();
+            return new EditorHistoryAvailability();
         }
         catch (Exception exception) when (
             exception is InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            return EditorHistoryAvailability.Unavailable(exception.Message);
+            return new EditorHistoryAvailability(exception.Message);
         }
     }
 
@@ -77,10 +79,10 @@ internal sealed class EditorSettingsHistoryHandler(EditorSettings settings) : Ed
         byte[] original = settings.CaptureDocument();
         try
         {
-            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = EditorSettingsHistory.Read(change);
+            (ReadOnlyMemory<byte> before, ReadOnlyMemory<byte> after) = m_editorSettingsHistory.Read(change);
             settings.RestoreFromHistory(direction == EditorHistoryDirection.Undo ? before.Span : after.Span);
             settings.NotifyChanged();
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
         catch (Exception exception) when (
             exception is InvalidDataException or IOException or UnauthorizedAccessException)
@@ -95,7 +97,7 @@ internal sealed class EditorSettingsHistoryHandler(EditorSettings settings) : Ed
                     $"Settings transition failed: {exception.Message} Rollback failed: {rollbackException.Message}"
                 );
             }
-            return EditorHistoryResult.Failure(exception.Message);
+            return new EditorHistoryResult(exception.Message);
         }
     }
 }

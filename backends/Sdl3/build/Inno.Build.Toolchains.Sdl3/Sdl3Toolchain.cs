@@ -10,14 +10,14 @@ namespace Inno.Build.Toolchains.Sdl3;
 /// <summary>
 /// Owns this backend's native recipe while SDK selection remains with the platform provider.
 /// </summary>
-public static class Sdl3Toolchain
+public sealed class Sdl3Toolchain
 {
-    private static readonly string[] ARGUMENTS = ["-DSDL_SHARED=ON", "-DSDL_STATIC=OFF", "-DSDL_TESTS=OFF", "-DSDL_EXAMPLES=OFF"];
+    private readonly string[] m_arguments = ["-DSDL_SHARED=ON", "-DSDL_STATIC=OFF", "-DSDL_TESTS=OFF", "-DSDL_EXAMPLES=OFF"];
 
     /// <summary>
     /// Gets the component's sole source, binding and intermediate owner.
     /// </summary>
-    public static NativeComponentDescriptor componentDescriptor { get; } = new(
+    public NativeComponentDescriptor componentDescriptor { get; } = new(
         "sdl3",
         "backends/Sdl3/native/Inno.Native.Sdl3/Inno.Native.Sdl3.csproj",
         "backends/Sdl3/build/Inno.Build.Toolchains.Sdl3/Inno.Build.Toolchains.Sdl3.csproj",
@@ -47,7 +47,7 @@ public static class Sdl3Toolchain
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled before publication.
     /// </exception>
-    public static async Task<NativeBuildProduct> BuildAsync(
+    public async Task<NativeBuildProduct> BuildAsync(
         NativeBuildContext context,
         CancellationToken cancellationToken = default
     ) {
@@ -72,7 +72,7 @@ public static class Sdl3Toolchain
                     componentDescriptor,
                     source,
                     "SDL3-shared",
-                    ARGUMENTS,
+                    m_arguments,
                     token
                 ).ConfigureAwait(false);
                 string library = nativeCMakeExecutor.FindOutput(scoped, build, "*SDL3" + selection.sharedLibraryExtension);
@@ -116,7 +116,7 @@ public static class Sdl3Toolchain
     /// <exception cref="FileNotFoundException">
     /// The component's declared build project is absent from the checkout.
     /// </exception>
-    public static NativeBuildRecipe CreateRecipe(NativeBuildContext context)
+    public NativeBuildRecipe CreateRecipe(NativeBuildContext context)
     {
         var nativeBuildRecipeFactory = new NativeBuildRecipe.Factory();
         ArgumentNullException.ThrowIfNull(context);
@@ -134,7 +134,7 @@ public static class Sdl3Toolchain
             "sdl3",
             selection.targetID,
             [Path.Combine(context.engineRoot, "extern", "SDL")],
-            ARGUMENTS,
+            m_arguments,
             [Path.Combine(implementation, "Sdl3Toolchain.cs")]
         );
     }

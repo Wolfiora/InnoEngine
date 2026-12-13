@@ -151,7 +151,7 @@ internal sealed class RenderFrameUploadService : RenderFrameUploadProvider, IRen
         {
             m_retirement.Dispose();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -240,7 +240,7 @@ internal sealed class RenderFrameUploadService : RenderFrameUploadProvider, IRen
         {
             m_sweep.Dispose();
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
         {
             throw;
         }

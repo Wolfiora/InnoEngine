@@ -8,11 +8,17 @@ namespace Inno.Editor.WindowsX64;
 internal sealed partial class WindowsX64EditorRenderWindow : IDisposable
 {
     private const uint WS_POPUP = 0x8000_0000;
+    private readonly PlatformNativeHandleID m_handleKind = new(PlatformNativeHandleID.WIN32);
     private nint m_handle;
 
-    private WindowsX64EditorRenderWindow(nint handle)
+    internal WindowsX64EditorRenderWindow()
     {
-        m_handle = handle;
+        // The Avalonia compositor owns the visible HWND and its swapchain.
+        m_handle = CreateWindowEx(0, "STATIC", null, WS_POPUP, 0, 0, 1, 1, 0, 0, 0, 0);
+        if (m_handle == 0)
+        {
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        }
     }
 
     /// <inheritdoc/>
@@ -28,18 +34,14 @@ internal sealed partial class WindowsX64EditorRenderWindow : IDisposable
         }
     }
 
-    internal static (PlatformNativeHandles handles, IDisposable owner) Create()
+    internal PlatformNativeHandles nativeHandles
     {
-        // The Avalonia compositor owns the visible HWND and its swapchain.
-        nint handle = CreateWindowEx(0, "STATIC", null, WS_POPUP, 0, 0, 1, 1, 0, 0, 0, 0);
-        if (handle == 0)
+        get
         {
-            throw new Win32Exception(Marshal.GetLastPInvokeError());
+            ObjectDisposedException.ThrowIf(m_handle == 0, this);
+
+            return new PlatformNativeHandles(m_handle, handleKind: m_handleKind);
         }
-        return (
-            new PlatformNativeHandles(handle, handleKind: PlatformNativeHandleID.win32),
-            new WindowsX64EditorRenderWindow(handle)
-        );
     }
 
     [LibraryImport("user32.dll", EntryPoint = "CreateWindowExW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]

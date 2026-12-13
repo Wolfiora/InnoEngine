@@ -31,6 +31,7 @@ namespace Inno.Editor.Scripting.Tests;
 
 internal sealed class ScriptingFixture : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly IdentityAllocator m_identities = new();
     private readonly IDisposable m_diagnosticScope;
     private readonly IDisposable m_identityScope;
@@ -62,7 +63,7 @@ internal sealed class ScriptingFixture : IDisposable
         configureProject?.Invoke(projectRoot, host.serialization);
         var pluginSources = new PluginSourceService(host.serialization, pluginRoot, libraryRoot);
         PluginScanResult scan = pluginSources.Scan();
-        AssetPipelineOptions options = AssetPipelineOptions.Create(assetRoot, libraryRoot);
+        var options = new AssetPipelineOptions(assetRoot, libraryRoot);
         this.assets = new AssetPipeline(
             host.modules,
             host.types,
@@ -74,7 +75,7 @@ internal sealed class ScriptingFixture : IDisposable
             {
                 enableFileSystemWatcher = enableFileSystemWatcher,
                 fileWatcherFlushDelayMs = fileWatcherFlushDelayMs,
-                sourceMounts = [..options.sourceMounts!, ..PluginSourceService.GetActivatableMounts(scan)]
+                sourceMounts = [..options.sourceMounts!, ..scan.mounts]
             }
         );
         m_settings = new ProjectSettingsStore(
@@ -82,7 +83,7 @@ internal sealed class ScriptingFixture : IDisposable
             host.types,
             host.serialization,
             new ProjectID("tests.scripting"),
-            AssetSerializationContext.Create(assets)
+            m_assetSerializationContext.Create(assets)
         );
         m_plugins = new PluginEnvironment(assets, m_settings, host.serialization, pluginRoot, libraryRoot, scan, host.modules.generations);
         string dotnetHost = Path.Combine(

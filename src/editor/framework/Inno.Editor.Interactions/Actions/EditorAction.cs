@@ -41,7 +41,7 @@ public abstract class EditorAction : IDisposable
     /// <returns>
     /// The current execution availability and its explicit refusal reason.
     /// </returns>
-    protected virtual EditorActionAvailability Query(EditorActionContext context) => EditorActionAvailability.available;
+    protected virtual EditorActionAvailability Query(EditorActionContext context) => new EditorActionAvailability();
 
     /// <summary>
     /// Describes how presentation clients display the action for the supplied context. Visibility never affects execution.
@@ -52,7 +52,7 @@ public abstract class EditorAction : IDisposable
     /// <returns>
     /// The current visibility, check state, and contextual label.
     /// </returns>
-    protected virtual EditorActionPresentation Describe(EditorActionContext context) => EditorActionPresentation.visible;
+    protected virtual EditorActionPresentation Describe(EditorActionContext context) => new EditorActionPresentation(true);
 
     /// <summary>
     /// Executes the action for the supplied context.
@@ -131,7 +131,7 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
     /// <returns>
     /// The current execution availability and its explicit refusal reason.
     /// </returns>
-    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget, TArgument> context) => EditorActionAvailability.available;
+    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget, TArgument> context) => new EditorActionAvailability();
 
     /// <summary>
     /// Describes how presentation clients display the action for the untyped context.
@@ -146,7 +146,7 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
         => TryCreate(
             context,
             out EditorActionContext<TTarget, TArgument> typed
-        ) ? Describe(typed) : EditorActionPresentation.hidden;
+        ) ? Describe(typed) : new EditorActionPresentation(false);
 
     /// <summary>
     /// Describes how presentation clients display the action for a typed target and argument. Visibility never affects execution.
@@ -158,7 +158,7 @@ public abstract class EditorAction<TTarget, TArgument> : EditorAction
     /// The current visibility, check state, and contextual label.
     /// </returns>
     protected virtual EditorActionPresentation Describe(EditorActionContext<TTarget, TArgument> context)
-        => EditorActionPresentation.visible;
+        => new EditorActionPresentation(true);
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.
@@ -246,7 +246,7 @@ public abstract class EditorAction<TTarget> : EditorAction
     /// <returns>
     /// The current execution availability and its explicit refusal reason.
     /// </returns>
-    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget> context) => EditorActionAvailability.available;
+    protected virtual EditorActionAvailability Query(EditorActionContext<TTarget> context) => new EditorActionAvailability();
 
     /// <summary>
     /// Describes how presentation clients display the action for the untyped context.
@@ -262,7 +262,7 @@ public abstract class EditorAction<TTarget> : EditorAction
         ArgumentNullException.ThrowIfNull(context);
         return context.target is TTarget target
                ? Describe(new EditorActionContext<TTarget>(context, target))
-               : EditorActionPresentation.hidden;
+               : new EditorActionPresentation(false);
     }
 
     /// <summary>
@@ -274,7 +274,7 @@ public abstract class EditorAction<TTarget> : EditorAction
     /// <returns>
     /// The current visibility, check state, and contextual label.
     /// </returns>
-    protected virtual EditorActionPresentation Describe(EditorActionContext<TTarget> context) => EditorActionPresentation.visible;
+    protected virtual EditorActionPresentation Describe(EditorActionContext<TTarget> context) => new EditorActionPresentation(true);
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.

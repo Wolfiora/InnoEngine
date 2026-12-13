@@ -25,6 +25,8 @@ namespace Inno.Editor.Scene;
 internal sealed partial class EditorSceneWorkspace
 
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
     internal SceneDocumentSnapshot CaptureDocumentSnapshot(GameScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
@@ -43,7 +45,7 @@ internal sealed partial class EditorSceneWorkspace
         {
             document = GetOrCreateDocument(scene);
         }
-        SerializationContext serializationContext = AssetSerializationContext.Create(m_assets);
+        SerializationContext serializationContext = m_assetSerializationContext.Create(m_assets);
         return new SceneDocumentSnapshot(
             scene.identity.persistentID,
             m_serialization.Serialize(scene, serializationContext),
@@ -60,7 +62,7 @@ internal sealed partial class EditorSceneWorkspace
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         using IDisposable scope = EnterSceneExecutionScope();
-        SerializationContext serializationContext = AssetSerializationContext.Create(m_assets);
+        SerializationContext serializationContext = m_assetSerializationContext.Create(m_assets);
         GameScene scene = m_serialization.Deserialize<GameScene>(snapshot.payload, serializationContext);
         world.LoadSceneAdditive(scene, makeActive: false);
         world.SetSceneIndex(scene, snapshot.sceneIndex);

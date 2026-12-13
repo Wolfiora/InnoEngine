@@ -45,6 +45,7 @@ internal static class DocumentationApiPackage
         string packagePath,
         CancellationToken cancellationToken
     ) {
+        var atomicFile = new AtomicFile();
         cancellationToken.ThrowIfCancellationRequested();
         if (operation == "api-package")
         {
@@ -68,7 +69,7 @@ internal static class DocumentationApiPackage
             );
             Validate(package);
             cancellationToken.ThrowIfCancellationRequested();
-            AtomicFile.WriteAllBytes(packagePath, JsonSerializer.SerializeToUtf8Bytes(package, DocumentationStore.json));
+            atomicFile.WriteAllBytes(packagePath, JsonSerializer.SerializeToUtf8Bytes(package, DocumentationStore.json));
             Console.WriteLine(JsonSerializer.Serialize(new { status = "Packaged", package.contentIdentity, files = files.Length }));
             return 0;
         }
@@ -139,7 +140,7 @@ internal static class DocumentationApiPackage
                 }
                 else
                 {
-                    AtomicFile.WriteAllBytes(path, Encoding.UTF8.GetBytes(update.Value));
+                    atomicFile.WriteAllBytes(path, Encoding.UTF8.GetBytes(update.Value));
                 }
             }
             _ = DocumentationApiFacts.Read(root, candidate);
@@ -157,7 +158,7 @@ internal static class DocumentationApiPackage
                 }
                 else
                 {
-                    AtomicFile.WriteAllBytes(path, original.Value);
+                    atomicFile.WriteAllBytes(path, original.Value);
                 }
             }
             throw;

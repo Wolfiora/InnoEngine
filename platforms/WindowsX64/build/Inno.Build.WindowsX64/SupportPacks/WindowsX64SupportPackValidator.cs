@@ -29,7 +29,7 @@ public sealed class WindowsX64SupportPackValidator : IPlayerSupportPackValidator
             if (foreignNativeExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException(
-                    $"Player Support Pack '{WindowsX64BuildModule.target.id}' contains foreign native runtime '{Path.GetFileName(file)}'."
+                    $"Player Support Pack '{WindowsX64BuildModule.TARGET_ID}' contains foreign native runtime '{Path.GetFileName(file)}'."
                 );
             }
             if (Path.GetExtension(file).Equals(".dll", StringComparison.OrdinalIgnoreCase))
@@ -57,7 +57,7 @@ public sealed class WindowsX64SupportPackValidator : IPlayerSupportPackValidator
         }
     }
 
-    private static void ValidateLibrary(string file)
+    private void ValidateLibrary(string file)
     {
         using var input = new BinaryReader(File.OpenRead(file));
         if (input.BaseStream.Length < 64 || input.ReadUInt16() != 0x5A4D)

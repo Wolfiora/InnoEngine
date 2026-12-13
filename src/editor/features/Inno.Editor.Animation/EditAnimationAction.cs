@@ -15,7 +15,7 @@ internal sealed class EditAnimationAction(AnimationDocuments documents) : Editor
         AnimationEdit edit = context.argument;
         if (!documents.IsOpen(edit.assetID))
         {
-            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Open the Animation document before editing it.");
+            return new EditorActionResult(EditorActionStatus.InvalidArguments, "Open the Animation document before editing it.");
         }
 
         try
@@ -32,9 +32,9 @@ internal sealed class EditAnimationAction(AnimationDocuments documents) : Editor
             }
             return documents.Apply(edit.assetID, edit.revision, candidate, context.cancellationToken);
         }
-        catch (Exception error) when (AnimationDocuments.IsRecoverable(error))
+        catch (Exception error) when (documents.IsRecoverable(error))
         {
-            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, error.Message);
+            return new EditorActionResult(EditorActionStatus.InvalidArguments, error.Message);
         }
     }
 

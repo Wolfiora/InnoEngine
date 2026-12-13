@@ -13,9 +13,14 @@ namespace Inno.Assets;
 public interface IAssetReferenceResolver : IReferenceResolver
 {
     /// <summary>
+    /// Identifies persistent asset references in a resolver catalog.
+    /// </summary>
+    const string KIND_ID = "inno.reference.asset";
+
+    /// <summary>
     /// Gets the stable open protocol identifier for persistent asset references.
     /// </summary>
-    ReferenceKindID IReferenceResolver.kindID => AssetReferenceProtocol.id;
+    ReferenceKindID IReferenceResolver.kindID => new ReferenceKindID(IAssetReferenceResolver.KIND_ID);
 
     /// <summary>
     /// Resolves one serialized asset reference to the canonical object owned by this resolver.
@@ -53,7 +58,7 @@ public interface IAssetReferenceResolver : IReferenceResolver
     /// Resolves a backend-neutral reference descriptor through this asset generation.
     /// </summary>
     /// <param name="descriptor">
-    /// Persistent target intent whose kind must be <see cref="AssetReferenceProtocol.id"/>.
+    /// Persistent target intent whose kind must be <see cref="KIND_ID"/>.
     /// </param>
     /// <returns>
     /// A resolved runtime identity, an unassigned result, or a preserved missing result.
@@ -64,7 +69,7 @@ public interface IAssetReferenceResolver : IReferenceResolver
     ReferenceResolution IReferenceResolver.Resolve(ReferenceDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
-        if (descriptor.kindID != AssetReferenceProtocol.id)
+        if (descriptor.kindID != new ReferenceKindID(IAssetReferenceResolver.KIND_ID))
         {
             return new ReferenceResolution(
                 descriptor,
@@ -111,7 +116,7 @@ public interface IAssetReferenceResolver : IReferenceResolver
             }
             return new ReferenceResolution(descriptor, ReferenceResolutionState.Resolved, runtimeIdentity);
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }

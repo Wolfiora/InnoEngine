@@ -8,6 +8,15 @@ namespace Inno.Assets.Pipeline;
 public readonly struct AssetCacheOptions
 {
     /// <summary>
+    /// Creates the default cache policy.
+    /// </summary>
+    public AssetCacheOptions()
+    {
+        this.maximumSizeBytes = 4L * 1024 * 1024 * 1024;
+        this.garbageCollectionGracePeriod = TimeSpan.FromDays(7);
+    }
+
+    /// <summary>
     /// Gets the maximum artifact cache size in bytes, or zero for no size limit.
     /// </summary>
     public long maximumSizeBytes { get; init; }
@@ -16,17 +25,4 @@ public readonly struct AssetCacheOptions
     /// Gets the minimum age of an unreachable artifact before it can be collected.
     /// </summary>
     public TimeSpan garbageCollectionGracePeriod { get; init; }
-
-    /// <summary>
-    /// Creates the default cache policy.
-    /// </summary>
-    /// <returns>
-    /// The default cache options.
-    /// </returns>
-    public static AssetCacheOptions CreateDefault()
-        => new AssetCacheOptions
-    {
-        maximumSizeBytes = 4L * 1024 * 1024 * 1024,
-        garbageCollectionGracePeriod = TimeSpan.FromDays(7)
-    };
 }

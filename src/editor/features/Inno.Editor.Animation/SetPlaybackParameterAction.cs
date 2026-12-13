@@ -14,11 +14,13 @@ namespace Inno.Editor.Animation;
 )]
 internal sealed class SetPlaybackParameterAction(SceneEdits edits) : EditorAction<GameComponent, AnimationParameter>
 {
+    private readonly AnimationParameterReader m_animationParameterReader = new();
+
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<GameComponent, AnimationParameter> context)
         => TryRead(context, out _, out _)
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Select a running Animator with this parameter.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("Select a running Animator with this parameter.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameComponent, AnimationParameter> context)
@@ -26,13 +28,13 @@ internal sealed class SetPlaybackParameterAction(SceneEdits edits) : EditorActio
         context.cancellationToken.ThrowIfCancellationRequested();
         if (!TryRead(context, out GameComponent? target, out float before) || target is not IAnimationControllerPlayer player)
         {
-            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The running Animator is unavailable.");
+            return new EditorActionResult(EditorActionStatus.TargetUnavailable, "The running Animator is unavailable.");
         }
         AnimationParameter parameter = context.argument;
         float after = parameter.isFloat ? parameter.defaultFloat : parameter.defaultBool ? 1f : 0f;
         if (before == after)
         {
-            return EditorActionResult.Success();
+            return new EditorActionResult();
         }
 
         var edit = new AnimationPlaybackParameterHistory.Entry(
@@ -46,11 +48,11 @@ internal sealed class SetPlaybackParameterAction(SceneEdits edits) : EditorActio
         );
         using var change = new EditorHistoryChange(
             AnimationPlaybackParameterHistory.KIND,
-            EditorHistoryPayload.FromBytes(JsonSerializer.SerializeToUtf8Bytes(edit))
+            new EditorHistoryPayload(JsonSerializer.SerializeToUtf8Bytes(edit))
         );
         if (!edit.Set(edits, after))
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The Animator rejected the new parameter value.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "The Animator rejected the new parameter value.");
         }
         try
         {
@@ -61,7 +63,7 @@ internal sealed class SetPlaybackParameterAction(SceneEdits edits) : EditorActio
             _ = edit.Set(edits, before);
             throw;
         }
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 
     private bool TryRead(
@@ -75,6 +77,6 @@ internal sealed class SetPlaybackParameterAction(SceneEdits edits) : EditorActio
         return target is { isDestroyed: false } && edits.AccessPlayComponent(target.identity.persistentID) == target
                && target is IAnimationControllerPlayer { controller: { isMissing: false } } player
                && float.IsFinite(parameter.defaultFloat)
-               && AnimationPlaybackParameterHistory.TryRead(player, parameter.id, parameter.isFloat, out value);
+               && m_animationParameterReader.TryRead(player, parameter.id, parameter.isFloat, out value);
     }
 }

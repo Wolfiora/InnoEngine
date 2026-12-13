@@ -68,7 +68,7 @@ public sealed class ImporterIntegrationTests : IDisposable
             workspace.libraryRoot
         );
 
-        AssetPath path = AssetPath.Project(relativePath);
+        var path = new AssetPath(new AssetSourceID(), relativePath);
         Assert.True(loader.Import(path));
         TextAsset asset = Assert.IsType<TextAsset>(loader.Load(path, typeof(TextAsset)));
         Assert.Equal("content", asset.content);
@@ -90,7 +90,9 @@ public sealed class ImporterIntegrationTests : IDisposable
             workspace.libraryRoot
         );
 
-        BinaryAsset binary = Assert.IsType<BinaryAsset>(loader.Load(AssetPath.Project("Data/blob.bytes"), typeof(BinaryAsset)));
+        BinaryAsset binary = Assert.IsType<BinaryAsset>(
+            loader.Load(new AssetPath(new AssetSourceID(), "Data/blob.bytes"), typeof(BinaryAsset))
+        );
 
         Assert.Equal(4, binary.byteLength);
     }
@@ -110,8 +112,8 @@ public sealed class ImporterIntegrationTests : IDisposable
         );
         var source = new TextAsset("saved", "plain");
 
-        Assert.True(loader.Save(AssetPath.Project("Text/saved.txt"), source));
-        TextAsset loaded = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("Text/saved.txt"), typeof(TextAsset)));
+        Assert.True(loader.Save(new AssetPath(new AssetSourceID(), "Text/saved.txt"), source));
+        TextAsset loaded = Assert.IsType<TextAsset>(loader.Load(new AssetPath(new AssetSourceID(), "Text/saved.txt"), typeof(TextAsset)));
 
         Assert.Same(source, loaded);
         Assert.Equal("saved", File.ReadAllText(Path.Combine(workspace.assetRoot, "Text/saved.txt")));

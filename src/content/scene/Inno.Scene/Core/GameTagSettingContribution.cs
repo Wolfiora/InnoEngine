@@ -21,8 +21,8 @@ internal sealed class GameTagSettingContribution : ISerializable
         {
             throw new InvalidOperationException("GameTag contribution arrays cannot be null.");
         }
-        string[] normalizedAdditions = additions.Select(GameTagCatalog.Normalize).Order(StringComparer.Ordinal).ToArray();
-        string[] normalizedRemovals = removals.Select(GameTagCatalog.Normalize).Order(StringComparer.Ordinal).ToArray();
+        string[] normalizedAdditions = additions.Select(static tag => new GameTagName(tag).value).Order(StringComparer.Ordinal).ToArray();
+        string[] normalizedRemovals = removals.Select(static tag => new GameTagName(tag).value).Order(StringComparer.Ordinal).ToArray();
         if (!normalizedAdditions.SequenceEqual(additions, StringComparer.Ordinal)
             || normalizedAdditions.Distinct(StringComparer.Ordinal).Count() != normalizedAdditions.Length
         ) {

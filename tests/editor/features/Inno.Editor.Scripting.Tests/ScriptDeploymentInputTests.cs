@@ -125,7 +125,16 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         string runtime = Path.Combine(m_fixture.projectRoot, "Assets", "Runtime");
         Directory.CreateDirectory(runtime);
         WritePackageDefinition(runtime, "Fixture.ProjectionScripts", ScriptAssemblyScope.Runtime, "Fixture.Projection@1.0.0");
-        m_fixture.Write("Runtime/PackageScript.cs", "public sealed class PackageScript { public int version => PackageValue.next; }");
+        m_fixture.Write("Runtime/PackageScript.cs", """
+            using InnoEngine.Scene;
+            using InnoEngine.Serialization;
+
+            public sealed class PackageScript : GameBehavior
+            {
+                [SerializableProperty]
+                public int version { get; set; } = PackageValue.next;
+            }
+            """);
         using ScriptReloadHost reload = m_fixture.CreateReloadHost();
         reload.Start();
 
@@ -150,12 +159,21 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         string hintPath = Assert.IsType<string>((string?)reference.Element("HintPath"));
         Assert.Equal(File.ReadAllBytes(dependency), File.ReadAllBytes(hintPath));
         Assert.Empty(project.Descendants("PackageReference"));
-        m_fixture.Write("Runtime/PackageScript.cs", "public sealed class PackageScript { public int version => PackageValue.next + 1; }");
+        m_fixture.Write("Runtime/PackageScript.cs", """
+            using InnoEngine.Scene;
+            using InnoEngine.Serialization;
+
+            public sealed class PackageScript : GameBehavior
+            {
+                [SerializableProperty]
+                public int version { get; set; } = PackageValue.next + 1;
+            }
+            """);
         ScriptCompilationResult failed = m_fixture.CompilePending(reload);
         Assert.False(failed.success);
         Assert.Contains("NU1101", FormatDiagnostics(failed), StringComparison.Ordinal);
         Assert.False(reload.ApplyPendingReload());
-        _ = CaptureActiveType(m_fixture, "PackageScript", 7);
+        AssertActiveVersion(reload, m_fixture, "PackageScript", 7);
 
         ConfigurePackageFeed(m_fixture.projectRoot, feed);
         ScriptCompilationResult recovered = m_fixture.CompilePending(reload);
@@ -169,7 +187,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         Assert.False(corrupt.success);
         Assert.Contains("changed contents", FormatDiagnostics(corrupt), StringComparison.Ordinal);
         Assert.False(reload.ApplyPendingReload());
-        _ = CaptureActiveType(m_fixture, "PackageScript", 8);
+        AssertActiveVersion(reload, m_fixture, "PackageScript", 8);
 
         File.WriteAllBytes(dependency, packageBytes);
         ScriptCompilationResult repaired = m_fixture.CompilePending(reload);
@@ -200,16 +218,34 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         _ = CreatePackage(feed, "Fixture.Editor", "1.0.0", "public static class EditorPackage { public static int Value => 13; }");
         WritePackageDefinition(runtime, "Fixture.RuntimeScripts", ScriptAssemblyScope.Runtime, "Fixture.Root@1.0.0");
         WritePackageDefinition(editor, "Fixture.EditorScripts", ScriptAssemblyScope.Editor, "Fixture.Editor@1.0.0");
-        m_fixture.Write("Runtime/NuGetBehavior.cs", "public sealed class NuGetBehavior { public int version => Root.Value; }");
-        m_fixture.Write("Editor/NuGetView.editor.cs", "public sealed class NuGetView { public int version => EditorPackage.Value; }");
+        m_fixture.Write("Runtime/NuGetBehavior.cs", """
+            using InnoEngine.Scene;
+            using InnoEngine.Serialization;
+
+            public sealed class NuGetBehavior : GameBehavior
+            {
+                [SerializableProperty]
+                public int version { get; set; } = Root.Value;
+            }
+            """);
+        m_fixture.Write("Editor/NuGetView.editor.cs", """
+            using InnoEngine.Scene;
+            using InnoEngine.Serialization;
+
+            public sealed class NuGetView : GameBehavior
+            {
+                [SerializableProperty]
+                public int version { get; set; } = EditorPackage.Value;
+            }
+            """);
 
         using ScriptReloadHost reload = m_fixture.CreateReloadHost();
         reload.Start();
         ScriptCompilationResult first = m_fixture.CompilePending(reload);
         Assert.True(first.success, FormatDiagnostics(first));
         Assert.True(reload.ApplyPendingReload());
-        _ = CaptureActiveType(m_fixture, "NuGetBehavior", 7);
-        _ = CaptureActiveType(m_fixture, "NuGetView", 13);
+        AssertActiveVersion(reload, m_fixture, "NuGetBehavior", 7);
+        AssertActiveVersion(reload, m_fixture, "NuGetView", 13);
 
         ScriptCompilationResult player = m_fixture.CompileRuntimeDeployment();
         Assert.True(player.success, FormatDiagnostics(player));
@@ -224,7 +260,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
             diagnostic.id == "INNO2014" && diagnostic.message.Contains("NU1608", StringComparison.Ordinal)
         ));
         Assert.False(reload.ApplyPendingReload());
-        _ = CaptureActiveType(m_fixture, "NuGetBehavior", 7);
+        AssertActiveVersion(reload, m_fixture, "NuGetBehavior", 7);
     }
 
     [Fact]
@@ -242,10 +278,23 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         WriteDefinition(editorDirectory, "EditorScripts", ScriptAssemblyScope.Editor, Path.GetFileName(editorDll));
         m_fixture.Write("Runtime/ManagedBehavior.cs", """
             using InnoEngine.Scene;
-            public sealed class ManagedBehavior : GameBehavior { public int version => RuntimeDependency.Value; }
+            using InnoEngine.Serialization;
+
+            public sealed class ManagedBehavior : GameBehavior
+            {
+                [SerializableProperty]
+                public int version { get; set; } = RuntimeDependency.Value;
+            }
             """);
         m_fixture.Write("Editor/ManagedView.editor.cs", """
-            public sealed class ManagedView { public int version => EditorDependency.Value; }
+            using InnoEngine.Scene;
+            using InnoEngine.Serialization;
+
+            public sealed class ManagedView : GameBehavior
+            {
+                [SerializableProperty]
+                public int version { get; set; } = EditorDependency.Value;
+            }
             """);
 
         using ScriptReloadHost reload = m_fixture.CreateReloadHost();
@@ -253,8 +302,8 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         ScriptCompilationResult first = m_fixture.CompilePending(reload);
         Assert.True(first.success, FormatDiagnostics(first));
         Assert.True(reload.ApplyPendingReload());
-        _ = CaptureActiveType(m_fixture, "ManagedBehavior", 7);
-        _ = CaptureActiveType(m_fixture, "ManagedView", 13);
+        AssertActiveVersion(reload, m_fixture, "ManagedBehavior", 7);
+        AssertActiveVersion(reload, m_fixture, "ManagedView", 13);
 
         WriteAssembly(runtimeDll, "public static class RuntimeDependency { public static int Value => 8; }");
         ScriptCompilationResult replacement = m_fixture.CompilePending(reload);
@@ -262,7 +311,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         Assert.NotEqual(first.outputDirectory, replacement.outputDirectory);
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        _ = CaptureActiveType(m_fixture, "ManagedBehavior", 8);
+        AssertActiveVersion(reload, m_fixture, "ManagedBehavior", 8);
 
         ScriptCompilationResult player = m_fixture.CompileRuntimeDeployment();
         Assert.True(player.success, FormatDiagnostics(player));
@@ -273,7 +322,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         ScriptCompilationResult failed = m_fixture.CompilePending(reload);
         Assert.False(failed.success);
         Assert.False(reload.ApplyPendingReload());
-        _ = CaptureActiveType(m_fixture, "ManagedBehavior", 8);
+        AssertActiveVersion(reload, m_fixture, "ManagedBehavior", 8);
     }
 
     [Fact]
@@ -287,9 +336,24 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         const string EDITOR_SCRIPT = "Assets/Editor/PluginManagedView.editor.cs";
         const string RUNTIME_SOURCE = """
             using InnoEngine.Scene;
-            public sealed class PluginPackageBehavior : GameBehavior { public int version => Root.Value; }
+            using InnoEngine.Serialization;
+
+            public sealed class PluginPackageBehavior : GameBehavior
+            {
+                [SerializableProperty]
+                public int version { get; set; } = Root.Value;
+            }
             """;
-        const string EDITOR_SOURCE = "public sealed class PluginManagedView { public int version => EditorLibrary.Value; }";
+        const string EDITOR_SOURCE = """
+            using InnoEngine.Scene;
+            using InnoEngine.Serialization;
+
+            public sealed class PluginManagedView : GameBehavior
+            {
+                [SerializableProperty]
+                public int version { get; set; } = EditorLibrary.Value;
+            }
+            """;
         string feed = Path.Combine(m_fixture.projectRoot, "Packages");
         Directory.CreateDirectory(feed);
         string leaf = CreatePackage(feed, "Fixture.PluginLeaf", "1.0.0", "public static class Leaf { public static int Value => 7; }");
@@ -383,8 +447,9 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         ScriptCompilationResult first = fixture.CompilePending(reload);
         Assert.True(first.success, FormatDiagnostics(first));
         Assert.True(reload.ApplyPendingReload());
-        _ = CaptureActiveType(fixture, "PluginPackageBehavior", 7);
-        WeakReference oldEditorType = CaptureActiveType(fixture, "PluginManagedView", 13);
+        AssertActiveVersion(reload, fixture, "PluginPackageBehavior", 7);
+        using System.Diagnostics.Process previous = System.Diagnostics.Process.GetProcessById(Assert.IsType<int>(reload.authoring.processID));
+        AssertActiveVersion(reload, fixture, "PluginManagedView", 13);
 
         revision = 14;
         Install(fixture.projectRoot, fixture.host.serialization);
@@ -394,9 +459,10 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
 
-        Assert.False(oldEditorType.IsAlive);
-        _ = CaptureActiveType(fixture, "PluginPackageBehavior", 7);
-        _ = CaptureActiveType(fixture, "PluginManagedView", 14);
+        Assert.True(previous.HasExited);
+        Assert.NotEqual(previous.Id, reload.authoring.processID);
+        AssertActiveVersion(reload, fixture, "PluginPackageBehavior", 7);
+        AssertActiveVersion(reload, fixture, "PluginManagedView", 14);
         ScriptCompilationResult player = fixture.CompileRuntimeDeployment();
         Assert.True(player.success, FormatDiagnostics(player));
         Assert.Contains(player.runtimeAssemblyPaths, path => Path.GetFileName(path) == "Fixture.PluginRoot.dll");

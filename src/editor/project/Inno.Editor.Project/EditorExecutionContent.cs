@@ -16,6 +16,8 @@ internal sealed class EditorExecutionContent(
     SerializationRegistry serialization
 ) : IDisposable
 {
+    private readonly ProcessDirectoryStore m_directories = new();
+    private readonly PathBoundary m_paths = new();
     private readonly string m_root = Path.Combine(projectDirectory, "Library", "Artifacts", "ExecutionContent");
     private readonly ContentPackWriter m_writer = new();
     private string? m_directory;
@@ -32,7 +34,7 @@ internal sealed class EditorExecutionContent(
         }
         if (m_directory is string directory)
         {
-            ProcessOwnedDirectory.RetireForCurrentProcessAsync(directory).AsTask().GetAwaiter().GetResult();
+            m_directories.RetireForCurrentProcessAsync(directory).AsTask().GetAwaiter().GetResult();
             m_directory = null;
         }
     }
@@ -54,12 +56,12 @@ internal sealed class EditorExecutionContent(
             // Capture the authoring generation on the caller's owner thread before yielding.
             string directory = m_directory ??= CreateStorage(cancellationToken);
             using SerializationGeneration generation = serialization.CaptureGeneration();
-            string raw = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
-            string packed = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
+            string raw = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
+            string packed = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
             DeleteRaw(raw);
             if (Directory.Exists(packed))
             {
-                foreach (string file in PathBoundary.EnumerateFiles(packed))
+                foreach (string file in m_paths.EnumerateFiles(packed))
                 {
                     if (!string.Equals(file, m_pack, StringComparison.Ordinal))
                     {
@@ -104,8 +106,8 @@ internal sealed class EditorExecutionContent(
 
     private string CreateStorage(CancellationToken cancellationToken)
     {
-        ProcessOwnedDirectory.RetireExitedAsync(m_root, cancellationToken).AsTask().GetAwaiter().GetResult();
-        return ProcessOwnedDirectory.CreateForProcessAsync(m_root, Guid.NewGuid().ToString("N"), cancellationToken)
+        m_directories.RetireExitedAsync(m_root, cancellationToken).AsTask().GetAwaiter().GetResult();
+        return m_directories.CreateForProcessAsync(m_root, Guid.NewGuid().ToString("N"), cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();

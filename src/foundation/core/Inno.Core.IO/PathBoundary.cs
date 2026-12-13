@@ -12,7 +12,7 @@ namespace Inno.Core.IO;
 /// Callers must retain the root's spelling when constructing child paths. Case aliases are
 /// deliberately rejected: operating-system identity does not determine volume case semantics.
 /// </remarks>
-public static class PathBoundary
+public readonly struct PathBoundary
 {
     /// <summary>
     /// Resolves a relative path beneath a root and rejects traversal outside that root.
@@ -26,7 +26,7 @@ public static class PathBoundary
     /// <returns>
     /// The normalized absolute contained path.
     /// </returns>
-    public static string Resolve(
+    public string Resolve(
         string root,
         string relativePath
     ) {
@@ -54,7 +54,7 @@ public static class PathBoundary
     /// <returns>
     /// The normalized absolute contained path.
     /// </returns>
-    public static string RequireContained(
+    public string RequireContained(
         string root,
         string path
     ) {
@@ -85,7 +85,7 @@ public static class PathBoundary
     /// This validates the observed filesystem state. Concurrent mutations require an owner lease;
     /// it does not grant protection against unrelated actors replacing paths after validation.
     /// </remarks>
-    public static string RequireUnlinkedPath(
+    public string RequireUnlinkedPath(
         string root,
         string path
     ) {
@@ -106,16 +106,6 @@ public static class PathBoundary
             }
         }
         return candidate;
-
-        static void Inspect(string entry)
-        {
-            try
-            {
-                RequireRegularEntry(entry);
-            }
-            catch (FileNotFoundException) { }
-            catch (DirectoryNotFoundException) { }
-        }
     }
 
     /// <summary>
@@ -133,7 +123,7 @@ public static class PathBoundary
     /// <exception cref="DirectoryNotFoundException">
     /// The root does not exist.
     /// </exception>
-    public static IEnumerable<string> EnumerateFiles(string root)
+    public IEnumerable<string> EnumerateFiles(string root)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         string normalizedRoot = Path.GetFullPath(root);
@@ -162,7 +152,17 @@ public static class PathBoundary
         }
     }
 
-    private static FileAttributes RequireRegularEntry(string path)
+    private void Inspect(string entry)
+    {
+        try
+        {
+            RequireRegularEntry(entry);
+        }
+        catch (FileNotFoundException) { }
+        catch (DirectoryNotFoundException) { }
+    }
+
+    private FileAttributes RequireRegularEntry(string path)
     {
         FileAttributes attributes = File.GetAttributes(path);
         if ((attributes & FileAttributes.ReparsePoint) != 0)
@@ -172,7 +172,7 @@ public static class PathBoundary
         return attributes;
     }
 
-    private static void EnsureContains(
+    private void EnsureContains(
         string root,
         string candidate
     ) {

@@ -56,10 +56,12 @@ public sealed class NativeRecipeClosureTests : IDisposable
     [InlineData(true)]
     public void BackendDeclarationUsesItsProducerOptionsWithoutGeneratingBindings(bool audio)
     {
-        NativeComponentDescriptor owner = audio ? MiniAudioToolchain.componentDescriptor : Sdl3Toolchain.componentDescriptor;
+        var miniAudio = new MiniAudioToolchain();
+        var sdl = new Sdl3Toolchain();
+        NativeComponentDescriptor owner = audio ? miniAudio.componentDescriptor : sdl.componentDescriptor;
         Write(owner.toolchainProject, "<Project />");
         NativeBuildContext context = Context().WithComponentOptions(owner, new NativeComponentBuildOptions(NativeLibraryKind.Shared));
-        NativeBuildRecipe recipe = audio ? MiniAudioToolchain.CreateRecipe(context) : Sdl3Toolchain.CreateRecipe(context);
+        NativeBuildRecipe recipe = audio ? miniAudio.CreateRecipe(context) : sdl.CreateRecipe(context);
         Assert.Equal(owner.id, recipe.component);
         Assert.Equal("fixture-target", recipe.targetID);
         Assert.Contains(recipe.declarations, value => value == (audio ? "-DBUILD_SHARED_LIBS=ON" : "-DSDL_SHARED=ON"));
@@ -71,8 +73,8 @@ public sealed class NativeRecipeClosureTests : IDisposable
         NativeBuildContext staticContext = context.WithComponentOptions(owner, new NativeComponentBuildOptions(NativeLibraryKind.Static));
         Assert.Throws<NotSupportedException>(() => (
             audio
-            ? MiniAudioToolchain.CreateRecipe(staticContext)
-            : Sdl3Toolchain.CreateRecipe(staticContext)
+            ? miniAudio.CreateRecipe(staticContext)
+            : sdl.CreateRecipe(staticContext)
         ));
     }
 
@@ -81,11 +83,13 @@ public sealed class NativeRecipeClosureTests : IDisposable
     [InlineData(true)]
     public void BridgeBackendDeclarationExcludesHostGeneratedOutput(bool ui)
     {
-        NativeComponentDescriptor owner = ui ? UIToolchain.componentDescriptor : TextToolchain.componentDescriptor;
+        var rmlUi = new UIToolchain();
+        var text = new TextToolchain();
+        NativeComponentDescriptor owner = ui ? rmlUi.componentDescriptor : text.componentDescriptor;
         Write(owner.toolchainProject, "<Project />");
         Write(Path.GetDirectoryName(owner.nativeProject)! + "/Native/Generated/unused.cpp", "unselected host output");
         NativeBuildContext context = Context().WithComponentOptions(owner, new NativeComponentBuildOptions(NativeLibraryKind.Shared));
-        NativeBuildRecipe recipe = ui ? UIToolchain.CreateRecipe(context) : TextToolchain.CreateRecipe(context);
+        NativeBuildRecipe recipe = ui ? rmlUi.CreateRecipe(context) : text.CreateRecipe(context);
         Assert.Equal(owner.id, recipe.component);
         Assert.DoesNotContain(recipe.declarations, value => value.Contains("BRIDGE_ROOT", StringComparison.Ordinal));
         Assert.DoesNotContain(recipe.inputs, input => (

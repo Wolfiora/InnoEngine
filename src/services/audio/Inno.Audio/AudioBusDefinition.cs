@@ -44,11 +44,11 @@ public sealed class AudioBusDefinition
         {
             throw new ArgumentOutOfRangeException(nameof(volume));
         }
-        if (id == AudioBusID.master && parent is not null)
+        if (id == new AudioBusID(AudioBusID.MASTER_ID) && parent is not null)
         {
             throw new ArgumentException("The master bus cannot have a parent.", nameof(parent));
         }
-        if (id != AudioBusID.master && (parent is null || !parent.Value.isValid))
+        if (id != new AudioBusID(AudioBusID.MASTER_ID) && (parent is null || !parent.Value.isValid))
         {
             throw new ArgumentException("A non-master bus requires a valid parent.", nameof(parent));
         }

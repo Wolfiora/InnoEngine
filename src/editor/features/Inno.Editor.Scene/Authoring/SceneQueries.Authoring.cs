@@ -71,7 +71,7 @@ public sealed partial class SceneQueries
         TargetSnapshot snapshot = CaptureTarget(target);
         if (invocation.revision != snapshot.revision)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The queried target has changed.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "The queried target has changed.");
         }
         var query = new AuthoringQuery(
             invocation.generation,
@@ -89,7 +89,7 @@ public sealed partial class SceneQueries
             completion,
             PrepareAsync(authoring!, invocation.id, query, snapshot.element, cancellation.Token)
         );
-        return EditorActionResult.Pending(completion.Task);
+        return new EditorActionResult(completion.Task);
     }
 
     private ScriptAuthoringSession? authoring
@@ -132,20 +132,20 @@ public sealed partial class SceneQueries
             TargetSnapshot snapshot = CaptureTarget(command.target);
             if (authoring?.manifest?.revision != command.query.generation || snapshot.document != command.query.document)
             {
-                command.completion.SetResult(EditorActionResult.Failure(EditorActionStatus.Conflict, "The command is stale."));
+                command.completion.SetResult(new EditorActionResult(EditorActionStatus.Conflict, "The command is stale."));
                 return;
             }
             if (prepared.element is { } candidate)
             {
                 EngineObject target = Resolve<EngineObject>(command.target);
                 context.modules.Get<SceneEdits>().ApplySerializedProperties(target, candidate);
-                command.completion.SetResult(EditorActionResult.Success(command.target));
+                command.completion.SetResult(new EditorActionResult(command.target));
                 return;
             }
             AuthoringEdit[] edits = prepared.edits;
             if (edits.Length == 0)
             {
-                command.completion.SetResult(EditorActionResult.Success(command.target));
+                command.completion.SetResult(new EditorActionResult(command.target));
                 return;
             }
             var batch = new ScenePropertyAssignments
@@ -162,11 +162,11 @@ public sealed partial class SceneQueries
         }
         catch (OperationCanceledException)
         {
-            command.completion.SetResult(EditorActionResult.Failure(EditorActionStatus.Canceled, "Authoring command canceled."));
+            command.completion.SetResult(new EditorActionResult(EditorActionStatus.Canceled, "Authoring command canceled."));
         }
         catch (Exception exception)
         {
-            command.completion.SetResult(EditorActionResult.Failure(EditorActionStatus.Failed, exception.Message));
+            command.completion.SetResult(new EditorActionResult(EditorActionStatus.Failed, exception.Message));
         }
     }
 
@@ -177,7 +177,7 @@ public sealed partial class SceneQueries
             m_command = null;
             command.cancellation.Cancel();
             command.cancellation.Dispose();
-            command.completion.SetResult(EditorActionResult.Failure(EditorActionStatus.Canceled, "The project closed."));
+            command.completion.SetResult(new EditorActionResult(EditorActionStatus.Canceled, "The project closed."));
         }
     }
 

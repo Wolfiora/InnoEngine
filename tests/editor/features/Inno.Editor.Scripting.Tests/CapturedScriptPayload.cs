@@ -2,7 +2,7 @@ using Inno.Core.Serialization;
 
 namespace Inno.Editor.Scripting.Tests;
 
-internal sealed class CapturedScriptPayload(ISerializable payload) : ISerializable
+internal sealed class CapturedScriptPayload(byte[] payload) : ISerializable
 {
-    internal ISerializable payload { get; } = payload;
+    internal byte[] payload { get; } = payload;
 }

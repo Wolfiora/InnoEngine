@@ -318,9 +318,9 @@ public sealed partial class EditorHostTests
             {
                 protected override void Update()
                 {
-                    if (!Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.txt"), out _)
-                        || Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.editor.txt"), out _)
-                        || Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.tests.txt"), out _))
+                    if (!Assets.TryLoad<TextAsset>(new AssetPath("Content.txt").WithCallerSource(), out _)
+                        || Assets.TryLoad<TextAsset>(new AssetPath("Content.editor.txt").WithCallerSource(), out _)
+                        || Assets.TryLoad<TextAsset>(new AssetPath("Content.tests.txt").WithCallerSource(), out _))
                     {
                         throw new InvalidOperationException("Game behavior must see only Runtime assets.");
                     }
@@ -341,25 +341,26 @@ public sealed partial class EditorHostTests
                     => content.AddLabel("Tests-only content.");
             }
 
-            public static class AssetScopeProbe
+            public sealed class AssetScopeProbe
             {
+                private readonly TestAssert m_assert = new();
                 [EditorTest]
-                public static void EditorChecksScope() => CheckAssets();
+                public void EditorChecksScope() => CheckAssets();
 
                 [PlayTest]
-                public static void PlayChecksScope(PlayTestContext context)
+                public void PlayChecksScope(PlayTestContext context)
                 {
                     CheckAssets();
                     context.Step();
-                    TestAssert.True(context.scene.FindObject("Runtime assets verified") is not null);
+                    m_assert.True(context.scene.FindObject("Runtime assets verified") is not null);
                     CheckAssets();
                 }
 
-                private static void CheckAssets()
+                private void CheckAssets()
                 {
-                    TestAssert.True(Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.txt"), out _));
-                    TestAssert.True(Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.editor.txt"), out _));
-                    TestAssert.True(Assets.TryLoad<TextAsset>(Assets.LocalPath("Content.tests.txt"), out _));
+                    m_assert.True(Assets.TryLoad<TextAsset>(new AssetPath("Content.txt").WithCallerSource(), out _));
+                    m_assert.True(Assets.TryLoad<TextAsset>(new AssetPath("Content.editor.txt").WithCallerSource(), out _));
+                    m_assert.True(Assets.TryLoad<TextAsset>(new AssetPath("Content.tests.txt").WithCallerSource(), out _));
                 }
             }
             """);
@@ -393,7 +394,7 @@ public sealed partial class EditorHostTests
             host.interactions.CreateRequest(
                 SceneActionIDs.ADD_COMPONENT,
                 type,
-                new[] { EditorObjectReference.Capture(owner) }
+                new[] { new EditorObjectReference(owner) }
             )
         );
         Assert.True(added.succeeded, added.message);

@@ -7,7 +7,8 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
-    private sealed class ScrubbableNumberInput(
+    internal sealed class ScrubbableNumberInput(
+        AvaloniaInspectorControls controls,
         EditorActionValueKind kind,
         double? lowerBound,
         double? upperBound,
@@ -28,7 +29,7 @@ internal sealed partial class AvaloniaInspector
             decimal maximum = upperBound is double upper && upper < (double)decimal.MaxValue
                               ? (decimal)upper
                               : decimal.MaxValue;
-            AvaloniaInspectorControls.BindNumericLabel(
+            controls.BindNumericLabel(
                 label,
                 () =>
                 {
@@ -44,7 +45,7 @@ internal sealed partial class AvaloniaInspector
                 ) =>
                 {
                     decimal offset = integer ? decimal.Truncate((decimal)distance) : (decimal)distance * 0.01m;
-                    decimal value = AvaloniaInspectorControls.ClampNumericOffset(initial, offset, minimum, maximum);
+                    decimal value = controls.ClampNumericOffset(initial, offset, minimum, maximum);
                     string? next = value == initial ? initialText : value.ToString("G29", CultureInfo.InvariantCulture);
                     if (!string.Equals(Text, next, StringComparison.Ordinal))
                     {

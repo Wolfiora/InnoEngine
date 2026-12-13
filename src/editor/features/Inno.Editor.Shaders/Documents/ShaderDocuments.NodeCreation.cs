@@ -21,17 +21,17 @@ public sealed partial class ShaderDocuments
     ) {
         if (!TryGet(entry, out ShaderDocument source) || source.readOnly)
         {
-            return EditorActionAvailability.Unavailable("The Shader source is not open or is read-only.");
+            return new EditorActionAvailability("The Shader source is not open or is read-only.");
         }
         try
         {
             _ = PrepareNodeCreation(Read(source).document, creation);
-            return EditorActionAvailability.available;
+            return new EditorActionAvailability();
         }
         catch (Exception failure) when ((failure is InvalidOperationException or ArgumentException or IOException or FormatException)
-                                        && RetirementPendingException.Find(failure) is null)
+                                        && new RetirementFailure(failure).FindPending() is null)
         {
-            return EditorActionAvailability.Unavailable(failure.Message);
+            return new EditorActionAvailability(failure.Message);
         }
     }
 
@@ -42,7 +42,7 @@ public sealed partial class ShaderDocuments
         ShaderGraphSnapshot snapshot = Read(source);
         if (source.documentID != creation.documentID || snapshot.token != creation.revision)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "The Shader document changed after node creation was prepared.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "The Shader document changed after node creation was prepared.");
         }
         GraphDocument graph = PrepareNodeCreation(snapshot.document, creation);
         var edit = new ShaderGraphEdit
@@ -52,9 +52,9 @@ public sealed partial class ShaderDocuments
         };
         EditorActionResult result = ApplyEdit(edit, action.operationID, action.cancellationToken);
         return result.succeeded
-               ? EditorActionResult.SuccessWithValues(
+               ? new EditorActionResult(
                    new Dictionary<string, string> { ["nodeID"] = creation.nodeID },
-                   EditorObjectReference.Capture(action.target)
+                   new EditorObjectReference(action.target)
                )
                : result;
     }
@@ -103,16 +103,16 @@ public sealed partial class ShaderDocuments
         }
         graph.AddNode(node);
         if (node.definitionID is ShaderGraphNodes.INPUT_DEFINITION_ID or ShaderGraphNodes.OUTPUT_DEFINITION_ID
-            && !ShaderGraphNodes.IsNodeGraph(graph)
+            && !m_shaderGraphNodes.IsNodeGraph(graph)
         ) {
-            ShaderGraphNodes.WriteSettings(graph, new ShaderGraphNodeSettings(), m_serialization, context);
+            m_shaderGraphNodes.WriteSettings(graph, new ShaderGraphNodeSettings(), m_serialization, context);
         }
         if (node.definitionID == "inno.shader.stage-input")
         {
-            graph = ShaderGraphBindings.ChangeInput(
+            graph = m_shaderGraphBindings.ChangeInput(
                 graph,
                 node.id,
-                ShaderGraphDocument.Read(node, "settings", new ShaderGraphInputSettings(), m_serialization, context),
+                m_shaderGraphDocument.Read(node, "settings", new ShaderGraphInputSettings(), m_serialization, context),
                 m_serialization,
                 context
             );
@@ -141,12 +141,12 @@ public sealed partial class ShaderDocuments
         ) { position = new GraphPosition(creation.x, creation.y) };
         if (stage is GraphNodeID id)
         {
-            node.SetValue("stage", ShaderGraphDocument.Encode(id.value, m_serialization, context));
+            node.SetValue("stage", m_shaderGraphDocument.Encode(id.value, m_serialization, context));
         }
         if (creation.definitionID == "inno.shader.stage-input")
         {
             HashSet<string> names = graph.nodes.Where(static value => value.definitionID == "inno.shader.stage-input")
-                .Select(value => ShaderGraphDocument.Read(value, "settings", new ShaderGraphInputSettings(), m_serialization, context).id)
+                .Select(value => m_shaderGraphDocument.Read(value, "settings", new ShaderGraphInputSettings(), m_serialization, context).id)
                 .ToHashSet(StringComparer.Ordinal);
             string name = "parameter";
             for (int suffix = 2; names.Contains(name); suffix++)
@@ -155,7 +155,7 @@ public sealed partial class ShaderDocuments
             }
             node.SetValue(
                 "settings",
-                ShaderGraphDocument.Encode(new ShaderGraphInputSettings
+                m_shaderGraphDocument.Encode(new ShaderGraphInputSettings
                 {
                     id = name,
                     kind = ShaderIrInputKind.Uniform,
@@ -168,23 +168,23 @@ public sealed partial class ShaderDocuments
         {
             node.SetValue(
                 ShaderGraphDocument.SETTINGS_KEY,
-                ShaderGraphDocument.Encode(new ShaderGraphNodeInputSettings(), m_serialization, context)
+                m_shaderGraphDocument.Encode(new ShaderGraphNodeInputSettings(), m_serialization, context)
             );
         }
         else if (creation.definitionID == ShaderGraphNodes.OUTPUT_DEFINITION_ID)
         {
             node.SetValue(
                 ShaderGraphDocument.SETTINGS_KEY,
-                ShaderGraphDocument.Encode(new ShaderGraphNodeOutputSettings(), m_serialization, context)
+                m_shaderGraphDocument.Encode(new ShaderGraphNodeOutputSettings(), m_serialization, context)
             );
         }
         if (Output(creation) is GraphEndpoint source)
         {
             ShaderNodePort port = m_definitions.Describe(graph.FindNode(source.nodeID)!).Single(value => value.id == source.portID.value);
-            node.SetValue("type", ShaderGraphDocument.Encode(port.type.id, m_serialization, context));
+            node.SetValue("type", m_shaderGraphDocument.Encode(port.type.id, m_serialization, context));
             if (creation.definitionID == "inno.shader.reroute")
             {
-                node.SetValue("valueType", ShaderGraphDocument.Encode(ShaderGraphType.Capture(port.type), m_serialization, context));
+                node.SetValue("valueType", m_shaderGraphDocument.Encode(new ShaderGraphType(port.type), m_serialization, context));
             }
         }
         if (creation.sourceID != Guid.Empty)
@@ -193,25 +193,25 @@ public sealed partial class ShaderDocuments
             {
                 throw new IOException("Referenced Shader authoring asset is unavailable.");
             }
-            node.SetValue("sourceId", ShaderGraphDocument.Encode(creation.sourceID, m_serialization, context));
-            node.SetValue("sourcePath", ShaderGraphDocument.Encode(info.assetPath.ToString(), m_serialization, context));
+            node.SetValue("sourceId", m_shaderGraphDocument.Encode(creation.sourceID, m_serialization, context));
+            node.SetValue("sourcePath", m_shaderGraphDocument.Encode(info.assetPath.ToString(), m_serialization, context));
             if (creation.definitionID == "inno.shader.source")
             {
                 ArgumentException.ThrowIfNullOrWhiteSpace(creation.function);
-                node.SetValue("function", ShaderGraphDocument.Encode(creation.function, m_serialization, context));
+                node.SetValue("function", m_shaderGraphDocument.Encode(creation.function, m_serialization, context));
             }
             else if (creation.definitionID == ShaderGraphNodes.CALL_DEFINITION_ID)
             {
                 node.SetValue(
                     ShaderGraphNodes.INTERFACE_KEY,
-                    ShaderGraphDocument.Encode(m_definitions.LoadGraphNodeInterface(creation.sourceID), m_serialization, context)
+                    m_shaderGraphDocument.Encode(m_definitions.LoadGraphNodeInterface(creation.sourceID), m_serialization, context)
                 );
             }
         }
         return node;
     }
 
-    private static GraphEndpoint? Output(ShaderNodeCreation creation)
+    private GraphEndpoint? Output(ShaderNodeCreation creation)
     {
         if ((creation.outputNodeID.Length == 0) != (creation.outputPortID.Length == 0))
         {

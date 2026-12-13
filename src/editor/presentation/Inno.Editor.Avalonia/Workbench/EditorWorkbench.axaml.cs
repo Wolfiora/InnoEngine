@@ -21,19 +21,12 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class EditorWorkbench : UserControl
 {
     private const double TITLE_DRAG_THRESHOLD = 4;
-    private static readonly Geometry MAXIMIZE_ICON = Geometry.Parse("M 3 3 H 13 V 13 H 3 Z");
-    private static readonly Geometry RESTORE_ICON = Geometry.Parse("M 5 5 V 2 H 14 V 11 H 11 M 2 5 H 11 V 14 H 2 Z");
+    private readonly EditorIcons m_icons = new();
+    private readonly AvaloniaContentControls m_contentControls = new();
+    private readonly Geometry m_maximizeIcon = Geometry.Parse("M 3 3 H 13 V 13 H 3 Z");
+    private readonly Geometry m_restoreIcon = Geometry.Parse("M 5 5 V 2 H 14 V 11 H 11 M 2 5 H 11 V 14 H 2 Z");
 
-    /// <summary>
-    /// Width or height of a workbench region separator when both adjacent regions are visible.
-    /// </summary>
-    public static readonly GridLength REGION_GUTTER = new(5);
-
-    /// <summary>
-    /// Width of the side rails and the aligned main menu slot.
-    /// </summary>
-    public static readonly GridLength RAIL_WIDTH = new(38);
-
+    private readonly GridLength m_regionGutter;
     private readonly IEditorInteractionHost m_interactions;
     private readonly Queue<Action> m_pending = new();
     private readonly AvaloniaProjectPicker m_projects;
@@ -66,8 +59,9 @@ internal sealed partial class EditorWorkbench : UserControl
         m_presentation = presentation;
         m_projects = projects;
         AvaloniaPlatformWindow window = presentation.window;
-        Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+        presentation.theme.isLight = false;
         InitializeComponent();
+        m_regionGutter = Workspace.ColumnDefinitions[2].Width;
         WindowMinimize.IsEnabled = window.window.CanMinimize;
         UpdateWindowButtons();
         m_console = new AvaloniaConsole(() => m_pending.Enqueue(
@@ -154,7 +148,7 @@ internal sealed partial class EditorWorkbench : UserControl
             Workspace.ColumnDefinitions[3].Width.Value,
             RightPane.IsVisible ? Workspace.ColumnDefinitions[5].Width.Value : m_inspectorWeight,
             m_bottomFraction,
-            Application.Current!.RequestedThemeVariant == ThemeVariant.Light,
+            m_presentation.theme.isLight,
             m_dock.Capture(force),
             windowState,
             m_presentation.zoom.percent
@@ -164,7 +158,7 @@ internal sealed partial class EditorWorkbench : UserControl
     internal void RestoreLayout(AvaloniaWorkbenchLayout layout)
     {
         m_presentation.zoom.SetPercent(layout.zoomPercent);
-        Application.Current!.RequestedThemeVariant = layout.lightTheme ? ThemeVariant.Light : ThemeVariant.Dark;
+        m_presentation.theme.isLight = layout.lightTheme;
         m_hierarchyWeight = layout.hierarchy;
         m_inspectorWeight = layout.inspector;
         m_bottomFraction = layout.bottomFraction;
@@ -321,7 +315,7 @@ internal sealed partial class EditorWorkbench : UserControl
         }
         column.MinWidth = visible ? minimum : 0;
         column.Width = visible ? new GridLength(savedWeight, GridUnitType.Star) : new GridLength(0);
-        Workspace.ColumnDefinitions[splitter].Width = visible ? REGION_GUTTER : new GridLength(0);
+        Workspace.ColumnDefinitions[splitter].Width = visible ? m_regionGutter : new GridLength(0);
     }
 
     private void UpdateHierarchyPlayState()
@@ -466,7 +460,7 @@ internal sealed partial class EditorWorkbench : UserControl
         bool restore = window.WindowState is WindowState.Maximized or WindowState.FullScreen;
         string label = restore ? "Restore" : "Maximize";
         WindowMaximize.IsEnabled = window.CanMaximize || restore;
-        WindowMaximizeIcon.Data = restore ? RESTORE_ICON : MAXIMIZE_ICON;
+        WindowMaximizeIcon.Data = restore ? m_restoreIcon : m_maximizeIcon;
         ToolTip.SetTip(WindowMaximize, label);
         AutomationProperties.SetName(WindowMaximize, label);
     }

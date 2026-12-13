@@ -22,6 +22,7 @@ internal sealed class BindingGenerationOperation : IDisposable
     private readonly HostBindingGeneration m_hostBindingGeneration = new();
     private readonly NativeBindingGenerationIdentity m_nativeBindingGenerationIdentity = new();
     private readonly TargetBindingGeneration m_targetBindingGeneration = new();
+    private readonly FileLeaseSource m_leasesService = new();
     private readonly NativeBindingProfile m_profile;
     private readonly NativeBuildContext m_context;
     private readonly NativeBindingGenerationRequest m_request;
@@ -113,7 +114,7 @@ internal sealed class BindingGenerationOperation : IDisposable
             "generation.lock"
         )).Order(paths)
         ) {
-            m_leases.Add(await FileLease.AcquireAsync(path, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false));
+            m_leases.Add(await m_leasesService.AcquireAsync(path, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false));
         }
         if (m_request.outputMode == NativeBindingOutputMode.TargetArtifacts)
         {

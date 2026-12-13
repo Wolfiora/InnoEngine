@@ -71,7 +71,7 @@ public sealed class EditorModalExtension
             present(modal);
             return true;
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
         {
             Quarantine(exception);
             return false;

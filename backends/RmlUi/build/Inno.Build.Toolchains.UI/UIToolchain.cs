@@ -10,12 +10,12 @@ namespace Inno.Build.Toolchains.UI;
 /// <summary>
 /// Owns this backend's native recipe while SDK selection remains with the platform provider.
 /// </summary>
-public static class UIToolchain
+public sealed class UIToolchain
 {
     /// <summary>
     /// Gets the component's sole source, binding and intermediate owner.
     /// </summary>
-    public static NativeComponentDescriptor componentDescriptor { get; } = new(
+    public NativeComponentDescriptor componentDescriptor { get; } = new(
         "ui",
         "backends/RmlUi/native/Inno.Native.UI/Inno.Native.UI.csproj",
         "backends/RmlUi/build/Inno.Build.Toolchains.UI/Inno.Build.Toolchains.UI.csproj",
@@ -53,7 +53,7 @@ public static class UIToolchain
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled before publication.
     /// </exception>
-    public static async Task<NativeBuildProduct> BuildAsync(
+    public async Task<NativeBuildProduct> BuildAsync(
         NativeBuildContext context,
         CancellationToken cancellationToken = default
     ) {
@@ -122,7 +122,7 @@ public static class UIToolchain
     /// <exception cref="FileNotFoundException">
     /// The declared build project is absent from the checkout.
     /// </exception>
-    public static NativeBuildRecipe CreateRecipe(NativeBuildContext context)
+    public NativeBuildRecipe CreateRecipe(NativeBuildContext context)
     {
         var nativeBuildRecipeFactory = new NativeBuildRecipe.Factory();
         ArgumentNullException.ThrowIfNull(context);

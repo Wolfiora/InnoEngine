@@ -11,7 +11,7 @@ namespace Inno.Rendering.Assets;
 /// Encodes and validates the stable backend-neutral geometry artifact shared by import and runtime stages.
 /// </summary>
 [StableTypeID("8dc59951-b7e4-5c80-b34d-d2ce84174b65")]
-public static class GeometryArtifact
+public sealed class GeometryArtifact
 {
     private const ulong MAGIC = 0x4853_454D_4F4E_4E49;
 
@@ -27,7 +27,7 @@ public static class GeometryArtifact
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="data"/> is null.
     /// </exception>
-    public static byte[] Encode(GeometryData data)
+    public byte[] Encode(GeometryData data)
     {
         ArgumentNullException.ThrowIfNull(data);
         using var stream = new MemoryStream();
@@ -78,7 +78,7 @@ public static class GeometryArtifact
     /// <exception cref="InvalidDataException">
     /// Thrown when the artifact is empty, corrupt, truncated, or contains invalid ranges.
     /// </exception>
-    public static GeometryData Decode(ReadOnlySpan<byte> bytes)
+    public GeometryData Decode(ReadOnlySpan<byte> bytes)
     {
         if (bytes.IsEmpty)
         {
@@ -141,7 +141,7 @@ public static class GeometryArtifact
         return new GeometryData(vertices, indices, sections);
     }
 
-    private static int RequireCount(
+    private int RequireCount(
         int value,
         string kind
     ) => value >= 0 && value <= 100_000_000

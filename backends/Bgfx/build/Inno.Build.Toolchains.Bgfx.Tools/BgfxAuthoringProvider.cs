@@ -25,7 +25,7 @@ public sealed class BgfxAuthoringProvider : RenderingAuthoringBackendProvider
     public BgfxAuthoringProvider(
         BgfxShaderTargetProfile target,
         ToolRunner? tools = null
-    ) : base(RenderingBackendID.bgfx)
+    ) : base(new RenderingBackendID(RenderingBackendID.BGFX))
     {
         ArgumentNullException.ThrowIfNull(target);
         m_target = target;

@@ -46,8 +46,7 @@ internal sealed class ScriptCompilerSession(ScriptCompilerOptions options) : IDi
             ScriptCompilationManifest manifest = await new ScriptManifestCapture(options)
                 .CaptureAsync(new ScriptSourceSet([], [], [], [], true), null, token)
                 .ConfigureAwait(false);
-            await SendAsync(new ScriptCompilerRequest(ScriptCompilerOperation.Prewarm, manifest, default), token)
-                .ConfigureAwait(false);
+            await PrepareAsync(ScriptCompilerOperation.Prewarm, manifest, token).ConfigureAwait(false);
         }, token);
     }
 
@@ -84,8 +83,24 @@ internal sealed class ScriptCompilerSession(ScriptCompilerOptions options) : IDi
         CancellationToken cancellationToken
     ) {
         await AwaitStartupAsync(cancellationToken).ConfigureAwait(false);
-        await SendAsync(new ScriptCompilerRequest(ScriptCompilerOperation.Project, manifest, default), cancellationToken)
+        await PrepareAsync(ScriptCompilerOperation.Project, manifest, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task PrepareAsync(
+        ScriptCompilerOperation operation,
+        ScriptCompilationManifest manifest,
+        CancellationToken cancellationToken
+    ) {
+        byte[] response = await SendAsync(new ScriptCompilerRequest(operation, manifest, default), cancellationToken)
             .ConfigureAwait(false);
+        if (response.Length > 0)
+        {
+            ScriptCompilerReply? reply = JsonSerializer.Deserialize(response, ScriptCompilerJsonContext.Default.ScriptCompilerReply);
+            string message = reply?.diagnostics is { Count: > 0 } diagnostics
+                             ? diagnostics[0].message
+                             : $"The worker rejected the {operation} request.";
+            throw new InvalidDataException(message);
+        }
     }
 
     private async Task AwaitStartupAsync(CancellationToken cancellationToken)

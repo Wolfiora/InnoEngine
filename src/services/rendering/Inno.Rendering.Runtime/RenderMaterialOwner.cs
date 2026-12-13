@@ -11,6 +11,9 @@ namespace Inno.Rendering.Runtime;
 
 internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
 {
+    private readonly MaterialPassResolver m_materialPassResolver = new();
+    private readonly ShaderDefinitionValidator m_shaderDefinitionValidator = new();
+
     private readonly IRenderDevice m_device;
     private readonly IDiagnosticReporter m_diagnostics;
     private readonly IRenderTargetArtifactProvider? m_targetArtifacts;
@@ -125,10 +128,10 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
         try
         {
             variant = suppliedArtifact is null
-                      ? RenderShaderVariant.FromMaterial(material)
-                      : RenderShaderVariant.FromMaterial(material, m_targetArtifacts!.ReadShaderDefinition(suppliedArtifact));
+                      ? new RenderShaderVariant(material)
+                      : new RenderShaderVariant(material, m_targetArtifacts!.ReadShaderDefinition(suppliedArtifact));
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
         {
             throw;
         }
@@ -176,7 +179,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
             {
                 ShaderDefinition definition = m_targetArtifacts!.ReadShaderDefinition(artifact);
                 ValidatePublication(artifact, definition, variant);
-                MaterialPassResolution? selected = MaterialPassResolver.Resolve(
+                MaterialPassResolution? selected = m_materialPassResolver.Resolve(
                     definition,
                     material.techniqueId,
                     contractID,
@@ -241,7 +244,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
                         throw new AggregateException(failure, cleanup);
                     }
                 }
-                if (RetirementPendingException.Find(failure) is not null)
+                if (new RetirementFailure(failure).FindPending() is not null)
                 {
                     throw;
                 }
@@ -349,7 +352,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
             }
             m_diagnostics.Resolve("RENDER_SHADER_TARGET_INVALID", source);
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
         {
             throw;
         }
@@ -398,7 +401,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
             RenderShaderVariant variant;
             try
             {
-                variant = RenderShaderVariant.FromMaterial(material, publication.definition);
+                variant = new RenderShaderVariant(material, publication.definition);
             }
             catch (InvalidOperationException)
             {
@@ -425,7 +428,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
         IDiagnosticReporter diagnostics
     ) {
         result = null;
-        MaterialPassResolution? resolution = MaterialPassResolver.Resolve(
+        MaterialPassResolution? resolution = m_materialPassResolver.Resolve(
             publication.definition,
             material.techniqueId,
             contract,
@@ -452,7 +455,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
                 program = CreateProgram(publication.artifact, key);
                 publication.programs.Add(key, program);
             }
-            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+            catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
             {
                 throw;
             }
@@ -561,7 +564,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
                 "The shader program publication does not match its requested variant and captured definition."
             );
         }
-        foreach (ShaderDiagnostic diagnostic in ShaderDefinitionValidator.Validate(definition, m_device.capabilities))
+        foreach (ShaderDiagnostic diagnostic in m_shaderDefinitionValidator.Validate(definition, m_device.capabilities))
         {
             if (diagnostic.severity == DiagnosticSeverity.Error)
             {
@@ -598,7 +601,7 @@ internal sealed class RenderMaterialOwner : RenderResourceProvider, IDisposable
             {
                 DestroyPublication(m_failedCandidates[0]);
             }
-            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+            catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
             {
                 throw;
             }

@@ -14,11 +14,13 @@ namespace Inno.Scripting.Compiler;
 /// </summary>
 public sealed class ScriptCompiler : IDisposable
 {
+    private readonly ScriptSourceDiscovery m_sourceDiscovery = new();
     private readonly ScriptCompilerSession? m_session;
     private readonly ScriptApiCatalog m_api = new();
     private readonly AssetPipeline m_assets;
     private readonly ScriptArtifactCache m_artifacts;
     private readonly ScriptCompilerEngine m_engine = new();
+    private readonly ScriptProjectGenerator m_projects = new();
     private readonly ScriptCompilerOptions m_options;
     private readonly PluginEnvironment m_plugins;
     private readonly FrameworkReferenceResolver m_framework = new();
@@ -105,41 +107,48 @@ public sealed class ScriptCompiler : IDisposable
         ScriptCompilationResult? compilation = null,
         CancellationToken cancellationToken = default
     ) {
-        if (m_session is not null)
+        if (compilation is not null && m_session is null)
         {
-            if (compilation is not null
-                && (!ReferenceEquals(compilation.owner, m_options)
-                    || compilation.manifest is not { sources.includesEditor: true }
-                    || !compilation.success)
-            ) {
+            if (!compilation.success || compilation.projectInputs is not { } inputs || !ReferenceEquals(inputs.owner, m_options))
+            {
                 throw new ArgumentException("Expected an authoring generation from this project.", nameof(compilation));
             }
-            ScriptCompilationManifest manifest = compilation?.manifest ?? new ScriptManifestCapture(m_options)
-                .CaptureAsync(
-                    ScriptSourceSet.Discover(m_assets, m_plugins, true, presentationCompiler: m_options.presentationCompiler),
-                    null,
-                    cancellationToken
-                )
+            m_projects.Publish(inputs, cancellationToken);
+            return;
+        }
+
+        ScriptCompilationManifest manifest;
+        if (compilation is null)
+        {
+            ScriptSourceSet sources = m_sourceDiscovery.Discover(
+                m_assets,
+                m_plugins,
+                includeEditor: true,
+                presentationCompiler: m_options.presentationCompiler
+            );
+            manifest = new ScriptManifestCapture(m_options)
+                .CaptureAsync(sources, null, cancellationToken)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult();
+        }
+        else if (compilation.success && ReferenceEquals(compilation.owner, m_options)
+                 && compilation.manifest is { sources.includesEditor: true } captured
+        ) {
+            manifest = captured;
+        }
+        else
+        {
+            throw new ArgumentException("Expected an authoring generation from this project.", nameof(compilation));
+        }
+
+        if (m_session is not null)
+        {
             m_session.ProjectAsync(manifest, cancellationToken).GetAwaiter().GetResult();
             return;
         }
-        if (compilation is not null && compilation.projectInputs is null)
-        {
-            throw new ArgumentException("IDE projection requires successful authoring compilation inputs.", nameof(compilation));
-        }
-
-        new ScriptProjectGenerator().Generate(
-            m_options,
-            m_assets,
-            m_plugins,
-            m_framework,
-            m_api,
-            compilation?.projectInputs,
-            cancellationToken
-        );
+        var projection = new ScriptProjectInputs(m_options, manifest, m_framework, m_api, cancellationToken);
+        m_projects.Publish(projection, cancellationToken);
     }
 
     /// <summary>

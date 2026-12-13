@@ -88,19 +88,4 @@ internal sealed class BuildSettingsField
                 throw new InvalidOperationException($"Unknown Build Settings field '{key}'.");
         }
     }
-
-    internal static bool ValuesEqual(
-        BuildSettings left,
-        BuildSettings right
-    ) => string.Equals(left.gameProductName, right.gameProductName, StringComparison.Ordinal)
-         && string.Equals(left.gamePersistentDataPath, right.gamePersistentDataPath, StringComparison.Ordinal)
-         && string.Equals(left.gameStartupScene, right.gameStartupScene, StringComparison.Ordinal)
-         && string.Equals(left.gameOutputDirectory, right.gameOutputDirectory, StringComparison.Ordinal)
-         && left.gameWindowWidth == right.gameWindowWidth
-         && left.gameWindowHeight == right.gameWindowHeight
-         && left.gameTarget == right.gameTarget
-         && left.gameManagedDeployment == right.gameManagedDeployment
-         && string.Equals(left.pluginDisplayName, right.pluginDisplayName, StringComparison.Ordinal)
-         && string.Equals(left.pluginOutputPath, right.pluginOutputPath, StringComparison.Ordinal)
-         && left.includePluginDependencies == right.includePluginDependencies;
 }

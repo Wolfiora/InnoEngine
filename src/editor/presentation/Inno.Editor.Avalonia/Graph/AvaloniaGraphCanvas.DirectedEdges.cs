@@ -41,7 +41,7 @@ internal sealed partial class AvaloniaGraphCanvas
     {
         m_stateNodes = m_nodes.ToDictionary(static node => node.record.id);
         m_edgeOffsets.Clear();
-        foreach (var pair in m_edges.GroupBy(static edge => Pair(edge.output.nodeID, edge.input.nodeID)))
+        foreach (var pair in m_edges.GroupBy(edge => Pair(edge.output.nodeID, edge.input.nodeID)))
         {
             GraphEdgeRecord[] edges = pair.ToArray();
             for (int index = 0; index < edges.Length; index++)
@@ -222,7 +222,7 @@ internal sealed partial class AvaloniaGraphCanvas
         context.DrawGeometry(brush, null, arrow);
     }
 
-    private static (GraphNodeID first, GraphNodeID second) Pair(
+    private (GraphNodeID first, GraphNodeID second) Pair(
         GraphNodeID from,
         GraphNodeID to
     ) => string.CompareOrdinal(from.value, to.value) < 0 ? (from, to) : (to, from);

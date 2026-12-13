@@ -31,7 +31,7 @@ public sealed class BgfxCompositionProgramProvider : IRenderLayerCompositionProg
     public GraphicsPipelineDescriptor CreateDescriptor(
         GraphicsCapabilities capabilities,
         RenderVertexLayout vertexLayout
-    ) => CreateDescriptor("Composition", RenderBlendState.premultiplied, capabilities, vertexLayout);
+    ) => CreateDescriptor("Composition", new RenderBlendState(RenderBlendMode.Premultiplied), capabilities, vertexLayout);
 
     /// <summary>
     /// Loads the target program that encodes the completed linear composition for presentation.
@@ -48,7 +48,7 @@ public sealed class BgfxCompositionProgramProvider : IRenderLayerCompositionProg
     public GraphicsPipelineDescriptor CreateOutputTransferDescriptor(
         GraphicsCapabilities capabilities,
         RenderVertexLayout vertexLayout
-    ) => CreateDescriptor("OutputTransfer", RenderBlendState.opaque, capabilities, vertexLayout);
+    ) => CreateDescriptor("OutputTransfer", new RenderBlendState(RenderBlendMode.Opaque), capabilities, vertexLayout);
 
     private GraphicsPipelineDescriptor CreateDescriptor(
         string programName,

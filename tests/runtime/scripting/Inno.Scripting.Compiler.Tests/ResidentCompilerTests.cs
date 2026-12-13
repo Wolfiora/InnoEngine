@@ -2,6 +2,9 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -42,6 +45,48 @@ public sealed class ResidentCompilerTests
     }
 
     [Fact]
+    public async Task WorkerReportsAnInconsistentManifestBeforeResolvingReferences()
+    {
+        using var fixture = new CompilerFixture();
+        using var client = new ScriptRoleClient(
+            ScriptWorkerRole.Compiler,
+            fixture.projectRoot,
+            Guid.NewGuid(),
+            typeof(CompilerTestHost).Assembly.Location
+        );
+        byte[] request = """
+            {
+              "operation": 1,
+              "capture": "00:00:00",
+              "manifest": {
+                "sdk": "10.0.402", "configuration": "", "symbols": [],
+                "references": ["unresolved.dll"], "hashes": ["unresolved"],
+                "target": "mismatched-target", "deployment": null, "runtimeFiles": null,
+                "presentation": null, "host": null,
+                "sources": {
+                  "gameSources": [], "editorSources": [], "definitions": [], "assemblies": [], "includesEditor": true
+                }
+              }
+            }
+            """u8.ToArray();
+        byte[] response = await client.RequestAsync(1, request);
+        using JsonDocument reply = JsonDocument.Parse(response);
+        Assert.False(reply.RootElement.GetProperty("success").GetBoolean());
+        JsonElement diagnostic = Assert.Single(reply.RootElement.GetProperty("diagnostics").EnumerateArray());
+        Assert.Contains("mismatched-target", diagnostic.GetProperty("message").GetString(), StringComparison.Ordinal);
+        int worker = Assert.IsType<int>(client.processID);
+
+        string invalidReference = Encoding.UTF8.GetString(request)
+            .Replace("mismatched-target", RuntimeInformation.RuntimeIdentifier, StringComparison.Ordinal);
+        byte[] rejected = await client.RequestAsync(2, Encoding.UTF8.GetBytes(invalidReference));
+        using JsonDocument second = JsonDocument.Parse(rejected);
+        Assert.False(second.RootElement.GetProperty("success").GetBoolean());
+        JsonElement invalid = Assert.Single(second.RootElement.GetProperty("diagnostics").EnumerateArray());
+        Assert.Contains("absolute paths", invalid.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Equal(worker, client.processID);
+    }
+
+    [Fact]
     public async Task RuntimeSelectionBindsTargetAndRejectsAnImageChangedAfterCapture()
     {
         using var fixture = new CompilerFixture(resident: true);
@@ -52,6 +97,8 @@ public sealed class ResidentCompilerTests
         {
             File.Copy(path, Path.Combine(directory, Path.GetFileName(path)));
         }
+        Assert.Equal(RuntimeInformation.RuntimeIdentifier, new ScriptRuntimeDeploymentInputs(directory, directory).runtimeIdentifier);
+        Assert.Throws<ArgumentException>(() => new ScriptRuntimeDeploymentInputs(directory, directory, " "));
         var first = new ScriptRuntimeDeploymentInputs(directory, directory, "osx-arm64");
         var second = new ScriptRuntimeDeploymentInputs(directory, directory, "win-x64");
         ScriptCompilationResult mac = await fixture.compiler.CompileRuntimeDeploymentAsync(first);
@@ -60,10 +107,29 @@ public sealed class ResidentCompilerTests
         ScriptCompilationResult windows = await fixture.compiler.CompileRuntimeDeploymentAsync(second);
         Assert.True(windows.success, string.Join(Environment.NewLine, windows.diagnostics));
         Assert.NotEqual(mac.outputDirectory, windows.outputDirectory);
-        var change = new ReplaceImage(Path.Combine(directory, "Inno.Scene.dll"));
+        string scene = Path.Combine(directory, "Inno.Scene.dll");
+        var change = new ReplaceImage(scene);
         ScriptCompilationResult rejected = await fixture.compiler.CompileRuntimeDeploymentAsync(first, change);
         Assert.False(rejected.success);
         Assert.Contains(rejected.diagnostics, diagnostic => diagnostic.message.Contains("changed after capture", StringComparison.Ordinal));
+
+        File.WriteAllBytes(scene, [0, 1, 2]);
+        ScriptCompilationResult corrupt = await fixture.compiler.CompileRuntimeDeploymentAsync(first);
+        Assert.False(corrupt.success);
+        Assert.Contains(corrupt.diagnostics, static diagnostic => (
+            diagnostic.id == "INNO2012" && diagnostic.message.Contains("Inno.Scene.dll", StringComparison.Ordinal)
+        ));
+
+        File.Delete(scene);
+        ScriptCompilationResult incomplete = await fixture.compiler.CompileRuntimeDeploymentAsync(first);
+        Assert.False(incomplete.success);
+        Assert.Contains(incomplete.diagnostics, static diagnostic =>
+            diagnostic.message.Contains("missing runtime assembly 'Inno.Scene'", StringComparison.Ordinal));
+
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Inno.Scene.dll"), scene);
+        ScriptCompilationResult restored = await fixture.compiler.CompileRuntimeDeploymentAsync(first);
+        Assert.True(restored.success, string.Join(Environment.NewLine, restored.diagnostics));
+        Assert.Equal(mac.outputDirectory, restored.outputDirectory);
         Assert.Equal(process, fixture.compiler.processID);
     }
 

@@ -18,6 +18,8 @@ namespace Inno.Runtime.Generators.Tests;
 
 public sealed class SerializationMetadataGeneratorTests
 {
+    private readonly SerializationContext m_emptyContext = new();
+
     [Fact]
     public void GeneratedConvertersPreserveNullableMembersAndCollectionElements()
     {
@@ -96,7 +98,7 @@ public sealed class SerializationMetadataGeneratorTests
             object value = metadata.CreateInstance();
             SerializationMemberMetadata score = Assert.Single(metadata.members);
             score.SetValue(value, 42);
-            metadata.restored!(value, SerializationContext.empty);
+            metadata.restored!(value, m_emptyContext);
             Assert.Equal(42, score.GetValue(value));
             Assert.Equal(1, declaration.GetProperty("hooks")!.GetValue(value));
         }

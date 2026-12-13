@@ -51,7 +51,7 @@ internal sealed class TypeRegistryCoordinator
             }
             return new TypeRegistryRefreshSet(transactions);
         }
-        catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+        catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
         {
             m_retirementFailure = failure;
             m_retainedPreparation = (registries, transactions);
@@ -66,7 +66,7 @@ internal sealed class TypeRegistryCoordinator
                 {
                     transactions[i].Rollback();
                 }
-                catch (Exception failure) when (RetirementPendingException.Find(failure) is not null)
+                catch (Exception failure) when (new RetirementFailure(failure).FindPending() is not null)
                 {
                     m_retirementFailure = new AggregateException(
                         "Registry preparation failed and rollback remains pending.",

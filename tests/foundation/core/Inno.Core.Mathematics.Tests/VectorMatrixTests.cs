@@ -6,12 +6,18 @@ namespace Inno.Core.Mathematics.Tests;
 
 public sealed class VectorMatrixTests
 {
+    private readonly Vector3Basis m_axes = new();
+    private readonly Vector2Basis m_plane = new();
+    private readonly RotationFactory m_rotations = new();
+    private readonly MathHelper m_scalars = new();
+    private readonly MatrixFactory m_matrices = new();
+
     [Fact]
     public void Vector2QuaternionTransformPreservesLengthForZRotation()
     {
-        Quaternion rotation = Quaternion.CreateFromAxisAngle(Vector3.FORWARD, MathF.PI * 0.5f);
+        Quaternion rotation = m_rotations.CreateFromAxisAngle(m_axes.forward, MathF.PI * 0.5f);
 
-        Vector2 result = Vector2.Transform(Vector2.UNIT_X, rotation);
+        Vector2 result = m_plane.unitX.Transform(rotation);
 
         Assert.InRange(result.x, -0.00001f, 0.00001f);
         Assert.InRange(result.y, 0.99999f, 1.00001f);
@@ -23,8 +29,8 @@ public sealed class VectorMatrixTests
     {
         var source = new Vector3(0.31f, -0.47f, 0.83f);
 
-        Quaternion original = Quaternion.FromEulerAnglesXYZ(source).normalized;
-        Quaternion roundTrip = Quaternion.FromEulerAnglesXYZ(original.ToEulerAnglesXYZ()).normalized;
+        Quaternion original = m_rotations.FromEulerAnglesXYZ(source).normalized;
+        Quaternion roundTrip = m_rotations.FromEulerAnglesXYZ(original.ToEulerAnglesXYZ()).normalized;
 
         float alignment = MathF.Abs(
             original.x * roundTrip.x
@@ -39,10 +45,10 @@ public sealed class VectorMatrixTests
     public void Vector2LengthSquaredMatchesDot()
     {
         var v = new Vector2(3f, 4f);
-        float dot = Vector2.Dot(v, v);
-        Assert.True(MathHelper.AlmostEquals(25f, dot));
-        Assert.True(MathHelper.AlmostEquals(25f, v.LengthSquared()));
-        Assert.True(MathHelper.AlmostEquals(5f, v.Length()));
+        float dot = v.Dot(v);
+        Assert.True(m_scalars.AlmostEquals(25f, dot));
+        Assert.True(m_scalars.AlmostEquals(25f, v.LengthSquared()));
+        Assert.True(m_scalars.AlmostEquals(5f, v.Length()));
     }
 
     [Fact]
@@ -50,25 +56,25 @@ public sealed class VectorMatrixTests
     {
         var a = new Vector3(1f, 0f, 0f);
         var b = new Vector3(0f, 1f, 0f);
-        Vector3 c = Vector3.Cross(a, b);
+        Vector3 c = a.Cross(b);
 
-        Assert.True(MathHelper.AlmostEquals(0f, Vector3.Dot(a, c)));
-        Assert.True(MathHelper.AlmostEquals(0f, Vector3.Dot(b, c)));
-        Assert.True(MathHelper.AlmostEquals(0f, c.x));
-        Assert.True(MathHelper.AlmostEquals(0f, c.y));
-        Assert.True(MathHelper.AlmostEquals(1f, c.z));
+        Assert.True(m_scalars.AlmostEquals(0f, a.Dot(c)));
+        Assert.True(m_scalars.AlmostEquals(0f, b.Dot(c)));
+        Assert.True(m_scalars.AlmostEquals(0f, c.x));
+        Assert.True(m_scalars.AlmostEquals(0f, c.y));
+        Assert.True(m_scalars.AlmostEquals(1f, c.z));
     }
 
     [Fact]
     public void Vector3TransformNormalIgnoresTranslation()
     {
         var normal = new Vector3(0f, 1f, 0f);
-        Matrix translation = Matrix.CreateTranslation(10f, 20f, 30f);
-        Vector3 result = Vector3.TransformNormal(normal, translation);
+        Matrix translation = m_matrices.CreateTranslation(10f, 20f, 30f);
+        Vector3 result = normal.TransformNormal(translation);
 
-        Assert.True(MathHelper.AlmostEquals(normal.x, result.x));
-        Assert.True(MathHelper.AlmostEquals(normal.y, result.y));
-        Assert.True(MathHelper.AlmostEquals(normal.z, result.z));
+        Assert.True(m_scalars.AlmostEquals(normal.x, result.x));
+        Assert.True(m_scalars.AlmostEquals(normal.y, result.y));
+        Assert.True(m_scalars.AlmostEquals(normal.z, result.z));
     }
 
     [Fact]
@@ -76,54 +82,54 @@ public sealed class VectorMatrixTests
     {
         var right = new Vector2(1f, 0f);
         var up = new Vector2(0f, 1f);
-        float angle = Vector2.Angle(right, up);
-        float signed = Vector2.SignedAngle(right, up);
+        float angle = right.Angle(up);
+        float signed = right.SignedAngle(up);
 
-        Assert.True(MathHelper.AlmostEquals(MathF.PI * 0.5f, angle));
-        Assert.True(MathHelper.AlmostEquals(MathF.PI * 0.5f, signed));
+        Assert.True(m_scalars.AlmostEquals(MathF.PI * 0.5f, angle));
+        Assert.True(m_scalars.AlmostEquals(MathF.PI * 0.5f, signed));
     }
 
     [Fact]
     public void MatrixMultiplyColumnVectorOrder()
     {
-        Matrix scale = Matrix.CreateScale(2f);
-        Matrix translate = Matrix.CreateTranslation(1f, 0f, 0f);
+        Matrix scale = m_matrices.CreateScale(2f);
+        Matrix translate = m_matrices.CreateTranslation(1f, 0f, 0f);
         Matrix combined = translate * scale;
 
         var v = new Vector3(1f, 0f, 0f);
-        Vector3 result = Vector3.Transform(v, combined);
+        Vector3 result = v.Transform(combined);
 
-        Assert.True(MathHelper.AlmostEquals(3f, result.x));
-        Assert.True(MathHelper.AlmostEquals(0f, result.y));
-        Assert.True(MathHelper.AlmostEquals(0f, result.z));
+        Assert.True(m_scalars.AlmostEquals(3f, result.x));
+        Assert.True(m_scalars.AlmostEquals(0f, result.y));
+        Assert.True(m_scalars.AlmostEquals(0f, result.z));
     }
 
     [Fact]
     public void MatrixDeterminantInvertRoundtrip()
     {
-        Matrix m = Matrix.CreateTranslation(1f, 2f, 3f) * Matrix.CreateScale(2f, 3f, 4f);
-        float det = Matrix.Determinant(m);
-        Assert.True(MathHelper.AlmostEquals(24f, det));
+        Matrix m = m_matrices.CreateTranslation(1f, 2f, 3f) * m_matrices.CreateScale(2f, 3f, 4f);
+        float det = m.Determinant();
+        Assert.True(m_scalars.AlmostEquals(24f, det));
 
-        Matrix inv = Matrix.Invert(m);
+        Matrix inv = m.Invert();
         Matrix identity = m * inv;
-        Assert.True(identity == Matrix.identity);
+        Assert.True(identity == m_matrices.identity);
     }
 
     [Fact]
     public void MatrixDecomposeRoundtrip()
     {
         var scale = new Vector3(2f, 3f, 4f);
-        Quaternion rotation = Quaternion.FromEulerAnglesXYZ(new Vector3(0.2f, 0.3f, 0.4f));
+        Quaternion rotation = m_rotations.FromEulerAnglesXYZ(new Vector3(0.2f, 0.3f, 0.4f));
         var translation = new Vector3(5f, 6f, 7f);
-        Matrix m = Matrix.CreateTranslation(translation) * Matrix.CreateFromQuaternion(rotation) * Matrix.CreateScale(scale);
+        Matrix m = m_matrices.CreateTranslation(translation) * m_matrices.CreateFromQuaternion(rotation) * m_matrices.CreateScale(scale);
 
-        bool success = Matrix.Decompose(m, out Vector3 outScale, out Quaternion outRotation, out Vector3 outTranslation);
+        bool success = m.Decompose(out Vector3 outScale, out Quaternion outRotation, out Vector3 outTranslation);
         Assert.True(success);
         Assert.True(outTranslation == translation);
-        Assert.True(MathHelper.AlmostEquals(scale.x, outScale.x));
-        Assert.True(MathHelper.AlmostEquals(scale.y, outScale.y));
-        Assert.True(MathHelper.AlmostEquals(scale.z, outScale.z));
+        Assert.True(m_scalars.AlmostEquals(scale.x, outScale.x));
+        Assert.True(m_scalars.AlmostEquals(scale.y, outScale.y));
+        Assert.True(m_scalars.AlmostEquals(scale.z, outScale.z));
 
         Matrix rotMatrix = outRotation.ToMatrix();
         Matrix expected = rotation.ToMatrix();
@@ -134,23 +140,18 @@ public sealed class VectorMatrixTests
     public void MatrixDecomposePreservesReflectedTransform()
     {
         var scale = new Vector3(-2f, 3f, 4f);
-        Quaternion rotation = Quaternion.FromEulerAnglesXYZ(new Vector3(0.2f, 0.3f, 0.4f));
+        Quaternion rotation = m_rotations.FromEulerAnglesXYZ(new Vector3(0.2f, 0.3f, 0.4f));
         var translation = new Vector3(5f, 6f, 7f);
-        Matrix matrix = Matrix.CreateTranslation(translation)
-                        * Matrix.CreateFromQuaternion(rotation)
-                        * Matrix.CreateScale(scale);
+        Matrix matrix = m_matrices.CreateTranslation(translation)
+                        * m_matrices.CreateFromQuaternion(rotation)
+                        * m_matrices.CreateScale(scale);
 
         Assert.True(
-            Matrix.Decompose(
-                matrix,
-                out Vector3 resultScale,
-                out Quaternion resultRotation,
-                out Vector3 resultTranslation
-            )
+            matrix.Decompose(out Vector3 resultScale, out Quaternion resultRotation, out Vector3 resultTranslation)
         );
-        Matrix reconstructed = Matrix.CreateTranslation(resultTranslation)
-                               * Matrix.CreateFromQuaternion(resultRotation)
-                               * Matrix.CreateScale(resultScale);
+        Matrix reconstructed = m_matrices.CreateTranslation(resultTranslation)
+                               * m_matrices.CreateFromQuaternion(resultRotation)
+                               * m_matrices.CreateScale(resultScale);
         Assert.True(matrix == reconstructed);
     }
 
@@ -160,9 +161,9 @@ public sealed class VectorMatrixTests
         var eye = new Vector3(0f, 0f, 0f);
         var target = new Vector3(0f, 0f, -1f);
         var up = new Vector3(0f, 1f, 0f);
-        Matrix view = Matrix.CreateLookAtRH(eye, target, up);
+        Matrix view = m_matrices.CreateLookAtRH(eye, target, up);
 
-        Assert.True(view == Matrix.identity);
+        Assert.True(view == m_matrices.identity);
     }
 
     [Fact]
@@ -170,16 +171,16 @@ public sealed class VectorMatrixTests
     {
         float near = 0.1f;
         float far = 10f;
-        Matrix proj = Matrix.CreatePerspectiveFieldOfViewRH(MathF.PI / 2f, 1f, near, far);
+        Matrix proj = m_matrices.CreatePerspectiveFieldOfViewRH(MathF.PI / 2f, 1f, near, far);
 
         var vNear = new Vector4(0f, 0f, -near, 1f);
         var vFar = new Vector4(0f, 0f, -far, 1f);
 
-        Vector3 pNear = Vector4.Transform(vNear, proj).ProjectToVector3();
-        Vector3 pFar = Vector4.Transform(vFar, proj).ProjectToVector3();
+        Vector3 pNear = vNear.Transform(proj).ProjectToVector3();
+        Vector3 pFar = vFar.Transform(proj).ProjectToVector3();
 
-        Assert.True(MathHelper.AlmostEquals(0f, pNear.z));
-        Assert.True(MathHelper.AlmostEquals(1f, pFar.z));
+        Assert.True(m_scalars.AlmostEquals(0f, pNear.z));
+        Assert.True(m_scalars.AlmostEquals(1f, pFar.z));
     }
 
     [Fact]
@@ -187,37 +188,37 @@ public sealed class VectorMatrixTests
     {
         float near = 0.1f;
         float far = 10f;
-        Matrix projection = Matrix.CreatePerspectiveFieldOfView(MathF.PI / 2f, 1f, near, far);
+        Matrix projection = m_matrices.CreatePerspectiveFieldOfView(MathF.PI / 2f, 1f, near, far);
 
         Vector3 projectedNear = (projection * new Vector4(0f, 0f, near, 1f)).ProjectToVector3();
         Vector3 projectedFar = (projection * new Vector4(0f, 0f, far, 1f)).ProjectToVector3();
 
-        Assert.True(MathHelper.AlmostEquals(0f, projectedNear.z));
-        Assert.True(MathHelper.AlmostEquals(1f, projectedFar.z));
+        Assert.True(m_scalars.AlmostEquals(0f, projectedNear.z));
+        Assert.True(m_scalars.AlmostEquals(1f, projectedFar.z));
     }
 
     [Fact]
     public void MatrixLookAtLHRotatesWorldIntoCameraAxes()
     {
-        Matrix view = Matrix.CreateLookAt(Vector3.ZERO, Vector3.RIGHT, Vector3.UP);
+        Matrix view = m_matrices.CreateLookAt(m_axes.zero, m_axes.right, m_axes.up);
 
-        Vector3 forward = Vector3.Transform(Vector3.RIGHT, view);
-        Vector3 right = Vector3.Transform(Vector3.BACK, view);
+        Vector3 forward = m_axes.right.Transform(view);
+        Vector3 right = m_axes.back.Transform(view);
 
-        Assert.True(forward == Vector3.FORWARD);
-        Assert.True(right == Vector3.RIGHT);
+        Assert.True(forward == m_axes.forward);
+        Assert.True(right == m_axes.right);
     }
 
     [Fact]
     public void MatrixOrthographicOffCenterMapsEdges()
     {
-        Matrix ortho = Matrix.CreateOrthographicOffCenter(-2f, 2f, -1f, 1f, 0f, 10f);
+        Matrix ortho = m_matrices.CreateOrthographicOffCenter(-2f, 2f, -1f, 1f, 0f, 10f);
 
-        Vector3 left = Vector4.Transform(new Vector4(-2f, 0f, 0f, 1f), ortho).ProjectToVector3();
-        Vector3 right = Vector4.Transform(new Vector4(2f, 0f, 0f, 1f), ortho).ProjectToVector3();
+        Vector3 left = new Vector4(-2f, 0f, 0f, 1f).Transform(ortho).ProjectToVector3();
+        Vector3 right = new Vector4(2f, 0f, 0f, 1f).Transform(ortho).ProjectToVector3();
 
-        Assert.True(MathHelper.AlmostEquals(-1f, left.x));
-        Assert.True(MathHelper.AlmostEquals(1f, right.x));
+        Assert.True(m_scalars.AlmostEquals(-1f, left.x));
+        Assert.True(m_scalars.AlmostEquals(1f, right.x));
     }
 
     [Fact]
@@ -228,31 +229,31 @@ public sealed class VectorMatrixTests
         float[] data = m.ToColumnMajorArray();
 
         Assert.Equal(16, data.Length);
-        Assert.True(MathHelper.AlmostEquals(1f, data[0]));
-        Assert.True(MathHelper.AlmostEquals(5f, data[1]));
-        Assert.True(MathHelper.AlmostEquals(9f, data[2]));
-        Assert.True(MathHelper.AlmostEquals(13f, data[3]));
-        Assert.True(MathHelper.AlmostEquals(2f, data[4]));
-        Assert.True(MathHelper.AlmostEquals(6f, data[5]));
-        Assert.True(MathHelper.AlmostEquals(10f, data[6]));
-        Assert.True(MathHelper.AlmostEquals(14f, data[7]));
+        Assert.True(m_scalars.AlmostEquals(1f, data[0]));
+        Assert.True(m_scalars.AlmostEquals(5f, data[1]));
+        Assert.True(m_scalars.AlmostEquals(9f, data[2]));
+        Assert.True(m_scalars.AlmostEquals(13f, data[3]));
+        Assert.True(m_scalars.AlmostEquals(2f, data[4]));
+        Assert.True(m_scalars.AlmostEquals(6f, data[5]));
+        Assert.True(m_scalars.AlmostEquals(10f, data[6]));
+        Assert.True(m_scalars.AlmostEquals(14f, data[7]));
     }
 
     [Fact]
     public void QuaternionNormalizeUnitLength()
     {
         var q = new Quaternion(1f, 2f, 3f, 4f);
-        Quaternion n = Quaternion.Normalize(q);
+        Quaternion n = q.Normalize();
         float len = n.Length();
-        Assert.True(MathHelper.AlmostEquals(1f, len));
+        Assert.True(m_scalars.AlmostEquals(1f, len));
     }
 
     [Fact]
     public void QuaternionFromRotationMatrixRoundtrip()
     {
-        Quaternion q = Quaternion.FromEulerAnglesXYZ(new Vector3(0.25f, 0.5f, 1.1f));
+        Quaternion q = m_rotations.FromEulerAnglesXYZ(new Vector3(0.25f, 0.5f, 1.1f));
         Matrix m = q.ToMatrix();
-        Quaternion q2 = Quaternion.FromRotationMatrix(m);
+        Quaternion q2 = m_rotations.FromRotationMatrix(m);
         if (Dot(q, q2) < 0f)
         {
             q2 = new Quaternion(-q2.x, -q2.y, -q2.z, -q2.w);
@@ -268,11 +269,11 @@ public sealed class VectorMatrixTests
     [Fact]
     public void MathHelperClampSaturateIsFinite()
     {
-        Assert.True(MathHelper.AlmostEquals(0.5f, MathHelper.Clamp(0.5f, 0f, 1f)));
-        Assert.True(MathHelper.AlmostEquals(1f, MathHelper.Clamp(2f, 0f, 1f)));
-        Assert.True(MathHelper.AlmostEquals(0f, MathHelper.Saturate(-2f)));
-        Assert.True(MathHelper.IsFinite(1f));
-        Assert.False(MathHelper.IsFinite(float.PositiveInfinity));
+        Assert.True(m_scalars.AlmostEquals(0.5f, m_scalars.Clamp(0.5f, 0f, 1f)));
+        Assert.True(m_scalars.AlmostEquals(1f, m_scalars.Clamp(2f, 0f, 1f)));
+        Assert.True(m_scalars.AlmostEquals(0f, m_scalars.Saturate(-2f)));
+        Assert.True(m_scalars.IsFinite(1f));
+        Assert.False(m_scalars.IsFinite(float.PositiveInfinity));
     }
 
     private static float Dot(

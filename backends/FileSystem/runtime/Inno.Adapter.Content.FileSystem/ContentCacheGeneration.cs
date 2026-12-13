@@ -9,6 +9,8 @@ namespace Inno.Adapter.Content.FileSystem;
 
 internal sealed class ContentCacheGeneration
 {
+    private readonly PathBoundary m_paths = new();
+
     private readonly object m_sync = new();
     private readonly string m_root;
     private FileLease? m_lease;
@@ -55,7 +57,7 @@ internal sealed class ContentCacheGeneration
         try
         {
             input = new FileStream(
-                ContentCacheValidator.Resolve(m_root, entry.key),
+                m_paths.Resolve(m_root, entry.key.value!),
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.Read

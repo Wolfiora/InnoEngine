@@ -78,7 +78,7 @@ public abstract class EditorDrop<TSource, TTarget> : EditorDrop
         ArgumentNullException.ThrowIfNull(context);
         return context.source is TSource source && context.target is TTarget target
                ? Query(new EditorDropContext<TSource, TTarget>(context, source, target))
-               : EditorDropStatus.rejected;
+               : new EditorDropStatus(false, EditorDropVisual.None);
     }
 
     /// <summary>
@@ -95,7 +95,7 @@ public abstract class EditorDrop<TSource, TTarget> : EditorDrop
         ArgumentNullException.ThrowIfNull(context);
         if (context.source is not TSource source || context.target is not TTarget target)
         {
-            return EditorDropResult.rejected;
+            return new EditorDropResult(false);
         }
         return Drop(new EditorDropContext<TSource, TTarget>(context, source, target));
     }

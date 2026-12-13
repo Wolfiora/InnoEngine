@@ -9,6 +9,11 @@ namespace Inno.Editor.Avalonia;
 /// </summary>
 public sealed class AvaloniaPresentationProvider : PresentationBackendProvider
 {
+    /// <summary>
+    /// The identifier of Avalonia desktop presentation.
+    /// </summary>
+    public const string BACKEND_ID = "inno.presentation.avalonia";
+
     private readonly Func<IRenderDevice, Func<PersistentTextureHandle, RenderTextureDescriptor>> m_describe;
     private readonly Func<IRenderDevice, Func<RenderTextureDescriptor, AvaloniaSharedImage>> m_allocate;
     private readonly Action<IRenderDevice> m_flushRetirements;
@@ -39,7 +44,7 @@ public sealed class AvaloniaPresentationProvider : PresentationBackendProvider
         Action<IRenderDevice> flushRetirements,
         Func<AvaloniaGameSurface> createGameSurface,
         bool raiseSettingsDuringAssetDrag = false
-    ) : base(backendID)
+    ) : base(new PresentationBackendID(BACKEND_ID))
     {
         ArgumentNullException.ThrowIfNull(describe);
         ArgumentNullException.ThrowIfNull(allocate);
@@ -51,11 +56,6 @@ public sealed class AvaloniaPresentationProvider : PresentationBackendProvider
         m_flushRetirements = flushRetirements;
         m_raiseSettingsDuringAssetDrag = raiseSettingsDuringAssetDrag;
     }
-
-    /// <summary>
-    /// Gets the identity of Avalonia desktop presentation.
-    /// </summary>
-    public static PresentationBackendID backendID { get; } = new("inno.presentation.avalonia");
 
     /// <inheritdoc/>
     public override IPresentationContext CreateContext(PresentationBackendOptions options)

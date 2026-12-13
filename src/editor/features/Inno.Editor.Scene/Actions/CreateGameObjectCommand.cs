@@ -22,13 +22,13 @@ internal sealed class CreateGameObjectCommand(SceneEdits edits) : EditorAction<G
     protected override EditorActionAvailability Query(EditorActionContext<GameScene> context)
         => context.target.isLoaded
            ? edits.CanEdit(context.target)
-             ? EditorActionAvailability.available
-             : EditorActionAvailability.Unavailable("The scene is read-only.")
-           : EditorActionAvailability.Unavailable("The scene is not loaded.");
+             ? new EditorActionAvailability()
+             : new EditorActionAvailability("The scene is read-only.")
+           : new EditorActionAvailability("The scene is not loaded.");
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext<GameScene> context)
-        => context.target.isLoaded ? EditorActionPresentation.visible : EditorActionPresentation.hidden;
+        => context.target.isLoaded ? new EditorActionPresentation(true) : new EditorActionPresentation(false);
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -42,6 +42,6 @@ internal sealed class CreateGameObjectCommand(SceneEdits edits) : EditorAction<G
     protected override EditorActionResult Execute(EditorActionContext<GameScene> context)
     {
         GameObject created = edits.CreateGameObject(context.target);
-        return EditorActionResult.Success(EditorObjectReference.Capture(created));
+        return new EditorActionResult(new EditorObjectReference(created));
     }
 }

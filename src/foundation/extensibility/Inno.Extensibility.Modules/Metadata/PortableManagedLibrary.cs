@@ -8,7 +8,7 @@ namespace Inno.Extensibility.Modules;
 /// <summary>
 /// Validates a portable managed library without loading its code.
 /// </summary>
-public static class PortableManagedLibrary
+public readonly struct PortableManagedLibrary
 {
     /// <summary>
     /// Reads the simple name and verifies that it matches the library filename.
@@ -28,7 +28,7 @@ public static class PortableManagedLibrary
     /// <exception cref="InvalidDataException">
     /// The image is not a portable IL library or has a mismatched name.
     /// </exception>
-    public static string ReadName(
+    public string ReadName(
         PEReader reader,
         string path,
         string fileStem

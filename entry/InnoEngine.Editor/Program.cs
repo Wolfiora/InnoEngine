@@ -19,6 +19,10 @@ namespace InnoEngine.Editor;
 
 internal sealed class Program
 {
+    private readonly EditorCliApplication m_editorCliApplication = new();
+
+    private readonly FileLeaseSource m_leases = new();
+
     private int Run(string[] arguments)
     {
         using var cancellation = new CancellationTokenSource();
@@ -45,7 +49,7 @@ internal sealed class Program
             {
                 using var input = new StreamReader(Console.OpenStandardInput());
                 using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                return EditorCliApplication.RunAsync(arguments, input, output, Console.Error, cancellation.Token)
+                return m_editorCliApplication.RunAsync(arguments, input, output, Console.Error, cancellation.Token)
                     .GetAwaiter()
                     .GetResult();
             }
@@ -53,12 +57,12 @@ internal sealed class Program
             // Product clean must wait until the running Editor has released its deployment.
             if (!File.Exists(ownership))
             {
-                FileLease.AcquireAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
+                m_leases.AcquireAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
                     .GetAwaiter()
                     .GetResult()
                     .Dispose();
             }
-            FileLease reading = FileLease.AcquireSharedAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
+            FileLease reading = m_leases.AcquireSharedAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
                 .GetAwaiter()
                 .GetResult();
             using (reading)

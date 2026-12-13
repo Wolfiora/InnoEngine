@@ -32,7 +32,7 @@ public sealed class DefaultEngine
             m_storage.Create(context),
             m_text.Create(context),
             m_ui.Create(context),
-            AnimationRuntime.CreateBinding(),
+            new AnimationRuntimeFactory().CreateBinding(),
             m_audio.Create(context)
         ];
 

@@ -29,6 +29,7 @@ namespace Inno.Editor.Icons;
 public sealed partial class EditorTypeIconCatalog : EditorModule, IEditorIconModuleFactory
 {
     private readonly List<IconModule> m_project = [];
+    private readonly AssetScopeRules m_assetScopeRules = new();
     private readonly TypeCatalog m_types;
     private readonly EditorContext m_context;
     private readonly Dictionary<string, Registration> m_glyphs = new(StringComparer.Ordinal);
@@ -107,7 +108,7 @@ public sealed partial class EditorTypeIconCatalog : EditorModule, IEditorIconMod
             throw new ArgumentException("A non-reserved namespaced icon ID is required.", nameof(id));
         }
         Guid fontID = font.identity.persistentID;
-        if (fontID == Guid.Empty || AssetScopeRules.ReadPathScope(font.assetPath) != AssetDeploymentScope.AuthoringOnly)
+        if (fontID == Guid.Empty || m_assetScopeRules.ReadPathScope(font.assetPath) != AssetDeploymentScope.AuthoringOnly)
         {
             throw new ArgumentException("An authoring font with a persistent asset identity is required.", nameof(font));
         }

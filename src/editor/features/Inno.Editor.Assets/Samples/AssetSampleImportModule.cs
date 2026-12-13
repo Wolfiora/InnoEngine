@@ -21,6 +21,7 @@ namespace Inno.Editor.Assets;
 [EditorModule("asset-sample-import", order: 110)]
 public sealed class AssetSampleImportModule : EditorModule
 {
+    private readonly AssetSourceArchive m_assetSourceArchive = new();
     private readonly object m_progressLock = new();
     private readonly AssetEditingModule m_assets;
     private readonly ScriptCompiler m_compiler;
@@ -169,7 +170,7 @@ public sealed class AssetSampleImportModule : EditorModule
                     SetProgress(0.85f, "Preparing sample history...", operation);
                     m_historyPayload = await JobResourceManager.instance.RunAsync(() =>
                     {
-                        byte[] archive = AssetSourceArchive.CapturePhysical(physicalSource, isDirectory: true, cancellationToken);
+                        byte[] archive = m_assetSourceArchive.CapturePhysical(physicalSource, isDirectory: true, cancellationToken);
                         var data = new AssetHistoryData(
                             AssetHistoryOperationKind.CreateAsset,
                             targetPath,
@@ -178,7 +179,7 @@ public sealed class AssetSampleImportModule : EditorModule
                             archive
                         );
                         cancellationToken.ThrowIfCancellationRequested();
-                        return EditorHistoryPayload.FromBytes(data.Encode());
+                        return new EditorHistoryPayload(data.Encode());
                     }, cancellationToken).ConfigureAwait(false);
                 });
                 return;
@@ -202,7 +203,7 @@ public sealed class AssetSampleImportModule : EditorModule
             m_assets.SelectPath(import.target.ToString());
             ClearImport();
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
         {
             if (m_import?.isFaulted == true)
             {

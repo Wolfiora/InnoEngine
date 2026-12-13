@@ -34,6 +34,7 @@ internal static partial class ValidationPlanner
         CancellationToken cancellationToken = default
     ) {
         var managedProjectGraphCapture = new ManagedProjectGraphCapture();
+        var pathsService = new PathBoundary();
         if (rebuildBackends is not null && backendStore is null)
         {
             throw new ArgumentException("Explicit backend production requires a backend store.");
@@ -44,8 +45,8 @@ internal static partial class ValidationPlanner
             {
                 throw new ArgumentException("The backend store owns the native selection for this plan.");
             }
-            string store = PathBoundary.RequireUnlinkedPath(root, Path.GetFullPath(backendStore, root));
-            PathBoundary.RequireContained(Path.Combine(root, "artifacts"), store);
+            string store = pathsService.RequireUnlinkedPath(root, Path.GetFullPath(backendStore, root));
+            pathsService.RequireContained(Path.Combine(root, "artifacts"), store);
             backendStore = Path.GetRelativePath(root, store).Replace('\\', '/');
             nativeDependencies = backendStore + "/selection.json";
         }
@@ -58,7 +59,7 @@ internal static partial class ValidationPlanner
         if (nativeDependencies is not null)
         {
             string selected = Path.GetFullPath(nativeDependencies, root);
-            nativeDependencies = Path.GetRelativePath(root, PathBoundary.RequireUnlinkedPath(root, selected))
+            nativeDependencies = Path.GetRelativePath(root, pathsService.RequireUnlinkedPath(root, selected))
                 .Replace('\\', '/');
             if (extended)
             {

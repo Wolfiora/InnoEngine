@@ -16,9 +16,11 @@ namespace Inno.Build.Toolchains.Bgfx.Tools;
 /// </summary>
 public sealed class ToolRunner
 {
+    private readonly NativeDllLoader m_loader = new();
     private readonly IReadOnlyDictionary<BgfxTool, string>? m_executables;
     private readonly string? m_includesDirectory;
     private readonly IToolchainWorkspaceProvider m_workspaces;
+    private readonly Func<ProcessStartInfo, (Process process, StreamReader output, StreamReader error)>? m_launcher;
 
     /// <summary>
     /// Creates a runner for tools explicitly deployed with the current application.
@@ -30,6 +32,11 @@ public sealed class ToolRunner
     public ToolRunner(IToolchainWorkspaceProvider? workspaces = null)
     {
         m_workspaces = workspaces ?? new PhysicalToolchainWorkspaceProvider();
+        if (OperatingSystem.IsWindows())
+        {
+            var launcher = new WindowsProcessLauncher();
+            m_launcher = launcher.Start;
+        }
     }
 
     /// <summary>
@@ -54,8 +61,8 @@ public sealed class ToolRunner
         IReadOnlyDictionary<BgfxTool, string> executables,
         string includesDirectory,
         IToolchainWorkspaceProvider? workspaces = null
-    ) {
-        m_workspaces = workspaces ?? new PhysicalToolchainWorkspaceProvider();
+    ) : this(workspaces)
+    {
         ArgumentNullException.ThrowIfNull(executables);
         ArgumentException.ThrowIfNullOrWhiteSpace(includesDirectory);
         if (!Path.IsPathFullyQualified(includesDirectory) || !Directory.Exists(includesDirectory))
@@ -163,7 +170,7 @@ public sealed class ToolRunner
 
         ProcessOutput result = await JobResourceManager.instance.RunProcessAsync(
             startInfo,
-            OperatingSystem.IsWindows() ? WindowsProcessLauncher.Start : null,
+            m_launcher,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
         return new ToolRunResult(result.exitCode, result.output, result.error);
@@ -175,7 +182,7 @@ public sealed class ToolRunner
         {
             throw new ArgumentException("The shader include is not part of this backend's declared tool product.", nameof(name));
         }
-        string path = m_includesDirectory is null ? NativeDllLoader.FindNativeFile(name) : Path.Combine(m_includesDirectory, name);
+        string path = m_includesDirectory is null ? m_loader.FindNativeFile(name) : Path.Combine(m_includesDirectory, name);
         return File.Exists(path) ? path : throw new FileNotFoundException("A selected shader include is unavailable.", path);
     }
 
@@ -188,6 +195,6 @@ public sealed class ToolRunner
                    : throw new FileNotFoundException($"The selected distribution has no '{tool}' executable.");
         }
         string name = tool.ToString().ToLowerInvariant();
-        return NativeDllLoader.FindNativeFile(name);
+        return m_loader.FindNativeFile(name);
     }
 }

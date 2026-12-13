@@ -9,6 +9,8 @@ namespace Inno.Integration.BrowserWasm32.Bgfx.Runtime;
 /// </summary>
 public sealed class BrowserWasm32BgfxSurfaceIntegration : IBgfxSurfaceIntegration
 {
+    private readonly PlatformNativeHandleID m_handleKind = new(PlatformNativeHandleID.BROWSER_CANVAS);
+
     /// <summary>
     /// Gets whether this system integration permits additional window surfaces.
     /// </summary>
@@ -44,7 +46,7 @@ public sealed class BrowserWasm32BgfxSurfaceIntegration : IBgfxSurfaceIntegratio
         {
             throw new NotSupportedException("The browser canvas host does not support additional BGFX windows.");
         }
-        if (handles.handleKind != PlatformNativeHandleID.browserCanvas)
+        if (handles.handleKind != m_handleKind)
         {
             throw new NotSupportedException("The Browser BGFX integration requires its explicit browserCanvas surface ABI.");
         }

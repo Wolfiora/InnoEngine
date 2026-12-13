@@ -12,7 +12,7 @@ public sealed class FreeTypeHarfBuzzTextBackendProvider : TextBackendProvider
     /// Creates an explicitly composed registration for the bundled implementation.
     /// </summary>
     public FreeTypeHarfBuzzTextBackendProvider()
-        : base(TextBackendID.freeTypeHarfBuzz) {}
+        : base(new TextBackendID(TextBackendID.FREE_TYPE_HARF_BUZZ)) {}
 
     /// <inheritdoc/>
     public override ITextBackend CreateBackend() => new FreeTypeHarfBuzzTextBackend();

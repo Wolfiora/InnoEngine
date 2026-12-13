@@ -103,6 +103,8 @@ public sealed class NativeBindingGenerationDescriptor
     /// </summary>
     public sealed class Store
     {
+        private readonly AtomicFile m_atomicFile = new();
+
         /// <summary>
         /// Writes the exact native binding identities for a subsequent managed build without reselecting generations.
         /// Identical content preserves the existing import timestamp; changed content is installed atomically.
@@ -140,7 +142,7 @@ public sealed class NativeBindingGenerationDescriptor
                 return;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            AtomicFile.WriteAllBytes(destination, content);
+            m_atomicFile.WriteAllBytes(destination, content);
         }
 
         /// <summary>

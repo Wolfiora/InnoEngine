@@ -20,6 +20,8 @@ namespace Inno.Build.TaskHosting;
 public sealed partial class PublishTaskHostTask : Task, ICancelableTask
 {
     private readonly TaskRuntimePreparation m_taskRuntimePreparation = new();
+    private readonly PathBoundary m_paths = new();
+    private readonly FileLeaseSource m_leases = new();
     private readonly object m_cancellationGate = new();
     private readonly CancellationTokenSource m_cancellation = new();
     private bool m_finished;
@@ -71,12 +73,12 @@ public sealed partial class PublishTaskHostTask : Task, ICancelableTask
             string load = m_taskRuntimePreparation.RequireAbsolute(LoadDirectory);
             string owner = Path.GetDirectoryName(cache)!;
             string loads = Path.Combine(owner, "loads");
-            PathBoundary.RequireUnlinkedPath(owner, cache);
-            PathBoundary.RequireUnlinkedPath(loads, load);
+            m_paths.RequireUnlinkedPath(owner, cache);
+            m_paths.RequireUnlinkedPath(loads, load);
             if (PublisherDirectory.Length > 0)
             {
                 string publisher = m_taskRuntimePreparation.RequireAbsolute(PublisherDirectory);
-                PathBoundary.RequireUnlinkedPath(Path.Combine(owner, "publishers"), publisher);
+                m_paths.RequireUnlinkedPath(Path.Combine(owner, "publishers"), publisher);
                 m_taskRuntimePreparation.RegisterProcessOwner(publisher);
             }
             TaskRuntimePreparation.RuntimeFile[] files = m_taskRuntimePreparation.FreezeFiles(InputFiles);
@@ -102,7 +104,7 @@ public sealed partial class PublishTaskHostTask : Task, ICancelableTask
                             ));
             if (!prepared)
             {
-                using FileLease ownership = FileLease.AcquireAsync(
+                using FileLease ownership = m_leases.AcquireAsync(
                     destination + ".lock",
                     Timeout.InfiniteTimeSpan,
                     cancellation
@@ -115,7 +117,7 @@ public sealed partial class PublishTaskHostTask : Task, ICancelableTask
                 m_taskRuntimePreparation.ValidateSources(files, cancellation);
             }
             PublishedAssembly = Path.Combine(destination, "Runtime", "Inno.Build.Tasks.dll");
-            using (FileLease ownership = FileLease.AcquireAsync(destination + ".lock", Timeout.InfiniteTimeSpan, cancellation)
+            using (FileLease ownership = m_leases.AcquireAsync(destination + ".lock", Timeout.InfiniteTimeSpan, cancellation)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult()

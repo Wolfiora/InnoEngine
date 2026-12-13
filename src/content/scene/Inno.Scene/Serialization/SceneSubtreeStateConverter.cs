@@ -12,6 +12,8 @@ namespace Inno.Scene;
 internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneSubtreeState>
 {
     private const string ROOT_ID_KEY = "rootId";
+    private readonly SceneGraphSerialization m_sceneGraphSerialization = new();
+    private readonly SceneRestoreCompensation m_sceneRestoreCompensation = new();
 
     /// <summary>
     /// Writes the supplied value through the owning subsystem's validated output boundary.
@@ -58,7 +60,7 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
         writer.Write(ROOT_ID_KEY, sourceIDs[root]);
         using (references.Enter())
         {
-            SceneGraphSerialization.WriteObjects(
+            m_sceneGraphSerialization.WriteObjects(
                 writer,
                 entries,
                 sourceIDs,
@@ -83,8 +85,8 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
         GameScene scene = reader.context.GetRequired<GameScene>();
         Guid rootID = reader.Read<Guid>(ROOT_ID_KEY);
         IReadOnlyList<SerializationReader> objectReaders = reader.ReadObjectArray(SceneGraphSerialization.OBJECTS_KEY);
-        SceneGraphSerialization.ValidateMissingReferenceAliases(reader);
-        SceneGraphSerialization.ValidateObjects(objectReaders);
+        m_sceneGraphSerialization.ValidateMissingReferenceAliases(reader);
+        m_sceneGraphSerialization.ValidateObjects(objectReaders);
         var existing = new HashSet<GameObject>(scene.GetObjects(), ReferenceEqualityComparer.Instance);
         try
         {
@@ -94,24 +96,24 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
             {
                 references.Register(externalObjects[i].identity.persistentID, externalObjects[i]);
             }
-            RestoredSceneGraph restored = SceneGraphSerialization.RestoreObjects(
+            RestoredSceneGraph restored = m_sceneGraphSerialization.RestoreObjects(
                 scene,
                 objectReaders,
                 preservePersistentIDs: true,
                 references,
-                SceneGraphSerialization.ReadMissingReferenceAliases(reader),
+                m_sceneGraphSerialization.ReadMissingReferenceAliases(reader),
                 reader.context
             );
             if (!restored.objects.TryGetValue(rootID, out GameObject? root))
             {
                 throw new InvalidDataException($"Scene subtree root '{rootID}' is missing.");
             }
-            SceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context, root, includeRestoredRoot: true);
+            m_sceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context, root, includeRestoredRoot: true);
             return new SceneSubtreeState(root);
         }
         catch (Exception exception)
         {
-            SceneRestoreCompensation.RethrowAfterRemovingCreatedObjects(
+            m_sceneRestoreCompensation.RethrowAfterRemovingCreatedObjects(
                 exception,
                 scene,
                 existing,

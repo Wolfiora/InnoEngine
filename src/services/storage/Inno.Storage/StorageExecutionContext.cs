@@ -6,7 +6,7 @@ namespace Inno.Storage;
 /// <summary>
 /// Binds application storage to the current asynchronous execution context.
 /// </summary>
-public static class StorageExecutionContext
+public sealed class StorageExecutionContext
 {
     /// <summary>
     /// Gets the storage service bound to the current execution context.
@@ -25,7 +25,7 @@ public static class StorageExecutionContext
     /// <returns>
     /// A strict last-in-first-out execution scope.
     /// </returns>
-    public static IDisposable EnterScope(IApplicationStorage storage)
+    public IDisposable EnterScope(IApplicationStorage storage)
     {
         ArgumentNullException.ThrowIfNull(storage);
         return ExecutionBindingManager.instance.Enter<BindingKey, IApplicationStorage>(storage);

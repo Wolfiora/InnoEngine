@@ -103,7 +103,7 @@ public sealed class EditorPanelExtension
             present(panel);
             return true;
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
         {
             m_quarantine(exception);
             return false;
@@ -149,7 +149,7 @@ public sealed class EditorPanelExtension
             }
             return true;
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
         {
             useWindowPadding = true;
             allowScrolling = true;
@@ -179,7 +179,7 @@ public sealed class EditorPanelExtension
             m_panel.Draw(context);
             return true;
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
         {
             m_quarantine(exception);
             return false;

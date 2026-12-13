@@ -9,7 +9,7 @@ internal sealed class AutomationMissingArtifactPayloadAction : EditorAction
     internal const int BYTE_COUNT = 16 * 1024 * 1024 + 1;
 
     protected override EditorActionResult Execute(EditorActionContext context)
-        => EditorActionResult.SuccessWithArtifact(
+        => new EditorActionResult(
             new Dictionary<string, string> { ["publication"] = "saved" },
             new EditorActionArtifact("application/octet-stream", new byte[BYTE_COUNT])
         );

@@ -15,6 +15,7 @@ public sealed class BuildCacheInventoryProgressTests : IDisposable
 {
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
     private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
+    private readonly FileLeaseSource m_leases = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoInventoryProgress", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -82,7 +83,7 @@ public sealed class BuildCacheInventoryProgressTests : IDisposable
         string checkpoint = Assert.Single(
             Directory.GetFiles(Path.Combine(m_root, "artifacts", "cache-owners", "inventory"), "*.inventory")
         );
-        using (FileLease reader = await FileLease.AcquireSharedAsync(directory + ".lock", TimeSpan.FromSeconds(5)))
+        using (FileLease reader = await m_leases.AcquireSharedAsync(directory + ".lock", TimeSpan.FromSeconds(5)))
         {
             await MaintainAsync(retireAll: true);
             Assert.True(Directory.Exists(directory));
@@ -184,7 +185,7 @@ public sealed class BuildCacheInventoryProgressTests : IDisposable
         m_buildCacheOwnerCatalog.Register(m_root, root, "fixture", publisher.role);
         using FileLease activity = await publisher.AcquireUseAsync();
         string directory = Path.Combine(root, name);
-        using FileLease writer = await FileLease.AcquireAsync(directory + ".lock", TimeSpan.FromSeconds(5));
+        using FileLease writer = await m_leases.AcquireAsync(directory + ".lock", TimeSpan.FromSeconds(5));
         publisher.BeginWorkingDirectory(directory, directory + ".lock", null);
         File.WriteAllText(Path.Combine(directory, "payload"), content);
     }

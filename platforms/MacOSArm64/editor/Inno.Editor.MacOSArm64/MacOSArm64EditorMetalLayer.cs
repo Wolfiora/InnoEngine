@@ -10,20 +10,10 @@ internal sealed class MacOSArm64EditorMetalLayer : SafeHandleZeroOrMinusOneIsInv
     private const string OBJECTIVE_C = "/usr/lib/libobjc.A.dylib";
     private const string QUARTZ_CORE = "/System/Library/Frameworks/QuartzCore.framework/QuartzCore";
 
-    private MacOSArm64EditorMetalLayer(nint layer)
+    private readonly PlatformNativeHandleID m_handleKind = new(PlatformNativeHandleID.COCOA);
+
+    internal MacOSArm64EditorMetalLayer()
         : base(ownsHandle: true)
-    {
-        SetHandle(layer);
-    }
-
-    /// <inheritdoc/>
-    protected override bool ReleaseHandle()
-    {
-        Release(handle, GetSelector("release"));
-        return true;
-    }
-
-    internal static (PlatformNativeHandles handles, IDisposable owner) Create()
     {
         // The renderer owns a separate layer. Avalonia retains control of the window's layer tree.
         nint framework = NativeLibrary.Load(QUARTZ_CORE);
@@ -35,12 +25,29 @@ internal sealed class MacOSArm64EditorMetalLayer : SafeHandleZeroOrMinusOneIsInv
             {
                 throw new InvalidOperationException("Could not create the Editor's Metal rendering layer.");
             }
-            return (new PlatformNativeHandles(layer, handleKind: PlatformNativeHandleID.cocoa), new MacOSArm64EditorMetalLayer(layer));
+            SetHandle(layer);
         }
         finally
         {
             NativeLibrary.Free(framework);
         }
+    }
+
+    internal PlatformNativeHandles nativeHandles
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(IsClosed, this);
+
+            return new PlatformNativeHandles(handle, handleKind: m_handleKind);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override bool ReleaseHandle()
+    {
+        Release(handle, GetSelector("release"));
+        return true;
     }
 
     [DllImport(OBJECTIVE_C, EntryPoint = "objc_getClass")]

@@ -14,6 +14,9 @@ public sealed class StaticProjectSettingsTests
 {
     private static readonly ProjectSettingID SETTING_ID = new("tests.static-setting");
 
+    private readonly ProjectSettingsExecutionContext m_settingsScope = new();
+    private readonly SerializationContext m_emptyContext = new();
+
     [Fact]
     public void ReopeningTheSameSettingsDocumentCreatesANewOwnerAndRejectsStaleScopes()
     {
@@ -28,7 +31,7 @@ public sealed class StaticProjectSettingsTests
             first.SetProjectOverride(SETTING_ID, new Setting(42), []);
             first.Dispose();
             Assert.Throws<ObjectDisposedException>(() => Settings.ownerID);
-            Assert.Throws<ObjectDisposedException>(() => ProjectSettingsExecutionContext.EnterScope(first));
+            Assert.Throws<ObjectDisposedException>(() => m_settingsScope.EnterScope(first));
 
             using ProjectSettingsStore reopened = Open();
             using (reopened.EnterExecutionScope())
@@ -41,13 +44,7 @@ public sealed class StaticProjectSettingsTests
             Assert.Throws<InvalidOperationException>(() => Settings.ownerID);
 
             ProjectSettingsStore Open()
-                => new(
-                    document,
-                    host.types,
-                    host.serialization,
-                    new ProjectID("tests.static"),
-                    SerializationContext.empty
-                );
+                => new(document, host.types, host.serialization, new ProjectID("tests.static"), m_emptyContext);
         }
         finally
         {
@@ -67,7 +64,7 @@ public sealed class StaticProjectSettingsTests
                 host.types,
                 host.serialization,
                 new ProjectID("tests.static"),
-                SerializationContext.empty
+                m_emptyContext
             );
 
             Setting first = settings.Get<Setting>(SETTING_ID);
@@ -96,7 +93,7 @@ public sealed class StaticProjectSettingsTests
                     host.types,
                     host.serialization,
                     new ProjectID("tests.static"),
-                    SerializationContext.empty
+                    m_emptyContext
                 ));
             Assert.Contains("factory in the current type catalog", exception.Message);
         }

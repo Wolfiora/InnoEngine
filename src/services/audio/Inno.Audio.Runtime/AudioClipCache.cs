@@ -49,7 +49,7 @@ internal sealed class AudioClipCache : IDisposable
             {
                 clip.Dispose();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -103,7 +103,7 @@ internal sealed class AudioClipCache : IDisposable
             {
                 m_retireResources(request.Dispose);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -251,7 +251,7 @@ internal sealed class AudioClipCache : IDisposable
                         pending.completion.TrySetException(new InvalidOperationException("Native audio preparation failed."));
                     }
                 }
-                catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+                catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
                 {
                     throw;
                 }
@@ -292,7 +292,7 @@ internal sealed class AudioClipCache : IDisposable
             {
                 m_retireResources(() => TryReleaseClip(entry));
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }

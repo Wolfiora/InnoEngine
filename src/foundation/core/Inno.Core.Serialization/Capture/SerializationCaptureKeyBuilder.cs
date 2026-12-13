@@ -355,42 +355,6 @@ internal readonly record struct SerializationCaptureAttempt(
             identity.Validate();
         }
     }
-
-    internal static SerializationCaptureAttempt Capture<T>(
-        SerializationOperation operation,
-        Type valueType,
-        T value,
-        SerializationCaptureKey? previous,
-        SerializationConverter<T>? converter = null,
-        Func<T, SerializationCaptureKeyBuilder, bool>? captureKey = null
-    ) {
-        if (!operation.isSnapshotCapture)
-        {
-            return new SerializationCaptureAttempt(null, []);
-        }
-        SerializationCaptureKeyBuilder builder;
-        if (captureKey is not null)
-        {
-            builder = new(operation, previous);
-        }
-        else if (value is IdentityObject identified && identified.identity.runtimeIdentity is not null)
-        {
-            builder = new(operation, valueType, identified.identity, previous);
-        }
-        else
-        {
-            return new SerializationCaptureAttempt(null, []);
-        }
-        try
-        {
-            bool complete = captureKey is not null ? captureKey(value, builder) : converter!.CaptureKey(value, builder);
-            return complete ? builder.Complete() : new SerializationCaptureAttempt(null, []);
-        }
-        finally
-        {
-            builder.Retire();
-        }
-    }
 }
 
 internal readonly record struct SerializationCaptureIdentity(

@@ -25,7 +25,9 @@ public sealed class EditorRenderingModule : EditorModule
 {
     private const int RENDERING_STATISTICS_ORDER = 100;
     private const int VIEWPORT_STATISTICS_ORDER = 200;
+    private readonly Inno.Core.Mathematics.ColorPalette m_palette = new();
 
+    private readonly EditorViewportNavigationProfile m_disabledNavigation = new();
     private readonly Dictionary<string, EditorViewportNavigationState> m_navigationStates = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ContentReadScope> m_contentScopes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> m_compositionErrors = new(StringComparer.Ordinal);
@@ -35,6 +37,7 @@ public sealed class EditorRenderingModule : EditorModule
 
     private readonly Dictionary<string, EditorViewportPresentation> m_presentations = new(StringComparer.Ordinal);
 
+    private readonly RenderOutputInput m_emptyInput = new();
     private readonly Dictionary<string, RenderOutputInput> m_outputInputs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RenderOutputRoute> m_outputRoutes = new(StringComparer.Ordinal);
     private readonly IEditorRenderingHost m_host;
@@ -304,7 +307,7 @@ public sealed class EditorRenderingModule : EditorModule
         int pixelHeight,
         out EditorViewportNavigationProfile profile
     ) {
-        profile = EditorViewportNavigationProfile.disabled;
+        profile = m_disabledNavigation;
         if (!TryCreateContext(kind, viewportID, pixelWidth, pixelHeight, out EditorViewportContext? context))
         {
             return false;
@@ -814,11 +817,11 @@ public sealed class EditorRenderingModule : EditorModule
             pixelWidth,
             pixelHeight,
             GetNavigationState(viewportID),
-            m_contentScopes.GetValueOrDefault(viewportID, ContentReadScope.empty),
-            m_presentations.GetValueOrDefault(viewportID, new EditorViewportPresentation(EngineColor.DARKGRAY)),
+            m_contentScopes.GetValueOrDefault(viewportID, new ContentReadScope([])),
+            m_presentations.GetValueOrDefault(viewportID, new EditorViewportPresentation(m_palette.darkGray)),
             m_host.viewContent,
             m_host.currentFrameIndex,
-            m_outputInputs.GetValueOrDefault(viewportID, RenderOutputInput.empty)
+            m_outputInputs.GetValueOrDefault(viewportID, m_emptyInput)
         );
         return true;
     }

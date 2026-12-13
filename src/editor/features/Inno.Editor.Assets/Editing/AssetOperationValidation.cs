@@ -6,6 +6,15 @@ namespace Inno.Editor.Assets;
 public readonly record struct AssetOperationValidation
 {
     /// <summary>
+    /// Creates a failed asset-operation validation result.
+    /// </summary>
+    /// <param name="message">
+    /// The user-facing diagnostic explaining why the operation was rejected.
+    /// </param>
+    public AssetOperationValidation(string message)
+        : this(false, message ?? string.Empty) {}
+
+    /// <summary>
     /// Creates the validation result returned before an asset transaction begins.
     /// </summary>
     /// <param name="isValid">
@@ -31,20 +40,4 @@ public readonly record struct AssetOperationValidation
     /// Gets the validation diagnostic.
     /// </summary>
     public string message { get; }
-
-    /// <summary>
-    /// Gets a successful validation result.
-    /// </summary>
-    public static AssetOperationValidation valid => new(true, string.Empty);
-
-    /// <summary>
-    /// Creates a failed asset-operation validation result.
-    /// </summary>
-    /// <param name="message">
-    /// The user-facing diagnostic explaining why the operation was rejected.
-    /// </param>
-    /// <returns>
-    /// An invalid validation result containing the supplied diagnostic.
-    /// </returns>
-    public static AssetOperationValidation Invalid(string message) => new(false, message ?? string.Empty);
 }

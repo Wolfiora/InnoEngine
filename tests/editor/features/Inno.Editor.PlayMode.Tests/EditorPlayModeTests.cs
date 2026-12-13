@@ -32,6 +32,9 @@ namespace Inno.Editor.PlayMode.Tests;
 
 public sealed class EditorPlayModeTests : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly ProjectName m_projectNames = new();
+    private readonly RotationFactory m_rotations = new();
     private readonly string m_projectRoot = Path.Combine(Path.GetTempPath(), "InnoEditorPlayModeTests", Guid.NewGuid().ToString("N"));
     private readonly EngineHost m_engineHost;
     private readonly RuntimeSession m_editSession;
@@ -56,7 +59,7 @@ public sealed class EditorPlayModeTests : IDisposable
             new IdentityAllocator(),
             m_engineHost.diagnostics,
             m_engineHost.logs,
-            AssetPipelineOptions.Create(
+            new AssetPipelineOptions(
                 Path.Combine(m_projectRoot, "Assets"),
                 Path.Combine(m_projectRoot, "Library")
             )with { enableFileSystemWatcher = false }
@@ -65,8 +68,8 @@ public sealed class EditorPlayModeTests : IDisposable
             new FileByteDocumentStore(Path.Combine(m_projectRoot, SettingsFileNames.PROJECT)),
             m_engineHost.types,
             m_engineHost.serialization,
-            ProjectID.FromName(Path.GetFileName(m_projectRoot)),
-            AssetSerializationContext.Create(m_authoringAssets)
+            m_projectNames.Project(Path.GetFileName(m_projectRoot)),
+            m_assetSerializationContext.Create(m_authoringAssets)
         );
     }
 
@@ -339,7 +342,7 @@ public sealed class EditorPlayModeTests : IDisposable
     [Fact]
     public void PlayStartCaptureIsBoundedAndDetachedFromEditableScenes()
     {
-        using EditorSceneWorkspaceHost host = EditorSceneWorkspaceFactory.Create(
+        using var host = new EditorSceneWorkspaceHost(
             m_editSession,
             m_authoringAssets,
             m_projectSettings,
@@ -370,13 +373,19 @@ public sealed class EditorPlayModeTests : IDisposable
         Assert.Equal(source.identity.persistentID, captured.identity.persistentID);
         Assert.Equal("Before capture", captured.name);
         Assert.Same(second, host.workspace.activeScene);
+        IEditorSceneWorkspace workspace = host.workspace;
+        IEditorScenePlayMode playMode = host.playMode;
+        host.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => host.workspace);
+        Assert.Throws<ObjectDisposedException>(() => workspace.activeScene);
+        Assert.Throws<ObjectDisposedException>(() => playMode.CaptureStartSceneSet(2, int.MaxValue));
     }
 
     [Fact]
     public void SceneSessionRestoresGraphIdentitySelectionAndEditValues()
     {
         var selection = new FakeSelectionCoordinator();
-        using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
+        using var workspaceHost = new EditorSceneWorkspaceHost(
             m_editSession,
             m_authoringAssets,
             m_projectSettings,
@@ -435,7 +444,7 @@ public sealed class EditorPlayModeTests : IDisposable
     [Fact]
     public void DeletingTheLastRuntimeSceneRestoresTheEditSceneOnExit()
     {
-        using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
+        using var workspaceHost = new EditorSceneWorkspaceHost(
             m_editSession,
             m_authoringAssets,
             m_projectSettings,
@@ -467,10 +476,10 @@ public sealed class EditorPlayModeTests : IDisposable
         string sourcePath = Path.Combine(m_projectRoot, "Assets", "Text", "shared.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(sourcePath)!);
         File.WriteAllText(sourcePath, "shared");
-        AssetPath assetPath = AssetPath.Project("Text/shared.txt");
+        var assetPath = new AssetPath(new AssetSourceID(), "Text/shared.txt");
         Assert.True(m_authoringAssets.Import(assetPath));
         TextAsset asset = m_authoringAssets.Load<TextAsset>(assetPath);
-        using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
+        using var workspaceHost = new EditorSceneWorkspaceHost(
             m_editSession,
             m_authoringAssets,
             m_projectSettings,
@@ -492,7 +501,7 @@ public sealed class EditorPlayModeTests : IDisposable
     [Fact]
     public void GamePresentationSwitchesFromEditToPlayAndBackWithoutSharingObjects()
     {
-        using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
+        using var workspaceHost = new EditorSceneWorkspaceHost(
             m_editSession,
             m_authoringAssets,
             m_projectSettings,
@@ -516,7 +525,7 @@ public sealed class EditorPlayModeTests : IDisposable
         Assert.NotSame(editObject, runtimeObject);
         Assert.Equal(runtimeScene.identity.persistentID, playing.activeContent);
         runtimeObject.name = "Runtime Object";
-        runtimeObject.transform.localRotation = Quaternion.FromEulerAnglesXYZDegrees(new Vector3(0f, 0f, 90f));
+        runtimeObject.transform.localRotation = m_rotations.FromEulerAnglesXYZDegrees(new Vector3(0f, 0f, 90f));
         Assert.Equal("Runtime Object", Assert.Single(Assert.Single(playing.GetValues<GameScene>()).GetObjects()).name);
         Assert.Equal(
             90f,
@@ -524,7 +533,7 @@ public sealed class EditorPlayModeTests : IDisposable
             precision: 3
         );
         Assert.Equal("Edit Object", editObject.name);
-        Assert.Equal(Quaternion.identity, editObject.transform.localRotation);
+        Assert.Equal(new Quaternion(0, 0, 0, 1), editObject.transform.localRotation);
         playLease.Dispose();
         using ContentReadScope restored = presentation.Capture();
         Assert.Same(editScene, Assert.Single(restored.GetValues<GameScene>()));
@@ -535,7 +544,7 @@ public sealed class EditorPlayModeTests : IDisposable
     [Fact]
     public void RejectedPlayWorldDoesNotReplaceTheEditPresentation()
     {
-        using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
+        using var workspaceHost = new EditorSceneWorkspaceHost(
             m_editSession,
             m_authoringAssets,
             m_projectSettings,
@@ -561,7 +570,7 @@ public sealed class EditorPlayModeTests : IDisposable
     [Fact]
     public void ScenePresentationScopeRejectsStalePlayRootsAfterStop()
     {
-        using EditorSceneWorkspaceHost workspaceHost = EditorSceneWorkspaceFactory.Create(
+        using var workspaceHost = new EditorSceneWorkspaceHost(
             m_editSession,
             m_authoringAssets,
             m_projectSettings,

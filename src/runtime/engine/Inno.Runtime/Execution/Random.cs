@@ -36,22 +36,7 @@ public static class Random
     /// <exception cref="InvalidOperationException">
     /// Thrown when no runtime session is bound to the current thread.
     /// </exception>
-    public static Vector2 insideUnitCircle
-    {
-        get
-        {
-            RuntimeRandom random = RuntimeSession.current.random;
-            while (true)
-            {
-                float x = random.NextSingle() * 2f - 1f;
-                float y = random.NextSingle() * 2f - 1f;
-                if (x * x + y * y <= 1f)
-                {
-                    return new Vector2(x, y);
-                }
-            }
-        }
-    }
+    public static Vector2 insideUnitCircle => RuntimeSession.current.random.insideUnitCircle;
 
     /// <summary>
     /// Gets a uniformly distributed point on the unit circle.
@@ -59,14 +44,7 @@ public static class Random
     /// <exception cref="InvalidOperationException">
     /// Thrown when no runtime session is bound to the current thread.
     /// </exception>
-    public static Vector2 onUnitCircle
-    {
-        get
-        {
-            float angle = RuntimeSession.current.random.NextSingle() * MathF.Tau;
-            return new Vector2(MathF.Cos(angle), MathF.Sin(angle));
-        }
-    }
+    public static Vector2 onUnitCircle => RuntimeSession.current.random.onUnitCircle;
 
     /// <summary>
     /// Returns a uniformly distributed integer.
@@ -112,12 +90,5 @@ public static class Random
     public static float Range(
         float min,
         float max
-    ) {
-        if (!float.IsFinite(min) || !float.IsFinite(max) || max < min)
-        {
-            throw new ArgumentOutOfRangeException(nameof(max), "Random bounds must be finite and ordered.");
-        }
-        float value = min + RuntimeSession.current.random.NextSingle() * (max - min);
-        return value < max ? value : min;
-    }
+    ) => RuntimeSession.current.random.NextSingle(min, max);
 }

@@ -65,6 +65,8 @@ public sealed record NativeArtifact
 
     internal sealed class Manifest
     {
+        private readonly PathBoundary m_paths = new();
+
         internal void Write(
             string directory,
             IReadOnlyList<NativeArtifact> artifacts
@@ -77,11 +79,11 @@ public sealed record NativeArtifact
             }
             foreach (NativeArtifact artifact in artifacts)
             {
-                PathBoundary.RequireUnlinkedPath(output, artifact.file);
+                m_paths.RequireUnlinkedPath(output, artifact.file);
             }
             if (!artifacts.Select(static artifact => artifact.file)
                 .ToHashSet(StringComparer.Ordinal)
-                .SetEquals(PathBoundary.EnumerateFiles(output))
+                .SetEquals(m_paths.EnumerateFiles(output))
             ) {
                 throw new InvalidDataException("The declared Native output inventory must match every produced file exactly.");
             }
@@ -110,7 +112,7 @@ public sealed record NativeArtifact
             return Array.AsReadOnly(
                 entries.Select(entry => new NativeArtifact(
                     entry.logicalId,
-                    PathBoundary.Resolve(output, entry.path),
+                    m_paths.Resolve(output, entry.path),
                     entry.role
                 )).ToArray()
             );

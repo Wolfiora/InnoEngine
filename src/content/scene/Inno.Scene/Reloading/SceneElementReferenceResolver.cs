@@ -9,7 +9,9 @@ internal sealed class SceneElementReferenceResolver(
     TypeCacheSnapshot types
 ) : IReferenceResolver
 {
-    ReferenceKindID IReferenceResolver.kindID => id;
+    internal const string KIND_ID = "inno.reference.scene-element";
+
+    ReferenceKindID IReferenceResolver.kindID => new(KIND_ID);
 
     ReferenceResolution IReferenceResolver.Resolve(ReferenceDescriptor descriptor)
     {
@@ -33,6 +35,4 @@ internal sealed class SceneElementReferenceResolver(
         }
         return new ReferenceResolution(descriptor, ReferenceResolutionState.Resolved, target.identity.runtimeIdentity);
     }
-
-    internal static ReferenceKindID id { get; } = new("inno.reference.scene-element");
 }

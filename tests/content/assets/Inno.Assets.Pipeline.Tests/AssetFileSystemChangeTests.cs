@@ -24,13 +24,13 @@ public sealed class AssetFileSystemChangeTests
             File.WriteAllText(path, "two");
             IReadOnlyList<AssetChangedEvent> observed = fileSystem.WaitForIdle();
 
-            Assert.True(fileSystem.TryGetEntry(AssetPath.Project("Flow/item.txt"), out AssetFileEntry created));
+            Assert.True(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "Flow/item.txt"), out AssetFileEntry created));
             Assert.False(created.isDirectory);
 
             File.Delete(path);
             observed = observed.Concat(fileSystem.WaitForIdle()).ToArray();
 
-            Assert.False(fileSystem.TryGetEntry(AssetPath.Project("Flow/item.txt"), out _));
+            Assert.False(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "Flow/item.txt"), out _));
             Assert.Contains(observed, static change => (
                 change.relativePath == "Flow/item.txt"
                 && change.changeType.HasFlag(WatcherChangeTypes.Deleted)
@@ -60,8 +60,8 @@ public sealed class AssetFileSystemChangeTests
             );
             Assert.Equal("old.txt", renamed.oldRelativePath);
             Assert.Equal("new.txt", renamed.relativePath);
-            Assert.False(fileSystem.Exists(AssetPath.Project("old.txt")));
-            Assert.True(fileSystem.Exists(AssetPath.Project("new.txt")));
+            Assert.False(fileSystem.Exists(new AssetPath(new AssetSourceID(), "old.txt")));
+            Assert.True(fileSystem.Exists(new AssetPath(new AssetSourceID(), "new.txt")));
         }
         finally
         {
@@ -95,8 +95,8 @@ public sealed class AssetFileSystemChangeTests
                 Assert.False(change.changeType.HasFlag(WatcherChangeTypes.Deleted));
                 Assert.False(change.changeType.HasFlag(WatcherChangeTypes.Renamed));
             });
-            Assert.True(fileSystem.Exists(AssetPath.Project(SOURCE)));
-            Assert.False(fileSystem.Exists(AssetPath.Project(Path.GetFileName(backup))));
+            Assert.True(fileSystem.Exists(new AssetPath(new AssetSourceID(), SOURCE)));
+            Assert.False(fileSystem.Exists(new AssetPath(new AssetSourceID(), Path.GetFileName(backup))));
             Assert.Equal("replacement", File.ReadAllText(path));
         }
         finally
@@ -119,8 +119,8 @@ public sealed class AssetFileSystemChangeTests
 
             Assert.Contains(changes, static change => change.relativePath == "asset.txt.imeta");
             Assert.DoesNotContain(changes, static change => change.relativePath.EndsWith(".abin", StringComparison.Ordinal));
-            Assert.False(fileSystem.TryGetEntry(AssetPath.Project("asset.txt.imeta"), out _));
-            Assert.False(fileSystem.TryGetEntry(AssetPath.Project("asset.txt.abin"), out _));
+            Assert.False(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "asset.txt.imeta"), out _));
+            Assert.False(fileSystem.TryGetEntry(new AssetPath(new AssetSourceID(), "asset.txt.abin"), out _));
         }
         finally
         {

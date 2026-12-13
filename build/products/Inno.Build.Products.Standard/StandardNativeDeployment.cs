@@ -98,11 +98,13 @@ public sealed class StandardNativeDeployment
         string extension
     ) : IPlayerSupportPackValidator
     {
+        private readonly PathBoundary m_paths = new();
+
         /// <inheritdoc/>
         public void Validate(string directory)
         {
-            string root = PathBoundary.Resolve(directory, "native");
-            NativeDeploymentIndex index = NativeDeploymentIndex.Decode(
+            string root = m_paths.Resolve(directory, "native");
+            var index = new NativeDeploymentIndex(
                 File.ReadAllBytes(Path.Combine(root, NativeDeploymentIndex.FILE_NAME))
             );
             if (index.targetID != target.value)
@@ -110,7 +112,7 @@ public sealed class StandardNativeDeployment
                 throw new InvalidDataException("The selected Native deployment metadata has a foreign target.");
             }
             var actual = new HashSet<string>(
-                PathBoundary.EnumerateFiles(root)
+                m_paths.EnumerateFiles(root)
                     .Where(path => Path.GetFileName(path) != NativeDeploymentIndex.FILE_NAME)
                     .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')),
                 StringComparer.Ordinal

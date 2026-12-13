@@ -128,18 +128,27 @@ internal sealed class StaticOwnershipRule(
 
         if (method.GetDllImportData() is not null || method.GetAttributes().Any(attribute => (
             IsType(attribute.AttributeClass, "System.Runtime.InteropServices.LibraryImportAttribute")
+            || method.IsPartialDefinition && IsType(attribute.AttributeClass, "System.Runtime.InteropServices.JavaScript.JSImportAttribute")
             || IsType(attribute.AttributeClass, "System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute")
             || IsType(attribute.AttributeClass, "System.Runtime.CompilerServices.ModuleInitializerAttribute")
         ))) {
             return true;
         }
-        return method.Name == "Main" && method.Locations[0].SourceTree!.FilePath.StartsWith("entry/", StringComparison.Ordinal)
+        if (method.Name != "Main" || method.ContainingType.IsGenericType) return false;
+
+        string source = method.Locations[0].SourceTree!.FilePath;
+        bool entry = source.StartsWith("entry/", StringComparison.Ordinal)
+                     || (source.Split('/') is ["platforms", var target, "player", var player, "Program.cs"]
+                         && player == "Inno.Player." + target && method.ContainingType.Name == "Program")
+                     || source == "build/tasks/Inno.Build.Tasks/ShaderWorker.cs" && method.ContainingType.Name == "ShaderWorker";
+        return entry
                && method.Parameters.Length <= 1 && !method.IsGenericMethod
                && (method.Parameters.Length == 0
-                   || method.Parameters[0].Type is IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_String })
+                   || method.Parameters[0].Type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_String })
                && (method.ReturnsVoid || method.ReturnType.SpecialType == SpecialType.System_Int32
                    || IsType(method.ReturnType, "System.Threading.Tasks.Task")
-                   || IsType(method.ReturnType, "System.Threading.Tasks.Task`1"));
+                   || (IsType(method.ReturnType, "System.Threading.Tasks.Task`1")
+                       && method.ReturnType is INamedTypeSymbol { TypeArguments: [{ SpecialType: SpecialType.System_Int32 }] }));
     }
 
     private ISymbol? ValidateManager(INamedTypeSymbol type)

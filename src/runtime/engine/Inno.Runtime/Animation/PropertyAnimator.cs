@@ -128,7 +128,7 @@ public sealed class PropertyAnimator : GameBehavior, IAnimationControllerPlayer,
                         session.ApplyAnimationProperty(gameObject, binding, segment);
                         m_reportedProperties.Remove(id);
                     }
-                    catch (Exception error) when (RetirementPendingException.Find(error) is null)
+                    catch (Exception error) when (new RetirementFailure(error).FindPending() is null)
                     {
                         if (m_reportedProperties.Add(id))
                         {
@@ -173,12 +173,13 @@ public sealed class PropertyAnimator : GameBehavior, IAnimationControllerPlayer,
         if (m_playback is null)
         {
             m_playback = new AnimationControllerPlayback(asset);
+            var catalog = new AnimationPropertyCatalog();
             List<(string, AnimationPropertyBinding)> bindings = [];
             foreach (string id in asset.motions.SelectMany(motion => motion.extensionTracks)
                 .Select(track => track.bindingId)
                 .Distinct(StringComparer.Ordinal)
             ) {
-                if (AnimationPropertyBinding.TryParse(id, out AnimationPropertyBinding binding))
+                if (catalog.TryParse(id, out AnimationPropertyBinding binding))
                 {
                     bindings.Add((id, binding));
                 }

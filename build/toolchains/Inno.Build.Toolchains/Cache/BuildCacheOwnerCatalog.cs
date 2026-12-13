@@ -49,13 +49,16 @@ public sealed class BuildCacheOwnerCatalog
         BuildCacheArtifactRole role,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
+        var leases = new FileLeaseSource();
+        var atomicFile = new AtomicFile();
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (!Enum.IsDefined(role))
         {
             throw new ArgumentOutOfRangeException(nameof(role));
         }
         string root = Path.GetFullPath(engineRoot);
-        string owned = PathBoundary.RequireUnlinkedPath(root, directory);
+        string owned = paths.RequireUnlinkedPath(root, directory);
         if (owned == root)
         {
             throw new ArgumentException("The checkout cannot be registered as a cache.");
@@ -64,7 +67,7 @@ public sealed class BuildCacheOwnerCatalog
         string catalog = CatalogRoot(root);
         string key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(relative)));
         string file = Path.Combine(catalog, key + ".json");
-        using FileLease writing = FileLease.AcquireAsync(
+        using FileLease writing = leases.AcquireAsync(
             Path.Combine(catalog, "owner.lock"),
             TimeSpan.FromSeconds(30),
             cancellationToken
@@ -75,7 +78,7 @@ public sealed class BuildCacheOwnerCatalog
             throw new InvalidDataException("A cache root cannot change its registered owner or lifetime.");
         }
         cancellationToken.ThrowIfCancellationRequested();
-        AtomicFile.WriteAllBytes(file, JsonSerializer.SerializeToUtf8Bytes(registration));
+        atomicFile.WriteAllBytes(file, JsonSerializer.SerializeToUtf8Bytes(registration));
     }
 
     /// <summary>
@@ -106,20 +109,22 @@ public sealed class BuildCacheOwnerCatalog
         BuildCacheInventoryProgress? progress,
         CancellationToken cancellationToken
     ) {
+        var leases = new FileLeaseSource();
+        var paths = new PathBoundary();
         string root = Path.GetFullPath(engineRoot);
         string catalog = CatalogRoot(root);
         if (!Directory.Exists(catalog))
         {
             return [];
         }
-        using FileLease reading = FileLease.AcquireSharedAsync(
+        using FileLease reading = leases.AcquireSharedAsync(
             Path.Combine(catalog, "owner.lock"),
             TimeSpan.FromSeconds(30),
             cancellationToken
         ).AsTask().GetAwaiter().GetResult();
         List<BuildCacheOwnerDescriptor> result = [];
         var identities = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string file in PathBoundary.EnumerateFiles(catalog).Where(static file => file.EndsWith(".json", StringComparison.Ordinal)))
+        foreach (string file in paths.EnumerateFiles(catalog).Where(static file => file.EndsWith(".json", StringComparison.Ordinal)))
         {
             cancellationToken.ThrowIfCancellationRequested();
             Registration value = Read(file);
@@ -127,7 +132,7 @@ public sealed class BuildCacheOwnerCatalog
             {
                 throw new InvalidDataException("Cache registration identities must be unique.");
             }
-            string owned = PathBoundary.RequireUnlinkedPath(root, PathBoundary.Resolve(root, value.directory));
+            string owned = paths.RequireUnlinkedPath(root, paths.Resolve(root, value.directory));
             result.Add(
                 (progress is null
                  ? new BuildCachePublisher(owned, value.role)
@@ -138,7 +143,10 @@ public sealed class BuildCacheOwnerCatalog
     }
 
     private string CatalogRoot(string root)
-        => PathBoundary.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", "cache-owners"));
+{
+        var paths = new PathBoundary();
+        return paths.RequireUnlinkedPath(root, Path.Combine(root, "artifacts", "cache-owners"));
+    }
 
     private Registration Read(string path)
     {

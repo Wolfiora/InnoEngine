@@ -16,11 +16,14 @@ namespace Inno.Editor.PlayMode;
 internal sealed class EditorPreviewCaptureJob(
     string path,
     EditorObjectReference scene,
+    EditorPreviewPng encoder,
     CancellationToken cancellationToken
 ) : IDisposable
 {
     private const int SETTLED_FRAMES = 3;
-    private static readonly TimeSpan TIMEOUT = TimeSpan.FromSeconds(60);
+    private const int TIMEOUT_SECONDS = 60;
+
+    private readonly AtomicFile m_atomicFile = new();
     private readonly TaskCompletionSource<EditorActionResult> m_completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource m_readbackCancellation = new();
     private readonly Stopwatch m_clock = Stopwatch.StartNew();
@@ -159,9 +162,9 @@ internal sealed class EditorPreviewCaptureJob(
             }
             RenderTextureReadbackResult result = readback.pixels;
             cancellationToken.ThrowIfCancellationRequested();
-            byte[] png = EditorPreviewPng.Encode(result);
-            unpublishedArtifact = EditorActionArtifact.FromOwnedBytes("image/png", png);
-            EditorActionResult success = EditorActionResult.SuccessWithArtifact(
+            byte[] png = encoder.Encode(result);
+            unpublishedArtifact = new EditorActionArtifact("image/png", png, takeOwnership: true);
+            var success = new EditorActionResult(
                 new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["path"] = path,
@@ -175,7 +178,7 @@ internal sealed class EditorPreviewCaptureJob(
                 unpublishedArtifact,
                 scene
             );
-            m_publication = AtomicFile.StageBytes(path, png, cancellationToken: cancellationToken);
+            m_publication = m_atomicFile.StageBytes(path, png, cancellationToken: cancellationToken);
             bool published;
             try
             {
@@ -210,12 +213,12 @@ internal sealed class EditorPreviewCaptureJob(
             Cancel(EditorActionStatus.Canceled, "The capture request was canceled before publication.");
         }
         catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException
-                                          && RetirementPendingException.Find(exception) is null
+                                          && new RetirementFailure(exception).FindPending() is null
         )
         {
             Cancel(EditorActionStatus.Unavailable, exception.Message);
         }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+        catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
         {
             Cancel(EditorActionStatus.Failed, exception.Message);
         }
@@ -234,16 +237,16 @@ internal sealed class EditorPreviewCaptureJob(
             return;
         }
         m_readbackCancellation.Cancel();
-        Complete(EditorActionResult.Failure(status, reason));
+        Complete(new EditorActionResult(status, reason));
     }
 
     private void CheckTimeout(string waiting)
     {
-        if (m_clock.Elapsed >= TIMEOUT)
+        if (m_clock.Elapsed.TotalSeconds >= TIMEOUT_SECONDS)
         {
             Cancel(
                 EditorActionStatus.Unavailable,
-                $"The capture timed out after {TIMEOUT.TotalSeconds:0} seconds waiting for {waiting}."
+                $"The capture timed out after {TIMEOUT_SECONDS} seconds waiting for {waiting}."
             );
         }
     }

@@ -67,7 +67,7 @@ internal sealed partial class BgfxShaderIrGenerator(ShaderIrStage stage)
                     }
                     declarations
                         .Append("uniform ")
-                        .Append(Declaration(packed ? ShaderSourceType.Atomic("float4") : input.type, name))
+                        .Append(Declaration(packed ? new ShaderSourceType("float4") : input.type, name))
                         .AppendLine(";");
                     m_bindings.Add(new ShaderStageBinding(input.id, name, input.location));
                     if (packed)
@@ -90,7 +90,7 @@ internal sealed partial class BgfxShaderIrGenerator(ShaderIrStage stage)
                     break;
                 case ShaderIrInputKind.Builtin:
                     (name, string type) = Builtin(input.semantic, stage.stage);
-                    if (!input.type.IsEquivalentTo(ShaderSourceType.Atomic(type)))
+                    if (!input.type.IsEquivalentTo(new ShaderSourceType(type)))
                     {
                         Fail($"Builtin '{input.semantic}' requires {type}, not {input.type.id}.");
                     }
@@ -263,7 +263,7 @@ internal sealed partial class BgfxShaderIrGenerator(ShaderIrStage stage)
                         {
                             Assign(
                                 m_body,
-                                ShaderSourceType.Atomic("float"),
+                                new ShaderSourceType("float"),
                                 MatrixElement(name, column, row),
                                 operands[column * rows + row]
                             );
@@ -284,7 +284,7 @@ internal sealed partial class BgfxShaderIrGenerator(ShaderIrStage stage)
                     {
                         Assign(
                             m_body,
-                            ShaderSourceType.Atomic("float"),
+                            new ShaderSourceType("float"),
                             $"{name}[{row}]",
                             MatrixElement(operands[0], instruction.memberIndex, row)
                         );
@@ -314,7 +314,7 @@ internal sealed partial class BgfxShaderIrGenerator(ShaderIrStage stage)
                         {
                             Assign(
                                 m_body,
-                                ShaderSourceType.Atomic("float"),
+                                new ShaderSourceType("float"),
                                 MatrixElement(name, column, row),
                                 Binary(
                                     instruction.operation,

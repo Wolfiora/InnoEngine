@@ -6,6 +6,8 @@ namespace Inno.Editor.Interactions.Tests;
 
 public sealed class EditorPlanarNavigationTests
 {
+    private readonly EditorPlanarNavigation m_editorPlanarNavigation = new();
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -32,12 +34,12 @@ public sealed class EditorPlanarNavigationTests
     {
         var origin = new Vector2(50, 30);
         var pivot = new Vector2(110, 150);
-        float scale = EditorPlanarNavigation.WheelFactor(3);
-        Vector2 updated = EditorPlanarNavigation.ZoomOrigin(origin, pivot, 1, scale);
+        float scale = m_editorPlanarNavigation.WheelFactor(3);
+        Vector2 updated = m_editorPlanarNavigation.ZoomOrigin(origin, pivot, 1, scale);
         Assert.True(Vector2.Distance(pivot - origin, (pivot - updated) / scale) < 0.0001f);
-        Vector2 highDpi = EditorPlanarNavigation.ZoomOrigin(origin * 2, pivot * 2, 1, scale);
+        Vector2 highDpi = m_editorPlanarNavigation.ZoomOrigin(origin * 2, pivot * 2, 1, scale);
         Assert.True(Vector2.Distance(updated, highDpi / 2) < 0.0001f);
-        Assert.InRange(scale * EditorPlanarNavigation.WheelFactor(-3), 0.999999f, 1.000001f);
-        Assert.Throws<ArgumentOutOfRangeException>(() => EditorPlanarNavigation.WheelFactor(float.NaN));
+        Assert.InRange(scale * m_editorPlanarNavigation.WheelFactor(-3), 0.999999f, 1.000001f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => m_editorPlanarNavigation.WheelFactor(float.NaN));
     }
 }

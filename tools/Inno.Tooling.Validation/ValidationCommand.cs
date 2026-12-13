@@ -53,6 +53,7 @@ public static class ValidationCommand
     ) {
         var backendPrebuiltArchive = new BackendPrebuiltArchive();
         var nativeArtifactTransfer = new NativeArtifactTransfer();
+        var atomicFile = new AtomicFile();
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments is ["support-pack", "--archive", string archive])
         {
@@ -141,7 +142,7 @@ public static class ValidationCommand
                     options.GetValueOrDefault("--test-evidence"),
                     cancellationToken
                 ).ConfigureAwait(false);
-                AtomicFile.WriteAllBytes(options["--output"], ValidationPlanTransport.Write(bound));
+                atomicFile.WriteAllBytes(options["--output"], ValidationPlanTransport.Write(bound));
             }
             else if (arguments[0] == "backend-inputs")
             {
@@ -157,7 +158,7 @@ public static class ValidationCommand
                     options.GetValueOrDefault("--configuration"),
                     cancellationToken
                 ).ConfigureAwait(false);
-                AtomicFile.WriteAllBytes(options["--output"], JsonSerializer.SerializeToUtf8Bytes(selection));
+                atomicFile.WriteAllBytes(options["--output"], JsonSerializer.SerializeToUtf8Bytes(selection));
             }
             else if (arguments[0] == "produce-backends")
             {

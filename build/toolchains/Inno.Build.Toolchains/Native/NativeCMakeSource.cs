@@ -15,6 +15,7 @@ namespace Inno.Build.Toolchains;
 public sealed class NativeCMakeSource
 {
     private readonly SourcePaths m_pathsPolicy = new();
+    private readonly PathBoundary m_pathsService = new();
     private readonly string m_engineRoot;
     private readonly Dictionary<string, string> m_paths;
     private readonly NativeBindingInputPaths m_bindings;
@@ -81,7 +82,7 @@ public sealed class NativeCMakeSource
         string absolute = Path.GetFullPath(path);
         if (m_paths.TryGetValue(absolute, out string? relative))
         {
-            return PathBoundary.Resolve(root, relative);
+            return m_pathsService.Resolve(root, relative);
         }
         if (!m_pathsPolicy.IsCheckoutPath(m_engineRoot, absolute) && m_bindings.ResolveRelative(absolute) is null)
         {
@@ -156,6 +157,8 @@ public sealed class NativeCMakeSource
 
     internal sealed class Preparation
     {
+        private readonly PathBoundary m_paths = new();
+
         private readonly NativeInputMaterializer m_nativeInputMaterializer = new();
         private readonly SourcePaths m_pathsPolicy = new();
         private readonly object m_gate = new();
@@ -218,7 +221,7 @@ public sealed class NativeCMakeSource
             }
             Directory.CreateDirectory(root);
             var expected = new HashSet<string>(entries.Select(static entry => entry.logicalPath["engine/".Length..]), comparer);
-            foreach (string file in PathBoundary.EnumerateFiles(root))
+            foreach (string file in m_paths.EnumerateFiles(root))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
@@ -230,7 +233,7 @@ public sealed class NativeCMakeSource
             foreach (NativeInputSnapshot.Entry entry in entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string destination = PathBoundary.Resolve(root, entry.logicalPath["engine/".Length..]);
+                string destination = m_paths.Resolve(root, entry.logicalPath["engine/".Length..]);
                 await m_nativeInputMaterializer.CopyAsync(
                     context,
                     entry.physicalPath,
@@ -248,7 +251,7 @@ public sealed class NativeCMakeSource
             IReadOnlyList<NativeInputSnapshot.Entry> expected,
             CancellationToken cancellationToken
         ) {
-            string[] files = PathBoundary.EnumerateFiles(root).ToArray();
+            string[] files = m_paths.EnumerateFiles(root).ToArray();
             if (files.Length != expected.Count)
             {
                 return false;

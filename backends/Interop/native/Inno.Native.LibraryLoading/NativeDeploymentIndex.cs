@@ -19,6 +19,38 @@ public sealed class NativeDeploymentIndex
     public const string FILE_NAME = "Deployment.index";
 
     /// <summary>
+    /// Reads only the current index format and validates its complete path mappings.
+    /// </summary>
+    /// <param name="bytes">
+    /// Complete encoded bytes borrowed for this call.
+    /// </param>
+    /// <exception cref="InvalidDataException">
+    /// The index is malformed, incomplete or contains invalid mappings.
+    /// </exception>
+    public NativeDeploymentIndex(ReadOnlySpan<byte> bytes)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(bytes.ToArray());
+            JsonElement root = document.RootElement;
+            string[] names = root.EnumerateObject().Select(static entry => entry.Name).Order(StringComparer.Ordinal).ToArray();
+            if (!names.SequenceEqual(["files", "libraries", "targetId"], StringComparer.Ordinal))
+            {
+                throw new InvalidDataException("The native deployment index must contain its exact current fields.");
+            }
+            string? target = root.GetProperty("targetId").GetString();
+            ArgumentException.ThrowIfNullOrWhiteSpace(target);
+            this.targetID = target;
+            this.libraries = Freeze(ReadMapping(root.GetProperty("libraries")));
+            this.files = Freeze(ReadMapping(root.GetProperty("files")));
+        }
+        catch (Exception failure) when (failure is JsonException or ArgumentException or InvalidOperationException)
+        {
+            throw new InvalidDataException("The native deployment index is malformed or incomplete.", failure);
+        }
+    }
+
+    /// <summary>
     /// Freezes one product target and its explicit aliases without detecting the host OS.
     /// </summary>
     /// <param name="targetID">
@@ -132,42 +164,7 @@ public sealed class NativeDeploymentIndex
         string name
     ) => Resolve(nativeDirectory, name, files);
 
-    /// <summary>
-    /// Reads only the current index format and validates its complete path mappings.
-    /// </summary>
-    /// <param name="bytes">
-    /// Complete encoded bytes borrowed for this call.
-    /// </param>
-    /// <returns>
-    /// An immutable layout; malformed or incomplete input is rejected.
-    /// </returns>
-    /// <exception cref="InvalidDataException">
-    /// The index is malformed, incomplete or contains invalid mappings.
-    /// </exception>
-    public static NativeDeploymentIndex Decode(ReadOnlySpan<byte> bytes)
-    {
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(bytes.ToArray());
-            JsonElement root = document.RootElement;
-            string[] names = root.EnumerateObject().Select(static entry => entry.Name).Order(StringComparer.Ordinal).ToArray();
-            if (!names.SequenceEqual(["files", "libraries", "targetId"], StringComparer.Ordinal))
-            {
-                throw new InvalidDataException("The native deployment index must contain its exact current fields.");
-            }
-            return new(
-                root.GetProperty("targetId").GetString()!,
-                ReadMapping(root.GetProperty("libraries")),
-                ReadMapping(root.GetProperty("files"))
-            );
-        }
-        catch (Exception failure) when (failure is JsonException or ArgumentException or InvalidOperationException)
-        {
-            throw new InvalidDataException("The native deployment index is malformed or incomplete.", failure);
-        }
-    }
-
-    private static IReadOnlyDictionary<string, string> Freeze(IReadOnlyDictionary<string, string> mapping)
+    private IReadOnlyDictionary<string, string> Freeze(IReadOnlyDictionary<string, string> mapping)
     {
         ArgumentNullException.ThrowIfNull(mapping);
         var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -184,17 +181,18 @@ public sealed class NativeDeploymentIndex
         return new ReadOnlyDictionary<string, string>(result);
     }
 
-    private static string Resolve(
+    private string Resolve(
         string directory,
         string name,
         IReadOnlyDictionary<string, string> mapping
     ) {
+        var paths = new PathBoundary();
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (!mapping.TryGetValue(name, out string? relative))
         {
             throw new FileNotFoundException($"No native deployment entry is registered for '{name}'.");
         }
-        string file = PathBoundary.RequireUnlinkedPath(directory, PathBoundary.Resolve(directory, relative));
+        string file = paths.RequireUnlinkedPath(directory, paths.Resolve(directory, relative));
         if (!File.Exists(file))
         {
             throw new FileNotFoundException("An explicitly deployed native payload is absent.", file);
@@ -202,12 +200,12 @@ public sealed class NativeDeploymentIndex
         return file;
     }
 
-    private static IReadOnlyDictionary<string, string> ReadMapping(JsonElement element)
+    private IReadOnlyDictionary<string, string> ReadMapping(JsonElement element)
         => element
             .EnumerateObject()
             .ToDictionary(static entry => entry.Name, static entry => entry.Value.GetString()!, StringComparer.Ordinal);
 
-    private static void WriteMapping(
+    private void WriteMapping(
         Utf8JsonWriter writer,
         string name,
         IReadOnlyDictionary<string, string> mapping

@@ -18,10 +18,14 @@ namespace Inno.Scripting.Api;
 /// <param name="iconID">
 /// Optional glyph key for the panel tab.
 /// </param>
+/// <param name="preview">
+/// Optional preview of the selected scene while this panel is open.
+/// </param>
 public sealed record AuthoringPanel(
     string id,
     string title,
     bool defaultOpen,
     string[] labels,
-    string? iconID = null
+    string? iconID = null,
+    AuthoringPreview? preview = null
 );

@@ -20,6 +20,7 @@ namespace Inno.Build.Toolchains.Bgfx.Native.Tests;
 public sealed class ToolRunnerTests
 {
     private const int OUTPUT_LINE_COUNT = 12_000;
+    private readonly NativeDllLoader m_loader = new();
     private readonly ITestOutputHelper m_output;
 
     public ToolRunnerTests(ITestOutputHelper output)
@@ -430,7 +431,7 @@ public sealed class ToolRunnerTests
         if (!OperatingSystem.IsWindows()) return;
 
         using var temporary = new TemporaryDirectory();
-        string texturecPath = NativeDllLoader.FindNativeFile("texturec");
+        string texturecPath = m_loader.FindNativeFile("texturec");
         Assert.True(File.Exists(texturecPath), $"The selected texturec tool is unavailable at '{texturecPath}'.");
         Assert.True(texturecPath.Length < 260, $"The comparison path is not normal length: {texturecPath}");
         string sourcePath = Path.Combine(temporary.DirectoryPath, "source.tga");
@@ -636,9 +637,9 @@ public sealed class ToolRunnerTests
         }
     }
 
-    private static void AssertToolExists(string toolName)
+    private void AssertToolExists(string toolName)
     {
-        string path = NativeDllLoader.FindNativeFile(toolName);
+        string path = m_loader.FindNativeFile(toolName);
         Assert.True(File.Exists(path), $"The selected tool '{toolName}' is unavailable at '{path}'.");
     }
 

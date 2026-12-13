@@ -13,6 +13,8 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Settings;
+using Inno.Editor.Animation;
 using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
 using Inno.Editor.Core;
@@ -30,6 +32,19 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector : ScrollViewer
 {
+    private readonly AssetScopeRules m_assetScopeRules = new();
+    private readonly EditorIcons m_icons = new();
+    private readonly InspectorCollectionKeys m_collectionKeys = new();
+    private readonly AvaloniaFormFields m_formFields = new();
+    private readonly AvaloniaPanelQuery m_panelQuery = new();
+    private readonly AvaloniaInspectorControls m_inspectorControls = new();
+    private readonly AvaloniaContentControls m_contentControls = new();
+    private readonly InspectorColorText m_colorText = new();
+    private readonly AnimationParameterControls m_parameterControls = new();
+    private readonly AnimationSelection m_animationSelection = new();
+    private readonly InspectionMetadata m_inspectionMetadata = new();
+    private readonly EditorDisplayNames m_editorDisplayNames = new();
+    private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly IEditorInteractionHost m_interactions;
     private readonly EditorContext m_context;
     private readonly Action<Action> m_enqueue;
@@ -94,7 +109,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     {
         foreach ((Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label) in m_typeIcons)
         {
-            EditorIcons.SetGlyph(label, resolve(icons));
+            m_icons.SetGlyph(label, resolve(icons));
         }
     }
 
@@ -203,7 +218,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             m_inspectorInputs.Clear();
             m_inspectorProperties.Children.Clear();
             var (kind, rows, diagnostics) = fallback.Inspect(default, selected);
-            m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.Resolve(IconIDs.FILE)), kind);
+            m_inspectorHeader.Content = CreateInspectorTitleHeader(m_icons.Create(m_icons.Resolve(IconIDs.FILE)), kind);
             AddFallbackRows(rows, diagnostics);
             return;
         }
@@ -325,8 +340,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     ) {
         EditorIcon icon = m_interactions.TryGetModule(out EditorTypeIcons? icons) && icons is not null
                           ? resolve(icons)
-                          : EditorIcons.Resolve(fallbackID);
-        TextBlock label = EditorIcons.Create(icon);
+                          : m_icons.Resolve(fallbackID);
+        TextBlock label = m_icons.Create(icon);
         m_typeIcons.Add((resolve, label));
         return label;
     }
@@ -353,8 +368,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         if (target.tag is { } tag && target.layerIndex is { } layerIndex
             && m_interactions.TryGetModule(out ProjectSettingsEditor? settings) && settings is not null
         ) {
-            GameTagCatalog tags = (GameTagCatalog)settings.Get(GameTagCatalog.settingID);
-            GameLayerCatalog layers = (GameLayerCatalog)settings.Get(GameLayerCatalog.settingID);
+            GameTagCatalog tags = (GameTagCatalog)settings.Get(new ProjectSettingID(GameTagCatalog.SETTING_PROTOCOL_ID));
+            GameLayerCatalog layers = (GameLayerCatalog)settings.Get(new ProjectSettingID(GameLayerCatalog.SETTING_PROTOCOL_ID));
             string[] tagOptions = tags.GetTags().Append(tag).Distinct(StringComparer.Ordinal).ToArray();
             List<(int index, string name)> layerOptions = layers
                 .GetDefinitions()
@@ -426,7 +441,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         string query,
         EditorObjectReference owner
     ) {
-        List<SceneObjectSnapshot> sections = AvaloniaPanelQuery.Capture<SceneObjectSnapshot>(
+        List<SceneObjectSnapshot> sections = m_panelQuery.Capture<SceneObjectSnapshot>(
             m_interactions,
             m_reportStatus,
             query,
@@ -466,7 +481,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             return;
         }
         EditorObjectReference reference = target.reference;
-        foreach (AuthoringCommandSnapshot command in AvaloniaPanelQuery.Capture<AuthoringCommandSnapshot>(
+        foreach (AuthoringCommandSnapshot command in m_panelQuery.Capture<AuthoringCommandSnapshot>(
             m_interactions,
             m_reportStatus,
             "authoring/commands",
@@ -522,7 +537,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 menu.Items.Add(CreateComponentMenuItem("Remove Component", SceneActionIDs.REMOVE_COMPONENT, item.reference));
             }
         }
-        return AvaloniaInspectorControls.CreateInspectorSection(
+        return m_inspectorControls.CreateInspectorSection(
             title,
             rows,
             item.typeName,
@@ -605,7 +620,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             _
         ) =>
         {
-            List<SceneTypeSnapshot> availableTypes = AvaloniaPanelQuery.Capture<SceneTypeSnapshot>(
+            List<SceneTypeSnapshot> availableTypes = m_panelQuery.Capture<SceneTypeSnapshot>(
                 m_interactions,
                 m_reportStatus,
                 "scene/types",
@@ -646,24 +661,25 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             properties = properties.OrderBy(property => TransformOrder(property.inspection.name));
         }
+        SceneQueries queries = m_context.modules.Get<SceneQueries>();
         StackPanel group = rows;
         foreach (ScenePropertySnapshot property in properties)
         {
             string name = property.inspection.name;
-            if (!IsInspectorPropertyVisible(target, property))
+            if (!queries.IsInspectorPropertyRowVisible(target.kind, target.isEnabled is not null, property.inspection))
             {
                 continue;
             }
 
             string title = InspectorPropertyTitle(property, ownerType, isTransform);
-            if (ownerType is not null && InspectionMetadata.Resolve(ownerType, name) is { } member)
+            if (ownerType is not null && m_inspectionMetadata.Resolve(ownerType, name) is { } member)
             {
-                foreach (HeaderAttribute header in InspectionMetadata.GetAttributes(member).OfType<HeaderAttribute>())
+                foreach (HeaderAttribute header in m_inspectionMetadata.GetAttributes(member).OfType<HeaderAttribute>())
                 {
                     var body = new StackPanel { Classes = { "inspector-group-fields" } };
                     (EditorObjectReference, string, string) key = (target.reference, name, header.title);
                     rows.Children.Add(
-                        AvaloniaInspectorControls.CreateInspectorSection(
+                        m_inspectorControls.CreateInspectorSection(
                             header.title,
                             body,
                             header.description,
@@ -711,7 +727,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     }
 
     private List<ScenePropertySnapshot> CaptureInspectorProperties(EditorObjectReference target)
-        => AvaloniaPanelQuery.Capture<ScenePropertySnapshot>(m_interactions, m_reportStatus, "scene/properties", [target]);
+        => m_panelQuery.Capture<ScenePropertySnapshot>(m_interactions, m_reportStatus, "scene/properties", [target]);
 
     private Control? CreateInspectorDrawer(
         SceneObjectSnapshot target,
@@ -835,7 +851,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     private void ShowEmptyInspector()
         => m_inspectorHeader.Content = CreateInspectorTitleHeader(
-            EditorIcons.Create(EditorIcons.INSPECTOR),
+            m_icons.Create(EditorIcons.INSPECTOR),
             "Inspector",
             isSelectionLocked ? "The locked selection is unavailable" : "Select an item to inspect"
         );
@@ -850,14 +866,14 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         return choice;
     }
 
-    private static TextBlock InspectorLabel(string text)
+    private TextBlock InspectorLabel(string text)
         => new()
     {
         Text = text,
         VerticalAlignment = VerticalAlignment.Center
     };
 
-    private static void AddInspectorCell(
+    private void AddInspectorCell(
         Grid grid,
         Control content,
         int column
@@ -866,14 +882,9 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         grid.Children.Add(content);
     }
 
-    private static bool IsInspectorPropertyVisible(
-        SceneObjectSnapshot target,
-        ScenePropertySnapshot property
-    ) => SceneQueries.IsInspectorPropertyRowVisible(target.kind, target.isEnabled is not null, property.inspection);
+    private string ShortTypeName(string name) => name[(name.LastIndexOf('.') + 1)..];
 
-    private static string ShortTypeName(string name) => name[(name.LastIndexOf('.') + 1)..];
-
-    private static int TransformOrder(string name)
+    private int TransformOrder(string name)
         => name switch
     {
         "localPosition" => 0,

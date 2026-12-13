@@ -6,7 +6,7 @@ namespace Inno.Text;
 /// <summary>
 /// Binds one text service to the current asynchronous execution context.
 /// </summary>
-public static class TextExecutionContext
+public sealed class TextExecutionContext
 {
     /// <summary>
     /// Gets the text service bound to the current execution context.
@@ -22,7 +22,7 @@ public static class TextExecutionContext
     /// <returns>
     /// The caller-owned binding scope.
     /// </returns>
-    public static IDisposable EnterScope(ITextService text)
+    public IDisposable EnterScope(ITextService text)
     {
         ArgumentNullException.ThrowIfNull(text);
         return ExecutionBindingManager.instance.Enter<BindingKey, ITextService>(text);

@@ -66,7 +66,7 @@ public sealed partial class RenderRuntime
             throw new InvalidOperationException("A rendering extension reload is already active.");
         }
 
-        m_reloadSession = RenderRuntimeReloadSession.Create(this);
+        m_reloadSession = new RenderRuntimeReloadSession(this);
         return m_reloadSession;
     }
 
@@ -75,13 +75,13 @@ public sealed partial class RenderRuntime
         out RenderPipelineGeneration? generation
     ) {
         generation = null;
-        string fingerprint = RenderExtensionRegistry.GetConfigurationFingerprint(asset);
+        string fingerprint = m_extensions.GetConfigurationFingerprint(asset);
         RenderExtensionRegistry.Snapshot snapshot;
         try
         {
             snapshot = m_extensions.extensions;
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -132,7 +132,7 @@ public sealed partial class RenderRuntime
             }
             entry.lastGood = next!;
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -174,7 +174,7 @@ public sealed partial class RenderRuntime
         {
             snapshot = m_extensions.extensions;
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -246,7 +246,7 @@ public sealed partial class RenderRuntime
                 feature.AddRenderPasses(new RenderFeatureContext(context, configuration));
                 mutation.Commit();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -264,7 +264,7 @@ public sealed partial class RenderRuntime
         }
     }
 
-    private static bool TryCreateGeneration(
+    private bool TryCreateGeneration(
         RenderExtensionRegistry.Snapshot snapshot,
         RenderPipelineAsset asset,
         out RenderPipelineGeneration? generation
@@ -300,22 +300,28 @@ public sealed partial class RenderRuntime
         private bool m_activated;
         private bool m_finished;
 
-        private RenderRuntimeReloadSession(
-            RenderRuntime owner,
-            IReadOnlyDictionary<RenderPipelineAsset, GenerationState> previous,
-            RenderExtensionRegistry.RequestProviderGeneration? previousRequestProviders,
-            RenderRequest[] previousPendingRequests,
-            RenderRequest[] previousCurrentRequests,
-            CompositionRequest[] previousPendingCompositions,
-            CompositionRequest[] previousCurrentCompositions
-        ) {
+        internal RenderRuntimeReloadSession(RenderRuntime owner)
+        {
             m_owner = owner;
-            m_previous = previous;
-            m_previousRequestProviders = previousRequestProviders;
-            m_previousPendingRequests = previousPendingRequests;
-            m_previousCurrentRequests = previousCurrentRequests;
-            m_previousPendingCompositions = previousPendingCompositions;
-            m_previousCurrentCompositions = previousCurrentCompositions;
+            // Disposed sessions must not contribute obsolete assets to the next extension generation.
+            owner.PruneRetiredAssets();
+            var previous = new Dictionary<RenderPipelineAsset, GenerationState>();
+            foreach ((RenderPipelineAsset asset, GenerationCacheEntry entry) in owner.m_generations)
+            {
+                previous.Add(
+                    asset,
+                    new GenerationState(entry.attemptedTypeCacheVersion, entry.attemptedFingerprint, entry.lastGood)
+                );
+            }
+            lock (owner.m_requestLock)
+            {
+                m_previous = previous;
+                m_previousRequestProviders = owner.m_requestProviders;
+                m_previousPendingRequests = [.. owner.m_pendingRequests];
+                m_previousCurrentRequests = [.. owner.m_currentRequests];
+                m_previousPendingCompositions = [.. owner.m_pendingCompositions];
+                m_previousCurrentCompositions = [.. owner.m_currentCompositions];
+            }
         }
 
         void IRenderRuntimeReloadTransaction.Prepare() => PrepareCandidate();
@@ -340,13 +346,13 @@ public sealed partial class RenderRuntime
                 m_candidateRequestProviders = snapshot.providers;
                 foreach (RenderPipelineAsset asset in m_previous!.Keys)
                 {
-                    string fingerprint = RenderExtensionRegistry.GetConfigurationFingerprint(asset);
-                    _ = TryCreateGeneration(snapshot, asset, out RenderPipelineGeneration? candidate);
+                    string fingerprint = m_owner.m_extensions.GetConfigurationFingerprint(asset);
+                    _ = m_owner.TryCreateGeneration(snapshot, asset, out RenderPipelineGeneration? candidate);
                     m_candidates.Add(asset, new GenerationState(snapshot.typeCacheVersion, fingerprint, candidate));
                 }
                 m_prepared = true;
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -422,7 +428,7 @@ public sealed partial class RenderRuntime
                 }
                 m_owner.m_extensions.Retire(resources);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -471,7 +477,7 @@ public sealed partial class RenderRuntime
             {
                 DisposeCandidates();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -481,32 +487,6 @@ public sealed partial class RenderRuntime
                 throw;
             }
             Finish();
-        }
-
-        internal static RenderRuntimeReloadSession Create(RenderRuntime owner)
-        {
-            // Disposed sessions must not contribute obsolete assets to the next extension generation.
-            owner.PruneRetiredAssets();
-            var previous = new Dictionary<RenderPipelineAsset, GenerationState>();
-            foreach ((RenderPipelineAsset asset, GenerationCacheEntry entry) in owner.m_generations)
-            {
-                previous.Add(
-                    asset,
-                    new GenerationState(entry.attemptedTypeCacheVersion, entry.attemptedFingerprint, entry.lastGood)
-                );
-            }
-            lock (owner.m_requestLock)
-            {
-                return new RenderRuntimeReloadSession(
-                    owner,
-                    previous,
-                    owner.m_requestProviders,
-                    [.. owner.m_pendingRequests],
-                    [.. owner.m_currentRequests],
-                    [.. owner.m_pendingCompositions],
-                    [.. owner.m_currentCompositions]
-                );
-            }
         }
 
         private void DisposeCandidates()

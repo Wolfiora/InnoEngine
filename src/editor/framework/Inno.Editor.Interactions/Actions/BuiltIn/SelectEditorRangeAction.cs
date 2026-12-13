@@ -18,7 +18,7 @@ internal sealed class SelectEditorRangeAction : EditorAction<IdentityObject, Edi
         bool valid = range.anchorIndex >= 0 && range.anchorIndex < context.targets.Count
                      && range.endpointIndex >= 0 && range.endpointIndex < context.targets.Count
                      && context.targets.All(static value => value is IdentityObject);
-        return valid ? EditorActionAvailability.available : EditorActionAvailability.Unavailable("Invalid selection range.");
+        return valid ? new EditorActionAvailability() : new EditorActionAvailability("Invalid selection range.");
     }
 
     /// <inheritdoc/>
@@ -27,7 +27,7 @@ internal sealed class SelectEditorRangeAction : EditorAction<IdentityObject, Edi
         EditorSelectionRange range = context.argument;
         if (context.interactions.selection.version != range.selectionVersion)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "Selection changed after this range was captured.");
+            return new EditorActionResult(EditorActionStatus.Conflict, "Selection changed after this range was captured.");
         }
         context.cancellationToken.ThrowIfCancellationRequested();
         IdentityObject target = (IdentityObject)context.targets[range.endpointIndex];
@@ -51,6 +51,6 @@ internal sealed class SelectEditorRangeAction : EditorAction<IdentityObject, Edi
         _ = values.Remove(target);
         values.Add(target);
         context.interactions.SetSelection(values, anchor);
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

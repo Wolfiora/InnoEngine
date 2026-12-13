@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Inno.Editor.Annotations;
 
 namespace Inno.Editor.Avalonia;
 
-internal static class EditorIcons
+internal readonly struct EditorIcons
 {
     /// <summary>
     /// The InnoEngine brand glyph.
@@ -109,111 +108,23 @@ internal static class EditorIcons
     internal const string MATERIAL = "\uf5fd";
     internal const string CODE_FILE = "\uf1c9";
 
-    /// <summary>
-    /// The forward navigation icon.
-    /// </summary>
-    public static readonly Geometry FORWARD_CHEVRON = Geometry.Parse("M 6 4 L 10 8 L 6 12");
+    internal bool IsBuiltIn(string id) => Find(id).HasValue;
 
-    private static readonly IReadOnlyList<EditorIcon> BUILT_IN_ICONS = Array.AsReadOnly<EditorIcon>([
-        new EditorIcon(IconIDs.FILE, "File", FILE),
-        new EditorIcon(IconIDs.SCENE, "Scene", SCENE),
-        new EditorIcon(IconIDs.SHADER, "Shader", SHADER),
-        new EditorIcon(IconIDs.IMAGE, "Image", IMAGE),
-        new EditorIcon(IconIDs.MATERIAL, "Material", MATERIAL),
-        new EditorIcon(IconIDs.OBJECT, "Object", OBJECT),
-        new EditorIcon(IconIDs.CODE, "Code", CODE_FILE),
-        new EditorIcon(IconIDs.CODE_EDITOR, "Code Editor", "\uf573"),
-        new EditorIcon(IconIDs.COMPONENT, "Component", COMPONENT),
-        new EditorIcon(IconIDs.TRANSFORM, "Transform", TRANSFORM),
-        new EditorIcon(IconIDs.AUDIO, "Audio", "\uf028"),
-        new EditorIcon(IconIDs.CAMERA, "Camera", "\uf030"),
-        new EditorIcon(IconIDs.LIGHT, "Light", "\uf0eb"),
-        new EditorIcon(IconIDs.ANIMATION, "Animation", "\uf008"),
-        new EditorIcon(IconIDs.FONT, "Font", "\uf031"),
-        new EditorIcon(IconIDs.VIDEO, "Video", "\uf03d"),
-        new EditorIcon(IconIDs.ARCHIVE, "Archive", "\uf187"),
-        new EditorIcon(IconIDs.DATA, "Data", "\uf1c0"),
-        new EditorIcon(IconIDs.FOLDER, "Folder", FOLDER),
-        new EditorIcon(IconIDs.PREFAB, "Prefab", "\uf49e"),
-        new EditorIcon(IconIDs.SYSTEM, "System", "\uf085"),
-        new EditorIcon(IconIDs.GEOMETRY, "Geometry", "\uf5ee"),
-        new EditorIcon(IconIDs.TEXTURE, "Texture", "\uf009"),
-        new EditorIcon(IconIDs.SPRITE, "Sprite", "\uf1c5"),
-        new EditorIcon(IconIDs.SPRITE_ATLAS, "Sprite Atlas", "\uf302"),
-        new EditorIcon(IconIDs.TILEMAP, "Tilemap", "\uf84c"),
-        new EditorIcon(IconIDs.SHADER_FUNCTION, "Shader Function", "\uf121"),
-        new EditorIcon(IconIDs.RENDER_PIPELINE, "Render Pipeline", "\uf0e8"),
-        new EditorIcon(IconIDs.RENDER_TARGET, "Render Target", "\uf140"),
-        new EditorIcon(IconIDs.POST_PROCESSING, "Post-Processing", "\uf0d0"),
-        new EditorIcon(IconIDs.PARTICLES, "Particles", "\uf72b"),
-        new EditorIcon(IconIDs.UI_DOCUMENT, "UI Document", "\uf108"),
-        new EditorIcon(IconIDs.CANVAS, "Canvas", "\uf5cb"),
-        new EditorIcon(IconIDs.BUTTON, "Button", "\uf152"),
-        new EditorIcon(IconIDs.CURSOR, "Cursor", "\uf245"),
-        new EditorIcon(IconIDs.AUDIO_MIXER, "Audio Mixer", "\uf1de"),
-        new EditorIcon(IconIDs.MICROPHONE, "Microphone", "\uf130"),
-        new EditorIcon(IconIDs.MUSIC, "Music", "\uf001"),
-        new EditorIcon(IconIDs.ANIMATION_CLIP, "Animation Clip", "\uf144"),
-        new EditorIcon(IconIDs.BONE, "Bone", "\uf5d7"),
-        new EditorIcon(IconIDs.PHYSICS, "Physics", "\uf24e"),
-        new EditorIcon(IconIDs.COLLIDER, "Collider", "\uf546"),
-        new EditorIcon(IconIDs.RIGID_BODY, "Rigid Body", "\uf496"),
-        new EditorIcon(IconIDs.JOINT, "Joint", "\uf0c1"),
-        new EditorIcon(IconIDs.TRIGGER, "Trigger", "\uf0e7"),
-        new EditorIcon(IconIDs.TERRAIN, "Terrain", "\uf6fc"),
-        new EditorIcon(IconIDs.NAVIGATION, "Navigation", "\uf14e"),
-        new EditorIcon(IconIDs.WAYPOINT, "Waypoint", "\uf3c5"),
-        new EditorIcon(IconIDs.GRID, "Grid", "\uf00a"),
-        new EditorIcon(IconIDs.LAYER, "Layer", "\uf5fd"),
-        new EditorIcon(IconIDs.INPUT, "Input", "\uf11c"),
-        new EditorIcon(IconIDs.GAMEPAD, "Gamepad", GAMEPAD),
-        new EditorIcon(IconIDs.SCRIPT, "Script", CODE_FILE),
-        new EditorIcon(IconIDs.SCRIPT_ASSEMBLY, "Script Assembly", "\uf247"),
-        new EditorIcon(IconIDs.TEXT, "Text", "\uf15c"),
-        new EditorIcon(IconIDs.BINARY, "Binary", "\uf0a0"),
-        new EditorIcon(IconIDs.PACKAGE, "Package", "\uf466"),
-        new EditorIcon(IconIDs.SETTINGS, "Settings", "\uf013"),
-        new EditorIcon(IconIDs.BUILD, "Build", "\uf0ad"),
-        new EditorIcon(IconIDs.PLUGIN, "Plugin", "\uf1e6"),
-        new EditorIcon(IconIDs.HIERARCHY, "Hierarchy", HIERARCHY),
-        new EditorIcon(IconIDs.INSPECTOR, "Inspector", INSPECTOR),
-        new EditorIcon(IconIDs.STATISTICS, "Statistics", STATS),
-        new EditorIcon(IconIDs.INNO, "InnoEngine", INNO),
-        new EditorIcon(IconIDs.GRAPH, "Graph", "\uf126"),
-        new EditorIcon(IconIDs.CONSOLE, "Console", CONSOLE),
-        new EditorIcon(IconIDs.PROFILER, "Profiler", "\uf625"),
-        new EditorIcon(IconIDs.DEBUG, "Debug", BUG),
-        new EditorIcon(IconIDs.INFO, "Info", CIRCLE_INFO),
-        new EditorIcon(IconIDs.WARNING, "Warning", TRIANGLE_EXCLAMATION),
-        new EditorIcon(IconIDs.ERROR, "Error", CIRCLE_XMARK),
-        new EditorIcon(IconIDs.PLAY, "Play", PLAY),
-        new EditorIcon(IconIDs.PAUSE, "Pause", PAUSE),
-        new EditorIcon(IconIDs.STOP, "Stop", STOP),
-        new EditorIcon(IconIDs.SAVE, "Save", SAVE),
-        new EditorIcon(IconIDs.UNDO, "Undo", UNDO),
-        new EditorIcon(IconIDs.REDO, "Redo", REDO)
-    ]);
-
-    private static readonly Dictionary<string, EditorIcon> ICONS_BY_ID = BUILT_IN_ICONS
-        .ToDictionary(static icon => icon.id, StringComparer.Ordinal);
-
-    internal static bool IsBuiltIn(string id) => ICONS_BY_ID.ContainsKey(id);
-
-    internal static EditorIcon Resolve(
+    internal EditorIcon Resolve(
         string? id,
         string fallbackID = IconIDs.FILE
-    ) => id is not null && ICONS_BY_ID.TryGetValue(id, out EditorIcon icon) ? icon : ICONS_BY_ID[fallbackID];
+    ) => Find(id) ?? Find(fallbackID) ?? throw new KeyNotFoundException(fallbackID);
 
-    internal static TextBlock Create(string glyph) => new() { Text = glyph, Classes = { "editor-glyph" } };
+    internal TextBlock Create(string glyph) => new() { Text = glyph, Classes = { "editor-glyph" } };
 
-    internal static TextBlock Create(EditorIcon icon)
+    internal TextBlock Create(EditorIcon icon)
     {
         TextBlock text = Create(icon.glyph);
         SetGlyph(text, icon);
         return text;
     }
 
-    internal static void SetGlyph(
+    internal void SetGlyph(
         TextBlock text,
         EditorIcon icon
     ) {
@@ -228,23 +139,23 @@ internal static class EditorIcons
         }
     }
 
-    internal static Grid Label(
+    internal Grid Label(
         string glyph,
         string label
     ) => Label(new EditorIcon(string.Empty, label, glyph), label);
 
-    internal static Grid Label(
+    internal Grid Label(
         EditorIcon icon,
         string label
     ) => Label(icon, label, out _);
 
-    internal static Grid Label(
+    internal Grid Label(
         EditorIcon icon,
         string label,
         out TextBlock glyph
     ) => Label(icon, label, out glyph, out _);
 
-    internal static Grid Label(
+    internal Grid Label(
         EditorIcon icon,
         string label,
         out TextBlock glyph,
@@ -258,6 +169,89 @@ internal static class EditorIcons
         row.Children.Add(text);
         return row;
     }
+
+    private EditorIcon? Find(string? id)
+        => id switch
+    {
+        IconIDs.FILE => new EditorIcon(IconIDs.FILE, "File", FILE),
+        IconIDs.SCENE => new EditorIcon(IconIDs.SCENE, "Scene", SCENE),
+        IconIDs.SHADER => new EditorIcon(IconIDs.SHADER, "Shader", SHADER),
+        IconIDs.IMAGE => new EditorIcon(IconIDs.IMAGE, "Image", IMAGE),
+        IconIDs.MATERIAL => new EditorIcon(IconIDs.MATERIAL, "Material", MATERIAL),
+        IconIDs.OBJECT => new EditorIcon(IconIDs.OBJECT, "Object", OBJECT),
+        IconIDs.CODE => new EditorIcon(IconIDs.CODE, "Code", CODE_FILE),
+        IconIDs.CODE_EDITOR => new EditorIcon(IconIDs.CODE_EDITOR, "Code Editor", "\uf573"),
+        IconIDs.COMPONENT => new EditorIcon(IconIDs.COMPONENT, "Component", COMPONENT),
+        IconIDs.TRANSFORM => new EditorIcon(IconIDs.TRANSFORM, "Transform", TRANSFORM),
+        IconIDs.AUDIO => new EditorIcon(IconIDs.AUDIO, "Audio", "\uf028"),
+        IconIDs.CAMERA => new EditorIcon(IconIDs.CAMERA, "Camera", "\uf030"),
+        IconIDs.LIGHT => new EditorIcon(IconIDs.LIGHT, "Light", "\uf0eb"),
+        IconIDs.ANIMATION => new EditorIcon(IconIDs.ANIMATION, "Animation", "\uf008"),
+        IconIDs.FONT => new EditorIcon(IconIDs.FONT, "Font", "\uf031"),
+        IconIDs.VIDEO => new EditorIcon(IconIDs.VIDEO, "Video", "\uf03d"),
+        IconIDs.ARCHIVE => new EditorIcon(IconIDs.ARCHIVE, "Archive", "\uf187"),
+        IconIDs.DATA => new EditorIcon(IconIDs.DATA, "Data", "\uf1c0"),
+        IconIDs.FOLDER => new EditorIcon(IconIDs.FOLDER, "Folder", FOLDER),
+        IconIDs.PREFAB => new EditorIcon(IconIDs.PREFAB, "Prefab", "\uf49e"),
+        IconIDs.SYSTEM => new EditorIcon(IconIDs.SYSTEM, "System", "\uf085"),
+        IconIDs.GEOMETRY => new EditorIcon(IconIDs.GEOMETRY, "Geometry", "\uf5ee"),
+        IconIDs.TEXTURE => new EditorIcon(IconIDs.TEXTURE, "Texture", "\uf009"),
+        IconIDs.SPRITE => new EditorIcon(IconIDs.SPRITE, "Sprite", "\uf1c5"),
+        IconIDs.SPRITE_ATLAS => new EditorIcon(IconIDs.SPRITE_ATLAS, "Sprite Atlas", "\uf302"),
+        IconIDs.TILEMAP => new EditorIcon(IconIDs.TILEMAP, "Tilemap", "\uf84c"),
+        IconIDs.SHADER_FUNCTION => new EditorIcon(IconIDs.SHADER_FUNCTION, "Shader Function", "\uf121"),
+        IconIDs.RENDER_PIPELINE => new EditorIcon(IconIDs.RENDER_PIPELINE, "Render Pipeline", "\uf0e8"),
+        IconIDs.RENDER_TARGET => new EditorIcon(IconIDs.RENDER_TARGET, "Render Target", "\uf140"),
+        IconIDs.POST_PROCESSING => new EditorIcon(IconIDs.POST_PROCESSING, "Post-Processing", "\uf0d0"),
+        IconIDs.PARTICLES => new EditorIcon(IconIDs.PARTICLES, "Particles", "\uf72b"),
+        IconIDs.UI_DOCUMENT => new EditorIcon(IconIDs.UI_DOCUMENT, "UI Document", "\uf108"),
+        IconIDs.CANVAS => new EditorIcon(IconIDs.CANVAS, "Canvas", "\uf5cb"),
+        IconIDs.BUTTON => new EditorIcon(IconIDs.BUTTON, "Button", "\uf152"),
+        IconIDs.CURSOR => new EditorIcon(IconIDs.CURSOR, "Cursor", "\uf245"),
+        IconIDs.AUDIO_MIXER => new EditorIcon(IconIDs.AUDIO_MIXER, "Audio Mixer", "\uf1de"),
+        IconIDs.MICROPHONE => new EditorIcon(IconIDs.MICROPHONE, "Microphone", "\uf130"),
+        IconIDs.MUSIC => new EditorIcon(IconIDs.MUSIC, "Music", "\uf001"),
+        IconIDs.ANIMATION_CLIP => new EditorIcon(IconIDs.ANIMATION_CLIP, "Animation Clip", "\uf144"),
+        IconIDs.BONE => new EditorIcon(IconIDs.BONE, "Bone", "\uf5d7"),
+        IconIDs.PHYSICS => new EditorIcon(IconIDs.PHYSICS, "Physics", "\uf24e"),
+        IconIDs.COLLIDER => new EditorIcon(IconIDs.COLLIDER, "Collider", "\uf546"),
+        IconIDs.RIGID_BODY => new EditorIcon(IconIDs.RIGID_BODY, "Rigid Body", "\uf496"),
+        IconIDs.JOINT => new EditorIcon(IconIDs.JOINT, "Joint", "\uf0c1"),
+        IconIDs.TRIGGER => new EditorIcon(IconIDs.TRIGGER, "Trigger", "\uf0e7"),
+        IconIDs.TERRAIN => new EditorIcon(IconIDs.TERRAIN, "Terrain", "\uf6fc"),
+        IconIDs.NAVIGATION => new EditorIcon(IconIDs.NAVIGATION, "Navigation", "\uf14e"),
+        IconIDs.WAYPOINT => new EditorIcon(IconIDs.WAYPOINT, "Waypoint", "\uf3c5"),
+        IconIDs.GRID => new EditorIcon(IconIDs.GRID, "Grid", "\uf00a"),
+        IconIDs.LAYER => new EditorIcon(IconIDs.LAYER, "Layer", "\uf5fd"),
+        IconIDs.INPUT => new EditorIcon(IconIDs.INPUT, "Input", "\uf11c"),
+        IconIDs.GAMEPAD => new EditorIcon(IconIDs.GAMEPAD, "Gamepad", GAMEPAD),
+        IconIDs.SCRIPT => new EditorIcon(IconIDs.SCRIPT, "Script", CODE_FILE),
+        IconIDs.SCRIPT_ASSEMBLY => new EditorIcon(IconIDs.SCRIPT_ASSEMBLY, "Script Assembly", "\uf247"),
+        IconIDs.TEXT => new EditorIcon(IconIDs.TEXT, "Text", "\uf15c"),
+        IconIDs.BINARY => new EditorIcon(IconIDs.BINARY, "Binary", "\uf0a0"),
+        IconIDs.PACKAGE => new EditorIcon(IconIDs.PACKAGE, "Package", "\uf466"),
+        IconIDs.SETTINGS => new EditorIcon(IconIDs.SETTINGS, "Settings", "\uf013"),
+        IconIDs.BUILD => new EditorIcon(IconIDs.BUILD, "Build", "\uf0ad"),
+        IconIDs.PLUGIN => new EditorIcon(IconIDs.PLUGIN, "Plugin", "\uf1e6"),
+        IconIDs.HIERARCHY => new EditorIcon(IconIDs.HIERARCHY, "Hierarchy", HIERARCHY),
+        IconIDs.INSPECTOR => new EditorIcon(IconIDs.INSPECTOR, "Inspector", INSPECTOR),
+        IconIDs.STATISTICS => new EditorIcon(IconIDs.STATISTICS, "Statistics", STATS),
+        IconIDs.INNO => new EditorIcon(IconIDs.INNO, "InnoEngine", INNO),
+        IconIDs.GRAPH => new EditorIcon(IconIDs.GRAPH, "Graph", "\uf126"),
+        IconIDs.CONSOLE => new EditorIcon(IconIDs.CONSOLE, "Console", CONSOLE),
+        IconIDs.PROFILER => new EditorIcon(IconIDs.PROFILER, "Profiler", "\uf625"),
+        IconIDs.DEBUG => new EditorIcon(IconIDs.DEBUG, "Debug", BUG),
+        IconIDs.INFO => new EditorIcon(IconIDs.INFO, "Info", CIRCLE_INFO),
+        IconIDs.WARNING => new EditorIcon(IconIDs.WARNING, "Warning", TRIANGLE_EXCLAMATION),
+        IconIDs.ERROR => new EditorIcon(IconIDs.ERROR, "Error", CIRCLE_XMARK),
+        IconIDs.PLAY => new EditorIcon(IconIDs.PLAY, "Play", PLAY),
+        IconIDs.PAUSE => new EditorIcon(IconIDs.PAUSE, "Pause", PAUSE),
+        IconIDs.STOP => new EditorIcon(IconIDs.STOP, "Stop", STOP),
+        IconIDs.SAVE => new EditorIcon(IconIDs.SAVE, "Save", SAVE),
+        IconIDs.UNDO => new EditorIcon(IconIDs.UNDO, "Undo", UNDO),
+        IconIDs.REDO => new EditorIcon(IconIDs.REDO, "Redo", REDO),
+        _ => null
+    };
 }
 
 internal readonly record struct EditorIcon(

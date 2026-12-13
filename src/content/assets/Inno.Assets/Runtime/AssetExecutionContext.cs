@@ -10,7 +10,7 @@ namespace Inno.Assets;
 /// This type is a composition boundary for Editor and Player hosts. Game code should use
 /// <see cref="Assets"/> instead of managing execution scopes directly.
 /// </remarks>
-public static class AssetExecutionContext
+public sealed class AssetExecutionContext
 {
     /// <summary>
     /// Gets the asset lookup bound to the current asynchronous execution context.
@@ -32,7 +32,7 @@ public static class AssetExecutionContext
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="assets"/> is <see langword="null"/>.
     /// </exception>
-    public static IDisposable EnterScope(IAssetLookup assets)
+    public IDisposable EnterScope(IAssetLookup assets)
     {
         ArgumentNullException.ThrowIfNull(assets);
         return ExecutionBindingManager.instance.Enter<BindingKey, IAssetLookup>(assets);

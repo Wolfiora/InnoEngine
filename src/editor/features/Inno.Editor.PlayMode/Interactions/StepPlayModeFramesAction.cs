@@ -11,22 +11,22 @@ internal sealed class StepPlayModeFramesAction(IEditorPlayMode playMode) : Edito
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionArgumentContext<EditorFrameStep> context)
         => playMode.isPaused
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Pause Play Mode before stepping frames.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("Pause Play Mode before stepping frames.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<EditorFrameStep> context)
     {
         if (context.argument.frames is < 1 or > EditorFrameStep.MAX_FRAMES)
         {
-            return EditorActionResult.Failure(
+            return new EditorActionResult(
                 EditorActionStatus.InvalidArguments,
                 $"Frames must be between 1 and {EditorFrameStep.MAX_FRAMES}."
             );
         }
         return playMode.Step(context.argument.frames)
-               ? EditorActionResult.Success()
-               : EditorActionResult.Failure(
+               ? new EditorActionResult()
+               : new EditorActionResult(
                    EditorActionStatus.Unavailable,
                    "The Play Mode request was rejected in state " + playMode.state + "."
                );

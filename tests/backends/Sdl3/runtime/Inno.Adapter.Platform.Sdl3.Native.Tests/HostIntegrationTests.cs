@@ -27,7 +27,8 @@ public sealed unsafe class HostIntegrationTests
             return;
         }
 
-        var host = new FailingHost();
+        using var module = new Sdl3NativeModule();
+        var host = new FailingHost(module);
         using var app = new Sdl3PlatformApplication(host);
         Assert.Throws<InvalidOperationException>(() => app.CreateWindow(new PlatformWindowOptions
         {
@@ -37,7 +38,7 @@ public sealed unsafe class HostIntegrationTests
             visible = false
         }));
         Assert.Empty(app.GetWindows());
-        Assert.True(SDL.Raw.GetWindowFromId(host.lastID) is null);
+        Assert.True(module.context.Raw.GetWindowFromId(host.lastID) is null);
     }
 
     [Fact]
@@ -49,7 +50,8 @@ public sealed unsafe class HostIntegrationTests
             return;
         }
 
-        var host = new FailingHost { failSurface = false };
+        using var module = new Sdl3NativeModule();
+        var host = new FailingHost(module) { failSurface = false };
         using var app = new Sdl3PlatformApplication(host);
         using Sdl3PlatformWindow window = app.CreateWindow(new PlatformWindowOptions
         {
@@ -62,7 +64,7 @@ public sealed unsafe class HostIntegrationTests
         Assert.Equal(1, host.calls);
     }
 
-    private sealed class FailingHost : ISdl3HostIntegration
+    private sealed class FailingHost(Sdl3NativeModule module) : ISdl3HostIntegration
     {
         private readonly ISdl3HostIntegration m_inner = NativeHostFixture.Create();
         internal bool failSurface = true;
@@ -70,21 +72,28 @@ public sealed unsafe class HostIntegrationTests
         internal int calls;
         public Sdl3HostCapabilities capabilities { get; } = new(multipleWindows: false, liveResize: false);
 
-        public void ConfigureInitialization() => m_inner.ConfigureInitialization();
+        public void ConfigureInitialization(Sdl3WindowOperations operations) => m_inner.ConfigureInitialization(operations);
 
-        public nint CreateWindow(PlatformWindowOptions options)
-        {
+        public nint CreateWindow(
+            Sdl3WindowOperations operations,
+            PlatformWindowOptions options
+        ) {
             calls++;
-            nint handle = m_inner.CreateWindow(options);
-            lastID = SDL.Raw.GetWindowId((SDLWindow*)handle);
+            nint handle = m_inner.CreateWindow(operations, options);
+            lastID = module.context.Raw.GetWindowId((SDLWindow*)handle);
             return handle;
         }
 
-        public PlatformNativeHandles ResolveNativeSurface(nint windowHandle)
-            => failSurface
-               ? throw new InvalidOperationException("Injected surface inspection failure.")
-               : m_inner.ResolveNativeSurface(windowHandle);
+        public PlatformNativeHandles ResolveNativeSurface(
+            Sdl3WindowOperations operations,
+            nint windowHandle
+        ) => failSurface
+             ? throw new InvalidOperationException("Injected surface inspection failure.")
+             : m_inner.ResolveNativeSurface(operations, windowHandle);
 
-        public bool GetInitialFocus(nint windowHandle) => false;
+        public bool GetInitialFocus(
+            Sdl3WindowOperations operations,
+            nint windowHandle
+        ) => false;
     }
 }

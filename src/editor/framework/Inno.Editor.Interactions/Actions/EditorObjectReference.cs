@@ -14,6 +14,23 @@ namespace Inno.Editor.Interactions;
 public readonly record struct EditorObjectReference
 {
     /// <summary>
+    /// Captures an object's identities on its owner thread without retaining the object.
+    /// </summary>
+    /// <param name="target">
+    /// The borrowed live object.
+    /// </param>
+    /// <exception cref="InvalidOperationException">
+    /// The target no longer belongs to a live identity domain.
+    /// </exception>
+    public EditorObjectReference(IdentityObject target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        RuntimeIdentity runtime = target.identity.runtimeIdentity
+                                  ?? throw new InvalidOperationException("The editor target is no longer live.");
+        this = new EditorObjectReference(runtime, target.identity.persistentID);
+    }
+
+    /// <summary>
     /// Creates a neutral reference to an object in an existing identity domain.
     /// </summary>
     /// <param name="runtimeIdentity">
@@ -46,24 +63,4 @@ public readonly record struct EditorObjectReference
     /// Gets the persistent identity to compare with the resolved object.
     /// </summary>
     public Guid persistentID { get; }
-
-    /// <summary>
-    /// Captures an object's identities on its owner thread without retaining the object.
-    /// </summary>
-    /// <param name="target">
-    /// The borrowed live object.
-    /// </param>
-    /// <returns>
-    /// An immutable reference that remains readable after the object retires.
-    /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// The target no longer belongs to a live identity domain.
-    /// </exception>
-    public static EditorObjectReference Capture(IdentityObject target)
-    {
-        ArgumentNullException.ThrowIfNull(target);
-        RuntimeIdentity runtime = target.identity.runtimeIdentity
-                                  ?? throw new InvalidOperationException("The editor target is no longer live.");
-        return new EditorObjectReference(runtime, target.identity.persistentID);
-    }
 }

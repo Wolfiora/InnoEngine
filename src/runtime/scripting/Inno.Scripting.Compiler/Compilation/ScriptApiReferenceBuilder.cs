@@ -16,6 +16,8 @@ namespace Inno.Scripting.Compiler;
 
 internal sealed class ScriptApiReferenceBuilder
 {
+    private readonly ScriptApiDocumentationBuilder m_documentation = new();
+    private readonly FileLeaseSource m_leases = new();
     private readonly ConditionalWeakTable<ScriptApiProfile, string> m_contracts = new();
 
     internal string[] GetImplementationPaths(
@@ -47,7 +49,7 @@ internal sealed class ScriptApiReferenceBuilder
         ScriptApiTypeExport[] allExports = profile.exports
             .SelectMany(static export => export.exports)
             .ToArray();
-        ScriptApiDocumentationBuilder.Inputs documentationInputs = ScriptApiDocumentationBuilder.Capture(allExports);
+        ScriptApiDocumentationBuilder.Inputs documentationInputs = m_documentation.Capture(allExports);
         string contractFingerprint = m_contracts.GetValue(profile, CreateFingerprint);
         string fingerprint = Convert.ToHexStringLower(
             SHA256.HashData(
@@ -64,7 +66,7 @@ internal sealed class ScriptApiReferenceBuilder
         );
         string directory = Path.Combine(options.scriptApiDirectory, profile.name, fingerprint);
         Directory.CreateDirectory(Path.GetDirectoryName(directory)!);
-        using FileLease generation = FileLease.AcquireAsync(directory + ".lock", TimeSpan.FromMinutes(2), cancellationToken)
+        using FileLease generation = m_leases.AcquireAsync(directory + ".lock", TimeSpan.FromMinutes(2), cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -142,17 +144,17 @@ internal sealed class ScriptApiReferenceBuilder
             }
             ideReferencePaths.Add(referencePath);
         }
-        ScriptApiDocumentationBuilder.Verify(documentationInputs);
+        m_documentation.Verify(documentationInputs);
         new ScriptApiArtifactCache().Collect(options.scriptApiDirectory, new[] { directory, baseReferences?.cacheDirectory });
         string readers = directory + ".readers";
         if (!File.Exists(readers))
         {
-            using FileLease creation = FileLease.AcquireAsync(readers, TimeSpan.Zero, cancellationToken)
+            using FileLease creation = m_leases.AcquireAsync(readers, TimeSpan.Zero, cancellationToken)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult();
         }
-        FileLease lease = FileLease.AcquireSharedAsync(readers, TimeSpan.Zero, cancellationToken)
+        FileLease lease = m_leases.AcquireSharedAsync(readers, TimeSpan.Zero, cancellationToken)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -365,7 +367,7 @@ internal sealed class ScriptApiReferenceBuilder
                 static group => group.First().apiNamespace,
                 StringComparer.Ordinal
             );
-        ScriptApiDocumentationBuilder.Write(
+        m_documentation.Write(
             Path.ChangeExtension(referencePath, ".xml"),
             assemblyName,
             exports,

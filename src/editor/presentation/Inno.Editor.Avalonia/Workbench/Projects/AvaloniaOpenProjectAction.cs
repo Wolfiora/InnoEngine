@@ -17,8 +17,8 @@ internal sealed class AvaloniaOpenProjectAction(
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => projects.canPick
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("The project picker is unavailable or already open.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("The project picker is unavailable or already open.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext context)
@@ -26,10 +26,10 @@ internal sealed class AvaloniaOpenProjectAction(
         context.cancellationToken.ThrowIfCancellationRequested();
         if (GetReason() is { } reason)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, reason);
+            return new EditorActionResult(EditorActionStatus.Unavailable, reason);
         }
         projects.Pick(GetReason);
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 
     private string? GetReason()

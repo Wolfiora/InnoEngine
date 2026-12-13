@@ -27,6 +27,7 @@ internal sealed partial class AvaloniaInspector
     internal const string REDO = "editor/redo";
 
     private const string MIXED_VALUE = "Mixed";
+    private readonly RotationFactory m_rotations = new();
 
     private readonly Dictionary<(EditorObjectReference target, string property, string axis), TextBox> m_inspectorInputs = [];
     private EditorEditGesture? m_inspectorGesture;
@@ -116,7 +117,7 @@ internal sealed partial class AvaloniaInspector
                 },
                 canEdit: canEditCollection,
                 view: new CollectionFieldView(
-                    $"scene/{target.persistentID:N}/{InspectorCollectionOrder.Fingerprint(property.inspection.name)}",
+                    $"scene/{target.persistentID:N}/{m_collectionKeys.Fingerprint(property.inspection.name)}",
                     property.captured?.mapKeyCaptions
                 )
             );
@@ -189,6 +190,7 @@ internal sealed partial class AvaloniaInspector
                 case EditorActionValueKind.Integer:
                 case EditorActionValueKind.Number:
                     var numberInput = new ScrubbableNumberInput(
+                        m_inspectorControls,
                         contract.kind,
                         property.inspection.minimum,
                         property.inspection.maximum,
@@ -244,7 +246,7 @@ internal sealed partial class AvaloniaInspector
         {
             return null;
         }
-        Type? type = InspectionMetadata.Resolve(ownerType, name) switch
+        Type? type = m_inspectionMetadata.Resolve(ownerType, name) switch
         {
             FieldInfo field => field.FieldType,
             PropertyInfo member => member.PropertyType,
@@ -256,7 +258,7 @@ internal sealed partial class AvaloniaInspector
         }
 
         var assetType = new WeakReference<Type>(type);
-        ComboBox picker = AvaloniaFormFields.SelectAssetReference(
+        ComboBox picker = m_formFields.SelectAssetReference(
             label,
             value.GetString(),
             () => (
@@ -357,6 +359,7 @@ internal sealed partial class AvaloniaInspector
             TextBlock axis = InspectorLabel(memberLabel);
             axis.Classes.Add("inspector-axis");
             var input = new ScrubbableNumberInput(
+                m_inspectorControls,
                 kind,
                 property.inspection.minimum,
                 property.inspection.maximum,
@@ -400,8 +403,8 @@ internal sealed partial class AvaloniaInspector
                         return;
                     }
                     Quaternion quaternion = batch
-                                            ? Quaternion.FromEulerAnglesXYZDegrees(euler).normalized
-                                            : Quaternion.FromEulerAnglesZYXDegrees(euler).normalized;
+                                            ? m_rotations.FromEulerAnglesXYZDegrees(euler).normalized
+                                            : m_rotations.FromEulerAnglesZYXDegrees(euler).normalized;
                     replacement["x"] = quaternion.x;
                     replacement["y"] = quaternion.y;
                     replacement["z"] = quaternion.z;
@@ -707,7 +710,7 @@ internal sealed partial class AvaloniaInspector
         return batch ? quaternion.ToEulerAnglesXYZDegrees() : quaternion.ToEulerAnglesZYXDegrees();
     }
 
-    private static bool MatchesJson(
+    private bool MatchesJson(
         JsonElement value,
         string json
     ) {
@@ -715,7 +718,7 @@ internal sealed partial class AvaloniaInspector
         return JsonElement.DeepEquals(value, document.RootElement);
     }
 
-    private static ScenePropertyAssignment PropertyAssignment(
+    private ScenePropertyAssignment PropertyAssignment(
         ScenePropertySnapshot property,
         string json
     ) => new()

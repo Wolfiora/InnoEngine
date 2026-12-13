@@ -28,6 +28,9 @@ internal sealed class GameBuildPipeline
     private readonly BuildSnapshotFingerprint m_buildSnapshotFingerprint = new();
     private readonly ContentPackWriter m_contentPackWriter = new();
     private readonly PlayerCodeCompositionWriter m_playerCodeCompositionWriter = new();
+    private readonly RuntimeManifestEnvelope m_envelope = new();
+    private readonly AssetSample m_assetSample = new();
+    private readonly ProcessDirectoryStore m_directories = new();
     private readonly AssetPipeline m_assets;
     private readonly PluginEnvironment m_plugins;
     private readonly ProjectSettingsStore m_settings;
@@ -84,12 +87,12 @@ internal sealed class GameBuildPipeline
         using PlayerSupportPackLease supportPackLease = m_supportPacks.Acquire(request.profile.target, target, cancellationToken);
         string supportPack = supportPackLease.directory;
         m_assets.WaitForIdle();
-        AssetPath startupPath = AssetPath.Parse(request.profile.startupScene);
+        var startupPath = new AssetPath(request.profile.startupScene);
         if (!m_assets.TryGetAssetType(startupPath, out Type? sceneType) || sceneType != typeof(SceneAsset))
         {
             throw new InvalidOperationException($"Startup scene '{startupPath}' is not an imported Scene asset.");
         }
-        if (AssetSample.IsRuntimeExcluded(startupPath, isDirectory: false))
+        if (m_assetSample.IsRuntimeExcluded(startupPath, isDirectory: false))
         {
             throw new InvalidOperationException(
                 $"Startup scene '{startupPath}' belongs to an authoring-only '~' sample directory "
@@ -106,7 +109,7 @@ internal sealed class GameBuildPipeline
         progress?.Report(new BuildProgress("snapshot", 0.05d, "Captured the combined authoring generation."));
 
         Directory.CreateDirectory(outputRoot);
-        using ProcessOwnedDirectory stagingOwner = await ProcessOwnedDirectory.CreateAsync(
+        using ProcessOwnedDirectory stagingOwner = await m_directories.CreateAsync(
             outputRoot,
             cancellationToken
         ).ConfigureAwait(false);
@@ -170,10 +173,8 @@ internal sealed class GameBuildPipeline
             string[] managedDependencies = assemblies.Select(static path => Path.GetFileNameWithoutExtension(path))
                 .Where(name => !moduleAssemblies.Contains(name))
                 .ToArray();
-            byte[] runtimeManifest = RuntimeManifestEnvelope.Encode(
-                CreateManifest(request.profile, plugins, runtimeModules),
-                serialization
-            );
+            GameRuntimeManifest manifest = CreateManifest(request.profile, plugins, runtimeModules);
+            byte[] runtimeManifest = m_envelope.Encode(manifest, serialization);
             EnsureGenerationUnchanged(assetRevision, pluginRevision, settingsRevision);
             progress?.Report(new BuildProgress("prepare", 0.28d, "Prepared the runtime script and manifest generation."));
 
@@ -240,7 +241,7 @@ internal sealed class GameBuildPipeline
             ).ConfigureAwait(false);
             await m_playerCodeCompositionWriter.WriteAsync(
                 playerLink,
-                GameCodeDeployment.FromManifest(runtimeModules),
+                manifest.CreateDeployment(),
                 managedDependencies,
                 stagingToken
             ).ConfigureAwait(false);
@@ -428,7 +429,7 @@ internal sealed class GameBuildPipeline
             applicationId = profile.applicationId,
             persistentDataPath = profile.persistentDataPath,
             productName = profile.productName,
-            startupScene = AssetPath.Parse(profile.startupScene).ToString(),
+            startupScene = new AssetPath(profile.startupScene).ToString(),
             windowWidth = profile.windowWidth,
             windowHeight = profile.windowHeight,
             modules = modules,

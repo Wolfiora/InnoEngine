@@ -117,13 +117,6 @@ internal sealed class SerializationMetadataScope
         return code.ToString();
     }
 
-    internal static bool CanExtend(INamedTypeSymbol owner)
-        => owner.TypeParameters.Length == 0 && !owner.IsFileLocal && owner.DeclaringSyntaxReferences.Length > 0
-           && owner.DeclaringSyntaxReferences.All(static reference => (
-               reference.GetSyntax() is TypeDeclarationSyntax syntax
-               && syntax.Modifiers.Any(SyntaxKind.PartialKeyword)
-           ));
-
     private string ChildName(
         SerializationMetadataScope child,
         bool root

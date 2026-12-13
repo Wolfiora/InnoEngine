@@ -12,8 +12,10 @@ namespace Inno.Content;
 /// <summary>
 /// Verifies complete encoded and decoded identities before transferring a pack into an immutable store.
 /// </summary>
-public static class ContentPackReader
+public sealed class ContentPackReader
 {
+    private readonly ContentPackIndexCodec m_contentPackIndexCodec = new();
+
     /// <summary>
     /// Takes ownership of a readable seekable pack and validates all bytes, entries, and budgets.
     /// </summary>
@@ -41,7 +43,7 @@ public static class ContentPackReader
     /// <exception cref="OperationCanceledException">
     /// Validation was canceled; the input stream is disposed.
     /// </exception>
-    public static PackContentStore Open(
+    public PackContentStore Open(
         Stream pack,
         ContentPackDescriptor descriptor,
         SerializationGeneration serialization,
@@ -91,7 +93,7 @@ public static class ContentPackReader
                     throw new InvalidDataException("The content inventory exceeds its declared length.");
                 }
             }
-            ContentPackIndex index = ContentPackIndexCodec.Decode(indexBytes, serialization);
+            ContentPackIndex index = m_contentPackIndexCodec.Decode(indexBytes, serialization);
             if (index.entries.Count != payloads.Count || index.entries.Count > limits.entryCount
                 || index.totalLength > limits.totalBytes
             ) {
@@ -128,7 +130,7 @@ public static class ContentPackReader
         }
     }
 
-    private static Dictionary<ContentKey, ZipArchiveEntry> ReadInventory(
+    private Dictionary<ContentKey, ZipArchiveEntry> ReadInventory(
         ZipArchive archive,
         ContentReadLimits limits
     ) {
@@ -162,7 +164,7 @@ public static class ContentPackReader
         return entries;
     }
 
-    private static string Hash(
+    private string Hash(
         Stream input,
         long expectedLength,
         CancellationToken cancellationToken

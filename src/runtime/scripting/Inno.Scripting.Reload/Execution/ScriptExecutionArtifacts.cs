@@ -19,6 +19,8 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
     private const int COPY_BUFFER_SIZE = 65_536;
     private const string CONTENT_PREFIX = "content-";
     private const string CONTENT_SUFFIX = ".pack";
+    private readonly ProcessDirectoryStore m_directories = new();
+    private readonly PathBoundary m_paths = new();
 
     private readonly Verifier m_verifier = new();
     private readonly string m_root;
@@ -57,14 +59,14 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
             }
             if (m_recoveryDirectory is string recovery)
             {
-                ProcessOwnedDirectory.RetireForCurrentProcessAsync(recovery).AsTask().GetAwaiter().GetResult();
+                m_directories.RetireForCurrentProcessAsync(recovery).AsTask().GetAwaiter().GetResult();
                 m_recoveryDirectory = null;
             }
             if (m_owner.m_references == 1)
             {
                 if (m_owner.m_directory is string directory)
                 {
-                    ProcessOwnedDirectory.RetireForCurrentProcessAsync(directory).AsTask().GetAwaiter().GetResult();
+                    m_directories.RetireForCurrentProcessAsync(directory).AsTask().GetAwaiter().GetResult();
                     m_owner.m_directory = null;
                 }
                 m_compilation.Dispose();
@@ -95,8 +97,7 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
         // A crashed module loader can leave generated files in its private directory.
         // Rebuild only the fingerprinted closure and have the fresh worker verify every byte.
         Guid directoryID = Guid.NewGuid();
-        string path = await ProcessOwnedDirectory
-            .CreateForProcessAsync(m_root, directoryID.ToString("N"), cancellationToken)
+        string path = await m_directories.CreateForProcessAsync(m_root, directoryID.ToString("N"), cancellationToken)
             .ConfigureAwait(false);
         m_recoveryDirectory = path;
         await DeployAsync(generation with { directoryID = directoryID }, m_owner.m_directory!, null, channel, cancellationToken)
@@ -126,10 +127,9 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
             combined.Add(packName, packHash);
             fingerprints = combined;
         }
-        await ProcessOwnedDirectory.RetireExitedAsync(m_root, cancellationToken).ConfigureAwait(false);
+        await m_directories.RetireExitedAsync(m_root, cancellationToken).ConfigureAwait(false);
         Guid directoryID = Guid.NewGuid();
-        string path = await ProcessOwnedDirectory
-            .CreateForProcessAsync(m_root, directoryID.ToString("N"), cancellationToken)
+        string path = await m_directories.CreateForProcessAsync(m_root, directoryID.ToString("N"), cancellationToken)
             .ConfigureAwait(false);
         m_directory = path;
         var generation = new ScriptExecutionGeneration(
@@ -167,8 +167,8 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             string input = contentPackPath is not null && file == generation.contentPack
-                           ? PathBoundary.RequireUnlinkedPath(Path.GetDirectoryName(contentPackPath!)!, contentPackPath!)
-                           : PathBoundary.RequireUnlinkedPath(source, Path.Combine(source, file));
+                           ? m_paths.RequireUnlinkedPath(Path.GetDirectoryName(contentPackPath!)!, contentPackPath!)
+                           : m_paths.RequireUnlinkedPath(source, Path.Combine(source, file));
             using var reader = new FileStream(
                 input,
                 FileMode.Open,
@@ -204,6 +204,9 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
 
     internal sealed class Verifier
     {
+        private readonly ProcessDirectoryStore m_directories = new();
+        private readonly PathBoundary m_paths = new();
+
         internal async Task<string> VerifyAsync(
             string projectDirectory,
             ScriptExecutionGeneration generation,
@@ -212,7 +215,7 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
             Validate(generation);
             string root = GetRoot(projectDirectory);
             string directory = Path.Combine(root, generation.directoryID.ToString("N"));
-            ProcessOwnedDirectory.RegisterCurrentProcess(root, directory);
+            m_directories.RegisterCurrentProcess(root, directory);
             foreach (string entry in Directory.EnumerateFileSystemEntries(directory))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -224,7 +227,7 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
             long remaining = BYTE_LIMIT;
             foreach ((string file, string fingerprint) in generation.artifacts)
             {
-                string path = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, file));
+                string path = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, file));
                 using var stream = new FileStream(
                     path,
                     FileMode.Open,

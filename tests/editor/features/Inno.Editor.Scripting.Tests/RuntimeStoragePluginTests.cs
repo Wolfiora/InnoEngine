@@ -84,6 +84,7 @@ public sealed class RuntimeStoragePluginTests : ScriptingPipelineFixture
         ScriptingFixture fixture,
         params (string storage, string command)[] runs
     ) {
+        var assetExecutionContext = new AssetExecutionContext();
         RuntimeSession[] sessions = runs.Select(run => CreateSession(fixture, run.storage)).ToArray();
         try
         {
@@ -92,7 +93,7 @@ public sealed class RuntimeStoragePluginTests : ScriptingPipelineFixture
             for (int index = 0; index < runs.Length; index++)
             {
                 using IDisposable scope = sessions[index].EnterExecutionScope();
-                using IDisposable assets = AssetExecutionContext.EnterScope(fixture.assets);
+                using IDisposable assets = assetExecutionContext.EnterScope(fixture.assets);
                 GameScene scene = SceneManager.LoadNewScene(runs[index].command);
                 type = fixture.ResolveActiveType("StoredSnapshotSystem");
                 scene.AddSystem(type);
@@ -120,7 +121,7 @@ public sealed class RuntimeStoragePluginTests : ScriptingPipelineFixture
         referenceResolvers = [fixture.assets],
         createSubsystems = _ =>
         [
-            RuntimeSubsystemBinding.For(_ => new StorageRuntime(new FileSystemApplicationStorage(storage)))
+            new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(new FileSystemApplicationStorage(storage)))
         ]
     });
 
@@ -161,7 +162,7 @@ public sealed class RuntimeStoragePluginTests : ScriptingPipelineFixture
 
             protected override void Start()
             {
-                TextAsset definition = Assets.Load<TextAsset>(AssetPath.Project("definition.txt"));
+                TextAsset definition = Assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "definition.txt"));
                 string[] command = scene.name.Split(':');
                 if (command[0] == "save")
                 {
@@ -200,7 +201,7 @@ public sealed class RuntimeStoragePluginTests : ScriptingPipelineFixture
                 {
                 }
                 Storage.WriteAsync(TRUNCATED, saved.AsMemory(0, saved.Length / 2)).AsTask().GetAwaiter().GetResult();
-                TextAsset optional = Assets.Load<TextAsset>(AssetPath.Project("optional.txt"));
+                TextAsset optional = Assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "optional.txt"));
                 byte[] referencing = SessionSnapshots.Serialize(new StoredProgress { inventory = [new StoredItem { definition = optional }] });
                 Storage.WriteAsync(MISSING, referencing).AsTask().GetAwaiter().GetResult();
             }

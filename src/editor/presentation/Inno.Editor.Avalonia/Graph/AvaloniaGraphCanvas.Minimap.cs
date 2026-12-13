@@ -9,7 +9,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaGraphCanvas
 {
-    private static readonly ImmutableBlurEffect MINIMAP_BLUR = new(3);
+    private readonly ImmutableBlurEffect m_minimapBlur = new(3);
     private bool m_minimapHovered;
 
     private void SetMinimapHover(bool hovered)
@@ -56,7 +56,7 @@ internal sealed partial class AvaloniaGraphCanvas
         using DrawingContext.PushedState opacity = context.PushOpacity(m_minimapHovered ? 0.32 : 0.94);
         if (m_minimapHovered)
         {
-            using DrawingContext.PushedState blur = context.PushEffect(MINIMAP_BLUR, map);
+            using DrawingContext.PushedState blur = context.PushEffect(m_minimapBlur, map);
             DrawMapContents();
         }
         else

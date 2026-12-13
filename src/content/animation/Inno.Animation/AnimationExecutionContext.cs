@@ -6,7 +6,7 @@ namespace Inno.Animation;
 /// <summary>
 /// Binds one animation service to the current asynchronous execution context.
 /// </summary>
-public static class AnimationExecutionContext
+public sealed class AnimationExecutionContext
 {
     /// <summary>
     /// Gets the animation service bound to the current execution context.
@@ -22,7 +22,7 @@ public static class AnimationExecutionContext
     /// <returns>
     /// A strict last-in-first-out execution scope.
     /// </returns>
-    public static IDisposable EnterScope(IAnimationService animation)
+    public IDisposable EnterScope(IAnimationService animation)
     {
         ArgumentNullException.ThrowIfNull(animation);
         return ExecutionBindingManager.instance.Enter<BindingKey, IAnimationService>(animation);

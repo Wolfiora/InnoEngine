@@ -15,6 +15,8 @@ namespace Inno.Tooling.Documentation.Integration.Tests;
 [Collection(nameof(DocumentationSnapshotFixture))]
 public sealed class DocumentationSnapshotTests : DocumentationSnapshotFixture
 {
+    private readonly FileLeaseSource m_leases = new();
+
     [Fact]
     public async Task RestoredImmutablePayloadsAcquireLocalOwnershipBeforeOpening()
     {
@@ -430,7 +432,7 @@ public sealed class DocumentationSnapshotTests : DocumentationSnapshotFixture
         {
             Write($"content/en/new-{index}.md", Page($"new-{index}", $"New {index}", "New generation content.\n"));
         }
-        using (await FileLease.AcquireAsync(Path.Combine(cache, "leases", key + ".lock"), Timeout.InfiniteTimeSpan, cancellation.Token))
+        using (await m_leases.AcquireAsync(Path.Combine(cache, "leases", key + ".lock"), Timeout.InfiniteTimeSpan, cancellation.Token))
         {
             Task<DocumentationResult> preparation = DocumentationStore.IndexAsync(m_root, source, cache, cancellation.Token);
             try

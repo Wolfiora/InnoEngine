@@ -16,6 +16,8 @@ namespace Inno.Rendering.Shaders.Native.Tests;
 [SupportedOSPlatform("macos")]
 public sealed class ShaderTypedNativeCompilationTests
 {
+    private readonly MacOSArm64BgfxShaderProfiles m_shaderProfiles = new();
+
     [MetalShaderFact]
     public async Task EveryRectangularMatrixShapeSupportsColumnConstructionAndExtraction()
     {
@@ -25,7 +27,7 @@ public sealed class ShaderTypedNativeCompilationTests
         {
                 var builder = new ShaderIrBuilder();
             ShaderIrValue matrix = builder.Construct(
-                ShaderSourceType.Atomic($"float{columns}x{rows}"),
+                new ShaderSourceType($"float{columns}x{rows}"),
                 Enumerable.Range(1, columns * rows).Select(value => builder.Constant((float)value)).ToArray()
             );
             ShaderIrValue product = builder.Binary(ShaderIrOperation.Multiply, matrix, matrix);
@@ -34,7 +36,7 @@ public sealed class ShaderTypedNativeCompilationTests
             ShaderIrValue last = builder.Extract(column, rows - 1);
             AssertSuccess(
                 await CompileAsync(
-                    Fragment(builder, builder.Construct(ShaderSourceType.Atomic("float4"), first, last, first, builder.Constant(1f)))
+                    Fragment(builder, builder.Construct(new ShaderSourceType("float4"), first, last, first, builder.Constant(1f)))
                 )
             );
         }
@@ -70,7 +72,7 @@ public sealed class ShaderTypedNativeCompilationTests
         )["return"];
         ShaderIrValue b = builder.Call(second, "metal", new Dictionary<string, ShaderIrValue> { ["value"] = a })["return"];
         AssertSuccess(
-            await CompileAsync(Fragment(builder, builder.Construct(ShaderSourceType.Atomic("float4"), a, b, a, builder.Constant(1f))))
+            await CompileAsync(Fragment(builder, builder.Construct(new ShaderSourceType("float4"), a, b, a, builder.Constant(1f))))
         );
     }
 
@@ -86,10 +88,10 @@ public sealed class ShaderTypedNativeCompilationTests
             """);
         var builder = new ShaderIrBuilder();
         ShaderSourceType surfaceType = module.function!.returnType;
-        ShaderIrValue uv = builder.Construct(ShaderSourceType.Atomic("float2"), builder.Constant(0.2f), builder.Constant(0.4f));
+        ShaderIrValue uv = builder.Construct(new ShaderSourceType("float2"), builder.Constant(0.2f), builder.Constant(0.4f));
         ShaderIrValue surface = builder.Construct(surfaceType, uv, builder.Constant(0.5f));
         ShaderIrValue weights = builder.Construct(
-            ShaderSourceType.ArrayOf(ShaderSourceType.Atomic("float"), 2),
+            new ShaderSourceType(new ShaderSourceType("float"), 2),
             builder.Constant(0.5f),
             builder.Constant(1f)
         );
@@ -101,7 +103,7 @@ public sealed class ShaderTypedNativeCompilationTests
         });
         ShaderIrValue result = builder.Extract(values["return"], 1);
         ShaderIrValue color = builder.Construct(
-            ShaderSourceType.Atomic("float4"),
+            new ShaderSourceType("float4"),
             result,
             builder.Extract(values["output.uv"], 0),
             result,
@@ -118,9 +120,9 @@ public sealed class ShaderTypedNativeCompilationTests
             "vec4 Shade(sampler2D image, vec2 uv, vec4 tint) { return texture2D(image, uv) * tint; }"
         );
         var builder = new ShaderIrBuilder();
-        ShaderIrValue image = builder.Input("texture-id", ShaderSourceType.Atomic("sampled-texture2d"));
-        ShaderIrValue tint = builder.Input("tint-id", ShaderSourceType.Atomic("float4"));
-        ShaderIrValue uv = builder.Input("uv-id", ShaderSourceType.Atomic("float2"));
+        ShaderIrValue image = builder.Input("texture-id", new ShaderSourceType("sampled-texture2d"));
+        ShaderIrValue tint = builder.Input("tint-id", new ShaderSourceType("float4"));
+        ShaderIrValue uv = builder.Input("uv-id", new ShaderSourceType("float2"));
         ShaderIrValue color = builder.Call(
             module,
             "metal",
@@ -149,8 +151,8 @@ public sealed class ShaderTypedNativeCompilationTests
     public async Task VertexInstanceInputAndMrtFragmentCompileAsTypedStages()
     {
         var vertex = new ShaderIrBuilder();
-        ShaderIrValue position = vertex.Input("position", ShaderSourceType.Atomic("float4"));
-        ShaderIrValue instance = vertex.Input("instance", ShaderSourceType.Atomic("float4"));
+        ShaderIrValue position = vertex.Input("position", new ShaderSourceType("float4"));
+        ShaderIrValue instance = vertex.Input("instance", new ShaderSourceType("float4"));
         ShaderIrValue clip = vertex.Binary(ShaderIrOperation.Add, position, instance);
         ShaderIrBlock vertexBody = vertex.Build(new Dictionary<string, ShaderIrValue> { ["clip"] = clip, ["color"] = instance });
         AssertSuccess(
@@ -170,7 +172,7 @@ public sealed class ShaderTypedNativeCompilationTests
             )
         );
         var fragment = new ShaderIrBuilder();
-        ShaderIrValue color = fragment.Input("color", ShaderSourceType.Atomic("float4"));
+        ShaderIrValue color = fragment.Input("color", new ShaderSourceType("float4"));
         ShaderIrBlock fragmentBody = fragment.Build(new Dictionary<string, ShaderIrValue> { ["base"] = color, ["emission"] = color });
         AssertSuccess(
             await CompileAsync(
@@ -191,7 +193,7 @@ public sealed class ShaderTypedNativeCompilationTests
     public async Task ComputeEntryAndWorkgroupAreGeneratedNotSuppliedByTheSourceModule()
     {
         var builder = new ShaderIrBuilder();
-        ShaderIrValue id = builder.Input("invocation", ShaderSourceType.Atomic("uint3"));
+        ShaderIrValue id = builder.Input("invocation", new ShaderSourceType("uint3"));
         ShaderSourceModuleAnalysis module = Module("Compute.ishadersource", "void Shade(uvec3 gid) { if (gid.x > 0u) return; }");
         _ = builder.Call(module, "metal", new Dictionary<string, ShaderIrValue> { ["gid"] = id });
         var stage = new ShaderIrStage(
@@ -226,7 +228,7 @@ public sealed class ShaderTypedNativeCompilationTests
             new Dictionary<string, ShaderIrValue> { ["value"] = builder.Constant(1f) }
         )["return"];
         ShaderStageToolResult result = await CompileAsync(
-            Fragment(builder, builder.Construct(ShaderSourceType.Atomic("float4"), value, value, value, value))
+            Fragment(builder, builder.Construct(new ShaderSourceType("float4"), value, value, value, value))
         );
         Assert.False(result.succeeded);
         Assert.Empty(result.bytes.ToArray());
@@ -254,7 +256,7 @@ public sealed class ShaderTypedNativeCompilationTests
             new Dictionary<string, ShaderIrValue> { ["value"] = builder.Constant(1f) }
         )["return"];
         AssertSuccess(
-            await CompileAsync(Fragment(builder, builder.Construct(ShaderSourceType.Atomic("float4"), value, value, value, value)))
+            await CompileAsync(Fragment(builder, builder.Construct(new ShaderSourceType("float4"), value, value, value, value)))
         );
         Assert.Single(module.implementations[0].includes);
         Assert.Equal("plugin:library/scale.ishadersource", module.implementations[0].includes[0].resolvedPath);
@@ -265,10 +267,21 @@ public sealed class ShaderTypedNativeCompilationTests
     {
         var builder = new ShaderIrBuilder();
         ShaderIrStage stage = Fragment(builder, Color(builder, 1f));
-        var toolchain = new BgfxShadercToolchain(MacOSArm64BgfxShaderProfiles.target);
+        var toolchain = new BgfxShadercToolchain(m_shaderProfiles.target);
         ShaderCompileTarget target = toolchain.CreateTarget(Capabilities(GraphicsCapability.None));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             await toolchain.CompileAsync(new ShaderStageToolRequest(stage, target), new CancellationToken(true)));
+    }
+
+    private async Task<ShaderStageToolResult> CompileAsync(
+        ShaderIrStage stage,
+        GraphicsCapability capabilities = GraphicsCapability.Compute
+                                          | GraphicsCapability.Instancing
+                                          | GraphicsCapability.Texture2DArray
+                                          | GraphicsCapability.Texture3D
+    ) {
+        var compiler = new ShaderCompiler(new BgfxShadercToolchain(m_shaderProfiles.target));
+        return await compiler.CompileAsync(stage, compiler.CreateTarget(Capabilities(capabilities)));
     }
 
     private static ShaderIrValue Color(
@@ -276,7 +289,7 @@ public sealed class ShaderTypedNativeCompilationTests
         float value
     ) {
         ShaderIrValue scalar = builder.Constant(value);
-        return builder.Construct(ShaderSourceType.Atomic("float4"), scalar, scalar, scalar, scalar);
+        return builder.Construct(new ShaderSourceType("float4"), scalar, scalar, scalar, scalar);
     }
 
     private static ShaderIrStage Fragment(
@@ -306,20 +319,9 @@ public sealed class ShaderTypedNativeCompilationTests
         return result;
     }
 
-    private static async Task<ShaderStageToolResult> CompileAsync(
-        ShaderIrStage stage,
-        GraphicsCapability capabilities = GraphicsCapability.Compute
-                                          | GraphicsCapability.Instancing
-                                          | GraphicsCapability.Texture2DArray
-                                          | GraphicsCapability.Texture3D
-    ) {
-        var compiler = new ShaderCompiler(new BgfxShadercToolchain(MacOSArm64BgfxShaderProfiles.target));
-        return await compiler.CompileAsync(stage, compiler.CreateTarget(Capabilities(capabilities)));
-    }
-
     private static GraphicsCapabilities Capabilities(GraphicsCapability features)
         => new(
-            GraphicsApi.metal,
+            new GraphicsApi(GraphicsApi.METAL_ID),
             features,
             new GraphicsLimits(256, 8, 8192, 16),
             Enum.GetValues<RenderTextureFormat>(),

@@ -16,8 +16,8 @@ internal sealed class SetGameObjectTagAction(SceneEdits edits) : EditorAction<Ga
         => context.targets.Count > 0
            && context.targets.All(target => target is GameObject gameObject && edits.CanEdit(gameObject))
            && !string.IsNullOrWhiteSpace(context.argument)
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Every target must be an editable object and the tag must not be empty.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("Every target must be an editable object and the tag must not be empty.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<GameObject, string> context)
@@ -29,6 +29,6 @@ internal sealed class SetGameObjectTagAction(SceneEdits edits) : EditorAction<Ga
             edits.SetGameObjectTag(target, context.argument);
         }
         transaction.Commit();
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

@@ -35,6 +35,7 @@ public sealed class PlayerContentSourceTests
     [InlineData("canceled")]
     public async Task PreparedContentIsCheckedAndRetiredBeforeAnyPlatformAdapterStarts(string failure)
     {
+        var envelope = new RuntimeManifestEnvelope();
         var manifest = new GameRuntimeManifest
         {
             applicationId = "tests.memory",
@@ -63,7 +64,7 @@ public sealed class PlayerContentSourceTests
         {
             var hash = new string('A', 64);
             metadata = new PlayerContentMetadata(
-                RuntimeManifestEnvelope.Encode(manifest, serialization),
+                envelope.Encode(manifest, serialization),
                 serialization.Serialize(new RuntimeContentCatalog
                 {
                     contentHash = hash,
@@ -77,7 +78,7 @@ public sealed class PlayerContentSourceTests
         var source = new PreparedSource(metadata, failure, cancellation);
         var modules = new DotNetAssemblyCatalogSource(typeof(PlayerContentSourceTests).Assembly);
         var activator = new StaticPlayerModuleActivator(
-            GameCodeDeployment.FromManifest(manifest.modules),
+            manifest.CreateDeployment(),
             new Dictionary<string, IReadOnlyList<Assembly>>
             {
                 ["Game"] = [typeof(PlayerContentSourceTests).Assembly]

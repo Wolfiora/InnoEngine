@@ -22,6 +22,7 @@ internal static class DocumentationProducer
     ) {
         var dotNetSdkEnvironment = new DotNetSdkEnvironment();
         var toolchainEnvironment = new ToolchainEnvironment();
+        var atomicFile = new AtomicFile();
         if (arguments is not [string engine, string sdk, string configuration, string output])
         {
             throw new ArgumentException("Expected engine root, SDK executable, configuration and producer output directory.");
@@ -186,7 +187,7 @@ internal static class DocumentationProducer
         string inventory = Path.Combine(output, "projects.json");
         DocumentationReferences.ExportProjects(["--engine-root", engine, "--output", inventory], cancellationToken);
         await VerifyCheckoutAsync().ConfigureAwait(false);
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             receipt,
             JsonSerializer.SerializeToUtf8Bytes(new
             {
@@ -218,7 +219,7 @@ internal static class DocumentationProducer
             JsonNode facts
         ) {
             string path = Path.Combine(output, file);
-            AtomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(facts));
+            atomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(facts));
             captures.Add(
                 new JsonObject
                 {
@@ -312,6 +313,8 @@ internal static class DocumentationProducer
         IEnumerable<string> projects,
         CancellationToken cancellationToken
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         if (configuration is not ("Debug"
                                   or "Release"
                                   or "SourceDebug")
@@ -324,7 +327,7 @@ internal static class DocumentationProducer
         );
         foreach (string project in projects.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
-            string path = PathBoundary.Resolve(engine, project);
+            string path = paths.Resolve(engine, project);
             if (!path.EndsWith(".csproj", StringComparison.Ordinal) || !File.Exists(path))
             {
                 throw new InvalidDataException("Managed preparation requires a source project: " + project);
@@ -335,7 +338,7 @@ internal static class DocumentationProducer
         {
             throw new InvalidDataException("No managed preparation projects.");
         }
-        AtomicFile.WriteAllBytes(solutionPath, System.Text.Encoding.UTF8.GetBytes(solution.ToString()));
+        atomicFile.WriteAllBytes(solutionPath, System.Text.Encoding.UTF8.GetBytes(solution.ToString()));
         await RunLoggedAsync(engine, sdk, [
             "build",
             solutionPath,

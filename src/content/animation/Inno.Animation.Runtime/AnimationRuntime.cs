@@ -14,6 +14,8 @@ namespace Inno.Animation.Runtime;
 [RuntimeSubsystem("inno.runtime.animation", order = 400, dependencies = ["inno.runtime.scene"])]
 public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
 {
+    private readonly AnimationExecutionContext m_animationExecutionContext = new();
+    private readonly AnimationSampling m_animationSampling = new();
     private readonly AnimationPlaybackAllocator m_handles = new();
 
     private readonly List<Playback?> m_playbacks = [];
@@ -86,7 +88,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
     public AnimationPlaybackHandle Play(
         AnimationClipAsset clip,
         AnimationTarget target
-    ) => Play(clip, target, AnimationPlayOptions.defaultValue);
+    ) => Play(clip, target, new AnimationPlayOptions());
 
     /// <summary>
     /// Starts one clip with an explicit clock, looping, speed, layer, and blend policy.
@@ -133,7 +135,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
             m_rejectedPlaybacks++;
             throw new InvalidOperationException("Animation playback capacity has been reached.");
         }
-        AnimationClipSnapshot snapshot = AnimationClipSnapshot.Capture(clip);
+        var snapshot = new AnimationClipSnapshot(clip);
         int slot = m_freeSlots.Count > 0 ? m_freeSlots.Pop() : m_playbacks.Count;
         uint generation;
         if (slot == m_playbacks.Count)
@@ -329,28 +331,10 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         AnimationSample[] output = samples
             .OrderBy(static pair => pair.Key.target.persistentID)
             .ThenBy(static pair => pair.Key.binding.value, StringComparer.Ordinal)
-            .Select(static pair => new AnimationSample(pair.Key.target, pair.Key.binding, pair.Value.Complete()))
+            .Select(pair => new AnimationSample(pair.Key.target, pair.Key.binding, pair.Value.Complete(m_animationSampling)))
             .ToArray();
         m_bindings.Apply(output);
     }
-
-    /// <summary>
-    /// Binds playback and its type-catalog-driven output to the receiving runtime session.
-    /// </summary>
-    /// <returns>
-    /// A binding whose playback, providers and diagnostics retire with the session.
-    /// </returns>
-    public static RuntimeSubsystemBinding CreateBinding()
-        => RuntimeSubsystemBinding.For(static owner =>
-        {
-            DiagnosticReporter reporter = owner.resources.Own(
-                owner.diagnostics.CreateReporter(
-                    new DiagnosticSource($"inno.animation.bindings.{owner.identities.domainID}", "Animation")
-                )
-            );
-            AnimationBindingRuntime bindings = owner.resources.Own(new AnimationBindingRuntime(owner.types, reporter));
-            return new AnimationRuntime(owner.events, bindings);
-        });
 
     /// <summary>
     /// Captures snapshots and binds service façades.
@@ -358,7 +342,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
     /// <param name="frame">
     /// The variable frame timing.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame) => OwnFrameScope(AnimationExecutionContext.EnterScope(this));
+    protected override void OnBeginFrame(RuntimeFrame frame) => OwnFrameScope(m_animationExecutionContext.EnterScope(this));
 
     /// <summary>
     /// Advances domain state on the variable clock.
@@ -484,7 +468,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
             AnimationTrack track = playback.clip.tracks[index];
             var binding = new AnimationBindingID(track.bindingId);
             (AnimationTarget target, AnimationBindingID binding) destination = (playback.target, binding);
-            AnimationValue value = AnimationSampling.SampleTrack(track, playback.time);
+            AnimationValue value = m_animationSampling.SampleTrack(track, playback.time);
             if (!samples.TryGetValue(destination, out BlendAccumulator accumulator)
                 || playback.options.layer > accumulator.layer
             ) {
@@ -493,7 +477,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
             }
             if (playback.options.layer == accumulator.layer)
             {
-                accumulator.Add(value, playback.options.weight);
+                accumulator.Add(m_animationSampling, value, playback.options.weight);
                 samples[destination] = accumulator;
             }
         }
@@ -535,24 +519,20 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         AnimationValue value,
         float weight
     ) {
-        private AnimationValue m_sum = Multiply(value, weight);
+        private AnimationValue m_sum = new(value.kind, value.x * weight, value.y * weight, value.z * weight, value.w * weight);
         private float m_weight = weight;
 
         internal int layer { get; } = layer;
 
         internal void Add(
+            AnimationSampling animationSampling,
             AnimationValue value,
             float weight
         ) {
-            m_sum = AnimationSampling.AddWeighted(m_sum, value, weight);
+            m_sum = animationSampling.AddWeighted(m_sum, value, weight);
             m_weight += weight;
         }
 
-        internal AnimationValue Complete() => AnimationSampling.CompleteWeighted(m_sum, 1f / m_weight);
-
-        private static AnimationValue Multiply(
-            AnimationValue value,
-            float weight
-        ) => new(value.kind, value.x * weight, value.y * weight, value.z * weight, value.w * weight);
+        internal AnimationValue Complete(AnimationSampling animationSampling) => animationSampling.CompleteWeighted(m_sum, 1f / m_weight);
     }
 }

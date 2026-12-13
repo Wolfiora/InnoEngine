@@ -11,8 +11,7 @@ namespace Inno.Build.Managed.DotNet;
 /// </summary>
 public sealed class CoreClrDeploymentCompiler : IManagedDeploymentCompiler
 {
-    private readonly string m_hostPath;
-    private readonly IToolchainWorkspaceProvider m_workspaces;
+    private readonly DotNetDeploymentPublisher m_publisher;
 
     /// <summary>
     /// Selects the SDK host used for project-scoped publication.
@@ -39,8 +38,7 @@ public sealed class CoreClrDeploymentCompiler : IManagedDeploymentCompiler
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostPath);
         ArgumentNullException.ThrowIfNull(workspaces);
-        m_hostPath = hostPath;
-        m_workspaces = workspaces;
+        m_publisher = new DotNetDeploymentPublisher(hostPath, workspaces);
         this.capabilities = new ManagedDeploymentCapabilities(
             runtimeIdentifiers,
             dynamicCode: true,
@@ -59,11 +57,9 @@ public sealed class CoreClrDeploymentCompiler : IManagedDeploymentCompiler
     public ValueTask<ManagedDeploymentResult> CompileAsync(
         ManagedDeploymentRequest request,
         CancellationToken cancellationToken = default
-    ) => DotNetDeploymentPublisher.PublishAsync(
+    ) => m_publisher.PublishAsync(
         id,
         capabilities,
-        m_hostPath,
-        m_workspaces,
         request,
         ["SelfContained=true", "PublishSingleFile=true", "PublishTrimmed=true", "TrimMode=full",
             "IncludeNativeLibrariesForSelfExtract=true"],

@@ -13,6 +13,8 @@ internal sealed class AssetWatcher : IDisposable
 {
     private const int MAX_PENDING_CHANGES = 4096;
 
+    private readonly AssetChangeBatchNormalizer m_assetChangeBatchNormalizer = new();
+    private readonly AssetSourcePolicy m_assetSourcePolicy = new();
     private readonly string m_root;
     private readonly FileSystemWatcher m_watcher;
     private readonly Lock m_sync = new();
@@ -98,7 +100,7 @@ internal sealed class AssetWatcher : IDisposable
             requiresFullRescan = m_requiresFullRescan;
             m_requiresFullRescan = false;
         }
-        AssetChangedEvent[] changes = AssetChangeBatchNormalizer.Normalize(m_root, raw);
+        AssetChangedEvent[] changes = m_assetChangeBatchNormalizer.Normalize(m_root, raw);
         return new WatcherPollResult(changes, requiresFullRescan);
     }
 
@@ -135,7 +137,7 @@ internal sealed class AssetWatcher : IDisposable
         m_pending.Clear();
         bool requiresFullRescan = m_requiresFullRescan;
         m_requiresFullRescan = false;
-        return new WatcherPollResult(AssetChangeBatchNormalizer.Normalize(m_root, raw), requiresFullRescan);
+        return new WatcherPollResult(m_assetChangeBatchNormalizer.Normalize(m_root, raw), requiresFullRescan);
     }
 
     private bool HasQuietPeriodElapsed()
@@ -183,7 +185,7 @@ internal sealed class AssetWatcher : IDisposable
             return;
         }
         string relativePath = NormalizeRelativePath(Path.GetRelativePath(m_root, fullPath));
-        if (AssetSourcePolicy.IsGeneratedPath(relativePath)
+        if (m_assetSourcePolicy.IsGeneratedPath(relativePath)
             && !relativePath.EndsWith(".imeta", StringComparison.OrdinalIgnoreCase)
         ) {
             return;

@@ -20,6 +20,6 @@ internal sealed class ToggleEditorSelectionAction : EditorAction<IdentityObject>
             values.Add(context.target);
         }
         context.interactions.SetSelection(values, context.interactions.selection.anchor as IdentityObject ?? context.target);
-        return EditorActionResult.Success();
+        return new EditorActionResult();
     }
 }

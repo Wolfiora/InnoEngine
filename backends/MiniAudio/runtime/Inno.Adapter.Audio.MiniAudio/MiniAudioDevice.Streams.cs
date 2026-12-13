@@ -6,8 +6,6 @@ using Inno.Audio;
 using Inno.Core.Execution;
 using Inno.Native.MiniAudio;
 
-using NativeApi = Inno.Native.MiniAudio.MiniAudio;
-
 namespace Inno.Adapter.Audio.MiniAudio;
 
 public sealed unsafe partial class MiniAudioDevice
@@ -26,7 +24,7 @@ public sealed unsafe partial class MiniAudioDevice
         {
             return default;
         }
-        var clip = new StreamClip(descriptor, open);
+        var clip = new StreamClip(m_api, descriptor, open);
         ulong identity = m_nextIdentity++;
         m_streamClips.Add(identity, clip);
         m_clips.Add(identity, descriptor);
@@ -44,14 +42,14 @@ public sealed unsafe partial class MiniAudioDevice
                 voice.stream.Fill(PROCESS_BLOCK_FRAMES, voice.loop);
                 if (voice.startPending && voice.stream.ready)
                 {
-                    if (NativeApi.Raw.SoundStart(voice.sound) != MaResult.MA_SUCCESS)
+                    if (m_api.Raw.SoundStart(voice.sound) != MaResult.MA_SUCCESS)
                     {
                         throw new InvalidOperationException("The prepared decoder voice could not start.");
                     }
                     voice.startPending = false;
                 }
             }
-            catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+            catch (Exception exception) when (new RetirementFailure(exception).FindPending() is null)
             {
                 CompleteVoice(id, voice, AudioCompletionReason.DecodeFailed);
             }
@@ -64,7 +62,7 @@ public sealed unsafe partial class MiniAudioDevice
         {
             decoder.Dispose();
         }
-        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
         {
             m_retiringDecoders.Add(decoder);
         }
@@ -78,7 +76,7 @@ public sealed unsafe partial class MiniAudioDevice
             {
                 m_retiringDecoders[index].Dispose();
             }
-            catch (Exception pending) when (!requireCompletion && RetirementPendingException.Find(pending) is not null)
+            catch (Exception pending) when (!requireCompletion && new RetirementFailure(pending).FindPending() is not null)
             {
                 continue;
             }
@@ -106,7 +104,7 @@ public sealed unsafe partial class MiniAudioDevice
         bool initialized = false;
         try
         {
-            if (NativeApi.Raw.SoundInitFromDataSource(m_engine, replacement.source, 0, voice.bus.group, sound) != MaResult.MA_SUCCESS)
+            if (m_api.Raw.SoundInitFromDataSource(m_engine, replacement.source, 0, voice.bus.group, sound) != MaResult.MA_SUCCESS)
             {
                 return false;
             }
@@ -114,10 +112,10 @@ public sealed unsafe partial class MiniAudioDevice
             ApplyVoiceParameters(sound, voice.parameters);
             if (voice.state == AudioPlaybackState.Scheduled && voice.scheduledDspTime is double start)
             {
-                NativeApi.Raw.SoundSetStartTimeInPcmFrames(sound, checked((ulong)Math.Round(start * capabilities.sampleRate)));
+                m_api.Raw.SoundSetStartTimeInPcmFrames(sound, checked((ulong)Math.Round(start * capabilities.sampleRate)));
             }
             bool deferred = !replacement.ready;
-            if (!deferred && voice.state != AudioPlaybackState.Paused && NativeApi.Raw.SoundStart(sound) != MaResult.MA_SUCCESS)
+            if (!deferred && voice.state != AudioPlaybackState.Paused && m_api.Raw.SoundStart(sound) != MaResult.MA_SUCCESS)
             {
                 return false;
             }
@@ -127,7 +125,7 @@ public sealed unsafe partial class MiniAudioDevice
             voice.stream = replacement;
             voice.startPending = deferred;
             sound = null;
-            NativeApi.Raw.SoundUninit(old);
+            m_api.Raw.SoundUninit(old);
             NativeMemory.Free(old);
             RetireDecoder(previous);
             return true;
@@ -136,7 +134,7 @@ public sealed unsafe partial class MiniAudioDevice
         {
             if (sound != null)
             {
-                if (initialized) NativeApi.Raw.SoundUninit(sound);
+                if (initialized) m_api.Raw.SoundUninit(sound);
                 NativeMemory.Free(sound);
                 RetireDecoder(replacement);
             }
@@ -144,11 +142,12 @@ public sealed unsafe partial class MiniAudioDevice
     }
 
     private sealed class StreamClip(
+        MiniAudioContext api,
         AudioClipDescriptor descriptor,
         Func<AudioStreamReader> open
     ) : IDisposable
     {
-        private MiniAudioDecoderBuffer? m_prepared = new(descriptor, open());
+        private MiniAudioDecoderBuffer? m_prepared = new(api, descriptor, open());
 
         /// <inheritdoc/>
         public void Dispose()
@@ -168,9 +167,9 @@ public sealed unsafe partial class MiniAudioDevice
         {
             MiniAudioDecoderBuffer? first = m_prepared;
             m_prepared = null;
-            return first ?? new MiniAudioDecoderBuffer(descriptor, open());
+            return first ?? new MiniAudioDecoderBuffer(api, descriptor, open());
         }
 
-        internal MiniAudioDecoderBuffer OpenAt(long frame) => new(descriptor, open(), frame);
+        internal MiniAudioDecoderBuffer OpenAt(long frame) => new(api, descriptor, open(), frame);
     }
 }

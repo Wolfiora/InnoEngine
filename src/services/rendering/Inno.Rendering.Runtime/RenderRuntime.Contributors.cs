@@ -76,7 +76,7 @@ public sealed partial class RenderRuntime
                 entry.contributor.PrepareFrame(m_frameIndex);
                 m_scratch.contributors.Add(entry);
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -108,7 +108,7 @@ public sealed partial class RenderRuntime
                 }
                 mutation.Commit();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }

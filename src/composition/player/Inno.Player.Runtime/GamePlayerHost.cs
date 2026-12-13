@@ -40,6 +40,9 @@ namespace Inno.Player.Runtime;
 internal sealed class GamePlayerHost : ShellHost
 {
     private readonly DefaultEngine m_composition = new();
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly SceneContentSource m_sceneContentSource = new();
+    private readonly AnimationExecutionContext m_animationExecutionContext = new();
     private readonly EngineHost m_engine;
     private IRuntimeContentStore? m_content;
     private ProjectSettingsStore? m_settings;
@@ -147,7 +150,7 @@ internal sealed class GamePlayerHost : ShellHost
             {
                 cleanup();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -194,7 +197,7 @@ internal sealed class GamePlayerHost : ShellHost
                     m_engine.types,
                     m_engine.serialization,
                     new ProjectID(manifest.applicationId),
-                    AssetSerializationContext.Create(owner.assets)
+                    m_assetSerializationContext.Create(owner.assets)
                 );
                 settings.SetContributors(manifest.CreateSettingContributors());
                 settings.RebuildCurrent();
@@ -209,13 +212,15 @@ internal sealed class GamePlayerHost : ShellHost
                         adapterSelection,
                         inputSource,
                         owner.assets,
-                        () => settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID),
+                        () => settings.Get<AudioProjectSettings>(new ProjectSettingID(AudioProjectSettings.SETTING_PROTOCOL_ID)),
                         () => options.createStorage(manifest)
                     )
                 );
             }
         });
-        GamePresentationSettings presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
+        GamePresentationSettings presentation = settings.Get<GamePresentationSettings>(
+            new ProjectSettingID(GamePresentationSettings.SETTING_PROTOCOL_ID)
+        );
         AudioRuntime audio = session.subsystems
             .GetRequiredSubsystem<AudioRuntime>();
         AnimationRuntime animation = session.subsystems
@@ -229,9 +234,9 @@ internal sealed class GamePlayerHost : ShellHost
             targetArtifacts: new ContentRenderTargetArtifactProvider(
                 m_content!,
                 m_engine.serialization,
-                AssetSerializationContext.Create(session.assets)
+                m_assetSerializationContext.Create(session.assets)
             ),
-            contentScopeProvider: () => SceneContentSource.CreateScope(session.scenes),
+            contentScopeProvider: () => m_sceneContentSource.CreateScope(session.scenes),
             primaryPresentationViewportProvider: size => CreatePresentationViewport(presentation, size),
             inputSnapshotProvider: () => inputRuntime.snapshot,
             primaryInputSurfaceSizeProvider: () => (
@@ -243,12 +248,12 @@ internal sealed class GamePlayerHost : ShellHost
         );
         UseHostPipeline(m_engine.CreateHostPipeline(m_composition.CreateHostSubsystems(m_rendering)));
         using (settings.EnterExecutionScope())
-        using (AnimationExecutionContext.EnterScope(animation))
+        using (m_animationExecutionContext.EnterScope(animation))
         using (audio.EnterExecutionScope())
         using (rendering.EnterExecutionScope())
         using (session.EnterExecutionScope())
         {
-            SceneAsset startupAsset = session.assets.Load<SceneAsset>(AssetPath.Parse(manifest.startupScene));
+            SceneAsset startupAsset = session.assets.Load<SceneAsset>(new AssetPath(manifest.startupScene));
             session.scenes.LoadScene(startupAsset.Instantiate(m_engine.serialization, session.assets));
         }
     }

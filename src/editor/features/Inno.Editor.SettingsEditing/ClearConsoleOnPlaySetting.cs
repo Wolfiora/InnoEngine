@@ -43,7 +43,7 @@ public sealed class ClearConsoleOnPlaySetting : EditorSetting
     /// <returns>
     /// Whether ordinary Console logs are cleared when Play Mode starts.
     /// </returns>
-    public static bool Get(EditorSettingObject setting) => setting.GetAsBoolean("value", true);
+    public bool Get(EditorSettingObject setting) => setting.GetAsBoolean("value", true);
 
     /// <summary>
     /// Sets the Console retention preference in a staged settings value.
@@ -54,7 +54,7 @@ public sealed class ClearConsoleOnPlaySetting : EditorSetting
     /// <param name="enabled">
     /// Whether ordinary Console logs are cleared when Play Mode starts.
     /// </param>
-    public static void Set(
+    public void Set(
         EditorSettingObject setting,
         bool enabled
     ) => setting.SetAsBoolean("value", enabled);

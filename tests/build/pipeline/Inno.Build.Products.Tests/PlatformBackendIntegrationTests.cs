@@ -1,13 +1,14 @@
 using System;
 using System.IO;
 using Xunit;
-using Inno.Build.Bindings;
 using Inno.Build.Composition;
 using Inno.Build.Distribution.Standard;
 using Inno.Build.Toolchains;
+using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Integration.BrowserWasm32.Bgfx;
 using Inno.Integration.MacOSArm64.Bgfx;
 using Inno.Integration.WindowsX64.Bgfx;
+using Inno.Rendering;
 
 namespace Inno.Build.Products.Tests;
 
@@ -18,8 +19,11 @@ public sealed class PlatformBackendIntegrationTests
     [Fact]
     public void IntegrationsPreserveExactShaderAndNativeTargetIdentities()
     {
-        Assert.Equal("windows-x64", WindowsX64BgfxIntegration.nativeProfile.targetID);
-        Assert.Equal("macos-arm64", MacOSArm64BgfxIntegration.nativeProfile.targetID);
+        var windows = new WindowsX64BgfxIntegration();
+        var mac = new MacOSArm64BgfxIntegration();
+        var browser = new BrowserWasm32BgfxIntegration();
+        Assert.Equal("windows-x64", windows.nativeProfile.targetID);
+        Assert.Equal("macos-arm64", mac.nativeProfile.targetID);
         var context = new BuildCompositionContext(
             "explicit-sdk",
             Path.GetTempPath(),
@@ -27,8 +31,19 @@ public sealed class PlatformBackendIntegrationTests
             new BuildTargetID("windows-x64")
         );
         StandardBuildDistribution standard = m_standardBuildDistributionFactory.Create(context);
-        Assert.Same(WindowsX64BgfxIntegration.shaderProfile, standard.ResolveShaderTarget(new BuildTargetID("windows-x64")));
-        Assert.Same(MacOSArm64BgfxIntegration.shaderProfile, standard.ResolveShaderTarget(new BuildTargetID("macos-arm64")));
-        Assert.Same(BrowserWasm32BgfxIntegration.shaderProfile, standard.ResolveShaderTarget(new BuildTargetID("browser-wasm")));
+        StandardBuildDistribution other = StandardBuildDistribution.Create(context);
+        foreach ((BgfxShaderTargetProfile expected, GraphicsApi api) in new[]
+        {
+            (windows.shaderProfile, GraphicsApi.direct3D11),
+            (mac.shaderProfile, GraphicsApi.metal),
+            (browser.shaderProfile, GraphicsApi.openGLES)
+        }) {
+            var target = new BuildTargetID(expected.id);
+            BgfxShaderTargetProfile actual = standard.ResolveShaderTarget(target);
+            Assert.Equal(expected.id, actual.id);
+            Assert.Equal(expected.Resolve(api).key, actual.Resolve(api).key);
+            Assert.Same(actual, standard.ResolveShaderTarget(target));
+            Assert.NotSame(actual, other.ResolveShaderTarget(target));
+        }
     }
 }

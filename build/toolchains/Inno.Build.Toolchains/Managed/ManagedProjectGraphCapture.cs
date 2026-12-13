@@ -149,6 +149,7 @@ public sealed class ManagedProjectGraphCapture
         bool resolveReferences,
         CancellationToken cancellationToken
     ) {
+        var directories = new ProcessDirectoryStore();
         var context = new NativeBuildContext(engineRoot, "debug");
         using ManagedInputEvaluatorPreparation.Result evaluator = await m_managedInputEvaluatorPreparation.PrepareAsync(
             context,
@@ -163,7 +164,7 @@ public sealed class ManagedProjectGraphCapture
             BuildCacheArtifactRole.ProcessWorkingDirectory,
             cancellationToken
         );
-        using ProcessOwnedDirectory request = await ProcessOwnedDirectory.CreateAsync(requests, cancellationToken).ConfigureAwait(false);
+        using ProcessOwnedDirectory request = await directories.CreateAsync(requests, cancellationToken).ConfigureAwait(false);
         string output = Path.Combine(request.directory, "Graph.json");
         string entry = Path.Combine(request.directory, "Graph.proj");
         string compilerTargets = Path.Combine(request.directory, "RepositoryReferences.targets");

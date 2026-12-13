@@ -11,6 +11,8 @@ namespace Inno.Rendering.Runtime;
 
 internal sealed class RenderGeometryOwner : RenderResourceProvider, IDisposable
 {
+    private readonly GeometryAssetRuntime m_geometryAssetRuntime = new();
+
     private readonly IRenderDevice m_device;
     private readonly IDiagnosticReporter m_diagnostics;
     private readonly RenderResourceCache<Guid, Entry> m_entries;
@@ -100,7 +102,7 @@ internal sealed class RenderGeometryOwner : RenderResourceProvider, IDisposable
             {
                 candidate = Create(asset);
             }
-            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+            catch (Exception pending) when (new RetirementFailure(pending).FindPending() is not null)
             {
                 throw;
             }
@@ -134,7 +136,7 @@ internal sealed class RenderGeometryOwner : RenderResourceProvider, IDisposable
 
     private Entry Create(GeometryAsset asset)
     {
-        GeometryData data = GeometryAssetRuntime.GetGeometryData(asset);
+        GeometryData data = m_geometryAssetRuntime.GetGeometryData(asset);
         RenderVertexLayout layout = CanonicalGeometryLayout();
         byte[] vertices = PackVertices(data.vertices);
         byte[] indices = MemoryMarshal.AsBytes(data.indices.ToArray().AsSpan()).ToArray();

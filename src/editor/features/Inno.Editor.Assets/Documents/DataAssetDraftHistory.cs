@@ -6,6 +6,8 @@ namespace Inno.Editor.Assets;
 [EditorHistoryHandler(DataAssetDocuments.HISTORY)]
 internal sealed class DataAssetDraftHistory(DataAssetDocuments documents) : EditorHistoryHandler
 {
+    private readonly DataAssetPolicy m_dataAssetPolicy = new();
+
     /// <inheritdoc/>
     protected override void Validate(EditorHistoryChange change) => documents.drafts.ValidateHistoryPayload(change);
 
@@ -18,11 +20,11 @@ internal sealed class DataAssetDraftHistory(DataAssetDocuments documents) : Edit
         try
         {
             documents.drafts.ValidateHistory(change, direction);
-            return EditorHistoryAvailability.Available();
+            return new EditorHistoryAvailability();
         }
-        catch (Exception error) when (DataAssetDocuments.Recoverable(error))
+        catch (Exception error) when (m_dataAssetPolicy.Recoverable(error))
         {
-            return EditorHistoryAvailability.Unavailable(error.Message);
+            return new EditorHistoryAvailability(error.Message);
         }
     }
 
@@ -35,11 +37,11 @@ internal sealed class DataAssetDraftHistory(DataAssetDocuments documents) : Edit
         try
         {
             documents.drafts.ApplyHistory(change, direction);
-            return EditorHistoryResult.Success();
+            return new EditorHistoryResult();
         }
-        catch (Exception error) when (DataAssetDocuments.Recoverable(error))
+        catch (Exception error) when (m_dataAssetPolicy.Recoverable(error))
         {
-            return EditorHistoryResult.Failure(error.Message);
+            return new EditorHistoryResult(error.Message);
         }
     }
 }

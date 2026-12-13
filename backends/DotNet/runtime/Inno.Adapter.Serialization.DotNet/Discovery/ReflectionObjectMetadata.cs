@@ -2,30 +2,20 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using Inno.Core.Serialization;
 
 namespace Inno.Adapter.Serialization.DotNet;
 
-internal static class ReflectionObjectMetadata
+internal sealed class ReflectionObjectMetadata
 {
     private const BindingFlags DECLARED_MEMBERS = BindingFlags.Instance
                                                   | BindingFlags.Public
                                                   | BindingFlags.NonPublic
                                                   | BindingFlags.DeclaredOnly;
 
-    private static readonly ConditionalWeakTable<Type, MembersBox> MEMBERS = new();
-    private static readonly ConditionalWeakTable<Type, RestoreHooksBox> RESTORE_HOOKS = new();
-
-    internal static SerializationMemberMetadata[] GetSerializableMembers(Type type)
+    internal Action<object, SerializationContext>? CreateRestoreHandler(Type type)
     {
-        ArgumentNullException.ThrowIfNull(type);
-        return MEMBERS.GetValue(type, static value => new MembersBox(BuildSerializableMembers(value))).members;
-    }
-
-    internal static Action<object, SerializationContext>? CreateRestoreHandler(Type type)
-    {
-        MethodInfo[] hooks = GetRestoreHooks(type);
+        MethodInfo[] hooks = BuildRestoreHooks(type);
         if (hooks.Length == 0)
         {
             return null;
@@ -42,7 +32,7 @@ internal static class ReflectionObjectMetadata
         };
     }
 
-    private static SerializationMemberMetadata[] BuildSerializableMembers(Type runtimeType)
+    internal SerializationMemberMetadata[] BuildSerializableMembers(Type runtimeType)
     {
         var hierarchy = new List<Type>(8);
         for (Type? current = runtimeType; current is not null && current != typeof(object); current = current.BaseType)
@@ -92,11 +82,11 @@ internal static class ReflectionObjectMetadata
         return [.. members];
     }
 
-    private static int GetSerializableOrder(MemberInfo member)
+    private int GetSerializableOrder(MemberInfo member)
         => member.GetCustomAttribute<SerializablePropertyAttribute>(inherit: true)?.order
            ?? int.MaxValue;
 
-    private static SerializationMemberMetadata CreateFieldMember(
+    private SerializationMemberMetadata CreateFieldMember(
         Type runtimeType,
         FieldInfo field,
         PropertyVisibility visibility
@@ -119,7 +109,7 @@ internal static class ReflectionObjectMetadata
         );
     }
 
-    private static SerializationMemberMetadata CreatePropertyMember(
+    private SerializationMemberMetadata CreatePropertyMember(
         Type runtimeType,
         PropertyInfo property,
         PropertyVisibility visibility
@@ -155,10 +145,7 @@ internal static class ReflectionObjectMetadata
         );
     }
 
-    private static MethodInfo[] GetRestoreHooks(Type runtimeType)
-        => RESTORE_HOOKS.GetValue(runtimeType, static value => new RestoreHooksBox(BuildRestoreHooks(value))).hooks;
-
-    private static MethodInfo[] BuildRestoreHooks(Type runtimeType)
+    private MethodInfo[] BuildRestoreHooks(Type runtimeType)
     {
         var hierarchy = new List<Type>(8);
         for (Type? current = runtimeType; current is not null && current != typeof(object); current = current.BaseType)
@@ -203,13 +190,9 @@ internal static class ReflectionObjectMetadata
         return [.. hooks];
     }
 
-    private static bool RequiresRead(PropertyVisibility visibility)
+    private bool RequiresRead(PropertyVisibility visibility)
         => (visibility & (PropertyVisibility.Serialize | PropertyVisibility.RuntimeGet)) != 0;
 
-    private static bool RequiresWrite(PropertyVisibility visibility)
+    private bool RequiresWrite(PropertyVisibility visibility)
         => (visibility & (PropertyVisibility.Deserialize | PropertyVisibility.RuntimeSet)) != 0;
-
-    private sealed record MembersBox(SerializationMemberMetadata[] members);
-
-    private sealed record RestoreHooksBox(MethodInfo[] hooks);
 }

@@ -16,6 +16,8 @@ namespace Inno.Editor.Settings;
 [EditorModule("editor-settings", order: int.MinValue)]
 public sealed partial class EditorSettings : EditorModule
 {
+    private readonly EditorSettingsHistory m_editorSettingsHistory = new();
+    private readonly EditorSettingsPathUtility m_editorSettingsPathUtility = new();
     private readonly EventDispatcher m_events;
     private readonly EditorSettingsCatalog m_catalog;
     private readonly IEditorHistory m_history;
@@ -258,7 +260,7 @@ public sealed partial class EditorSettings : EditorModule
 
         try
         {
-            using EditorHistoryChange change = EditorSettingsHistory.CreateChange(before, after);
+            using EditorHistoryChange change = m_editorSettingsHistory.CreateChange(before, after);
             m_history.RecordApplied("Apply Settings", change);
         }
         catch
@@ -277,7 +279,7 @@ public sealed partial class EditorSettings : EditorModule
 
     private EditorSetting ResolveField(string path)
     {
-        string normalized = EditorSettingsPathUtility.Normalize(path);
+        string normalized = m_editorSettingsPathUtility.Normalize(path);
         if (!m_catalog.snapshot.byPath.TryGetValue(normalized, out EditorSetting? setting))
         {
             throw new ArgumentException($"No editor setting is registered at '{normalized}'.", nameof(path));

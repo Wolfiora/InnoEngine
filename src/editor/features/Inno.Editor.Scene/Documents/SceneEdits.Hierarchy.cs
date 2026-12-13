@@ -54,7 +54,7 @@ public sealed partial class SceneEdits
         RecordWithRollback(
             () => m_interactions.history.RecordApplied(
                 historyName,
-                new EditorHistoryChange(SceneHistoryKinds.ORDER, EditorHistoryPayload.FromBytes(data.Encode()))
+                new EditorHistoryChange(SceneHistoryKinds.ORDER, new EditorHistoryPayload(data.Encode()))
             ),
             () => m_workspace.world.SetSceneIndex(scene, beforeIndex)
         );

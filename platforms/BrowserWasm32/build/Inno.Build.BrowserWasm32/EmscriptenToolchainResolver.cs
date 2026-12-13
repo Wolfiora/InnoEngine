@@ -11,7 +11,7 @@ namespace Inno.Build.BrowserWasm32;
 /// <summary>
 /// Resolves Emscripten from the workload selected by one application project.
 /// </summary>
-public static class EmscriptenToolchainResolver
+public sealed class EmscriptenToolchainResolver
 {
     /// <summary>
     /// Resolves the native toolchain actually selected by MSBuild for one browser project.
@@ -47,7 +47,7 @@ public static class EmscriptenToolchainResolver
     /// Compiler worker budgets remain inherited from the host environment or tool defaults.
     /// Runtime threading policy does not constrain build-time parallelism.
     /// </remarks>
-    public static async Task<IReadOnlyDictionary<string, string>> ResolveAsync(
+    public async Task<IReadOnlyDictionary<string, string>> ResolveAsync(
         string dotnetHost,
         string projectPath,
         CancellationToken cancellationToken = default
@@ -116,7 +116,7 @@ public static class EmscriptenToolchainResolver
         };
     }
 
-    private static string ReadToolPath(
+    private string ReadToolPath(
         JsonElement properties,
         string name
     ) {

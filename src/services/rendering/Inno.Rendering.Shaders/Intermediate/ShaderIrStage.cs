@@ -65,7 +65,8 @@ public sealed class ShaderIrStage
         this.threadsY = threadsY;
         this.threadsZ = threadsZ;
         Validate();
-        this.contentHash = ShaderIrSemanticHash.Compute(this);
+        var hash = new ShaderIrSemanticHash();
+        this.contentHash = hash.Compute(this);
     }
 
     /// <summary>
@@ -172,11 +173,11 @@ public sealed class ShaderIrStage
                 throw new ArgumentException($"{output.kind} is not an output of the {stage} stage.");
             }
             if (output.kind is ShaderIrOutputKind.ClipPosition or ShaderIrOutputKind.Color
-                && !value.type.IsEquivalentTo(ShaderSourceType.Atomic("float4"))
+                && !value.type.IsEquivalentTo(new ShaderSourceType("float4"))
             ) {
                 throw new ArgumentException($"{output.kind} requires float4.");
             }
-            if (output.kind == ShaderIrOutputKind.Depth && !value.type.IsEquivalentTo(ShaderSourceType.Atomic("float")))
+            if (output.kind == ShaderIrOutputKind.Depth && !value.type.IsEquivalentTo(new ShaderSourceType("float")))
             {
                 throw new ArgumentException("Depth requires float.");
             }
@@ -200,8 +201,8 @@ public sealed class ShaderIrStage
         }
     }
 
-    private static bool RequiresFragment(ShaderIrBlock block)
-        => block.instructions.Any(static instruction => (
+    private bool RequiresFragment(ShaderIrBlock block)
+        => block.instructions.Any(instruction => (
             instruction.operation is ShaderIrOperation.TextureSample
             or ShaderIrOperation.Discard
             || instruction.regions.Any(RequiresFragment)

@@ -6,7 +6,7 @@ namespace Inno.Audio;
 /// <summary>
 /// Binds one host-owned audio service to the current asynchronous execution context.
 /// </summary>
-public static class AudioExecutionContext
+public sealed class AudioExecutionContext
 {
     /// <summary>
     /// Gets the audio service bound to the current asynchronous execution context.
@@ -28,7 +28,7 @@ public static class AudioExecutionContext
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="audio"/> is <see langword="null"/>.
     /// </exception>
-    public static IDisposable EnterScope(IAudioService audio)
+    public IDisposable EnterScope(IAudioService audio)
     {
         ArgumentNullException.ThrowIfNull(audio);
         return ExecutionBindingManager.instance.Enter<BindingKey, IAudioService>(audio);

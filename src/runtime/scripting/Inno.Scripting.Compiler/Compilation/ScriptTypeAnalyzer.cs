@@ -12,11 +12,13 @@ using EngineSeverity = Inno.Core.Diagnostics.DiagnosticSeverity;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptTypeAnalyzer
+internal sealed class ScriptTypeAnalyzer
 {
     private const string STABLE_TYPE_ID_ATTRIBUTE = "Inno.Extensibility.Types.StableTypeIDAttribute";
 
-    internal static ScriptTypeAnalysisResult Analyze(
+    private readonly ScriptTypeIdentity m_typeIdentity = new();
+
+    internal ScriptTypeAnalysisResult Analyze(
         CSharpCompilation compilation,
         IReadOnlyList<ScriptSourceInput> sources,
         IReadOnlyDictionary<string, string> attachableTypes,
@@ -60,7 +62,7 @@ internal static class ScriptTypeAnalyzer
         List<ScriptTypeManifestEntry> manifestEntries = [];
         List<ScriptTypeMapping> mappings = [];
         Dictionary<Guid, int> implicitTypesBySource = discovered.Values
-            .Where(static type => GetExplicitStableTypeID(type.symbol) is null)
+            .Where(type => GetExplicitStableTypeID(type.symbol) is null)
             .SelectMany(static type => type.declarations.Select(declaration => (declaration.source.persistentID, type)))
             .GroupBy(static value => value.persistentID)
             .ToDictionary(
@@ -71,7 +73,7 @@ internal static class ScriptTypeAnalyzer
             );
 
         foreach (MutableScriptType type in discovered.Values
-            .OrderBy(static value => GetMetadataTypeName(value.symbol), StringComparer.Ordinal)
+            .OrderBy(value => GetMetadataTypeName(value.symbol), StringComparer.Ordinal)
         ) {
             string typeName = GetMetadataTypeName(type.symbol);
             string? explicitIDValue = GetExplicitStableTypeID(type.symbol);
@@ -161,7 +163,7 @@ internal static class ScriptTypeAnalyzer
             {
                 continue;
             }
-            Guid stableTypeID = ScriptTypeIdentity.CreateCanonical(canonical.source.persistentID);
+            Guid stableTypeID = m_typeIdentity.CreateCanonical(canonical.source.persistentID);
             mappings.Add(new ScriptTypeMapping(typeName, stableTypeID));
             manifestEntries.Add(
                 CreateManifestEntry(type, canonical, stableTypeID, explicitIdentity: false, canonicalSource: true)
@@ -196,7 +198,7 @@ internal static class ScriptTypeAnalyzer
         );
     }
 
-    internal static string CreateMappingSource(IReadOnlyList<ScriptTypeMapping> mappings)
+    internal string CreateMappingSource(IReadOnlyList<ScriptTypeMapping> mappings)
     {
         var source = new StringBuilder("#nullable enable\n");
         foreach (ScriptTypeMapping mapping in mappings.OrderBy(static value => value.typeName, StringComparer.Ordinal))
@@ -211,7 +213,7 @@ internal static class ScriptTypeAnalyzer
         return source.ToString();
     }
 
-    private static bool TryGetAttachableKind(
+    private bool TryGetAttachableKind(
         INamedTypeSymbol symbol,
         IReadOnlyDictionary<string, string> attachableTypes,
         out string kind
@@ -228,7 +230,7 @@ internal static class ScriptTypeAnalyzer
         return false;
     }
 
-    private static string? GetExplicitStableTypeID(INamedTypeSymbol symbol)
+    private string? GetExplicitStableTypeID(INamedTypeSymbol symbol)
     {
         AttributeData? attribute = symbol.GetAttributes().FirstOrDefault(value => string.Equals(
             value.AttributeClass?.ToDisplayString(),
@@ -240,7 +242,7 @@ internal static class ScriptTypeAnalyzer
                : null;
     }
 
-    private static string GetMetadataTypeName(INamedTypeSymbol symbol)
+    private string GetMetadataTypeName(INamedTypeSymbol symbol)
     {
         var typeNames = new Stack<string>();
         for (INamedTypeSymbol? current = symbol; current is not null; current = current.ContainingType)
@@ -253,7 +255,7 @@ internal static class ScriptTypeAnalyzer
                : symbol.ContainingNamespace.ToDisplayString() + "." + nestedName;
     }
 
-    private static string GetCanonicalFileName(string sourcePath)
+    private string GetCanonicalFileName(string sourcePath)
     {
         string name = Path.GetFileNameWithoutExtension(sourcePath);
         return name.EndsWith(".editor", StringComparison.OrdinalIgnoreCase)
@@ -261,7 +263,7 @@ internal static class ScriptTypeAnalyzer
                : name;
     }
 
-    private static ScriptDeclaration SelectManifestDeclaration(MutableScriptType type)
+    private ScriptDeclaration SelectManifestDeclaration(MutableScriptType type)
         => type.declarations
             .OrderByDescending(declaration => string.Equals(
                 GetCanonicalFileName(declaration.source.sourcePath),
@@ -271,7 +273,7 @@ internal static class ScriptTypeAnalyzer
             .ThenBy(static declaration => declaration.source.relativePath, StringComparer.Ordinal)
             .First();
 
-    private static ScriptTypeManifestEntry CreateManifestEntry(
+    private ScriptTypeManifestEntry CreateManifestEntry(
         MutableScriptType type,
         ScriptDeclaration declaration,
         Guid stableTypeID,
@@ -292,7 +294,7 @@ internal static class ScriptTypeAnalyzer
         );
     }
 
-    private static ScriptDiagnostic CreateDiagnostic(
+    private ScriptDiagnostic CreateDiagnostic(
         string id,
         EngineSeverity severity,
         string message,

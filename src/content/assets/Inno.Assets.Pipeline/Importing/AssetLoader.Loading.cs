@@ -149,7 +149,7 @@ public sealed partial class AssetLoader
             ObjectDisposedException.ThrowIf(m_disposeRequested, this);
             if (!m_inFlightPathLoads.TryGetValue(normalized, out operation!))
             {
-                operation = m_loadJobs.RunAsync(() => Load(AssetPath.Parse(normalized), typeof(AssetObject)));
+                operation = m_loadJobs.RunAsync(() => Load(new AssetPath(normalized), typeof(AssetObject)));
                 m_inFlightPathLoads.Add(normalized, operation);
                 _ = operation.ContinueWith(
                     _ => RemovePathOperation(normalized, operation),
@@ -453,7 +453,7 @@ public sealed partial class AssetLoader
         bool isMissing = record.meta.importStatus == (int)AssetImportStatus.Missing;
         m_runtimeOwner.Initialize(
             asset,
-            AssetPath.Parse(record.relativePath),
+            new AssetPath(record.relativePath),
             record.meta.sourceHash,
             payload,
             isMissing,
@@ -506,7 +506,7 @@ public sealed partial class AssetLoader
         m_identities.InitializePersistentIdentity(missing, persistentID);
         m_runtimeOwner.Initialize(
             missing,
-            AssetPath.Parse(lastKnownPath),
+            new AssetPath(lastKnownPath),
             string.Empty,
             ReadOnlyMemory<byte>.Empty,
             true,

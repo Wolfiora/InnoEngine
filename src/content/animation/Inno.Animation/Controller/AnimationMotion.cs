@@ -10,6 +10,10 @@ namespace Inno.Animation;
 [GenerateSerializationConverter]
 public sealed class AnimationMotion : ISerializable
 {
+    private readonly AnimationClipValidator m_validator = new();
+
+    private readonly AnimationSampling m_animationSampling = new();
+
     /// <summary>
     /// Gets or sets the stable motion identity used by states and blend trees.
     /// </summary>
@@ -98,7 +102,7 @@ public sealed class AnimationMotion : ISerializable
         {
             if (string.Equals(track.bindingId, bindingID, StringComparison.Ordinal))
             {
-                value = AnimationSampling.SampleTrack(track, (float)LocalTime(seconds));
+                value = m_animationSampling.SampleTrack(track, (float)LocalTime(seconds));
                 return true;
             }
         }
@@ -170,7 +174,7 @@ public sealed class AnimationMotion : ISerializable
             throw new InvalidOperationException("An animation motion requires a positive length and sample rate and a track collection.");
         }
         var bindings = new HashSet<string>(StringComparer.Ordinal);
-        AnimationClipAsset.Validate((float)duration, tracks, events, bindings);
+        m_validator.Validate((float)duration, tracks, events, bindings);
         foreach (AnimationExtensionTrack track in extensionTracks)
         {
             if (track is null || string.IsNullOrWhiteSpace(track.bindingId) || !bindings.Add(track.bindingId))

@@ -28,17 +28,17 @@ public class NativeShaderBenchmarks
     {
         var builder = new ShaderIrBuilder();
         ShaderIrValue value = builder.Constant(0.25f);
-        ShaderIrValue color = builder.Construct(ShaderSourceType.Atomic("float4"), value, value, value, value);
+        ShaderIrValue color = builder.Construct(new ShaderSourceType("float4"), value, value, value, value);
         m_stage = new ShaderIrStage(
             ShaderStage.Fragment,
             builder.Build(new Dictionary<string, ShaderIrValue> { ["color"] = color }),
             [],
             [new ShaderIrStageOutput("color", ShaderIrOutputKind.Color)]
         );
-        GraphicsApi api = OperatingSystem.IsWindows() ? GraphicsApi.direct3D11 : GraphicsApi.metal;
+        GraphicsApi api = OperatingSystem.IsWindows() ? new GraphicsApi(GraphicsApi.DIRECT3D11_ID) : new GraphicsApi(GraphicsApi.METAL_ID);
         BgfxShaderTargetProfile profile = OperatingSystem.IsWindows()
-                                          ? WindowsX64BgfxShaderProfiles.target
-                                          : MacOSArm64BgfxShaderProfiles.target;
+                                          ? new WindowsX64BgfxShaderProfiles().target
+                                          : new MacOSArm64BgfxShaderProfiles().target;
         string compiler = Environment.GetEnvironmentVariable("INNO_BENCHMARK_SHADERC")!;
         string includes = Environment.GetEnvironmentVariable("INNO_BENCHMARK_SHADER_INCLUDES")!;
         using (Stream binary = File.OpenRead(compiler))
@@ -49,7 +49,7 @@ public class NativeShaderBenchmarks
             profile,
             new ToolRunner(new Dictionary<BgfxTool, string> { [BgfxTool.Shaderc] = compiler }, includes)
         );
-        m_target = m_toolchain.CreateTarget(BgfxTargetCapabilities.Create(api));
+        m_target = m_toolchain.CreateTarget(profile.Resolve(api).capabilities);
     }
 
     [IterationSetup]

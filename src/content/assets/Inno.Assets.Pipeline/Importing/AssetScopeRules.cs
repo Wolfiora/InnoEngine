@@ -7,7 +7,7 @@ namespace Inno.Assets.Pipeline;
 /// <summary>
 /// Defines the shared filename and visibility rules for scoped assets.
 /// </summary>
-public static class AssetScopeRules
+public readonly struct AssetScopeRules
 {
     /// <summary>
     /// Returns the minimum required scope from the marker before the final extension.
@@ -18,7 +18,7 @@ public static class AssetScopeRules
     /// <returns>
     /// The scope declared by the filename, or <see cref="AssetDeploymentScope.Runtime"/> when unmarked.
     /// </returns>
-    public static AssetDeploymentScope ReadPathScope(AssetPath path)
+    public AssetDeploymentScope ReadPathScope(AssetPath path)
     {
         ReadOnlySpan<char> extension = Path.GetExtension(path.localPath.AsSpan());
         if (extension.IsEmpty)
@@ -49,7 +49,7 @@ public static class AssetScopeRules
     /// <returns>
     /// True when the target is available wherever the owner may execute.
     /// </returns>
-    public static bool CanReference(
+    public bool CanReference(
         AssetDeploymentScope owner,
         AssetDeploymentScope target
     ) => owner switch
@@ -62,7 +62,7 @@ public static class AssetScopeRules
         _ => false
     };
 
-    internal static AssetDeploymentScope GetEffectiveScope(
+    internal AssetDeploymentScope GetEffectiveScope(
         AssetPath path,
         AssetDeploymentScope declared
     ) {

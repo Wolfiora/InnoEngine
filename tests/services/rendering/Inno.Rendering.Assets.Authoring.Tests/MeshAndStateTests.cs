@@ -12,6 +12,10 @@ namespace Inno.Rendering.Assets.Authoring.Tests;
 [Collection("Rendering assets serialization")]
 public sealed class MeshAndStateTests : IDisposable
 {
+    private readonly MaterialPassResolver m_materialPassResolver = new();
+
+    private readonly MatrixFactory m_matrices = new();
+    private readonly SerializationContext m_emptyContext = new();
     private readonly ModuleHost m_modules;
     private readonly TypeCatalog m_types;
     private readonly SerializationRegistry m_serialization;
@@ -37,8 +41,8 @@ public sealed class MeshAndStateTests : IDisposable
     public void MaterialAndPipelineStateRoundTripsThroughAssetSerialization()
     {
         var material = new MaterialAsset { techniqueId = new ShaderTechniqueID("high-quality") };
-        material.Set(new ShaderPropertyID("roughness"), MaterialValue.FromFloat(0.4f));
-        material.Set(new ShaderPropertyID("transform"), MaterialValue.FromMatrix(Matrix.identity));
+        material.Set(new ShaderPropertyID("roughness"), new MaterialValue(0.4f));
+        material.Set(new ShaderPropertyID("transform"), new MaterialValue(m_matrices.identity));
         material.Set(
             new ShaderPropertyID("albedo"),
             new MaterialValue
@@ -130,14 +134,14 @@ public sealed class MeshAndStateTests : IDisposable
                 ]
             ),
             m_serialization,
-            SerializationContext.empty
+            m_emptyContext
         );
         var material = new MaterialAsset { shader = shader };
         GraphicsCapabilities basicCapabilities = CreateCapabilities(GraphicsCapability.None);
         GraphicsCapabilities computeCapabilities = CreateCapabilities(GraphicsCapability.Compute);
 
         MaterialPassResolution basic = Assert.IsType<MaterialPassResolution>(
-            MaterialPassResolver.Resolve(
+            m_materialPassResolver.Resolve(
                 material,
                 new ShaderContractID("example.2d.sprite"),
                 new ShaderPassRoleID("draw"),
@@ -145,7 +149,7 @@ public sealed class MeshAndStateTests : IDisposable
             )
         );
         MaterialPassResolution advanced = Assert.IsType<MaterialPassResolution>(
-            MaterialPassResolver.Resolve(
+            m_materialPassResolver.Resolve(
                 material,
                 new ShaderContractID("example.2d.sprite"),
                 new ShaderPassRoleID("draw"),
@@ -158,7 +162,7 @@ public sealed class MeshAndStateTests : IDisposable
         Assert.Equal("advanced", advanced.technique.id.value);
         Assert.Equal("advanced-draw", advanced.pass.name);
         Assert.Null(
-            MaterialPassResolver.Resolve(
+            m_materialPassResolver.Resolve(
                 material,
                 new ShaderContractID("unrelated.contract"),
                 new ShaderPassRoleID("draw"),
@@ -170,7 +174,7 @@ public sealed class MeshAndStateTests : IDisposable
     [Fact]
     public void ShaderRasterStateRoundTripsWithoutLosingProviderChoices()
     {
-        ShaderRenderState sourceState = ShaderRenderState.opaque;
+        var sourceState = new ShaderRenderState(new RenderBlendState(RenderBlendMode.Opaque));
         sourceState.topology = RenderPrimitiveTopology.LineStrip;
         sourceState.cull = ShaderCullMode.Front;
         sourceState.frontFace = RenderFrontFace.Clockwise;
@@ -186,7 +190,7 @@ public sealed class MeshAndStateTests : IDisposable
                 ]
             ),
             m_serialization,
-            SerializationContext.empty
+            m_emptyContext
         );
 
         byte[] state = m_serialization.Encode(writer => writer.WriteProperties(source));
@@ -226,7 +230,7 @@ public sealed class MeshAndStateTests : IDisposable
 
     private static GraphicsCapabilities CreateCapabilities(GraphicsCapability features)
         => new(
-            GraphicsApi.noop,
+            new GraphicsApi(GraphicsApi.NOOP_ID),
             features,
             new GraphicsLimits(64, 4, 4096, 8),
             Enum.GetValues<RenderTextureFormat>(),

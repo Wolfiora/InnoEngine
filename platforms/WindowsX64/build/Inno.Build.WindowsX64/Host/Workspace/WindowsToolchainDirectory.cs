@@ -13,38 +13,20 @@ internal sealed class WindowsToolchainDirectory : IDisposable
     private const uint SET_REPARSE_POINT = 0x0009_00A4;
     private readonly string m_physicalPath;
 
-    private WindowsToolchainDirectory(
+    internal WindowsToolchainDirectory(
         string physicalPath,
-        string toolPath
+        string alias
     ) {
         m_physicalPath = physicalPath;
-        this.toolPath = toolPath;
-    }
-
-    /// <inheritdoc/>
-    public void Dispose()
-    {
-        if (toolPath == m_physicalPath || !Directory.Exists(toolPath))
-        {
-            return;
-        }
-        ValidateAlias(toolPath, m_physicalPath);
-        Directory.Delete(toolPath, recursive: false);
-    }
-
-    internal string toolPath { get; }
-
-    internal static WindowsToolchainDirectory Create(string physicalPath)
-    {
+        this.toolPath = alias;
         Directory.CreateDirectory(physicalPath);
 
         // A stable alias keeps CMake and generated project caches valid across build attempts.
-        string alias = WindowsToolchainWorkspaceProvider.GetAliasPath(physicalPath);
         Directory.CreateDirectory(Path.GetDirectoryName(alias)!);
         if (Directory.Exists(alias))
         {
-            ValidateAlias(alias, physicalPath);
-            return new(physicalPath, alias);
+            ValidateAlias();
+            return;
         }
 
         Directory.CreateDirectory(alias);
@@ -74,7 +56,6 @@ internal sealed class WindowsToolchainDirectory : IDisposable
             {
                 throw new Win32Exception(Marshal.GetLastPInvokeError(), "Cannot create the owned toolchain directory alias.");
             }
-            return new(physicalPath, alias);
         }
         catch
         {
@@ -83,24 +64,35 @@ internal sealed class WindowsToolchainDirectory : IDisposable
         }
     }
 
-    private static void ValidateAlias(
-        string alias,
-        string physicalPath
-    ) {
-        string? target = new DirectoryInfo(alias).LinkTarget;
-        if (target is null || !Path.GetFullPath(target).Equals(physicalPath, StringComparison.OrdinalIgnoreCase))
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (toolPath == m_physicalPath || !Directory.Exists(toolPath))
         {
-            throw new IOException($"Toolchain directory alias '{alias}' is occupied by a different directory.");
+            return;
+        }
+        ValidateAlias();
+        Directory.Delete(toolPath, recursive: false);
+    }
+
+    internal string toolPath { get; }
+
+    private void ValidateAlias()
+    {
+        string? target = new DirectoryInfo(toolPath).LinkTarget;
+        if (target is null || !Path.GetFullPath(target).Equals(m_physicalPath, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new IOException($"Toolchain directory alias '{toolPath}' is occupied by a different directory.");
         }
     }
 
-    private static void Write(
+    private void Write(
         byte[] destination,
         int offset,
         uint value
     ) => BitConverter.GetBytes(value).CopyTo(destination, offset);
 
-    private static void Write(
+    private void Write(
         byte[] destination,
         int offset,
         ushort value

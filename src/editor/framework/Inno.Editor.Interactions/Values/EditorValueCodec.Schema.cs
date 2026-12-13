@@ -8,7 +8,7 @@ using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
 
-public static partial class EditorValueCodec
+public sealed partial class EditorValueCodec
 {
     /// <summary>
     /// Describes a borrowed current declaration using neutral metadata without retaining plugin types.
@@ -22,7 +22,7 @@ public static partial class EditorValueCodec
     /// <returns>
     /// Independently owned declarations, including nested shapes, on the caller's owner thread.
     /// </returns>
-    public static IReadOnlyList<EditorActionValueContract> Describe(
+    public IReadOnlyList<EditorActionValueContract> Describe(
         Type? root,
         SerializationRegistry? serialization
     ) {
@@ -45,7 +45,7 @@ public static partial class EditorValueCodec
         return Array.AsReadOnly(contracts.ToArray());
     }
 
-    private static EditorActionValueContract DescribeParameter(
+    private EditorActionValueContract DescribeParameter(
         Type type,
         SerializationRegistry? serialization,
         Queue<Type> pending
@@ -114,7 +114,7 @@ public static partial class EditorValueCodec
             return new EditorActionValueContract(
                 contract,
                 EditorActionValueKind.Object,
-                members: members.Select(static member => new EditorActionValueMember(
+                members: members.Select(member => new EditorActionValueMember(
                     member.name,
                     ContractName(member.type),
                     (member.visibility & PropertyVisibility.Serialize) != 0,
@@ -128,9 +128,9 @@ public static partial class EditorValueCodec
         }
     }
 
-    private static bool IsSet(Type type) => type.GetInterfaces().Prepend(type).Any(IsSetInterface);
+    private bool IsSet(Type type) => type.GetInterfaces().Prepend(type).Any(IsSetInterface);
 
-    private static bool IsSetInterface(Type type)
+    private bool IsSetInterface(Type type)
     {
         if (!type.IsGenericType)
         {
@@ -140,7 +140,7 @@ public static partial class EditorValueCodec
         return definition == typeof(ISet<>) || definition == typeof(IReadOnlySet<>) || definition == typeof(IImmutableSet<>);
     }
 
-    private static EditorActionValueKind ParameterKind(Type type)
+    private EditorActionValueKind ParameterKind(Type type)
     {
         if (typeof(IdentityObject).IsAssignableFrom(type))
         {

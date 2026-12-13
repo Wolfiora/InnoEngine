@@ -174,6 +174,7 @@ public static class DocumentationReferences
         string[] arguments,
         CancellationToken cancellationToken = default
     ) {
+        var atomicFile = new AtomicFile();
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments.Contains("--surface", StringComparer.Ordinal))
         {
@@ -231,7 +232,7 @@ public static class DocumentationReferences
             cancellationToken
         );
         cancellationToken.ThrowIfCancellationRequested();
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             Path.GetFullPath(output),
             JsonSerializer.SerializeToUtf8Bytes(new
             {
@@ -285,6 +286,8 @@ public static class DocumentationReferences
         string[] arguments,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         ArgumentNullException.ThrowIfNull(arguments);
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         var selectedReferences = new HashSet<string>(StringComparer.Ordinal);
@@ -396,7 +399,7 @@ public static class DocumentationReferences
             foreach (JsonElement project in facts.GetProperty("projects").EnumerateArray())
             {
                 string source = project.GetProperty("project").GetString()!;
-                string absolute = PathBoundary.Resolve(Path.GetFullPath(root), source);
+                string absolute = paths.Resolve(Path.GetFullPath(root), source);
                 if (source != Path.GetRelativePath(Path.GetFullPath(root), absolute).Replace('\\', '/'))
                 {
                     throw new InvalidDataException("Source reference paths must be canonical owner-relative paths: " + source);
@@ -499,7 +502,7 @@ public static class DocumentationReferences
             }
         }
         cancellationToken.ThrowIfCancellationRequested();
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             output,
             JsonSerializer.SerializeToUtf8Bytes(new
             {
@@ -552,6 +555,8 @@ public static class DocumentationReferences
         string[] arguments,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
         ArgumentNullException.ThrowIfNull(arguments);
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         for (int index = 0; index < arguments.Length; index += 2)
@@ -574,7 +579,7 @@ public static class DocumentationReferences
             .OrderBy(project => Path.GetRelativePath(root, project).Replace('\\', '/'), StringComparer.Ordinal)
         ) {
             cancellationToken.ThrowIfCancellationRequested();
-            PathBoundary.RequireUnlinkedPath(root, project);
+            paths.RequireUnlinkedPath(root, project);
             string name = Path.GetFileNameWithoutExtension(project);
             if (!names.Add(name))
             {
@@ -595,7 +600,7 @@ public static class DocumentationReferences
             throw new InvalidDataException("Source-project inventory is empty.");
         }
         cancellationToken.ThrowIfCancellationRequested();
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             Path.GetFullPath(output),
             JsonSerializer.SerializeToUtf8Bytes(
                 projects,
@@ -636,12 +641,13 @@ public static class DocumentationReferences
         string? sdkSnapshot = null,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
         string[] projects = RepositorySourceInventory.Projects(root).ToArray();
         var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string project in requested)
         {
-            string absolute = PathBoundary.Resolve(root, project);
-            PathBoundary.RequireUnlinkedPath(root, absolute);
+            string absolute = paths.Resolve(root, project);
+            paths.RequireUnlinkedPath(root, absolute);
             if (!projects.Contains(absolute, StringComparer.Ordinal))
             {
                 throw new ArgumentException("Selected API owner is absent from the actual source inventory: " + project);

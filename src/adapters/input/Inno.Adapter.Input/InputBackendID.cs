@@ -3,10 +3,15 @@ using System;
 namespace Inno.Adapter.Input;
 
 /// <summary>
-/// Identifies a input implementation without closing the set of supported backends.
+/// Identifies an input implementation without closing the set of supported backends.
 /// </summary>
 public readonly record struct InputBackendID
 {
+    /// <summary>
+    /// Identifies the backend-neutral event accumulator.
+    /// </summary>
+    public const string EVENTS = "inno.input.events";
+
     /// <summary>
     /// Creates an ordinal, case-sensitive implementation identifier.
     /// </summary>
@@ -28,11 +33,6 @@ public readonly record struct InputBackendID
         }
         this.value = value;
     }
-
-    /// <summary>
-    /// Gets the identifier of the backend-neutral event accumulator.
-    /// </summary>
-    public static InputBackendID events { get; } = new("inno.input.events");
 
     /// <summary>
     /// Gets the stable identifier; a default value is unassigned.

@@ -22,6 +22,10 @@ internal sealed class CreateShaderAsset(
     AssetEditingModule browser
 ) : EditorArgumentAction<AssetCreationRequest>
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
+    private readonly GraphDocumentCodec m_graphCodec = new();
+
     /// <summary>
     /// Evaluates the operation's current availability and presentation state.
     /// </summary>
@@ -33,15 +37,15 @@ internal sealed class CreateShaderAsset(
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionArgumentContext<AssetCreationRequest> context)
     {
-        AssetPath path = AssetPath.Parse(context.argument.directory);
+        var path = new AssetPath(context.argument.directory);
         return assets.sourceMounts.Any(mount => (
             mount.id == path.source
             && !mount.isReadOnly
             && Directory.Exists(mount.Resolve(path.localPath))
         ))
                && definitions.templates.templates.Any(template => template.id == context.argument.template)
-               ? EditorActionAvailability.available
-               : EditorActionAvailability.Unavailable("The Shader template or writable destination is unavailable.");
+               ? new EditorActionAvailability()
+               : new EditorActionAvailability("The Shader template or writable destination is unavailable.");
     }
 
     /// <summary>
@@ -56,7 +60,7 @@ internal sealed class CreateShaderAsset(
     protected override EditorActionResult Execute(EditorActionArgumentContext<AssetCreationRequest> context)
     {
         context.cancellationToken.ThrowIfCancellationRequested();
-        AssetPath parent = AssetPath.Parse(context.argument.directory);
+        var parent = new AssetPath(context.argument.directory);
         AssetSourceMount mount = assets.sourceMounts.Single(mount => mount.id == parent.source);
         string prefix = parent.localPath.TrimEnd('/');
         if (prefix.Length != 0)
@@ -73,10 +77,10 @@ internal sealed class CreateShaderAsset(
         GraphDocument graph = definitions.templates.Create(
             context.argument.template,
             serialization,
-            AssetSerializationContext.Create(assets)
+            m_assetSerializationContext.Create(assets)
         );
         context.cancellationToken.ThrowIfCancellationRequested();
-        AssetFileEntry created = browser.CreateSource(path, GraphDocumentCodec.Encode(graph, serialization));
-        return EditorActionResult.Success(EditorObjectReference.Capture(created));
+        AssetFileEntry created = browser.CreateSource(path, m_graphCodec.Encode(graph, serialization));
+        return new EditorActionResult(new EditorObjectReference(created));
     }
 }

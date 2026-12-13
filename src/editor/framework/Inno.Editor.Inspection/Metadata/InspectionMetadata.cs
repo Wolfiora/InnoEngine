@@ -18,13 +18,15 @@ namespace Inno.Editor.Inspection;
 /// Call on the owning editor thread. Returned descriptions contain only neutral values. Reflected members
 /// and attributes are borrowed from the current type generation and must not survive its retirement.
 /// </remarks>
-public static class InspectionMetadata
+public sealed class InspectionMetadata
 {
     private const BindingFlags DECLARED_MEMBERS = BindingFlags.Instance | BindingFlags.Public
                                                   | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
-    private static readonly ConditionalWeakTable<Type, TypeMembers> MEMBERS = new();
-    private static readonly ConditionalWeakTable<MemberInfo, AttributesBox> ATTRIBUTES = new();
+    private readonly InspectorConditionEvaluator m_inspectorConditionEvaluator = new();
+
+    private readonly ConditionalWeakTable<Type, TypeMembers> m_members = new();
+    private readonly ConditionalWeakTable<MemberInfo, AttributesBox> m_attributes = new();
 
     /// <summary>
     /// Resolves a declared member, including inherited non-public members, for a presentation adapter.
@@ -39,13 +41,13 @@ public static class InspectionMetadata
     /// The borrowed member, or null when it does not exist.
     /// </returns>
     [ScriptingApiIgnore]
-    public static MemberInfo? Resolve(
+    public MemberInfo? Resolve(
         Type ownerType,
         string memberName
     ) {
         ArgumentNullException.ThrowIfNull(ownerType);
         ArgumentException.ThrowIfNullOrWhiteSpace(memberName);
-        return MEMBERS.GetValue(ownerType, static type => new TypeMembers(type)).members
+        return m_members.GetValue(ownerType, static type => new TypeMembers(type)).members
             .GetValueOrDefault(memberName);
     }
 
@@ -59,10 +61,10 @@ public static class InspectionMetadata
     /// A read-only list of borrowed attributes, valid only while the declaring generation is active.
     /// </returns>
     [ScriptingApiIgnore]
-    public static IReadOnlyList<Attribute> GetAttributes(MemberInfo member)
+    public IReadOnlyList<Attribute> GetAttributes(MemberInfo member)
     {
         ArgumentNullException.ThrowIfNull(member);
-        return ATTRIBUTES.GetValue(member, static value => new AttributesBox(value)).attributes;
+        return m_attributes.GetValue(member, static value => new AttributesBox(value)).attributes;
     }
 
     /// <summary>
@@ -83,7 +85,7 @@ public static class InspectionMetadata
     /// <exception cref="InvalidOperationException">
     /// The member or a referenced condition cannot be read.
     /// </exception>
-    public static InspectionPropertyState Describe(
+    public InspectionPropertyState Describe(
         object owner,
         string memberName,
         bool readOnly = false
@@ -157,12 +159,12 @@ public static class InspectionMetadata
     /// <exception cref="InvalidOperationException">
     /// The sibling member cannot be read.
     /// </exception>
-    public static bool MatchesCondition(
+    public bool MatchesCondition(
         object owner,
         string memberName,
         InspectorCondition condition,
         object? expected
-    ) => InspectorConditionEvaluator.Evaluate(ReadSiblingValue(owner, memberName), condition, expected);
+    ) => m_inspectorConditionEvaluator.Evaluate(ReadSiblingValue(owner, memberName), condition, expected);
 
     /// <summary>
     /// Reads one sibling field or property for current-generation metadata evaluation.
@@ -180,7 +182,7 @@ public static class InspectionMetadata
     /// The member is absent, indexed or unreadable.
     /// </exception>
     [ScriptingApiIgnore]
-    public static object? ReadSiblingValue(
+    public object? ReadSiblingValue(
         object owner,
         string memberName
     ) {
@@ -195,30 +197,12 @@ public static class InspectionMetadata
         };
     }
 
-    private static string? GetLabel(MemberInfo member)
+    private string? GetLabel(MemberInfo member)
     {
         IReadOnlyList<Attribute> attributes = GetAttributes(member);
         return attributes.OfType<InspectorNameAttribute>().LastOrDefault()?.name
                ?? attributes.OfType<DisplayNameAttribute>().LastOrDefault()?.DisplayName;
     }
-
-    private static Attribute[] BuildAttributes(MemberInfo member)
-        => member.GetCustomAttributes(inherit: true)
-            .OfType<Attribute>()
-            .Select(static (
-                attribute,
-                index
-            ) => new OrderedAttribute(
-                attribute,
-                attribute is InspectorPresentationAttribute presentation
-                ? presentation.order
-                : 0,
-                index
-            ))
-            .OrderBy(static value => value.order)
-            .ThenBy(static value => value.index)
-            .Select(static value => value.attribute)
-            .ToArray();
 
     private sealed class AttributesBox
     {
@@ -228,6 +212,24 @@ public static class InspectionMetadata
         }
 
         internal IReadOnlyList<Attribute> attributes { get; }
+
+        private Attribute[] BuildAttributes(MemberInfo member)
+            => member.GetCustomAttributes(inherit: true)
+                .OfType<Attribute>()
+                .Select(static (
+                    attribute,
+                    index
+                ) => new OrderedAttribute(
+                    attribute,
+                    attribute is InspectorPresentationAttribute presentation
+                    ? presentation.order
+                    : 0,
+                    index
+                ))
+                .OrderBy(static value => value.order)
+                .ThenBy(static value => value.index)
+                .Select(static value => value.attribute)
+                .ToArray();
     }
 
     private sealed class TypeMembers

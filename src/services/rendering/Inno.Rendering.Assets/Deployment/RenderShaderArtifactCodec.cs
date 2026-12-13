@@ -12,7 +12,7 @@ namespace Inno.Rendering.Assets;
 /// Encodes and validates the strict source-free binary format shared by game builds and Players.
 /// </summary>
 [StableTypeID("224813eb-a98c-5afa-a351-92e539a99d61")]
-public static class RenderShaderArtifactCodec
+public readonly struct RenderShaderArtifactCodec
 {
     private const int MAX_BINDINGS = 4096;
     private const int MAX_PASSES = 1024;
@@ -28,7 +28,7 @@ public static class RenderShaderArtifactCodec
     /// <returns>
     /// The deterministic binary deployment payload.
     /// </returns>
-    public static byte[] Encode(RenderShaderArtifact artifact)
+    public byte[] Encode(RenderShaderArtifact artifact)
     {
         ArgumentNullException.ThrowIfNull(artifact);
         using var stream = new MemoryStream();
@@ -77,7 +77,7 @@ public static class RenderShaderArtifactCodec
     /// <exception cref="InvalidDataException">
     /// Thrown when the payload is corrupt, exceeds safety limits, or does not match the request.
     /// </exception>
-    public static RenderShaderArtifact Decode(
+    public RenderShaderArtifact Decode(
         ReadOnlySpan<byte> bytes,
         string expectedShaderName,
         RenderShaderVariant expectedVariant
@@ -99,7 +99,7 @@ public static class RenderShaderArtifactCodec
                 );
             }
             string targetKey = ReadString(reader);
-            RenderShaderVariant variant = RenderShaderVariant.Parse(ReadString(reader));
+            var variant = new RenderShaderVariant(ReadString(reader));
             if (variant != expectedVariant)
             {
                 throw new InvalidDataException(
@@ -159,7 +159,7 @@ public static class RenderShaderArtifactCodec
         }
     }
 
-    private static void WriteInterface(
+    private void WriteInterface(
         BinaryWriter writer,
         ShaderInterface shaderInterface
     ) {
@@ -181,7 +181,7 @@ public static class RenderShaderArtifactCodec
         }
     }
 
-    private static ShaderInterface ReadInterface(BinaryReader reader)
+    private ShaderInterface ReadInterface(BinaryReader reader)
     {
         int bindingCount = ReadCount(reader, MAX_BINDINGS, "shader binding");
         var bindings = new ShaderInterfaceBinding[bindingCount];
@@ -219,7 +219,7 @@ public static class RenderShaderArtifactCodec
         return new ShaderInterface(bindings);
     }
 
-    private static void WriteRasterState(
+    private void WriteRasterState(
         BinaryWriter writer,
         RenderRasterState state
     ) {
@@ -241,7 +241,7 @@ public static class RenderShaderArtifactCodec
         writer.Write(state.blend.alphaToCoverage);
     }
 
-    private static RenderRasterState ReadRasterState(BinaryReader reader)
+    private RenderRasterState ReadRasterState(BinaryReader reader)
         => new()
     {
         topology = ReadEnum<RenderPrimitiveTopology>(reader),
@@ -265,7 +265,7 @@ public static class RenderShaderArtifactCodec
         }
     };
 
-    private static void WriteString(
+    private void WriteString(
         BinaryWriter writer,
         string value
     ) {
@@ -279,13 +279,13 @@ public static class RenderShaderArtifactCodec
         writer.Write(bytes);
     }
 
-    private static string ReadString(BinaryReader reader)
+    private string ReadString(BinaryReader reader)
     {
         int length = ReadCount(reader, MAX_STRING_BYTES, "string byte");
         return Encoding.UTF8.GetString(ReadBytes(reader, length));
     }
 
-    private static int ReadCount(
+    private int ReadCount(
         BinaryReader reader,
         int maximum,
         string subject
@@ -298,7 +298,7 @@ public static class RenderShaderArtifactCodec
         return value;
     }
 
-    private static byte[] ReadBytes(
+    private byte[] ReadBytes(
         BinaryReader reader,
         int count
     ) {
@@ -310,7 +310,7 @@ public static class RenderShaderArtifactCodec
         return bytes;
     }
 
-    private static TEnum ReadEnum<TEnum>(BinaryReader reader)
+    private TEnum ReadEnum<TEnum>(BinaryReader reader)
         where TEnum : struct, Enum
     {
         int value = reader.ReadInt32();

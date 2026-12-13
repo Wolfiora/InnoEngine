@@ -293,6 +293,7 @@ internal static class ValidationInputs
         string root,
         string relative
     ) {
+        var paths = new PathBoundary();
         string path = Path.GetFullPath(relative, root);
         if (!path.StartsWith(
             Path.GetFullPath(root) + Path.DirectorySeparatorChar,
@@ -300,7 +301,7 @@ internal static class ValidationInputs
         )) {
             throw new InvalidDataException($"Validation input escapes the repository: {relative}");
         }
-        return PathBoundary.RequireUnlinkedPath(Path.GetFullPath(root), path);
+        return paths.RequireUnlinkedPath(Path.GetFullPath(root), path);
     }
 
     private static IEnumerable<KeyValuePair<string, string>> BackendPayloads(
@@ -415,16 +416,17 @@ internal static class ValidationInputs
         string root,
         string relative
     ) {
+        var paths = new PathBoundary();
         // Git stores the link text, not the target's bytes. Never traverse the final entry.
-        string path = PathBoundary.Resolve(root, relative);
-        PathBoundary.RequireUnlinkedPath(root, Path.GetDirectoryName(path)!);
+        string path = paths.Resolve(root, relative);
+        paths.RequireUnlinkedPath(root, Path.GetDirectoryName(path)!);
         string? target = new FileInfo(path).LinkTarget;
         if (target is not null)
         {
             // Git for Windows stores slash-separated link text but creates native backslash-separated targets.
             return Encoding.UTF8.GetBytes(OperatingSystem.IsWindows() ? target.Replace('\\', '/') : target);
         }
-        PathBoundary.RequireUnlinkedPath(root, path);
+        paths.RequireUnlinkedPath(root, path);
         return File.Exists(path) ? File.ReadAllBytes(path) : null;
     }
 }

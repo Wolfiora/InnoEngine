@@ -10,6 +10,8 @@ namespace Inno.Animation.Tests;
 
 public sealed class AnimationSegmentTests
 {
+    private readonly AnimationSampling m_animationSampling = new();
+
     [Theory]
     [InlineData(false, 0f)]
     [InlineData(true, 2.5f)]
@@ -20,20 +22,20 @@ public sealed class AnimationSegmentTests
         var track = new AnimationTrack(
             "scalar",
             [
-                new AnimationKeyframe(0f, Scalar(0f)) { outgoingCurve = hasCurve ? AnimationBezierCurve.linear : null },
+                new AnimationKeyframe(0f, Scalar(0f)) { outgoingCurve = hasCurve ? new AnimationBezierCurve() : null },
                 new AnimationKeyframe(1f, Scalar(10f)),
                 new AnimationKeyframe(2f, Scalar(20f))
             ]
         );
 
-        Assert.Equal(0f, AnimationSampling.SampleTrack(track, 0f).x);
-        Assert.Equal(expected, AnimationSampling.SampleTrack(track, 0.25f).x);
-        Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1f).x);
-        Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1.25f).x);
-        Assert.Equal(20f, AnimationSampling.SampleTrack(track, 2f).x);
+        Assert.Equal(0f, m_animationSampling.SampleTrack(track, 0f).x);
+        Assert.Equal(expected, m_animationSampling.SampleTrack(track, 0.25f).x);
+        Assert.Equal(10f, m_animationSampling.SampleTrack(track, 1f).x);
+        Assert.Equal(10f, m_animationSampling.SampleTrack(track, 1.25f).x);
+        Assert.Equal(20f, m_animationSampling.SampleTrack(track, 2f).x);
 
-        Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1.99f).x);
-        Assert.Equal(20f, AnimationSampling.SampleTrack(track, 2f).x);
+        Assert.Equal(10f, m_animationSampling.SampleTrack(track, 1.99f).x);
+        Assert.Equal(20f, m_animationSampling.SampleTrack(track, 2f).x);
     }
 
     [Fact]
@@ -52,10 +54,10 @@ public sealed class AnimationSegmentTests
             ]
         );
 
-        Assert.Equal(0f, AnimationSampling.SampleTrack(track, 0f).x);
-        Assert.Equal(5f, AnimationSampling.SampleTrack(track, 0.125f).x, 4);
-        Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1f).x);
-        Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1.25f).x);
+        Assert.Equal(0f, m_animationSampling.SampleTrack(track, 0f).x);
+        Assert.Equal(5f, m_animationSampling.SampleTrack(track, 0.125f).x, 4);
+        Assert.Equal(10f, m_animationSampling.SampleTrack(track, 1f).x);
+        Assert.Equal(10f, m_animationSampling.SampleTrack(track, 1.25f).x);
 
         track.keyframes[0].outgoingCurve = curve with { x1 = float.NaN };
         Assert.Throws<InvalidOperationException>(() => new AnimationTrack("scalar", track.keyframes));
@@ -66,11 +68,11 @@ public sealed class AnimationSegmentTests
     {
         var left = new AnimationValue(AnimationValueKind.Quaternion, 0f, 0f, 1f, 0f);
         var opposite = new AnimationValue(AnimationValueKind.Quaternion, 0f, 0f, -1f, 0f);
-        Assert.Equal(left, AnimationSampling.Interpolate(left, opposite, 0.5f));
+        Assert.Equal(left, m_animationSampling.Interpolate(left, opposite, 0.5f));
 
         var half = new AnimationValue(AnimationValueKind.Quaternion, 0f, 0f, 0.5f, 0f);
-        AnimationValue blended = AnimationSampling.AddWeighted(half, opposite, 0.5f);
-        Assert.Equal(left, AnimationSampling.CompleteWeighted(blended, 1f));
+        AnimationValue blended = m_animationSampling.AddWeighted(half, opposite, 0.5f);
+        Assert.Equal(left, m_animationSampling.CompleteWeighted(blended, 1f));
     }
 
     [Fact]
@@ -148,7 +150,7 @@ public sealed class AnimationSegmentTests
         {
             frame = 2,
             outgoingTransitionID = transitionID,
-            outgoingCurve = transitionID is not null ? AnimationBezierCurve.linear : null
+            outgoingCurve = transitionID is not null ? new AnimationBezierCurve() : null
         };
         byte[] data = serialization.Encode(writer =>
         {

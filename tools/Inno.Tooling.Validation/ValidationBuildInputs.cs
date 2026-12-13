@@ -10,6 +10,8 @@ namespace Inno.Tooling.Validation;
 
 internal sealed class ValidationBuildInputs
 {
+    private readonly PathBoundary m_paths = new();
+    private readonly AtomicFile m_atomicFile = new();
     private readonly ValidationPlan m_plan;
     private readonly ValidationCheck[] m_checks;
     private readonly string m_path;
@@ -52,7 +54,7 @@ internal sealed class ValidationBuildInputs
         // Root-only Clean does not cover additional property instances reached through another root's references.
         // Keep their complete inputs protected until every effective output instance has an explicit clean boundary.
         m_selectedSources.ExceptWith(variantInputs);
-        m_path = PathBoundary.RequireUnlinkedPath(plan.artifacts, Path.Combine(plan.artifacts, "validation-build-" + context + ".json"));
+        m_path = m_paths.RequireUnlinkedPath(plan.artifacts, Path.Combine(plan.artifacts, "validation-build-" + context + ".json"));
         m_completed = File.Exists(m_path)
                       ? JsonSerializer.Deserialize<Dictionary<string, Compilation>>(File.ReadAllBytes(m_path))
                         ?? throw new InvalidDataException("Completed compilation input identities are empty.")
@@ -108,7 +110,7 @@ internal sealed class ValidationBuildInputs
             );
         }
         // Publish only after closing freshness succeeds. Failed assertions do not invalidate a verified compilation.
-        AtomicFile.WriteAllBytes(m_path, JsonSerializer.SerializeToUtf8Bytes(m_completed));
+        m_atomicFile.WriteAllBytes(m_path, JsonSerializer.SerializeToUtf8Bytes(m_completed));
     }
 
     private string Identity(

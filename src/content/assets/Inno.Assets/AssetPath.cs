@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 
 namespace Inno.Assets;
 
@@ -10,6 +11,21 @@ namespace Inno.Assets;
 public record struct AssetPath
 {
     private const string SOURCE_SEPARATOR = "::";
+
+    /// <summary>
+    /// Parses a canonical path, treating an unqualified value as project-owned.
+    /// </summary>
+    /// <param name="value">
+    /// Canonical or project-local path.
+    /// </param>
+    public AssetPath(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        int separator = value.IndexOf(SOURCE_SEPARATOR, StringComparison.Ordinal);
+        this = separator < 0
+               ? new AssetPath(new AssetSourceID(), value)
+               : new AssetPath(new AssetSourceID(value[..separator]), value[(separator + SOURCE_SEPARATOR.Length)..]);
+    }
 
     /// <summary>
     /// Creates an asset path.
@@ -54,40 +70,46 @@ public record struct AssetPath
     /// The human-readable representation of this value.
     /// </returns>
     public override readonly string ToString()
-        => source == AssetSourceID.project
+        => source == new AssetSourceID()
            ? localPath ?? string.Empty
            : $"{source}{SOURCE_SEPARATOR}{localPath}";
 
     /// <summary>
-    /// Creates a path in the writable project source.
+    /// Rebases the local path relative to the Asset source that owns the calling script.
     /// </summary>
-    /// <param name="localPath">
-    /// The local path text validated by the project operation.
+    /// <param name="sourceFile">
+    /// The compiler-supplied canonical Asset path of the calling source file; callers normally omit it.
     /// </param>
     /// <returns>
-    /// A project-owned asset path.
+    /// A mount-qualified path that follows the script from Project development into an installed Plugin.
     /// </returns>
-    public static AssetPath Project(string localPath) => new(AssetSourceID.project, localPath);
-
-    /// <summary>
-    /// Parses a canonical path, treating an unqualified value as project-owned.
-    /// </summary>
-    /// <param name="value">
-    /// Canonical or project-local path.
-    /// </param>
-    /// <returns>
-    /// The isolated asset path.
-    /// </returns>
-    public static AssetPath Parse(string value)
+    /// <exception cref="InvalidOperationException">
+    /// The caller does not provide a canonical source location produced by the scripting compiler.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// The local path or source location is null.
+    /// </exception>
+    public readonly AssetPath WithCallerSource([CallerFilePath] string sourceFile = "")
     {
-        ArgumentNullException.ThrowIfNull(value);
-        int separator = value.IndexOf(SOURCE_SEPARATOR, StringComparison.Ordinal);
-        return separator < 0
-               ? Project(value)
-               : new AssetPath(new AssetSourceID(value[..separator]), value[(separator + SOURCE_SEPARATOR.Length)..]);
+        ArgumentNullException.ThrowIfNull(localPath);
+        ArgumentNullException.ThrowIfNull(sourceFile);
+        if (!sourceFile.Contains("::", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Source-local Asset paths require a compiler-supplied canonical source location.");
+        }
+        AssetSourceID callerSource;
+        try
+        {
+            callerSource = new AssetPath(sourceFile).source;
+        }
+        catch (ArgumentException exception)
+        {
+            throw new InvalidOperationException("The caller's canonical Asset source location is invalid.", exception);
+        }
+        return new AssetPath(callerSource, localPath);
     }
 
-    private static string NormalizeLocalPath(string value)
+    private readonly string NormalizeLocalPath(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
         if (Path.IsPathRooted(value)

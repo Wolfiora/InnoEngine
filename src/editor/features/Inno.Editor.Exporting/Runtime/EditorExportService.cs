@@ -443,7 +443,7 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
 
     private void RequireRetiredOutcome(Task? task)
     {
-        if (task?.Exception is Exception failure && RetirementPendingException.Find(failure) is not null)
+        if (task?.Exception is Exception failure && new RetirementFailure(failure).FindPending() is not null)
         {
             throw failure;
         }

@@ -31,16 +31,16 @@ internal sealed class LoadSceneAssetCommand(
         string? failure = CurrentSceneAssetFailure(context.target);
         return failure is null
                ? workspace.canPersist
-                 ? EditorActionAvailability.available
-                 : EditorActionAvailability.Unavailable("Scenes cannot be loaded in this Editor session.")
-               : EditorActionAvailability.Unavailable(failure);
+                 ? new EditorActionAvailability()
+                 : new EditorActionAvailability("Scenes cannot be loaded in this Editor session.")
+               : new EditorActionAvailability(failure);
     }
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext<AssetFileEntry> context)
         => CurrentSceneAssetFailure(context.target) is null
-           ? EditorActionPresentation.visible
-           : EditorActionPresentation.hidden;
+           ? new EditorActionPresentation(true)
+           : new EditorActionPresentation(false);
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -56,10 +56,10 @@ internal sealed class LoadSceneAssetCommand(
         string? failure = CurrentSceneAssetFailure(context.target);
         return failure is null
                ? actions.Execute(
-                   new EditorActionRequest("editor/open", [EditorObjectReference.Capture(context.target)]),
+                   new EditorActionRequest("editor/open", [new EditorObjectReference(context.target)]),
                    context.cancellationToken
                )
-               : EditorActionResult.Failure(EditorActionStatus.Failed, failure);
+               : new EditorActionResult(EditorActionStatus.Failed, failure);
     }
 
     private string? CurrentSceneAssetFailure(AssetFileEntry target)

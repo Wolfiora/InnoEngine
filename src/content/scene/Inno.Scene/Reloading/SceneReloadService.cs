@@ -56,7 +56,7 @@ public sealed class SceneReloadService
     {
         ArgumentNullException.ThrowIfNull(context);
         return new SceneReloadRecovery(
-            SceneReloadStateTransfer.Capture(m_world, context, m_serialization, m_assets),
+            new SceneReloadStateTransfer(m_world, context, m_serialization, m_assets),
             m_world,
             context,
             m_assets

@@ -12,25 +12,33 @@ namespace Inno.Editor.Shaders;
 [RenderPipelineExtension(ShaderGraphRasterPreview.CONTRACT)]
 internal sealed class ShaderGraphRasterPreviewPipeline : RenderPipeline
 {
-    private static readonly RenderPhaseID PHASE = new(ShaderGraphRasterPreview.CONTRACT);
-    private static readonly ShaderContractID CONTRACT = new(ShaderGraphRasterPreview.CONTRACT);
+    private readonly RenderPhaseID m_phase = new(ShaderGraphRasterPreview.CONTRACT);
+    private readonly ShaderContractID m_contract = new(ShaderGraphRasterPreview.CONTRACT);
 
-    private static readonly RenderVertexLayout LAYOUT = new(
+    private readonly RenderVertexLayout m_layout = new(
         [new RenderVertexAttribute(RenderVertexSemantic.Position, RenderVertexFormat.Float2)]
     );
 
-    private static readonly RenderBufferUploadDescriptor UPLOAD = new(LAYOUT.stride, RenderBufferUsage.Vertex, LAYOUT);
+    private readonly RenderBufferUploadDescriptor m_upload;
 
-    private static readonly byte[] VERTICES = MemoryMarshal.AsBytes<float>([
+    private readonly byte[] m_vertices = MemoryMarshal.AsBytes<float>([
         -0.75f, -0.75f, 0.75f, -0.75f, 0.75f, 0.75f,
         -0.75f, -0.75f, 0.75f, 0.75f, -0.75f, 0.75f
     ]).ToArray();
+
+    /// <summary>
+    /// Creates the upload descriptor for this pipeline's vertex layout.
+    /// </summary>
+    public ShaderGraphRasterPreviewPipeline()
+    {
+        m_upload = new RenderBufferUploadDescriptor(m_layout.stride, RenderBufferUsage.Vertex, m_layout);
+    }
 
     /// <inheritdoc/>
     public override void Build(RenderPipelineContext context)
     {
         if (!context.outputTexture.isValid
-            || !context.request.data.TryGet(ShaderGraphRasterPreview.CHANNEL, out ShaderPreviewContext? preview)
+            || !context.request.data.TryGet(new RenderDataChannelID(ShaderGraphRasterPreview.CONTRACT), out ShaderPreviewContext? preview)
             || preview is null
         ) {
             throw new InvalidOperationException("A raster draft preview requires an offscreen target and preview inputs.");
@@ -40,10 +48,10 @@ internal sealed class ShaderGraphRasterPreviewPipeline : RenderPipeline
             preview.resourceID,
             preview.artifact,
             preview.material,
-            CONTRACT,
-            ShaderGraphRasterPreview.ROLE,
+            m_contract,
+            new ShaderPassRoleID(ShaderGraphRasterPreview.ROLE),
             ShaderProgramKind.Raster,
-            LAYOUT,
+            m_layout,
             null,
             preview.diagnostics,
             out RenderMaterialPass? material
@@ -51,10 +59,10 @@ internal sealed class ShaderGraphRasterPreviewPipeline : RenderPipeline
         ) {
             return;
         }
-        RenderBufferSlice vertices = context.uploads.UploadBuffer(UPLOAD, VERTICES, "Raster Draft Preview");
+        RenderBufferSlice vertices = context.uploads.UploadBuffer(m_upload, m_vertices, "Raster Draft Preview");
         context.graph.AddRasterPass(
             "Raster Draft Preview",
-            PHASE,
+            m_phase,
             (material, vertices),
             static (
                 draw,

@@ -50,6 +50,7 @@ public sealed class PlayerSupportPackFiles
         IReadOnlyDictionary<string, string>? environment = null,
         CancellationToken cancellationToken = default
     ) {
+        var paths = new PathBoundary();
         string evaluated = await m_toolchainEnvironment.CaptureOutputAsync(
             context.sdk.hostPath,
             [
@@ -74,15 +75,12 @@ public sealed class PlayerSupportPackFiles
             .OrderBy(static source => source.GetProperty("Identity").GetString(), StringComparer.Ordinal)
         ) {
             cancellationToken.ThrowIfCancellationRequested();
-            string input = PathBoundary.RequireUnlinkedPath(
-                context.engineRoot,
-                source.GetProperty("FullPath").GetString()!
-            );
+            string input = paths.RequireUnlinkedPath(context.engineRoot, source.GetProperty("FullPath").GetString()!);
             string relative = source.TryGetProperty("Link", out JsonElement link)
                               && !string.IsNullOrWhiteSpace(link.GetString())
                               ? link.GetString()!
                               : Path.GetRelativePath(projectDirectory, input);
-            string output = PathBoundary.Resolve(destination, relative);
+            string output = paths.Resolve(destination, relative);
             if (!outputs.Add(relative.Replace('\\', '/')))
             {
                 throw new InvalidDataException($"Player sources repeat publication path '{relative}'.");
@@ -195,6 +193,7 @@ public sealed class PlayerSupportPackFiles
         string destination,
         string productAssemblyName
     ) {
+        var paths = new PathBoundary();
         string dependencyFile = Path.Combine(buildOutput, productAssemblyName + ".deps.json");
         if (!File.Exists(dependencyFile))
         {
@@ -217,7 +216,7 @@ public sealed class PlayerSupportPackFiles
             ))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
-            .Select(name => PathBoundary.Resolve(buildOutput, name))
+            .Select(name => paths.Resolve(buildOutput, name))
             .ToArray();
         if (files.Length == 0)
         {

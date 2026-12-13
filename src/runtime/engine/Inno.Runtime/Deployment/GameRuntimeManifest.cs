@@ -61,6 +61,39 @@ public sealed class GameRuntimeManifest : ISerializable
     public GameRuntimeModule[] modules { get; set; } = [];
 
     /// <summary>
+    /// Freezes validated manifest declarations without retaining their mutable arrays or entries.
+    /// </summary>
+    /// <returns>
+    /// An immutable logical deployment; invalid declarations fail before activation.
+    /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// A declaration or its ownership and dependencies are invalid.
+    /// </exception>
+    public GameCodeDeployment CreateDeployment()
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        return new GameCodeDeployment(
+            modules.Select(static module =>
+            {
+                if (module is null)
+                {
+                    throw new InvalidDataException("A code deployment contains a null module declaration.");
+                }
+                module.Validate();
+                return new GameCodeModule(
+                    module.name,
+                    module.domain,
+                    module.assemblies.Select(static assembly => new GameCodeAssembly(
+                        assembly.name,
+                        assembly.contentFingerprint
+                    )).ToArray(),
+                    module.dependencies
+                );
+            }).ToArray()
+        );
+    }
+
+    /// <summary>
     /// Validates startup identity, dimensions, scene, and Plugin ordering.
     /// </summary>
     /// <exception cref="InvalidDataException">
@@ -84,9 +117,8 @@ public sealed class GameRuntimeManifest : ISerializable
         {
             throw new InvalidDataException("Game persistent data path cannot be null.");
         }
-        RuntimeManifestEnvelope.ValidatePersistentDataPath(
-            persistentDataPath.Length == 0 ? applicationId : persistentDataPath
-        );
+        var envelope = new RuntimeManifestEnvelope();
+        envelope.ValidatePersistentDataPath(persistentDataPath.Length == 0 ? applicationId : persistentDataPath);
         if (string.IsNullOrWhiteSpace(startupScene))
         {
             throw new InvalidDataException("A game startup scene is required.");
@@ -139,7 +171,7 @@ public sealed class GameRuntimeManifest : ISerializable
                 );
             }
         }
-        _ = GameCodeDeployment.FromManifest(modules);
+        _ = CreateDeployment();
     }
 
     /// <summary>

@@ -21,118 +21,6 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
-    internal static Control CreateDataText(
-        string label,
-        JsonNode? value,
-        bool text,
-        Action<JsonNode?> commit,
-        EditorActionValueKind? numberKind = null,
-        TextBlock? valueLabel = null
-    ) {
-        string original = text ? value?.GetValue<string>() ?? string.Empty : value?.ToJsonString() ?? "null";
-        Action? finishScrub = null;
-        ScrubbableNumberInput? numeric = null;
-        if (numberKind is { } kind)
-        {
-            numeric = new ScrubbableNumberInput(
-                kind,
-                null,
-                null,
-                action => Dispatcher.UIThread.Post(action),
-                (
-                    _,
-                    _
-                ) => finishScrub?.Invoke()
-            );
-        }
-        TextBox input = numeric ?? new TextBox();
-        input.Classes.Add("inspector-input");
-        input.Text = original;
-        var validation = new TextBlock
-        {
-            Classes = { "inspector-validation" },
-            IsVisible = false,
-            TextWrapping = TextWrapping.Wrap
-        };
-        AutomationProperties.SetName(input, label);
-        void SetValidation(string? error)
-        {
-            input.Classes.Set("invalid", error is not null);
-            validation.Text = error;
-            validation.IsVisible = error is not null;
-        }
-
-        void Submit()
-        {
-            string candidate = input.Text ?? string.Empty;
-            if (candidate == original)
-            {
-                return;
-            }
-            try
-            {
-                JsonNode? parsed = text ? JsonValue.Create(candidate) : JsonNode.Parse(candidate);
-                if (numberKind is not null && (parsed?.GetValueKind() != JsonValueKind.Number
-                    || !double.TryParse(parsed.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
-                    || !double.IsFinite(number)
-                    || numberKind == EditorActionValueKind.Integer
-                       && !System.Numerics.BigInteger.TryParse(candidate, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
-                ) {
-                    SetValidation(numberKind == EditorActionValueKind.Integer ? "Enter a whole number." : "Enter a finite number.");
-                    return;
-                }
-                commit(parsed);
-                original = candidate;
-                SetValidation(null);
-            }
-            catch (JsonException)
-            {
-                SetValidation("Enter a valid value.");
-            }
-            catch (ArgumentException invalid)
-            {
-                SetValidation(invalid.Message);
-            }
-        }
-        finishScrub = Submit;
-        input.TextChanged += (
-            _,
-            _
-        ) => SetValidation(null);
-        input.LostFocus += (
-            _,
-            _
-        ) => Submit();
-        input.KeyDown += (
-            _,
-            args
-        ) =>
-        {
-            if (args.Key == Key.Enter)
-            {
-                Submit();
-                args.Handled = true;
-            }
-            else if (args.Key == Key.Escape && input.Text != original)
-            {
-                input.Text = original;
-                SetValidation(null);
-                args.Handled = true;
-            }
-        };
-        var field = new StackPanel { Spacing = 2, Children = { input, validation } };
-        if (numeric is null)
-        {
-            return field;
-        }
-        if (valueLabel is not null)
-        {
-            numeric.ConfigureLabel(valueLabel);
-            return field;
-        }
-        return AvaloniaInspectorControls.CreatePropertyRow(label, field, configureLabel: numeric.ConfigureLabel);
-    }
-
     private bool TryRefreshDataAsset(
         object? selected,
         int count
@@ -145,7 +33,7 @@ internal sealed partial class AvaloniaInspector
         };
         if (count != 1 || !path.isValid
             || !Path.GetExtension(path.localPath).Equals(".iasset", StringComparison.OrdinalIgnoreCase)
-            || AssetScopeRules.ReadPathScope(path) == AssetDeploymentScope.Tests
+            || m_assetScopeRules.ReadPathScope(path) == AssetDeploymentScope.Tests
             || !m_interactions.TryGetModule(out DataAssetDocuments? documents) || documents is null
         ) {
             return false;
@@ -178,7 +66,7 @@ internal sealed partial class AvaloniaInspector
     ) {
         m_inspectorHeader.Content = CreateInspectorAssetHeader(data.path, data.readOnly ? "Data Asset (Read-only)" : "Data Asset");
         var content = new StackPanel { Classes = { "inspector-fields" } };
-        m_inspectorProperties.Children.Add(AvaloniaInspectorControls.CreateInspectorSection("Properties", content));
+        m_inspectorProperties.Children.Add(m_inspectorControls.CreateInspectorSection("Properties", content));
         if (data.error.Length > 0)
         {
             content.Children.Add(new TextBlock
@@ -216,7 +104,7 @@ internal sealed partial class AvaloniaInspector
     ) {
         foreach (DataAssetProperty property in data.properties)
         {
-            string title = GetDeclaredInspectorTitle(data.assetType, property.name) ?? EditorDisplayNames.Nicify(property.name);
+            string title = GetDeclaredInspectorTitle(data.assetType, property.name) ?? m_editorDisplayNames.Nicify(property.name);
             Control field;
             if (property.json is not { } json || property.contracts.Count == 0)
             {
@@ -246,7 +134,7 @@ internal sealed partial class AvaloniaInspector
                     value => Submit(value?.ToJsonString() ?? "null"),
                     canEdit: canEdit,
                     view: new CollectionFieldView(
-                        $"asset/{target.assetID:N}/{InspectorCollectionOrder.Fingerprint(property.name)}",
+                        $"asset/{target.assetID:N}/{m_collectionKeys.Fingerprint(property.name)}",
                         property.captured?.mapKeyCaptions
                     )
                 );
@@ -419,7 +307,7 @@ internal sealed partial class AvaloniaInspector
                 };
                 return choice;
             case EditorActionValueKind.Reference:
-                ComboBox picker = AvaloniaFormFields.SelectAssetReference(
+                ComboBox picker = m_formFields.SelectAssetReference(
                     label,
                     value?.GetValue<string>(),
                     () => references(schema.contract),
@@ -440,7 +328,7 @@ internal sealed partial class AvaloniaInspector
                     {
                         continue;
                     }
-                    string memberTitle = EditorDisplayNames.Nicify(member.name);
+                    string memberTitle = m_editorDisplayNames.Nicify(member.name);
                     Control child = InspectorLabel(node?.ToJsonString() ?? "null");
                     if (member.canDecode && member.canEncode)
                     {
@@ -473,7 +361,7 @@ internal sealed partial class AvaloniaInspector
                     }
                     children.Children.Add(CreateInspectorPropertyRow(memberTitle, child));
                 }
-                return AvaloniaInspectorControls.CreateInspectorSection(label, children, fullWidth: false, propertyHeader: true);
+                return m_inspectorControls.CreateInspectorSection(label, children, fullWidth: false, propertyHeader: true);
             case EditorActionValueKind.Sequence:
             case EditorActionValueKind.Set:
                 return CreateDataSequence(
@@ -496,9 +384,14 @@ internal sealed partial class AvaloniaInspector
                 return unavailable;
             case EditorActionValueKind.Integer:
             case EditorActionValueKind.Number:
-                return CreateDataText(label, value, false, commit, schema.kind, valueLabel);
+                return m_inspectorControls.CreateDataText(label, value, false, commit, schema.kind, valueLabel);
             default:
-                return CreateDataText(label, value, schema.kind is EditorActionValueKind.Text or EditorActionValueKind.Guid, commit);
+                return m_inspectorControls.CreateDataText(
+                    label,
+                    value,
+                    schema.kind is EditorActionValueKind.Text or EditorActionValueKind.Guid,
+                    commit
+                );
         }
     }
 
@@ -553,7 +446,7 @@ internal sealed partial class AvaloniaInspector
         bool CanShow(JsonNode? node)
             => node is JsonObject entry && Caption(entry) is not null && CanDraw(item, entry["value"], contracts);
 
-        string Identity(JsonNode? node) => InspectorCollectionOrder.Fingerprint(node?["key"]?.ToJsonString() ?? "null");
+        string Identity(JsonNode? node) => m_collectionKeys.Fingerprint(node?["key"]?.ToJsonString() ?? "null");
 
         string? Caption(JsonNode? node)
         {
@@ -565,7 +458,7 @@ internal sealed partial class AvaloniaInspector
             {
                 return encoded.GetValue<string>();
             }
-            string id = EditorValueCodec.InspectionChildPath(view.snapshotPath ?? string.Empty, encoded.ToJsonString());
+            string id = m_editorValueCodec.InspectionChildPath(view.snapshotPath ?? string.Empty, encoded.ToJsonString());
             if (view.captions?.TryGetValue(id, out string? caption) == true)
             {
                 return caption;
@@ -704,7 +597,7 @@ internal sealed partial class AvaloniaInspector
         );
 
         string Identity(JsonNode? node)
-            => InspectorCollectionOrder.Fingerprint(GetName(node) is { Length: > 0 } name ? name : node?.ToJsonString() ?? "null");
+            => m_collectionKeys.Fingerprint(GetName(node) is { Length: > 0 } name ? name : node?.ToJsonString() ?? "null");
 
         EditorActionValueMember? FindNameMember(string key)
             => item.members.FirstOrDefault(
@@ -784,10 +677,10 @@ internal sealed partial class AvaloniaInspector
         }
     }
 
-    private static bool IsCollection(EditorActionValueKind kind)
+    private bool IsCollection(EditorActionValueKind kind)
         => kind is EditorActionValueKind.Sequence or EditorActionValueKind.Set or EditorActionValueKind.Map;
 
-    private static bool CanDraw(
+    private bool CanDraw(
         EditorActionValueContract schema,
         JsonNode? value,
         IReadOnlyDictionary<string, EditorActionValueContract> contracts
@@ -804,7 +697,7 @@ internal sealed partial class AvaloniaInspector
         _ => true
     };
 
-    private static JsonNode? CreateDefault(
+    private JsonNode? CreateDefault(
         EditorActionValueContract schema,
         IReadOnlyDictionary<string, EditorActionValueContract> contracts,
         int depth = 0
@@ -828,13 +721,17 @@ internal sealed partial class AvaloniaInspector
         IReadOnlyDictionary<string, string?>? captions,
         string? snapshotPath = null
     ) {
+        private readonly InspectorCollectionKeys m_collectionKeys = new();
+
+        private readonly EditorValueCodec m_editorValueCodec = new();
+
         internal CollectionFieldView Child(
             string key,
             string? displayKey = null
         ) => new(
-            path is null ? null : path + "/" + InspectorCollectionOrder.Fingerprint(displayKey ?? key),
+            path is null ? null : path + "/" + m_collectionKeys.Fingerprint(displayKey ?? key),
             captions,
-            EditorValueCodec.InspectionChildPath(snapshotPath ?? string.Empty, key)
+            m_editorValueCodec.InspectionChildPath(snapshotPath ?? string.Empty, key)
         );
     }
 }

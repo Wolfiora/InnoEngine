@@ -22,10 +22,12 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
     private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
+    private readonly BrowserWasm32LinkerSettings m_linker = new();
+
     /// <summary>
     /// Gets the sole owner of Browser aggregation, ABI constraints and SDK link support.
     /// </summary>
-    public static NativeComponentDescriptor componentDescriptor { get; } = new(
+    public NativeComponentDescriptor componentDescriptor { get; } = new(
         "browser",
         "platforms/BrowserWasm32/build/Inno.Build.BrowserWasm32/Inno.Build.BrowserWasm32.csproj",
         "platforms/BrowserWasm32/build/Inno.Build.BrowserWasm32/Inno.Build.BrowserWasm32.csproj"
@@ -64,7 +66,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
         ArgumentNullException.ThrowIfNull(plan);
         cancellationToken.ThrowIfCancellationRequested();
         NativeToolchainSelection tools = context.RequireToolchain();
-        if (tools.targetID != BrowserWasm32BuildModule.target.id.value || context.configuration != "release")
+        if (tools.targetID != BrowserWasm32BuildModule.TARGET_ID || context.configuration != "release")
         {
             throw new InvalidOperationException("Browser static publication requires an explicit Release wasm32 selection.");
         }
@@ -110,7 +112,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
             string[] declarations = plan.steps.Select(step => step.id + "=" + step.component.staticBuild!.cmakeFile)
                 .Concat(
                     plan.steps.SelectMany(step => step.component.staticBuild!.logicalOutputs
-                        .Select(BrowserWasm32LinkerSettings.Create().GetStaticFileName)
+                        .Select(m_linker.plan.GetStaticFileName)
                         .Select(name => step.id + ":archive=" + name))
                 )
                 .Concat(
@@ -207,7 +209,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
         }
     }
 
-    private static void WriteComponentSelection(
+    private void WriteComponentSelection(
         string path,
         string engineRoot,
         NativeCMakeSource sources,
@@ -244,7 +246,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
         File.WriteAllText(path, text.ToString());
     }
 
-    private static void ValidateNativeOutputs(
+    private void ValidateNativeOutputs(
         string directory,
         string targetID,
         ProductNativeBuildPlan plan
@@ -253,7 +255,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
         foreach (ProductNativeBuildStep step in plan.steps)
         {
             foreach (string archive in step.component.staticBuild!.logicalOutputs.Select(
-                BrowserWasm32LinkerSettings.Create().GetStaticFileName
+                m_linker.plan.GetStaticFileName
             )) {
                 string path = Path.Combine(directory, step.id, targetID, archive);
                 if (!File.Exists(path) || new FileInfo(path).Length == 0)
@@ -269,7 +271,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
         }
     }
 
-    private static string CMakeLiteral(string value)
+    private string CMakeLiteral(string value)
     {
         string portable = value.Replace('\\', '/');
         int delimiter = 0;

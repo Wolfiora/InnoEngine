@@ -70,11 +70,11 @@ public sealed unsafe partial class BgfxDevice
         bgfx.Memory* memory;
         fixed (byte* pointer = data)
         {
-            memory = bgfx.Raw.copy(pointer, checked((uint)data.Length));
+            memory = nativeContext.Raw.copy(pointer, checked((uint)data.Length));
         }
 
         bgfx.TextureInfo info = default;
-        bgfx.TextureHandle nativeTexture = BgfxNativeCalls.CreateTexture(
+        bgfx.TextureHandle nativeTexture = CreateTextureHandle(
             memory,
             sRgb ? (ulong)bgfx.TextureFlags.Srgb : 0,
             0,
@@ -93,7 +93,7 @@ public sealed unsafe partial class BgfxDevice
         textureNameBytes[textureNameLength] = 0;
         fixed (byte* textureNamePointer = textureNameBytes)
         {
-            BgfxNativeCalls.SetTextureName(nativeTexture, (sbyte*)textureNamePointer, textureNameLength);
+            SetTextureName(nativeTexture, (sbyte*)textureNamePointer, textureNameLength);
         }
         ulong id = m_nextPersistentID++;
         m_persistentTextures.Add(id, nativeTexture);
@@ -173,7 +173,7 @@ public sealed unsafe partial class BgfxDevice
     public nint BorrowNativeContext()
     {
         EnsureFrameSafetyPoint();
-        return (nint)bgfx.Raw.get_internal_data()->context;
+        return (nint)nativeContext.Raw.get_internal_data()->context;
     }
 
     /// <summary>
@@ -227,13 +227,13 @@ public sealed unsafe partial class BgfxDevice
         bgfx.Memory* memory;
         fixed (byte* pointer = data)
         {
-            memory = bgfx.Raw.copy(pointer, checked((uint)data.Length));
+            memory = nativeContext.Raw.copy(pointer, checked((uint)data.Length));
         }
 
         switch (descriptor.dimension)
         {
             case RenderTextureDimension.Texture2D:
-                BgfxNativeCalls.UpdateTexture2d(
+                UpdateTexture2d(
                     nativeTexture,
                     checked((ushort)arrayLayer),
                     checked((byte)mipLevel),
@@ -246,7 +246,7 @@ public sealed unsafe partial class BgfxDevice
                 );
                 break;
             case RenderTextureDimension.Texture3D:
-                BgfxNativeCalls.UpdateTexture3d(
+                UpdateTexture3d(
                     nativeTexture,
                     checked((byte)mipLevel),
                     0,
@@ -259,7 +259,7 @@ public sealed unsafe partial class BgfxDevice
                 );
                 break;
             case RenderTextureDimension.Cube:
-                BgfxNativeCalls.UpdateTextureCube(
+                UpdateTextureCube(
                     nativeTexture,
                     checked((ushort)(arrayLayer / 6)),
                     checked((byte)(arrayLayer % 6)),
@@ -334,12 +334,12 @@ public sealed unsafe partial class BgfxDevice
         bgfx.Memory* memory;
         fixed (byte* pointer = data)
         {
-            memory = bgfx.Raw.copy(pointer, checked((uint)data.Length));
+            memory = nativeContext.Raw.copy(pointer, checked((uint)data.Length));
         }
         switch (descriptor.dimension)
         {
             case RenderTextureDimension.Texture2D:
-                BgfxNativeCalls.UpdateTexture2d(
+                UpdateTexture2d(
                     nativeTexture,
                     checked((ushort)region.layer),
                     checked((byte)region.mip),
@@ -352,7 +352,7 @@ public sealed unsafe partial class BgfxDevice
                 );
                 break;
             case RenderTextureDimension.Texture3D:
-                BgfxNativeCalls.UpdateTexture3d(
+                UpdateTexture3d(
                     nativeTexture,
                     checked((byte)region.mip),
                     checked((ushort)region.x),
@@ -365,7 +365,7 @@ public sealed unsafe partial class BgfxDevice
                 );
                 break;
             case RenderTextureDimension.Cube:
-                BgfxNativeCalls.UpdateTextureCube(
+                UpdateTextureCube(
                     nativeTexture,
                     checked((ushort)(region.layer / 6)),
                     checked((byte)(region.layer % 6)),
@@ -451,7 +451,7 @@ public sealed unsafe partial class BgfxDevice
         textureNameBytes[textureNameLength] = 0;
         fixed (byte* textureNamePointer = textureNameBytes)
         {
-            BgfxNativeCalls.SetTextureName(nativeTexture, (sbyte*)textureNamePointer, textureNameLength);
+            SetTextureName(nativeTexture, (sbyte*)textureNamePointer, textureNameLength);
         }
         ulong id = m_nextPersistentID++;
         m_persistentTextures.Add(id, nativeTexture);
@@ -479,7 +479,7 @@ public sealed unsafe partial class BgfxDevice
         m_persistentTextureDescriptors.Remove(id);
         RemoveCachedFrameBuffersReferencing(nativeTexture.idx);
 
-        EnqueueDestroy(DeferredResource.ForTexture(nativeTexture) with { completion = completion });
+        EnqueueDestroy(new DeferredResource(nativeTexture) with { completion = completion });
     }
 
     private bgfx.TextureHandle CreateNativeTexture(
@@ -608,31 +608,31 @@ public sealed unsafe partial class BgfxDevice
 
         return descriptor.dimension switch
         {
-            RenderTextureDimension.Texture2D => BgfxNativeCalls.CreateTexture2d(
+            RenderTextureDimension.Texture2D => CreateTexture2d(
                 checked((ushort)descriptor.width),
                 checked((ushort)descriptor.height),
                 descriptor.mipCount > 1 ? (byte)1 : (byte)0,
                 checked((ushort)descriptor.arrayLayers),
-                BgfxCapabilityMapper.ToNativeFormat(descriptor.format),
+                capabilityMapper.ToNativeFormat(descriptor.format),
                 (ulong)flags,
                 null,
                 externalTexture
             ),
-            RenderTextureDimension.Texture3D => BgfxNativeCalls.CreateTexture3d(
+            RenderTextureDimension.Texture3D => CreateTexture3d(
                 checked((ushort)descriptor.width),
                 checked((ushort)descriptor.height),
                 checked((ushort)descriptor.depth),
                 descriptor.mipCount > 1 ? (byte)1 : (byte)0,
-                BgfxCapabilityMapper.ToNativeFormat(descriptor.format),
+                capabilityMapper.ToNativeFormat(descriptor.format),
                 (ulong)flags,
                 null,
                 0
             ),
-            RenderTextureDimension.Cube => BgfxNativeCalls.CreateTextureCube(
+            RenderTextureDimension.Cube => CreateTextureCube(
                 checked((ushort)descriptor.width),
                 descriptor.mipCount > 1 ? (byte)1 : (byte)0,
                 checked((ushort)descriptor.arrayLayers),
-                BgfxCapabilityMapper.ToNativeFormat(descriptor.format),
+                capabilityMapper.ToNativeFormat(descriptor.format),
                 (ulong)flags,
                 null,
                 0
@@ -641,7 +641,7 @@ public sealed unsafe partial class BgfxDevice
         };
     }
 
-    private static int BytesPerPixel(RenderTextureFormat format)
+    private int BytesPerPixel(RenderTextureFormat format)
         => format switch
     {
         RenderTextureFormat.R8 => 1,

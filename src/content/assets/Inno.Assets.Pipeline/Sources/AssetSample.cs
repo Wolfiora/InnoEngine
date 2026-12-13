@@ -7,7 +7,7 @@ namespace Inno.Assets.Pipeline;
 /// <summary>
 /// Defines authoring sample directories and their installed Plugin behavior.
 /// </summary>
-public static class AssetSample
+public sealed class AssetSample
 {
     /// <summary>
     /// Gets the logical File Browser type used for a sample directory.
@@ -24,7 +24,7 @@ public static class AssetSample
     /// <see langword="true"/> when the final segment starts with <c>~</c>, regardless of whether
     /// the path belongs to the writable Project source or an installed Plugin source.
     /// </returns>
-    public static bool HasSampleDirectoryName(AssetPath path)
+    public bool HasSampleDirectoryName(AssetPath path)
     {
         if (!path.isValid || string.IsNullOrEmpty(path.localPath))
         {
@@ -44,7 +44,7 @@ public static class AssetSample
     /// segment starts with <c>~</c>. A Project directory with the same name remains normal writable
     /// authoring content.
     /// </returns>
-    public static bool IsRoot(AssetPath path) => path.source != AssetSourceID.project && HasSampleDirectoryName(path);
+    public bool IsRoot(AssetPath path) => path.source != new AssetSourceID() && HasSampleDirectoryName(path);
 
     /// <summary>
     /// Determines whether a source path is a sample directory or is contained by one.
@@ -59,10 +59,10 @@ public static class AssetSample
     /// <see langword="true"/> when the path belongs to an installed Plugin source and any directory
     /// segment starts with <c>~</c>. Project content is never hidden from authoring import by this method.
     /// </returns>
-    public static bool Contains(
+    public bool Contains(
         AssetPath path,
         bool isDirectory
-    ) => path.source != AssetSourceID.project && ContainsTildeDirectory(path, isDirectory);
+    ) => path.source != new AssetSourceID() && ContainsTildeDirectory(path, isDirectory);
 
     /// <summary>
     /// Gets the original sample directory name for a writable Project copy.
@@ -77,7 +77,7 @@ public static class AssetSample
     /// Thrown when <paramref name="path"/> does not identify a sample directory or has no
     /// usable name after its prefix.
     /// </exception>
-    public static string GetImportName(AssetPath path)
+    public string GetImportName(AssetPath path)
     {
         if (!IsRoot(path))
         {
@@ -105,12 +105,12 @@ public static class AssetSample
     /// <see langword="true"/> when any directory segment starts with <c>~</c>, including in the
     /// writable Project source.
     /// </returns>
-    public static bool IsRuntimeExcluded(
+    public bool IsRuntimeExcluded(
         AssetPath path,
         bool isDirectory
     ) => ContainsTildeDirectory(path, isDirectory);
 
-    private static bool ContainsTildeDirectory(
+    private bool ContainsTildeDirectory(
         AssetPath path,
         bool isDirectory
     ) {

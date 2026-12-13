@@ -1,3 +1,4 @@
+using System;
 using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scripting;
@@ -10,5 +11,8 @@ public interface IEditorAuthoring
     /// <summary>
     /// Gets the borrowed connection for the lifetime of the scripting module.
     /// </summary>
+    /// <exception cref="ObjectDisposedException">
+    /// The scripting module has begun retirement.
+    /// </exception>
     ScriptAuthoringSession authoring { get; }
 }

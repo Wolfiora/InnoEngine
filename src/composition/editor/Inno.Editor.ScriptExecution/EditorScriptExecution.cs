@@ -39,6 +39,11 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     /// </summary>
     public const string WORKER_ARGUMENT = ScriptExecutionWorker.ARGUMENT;
 
+    private readonly AnimationRuntimeFactory m_animationRuntimeFactory = new();
+    private readonly ScenePropertySerialization m_scenePropertySerialization = new();
+    private readonly ContentPackReader m_contentPackReader = new();
+
+    private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly ScriptExecutionFrame m_frames = new();
 
     /// <summary>
@@ -114,6 +119,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                                               : null;
             var input = new FrameInputBackend();
             using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
+            var previewInitializers = new EditorPreviewInitializer.Resolver(host);
             var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input)>();
             using RuntimeScenePreparation preparation = world.BeginScenePreparation();
             Restore(sceneSet);
@@ -155,12 +161,14 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 {
                     List<RuntimeSubsystemBinding> bindings =
                     [
-                        RuntimeSubsystemBinding.For(owner => new InputRuntime(backend, owner.identities, owner.events)),
-                        AnimationRuntime.CreateBinding()
+                        new RuntimeSubsystemBinding<InputRuntime>(owner => new InputRuntime(backend, owner.identities, owner.events)),
+                        m_animationRuntimeFactory.CreateBinding()
                     ];
                     if (kind == RuntimeSessionKind.Preview)
                     {
-                        bindings.Add(RuntimeSubsystemBinding.For(_ => new StorageRuntime(new TransientApplicationStorage())));
+                        bindings.Add(
+                            new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
+                        );
                     }
                     return bindings;
                 }
@@ -185,7 +193,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         start.scene.activeSceneID,
                         initialize: start.initializer == Guid.Empty
                                     ? null
-                                    : scene => EditorPreviewInitializer.Apply(host, scene, start.initializer, start.initialState)
+                                    : scene => previewInitializers.Apply(scene, start.initializer, start.initialState)
                     );
                     ScriptExecutionWorldState? state = ReadWorldState(candidate);
                     if (state is not null && state.sceneIDs.Count == 1)
@@ -628,7 +636,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         byte[] before;
         try
         {
-            before = ScenePropertySerialization.CaptureProperties(target, host.serialization, assets);
+            before = m_scenePropertySerialization.CaptureProperties(target, host.serialization, assets);
         }
         catch (Exception failure) when (CanRejectSnapshot(failure))
         {
@@ -656,7 +664,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
         void RestoreProperties(ReadOnlySpan<byte> data)
         {
-            SerializationPropertyRestoreResult result = ScenePropertySerialization.RestoreProperties(
+            SerializationPropertyRestoreResult result = m_scenePropertySerialization.RestoreProperties(
                 target,
                 data,
                 host.serialization,
@@ -678,7 +686,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         using IDisposable scope = world.EnterExecutionScope();
         if (name == nameof(GameScene.name) && world.scenes.Find<GameScene>(target) is { } scene)
         {
-            return EditorValueCodec.WriteJson(scene.name, typeof(string), host.serialization);
+            return m_editorValueCodec.WriteJson(scene.name, typeof(string), host.serialization);
         }
         if (world.scenes.Find<EngineObject>(target) is not ISerializable value)
         {
@@ -690,7 +698,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             {
                 try
                 {
-                    return EditorValueCodec.WriteJson(property.GetValue(), property.propertyType, host.serialization);
+                    return m_editorValueCodec.WriteJson(property.GetValue(), property.propertyType, host.serialization);
                 }
                 catch (Exception failure) when (CanRejectSnapshot(failure))
                 {
@@ -707,7 +715,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
            and not StackOverflowException
            and not AccessViolationException
            and not OperationCanceledException
-           && RetirementPendingException.Find(failure) is null;
+           && new RetirementFailure(failure).FindPending() is null;
 
     private ScriptExecutionWorldState? ReadWorldState(RuntimeSession world)
     {
@@ -739,7 +747,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     ) {
         var descriptor = new ContentPackDescriptor(fingerprint, Path.GetFileName(path));
         using SerializationGeneration serialization = host.serialization.CaptureGeneration();
-        return ContentPackReader.Open(File.OpenRead(path), descriptor, serialization, cancellationToken: cancellationToken);
+        return m_contentPackReader.Open(File.OpenRead(path), descriptor, serialization, cancellationToken: cancellationToken);
     }
 
     private sealed class FrameInputBackend : IInputBackend

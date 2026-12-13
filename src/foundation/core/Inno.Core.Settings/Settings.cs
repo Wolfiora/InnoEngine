@@ -15,7 +15,7 @@ public static class Settings
     /// <summary>
     /// Gets the current project namespace used to qualify project-authored logical names.
     /// </summary>
-    public static ProjectID projectID => Get<ProjectIdentitySettings>(ProjectIdentitySettings.settingID).id;
+    public static ProjectID projectID => Get<ProjectIdentitySettings>(new ProjectSettingID(ProjectIdentitySettings.SETTING_PROTOCOL_ID)).id;
 
     /// <summary>
     /// Gets the revision of the settings snapshot active in the current execution context.
@@ -39,7 +39,8 @@ public static class Settings
     /// <returns>
     /// The canonical <c>projectId.name</c> identity.
     /// </returns>
-    public static ProjectScopedID QualifyID(string name) => projectID.Qualify(ProjectLocalID.FromName(name));
+    public static ProjectScopedID QualifyID(string name)
+        => Get<ProjectIdentitySettings>(new ProjectSettingID(ProjectIdentitySettings.SETTING_PROTOCOL_ID)).Qualify(name);
 
     /// <summary>
     /// Gets an isolated effective setting from the current extension generation.

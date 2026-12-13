@@ -6,12 +6,12 @@ internal sealed class ClosePanelAction : EditorArgumentAction<string>
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionArgumentContext<string> context)
         => context.interactions.TryGetPanelState(context.argument, out _)
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("This host does not provide the requested panel.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("This host does not provide the requested panel.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<string> context)
         => context.interactions.ClosePanel(context.argument)
-           ? EditorActionResult.Success()
-           : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The panel is unavailable in this generation.");
+           ? new EditorActionResult()
+           : new EditorActionResult(EditorActionStatus.Unavailable, "The panel is unavailable in this generation.");
 }

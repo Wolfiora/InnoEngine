@@ -26,6 +26,7 @@ internal sealed class NativeDependenciesCommand
         BuildCommandLine options,
         CancellationToken cancellationToken
     ) {
+        var atomicFile = new AtomicFile();
         string operation = options.Read("operation", "produce");
         if (operation == "import-cache")
         {
@@ -62,7 +63,7 @@ internal sealed class NativeDependenciesCommand
                 platform => platform.descriptor.id == request.target
             )
                 ?? throw new NotSupportedException("No native dependency platform is registered for '" + request.target + "'.");
-            AtomicFile.WriteAllBytes(
+            atomicFile.WriteAllBytes(
                 options.Require("output"),
                 JsonSerializer.SerializeToUtf8Bytes(new
                 {
@@ -100,11 +101,11 @@ internal sealed class NativeDependenciesCommand
                 byte[] result = operation == "select"
                                 ? JsonSerializer.SerializeToUtf8Bytes(assets)
                                 : JsonSerializer.SerializeToUtf8Bytes(new { matched = true, assets });
-                AtomicFile.WriteAllBytes(output, result);
+                atomicFile.WriteAllBytes(output, result);
             }
             catch (InvalidDataException failure) when (operation == "evaluate")
             {
-                AtomicFile.WriteAllBytes(
+                atomicFile.WriteAllBytes(
                     output,
                     JsonSerializer.SerializeToUtf8Bytes(new { matched = false, reason = failure.Message })
                 );

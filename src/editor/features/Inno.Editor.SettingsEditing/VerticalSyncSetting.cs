@@ -42,7 +42,7 @@ public sealed class VerticalSyncSetting : EditorSetting
     /// <returns>
     /// Whether vertical synchronization is enabled.
     /// </returns>
-    public static bool Get(EditorSettingObject setting) => setting.GetAsBoolean("enabled", false);
+    public bool Get(EditorSettingObject setting) => setting.GetAsBoolean("enabled", false);
 
     /// <summary>
     /// Sets the vertical synchronization preference in a staged settings value.
@@ -53,7 +53,7 @@ public sealed class VerticalSyncSetting : EditorSetting
     /// <param name="enabled">
     /// Whether vertical synchronization is enabled.
     /// </param>
-    public static void Set(
+    public void Set(
         EditorSettingObject setting,
         bool enabled
     ) => setting.SetAsBoolean("enabled", enabled);

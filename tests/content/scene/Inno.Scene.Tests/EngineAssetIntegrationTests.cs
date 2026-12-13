@@ -34,7 +34,7 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         string libraryRoot = Path.Combine(m_root, "Library");
         Directory.CreateDirectory(assetRoot);
         Directory.CreateDirectory(libraryRoot);
-        AssetPipelineOptions options = AssetPipelineOptions.Create(assetRoot, libraryRoot);
+        var options = new AssetPipelineOptions(assetRoot, libraryRoot);
         options = options with { enableFileSystemWatcher = false };
         m_assets = new AssetPipeline(
             fixture.modules,
@@ -45,7 +45,8 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
             fixture.logs,
             options
         );
-        m_assetSerializationContext = AssetSerializationContext.Create(m_assets);
+        var contexts = new AssetSerializationContext();
+        m_assetSerializationContext = contexts.Create(m_assets);
     }
 
     public void Dispose()
@@ -71,8 +72,8 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         Guid rootID = root.identity.persistentID;
         Guid componentID = component.identity.persistentID;
         Guid targetID = target.identity.persistentID;
-        SceneAsset asset = SceneAsset.Capture(source, m_fixture.serialization, m_assets);
-        Assert.True(m_assets.Save(AssetPath.Project("Scenes/authored.iscene"), asset));
+        var asset = new SceneAsset(source, m_fixture.serialization, m_assets);
+        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "Scenes/authored.iscene"), asset));
         Assert.Throws<InvalidOperationException>(() => asset.Restore(m_fixture.serialization, m_assets));
         Assert.True(root.isRuntimeValid);
         Assert.Same(target, component.targetObject);
@@ -96,10 +97,10 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
     {
         var source = new GameScene("Captured");
         source.CreateObject("Object");
-        SceneAsset captured = SceneAsset.Capture(source, m_fixture.serialization, m_assets);
+        var captured = new SceneAsset(source, m_fixture.serialization, m_assets);
 
-        Assert.True(m_assets.Save(AssetPath.Project("Scenes/sample.iscene"), captured));
-        SceneAsset byPath = m_assets.Load<SceneAsset>(AssetPath.Project("Scenes/sample.iscene"));
+        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "Scenes/sample.iscene"), captured));
+        SceneAsset byPath = m_assets.Load<SceneAsset>(new AssetPath(new AssetSourceID(), "Scenes/sample.iscene"));
         SceneAsset byID = m_assets.Load<SceneAsset>(byPath.identity.persistentID);
         GameScene first = byPath.Instantiate(m_fixture.serialization, m_assets);
         GameScene second = byPath.Instantiate(m_fixture.serialization, m_assets);
@@ -127,10 +128,10 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         GameObject sourceChild = sourceScene.CreateObject("Child");
         sourceChild.transform.SetParent(sourceRoot.transform);
         sourceRoot.AddComponent<EngineObjectReferenceComponent>().targetObject = sourceChild;
-        PrefabAsset captured = PrefabAsset.Capture(sourceRoot, m_fixture.serialization, m_assets);
+        var captured = new PrefabAsset(sourceRoot, m_fixture.serialization, m_assets);
 
-        Assert.True(m_assets.Save(AssetPath.Project("Prefabs/sample.iprefab"), captured));
-        PrefabAsset prefab = m_assets.Load<PrefabAsset>(AssetPath.Project("Prefabs/sample.iprefab"));
+        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "Prefabs/sample.iprefab"), captured));
+        PrefabAsset prefab = m_assets.Load<PrefabAsset>(new AssetPath(new AssetSourceID(), "Prefabs/sample.iprefab"));
         var targetScene = new GameScene("Target");
         GameObject first = prefab.Instantiate(targetScene, m_fixture.serialization, m_assets);
         GameObject second = prefab.Instantiate(targetScene, m_fixture.serialization, m_assets);
@@ -162,9 +163,9 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         GameObject sourceChild = sourceScene.CreateObject("Child");
         sourceChild.transform.SetParent(sourceRoot.transform);
         sourceRoot.AddComponent<EngineObjectReferenceComponent>().targetObject = sourceChild;
-        PrefabAsset captured = PrefabAsset.Capture(sourceRoot, m_fixture.serialization, m_assets);
-        Assert.True(m_assets.Save(AssetPath.Project("Prefabs/runtime.iprefab"), captured));
-        PrefabAsset prefab = m_assets.Load<PrefabAsset>(AssetPath.Project("Prefabs/runtime.iprefab"));
+        var captured = new PrefabAsset(sourceRoot, m_fixture.serialization, m_assets);
+        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "Prefabs/runtime.iprefab"), captured));
+        PrefabAsset prefab = m_assets.Load<PrefabAsset>(new AssetPath(new AssetSourceID(), "Prefabs/runtime.iprefab"));
         m_fixture.world.ConfigurePrefabInstantiation(m_fixture.serialization, m_assets);
 
         var targetScene = new GameScene("Target");
@@ -196,16 +197,16 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
     public void SceneAssetDirectAssetReferenceUsesCanonicalInstanceAndDependencyMetadata()
     {
         WriteAsset("Text/shared.txt", "shared");
-        Assert.True(m_assets.Import(AssetPath.Project("Text/shared.txt")));
-        TextAsset text = m_assets.Load<TextAsset>(AssetPath.Project("Text/shared.txt"));
+        Assert.True(m_assets.Import(new AssetPath(new AssetSourceID(), "Text/shared.txt")));
+        TextAsset text = m_assets.Load<TextAsset>(new AssetPath(new AssetSourceID(), "Text/shared.txt"));
         var sourceScene = new GameScene("Assets");
         sourceScene.CreateObject("Object")
             .AddComponent<EngineAssetReferenceComponent>()
             .asset = text;
-        SceneAsset captured = SceneAsset.Capture(sourceScene, m_fixture.serialization, m_assets);
+        var captured = new SceneAsset(sourceScene, m_fixture.serialization, m_assets);
 
-        Assert.True(m_assets.Save(AssetPath.Project("Scenes/assets.iscene"), captured));
-        SceneAsset sceneAsset = m_assets.Load<SceneAsset>(AssetPath.Project("Scenes/assets.iscene"));
+        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "Scenes/assets.iscene"), captured));
+        SceneAsset sceneAsset = m_assets.Load<SceneAsset>(new AssetPath(new AssetSourceID(), "Scenes/assets.iscene"));
         AssetDependency dependency = Assert.Single(m_assets.GetDependencies(sceneAsset));
         GameScene instance = sceneAsset.Instantiate(m_fixture.serialization, m_assets);
         TextAsset restored = Assert.Single(instance.GetObjects())
@@ -227,9 +228,9 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         GameObject sourceRoot = sourceScene.CreateObject("Root");
         sourceRoot.AddComponent<EngineObjectReferenceComponent>().value = 10;
         sourceScene.CreateObject("Source Child").transform.SetParent(sourceRoot.transform);
-        PrefabAsset captured = PrefabAsset.Capture(sourceRoot, m_fixture.serialization, m_assets);
-        Assert.True(m_assets.Save(AssetPath.Project("Prefabs/overrides.iprefab"), captured));
-        PrefabAsset prefab = m_assets.Load<PrefabAsset>(AssetPath.Project("Prefabs/overrides.iprefab"));
+        var captured = new PrefabAsset(sourceRoot, m_fixture.serialization, m_assets);
+        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "Prefabs/overrides.iprefab"), captured));
+        PrefabAsset prefab = m_assets.Load<PrefabAsset>(new AssetPath(new AssetSourceID(), "Prefabs/overrides.iprefab"));
         var targetScene = new GameScene("Target");
         GameObject instance = prefab.Instantiate(targetScene, m_fixture.serialization, m_assets);
         instance.GetComponent<EngineObjectReferenceComponent>().value = 42;
@@ -285,9 +286,9 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         var sourceScene = new GameScene("Source");
         GameObject sourceRoot = sourceScene.CreateObject("Root");
         sourceScene.CreateObject("Child").transform.SetParent(sourceRoot.transform);
-        PrefabAsset captured = PrefabAsset.Capture(sourceRoot, m_fixture.serialization, m_assets);
+        var captured = new PrefabAsset(sourceRoot, m_fixture.serialization, m_assets);
         const string RELATIVE_PATH = "Prefabs/missing.iprefab";
-        AssetPath assetPath = AssetPath.Project(RELATIVE_PATH);
+        var assetPath = new AssetPath(new AssetSourceID(), RELATIVE_PATH);
         Assert.True(m_assets.Save(assetPath, captured));
         PrefabAsset prefab = m_assets.Load<PrefabAsset>(assetPath);
         var targetScene = new GameScene("Target");
@@ -329,8 +330,8 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
     {
         var source = new GameScene("Original Name");
         source.CreateObject("Object");
-        SceneAsset asset = SceneAsset.Capture(source, m_fixture.serialization, m_assets);
-        Assert.True(m_assets.Save(AssetPath.Project("Scenes/old.iscene"), asset));
+        var asset = new SceneAsset(source, m_fixture.serialization, m_assets);
+        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "Scenes/old.iscene"), asset));
         Guid id = asset.identity.persistentID;
         string oldPath = Path.Combine(m_root, "Assets", "Scenes", "old.iscene");
         string newPath = Path.Combine(m_root, "Assets", "Scenes", "renamed.iscene");
@@ -354,8 +355,8 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         var sourceScene = new GameScene("Source");
         GameObject root = sourceScene.CreateObject("Old Root");
         sourceScene.CreateObject("Child").transform.SetParent(root.transform);
-        PrefabAsset asset = PrefabAsset.Capture(root, m_fixture.serialization, m_assets);
-        Assert.True(m_assets.Save(AssetPath.Project("Prefabs/old.iprefab"), asset));
+        var asset = new PrefabAsset(root, m_fixture.serialization, m_assets);
+        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "Prefabs/old.iprefab"), asset));
         Guid id = asset.identity.persistentID;
         string oldPath = Path.Combine(m_root, "Assets", "Prefabs", "old.iprefab");
         string newPath = Path.Combine(m_root, "Assets", "Prefabs", "renamed.iprefab");
@@ -379,9 +380,9 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
     {
         var source = new GameScene("Source");
         source.CreateObject("Object");
-        SceneAsset captured = SceneAsset.Capture(source, m_fixture.serialization, m_assets);
-        Assert.True(m_assets.Save(AssetPath.Project("Scenes/retained.iscene"), captured));
-        SceneAsset loaded = m_assets.Load<SceneAsset>(AssetPath.Project("Scenes/retained.iscene"));
+        var captured = new SceneAsset(source, m_fixture.serialization, m_assets);
+        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "Scenes/retained.iscene"), captured));
+        SceneAsset loaded = m_assets.Load<SceneAsset>(new AssetPath(new AssetSourceID(), "Scenes/retained.iscene"));
         GameScene first = loaded.Instantiate(m_fixture.serialization, m_assets);
         GameScene second = loaded.Instantiate(m_fixture.serialization, m_assets);
         DestroyScene(source);
@@ -395,9 +396,9 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
     {
         var source = new GameScene("Source");
         GameObject root = source.CreateObject("Root");
-        PrefabAsset captured = PrefabAsset.Capture(root, m_fixture.serialization, m_assets);
-        Assert.True(m_assets.Save(AssetPath.Project("Prefabs/retained.iprefab"), captured));
-        PrefabAsset loaded = m_assets.Load<PrefabAsset>(AssetPath.Project("Prefabs/retained.iprefab"));
+        var captured = new PrefabAsset(root, m_fixture.serialization, m_assets);
+        Assert.True(m_assets.Save(new AssetPath(new AssetSourceID(), "Prefabs/retained.iprefab"), captured));
+        PrefabAsset loaded = m_assets.Load<PrefabAsset>(new AssetPath(new AssetSourceID(), "Prefabs/retained.iprefab"));
         var target = new GameScene("Target");
         _ = loaded.Instantiate(target, m_fixture.serialization, m_assets);
         DestroyScene(source);

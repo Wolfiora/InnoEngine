@@ -104,6 +104,32 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
+    public void RetiringOlderRuntimeDetachesItsJournalAndLeavesTheNewerRuntimeActive()
+    {
+        IEditorInteractionHost older = m_runtime.interactions;
+        using EventHub observations = older.events.CreateHub();
+        EditorActionCompletedEvent? completion = null;
+        observations.Listen<EditorActionCompletedEvent>(value => completion = value);
+        Assert.True(older.Execute(new EditorActionRequest("tests.deferred")).succeeded);
+        Assert.NotNull(completion);
+        Assert.True(older.eventJournal.latestCursor > 0);
+
+        using EditorInteractionRuntime newer = CreateRuntime(
+            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"))
+        );
+        newer.Start();
+        m_runtime.Dispose();
+        long retiredCursor = older.eventJournal.latestCursor;
+        older.events.Emit(completion);
+        Assert.Equal(retiredCursor, older.eventJournal.latestCursor);
+
+        long activeCursor = newer.interactions.eventJournal.latestCursor;
+        Assert.True(newer.interactions.Execute(new EditorActionRequest("tests.deferred")).succeeded);
+        Assert.True(newer.interactions.eventJournal.latestCursor > activeCursor);
+        Assert.Equal(retiredCursor, older.eventJournal.latestCursor);
+    }
+
+    [Fact]
     public void FeatureLookupReturnsOnlyStartedNonQuarantinedModules()
     {
         Assert.True(m_runtime.interactions.TryGetModule<TestModule>(out TestModule? first));
@@ -402,7 +428,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     {
         m_runtime.interactions.history.RecordApplied(
             "Unavailable Change",
-            new EditorHistoryChange("tests/missing-history-handler", EditorHistoryPayload.FromBytes([1, 2, 3]))
+            new EditorHistoryChange("tests/missing-history-handler", new EditorHistoryPayload([1, 2, 3]))
         );
         Assert.False(m_runtime.interactions.history.canUndo);
         Assert.Contains("tests/missing-history-handler", m_runtime.interactions.history.undoUnavailableReason);
@@ -419,7 +445,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         BitConverter.GetBytes(32).CopyTo(bytes, sizeof(int));
         m_runtime.interactions.history.RecordApplied(
             "Large Neutral Change",
-            new EditorHistoryChange(NeutralHistoryHandler.KIND, EditorHistoryPayload.FromBytes(bytes))
+            new EditorHistoryChange(NeutralHistoryHandler.KIND, new EditorHistoryPayload(bytes))
         );
         Assert.Equal(0, m_runtime.interactions.history.residentBytes);
         Assert.Equal(bytes.LongLength, m_runtime.interactions.history.diskBytes);

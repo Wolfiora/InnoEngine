@@ -14,6 +14,8 @@ namespace Inno.Editor.ScriptExecution;
 
 internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly SceneContentSource m_sceneContentSource = new();
     private readonly RenderPhaseID m_copyPhase = new("inno.editor.execution-copy");
 
     private readonly RenderTexture? m_color;
@@ -74,7 +76,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                                                        : new ContentRenderTargetArtifactProvider(
                                                            content,
                                                            host.serialization,
-                                                           AssetSerializationContext.Create(world.assets)
+                                                           m_assetSerializationContext.Create(world.assets)
                                                        );
             m_runtime = new RenderRuntime(
                 host.types,
@@ -82,11 +84,11 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 m_diagnostics,
                 contributors: m_color is null ? null : [this],
                 targetArtifacts: artifacts,
-                contentScopeProvider: () => SceneContentSource.CreateScope(world.scenes),
+                contentScopeProvider: () => m_sceneContentSource.CreateScope(world.scenes),
                 compositionProgramProvider: programs,
                 modelOutputTarget: m_color
             );
-            m_pipeline = host.CreateHostPipeline([RuntimeSubsystemBinding.For(_ => m_runtime)]);
+            m_pipeline = host.CreateHostPipeline([new RuntimeSubsystemBinding<RenderRuntime>(_ => m_runtime)]);
         }
         catch
         {

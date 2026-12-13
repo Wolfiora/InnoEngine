@@ -11,6 +11,6 @@ public sealed class OwnedHistoryAction : EditorAction
             "Change neutral value",
             NeutralHistoryHandler.CreateChange(NeutralHistoryHandler.value, NeutralHistoryHandler.value + 1)
         );
-        return EditorActionResult.FromHistory(result);
+        return new EditorActionResult(result);
     }
 }

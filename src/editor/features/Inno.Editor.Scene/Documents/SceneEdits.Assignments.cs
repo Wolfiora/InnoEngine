@@ -45,14 +45,14 @@ public sealed partial class SceneEdits
         SerializedProperty property = m_workspace.serialization.GetProperties(serializable)
             .SingleOrDefault(candidate => candidate.name == propertyName)
             ?? throw new ArgumentException("The property is not readable in this workspace.", nameof(propertyName));
-        byte[] data = ScenePropertySerialization.EncodeValue(
+        byte[] data = m_scenePropertySerialization.EncodeValue(
             target,
             property.GetValue(),
             property.propertyType,
             m_workspace.serialization,
             m_workspace.assets
         );
-        return ScenePropertySerialization.DecodeValue(
+        return m_scenePropertySerialization.DecodeValue(
             target,
             data,
             property.propertyType,
@@ -102,7 +102,7 @@ public sealed partial class SceneEdits
             property = propertyName,
             valueContract = PropertyContract(property.propertyType),
             componentName = componentName,
-            data = ScenePropertySerialization.EncodeValue(
+            data = m_scenePropertySerialization.EncodeValue(
                 target,
                 value,
                 property.propertyType,
@@ -173,9 +173,9 @@ public sealed partial class SceneEdits
             }
             SerializedProperty property = ResolveEditableProperty(target, assignment.property);
             byte[] data = assignment.json is string json
-                          ? ScenePropertySerialization.EncodeValue(
+                          ? m_scenePropertySerialization.EncodeValue(
                               target,
-                              EditorValueCodec.ReadJson(
+                              m_editorValueCodec.ReadJson(
                                   json,
                                   property.propertyType,
                                   m_workspace.serialization,
@@ -186,7 +186,7 @@ public sealed partial class SceneEdits
                               m_workspace.assets
                           )
                           : assignment.data;
-            object? value = ScenePropertySerialization.DecodeValue(
+            object? value = m_scenePropertySerialization.DecodeValue(
                 target,
                 data,
                 property.propertyType,
@@ -218,14 +218,10 @@ public sealed partial class SceneEdits
             {
                 continue;
             }
-            ScenePropertyHistoryData history = ScenePropertyHistoryData.Create(
-                target.identity.persistentID,
-                delta.propertyName,
-                [delta]
-            );
+            var history = new ScenePropertyHistoryData(target.identity.persistentID, delta.propertyName, [delta]);
             var change = new EditorHistoryChange(
                 SceneHistoryKinds.PROPERTY,
-                EditorHistoryPayload.FromBytes(history.Encode()),
+                new EditorHistoryPayload(history.Encode()),
                 mergeKey
             );
             m_workspace.InspectDetached(target, delta.after);
@@ -256,13 +252,13 @@ public sealed partial class SceneEdits
         Type type = ResolvePlayScalar(target, assignment.property);
         SerializationRegistry serialization = m_workspace.serialization;
         object? value = assignment.json is string json
-                        ? EditorValueCodec.ReadJson(
+                        ? m_editorValueCodec.ReadJson(
                             json,
                             type,
                             serialization,
                             new ScenePropertyReferences(ResolveOwnerScene(target), m_workspace, m_interactions)
                         )
-                        : ScenePropertySerialization.DecodeValue(target, assignment.data, type, serialization, assets);
+                        : m_scenePropertySerialization.DecodeValue(target, assignment.data, type, serialization, assets);
         SerializationPropertySnapshot current = m_workspace.ReadDetachedPlayProperties(target)
             .Single(member => member.name == assignment.property);
         return new ScenePropertyValueDelta(
@@ -288,7 +284,7 @@ public sealed partial class SceneEdits
         bool readOnly = !property.canWrite
                         || (property.visibility & PropertyVisibility.Serialize) == 0
                         || (property.visibility & PropertyVisibility.Deserialize) == 0;
-        InspectionPropertyState state = InspectionMetadata.Describe(target, propertyName, readOnly);
+        InspectionPropertyState state = m_inspectionMetadata.Describe(target, propertyName, readOnly);
         if (!state.isVisible)
         {
             string prerequisites = string.Join(", ", state.conditionMembers.Select(static name => $"'{name}'"));
@@ -316,7 +312,7 @@ public sealed partial class SceneEdits
         {
             throw new ArgumentException($"Value is incompatible with property '{property.name}'.", nameof(value));
         }
-        InspectionPropertyState state = InspectionMetadata.Describe(target, property.name);
+        InspectionPropertyState state = m_inspectionMetadata.Describe(target, property.name);
         if ((state.minimum.HasValue || state.maximum.HasValue) && value is IConvertible number && value is not string && value is not bool)
         {
             double scalar = number.ToDouble(CultureInfo.InvariantCulture);

@@ -26,15 +26,15 @@ internal sealed class InstantiatePrefabAssetCommand(
     protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
         => string.Equals(context.target.extension, ".iprefab", StringComparison.OrdinalIgnoreCase)
            ? workspace.canPersist && workspace.activeScene is { } scene && workspace.CanEdit(scene)
-             ? EditorActionAvailability.available
-             : EditorActionAvailability.Unavailable("An editable active scene is required to instantiate a Prefab.")
-           : EditorActionAvailability.Unavailable("Only Prefab assets can be instantiated.");
+             ? new EditorActionAvailability()
+             : new EditorActionAvailability("An editable active scene is required to instantiate a Prefab.")
+           : new EditorActionAvailability("Only Prefab assets can be instantiated.");
 
     /// <inheritdoc/>
     protected override EditorActionPresentation Describe(EditorActionContext<AssetFileEntry> context)
         => string.Equals(context.target.extension, ".iprefab", StringComparison.OrdinalIgnoreCase)
-           ? EditorActionPresentation.visible
-           : EditorActionPresentation.hidden;
+           ? new EditorActionPresentation(true)
+           : new EditorActionPresentation(false);
 
     /// <summary>
     /// Executes the prepared operation and publishes only a completed result.
@@ -47,7 +47,7 @@ internal sealed class InstantiatePrefabAssetCommand(
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<AssetFileEntry> context)
         => actions.Execute(
-            new EditorActionRequest("editor/open", [EditorObjectReference.Capture(context.target)]),
+            new EditorActionRequest("editor/open", [new EditorObjectReference(context.target)]),
             context.cancellationToken
         );
 }

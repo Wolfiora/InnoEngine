@@ -7,7 +7,7 @@ namespace Inno.Editor.Automation.Tests;
 public sealed class AutomationDeferredAction : EditorAction
 {
     protected override EditorActionResult Execute(EditorActionContext context)
-        => EditorActionResult.Pending(
-            Task.Delay(500).ContinueWith(static _ => EditorActionResult.Success(), TaskScheduler.Default)
+        => new EditorActionResult(
+            Task.Delay(500).ContinueWith(static _ => new EditorActionResult(), TaskScheduler.Default)
         );
 }

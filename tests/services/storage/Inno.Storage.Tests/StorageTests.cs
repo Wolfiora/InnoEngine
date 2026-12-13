@@ -17,6 +17,8 @@ namespace Inno.Storage.Tests;
 
 public sealed class StorageTests
 {
+    private readonly StorageExecutionContext m_storageExecutionContext = new();
+
     [Theory]
     [InlineData("CON")]
     [InlineData("nul.save")]
@@ -135,8 +137,8 @@ public sealed class StorageTests
         {
             using var first = new FileSystemApplicationStorage(firstRoot);
             using var second = new FileSystemApplicationStorage(secondRoot);
-            IDisposable outer = StorageExecutionContext.EnterScope(first);
-            IDisposable inner = StorageExecutionContext.EnterScope(second);
+            IDisposable outer = m_storageExecutionContext.EnterScope(first);
+            IDisposable inner = m_storageExecutionContext.EnterScope(second);
             Assert.Same(second, StorageExecutionContext.current);
             Assert.Throws<InvalidOperationException>(outer.Dispose);
             inner.Dispose();
@@ -177,7 +179,7 @@ public sealed class StorageTests
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                 createSubsystems = owner =>
                 [
-                    RuntimeSubsystemBinding.For(_ => new StorageRuntime(
+                    new RuntimeSubsystemBinding<StorageRuntime>(_ => new StorageRuntime(
                         new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))
                     ))
                 ]

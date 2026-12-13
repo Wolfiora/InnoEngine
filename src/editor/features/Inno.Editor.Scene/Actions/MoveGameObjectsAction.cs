@@ -22,24 +22,24 @@ internal sealed class MoveGameObjectsAction(
         GameObject[] sources = Sources(context);
         if (sources.Length == 0 || sources.Any(value => !value.isRuntimeValid || !edits.CanEdit(value)))
         {
-            return EditorActionAvailability.Unavailable("Select one or more editable objects to move.");
+            return new EditorActionAvailability("Select one or more editable objects to move.");
         }
         if (context.argument.index is < 0)
         {
-            return EditorActionAvailability.Unavailable("The insertion index cannot be negative.");
+            return new EditorActionAvailability("The insertion index cannot be negative.");
         }
         if (!TryResolve(context.argument, out GameScene? scene, out GameObject? parent))
         {
-            return EditorActionAvailability.Unavailable("The destination scene or parent is not an editable loaded object.");
+            return new EditorActionAvailability("The destination scene or parent is not an editable loaded object.");
         }
         for (Transform? ancestor = parent?.transform; ancestor is not null; ancestor = ancestor.parent)
         {
             if (sources.Contains(ancestor.gameObject))
             {
-                return EditorActionAvailability.Unavailable("A selection cannot be moved beneath itself.");
+                return new EditorActionAvailability("A selection cannot be moved beneath itself.");
             }
         }
-        return EditorActionAvailability.available;
+        return new EditorActionAvailability();
     }
 
     /// <inheritdoc/>
@@ -48,10 +48,10 @@ internal sealed class MoveGameObjectsAction(
         GameObject[] sources = Sources(context);
         if (!TryResolve(context.argument, out GameScene? scene, out GameObject? parent))
         {
-            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The destination is no longer available.");
+            return new EditorActionResult(EditorActionStatus.TargetUnavailable, "The destination is no longer available.");
         }
         edits.MoveGameObjects(sources, scene, parent, context.argument.index ?? int.MaxValue);
-        return EditorActionResult.Success(sources.Select(value => EditorObjectReference.Capture(value)).ToArray());
+        return new EditorActionResult(sources.Select(value => new EditorObjectReference(value)).ToArray());
     }
 
     private bool TryResolve(

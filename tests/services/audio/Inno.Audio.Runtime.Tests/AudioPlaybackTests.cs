@@ -139,22 +139,29 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
         IAudioDevice backend = device;
         AudioClipAsset asset = CreateClip(48_000);
         using ArtifactLease artifact = m_artifacts.AcquireArtifact(asset.identity.persistentID, "audio-data");
-        AudioBusHandle master = backend.CreateBus(AudioBusID.master);
+        AudioBusHandle master = backend.CreateBus(new AudioBusID(AudioBusID.MASTER_ID));
         AudioClipHandle clip = backend.CreateClip(
-            new AudioClipDescriptor(            AudioCodecID.wav, AudioClipLoadMode.Decode, 2, 48_000, 48_000, artifact.info.length),
+            new AudioClipDescriptor(
+                new AudioCodecID(AudioCodecID.WAV_ID),
+                AudioClipLoadMode.Decode,
+                2,
+                48_000,
+                48_000,
+                artifact.info.length
+            ),
             new LeaseAudioTestSource(artifact)
         );
         Assert.False(backend.Play(clip, master, default).isValid);
         foreach (double invalid in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, -1d })
         {
-            Assert.False(backend.Play(clip, master, AudioPlayOptions.defaultValue, invalid).isValid);
+            Assert.False(backend.Play(clip, master, new AudioPlayOptions(), invalid).isValid);
         }
         foreach (float invalid in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
         {
             Assert.False(backend.SetBusVolume(master, invalid));
         }
         Assert.Equal(0, backend.statistics.activeVoices);
-        AudioDeviceVoiceHandle voice = backend.Play(clip, master, AudioPlayOptions.defaultValue);
+        AudioDeviceVoiceHandle voice = backend.Play(clip, master, new AudioPlayOptions());
         Assert.False(backend.SetVoiceParameters(voice, default));
         Assert.True(backend.SetVoiceParameters(voice, new AudioVoiceParameters(0.5f, 1, 0)));
         Assert.True(backend.Stop(voice));

@@ -13,7 +13,7 @@ public sealed class EditorViewportNavigationState
     private const float MAXIMUM_FIELD_OF_VIEW = 179f;
 
     private Vector3 m_position;
-    private Quaternion m_rotation = Quaternion.identity;
+    private Quaternion m_rotation = new(0, 0, 0, 1);
     private Vector3 m_pivot;
     private EditorViewportProjection m_projection = EditorViewportProjection.Orthographic;
     private EditorViewportNavigationMode m_mode = EditorViewportNavigationMode.Planar;

@@ -26,7 +26,9 @@ internal sealed class NativePlatformInputs
         string[] configurations,
         CancellationToken cancellationToken
     ) {
-        output = PathBoundary.RequireUnlinkedPath(request.root, Path.GetFullPath(output));
+        var paths = new PathBoundary();
+        var atomicFile = new AtomicFile();
+        output = paths.RequireUnlinkedPath(request.root, Path.GetFullPath(output));
         if (Directory.Exists(output) || configurations.Any(value => value is not ("Debug" or "Release"))
             || configurations.Length != configurations.Distinct(StringComparer.Ordinal).Count()
         ) {
@@ -170,7 +172,7 @@ internal sealed class NativePlatformInputs
                 requests.Add(new ProductRequest(target, id, configuration, digests.Order(StringComparer.Ordinal).ToArray()));
             }
         }
-        AtomicFile.WriteAllBytes(
+        atomicFile.WriteAllBytes(
             Path.Combine(output, "selection.json"),
             JsonSerializer.SerializeToUtf8Bytes(
                 new { requests, assets = selected["assets"].Values, aggregates = selected["aggregates"].Values }

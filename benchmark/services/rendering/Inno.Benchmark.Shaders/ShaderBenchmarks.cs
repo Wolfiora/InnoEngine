@@ -26,6 +26,8 @@ namespace Inno.Benchmark.Shaders;
 [MemoryDiagnoser]
 public class ShaderBenchmarks
 {
+    private readonly GraphDocumentCodec m_graphCodec = new();
+    private readonly SerializationContext m_emptyContext = new();
     private BenchmarkServices m_services = null!;
     private ShaderNodeCompilerCatalog m_catalog = null!;
     private ShaderSourceModuleAnalysis m_module = null!;
@@ -53,7 +55,7 @@ public class ShaderBenchmarks
         m_warmCompiler = new ShaderCompiler(m_toolchain);
         m_target = m_warmCompiler.CreateTarget(BenchmarkGraphicsCapabilities.Create());
         _ = m_warmCompiler.CompileAsync(m_stage, m_target).AsTask().GetAwaiter().GetResult();
-        m_encodedGraph = GraphDocumentCodec.Encode(m_graph, m_services.serialization);
+        m_encodedGraph = m_graphCodec.Encode(m_graph, m_services.serialization);
     }
 
     [GlobalCleanup]
@@ -64,7 +66,7 @@ public class ShaderBenchmarks
 
     [Benchmark(Description = "Graph: encode+decode document")]
     public int GraphRoundTrip()
-        => GraphDocumentCodec.Decode(GraphDocumentCodec.Encode(m_graph, m_services.serialization), m_services.serialization).nodes.Count;
+        => m_graphCodec.Decode(m_graphCodec.Encode(m_graph, m_services.serialization), m_services.serialization).nodes.Count;
 
     [Benchmark(Description = "Lowering: graph -> IR + stage hash")]
     public string LowerAndHash() => Lower().contentHash;
@@ -79,14 +81,14 @@ public class ShaderBenchmarks
     [Benchmark(Description = "Decode stored graph -> lower -> cache hit")]
     public int ReopenAndCompile()
     {
-        GraphDocument graph = GraphDocumentCodec.Decode(m_encodedGraph, m_services.serialization);
+        GraphDocument graph = m_graphCodec.Decode(m_encodedGraph, m_services.serialization);
         ShaderGraphLoweringRequest request = Request(
             graph,
             System.Linq.Enumerable.First(graph.nodes, static node => node.id == new GraphNodeID("source")),
             System.Linq.Enumerable.First(graph.nodes, static node => node.id == new GraphNodeID("color")),
             m_module
         );
-        ShaderIrStage stage = Stage(m_catalog.Lower(request, m_services.serialization, SerializationContext.empty));
+        ShaderIrStage stage = Stage(m_catalog.Lower(request, m_services.serialization, m_emptyContext));
         return m_warmCompiler.CompileAsync(stage, m_target).AsTask().GetAwaiter().GetResult().bytes.Length;
     }
 
@@ -94,7 +96,7 @@ public class ShaderBenchmarks
     internal ShaderIrStage stage => m_stage;
     internal ShaderCompileTarget target => m_target;
 
-    internal ShaderIrStage Lower() => Stage(m_catalog.Lower(m_request, m_services.serialization, SerializationContext.empty));
+    internal ShaderIrStage Lower() => Stage(m_catalog.Lower(m_request, m_services.serialization, m_emptyContext));
 
     internal static GraphDocument BuildGraph(
         SerializationRegistry serialization,
@@ -102,11 +104,12 @@ public class ShaderBenchmarks
         out GraphNodeRecord source,
         out GraphNodeRecord color
     ) {
+        var emptyContext = new SerializationContext();
         var graph = new GraphDocument();
         GraphNodeRecord constant = Add(graph, "constant", "inno.shader.constant");
         constant.SetValue(
             "value",
-            new GraphSerializedValue(serialization.Encode(writer => writer.Write("value", 0.25f), SerializationContext.empty))
+            new GraphSerializedValue(serialization.Encode(writer => writer.Write("value", 0.25f), emptyContext))
         );
         GraphNodeRecord previous = constant;
         for (int index = 0; index < chainLength; index++)
@@ -215,8 +218,8 @@ public class ShaderBenchmarks
 
         public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context)
             => [
-                new ShaderNodePort("input", ShaderSourceType.Atomic("float"), GraphPortDirection.Input),
-                new ShaderNodePort("value", ShaderSourceType.Atomic("float"), GraphPortDirection.Output)
+                new ShaderNodePort("input", new ShaderSourceType("float"), GraphPortDirection.Input),
+                new ShaderNodePort("value", new ShaderSourceType("float"), GraphPortDirection.Output)
             ];
 
         public IReadOnlyDictionary<string, ShaderIrValue> Lower(ShaderNodeLoweringContext context)

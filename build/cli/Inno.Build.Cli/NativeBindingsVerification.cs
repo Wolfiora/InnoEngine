@@ -35,6 +35,7 @@ internal sealed partial class NativeBindingsVerification
         string[] args,
         CancellationToken cancellationToken
     ) {
+        var directories = new ProcessDirectoryStore();
         if (args.Any(static argument => argument is "help" or "--help" or "-h"))
         {
             Console.WriteLine(m_nativeVerificationOptionsParser.usage);
@@ -81,7 +82,7 @@ internal sealed partial class NativeBindingsVerification
                 BuildCacheArtifactRole.ProcessWorkingDirectory,
                 cancellationToken
             );
-            using ProcessOwnedDirectory operation = await ProcessOwnedDirectory.CreateAsync(
+            using ProcessOwnedDirectory operation = await directories.CreateAsync(
                 operationRoot,
                 cancellationToken
             ).ConfigureAwait(false);

@@ -28,7 +28,7 @@ internal sealed class RenderPresentationComposer
 
     internal void Clear() => m_initializedRegions.Clear();
 
-    private static bool Overlaps(
+    private bool Overlaps(
         RenderViewport left,
         RenderViewport right
     ) => (long)left.x < (long)right.x + right.width

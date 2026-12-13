@@ -18,7 +18,8 @@ internal static class Program
     {
         try
         {
-            _ = NativeDllLoader.FindNativeLibrary("miniaudio-release");
+            var loader = new NativeDllLoader();
+            _ = loader.FindNativeLibrary("miniaudio-release");
             return true;
         }
         catch (IOException error)

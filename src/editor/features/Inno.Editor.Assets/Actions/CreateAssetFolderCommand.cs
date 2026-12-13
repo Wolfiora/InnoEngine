@@ -15,20 +15,20 @@ internal sealed class CreateAssetFolderCommand(AssetEditingModule edits) : Edito
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionArgumentContext<string> context)
         => edits.pipeline.isInitialized && IsWritableDirectory(context.argument)
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("The destination directory is unavailable or read-only.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("The destination directory is unavailable or read-only.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionArgumentContext<string> context)
     {
         context.cancellationToken.ThrowIfCancellationRequested();
-        AssetFileEntry created = edits.CreateDirectory(AssetPath.Parse(context.argument));
-        return EditorActionResult.Success(EditorObjectReference.Capture(created));
+        AssetFileEntry created = edits.CreateDirectory(new AssetPath(context.argument));
+        return new EditorActionResult(new EditorObjectReference(created));
     }
 
     private bool IsWritableDirectory(string directory)
     {
-        AssetPath path = AssetPath.Parse(directory);
+        var path = new AssetPath(directory);
         AssetSourceMount? mount = edits.pipeline.sourceMounts.FirstOrDefault(candidate => candidate.id == path.source);
         return mount is { isReadOnly: false }
                && (path.localPath.Length == 0 || edits.pipeline.TryGetFileSystemEntry(path, out AssetFileEntry entry) && entry.isDirectory);

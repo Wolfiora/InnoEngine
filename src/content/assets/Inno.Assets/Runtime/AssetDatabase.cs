@@ -29,6 +29,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
     IAssetArtifactLookup,
     IAssetResidency
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly AssetRuntimeOwner m_runtimeOwner;
     private readonly object m_sync = new();
     private readonly Dictionary<AssetPath, RuntimeAssetRecord> m_recordsByPath = [];
@@ -90,7 +91,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
         m_content = content;
         m_serialization = serialization;
         m_runtimeOwner = new(this);
-        m_serializationContext = AssetSerializationContext.Create(new PreparedAssetResolver(this));
+        m_serializationContext = m_assetSerializationContext.Create(new PreparedAssetResolver(this));
         m_types = types;
         m_identities = identities;
         m_residencyBudgetBytes = residencyBudgetBytes;
@@ -554,7 +555,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
             {
                 m_retirement.Dispose();
             }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+            catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
             {
                 throw;
             }
@@ -783,7 +784,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
         {
             m_runtimeOwner.Release(asset);
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -795,7 +796,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
         {
             m_identities.Unregister(asset);
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pendingRetirement) when (new RetirementFailure(pendingRetirement).FindPending() is not null)
         {
             throw;
         }
@@ -878,7 +879,7 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
         AssetPath path;
         try
         {
-            path = AssetPath.Parse(data.relativePath);
+            path = new AssetPath(data.relativePath);
         }
         catch (Exception exception)
         {

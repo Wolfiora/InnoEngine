@@ -13,11 +13,14 @@ using DockEdge = Avalonia.Controls.Dock;
 
 namespace Inno.Editor.Avalonia;
 
-internal static class AvaloniaContentControls
+internal sealed class AvaloniaContentControls
 {
-    internal static readonly Thickness PANEL_CONTENT_INSET = new(12);
+    internal const double PANEL_CONTENT_INSET = 12;
 
-    internal static StackPanel Create(
+    private readonly AvaloniaFormFields m_formFields = new();
+    private readonly AvaloniaInspectorControls m_inspectorControls = new();
+
+    internal StackPanel Create(
         EditorPanelContent content,
         IEditorInteractionHost interactions,
         Func<DragEventArgs, Guid?> resolveDrag,
@@ -30,7 +33,7 @@ internal static class AvaloniaContentControls
         return items;
     }
 
-    internal static Control CreateWorkspace(
+    internal Control CreateWorkspace(
         EditorPanelContent content,
         IEditorInteractionHost interactions,
         Func<DragEventArgs, Guid?> resolveDrag
@@ -40,7 +43,7 @@ internal static class AvaloniaContentControls
         return workspace;
     }
 
-    private static void Populate(
+    private void Populate(
         Panel items,
         EditorPanelContent content,
         IEditorInteractionHost interactions,
@@ -72,7 +75,7 @@ internal static class AvaloniaContentControls
             ) =>
             {
                 var declaredType = new WeakReference<Type>(type);
-                ComboBox picker = AvaloniaFormFields.SelectAssetReference(
+                ComboBox picker = m_formFields.SelectAssetReference(
                     label,
                     token,
                     () => (
@@ -84,7 +87,7 @@ internal static class AvaloniaContentControls
                     resolveDrag,
                     value => Dispatch(() => update(value))
                 );
-                Add(AvaloniaInspectorControls.CreatePropertyRow(label, picker));
+                Add(m_inspectorControls.CreatePropertyRow(label, picker));
             },
             (
                 type,
@@ -96,16 +99,30 @@ internal static class AvaloniaContentControls
                 {
                     return null;
                 }
-                AvaloniaEditorPanel.TrackRetirement(type.Assembly);
+                if (!interactions.TryGetModule(out AvaloniaViewRetirement? retirement) || retirement is null)
+                {
+                    throw new InvalidOperationException("The presentation generation is unavailable.");
+                }
+                retirement.TrackRetirement(type.Assembly);
                 Control view = (Control)(create(action => Dispatch(() => queue(action)))
                                          ?? throw new InvalidOperationException("An editor view factory returned null."));
                 if (view.Parent is not null || TopLevel.GetTopLevel(view) is not null)
                 {
                     throw new InvalidOperationException("An editor view factory must return an unparented control.");
                 }
-                AvaloniaEditorPanel.TrackRetirement(view.GetType().Assembly);
-                var host = new Decorator { Child = view };
-                Add(host, hostedView: true);
+                var host = new Decorator();
+                try
+                {
+                    retirement.TrackRetirement(view.GetType().Assembly);
+                    host.Child = view;
+                    Add(host, hostedView: true);
+                }
+                catch
+                {
+                    host.Child = null;
+                    (view as IDisposable)?.Dispose();
+                    throw;
+                }
                 return () =>
                 {
                     try
@@ -137,7 +154,7 @@ internal static class AvaloniaContentControls
                 DockPanel.SetDock(control, DockEdge.Top);
                 if (!hostedView)
                 {
-                    control.Margin = PANEL_CONTENT_INSET;
+                    control.Margin = new Thickness(PANEL_CONTENT_INSET);
                 }
             }
             items.Children.Add(control);

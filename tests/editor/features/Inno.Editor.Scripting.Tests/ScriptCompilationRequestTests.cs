@@ -34,6 +34,9 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
 {
+    private readonly EditorTextLanguages m_editorTextLanguages = new();
+    private readonly EditorTextStyles m_editorTextStyles = new();
+
     [Fact]
     public void CodeEditorAnalyzesUnsavedCSharpWithoutCompilingTheProject()
     {
@@ -50,15 +53,15 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             string.Empty
         );
         EditorTextAnalysis analysis = Assert.IsType<EditorTextAnalysis>(
-            EditorTextLanguages.Analyze(runtime.interactions, snapshot)
+            m_editorTextLanguages.Analyze(runtime.interactions, snapshot)
         );
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.KEYWORD && span.range.offset == 0);
-        Assert.Contains(analysis.spans, span => span.style == EditorTextStyle.NUMBER && snapshot.text[span.range.offset] == '1');
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.STRING);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.DOCUMENTATION);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.FIELD);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.METHOD);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.DELIMITER);
+        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.keywordStyle && span.range.offset == 0);
+        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.numberStyle && snapshot.text[span.range.offset] == '1');
+        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.stringStyle);
+        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.documentationStyle);
+        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.fieldStyle);
+        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.methodStyle);
+        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.delimiterStyle);
         Assert.Contains(analysis.symbols, static symbol => symbol.name == "Evaluate");
         Assert.Contains(analysis.diagnostics, static diagnostic => diagnostic.isError && diagnostic.range.offset > 0);
     }
@@ -93,24 +96,27 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             Guid.NewGuid(),
             Guid.NewGuid(),
             "inno.csharp",
-            AssetPath.Project("Draft.cs").ToString(),
+            new AssetPath(new AssetSourceID(), "Draft.cs").ToString(),
             SOURCE,
             false,
             true,
             string.Empty
         );
         IEditorTextSemanticLanguage language = Assert.IsAssignableFrom<IEditorTextSemanticLanguage>(
-            EditorTextLanguages.Find(runtime.interactions, snapshot.languageID)
+            m_editorTextLanguages.Find(runtime.interactions, snapshot.languageID)
         );
         IEditorTextSemanticRevision revision = Assert.IsAssignableFrom<IEditorTextSemanticRevision>(
             CompleteOnOwner(language.OpenAsync(snapshot, default))
         );
         EditorTextAnalysis analysis = CompleteOnOwner(revision.AnalyzeAsync(default));
-        Assert.Contains(analysis.spans, span => span.style == EditorTextStyle.TYPE && span.range.offset == SOURCE.IndexOf("Companion"));
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.PARAMETER);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.LOCAL);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.FIELD);
-        Assert.Contains(analysis.spans, static span => span.style == EditorTextStyle.METHOD);
+        Assert.Contains(
+            analysis.spans,
+            span => span.style == m_editorTextStyles.typeStyle && span.range.offset == SOURCE.IndexOf("Companion")
+        );
+        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.parameterStyle);
+        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.localStyle);
+        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.fieldStyle);
+        Assert.Contains(analysis.spans, span => span.style == m_editorTextStyles.methodStyle);
         Assert.Contains(analysis.diagnostics, static diagnostic => diagnostic.message.Contains("Undeclared", StringComparison.Ordinal));
         Assert.DoesNotContain(
             analysis.diagnostics,
@@ -145,14 +151,14 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             Guid.NewGuid(),
             Guid.NewGuid(),
             "inno.csharp",
-            AssetPath.Project("Draft.cs").ToString(),
+            new AssetPath(new AssetSourceID(), "Draft.cs").ToString(),
             SOURCE,
             false,
             true,
             string.Empty
         );
         IEditorTextSemanticLanguage language = Assert.IsAssignableFrom<IEditorTextSemanticLanguage>(
-            EditorTextLanguages.Find(runtime.interactions, snapshot.languageID)
+            m_editorTextLanguages.Find(runtime.interactions, snapshot.languageID)
         );
         IEditorTextSemanticRevision revision = Assert.IsAssignableFrom<IEditorTextSemanticRevision>(
             CompleteOnOwner(language.OpenAsync(snapshot, default))
@@ -228,7 +234,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.True(reload.ApplyPendingReload());
         Assert.False(reload.isCompilationPending);
 
-        fixture.assets.Move(AssetPath.Project(source), AssetPath.Project(target));
+        fixture.assets.Move(new AssetPath(new AssetSourceID(), source), new AssetPath(new AssetSourceID(), target));
 
         Assert.Equal(expectedPending, reload.isCompilationPending);
     }
@@ -536,8 +542,10 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     public void NeutralSnapshotSurvivesRetirementWithoutKeepingTheScriptGenerationAlive()
     {
         m_fixture.Write("SnapshotPayload.cs", """
+            using InnoEngine.Scene;
             using InnoEngine.Serialization;
-            public sealed class SnapshotPayload : ISerializable
+
+            public sealed class SnapshotPayload : GameBehavior
             {
                 [SerializableProperty] public int count = 42;
             }
@@ -547,7 +555,12 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         ScriptCompilationResult first = m_fixture.CompilePending(reload);
         Assert.True(first.success, FormatDiagnostics(first));
         Assert.True(reload.ApplyPendingReload());
-        (SerializationSnapshot snapshot, WeakReference retired) = CaptureScriptSnapshot(m_fixture);
+        AuthoringType type = Assert.Single(reload.authoring.manifest!.types, value => value.name == "SnapshotPayload");
+        Assert.DoesNotContain(m_fixture.host.types.current.types, item => item.stableID == type.id);
+        using System.Diagnostics.Process previous = System.Diagnostics.Process.GetProcessById(Assert.IsType<int>(reload.authoring.processID));
+        var types = new Dictionary<string, Type> { ["count"] = typeof(int) };
+        Assert.Equal(42, m_fixture.host.serialization.ReadScalarProperties(type.defaults, types)["count"]);
+        SerializationSnapshot snapshot = m_fixture.host.serialization.CaptureSnapshot(new CapturedScriptPayload(type.defaults));
         byte[] original = snapshot.ToArray();
 
         m_fixture.Write("SnapshotPayload.cs", "public sealed class ReplacementPayload { }");
@@ -555,7 +568,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.True(replacement.success, FormatDiagnostics(replacement));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        Assert.False(retired.IsAlive, "The neutral snapshot retained the old script type across retirement.");
+        Assert.True(previous.HasExited);
+        Assert.NotEqual(previous.Id, reload.authoring.processID);
+        Assert.DoesNotContain(reload.authoring.manifest!.types, value => value.id == type.id);
         Assert.Equal(original, snapshot.ToArray());
         Assert.NotEmpty(original);
         GC.KeepAlive(snapshot);
@@ -597,7 +612,10 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             expectedGeneration: retainedDescriptor.generation
         );
         Assert.True(actions.Execute(request).succeeded);
-        WeakReference previous = CaptureActiveActionType(m_fixture, runtime, 1);
+        AssertMenu(runtime, 1);
+        Assert.Throws<InvalidOperationException>(() => m_fixture.ResolveActiveType("ReloadedAction"));
+        int workerID = Assert.IsType<int>(reload.authoring.processID);
+        using System.Diagnostics.Process previous = System.Diagnostics.Process.GetProcessById(workerID);
         using EditorActionClient client = actions.CreateClient();
         Guid pendingEdit = client.BeginEdit("Plugin generation edit").operationID;
         Assert.True(client.Update(pendingEdit, request).succeeded);
@@ -615,7 +633,8 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.True(replacement.success, FormatDiagnostics(replacement));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        Assert.False(previous.IsAlive, "The retired Action type survived the public generation barrier.");
+        Assert.True(previous.HasExited);
+        Assert.NotEqual(previous.Id, reload.authoring.processID);
         Assert.Equal(EditorActionStatus.TargetUnavailable, client.GetOperation(pendingEdit).status);
         AssertMenu(runtime, 2);
         Assert.Equal(EditorActionStatus.Conflict, actions.Execute(request).status);
@@ -627,7 +646,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.Equal("Runs the generation 2 lifecycle action.", currentDescriptor.description);
         Assert.Equal("Reads the generation 2 label.", currentQuery.description);
         Assert.Equal("Generation 2", queries.CaptureQuery(new EditorQueryRequest(currentQuery.query)).value);
-        _ = CaptureActiveActionType(m_fixture, runtime, 2);
+        AssertMenu(runtime, 2);
+        var stale = new EditorQueryRequest(retainedQuery.query, expectedGeneration: retainedQuery.generation);
+        Assert.Equal(EditorActionStatus.Conflict, queries.CaptureQuery(stale).status);
 
         Assert.Equal("Generation 1", Assert.Single(retainedMenu.items).label);
         GC.KeepAlive(retainedMenu);
@@ -637,69 +658,40 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
 
         void WriteAction(int version)
             => m_fixture.Write("Editor/LifecycleAction.editor.cs", $$"""
-                using InnoEditor.Interactions;
-                using InnoEngine.Serialization;
+                using InnoEditor.Authoring;
 
-                public sealed class ReloadedParameters : ISerializable
+                public sealed class ReloadedParameterAction : IAuthoringAction
                 {
-                    [SerializableProperty]
-                    public string label { get; set; } = "Generation {{version}}";
+                    public AuthoringAction action => new("tests.lifecycle.parameters", "Parameters", acceptsLabel: true);
+
+                    public string Execute(AuthoringActionInput input) => input.label is null ? "Missing label." : "";
                 }
 
-                [EditorAction("tests.lifecycle.parameters")]
-                public sealed class ReloadedParameterAction : EditorArgumentAction<ReloadedParameters>
+                public sealed class ReloadedAction : IAuthoringAction
                 {
-                    protected override EditorActionResult Execute(EditorActionArgumentContext<ReloadedParameters> context)
-                        => EditorActionResult.Success();
+                    public AuthoringAction action => new(
+                        "tests.lifecycle.action",
+                        "Generation {{version}}",
+                        "Runs the generation {{version}} lifecycle action.",
+                        "tests/menu-lifecycle",
+                        "Generation",
+                        transactional: true
+                    );
+
+                    public string Execute(AuthoringActionInput input)
+                        => !input.historyFaulted && input.selectionCount == 0 ? "" : "The current contract is unavailable.";
                 }
 
-                [EditorAction(
-                    "tests.lifecycle.action",
-                    "tests/menu-lifecycle",
-                    transactional = true,
-                    description = "Runs the generation {{version}} lifecycle action."
-                )]
-                public sealed class ReloadedAction(IEditorActions actions, IEditorQueries queries) : EditorAction
+                public sealed class ReloadedQuery : IAuthoringTextQuery
                 {
-                    protected override EditorActionPresentation Describe(EditorActionContext context)
-                        => new(true, false, "Generation {{version}}");
-                    protected override EditorActionResult Execute(EditorActionContext context)
-                    {
-                        EditorActionDescriptor descriptor = actions.Describe("tests.lifecycle.action")[0];
-                        var request = new EditorActionRequest(
-                            descriptor.action,
-                            area: descriptor.area,
-                            expectedGeneration: descriptor.generation
-                        );
-                        EditorHistorySnapshot history = queries.GetHistory();
-                        EditorSelectionSnapshot selection = queries.GetSelection();
-                        return actions.Query(request).canExecute && !history.isFaulted && selection.references.Count == 0
-                            ? EditorActionResult.Success()
-                            : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The current contract is unavailable.");
-                    }
-                }
+                    public AuthoringTextQuery query => new("tests.lifecycle.query", "Reads the generation {{version}} label.");
 
-                [EditorMenu("tests.lifecycle.action", "tests/menu-lifecycle", "Generation")]
-                public sealed class ReloadedMenu;
-
-                [EditorQuery("tests.lifecycle.query", description = "Reads the generation {{version}} label.")]
-                public sealed class ReloadedQuery : EditorQuery<string>
-                {
-                    protected override string Capture(EditorQueryContext context) => "Generation {{version}}";
+                    public string Capture() => "Generation {{version}}";
                 }
                 """);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CaptureActiveActionType(
-        ScriptingFixture fixture,
-        EditorInteractionRuntime runtime,
-        int expectedVersion
-    ) {
-        AssertMenu(runtime, expectedVersion);
-        return new WeakReference(fixture.ResolveActiveType("ReloadedAction"));
-    }
-
     private static ScriptAuthoringSession GetAuthoring(EditorInteractionRuntime runtime)
     {
         Assert.True(runtime.interactions.TryGetModule(out IEditorAuthoring? extension));
@@ -743,14 +735,6 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         => compilation.GetAwaiter().GetResult();
 
     private static T CompleteOnOwner<T>(Task<T> work) => work.GetAwaiter().GetResult();
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (SerializationSnapshot, WeakReference) CaptureScriptSnapshot(ScriptingFixture fixture)
-    {
-        Type type = fixture.ResolveActiveType("SnapshotPayload");
-        ISerializable payload = (ISerializable)Activator.CreateInstance(type)!;
-        return (fixture.host.serialization.CaptureSnapshot(new CapturedScriptPayload(payload)), new WeakReference(type));
-    }
 
     private static void AssertMenu(
         EditorInteractionRuntime runtime,

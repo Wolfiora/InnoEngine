@@ -25,7 +25,7 @@ public sealed class MaterialDraftActionTests : ShaderEditorFixture
         byte[] before = sources.Read(path).bytes;
         MaterialAsset canonical = m_assets.Load<MaterialAsset>(path);
         MaterialAsset candidate = documents.Read(id);
-        candidate.Set(property, MaterialValue.FromColor(new EngineColor(0.4f, 1, 1, 1)));
+        candidate.Set(property, new MaterialValue(new EngineColor(0.4f, 1, 1, 1)));
         AssetDraftAssignment assignment = documents.CaptureAssignment(id, candidate, documents.GetRevision(id));
         EditorActionRequest request = Request(assignment);
         Array.Clear(assignment.data);
@@ -49,13 +49,13 @@ public sealed class MaterialDraftActionTests : ShaderEditorFixture
         (AssetPath path, ShaderPropertyID property) = CreateMaterial();
         MaterialDocuments documents = Assert.IsType<MaterialDocuments>(m_sink.materials);
         AssetSourceStore sources = m_assets.CreateSourceStore();
-        AssetPath secondPath = AssetPath.Project("Second.imaterial");
+        var secondPath = new AssetPath(new AssetSourceID(), "Second.imaterial");
         sources.Save(secondPath, sources.Read(path).bytes, null);
         Assert.True(m_assets.Import(secondPath));
         Guid first = documents.Open(path);
         Guid second = documents.Open(secondPath);
         MaterialAsset candidate = documents.Read(first);
-        candidate.Set(property, MaterialValue.FromColor(new EngineColor(0.8f, 1, 1, 1)));
+        candidate.Set(property, new MaterialValue(new EngineColor(0.8f, 1, 1, 1)));
         AssetDraftAssignment valid = documents.CaptureAssignment(first, candidate, documents.GetRevision(first));
         AssetDraftAssignment invalid = documents.CaptureAssignment(second, candidate, documents.GetRevision(second));
         invalid.data = [1, 2, 3];
@@ -81,7 +81,7 @@ public sealed class MaterialDraftActionTests : ShaderEditorFixture
         EditorActionResult operation = client.BeginEdit("Edit Material");
         Assert.Equal(EditorActionStatus.Running, operation.status);
         MaterialAsset candidate = documents.Read(id);
-        candidate.Set(property, MaterialValue.FromColor(new EngineColor(0.5f, 1, 1, 1)));
+        candidate.Set(property, new MaterialValue(new EngineColor(0.5f, 1, 1, 1)));
         EditorActionRequest request = Request(documents.CaptureAssignment(id, candidate, documents.GetRevision(id)));
         Assert.Equal(EditorActionStatus.Conflict, other.Execute(request).status);
         Assert.True(client.Update(operation.operationID, request).succeeded);
@@ -105,7 +105,7 @@ public sealed class MaterialDraftActionTests : ShaderEditorFixture
         (AssetPath path, ShaderPropertyID property) = CreateMaterial();
         MaterialDocuments documents = Assert.IsType<MaterialDocuments>(m_sink.materials);
         AssetSourceStore sources = m_assets.CreateSourceStore();
-        AssetPath secondPath = AssetPath.Project("Second.imaterial");
+        var secondPath = new AssetPath(new AssetSourceID(), "Second.imaterial");
         byte[] original = sources.Read(path).bytes;
         sources.Save(secondPath, original, null);
         Assert.True(m_assets.Import(secondPath));
@@ -113,7 +113,7 @@ public sealed class MaterialDraftActionTests : ShaderEditorFixture
         Guid second = documents.Open(secondPath);
         Guid[] documentIDs = [documents.OpenDraft(path).documentID, documents.OpenDraft(secondPath).documentID];
         MaterialAsset candidate = documents.Read(first);
-        candidate.Set(property, MaterialValue.FromColor(new EngineColor(0.8f, 1, 1, 1)));
+        candidate.Set(property, new MaterialValue(new EngineColor(0.8f, 1, 1, 1)));
         EditorActionRequest edit = Request(
             documents.CaptureAssignment(first, candidate, documents.GetRevision(first)),
             documents.CaptureAssignment(second, candidate, documents.GetRevision(second))
@@ -146,7 +146,7 @@ public sealed class MaterialDraftActionTests : ShaderEditorFixture
         MaterialDocuments documents = Assert.IsType<MaterialDocuments>(m_sink.materials);
         Guid id = documents.Open(path);
         MaterialAsset candidate = documents.Read(id);
-        candidate.Set(property, MaterialValue.FromColor(new EngineColor(0.8f, 1, 1, 1)));
+        candidate.Set(property, new MaterialValue(new EngineColor(0.8f, 1, 1, 1)));
         EditorActionRequest edit = Request(documents.CaptureAssignment(id, candidate, documents.GetRevision(id)));
         Assert.True(m_runtime.interactions.Execute(edit).succeeded);
         using EditorActionClient client = m_runtime.interactions.CreateClient();

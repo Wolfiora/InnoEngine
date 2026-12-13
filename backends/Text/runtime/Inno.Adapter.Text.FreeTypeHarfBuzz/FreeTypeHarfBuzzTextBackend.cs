@@ -1,5 +1,7 @@
 using System;
 using System.Text;
+using System.Threading;
+using Inno.Core.Identity;
 using Inno.Native.Text;
 using Inno.Text;
 
@@ -8,9 +10,12 @@ namespace Inno.Adapter.Text.FreeTypeHarfBuzz;
 /// <summary>
 /// Implements Unicode shaping and glyph rasterization through pinned FreeType and HarfBuzz sources.
 /// </summary>
-public sealed unsafe class FreeTypeHarfBuzzTextBackend : ITextBackend
+public sealed unsafe partial class FreeTypeHarfBuzzTextBackend : ITextBackend
 {
-    private InnoTextFontAdapterRuntime* m_context;
+    private readonly Lock m_gate = new();
+    private readonly ulong m_generation = (ulong)IdentityDomainManager.instance.Allocate().value << 32;
+    private readonly TextNativeModule m_module;
+    private InnoTextFontAdapterRuntime* m_runtime;
     private bool m_disposed;
 
     /// <summary>
@@ -18,12 +23,20 @@ public sealed unsafe class FreeTypeHarfBuzzTextBackend : ITextBackend
     /// </summary>
     public FreeTypeHarfBuzzTextBackend()
     {
-        InnoTextFontAdapterRuntime* context = TextNativeOperations.CreateSession();
-        if (context is null)
+        m_module = new TextNativeModule();
+        try
         {
-            throw new InvalidOperationException("The native text backend returned a null context.");
+            m_runtime = InvokeCreateSession();
+            if (m_runtime is null)
+            {
+                throw new InvalidOperationException("The native text backend returned a null context.");
+            }
         }
-        m_context = context;
+        catch
+        {
+            m_module.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -42,6 +55,7 @@ public sealed unsafe class FreeTypeHarfBuzzTextBackend : ITextBackend
         ReadOnlySpan<byte> data,
         int faceIndex
     ) {
+        using Lock.Scope scope = m_gate.EnterScope();
         EnsureActive();
         if (data.IsEmpty)
         {
@@ -49,8 +63,14 @@ public sealed unsafe class FreeTypeHarfBuzzTextBackend : ITextBackend
         }
         ArgumentOutOfRangeException.ThrowIfNegative(faceIndex);
         ulong handle = 0;
-        ThrowIfFailed(TextNativeOperations.LoadFont(m_context, data, faceIndex, ref handle), "load font");
-        return new TextFontHandle(handle);
+        ThrowIfFailed(InvokeLoadFont(data, faceIndex, ref handle), "load font");
+        // Native face numbers restart with every FreeType runtime.
+        if (handle > uint.MaxValue)
+        {
+            ThrowIfFailed(InvokeReleaseFont(handle), "release unrepresentable font");
+            throw new InvalidOperationException("The text backend exhausted its font handles.");
+        }
+        return new TextFontHandle(m_generation | handle);
     }
 
     /// <summary>
@@ -61,12 +81,13 @@ public sealed unsafe class FreeTypeHarfBuzzTextBackend : ITextBackend
     /// </param>
     public void ReleaseFont(TextFontHandle font)
     {
+        using Lock.Scope scope = m_gate.EnterScope();
         EnsureActive();
         if (!font.isValid)
         {
             return;
         }
-        ThrowIfFailed(TextNativeOperations.ReleaseFont(m_context, font.value), "release font");
+        ThrowIfFailed(InvokeReleaseFont(RequireFont(font)), "release font");
     }
 
     /// <summary>
@@ -93,11 +114,9 @@ public sealed unsafe class FreeTypeHarfBuzzTextBackend : ITextBackend
         TextStyle style,
         TextShapingOptions options
     ) {
+        using Lock.Scope scope = m_gate.EnterScope();
         EnsureActive();
-        if (!font.isValid)
-        {
-            throw new ArgumentException("A valid font handle is required.", nameof(font));
-        }
+        ulong handle = RequireFont(font);
         ArgumentNullException.ThrowIfNull(text);
         byte[] textBytes = Utf8(text);
         byte[] languageBytes = Utf8(options.language ?? string.Empty);
@@ -108,9 +127,8 @@ public sealed unsafe class FreeTypeHarfBuzzTextBackend : ITextBackend
         fixed (byte* scriptPointer = scriptBytes)
         {
             ThrowIfFailed(
-                TextNativeOperations.ShapeUtf8(
-                    m_context,
-                    font.value,
+                InvokeShapeUtf8(
+                    handle,
                     textPointer,
                     checked((uint)(textBytes.Length - 1)),
                     style.fontSize,
@@ -129,9 +147,8 @@ public sealed unsafe class FreeTypeHarfBuzzTextBackend : ITextBackend
                 fixed (InnoTextFontAdapterGlyph* glyphPointer = nativeGlyphs)
                 {
                     ThrowIfFailed(
-                        TextNativeOperations.ShapeUtf8(
-                            m_context,
-                            font.value,
+                        InvokeShapeUtf8(
+                            handle,
                             textPointer,
                             checked((uint)(textBytes.Length - 1)),
                             style.fontSize,
@@ -173,7 +190,7 @@ public sealed unsafe class FreeTypeHarfBuzzTextBackend : ITextBackend
                 );
             }
             InnoTextFontAdapterMetrics metrics = default;
-            ThrowIfFailed(TextNativeOperations.GetMetrics(m_context, font.value, style.fontSize, ref metrics), "query font metrics");
+            ThrowIfFailed(InvokeGetMetrics(handle, style.fontSize, ref metrics), "query font metrics");
             var publicMetrics = new TextMetrics(
                 metrics.Ascender,
                 metrics.Descender,
@@ -205,29 +222,23 @@ public sealed unsafe class FreeTypeHarfBuzzTextBackend : ITextBackend
         uint glyphID,
         float fontSize
     ) {
+        using Lock.Scope scope = m_gate.EnterScope();
         EnsureActive();
-        if (!font.isValid)
-        {
-            throw new ArgumentException("A valid font handle is required.", nameof(font));
-        }
+        ulong handle = RequireFont(font);
         if (!float.IsFinite(fontSize) || fontSize <= 0f)
         {
             throw new ArgumentOutOfRangeException(nameof(fontSize));
         }
         InnoTextFontAdapterBitmap bitmap = default;
-        ThrowIfFailed(
-            TextNativeOperations.RasterizeGlyph(m_context, font.value, glyphID, fontSize, null, 0, &bitmap),
-            "query glyph bitmap"
-        );
+        ThrowIfFailed(InvokeRasterizeGlyph(handle, glyphID, fontSize, null, 0, &bitmap), "query glyph bitmap");
         var pixels = new byte[checked((int)bitmap.ByteLength)];
         if (pixels.Length > 0)
         {
             fixed (byte* pixelPointer = pixels)
             {
                 ThrowIfFailed(
-                    TextNativeOperations.RasterizeGlyph(
-                        m_context,
-                        font.value,
+                    InvokeRasterizeGlyph(
+                        handle,
                         glyphID,
                         fontSize,
                         pixelPointer,
@@ -246,32 +257,47 @@ public sealed unsafe class FreeTypeHarfBuzzTextBackend : ITextBackend
     /// </summary>
     public void Dispose()
     {
+        using Lock.Scope scope = m_gate.EnterScope();
         if (m_disposed)
         {
             return;
         }
         m_disposed = true;
-        TextNativeOperations.DestroySession(m_context);
-        m_context = null;
+        InvokeDestroySession();
+        m_runtime = null;
+        m_module.Dispose();
     }
 
     private void EnsureActive() => ObjectDisposedException.ThrowIf(m_disposed, this);
 
-    private static byte[] Utf8(string value)
+    private ulong RequireFont(TextFontHandle font)
+    {
+        if (!font.isValid)
+        {
+            throw new ArgumentException("A valid font handle is required.", nameof(font));
+        }
+        if ((font.value & ~(ulong)uint.MaxValue) != m_generation)
+        {
+            throw new InvalidOperationException("The font does not belong to this text backend.");
+        }
+        return font.value & uint.MaxValue;
+    }
+
+    private byte[] Utf8(string value)
     {
         var bytes = new byte[Encoding.UTF8.GetByteCount(value) + 1];
         Encoding.UTF8.GetBytes(value, bytes);
         return bytes;
     }
 
-    private static void ThrowIfFailed(
+    private void ThrowIfFailed(
         Result result,
         string operation
     ) {
         if (result != Result.Success)
         {
             throw new InvalidOperationException(
-                $"Failed to {operation}: {TextNativeOperations.ResultMessage(result) ?? result.ToString()}."
+                $"Failed to {operation}: {InvokeResultMessage(result) ?? result.ToString()}."
             );
         }
     }

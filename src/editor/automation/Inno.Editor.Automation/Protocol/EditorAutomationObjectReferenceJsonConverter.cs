@@ -47,5 +47,5 @@ internal sealed class EditorAutomationObjectReferenceJsonConverter(Guid sessionI
         Utf8JsonWriter writer,
         EditorObjectReference value,
         JsonSerializerOptions options
-    ) => JsonSerializer.Serialize(writer, EditorAutomationTarget.Capture(value, sessionID), options);
+    ) => JsonSerializer.Serialize(writer, new EditorAutomationTarget(value, sessionID), options);
 }

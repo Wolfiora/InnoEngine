@@ -24,8 +24,8 @@ internal sealed class OpenPrefabAssetAction(
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext<PrefabAsset> context)
         => workspace.canPersist && workspace.activeScene is not null
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("A persistent active scene is required to open a Prefab.");
+           ? new EditorActionAvailability()
+           : new EditorActionAvailability("A persistent active scene is required to open a Prefab.");
 
     /// <summary>
     /// Applies the editor action to the supplied interaction context.
@@ -41,9 +41,9 @@ internal sealed class OpenPrefabAssetAction(
         GameScene? scene = workspace.activeScene;
         if (scene is null)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "There is no active editable scene.");
+            return new EditorActionResult(EditorActionStatus.Unavailable, "There is no active editable scene.");
         }
         GameObject instance = edits.InstantiatePrefab(context.target, scene);
-        return EditorActionResult.Success(EditorObjectReference.Capture(instance));
+        return new EditorActionResult(new EditorObjectReference(instance));
     }
 }

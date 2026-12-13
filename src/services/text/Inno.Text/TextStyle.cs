@@ -57,11 +57,6 @@ public readonly record struct TextStyle
     }
 
     /// <summary>
-    /// Gets a 16-pixel regular default style.
-    /// </summary>
-    public static TextStyle defaultValue { get; } = new(16f);
-
-    /// <summary>
     /// Gets the logical font size.
     /// </summary>
     public float fontSize { get; }

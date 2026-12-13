@@ -6,7 +6,7 @@ using Inno.Core.IO;
 
 namespace Inno.Assets.Pipeline;
 
-internal static class AssetChangeBatchNormalizer
+internal sealed class AssetChangeBatchNormalizer
 {
     /// <summary>
     /// Returns a unit-length value while handling degenerate input according to the method contract.
@@ -20,10 +20,11 @@ internal static class AssetChangeBatchNormalizer
     /// <returns>
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
-    public static AssetChangedEvent[] Normalize(
+    public AssetChangedEvent[] Normalize(
         string rootPath,
         IReadOnlyList<AssetChangedEvent> rawBatch
     ) {
+        var atomicFile = new AtomicFile();
         if (rawBatch.Count == 0)
         {
             return [];
@@ -38,9 +39,9 @@ internal static class AssetChangeBatchNormalizer
             string path = NormalizeRelativePath(e.relativePath);
             string oldPath = NormalizeRelativePath(e.oldRelativePath);
             WatcherChangeTypes type = e.changeType;
-            if (AtomicFile.IsCandidatePath(path))
+            if (atomicFile.IsCandidatePath(path))
             {
-                if (string.IsNullOrWhiteSpace(oldPath) || AtomicFile.IsCandidatePath(oldPath))
+                if (string.IsNullOrWhiteSpace(oldPath) || atomicFile.IsCandidatePath(oldPath))
                 {
                     continue;
                 }
@@ -50,7 +51,7 @@ internal static class AssetChangeBatchNormalizer
                 oldPath = string.Empty;
                 type = ExistsAt(rootPath, path) ? WatcherChangeTypes.Changed : WatcherChangeTypes.Deleted;
             }
-            else if (AtomicFile.IsCandidatePath(oldPath))
+            else if (atomicFile.IsCandidatePath(oldPath))
             {
                 oldPath = string.Empty;
                 type = (type & ~WatcherChangeTypes.Renamed) | WatcherChangeTypes.Changed;
@@ -112,7 +113,7 @@ internal static class AssetChangeBatchNormalizer
             .ToArray();
     }
 
-    private static bool TryBuildNormalized(
+    private bool TryBuildNormalized(
         string rootPath,
         in Accumulator acc,
         out AssetChangedEvent normalized
@@ -171,7 +172,7 @@ internal static class AssetChangeBatchNormalizer
         return true;
     }
 
-    private static bool ExistsAt(
+    private bool ExistsAt(
         string rootPath,
         string relativePath
     ) {
@@ -179,7 +180,7 @@ internal static class AssetChangeBatchNormalizer
         return File.Exists(full) || Directory.Exists(full);
     }
 
-    private static string NormalizeRelativePath(string relativePath)
+    private string NormalizeRelativePath(string relativePath)
     {
         if (string.IsNullOrWhiteSpace(relativePath))
         {

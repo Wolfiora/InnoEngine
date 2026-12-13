@@ -45,7 +45,7 @@ internal sealed class SceneAssetImporter : AssetImporter<SceneAsset>
         );
         envelope.Validate(EngineResourceEnvelope.SCENE_KIND);
         AssetDependency[] dependencies = envelope.dependencies;
-        SceneAsset asset = SceneAsset.CreateImported(envelope.payload, dependencies);
+        var asset = new SceneAsset(envelope.payload, dependencies);
         for (int i = 0; i < dependencies.Length; i++)
         {
             output.DependsOnAsset(dependencies[i]);

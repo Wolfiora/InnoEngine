@@ -22,6 +22,9 @@ namespace Inno.Editor.Shaders;
 [EditorModule("rendering.shader-preview-providers", order: 175)]
 public sealed class ShaderPreviewProviders : EditorModule
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly TypeCatalog m_types;
     private readonly Registry m_registry;
     private readonly AssetPipeline m_assets;
@@ -50,8 +53,8 @@ public sealed class ShaderPreviewProviders : EditorModule
     public GraphDocument PrepareDraft(GraphDocument graph)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        SerializationContext context = AssetSerializationContext.Create(m_assets);
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, m_serialization, context);
+        SerializationContext context = m_assetSerializationContext.Create(m_assets);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, context);
         if (definition.techniques.Length != 0
             || definition.passes is not [var pass]
             || pass.programKind != ShaderProgramKind.Raster
@@ -63,12 +66,12 @@ public sealed class ShaderPreviewProviders : EditorModule
         definition.techniques = [new ShaderTechniqueDefinition(
             new ShaderTechniqueID("editor-preview"),
             new ShaderContractID(ShaderGraphRasterPreview.CONTRACT),
-            [new ShaderTechniquePass(ShaderGraphRasterPreview.ROLE, pass.name)]
+            [new ShaderTechniquePass(new ShaderPassRoleID(ShaderGraphRasterPreview.ROLE), pass.name)]
         )];
         GraphDocument candidate = graph.Clone();
         candidate.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
+            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition, context), m_serialization, context)
         );
         return candidate;
     }

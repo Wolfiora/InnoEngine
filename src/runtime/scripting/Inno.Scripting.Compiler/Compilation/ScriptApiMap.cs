@@ -12,14 +12,7 @@ internal sealed class ScriptApiMap
 {
     internal const string FILE_EXTENSION = ".i-script-api";
 
-    private ScriptApiMap(ImmutableArray<ScriptApiNamespaceMap> namespaces)
-    {
-        this.namespaces = namespaces;
-    }
-
-    internal ImmutableArray<ScriptApiNamespaceMap> namespaces { get; }
-
-    internal static ScriptApiMap Read(
+    internal ScriptApiMap(
         IEnumerable<AdditionalText> additionalFiles,
         CancellationToken cancellationToken
     ) {
@@ -52,13 +45,14 @@ internal sealed class ScriptApiMap
             }
         }
 
-        ImmutableArray<ScriptApiNamespaceMap> namespaces = mappings
+        this.namespaces = mappings
             .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
             .Select(static pair => new ScriptApiNamespaceMap(
                 pair.Key,
                 pair.Value.OrderBy(static value => value, StringComparer.Ordinal).ToImmutableArray()
             ))
             .ToImmutableArray();
-        return new ScriptApiMap(namespaces);
     }
+
+    internal ImmutableArray<ScriptApiNamespaceMap> namespaces { get; }
 }

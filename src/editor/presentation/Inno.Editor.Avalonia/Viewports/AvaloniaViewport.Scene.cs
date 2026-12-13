@@ -411,7 +411,7 @@ internal sealed partial class AvaloniaViewport
         }
     }
 
-    private static EditorScenePointerButtons ReadButtons(PointerPointProperties properties)
+    private EditorScenePointerButtons ReadButtons(PointerPointProperties properties)
     {
         EditorScenePointerButtons buttons = EditorScenePointerButtons.None;
         if (properties.IsLeftButtonPressed) buttons |= EditorScenePointerButtons.Left;
@@ -455,6 +455,6 @@ internal sealed partial class AvaloniaViewport
             InvalidateVisual();
         }
 
-        private static byte ToByte(float channel) => (byte)(Math.Clamp(channel, 0f, 1f) * byte.MaxValue);
+        private byte ToByte(float channel) => (byte)(Math.Clamp(channel, 0f, 1f) * byte.MaxValue);
     }
 }
