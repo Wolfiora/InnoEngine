@@ -245,7 +245,16 @@ public sealed class ScriptExecutionFrame
         }
         ScriptExecutionSceneSet? scenes = await new ScriptExecutionSceneSet.Receiver().ReceiveAsync(channel, journal, cancellationToken)
             .ConfigureAwait(false);
-        return scenes ?? throw new EndOfStreamException("The script execution worker closed during scene capture.");
+        if (scenes is null)
+        {
+            throw new EndOfStreamException("The script execution worker closed during scene capture.");
+        }
+        ScriptExecutionWorldState? state = await ReceiveStateAsync(channel, cancellationToken).ConfigureAwait(false);
+        if (state is null || state.sceneIDs.Count != scenes.scenes.Count || state.activeSceneID != scenes.activeSceneID)
+        {
+            throw new InvalidDataException("The captured scene identities do not match the checkpoint.");
+        }
+        return scenes with { capturedState = state };
     }
 
     /// <summary>
@@ -741,6 +750,7 @@ public sealed class ScriptExecutionFrame
         if (sceneSet is not null)
         {
             Guid revision = await sceneSet.WriteAsync(channel, journal, cancellationToken).ConfigureAwait(false);
+            await ReplyToStateAsync(channel, sceneSet.capturedState, cancellationToken).ConfigureAwait(false);
             journal?.Commit(revision, sceneSet.scenes);
         }
     }

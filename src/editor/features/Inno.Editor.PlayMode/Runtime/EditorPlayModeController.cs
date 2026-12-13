@@ -538,7 +538,7 @@ public sealed class EditorPlayModeController :
         m_input!.Apply(input, current.textInput, current.active!.Value.generation);
         if (current.CaptureChangedScenes() is { } snapshot)
         {
-            m_scenes.RefreshPlayMode(current.ReadState().sceneIDs, snapshot.activeSceneID, snapshot.scenes);
+            m_scenes.RefreshPlayMode(snapshot.capturedState!.sceneIDs, snapshot.activeSceneID, snapshot.scenes);
         }
     }
 

@@ -14,6 +14,8 @@ using Microsoft.CodeAnalysis.Emit;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Assets;
+using Inno.Audio;
+using Inno.Audio.Runtime;
 using Inno.Core.IO;
 using Inno.Core.Input;
 using Inno.Core.Mathematics;
@@ -190,6 +192,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(await supervisor.AdvanceFrameAsync(third, 0.009f));
             Assert.Equal(new[] { "1:False", "2:False", "3:True", "4:False" }, File.ReadAllLines(trace + ".input"));
             Assert.Equal("4", File.ReadAllText(trace + ".fixed"));
+            Assert.Equal("3,4,", File.ReadAllText(trace + ".voices"));
             Assert.Equal("Awake:worker text:3|Update", await File.ReadAllTextAsync(trace));
             string[] simulation = await File.ReadAllLinesAsync(trace + ".simulation");
             Assert.Equal(5, simulation.Length);
@@ -436,6 +439,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.HasAuthority(original));
             Assert.False(world.isPreparing);
             Assert.Equal(1, world.ReadState().frameCount);
+            Assert.Null(world.ReadProperty(counter, "schema"));
             Advance(2);
             world.Prepare(repaired);
             world.Discard();
@@ -449,6 +453,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Throws<InvalidOperationException>(() => right.ReadState());
             Assert.Throws<InvalidOperationException>(() => right.CaptureScene());
             Assert.Equal(762, world.ReadState().randomSeed);
+            Assert.Equal("2", world.ReadProperty(counter, "schema"));
             Advance(14);
             Assert.Equal(5, world.ReadState().frameCount);
             Assert.True(SpinWait.SpinUntil(() => world.retirement.IsCompleted, TimeSpan.FromSeconds(10)));
@@ -481,6 +486,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Equal(7, world.acknowledgedFrame);
             Assert.Equal("34", world.ReadProperty(counter, "count"));
             Assert.Equal("34", File.ReadAllText(trace));
+            Assert.Equal("2", world.ReadProperty(counter, "schema"));
             world.Step(1, default, null);
             Assert.Equal("44", File.ReadAllText(trace));
             Assert.Equal("14,24,34,44,", File.ReadAllText(trace + ".saves"));
@@ -507,6 +513,8 @@ public sealed class ScriptExecutionGenerationTests
                     {
                         [SerializableProperty]
                         public int count { get; set; }
+
+                        {{(increment == "10" ? "[SerializableProperty] public int schema { get; set; } = 2;" : string.Empty)}}
 
                         [SerializableProperty]
                         public int checkpoint
@@ -839,6 +847,23 @@ public sealed class ScriptExecutionGenerationTests
         );
     }
 
+    private sealed class Pulse : IAudioClipSource
+    {
+        // Mono PCM16, 48 kHz, one sample.
+        private readonly byte[] m_wave =
+        [
+            82, 73, 70, 70, 38, 0, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32,
+            16, 0, 0, 0, 1, 0, 1, 0, 128, 187, 0, 0, 0, 119, 1, 0, 2, 0, 16, 0,
+            100, 97, 116, 97, 2, 0, 0, 0, 255, 127
+        ];
+
+        public string contentHash => Convert.ToHexString(SHA256.HashData(m_wave));
+
+        public long length => m_wave.Length;
+
+        public Stream OpenRead() => new MemoryStream(m_wave, writable: false);
+    }
+
     private sealed class ActivationProbe : GameBehavior
     {
         [SerializableProperty]
@@ -881,6 +906,23 @@ public sealed class ScriptExecutionGenerationTests
             if (payload.Length != 1024 * 1024 + 1 || ticks == 4 && gameObject.scene != SceneManager.activeScene)
             {
                 throw new InvalidOperationException("The moved subtree was not restored.");
+            }
+            if (ticks is 3 or 4)
+            {
+                // Record actual voice admissions on both sides of the live handoff.
+                using var device = new MutedAudioDevice();
+                IAudioDevice output = device;
+                var source = new Pulse();
+                AudioClipHandle clip = output.CreateClip(
+                    new AudioClipDescriptor(AudioCodecID.wav, AudioClipLoadMode.Decode, 1, 48_000, 1, source.length),
+                    source
+                );
+                AudioBusHandle master = output.CreateBus(AudioBusID.master);
+                if (!output.Play(clip, master, AudioPlayOptions.defaultValue).isValid || output.statistics.activeVoices != 1)
+                {
+                    throw new InvalidOperationException("The frame did not issue one voice.");
+                }
+                File.AppendAllText(trace + ".voices", $"{Time.frameCount},");
             }
             File.AppendAllText(trace + ".input", $"{Time.frameCount}:{Inno.Input.Input.snapshot.WasKeyPressed(KeyCode.A)}\n");
             File.WriteAllText(trace + ".fixed", $"{Math.Round(Time.fixedTime / Time.fixedDeltaTime)}");

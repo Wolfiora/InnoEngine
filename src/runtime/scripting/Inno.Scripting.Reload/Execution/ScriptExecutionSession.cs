@@ -29,6 +29,7 @@ public sealed class ScriptExecutionSession : IDisposable
     private CancellationTokenSource? m_cancellation;
     private ScriptExecutionIdentity? m_active;
     private bool m_presentationDirty;
+    private ScriptExecutionSceneSet? m_readyPresentation;
     private bool m_disposed;
     private bool m_running;
     private Task<ScriptExecutionReceipt>? m_sample;
@@ -274,6 +275,11 @@ public sealed class ScriptExecutionSession : IDisposable
             ScriptExecutionArtifacts? previous = m_deployment;
             m_deployment = m_supervisor.RetainDeployment(next);
             m_committed = m_pendingSnapshot;
+            if (m_presentationDirty || m_readyPresentation is not null)
+            {
+                m_readyPresentation = m_committed;
+                m_presentationDirty = false;
+            }
             previous?.Dispose();
             presentedSize = null;
             textInput = null;
@@ -312,6 +318,7 @@ public sealed class ScriptExecutionSession : IDisposable
     /// </summary>
     public void Pause()
     {
+        CompleteCapture();
         CompleteSample();
         Accept(m_supervisor.ControlAsync(RequireActive(), ScriptExecutionOperation.Pause).GetAwaiter().GetResult());
         m_running = false;
@@ -330,12 +337,13 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             return false;
         }
-        CompleteSample();
         if (m_backgroundCapture is { IsCompleted: false })
         {
             return false;
         }
+        // A pending presentation capture precedes the latest sample on the worker channel.
         CompleteCapture();
+        CompleteSample();
         if (!m_running || m_frozen || m_preparation is { IsCompleted: true })
         {
             return false;
@@ -469,17 +477,20 @@ public sealed class ScriptExecutionSession : IDisposable
     /// </returns>
     public ScriptExecutionSceneSet? CaptureChangedScenes()
     {
-        if (!m_presentationDirty)
+        if (m_presentationDirty)
         {
-            return null;
+            if (m_running)
+            {
+                m_backgroundCapture ??= m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask();
+            }
+            else
+            {
+                CommitSnapshot();
+            }
         }
-        ScriptExecutionCheckpoint? checkpoint = m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask().GetAwaiter().GetResult();
-        if (checkpoint is not null)
-        {
-            m_committed = checkpoint.sceneSet;
-        }
-        m_presentationDirty = checkpoint is null;
-        return checkpoint?.sceneSet;
+        ScriptExecutionSceneSet? snapshot = m_readyPresentation;
+        m_readyPresentation = null;
+        return snapshot;
     }
 
     /// <summary>
@@ -536,6 +547,11 @@ public sealed class ScriptExecutionSession : IDisposable
         if (!changes.IsEmpty)
         {
             m_version++;
+            CompleteCapture();
+            // A rejected recapture must never reinstate the pre-edit recovery receipt.
+            m_committed = null;
+            m_presentationDirty |= m_readyPresentation is not null;
+            m_readyPresentation = null;
             CommitSnapshot();
         }
         return result;
@@ -581,6 +597,7 @@ public sealed class ScriptExecutionSession : IDisposable
             throw new InvalidOperationException("The committed execution checkpoint could not be recovered.");
         }
         m_active = candidate;
+        m_readyPresentation = null;
         m_presentationDirty = true;
         Accept(m_supervisor.ControlAsync(candidate, ScriptExecutionOperation.Pause).GetAwaiter().GetResult());
         m_lastCaptureFrame = acknowledgedFrame;
@@ -635,6 +652,7 @@ public sealed class ScriptExecutionSession : IDisposable
         m_deployment?.Dispose();
         m_deployment = null;
         m_committed = null;
+        m_readyPresentation = null;
         m_active = null;
         m_disposed = true;
     }
@@ -647,8 +665,18 @@ public sealed class ScriptExecutionSession : IDisposable
         ScriptExecutionCheckpoint? checkpoint = m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask().GetAwaiter().GetResult();
         if (checkpoint is not null)
         {
-            m_committed = checkpoint.sceneSet;
-            m_lastCaptureFrame = acknowledgedFrame;
+            CommitCapture(checkpoint);
+        }
+    }
+
+    private void CommitCapture(ScriptExecutionCheckpoint checkpoint)
+    {
+        m_committed = checkpoint.sceneSet;
+        m_lastCaptureFrame = m_committed.capturedState!.frameCount;
+        if (m_presentationDirty || m_readyPresentation is not null)
+        {
+            m_readyPresentation = m_committed;
+            m_presentationDirty = false;
         }
     }
 
@@ -659,7 +687,7 @@ public sealed class ScriptExecutionSession : IDisposable
             m_backgroundCapture = null;
             if (capture.GetAwaiter().GetResult() is { } checkpoint && checkpoint.identity == m_active)
             {
-                m_committed = checkpoint.sceneSet;
+                CommitCapture(checkpoint);
             }
         }
     }

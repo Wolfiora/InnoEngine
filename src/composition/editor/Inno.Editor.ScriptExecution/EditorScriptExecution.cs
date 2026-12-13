@@ -592,6 +592,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             }
             return new ScriptExecutionSceneSet(activeSceneID, payloads)
             {
+                capturedState = ReadWorldState(world),
                 simulationState = world.CaptureSimulationState(),
                 animationState = playback,
                 inputState = input?.CaptureHeld() ?? default,

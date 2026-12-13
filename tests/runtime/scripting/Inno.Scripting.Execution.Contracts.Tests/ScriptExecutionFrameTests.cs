@@ -268,6 +268,29 @@ public sealed class ScriptExecutionFrameTests
     }
 
     [Fact]
+    public async Task CheckpointCarriesSceneIdentitiesFromTheSameFrameAndRejectsMismatchedState()
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        Guid active = Guid.NewGuid();
+        var state = new ScriptExecutionWorldState(82, 43, false, active, [Guid.NewGuid(), active]);
+        var scenes = new ScriptExecutionSceneSet(active, [new byte[] { 1 }, new byte[] { 2 }]) { capturedState = state };
+        await m_frames.ReplyToCaptureAsync(worker, scenes, null, CancellationToken.None);
+        ScriptExecutionSceneSet mismatch = scenes with { capturedState = state with { sceneIDs = [active] } };
+        await m_frames.ReplyToCaptureAsync(worker, mismatch, null, CancellationToken.None);
+        response.Position = 0;
+        ScriptExecutionSceneSet? captured = await m_frames.CaptureAsync(editor, null, CancellationToken.None);
+        Assert.NotNull(captured?.capturedState);
+        Assert.Equal(82, captured.capturedState.frameCount);
+        Assert.Equal(state.sceneIDs, captured.capturedState.sceneIDs);
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => m_frames.CaptureAsync(editor, null, CancellationToken.None).AsTask()
+        );
+    }
+
+    [Fact]
     public async Task DeclinedCaptureLeavesTheChannelReadyForTheNextFrame()
     {
         using var request = new MemoryStream();

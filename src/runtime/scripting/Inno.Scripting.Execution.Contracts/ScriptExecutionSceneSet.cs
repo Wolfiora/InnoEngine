@@ -52,6 +52,11 @@ public sealed record ScriptExecutionSceneSet(
     public const int ANIMATION_BYTES_LIMIT = 1024 * 1024;
 
     /// <summary>
+    /// Gets the ordered scene identities and clock read at capture. Restoration uses the serialized scenes.
+    /// </summary>
+    public ScriptExecutionWorldState? capturedState { get; init; }
+
+    /// <summary>
     /// Gets the optional seed for a fresh world. A live checkpoint carries its own random stream state.
     /// </summary>
     public int? randomSeed { get; init; }
