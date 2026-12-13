@@ -87,6 +87,30 @@ public sealed partial class InputRuntimeTests
     }
 
     [Fact]
+    public void ActionDeliveryRejectsDuplicateOwnersAndRetiredSessions()
+    {
+        using var first = new InputRuntime(new EventInputBackend(1), new IdentityAllocator(), new EventDispatcher());
+        using var second = new InputRuntime(new EventInputBackend(2), new IdentityAllocator(), new EventDispatcher());
+        int firstFrames = 0;
+        int secondFrames = 0;
+        using IDisposable oldRoute = first.RegisterActionDelivery(_ => firstFrames++);
+        Assert.Throws<InvalidOperationException>(() => first.RegisterActionDelivery(_ => { }));
+        first.Attach();
+        first.BeginFrame(default);
+        first.EndFrame(default);
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => first.RegisterActionDelivery(_ => { }));
+
+        using IDisposable currentRoute = second.RegisterActionDelivery(_ => secondFrames++);
+        oldRoute.Dispose();
+        second.Attach();
+        second.BeginFrame(default);
+        second.EndFrame(default);
+        Assert.Equal(1, firstFrames);
+        Assert.Equal(1, secondFrames);
+    }
+
+    [Fact]
     public void StandardDevicesShareAnAxisAndReconnectWithAFreshIdentity()
     {
         var backend = new EventInputBackend(1);
