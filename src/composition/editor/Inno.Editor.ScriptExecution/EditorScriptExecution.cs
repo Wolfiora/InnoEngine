@@ -421,7 +421,16 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 }
                 if (outputSize is { } size && rendering is not null)
                 {
-                    presentedSize = rendering.Present(world, ReadFrame(), size) ? size : null;
+                    // A busy presentation queue can skip a submission while the previous image
+                    // still owns focus. Only acknowledge a new size after its first completed frame.
+                    if (rendering.Present(world, ReadFrame(), size))
+                    {
+                        presentedSize = size;
+                    }
+                    else if (presentedSize != size)
+                    {
+                        presentedSize = null;
+                    }
                 }
             }
 
