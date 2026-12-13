@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Adapter;
+using Inno.Adapter.Audio.MiniAudio;
 using Inno.Adapter.Default;
 using Inno.Adapter.Platform;
 using Inno.Adapter.Platform.Sdl3;
@@ -38,16 +39,19 @@ internal sealed class BrowserWasm32PlayerComposition
                 modules = Generated.PlayerMetadataComposition.CreateModules(),
                 types = Generated.PlayerMetadataComposition.CreateTypes(),
                 serializationMetadata = Generated.PlayerMetadataComposition.CreateSerialization(),
-                adapters = new DefaultAdapterCatalog(new DefaultAdapterCatalogOptions
-                {
-                    platform = new PlatformBackendCatalog([
-                        new Sdl3PlatformBackendProvider(new BrowserWasm32Sdl3HostIntegration())
-                    ]),
-                    storage = storage,
-                    rendering = new RenderingBackendCatalog([
-                        new BgfxRenderingBackendProvider(new BrowserWasm32BgfxSurfaceIntegration())
-                    ])
-                }),
+                adapters = new DefaultAdapterCatalog(
+                    new DefaultAdapterCatalogOptions
+                    {
+                        platform = new PlatformBackendCatalog([
+                            new Sdl3PlatformBackendProvider(new BrowserWasm32Sdl3HostIntegration())
+                        ]),
+                        storage = storage,
+                        rendering = new RenderingBackendCatalog([
+                            new BgfxRenderingBackendProvider(new BrowserWasm32BgfxSurfaceIntegration())
+                        ])
+                    },
+                    audioProviders: [new MiniAudioBackendProvider { canStartPlayback = BrowserWasm32Bridge.CanStartPlayback }]
+                ),
                 adapterSelection = new StandardAdapterSelection().Create(StorageBackendID.browser),
                 contentSource = new HttpPlayerContentSource(client),
                 createStorage = manifest => storage.CreateStorage(

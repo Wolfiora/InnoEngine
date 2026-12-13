@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using Inno.Assets;
 using Inno.Core.Identity;
 using Inno.Core.Serialization;
@@ -13,8 +14,9 @@ internal sealed class ProjectTestAssets(
     TypeCacheSnapshot types,
     SerializationRegistry serialization,
     ProjectTestChannel channel
-) : IAssetLookup, IAssetReferenceResolver, IDisposable
+) : IAssetLookup, IAssetReferenceResolver, IAssetArtifactLookup, IDisposable
 {
+    private readonly ArtifactRetention m_artifacts = new();
     private readonly AssetSerializationContext m_serializationContext = new();
     private readonly AssetRuntimeOwner m_owner = new();
     private readonly IdentityAllocator m_identities = new();
@@ -29,6 +31,30 @@ internal sealed class ProjectTestAssets(
             m_owner.Release(asset);
         }
         m_identities.Dispose();
+    }
+
+    ArtifactLease IAssetArtifactLookup.AcquireArtifact(
+        Guid persistentID,
+        string outputName
+    ) {
+        var request = new ProjectTestOperation(assetID: persistentID, artifactOutput: outputName, includeBytes: true);
+        if (channel.Send(request).artifact is not { bytes: { } bytes } data
+            || outputName != data.outputName || bytes.LongLength != data.length
+            || Convert.ToHexString(SHA256.HashData(bytes)) != data.contentHash
+        ) {
+            throw new InvalidDataException("Missing or mismatched fixture artifact.");
+        }
+        return m_artifacts.Retain(Describe(data), () => new MemoryStream(bytes, writable: false));
+    }
+
+    bool IAssetArtifactLookup.TryGetArtifact(
+        Guid persistentID,
+        string outputName,
+        out AssetArtifactInfo? artifact
+    ) {
+        var request = new ProjectTestOperation(assetID: persistentID, artifactOutput: outputName);
+        artifact = channel.Send(request).artifact is { } data ? Describe(data) : null;
+        return artifact is not null;
     }
 
     TAsset IAssetLookup.Load<TAsset>(AssetPath path)
@@ -117,4 +143,7 @@ internal sealed class ProjectTestAssets(
             throw;
         }
     }
+
+    private static AssetArtifactInfo Describe(ProjectTestArtifact data)
+        => new(new AssetArtifactKey(data.key), data.outputName, data.contentHash, data.length);
 }

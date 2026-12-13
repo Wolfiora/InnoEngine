@@ -236,6 +236,18 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     case ScriptExecutionWorldCommand.ReadProperty:
                         ReplyProperty(preview.session, operation.input);
                         break;
+                    case ScriptExecutionWorldCommand.RenderPreview:
+                        ScriptExecutionRenderedFrame? image = null;
+                        if (!interactive && createRendering is not null)
+                        {
+                            PrepareRendering(present: false, operation.size);
+                            image = rendering?.RenderPreview(preview.session, id, operation.size, cancellationToken);
+                        }
+                        m_frames.ReplyWithOutputAsync(channel, image, null, changed: false, cancellationToken)
+                            .AsTask()
+                            .GetAwaiter()
+                            .GetResult();
+                        break;
                     case ScriptExecutionWorldCommand.Advance:
                         Tick(preview.session, preview.input, operation.input, operation.deltaTime);
                         m_frames.ReplyWithOutputAsync(channel, null, preview.input.textInput, changed: false, cancellationToken)
@@ -290,9 +302,11 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 }
             }
 
-            void PrepareRendering(bool present)
-            {
-                if (outputSize is not { } size)
+            void PrepareRendering(
+                bool present,
+                (int width, int height)? previewSize = null
+            ) {
+                if ((previewSize ?? outputSize) is not { } size)
                 {
                     presentedSize = null;
                     return;
@@ -528,6 +542,10 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     {
                         ServePreview(new Guid(request.input.Span));
                         continue;
+                    }
+                    if (request.command == ScriptExecutionWorldCommand.RenderPreview)
+                    {
+                        throw new InvalidDataException("Rendering a preview requires an addressed world.");
                     }
                     if (request.command == ScriptExecutionWorldCommand.Capture)
                     {

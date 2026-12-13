@@ -35,7 +35,9 @@
     <ProjectReference Include="../../src/composition/editor/Inno.Editor.Application/Inno.Editor.Application.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../src/composition/editor/Inno.Editor.ScriptExecution/Inno.Editor.ScriptExecution.csproj" PrivateAssets="compile" InnoEditorRole="true" />
     <ProjectReference Include="../../src/services/rendering/Inno.Rendering/Inno.Rendering.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../src/adapters/input/Inno.Adapter.Input/Inno.Adapter.Input.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../backends/DotNet/runtime/Inno.Adapter.Modules.DotNet/Inno.Adapter.Modules.DotNet.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../backends/RmlUi/runtime/Inno.Adapter.UI.RmlUi/Inno.Adapter.UI.RmlUi.csproj" PrivateAssets="compile" />
   </ItemGroup>
 
   <ItemDefinitionGroup Condition="'$(DesignTimeBuild)' != 'true'">

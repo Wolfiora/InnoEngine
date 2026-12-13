@@ -26,10 +26,7 @@ public sealed partial class SceneQueries
     internal AuthoringType? FindDeclaration(
         TypeRef reference,
         SceneObjectKind kind
-    ) {
-        AuthoringElementKind role = kind == SceneObjectKind.Component ? AuthoringElementKind.Component : AuthoringElementKind.System;
-        return authoring?.manifest?.types.SingleOrDefault(item => item.id == reference.stableID && item.kind == role);
-    }
+    ) => FindDeclaration(authoring?.manifest, reference, kind);
 
     internal IEnumerable<AuthoringCommandSnapshot> Commands(EditorObjectReference target)
     {
@@ -99,6 +96,15 @@ public sealed partial class SceneQueries
             PrepareAsync(authoring!, invocation.id, query, snapshot.element, cancellation.Token)
         );
         return EditorActionResult.Pending(completion.Task);
+    }
+
+    internal static AuthoringType? FindDeclaration(
+        AuthoringManifest? manifest,
+        TypeRef reference,
+        SceneObjectKind kind
+    ) {
+        AuthoringElementKind role = kind == SceneObjectKind.Component ? AuthoringElementKind.Component : AuthoringElementKind.System;
+        return manifest?.types.SingleOrDefault(item => item.id == reference.stableID && item.kind == role);
     }
 
     private ScriptAuthoringSession? authoring

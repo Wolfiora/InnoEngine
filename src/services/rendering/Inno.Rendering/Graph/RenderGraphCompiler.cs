@@ -42,9 +42,21 @@ internal sealed partial class RenderGraphCompiler
         IReadOnlyList<int> bufferSlots
     ) {
         List<CompiledRenderPass> compiledPasses = [];
+        bool[]? copyDestinations = null;
         for (int viewIndex = 0; viewIndex < schedule.Count; viewIndex++)
         {
             RenderPassRecord pass = passes[schedule[viewIndex]];
+            if (pass.kind == RenderPassKind.Copy)
+            {
+                foreach (RenderResourceUse use in pass.resources)
+                {
+                    if (use.key.isTexture && use.kind == RenderResourceUseKind.CopyDestination)
+                    {
+                        copyDestinations ??= new bool[textures.Count];
+                        copyDestinations[use.key.index] = true;
+                    }
+                }
+            }
             List<CompiledRenderAttachment> attachments = [];
             foreach (RenderAttachment attachment in pass.attachments)
             {
@@ -79,7 +91,8 @@ internal sealed partial class RenderGraphCompiler
                     texture.descriptor,
                     texture.imported,
                     texture.persistentHandle,
-                    textureSlots[index]
+                    textureSlots[index],
+                    copyDestinations?[index] == true
                 )
             );
         }

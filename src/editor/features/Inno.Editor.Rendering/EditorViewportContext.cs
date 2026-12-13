@@ -11,8 +11,10 @@ namespace Inno.Editor.Rendering;
 /// </summary>
 public sealed class EditorViewportContext
 {
+    private readonly EditorContext? m_editor;
+
     internal EditorViewportContext(
-        EditorContext editor,
+        EditorContext? editor,
         EditorViewportKindID kind,
         string viewportID,
         int pixelWidth,
@@ -24,7 +26,7 @@ public sealed class EditorViewportContext
         ulong frameIndex,
         RenderOutputInput input
     ) {
-        this.editor = editor;
+        m_editor = editor;
         this.kind = kind;
         this.viewportID = viewportID;
         this.pixelWidth = pixelWidth;
@@ -40,8 +42,11 @@ public sealed class EditorViewportContext
     /// <summary>
     /// Gets the current Editor context.
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The contributor is running in an isolated Game world without access to Editor documents.
+    /// </exception>
     [ScriptingApiIgnore]
-    public EditorContext editor { get; }
+    public EditorContext editor => m_editor ?? throw new InvalidOperationException("An isolated viewport has no Editor document access.");
 
     /// <summary>
     /// Gets the open viewport purpose.
@@ -97,7 +102,7 @@ public sealed class EditorViewportContext
     {
         ArgumentNullException.ThrowIfNull(layer);
         return new EditorViewportContext(
-            editor,
+            m_editor,
             kind,
             viewportID,
             pixelWidth,

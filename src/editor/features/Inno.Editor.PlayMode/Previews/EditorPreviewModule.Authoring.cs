@@ -9,10 +9,8 @@ internal sealed partial class EditorPreviewModule : IEditorPreviewPanelFactory
     /// <inheritdoc/>
     public void RetirePreviews()
     {
-        foreach (WaitingStart request in m_waiting.ToArray())
-        {
-            CancelStart(request);
-        }
+        // Requests waiting for their first compilation have no generation to retire.
+        // ResumeStarts revalidates the source, cancellation and Play state after publication.
         foreach (Preview preview in m_previews.Values.ToArray())
         {
             BeginRetire(preview);

@@ -48,5 +48,9 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Controls the autonomous Play clock or samples the published surface.
     /// </summary>
-    Control
+    Control,
+    /// <summary>
+    /// Renders the addressed preview without advancing its clock or consuming input.
+    /// </summary>
+    RenderPreview
 }

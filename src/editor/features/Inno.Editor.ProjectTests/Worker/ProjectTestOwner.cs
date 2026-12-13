@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
@@ -19,7 +20,7 @@ internal sealed class ProjectTestOwner(
     IEditorInteractionHost interactions,
     TypeCatalog types,
     SerializationRegistry serialization,
-    IAssetLookup fixtures,
+    ScopedAssetLookup fixtures,
     IEditorPlayTestWorld? world,
     CancellationToken cancellationToken
 ) {
@@ -48,6 +49,10 @@ internal sealed class ProjectTestOwner(
         }
         try
         {
+            if (operation.assetID is Guid assetID && operation.artifactOutput is { } output)
+            {
+                return ReadArtifact(assetID, output, operation.includeBytes);
+            }
             if (operation.assetID is not null || operation.assetPath is not null)
             {
                 return ReadAsset(operation);
@@ -95,16 +100,38 @@ internal sealed class ProjectTestOwner(
         }
     }
 
+    private ProjectTestReply ReadArtifact(
+        Guid assetID,
+        string output,
+        bool includeBytes
+    ) {
+        IAssetArtifactLookup lookup = fixtures;
+        using ArtifactLease? lease = includeBytes ? lookup.AcquireArtifact(assetID, output) : null;
+        AssetArtifactInfo? info = lease?.info;
+        if (info is null && !lookup.TryGetArtifact(assetID, output, out info))
+        {
+            return new ProjectTestReply(generation);
+        }
+        // Reserve room for base64 expansion and the envelope within the 64 MiB role message.
+        if (lease is not null && lease.info.length > 47 * 1024 * 1024)
+        {
+            throw new InvalidOperationException("The fixture artifact exceeds the project test channel budget.");
+        }
+        var artifact = new ProjectTestArtifact(info!.key.value, info.outputName, info.contentHash, info.length, lease?.ReadAllBytes());
+        return new ProjectTestReply(generation, artifact: artifact);
+    }
+
     private ProjectTestReply ReadAsset(ProjectTestOperation operation)
     {
+        IAssetLookup lookup = fixtures;
         AssetObject? asset;
         if (operation.assetID is Guid id)
         {
-            fixtures.TryLoad(id, out asset);
+            lookup.TryLoad(id, out asset);
         }
         else
         {
-            fixtures.TryLoad(AssetPath.Parse(operation.assetPath!), out asset);
+            lookup.TryLoad(AssetPath.Parse(operation.assetPath!), out asset);
         }
         if (asset is null)
         {

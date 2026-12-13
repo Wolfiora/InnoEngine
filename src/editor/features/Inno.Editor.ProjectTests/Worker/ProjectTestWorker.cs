@@ -6,12 +6,19 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
+using Inno.Audio.Runtime;
 using Inno.Core.Serialization;
+using Inno.Editor.Audio;
 using Inno.Extensibility.Types;
+using Inno.Input;
+using Inno.Input.Runtime;
 using Inno.Runtime;
+using Inno.Runtime.Contracts;
 using Inno.Scene;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Reload;
+using Inno.UI;
+using Inno.UI.Runtime;
 
 namespace Inno.Editor.ProjectTests;
 
@@ -21,6 +28,32 @@ namespace Inno.Editor.ProjectTests;
 public sealed class ProjectTestWorker
 {
     private readonly AssetSerializationContext m_serializationContext = new();
+    private readonly Func<IInputBackend>? m_createInput;
+    private readonly Func<IUIBackend>? m_createUI;
+
+    /// <summary>
+    /// Creates a worker for hosts without interactive preview backends.
+    /// </summary>
+    public ProjectTestWorker() {}
+
+    /// <summary>
+    /// Creates a worker that binds isolated game UI for each Play test invocation.
+    /// </summary>
+    /// <param name="createInput">
+    /// Creates the input backend owned by the preview UI's input runtime.
+    /// </param>
+    /// <param name="createUI">
+    /// Creates the retained UI backend on the test owner thread.
+    /// </param>
+    public ProjectTestWorker(
+        Func<IInputBackend> createInput,
+        Func<IUIBackend> createUI
+    ) {
+        ArgumentNullException.ThrowIfNull(createInput);
+        ArgumentNullException.ThrowIfNull(createUI);
+        m_createInput = createInput;
+        m_createUI = createUI;
+    }
 
     /// <summary>
     /// Serves the private project test channel until the launcher disconnects.
@@ -107,15 +140,21 @@ public sealed class ProjectTestWorker
     ) {
         bool play = test.snapshot.kind == "Play";
         using var assets = new ProjectTestAssets(host.types.current, host.serialization, channel);
+        using EditorAudioHost? audio = play
+                                       ? new EditorAudioHost(host.types, assets, host.diagnostics, static () => new MutedAudioDevice())
+                                       : null;
         using RuntimeSession session = host.CreateSession(new RuntimeSessionOptions
         {
             kind = play ? RuntimeSessionKind.Preview : RuntimeSessionKind.Edit,
             applicationID = "inno.editor.project-tests",
             randomSeed = test.seed,
             assetLookup = assets,
-            referenceResolvers = [assets]
+            referenceResolvers = [assets],
+            createSubsystems = owner => audio is null ? [] : CreatePreviewSubsystems(owner, assets, audio)
         });
         using IDisposable execution = session.EnterExecutionScope();
+        using IDisposable? audioScope = audio?.EnterExecutionScope(session);
+        using IDisposable? uiScope = session.subsystems.TryGetSubsystem(out UIRuntime? ui) ? ui!.EnterExecutionScope() : null;
         using IDisposable suspension = session.scenes.SuspendLifecycle();
         SerializationContext context = m_serializationContext.Create(assets);
         foreach (byte[] bytes in invocation.scenes)
@@ -134,5 +173,22 @@ public sealed class ProjectTestWorker
         }
         var edit = new EditorTestContext(invocation.generation, session.scenes.loadedScenes, channel.Send);
         return catalog.Execute(invocation.id, edit, null);
+    }
+
+    private RuntimeSubsystemBinding[] CreatePreviewSubsystems(
+        RuntimeSession owner,
+        ProjectTestAssets assets,
+        EditorAudioHost audio
+    ) {
+        RuntimeSubsystemBinding binding = audio.BindRuntimeSubsystem(owner);
+        if (m_createInput is null || m_createUI is null)
+        {
+            return [binding];
+        }
+        return [
+            RuntimeSubsystemBinding.For(context => new InputRuntime(m_createInput(), context.identities, context.events)),
+            RuntimeSubsystemBinding.For(_ => new UIRuntime(m_createUI(), assets)),
+            binding
+        ];
     }
 }

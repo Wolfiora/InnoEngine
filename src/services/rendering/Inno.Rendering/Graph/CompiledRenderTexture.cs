@@ -11,7 +11,8 @@ public sealed class CompiledRenderTexture
         RenderTextureDescriptor descriptor,
         bool imported,
         PersistentTextureHandle persistentHandle,
-        int physicalSlot
+        int physicalSlot,
+        bool isCopyDestination
     ) {
         this.handle = handle;
         this.name = name;
@@ -19,6 +20,7 @@ public sealed class CompiledRenderTexture
         this.imported = imported;
         this.persistentHandle = persistentHandle;
         this.physicalSlot = physicalSlot;
+        this.isCopyDestination = isCopyDestination;
     }
 
     /// <summary>
@@ -50,4 +52,9 @@ public sealed class CompiledRenderTexture
     /// Gets the aliasing allocation slot, or negative one for imported resources.
     /// </summary>
     public int physicalSlot { get; }
+
+    /// <summary>
+    /// Gets whether a scheduled copy pass writes this texture after pass culling.
+    /// </summary>
+    public bool isCopyDestination { get; }
 }

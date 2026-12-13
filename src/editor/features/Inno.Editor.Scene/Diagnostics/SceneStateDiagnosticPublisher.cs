@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Inno.Core.Diagnostics;
 using Inno.Scene;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scene;
 
@@ -13,9 +14,12 @@ internal sealed class SceneStateDiagnosticPublisher
 
     private readonly Guid m_sourceID = Guid.NewGuid();
 
+    internal ScriptAuthoringSession? authoring { get; set; }
+
     internal void PublishMissingElements(IReadOnlyList<GameScene> scenes)
     {
         ArgumentNullException.ThrowIfNull(scenes);
+        AuthoringManifest? manifest = null;
         List<Diagnostic> diagnostics = [];
         foreach (GameScene scene in scenes)
         {
@@ -23,6 +27,11 @@ internal sealed class SceneStateDiagnosticPublisher
             {
                 foreach (MissingGameComponent missing in gameObject.GetComponents().OfType<MissingGameComponent>())
                 {
+                    manifest ??= authoring?.manifest;
+                    if (SceneQueries.FindDeclaration(manifest, missing.missingType, SceneObjectKind.Component) is not null)
+                    {
+                        continue;
+                    }
                     diagnostics.Add(
                         CreateMissingDiagnostic(scene, missing.identity.persistentID, missing.missingTypeName)
                     );
@@ -30,6 +39,11 @@ internal sealed class SceneStateDiagnosticPublisher
             }
             foreach (MissingGameSystem missing in scene.GetSystems().OfType<MissingGameSystem>())
             {
+                manifest ??= authoring?.manifest;
+                if (SceneQueries.FindDeclaration(manifest, missing.missingType, SceneObjectKind.System) is not null)
+                {
+                    continue;
+                }
                 diagnostics.Add(CreateMissingDiagnostic(scene, missing.identity.persistentID, missing.missingTypeName));
             }
         }

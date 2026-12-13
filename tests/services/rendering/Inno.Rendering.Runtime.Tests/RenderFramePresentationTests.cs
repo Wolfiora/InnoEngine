@@ -517,6 +517,26 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     }
 
     [Fact]
+    public void ReplacingAQueuedOutputKeepsTheLatestRevisionAndIndependentRequests()
+    {
+        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
+        using var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
+        var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
+        runtime.Submit(CreateRequest("Viewport", asset, priority: -10));
+        runtime.Submit(CreateRequest("Other", asset));
+        BeginRenderFrame(runtime, 0f);
+        runtime.Submit(CreateRequest("Viewport", asset, priority: 10), replaceQueued: true);
+        runtime.AfterRender(default);
+        runtime.EndFrame(default);
+
+        Assert.Equal(
+            new[] { "Request[0] Other/Visible", "Request[1] Viewport/Visible" },
+            Assert.IsType<CompiledRenderGraph>(proxy.lastGraph).passes.Select(static pass => pass.name)
+        );
+        runtime.Detach();
+    }
+
+    [Fact]
     public void MultipleRequestsAndContributorsCompileAndExecuteAsOneFrameGraph()
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
