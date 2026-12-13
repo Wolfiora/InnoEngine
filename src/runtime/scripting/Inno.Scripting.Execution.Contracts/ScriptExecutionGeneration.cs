@@ -65,48 +65,54 @@ public sealed record ScriptExecutionGeneration(
     }
 
     /// <summary>
-    /// Receives the candidate's single preparation request.
+    /// Receives and acknowledges the closure on one authenticated connection.
     /// </summary>
-    /// <param name="channel">
-    /// The authenticated candidate connection.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels preparation.
-    /// </param>
-    /// <returns>
-    /// The closure described by the Editor.
-    /// </returns>
-    public static async ValueTask<ScriptExecutionGeneration> ReceiveAsync(
-        ScriptExecutionChannel channel,
-        CancellationToken cancellationToken
-    ) {
-        ArgumentNullException.ThrowIfNull(channel);
-        byte[]? request = await channel.ReadAsync(cancellationToken).ConfigureAwait(false);
-        if (request is not { Length: > 1 } || request[0] != PREPARE)
-        {
-            throw new InvalidDataException("The script execution worker expected a generation preparation request.");
+    public sealed class Receiver
+    {
+        /// <summary>
+        /// Receives the candidate's single preparation request.
+        /// </summary>
+        /// <param name="channel">
+        /// The authenticated candidate connection.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Cancels preparation.
+        /// </param>
+        /// <returns>
+        /// The closure described by the Editor.
+        /// </returns>
+        public async ValueTask<ScriptExecutionGeneration> ReceiveAsync(
+            ScriptExecutionChannel channel,
+            CancellationToken cancellationToken
+        ) {
+            ArgumentNullException.ThrowIfNull(channel);
+            byte[]? request = await channel.ReadAsync(cancellationToken).ConfigureAwait(false);
+            if (request is not { Length: > 1 } || request[0] != PREPARE)
+            {
+                throw new InvalidDataException("The script execution worker expected a generation preparation request.");
+            }
+            return JsonSerializer.Deserialize(request.AsSpan(1), ScriptExecutionJsonContext.Default.ScriptExecutionGeneration)
+                   ?? throw new InvalidDataException("The script execution generation request is empty.");
         }
-        return JsonSerializer.Deserialize(request.AsSpan(1), ScriptExecutionJsonContext.Default.ScriptExecutionGeneration)
-               ?? throw new InvalidDataException("The script execution generation request is empty.");
-    }
 
-    /// <summary>
-    /// Acknowledges that the worker has validated and loaded the closure.
-    /// </summary>
-    /// <param name="channel">
-    /// The authenticated candidate connection.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels the acknowledgement.
-    /// </param>
-    /// <returns>
-    /// Completion after the acknowledgement has been written.
-    /// </returns>
-    public static ValueTask AcknowledgeAsync(
-        ScriptExecutionChannel channel,
-        CancellationToken cancellationToken
-    ) {
-        ArgumentNullException.ThrowIfNull(channel);
-        return channel.WriteAsync(new byte[] { PREPARED }, cancellationToken);
+        /// <summary>
+        /// Acknowledges that the worker has validated and loaded the closure.
+        /// </summary>
+        /// <param name="channel">
+        /// The authenticated candidate connection.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Cancels the acknowledgement.
+        /// </param>
+        /// <returns>
+        /// Completion after the acknowledgement has been written.
+        /// </returns>
+        public ValueTask AcknowledgeAsync(
+            ScriptExecutionChannel channel,
+            CancellationToken cancellationToken
+        ) {
+            ArgumentNullException.ThrowIfNull(channel);
+            return channel.WriteAsync(new byte[] { PREPARED }, cancellationToken);
+        }
     }
 }

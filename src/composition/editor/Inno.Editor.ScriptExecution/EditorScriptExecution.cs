@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using Inno.Adapter.Storage;
 using Inno.Animation.Runtime;
 using Inno.Assets;
@@ -37,6 +38,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     /// Gets the private argument that selects this role before any desktop initialization.
     /// </summary>
     public const string WORKER_ARGUMENT = ScriptExecutionWorker.ARGUMENT;
+
+    private readonly ScriptExecutionFrame m_frames = new();
 
     /// <summary>
     /// Serves a single generation of the launch-selected project using the shipped Editor's engine contracts.
@@ -93,9 +96,10 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 createModuleSource,
                 cancellationToken
             );
+            var sceneReceiver = new ScriptExecutionSceneSet.Receiver();
             var preparationJournal = new ScriptExecutionSceneJournal();
             var captureJournal = new ScriptExecutionSceneJournal();
-            ScriptExecutionSceneSet? sceneSet = ScriptExecutionSceneSet.ReceiveAsync(channel, preparationJournal, cancellationToken)
+            ScriptExecutionSceneSet? sceneSet = sceneReceiver.ReceiveAsync(channel, preparationJournal, cancellationToken)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult();
@@ -124,7 +128,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             _ = UpdateHierarchy();
             try
             {
-                ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                sceneReceiver.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
                 ServeFrames();
             }
             finally
@@ -162,7 +166,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             ScriptExecutionWorldState? OpenPreview(Guid id)
             {
-                ScriptExecutionPreviewStart start = ScriptExecutionPreviewStart.ReceiveAsync(channel, cancellationToken)
+                ScriptExecutionPreviewStart start = new ScriptExecutionPreviewStart.Receiver().ReceiveAsync(channel, cancellationToken)
                     .AsTask()
                     .GetAwaiter()
                     .GetResult();
@@ -209,7 +213,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 {
                     throw new InvalidDataException("The addressed preview is unavailable.");
                 }
-                if (ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is not { } operation)
+                if (m_frames.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is not { } operation)
                 {
                     throw new EndOfStreamException("The Editor closed during a preview request.");
                 }
@@ -226,7 +230,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         break;
                     case ScriptExecutionWorldCommand.Advance:
                         Tick(preview.session, preview.input, operation.input, operation.deltaTime);
-                        ScriptExecutionFrame.ReplyWithOutputAsync(channel, null, preview.input.textInput, changed: false, cancellationToken)
+                        m_frames.ReplyWithOutputAsync(channel, null, preview.input.textInput, changed: false, cancellationToken)
                             .AsTask()
                             .GetAwaiter()
                             .GetResult();
@@ -237,14 +241,14 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             }
 
             void ReplyState(ScriptExecutionWorldState? state)
-                => ScriptExecutionFrame.ReplyToStateAsync(channel, state, cancellationToken).AsTask().GetAwaiter().GetResult();
+                => m_frames.ReplyToStateAsync(channel, state, cancellationToken).AsTask().GetAwaiter().GetResult();
 
             void ReplyCapture(
                 RuntimeSession session,
                 (int width, int height)? size
             ) {
                 ScriptExecutionSceneSet? checkpoint = Capture(session, size, session == world ? input : null, cancellationToken);
-                ScriptExecutionFrame.ReplyToCaptureAsync(
+                m_frames.ReplyToCaptureAsync(
                     channel,
                     checkpoint,
                     session == world ? captureJournal : null,
@@ -256,9 +260,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 RuntimeSession session,
                 ReadOnlyMemory<byte> request
             ) {
-                (Guid target, string name) = ScriptExecutionFrame.DecodePropertyRequest(request);
+                (Guid target, string name) = m_frames.DecodePropertyRequest(request);
                 string? json = ReadProperty(host, session, target, name);
-                ScriptExecutionFrame.ReplyToPropertyAsync(channel, json, cancellationToken).AsTask().GetAwaiter().GetResult();
+                m_frames.ReplyToPropertyAsync(channel, json, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
 
             void Tick(
@@ -298,18 +302,23 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 }
                 if (present && createPresentation is not null)
                 {
-                    var surface = createPresentation(identity, size);
+                    (
+                        IRenderDevice device,
+                        IRenderLayerCompositionProgramProvider programs,
+                        Action<int, int> prepare,
+                        Action complete
+                    ) = createPresentation(identity, size);
                     rendering = new EditorExecutionRendering(
                         identity,
                         host,
                         world,
                         content,
-                        surface.device,
-                        surface.programs,
+                        device,
+                        programs,
                         size,
                         interactive: true,
-                        surface.prepare,
-                        surface.complete
+                        prepare,
+                        complete
                     );
                 }
                 else if (!present && createRendering is not null)
@@ -374,9 +383,11 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 return Time.frameCount;
             }
 
-            void AdvancePlay(ReadOnlyMemory<byte> snapshot)
-            {
-                input.retainHeld = true;
+            void AdvancePlay(
+                ReadOnlyMemory<byte> snapshot,
+                bool retainHeld = true
+            ) {
+                input.retainHeld = retainHeld;
                 PrepareRendering(present: true);
                 using (IDisposable? graphics = rendering?.EnterExecutionScope())
                 {
@@ -390,8 +401,13 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             void HandleControl(ReadOnlyMemory<byte> message)
             {
-                var barrier = control.Admit(message);
-                switch (barrier.operation)
+                (
+                    ScriptExecutionOperation operation,
+                    int frames,
+                    ReadOnlyMemory<byte> sample,
+                    (int width, int height) size
+                ) = control.Admit(message);
+                switch (operation)
                 {
                     case ScriptExecutionOperation.Resume:
                         running = true;
@@ -402,15 +418,15 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         clock.Reset();
                         break;
                     case ScriptExecutionOperation.Step when !running:
-                        outputSize = barrier.size == default ? null : barrier.size;
-                        for (int index = 0; index < barrier.frames; index++)
+                        outputSize = size == default ? null : size;
+                        for (int index = 0; index < frames; index++)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
-                            AdvancePlay(index == 0 ? barrier.input : default);
+                            AdvancePlay(index == 0 ? sample : default, retainHeld: index > 0);
                         }
                         break;
                     case ScriptExecutionOperation.Sample when running:
-                        outputSize = barrier.size == default ? null : barrier.size;
+                        outputSize = size == default ? null : size;
                         // Consume the sample once, at the next worker deadline. The Editor never waits for it in Tick.
                         int delay = Remaining();
                         if (delay > 0 && cancellationToken.WaitHandle.WaitOne(delay))
@@ -418,7 +434,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                             cancellationToken.ThrowIfCancellationRequested();
                         }
                         clock.Restart();
-                        AdvancePlay(barrier.input);
+                        AdvancePlay(sample);
                         break;
                     default:
                         throw new InvalidDataException("The requested barrier conflicts with the Play clock.");
@@ -434,7 +450,12 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             {
                 while (true)
                 {
-                    var pending = ScriptExecutionFrame.ReceiveAsync(channel, cancellationToken).AsTask();
+                    Task<(
+                        ScriptExecutionWorldCommand command,
+                        float deltaTime,
+                        ReadOnlyMemory<byte> input,
+                        (int width, int height) size
+                    )?> pending = m_frames.ReceiveAsync(channel, cancellationToken).AsTask();
                     while (running && !pending.IsCompleted)
                     {
                         if (pending.Wait(Remaining(), cancellationToken))
@@ -465,7 +486,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                             throw new InvalidDataException("The preview has already retired.");
                         }
                         preview.session.Dispose();
-                        ScriptExecutionFrame.AcknowledgeAsync(channel, changed: false, cancellationToken)
+                        m_frames.AcknowledgeAsync(channel, changed: false, cancellationToken)
                             .AsTask()
                             .GetAwaiter()
                             .GetResult();
@@ -494,7 +515,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     if (request.command == ScriptExecutionWorldCommand.InspectObject)
                     {
                         ReadOnlyMemory<byte>? result = InspectObject(host, world, control.AdmitInspection(request.input));
-                        ScriptExecutionFrame.ReplyToInspectionAsync(channel, result, control, cancellationToken).AsTask().GetAwaiter().GetResult();
+                        m_frames.ReplyToInspectionAsync(channel, result, control, cancellationToken).AsTask().GetAwaiter().GetResult();
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.RestorePreparation)
@@ -503,7 +524,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         {
                             throw new InvalidDataException("An advancing script worker cannot replace its prepared scene set.");
                         }
-                        sceneSet = ScriptExecutionSceneSet.ReceiveAsync(channel, preparationJournal, cancellationToken)
+                        sceneSet = sceneReceiver.ReceiveAsync(channel, preparationJournal, cancellationToken)
                             .AsTask()
                             .GetAwaiter()
                             .GetResult() ?? throw new EndOfStreamException("The Editor closed before refreshing the prepared scene set.");
@@ -514,7 +535,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         Restore(sceneSet);
                         _ = UpdateHierarchy();
                         outputSize = sceneSet.outputSize;
-                        ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                        sceneReceiver.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
                         continue;
                     }
                     if (preparationJournal is not null)
@@ -542,7 +563,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     }
                     frameNumber = checked(frameNumber + 1);
                     ScriptExecutionRenderedFrame? output = requestOutput ? rendering?.Render(world, frameNumber, request.size) : null;
-                    ScriptExecutionFrame.ReplyWithOutputAsync(channel, output, input.textInput, UpdateHierarchy(), cancellationToken)
+                    m_frames.ReplyWithOutputAsync(channel, output, input.textInput, UpdateHierarchy(), cancellationToken)
                         .AsTask()
                         .GetAwaiter()
                         .GetResult();
@@ -722,12 +743,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         InputSnapshot IInputBackend.Capture(long frameIndex)
             => m_previous = m_codec.Decode(pending, frameIndex, retainHeld ? m_previous : null);
 
-        internal ReadOnlyMemory<byte> CaptureHeld()
-            => m_previous is null ? default : m_codec.Encode(m_codec.Decode(default, 0, m_previous));
-
-        internal void Restore(ReadOnlyMemory<byte> input)
-            => m_previous = m_codec.Decode(input, 0);
-
         void IInputBackend.AttachDevices(IInputDeviceSource source) {}
 
         void IInputBackend.SetTextInput(TextInputRequest? request)
@@ -746,5 +761,10 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         internal bool retainHeld { private get; set; }
         internal ScriptExecutionTextInput? textInput { get; private set; }
         internal ReadOnlyMemory<byte> pending { private get; set; }
+
+        internal ReadOnlyMemory<byte> CaptureHeld()
+            => m_previous is null ? default : m_codec.Encode(m_codec.Decode(default, 0, m_previous));
+
+        internal void Restore(ReadOnlyMemory<byte> input) => m_previous = m_codec.Decode(input, 0);
     }
 }

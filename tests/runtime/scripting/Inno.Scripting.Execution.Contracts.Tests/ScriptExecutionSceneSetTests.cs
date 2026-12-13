@@ -10,6 +10,8 @@ namespace Inno.Scripting.Execution.Contracts.Tests;
 
 public sealed class ScriptExecutionSceneSetTests
 {
+    private readonly ScriptExecutionSceneSet.Receiver m_receiver = new();
+
     [Fact]
     public async Task PreservesSceneOrderAndActiveIdentityAcrossFrameBoundaries()
     {
@@ -28,12 +30,12 @@ public sealed class ScriptExecutionSceneSetTests
             inputState = new byte[] { 9 },
             outputSize = (1280, 720)
         };
-        await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
+        await m_receiver.AcknowledgeAsync(worker, CancellationToken.None);
         response.Position = 0;
         await sceneSet.RestoreAsync(editor, CancellationToken.None);
         request.Position = 0;
 
-        ScriptExecutionSceneSet? received = await ScriptExecutionSceneSet.ReceiveAsync(worker, null, CancellationToken.None);
+        ScriptExecutionSceneSet? received = await m_receiver.ReceiveAsync(worker, null, CancellationToken.None);
 
         Assert.NotNull(received);
         Assert.Equal(sceneSet.activeSceneID, received.activeSceneID);
@@ -68,8 +70,8 @@ public sealed class ScriptExecutionSceneSetTests
         {
             simulationState = new byte[] { 4 }
         };
-        await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
-        await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
+        await m_receiver.AcknowledgeAsync(worker, CancellationToken.None);
+        await m_receiver.AcknowledgeAsync(worker, CancellationToken.None);
         response.Position = 0;
         await first.RestoreAsync(editor, sender, CancellationToken.None);
         using var declined = new MemoryStream();
@@ -79,8 +81,8 @@ public sealed class ScriptExecutionSceneSetTests
         await second.RestoreAsync(editor, sender, CancellationToken.None);
         Assert.InRange(request.Position - boundary, 4097, 5000);
         request.Position = 0;
-        ScriptExecutionSceneSet? initial = await ScriptExecutionSceneSet.ReceiveAsync(worker, receiver, CancellationToken.None);
-        ScriptExecutionSceneSet? final = await ScriptExecutionSceneSet.ReceiveAsync(worker, receiver, CancellationToken.None);
+        ScriptExecutionSceneSet? initial = await m_receiver.ReceiveAsync(worker, receiver, CancellationToken.None);
+        ScriptExecutionSceneSet? final = await m_receiver.ReceiveAsync(worker, receiver, CancellationToken.None);
         Assert.NotNull(initial);
         Assert.NotNull(final);
         Assert.Equal(second.activeSceneID, final.activeSceneID);
@@ -92,7 +94,7 @@ public sealed class ScriptExecutionSceneSetTests
         Assert.Equal(request.Length, request.Position);
         request.Position = boundary;
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => ScriptExecutionSceneSet.ReceiveAsync(worker, receiver, CancellationToken.None).AsTask()
+            () => m_receiver.ReceiveAsync(worker, receiver, CancellationToken.None).AsTask()
         );
     }
 
@@ -106,12 +108,12 @@ public sealed class ScriptExecutionSceneSetTests
         var worker = new ScriptExecutionChannel(request, response);
         var editor = new ScriptExecutionChannel(response, request);
         var sceneSet = new ScriptExecutionSceneSet(null, []) { randomSeed = seed };
-        await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
+        await m_receiver.AcknowledgeAsync(worker, CancellationToken.None);
         response.Position = 0;
         await sceneSet.RestoreAsync(editor, CancellationToken.None);
         request.Position = 0;
 
-        ScriptExecutionSceneSet? received = await ScriptExecutionSceneSet.ReceiveAsync(worker, null, CancellationToken.None);
+        ScriptExecutionSceneSet? received = await m_receiver.ReceiveAsync(worker, null, CancellationToken.None);
 
         Assert.NotNull(received);
         Assert.Equal(seed, received.randomSeed);
@@ -159,7 +161,7 @@ public sealed class ScriptExecutionSceneSetTests
         request.Position = 0;
 
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => ScriptExecutionSceneSet.ReceiveAsync(channel, null, CancellationToken.None).AsTask()
+            () => m_receiver.ReceiveAsync(channel, null, CancellationToken.None).AsTask()
         );
     }
 }

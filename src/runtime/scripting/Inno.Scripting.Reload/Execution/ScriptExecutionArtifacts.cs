@@ -20,6 +20,7 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
     private const string CONTENT_PREFIX = "content-";
     private const string CONTENT_SUFFIX = ".pack";
 
+    private readonly Verifier m_verifier = new();
     private readonly string m_root;
     private readonly ScriptExecutionArtifacts m_owner;
     private readonly IDisposable m_compilation;
@@ -29,20 +30,48 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
     private int m_references = 1;
     private bool m_released;
 
-    internal ScriptExecutionArtifacts(
-        string projectDirectory,
-        ScriptCompilationResult compilation
-    ) {
-        m_root = GetRoot(projectDirectory);
-        m_compilation = compilation.AcquireLease();
-        m_owner = this;
-    }
-
     private ScriptExecutionArtifacts(ScriptExecutionArtifacts owner)
     {
         m_root = owner.m_root;
         m_compilation = owner.m_compilation;
         m_owner = owner;
+    }
+
+    internal ScriptExecutionArtifacts(
+        string projectDirectory,
+        ScriptCompilationResult compilation
+    ) {
+        m_root = m_verifier.GetRoot(projectDirectory);
+        m_compilation = compilation.AcquireLease();
+        m_owner = this;
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        lock (m_owner)
+        {
+            if (m_released)
+            {
+                return;
+            }
+            if (m_recoveryDirectory is string recovery)
+            {
+                ProcessOwnedDirectory.RetireForCurrentProcessAsync(recovery).AsTask().GetAwaiter().GetResult();
+                m_recoveryDirectory = null;
+            }
+            if (m_owner.m_references == 1)
+            {
+                if (m_owner.m_directory is string directory)
+                {
+                    ProcessOwnedDirectory.RetireForCurrentProcessAsync(directory).AsTask().GetAwaiter().GetResult();
+                    m_owner.m_directory = null;
+                }
+                m_compilation.Dispose();
+            }
+            m_owner.m_references--;
+            m_released = true;
+        }
     }
 
     // The session and each process hold independent references to the exact verified deployment.
@@ -75,34 +104,6 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
         await snapshot.RestoreAsync(channel, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <inheritdoc/>
-    public void Dispose()
-    {
-        lock (m_owner)
-        {
-            if (m_released)
-            {
-                return;
-            }
-            if (m_recoveryDirectory is string recovery)
-            {
-                ProcessOwnedDirectory.RetireForCurrentProcessAsync(recovery).AsTask().GetAwaiter().GetResult();
-                m_recoveryDirectory = null;
-            }
-            if (m_owner.m_references == 1)
-            {
-                if (m_owner.m_directory is string directory)
-                {
-                    ProcessOwnedDirectory.RetireForCurrentProcessAsync(directory).AsTask().GetAwaiter().GetResult();
-                    m_owner.m_directory = null;
-                }
-                m_compilation.Dispose();
-            }
-            m_owner.m_references--;
-            m_released = true;
-        }
-    }
-
     internal async Task PrepareAsync(
         ScriptCompilationResult compilation,
         string? contentPackPath,
@@ -120,7 +121,7 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
         {
             contentPackPath = Path.GetFullPath(contentPackPath);
             packName = Path.GetFileName(contentPackPath);
-            string packHash = ReadPackHash(packName);
+            string packHash = m_verifier.ReadPackHash(packName);
             var combined = new Dictionary<string, string>(fingerprints, StringComparer.Ordinal);
             combined.Add(packName, packHash);
             fingerprints = combined;
@@ -158,7 +159,7 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
         ScriptExecutionChannel channel,
         CancellationToken cancellationToken
     ) {
-        Validate(generation);
+        m_verifier.Validate(generation);
         string path = Path.Combine(m_root, generation.directoryID.ToString("N"));
         long remaining = BYTE_LIMIT;
         var buffer = new byte[COPY_BUFFER_SIZE];
@@ -201,107 +202,110 @@ internal sealed class ScriptExecutionArtifacts : IDisposable
         await generation.PrepareAsync(channel, cancellationToken).ConfigureAwait(false);
     }
 
-    internal static async Task<string> VerifyAsync(
-        string projectDirectory,
-        ScriptExecutionGeneration generation,
-        CancellationToken cancellationToken
-    ) {
-        Validate(generation);
-        string root = GetRoot(projectDirectory);
-        string directory = Path.Combine(root, generation.directoryID.ToString("N"));
-        ProcessOwnedDirectory.RegisterCurrentProcess(root, directory);
-        foreach (string entry in Directory.EnumerateFileSystemEntries(directory))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!generation.artifacts.ContainsKey(Path.GetFileName(entry)))
-            {
-                throw new InvalidDataException("The script execution directory contains an undeclared artifact.");
-            }
-        }
-        long remaining = BYTE_LIMIT;
-        foreach ((string file, string fingerprint) in generation.artifacts)
-        {
-            string path = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, file));
-            using var stream = new FileStream(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
-                COPY_BUFFER_SIZE,
-                FileOptions.Asynchronous | FileOptions.SequentialScan
-            );
-            remaining -= stream.Length;
-            if (remaining < 0)
-            {
-                throw new InvalidDataException("The script execution artifacts exceed the candidate storage budget.");
-            }
-            byte[] digest = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
-            if (Convert.ToHexString(digest) != fingerprint)
-            {
-                throw new InvalidDataException($"Script execution artifact '{file}' does not match the compiled generation.");
-            }
-        }
-        return directory;
-    }
-
-    private static string GetRoot(string projectDirectory)
-        => Path.Combine(Path.GetFullPath(projectDirectory), "Library", "Artifacts", "ScriptExecution");
-
-    private static string ReadPackHash(string name)
+    internal sealed class Verifier
     {
-        if (name.Length != CONTENT_PREFIX.Length + 64 + CONTENT_SUFFIX.Length
-            || !name.StartsWith(CONTENT_PREFIX, StringComparison.Ordinal)
-            || !name.EndsWith(CONTENT_SUFFIX, StringComparison.Ordinal)
+        internal async Task<string> VerifyAsync(
+            string projectDirectory,
+            ScriptExecutionGeneration generation,
+            CancellationToken cancellationToken
         ) {
-            throw new InvalidDataException("The runtime content pack name does not declare its SHA-256 identity.");
-        }
-        return name[CONTENT_PREFIX.Length..^CONTENT_SUFFIX.Length];
-    }
-
-    private static void Validate(ScriptExecutionGeneration generation)
-    {
-        if (generation.revision is not { Length: 64 } || !generation.revision.All(char.IsAsciiHexDigit)
-            || generation.directoryID == Guid.Empty
-            || generation.artifacts is not { Count: > 0 and <= ARTIFACT_LIMIT }
-            || generation.modules is null || generation.modules.Count > generation.artifacts.Count
-        ) {
-            throw new InvalidDataException("The script execution generation has an invalid closure.");
-        }
-        var knownArtifacts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach ((string name, string fingerprint) in generation.artifacts)
-        {
-            if (string.IsNullOrWhiteSpace(name) || Path.GetFileName(name) != name
-                || name.Contains('\\') || name.Contains(':') || name is "." or ".."
-                || fingerprint is not { Length: 64 } || !fingerprint.All(char.IsAsciiHexDigit)
-                || !knownArtifacts.Add(name)
-            ) {
-                throw new InvalidDataException("The script execution generation contains an invalid artifact.");
+            Validate(generation);
+            string root = GetRoot(projectDirectory);
+            string directory = Path.Combine(root, generation.directoryID.ToString("N"));
+            ProcessOwnedDirectory.RegisterCurrentProcess(root, directory);
+            foreach (string entry in Directory.EnumerateFileSystemEntries(directory))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!generation.artifacts.ContainsKey(Path.GetFileName(entry)))
+                {
+                    throw new InvalidDataException("The script execution directory contains an undeclared artifact.");
+                }
             }
-        }
-        if (generation.contentPack is string pack
-            && (!generation.artifacts.TryGetValue(pack, out string? packFingerprint) || packFingerprint != ReadPackHash(pack))
-        ) {
-            throw new InvalidDataException("The runtime content pack does not match the verified artifact inventory.");
-        }
-        var modules = new HashSet<string>(StringComparer.Ordinal);
-        foreach (ScriptExecutionModule module in generation.modules)
-        {
-            if (module is null || string.IsNullOrWhiteSpace(module.name)
-                || module.preload is null || module.upstream is null || module.editorScopes is null
-                || module.managedDependencies is null
-                || !modules.Add(module.name) || !IsAssembly(module.primary) || !module.preload.All(IsAssembly)
-            ) {
-                throw new InvalidDataException("The script execution generation contains an invalid module graph.");
+            long remaining = BYTE_LIMIT;
+            foreach ((string file, string fingerprint) in generation.artifacts)
+            {
+                string path = PathBoundary.RequireUnlinkedPath(directory, Path.Combine(directory, file));
+                using var stream = new FileStream(
+                    path,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.Read,
+                    COPY_BUFFER_SIZE,
+                    FileOptions.Asynchronous | FileOptions.SequentialScan
+                );
+                remaining -= stream.Length;
+                if (remaining < 0)
+                {
+                    throw new InvalidDataException("The script execution artifacts exceed the candidate storage budget.");
+                }
+                byte[] digest = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+                if (Convert.ToHexString(digest) != fingerprint)
+                {
+                    throw new InvalidDataException($"Script execution artifact '{file}' does not match the compiled generation.");
+                }
             }
-        }
-        if (generation.modules.Any(module => module.upstream.Any(name => name == module.name || !modules.Contains(name))))
-        {
-            throw new InvalidDataException("The script execution generation references an unknown or self-dependent module.");
+            return directory;
         }
 
-        bool IsAssembly(string file)
-            => file is not null
-               && Path.GetExtension(file).Equals(".dll", StringComparison.OrdinalIgnoreCase)
-               && generation.artifacts.ContainsKey(file);
+        internal string GetRoot(string projectDirectory)
+            => Path.Combine(Path.GetFullPath(projectDirectory), "Library", "Artifacts", "ScriptExecution");
+
+        internal string ReadPackHash(string name)
+        {
+            if (name.Length != CONTENT_PREFIX.Length + 64 + CONTENT_SUFFIX.Length
+                || !name.StartsWith(CONTENT_PREFIX, StringComparison.Ordinal)
+                || !name.EndsWith(CONTENT_SUFFIX, StringComparison.Ordinal)
+            ) {
+                throw new InvalidDataException("The runtime content pack name does not declare its SHA-256 identity.");
+            }
+            return name[CONTENT_PREFIX.Length..^CONTENT_SUFFIX.Length];
+        }
+
+        internal void Validate(ScriptExecutionGeneration generation)
+        {
+            if (generation.revision is not { Length: 64 } || !generation.revision.All(char.IsAsciiHexDigit)
+                || generation.directoryID == Guid.Empty
+                || generation.artifacts is not { Count: > 0 and <= ARTIFACT_LIMIT }
+                || generation.modules is null || generation.modules.Count > generation.artifacts.Count
+            ) {
+                throw new InvalidDataException("The script execution generation has an invalid closure.");
+            }
+            var knownArtifacts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach ((string name, string fingerprint) in generation.artifacts)
+            {
+                if (string.IsNullOrWhiteSpace(name) || Path.GetFileName(name) != name
+                    || name.Contains('\\') || name.Contains(':') || name is "." or ".."
+                    || fingerprint is not { Length: 64 } || !fingerprint.All(char.IsAsciiHexDigit)
+                    || !knownArtifacts.Add(name)
+                ) {
+                    throw new InvalidDataException("The script execution generation contains an invalid artifact.");
+                }
+            }
+            if (generation.contentPack is string pack
+                && (!generation.artifacts.TryGetValue(pack, out string? packFingerprint) || packFingerprint != ReadPackHash(pack))
+            ) {
+                throw new InvalidDataException("The runtime content pack does not match the verified artifact inventory.");
+            }
+            var modules = new HashSet<string>(StringComparer.Ordinal);
+            foreach (ScriptExecutionModule module in generation.modules)
+            {
+                if (module is null || string.IsNullOrWhiteSpace(module.name)
+                    || module.preload is null || module.upstream is null || module.editorScopes is null
+                    || module.managedDependencies is null
+                    || !modules.Add(module.name) || !IsAssembly(module.primary) || !module.preload.All(IsAssembly)
+                ) {
+                    throw new InvalidDataException("The script execution generation contains an invalid module graph.");
+                }
+            }
+            if (generation.modules.Any(module => module.upstream.Any(name => name == module.name || !modules.Contains(name))))
+            {
+                throw new InvalidDataException("The script execution generation references an unknown or self-dependent module.");
+            }
+
+            bool IsAssembly(string file)
+                => file is not null
+                   && Path.GetExtension(file).Equals(".dll", StringComparison.OrdinalIgnoreCase)
+                   && generation.artifacts.ContainsKey(file);
+        }
     }
 }

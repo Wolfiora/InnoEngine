@@ -10,7 +10,7 @@ namespace Inno.Scripting.Execution;
 /// </summary>
 public sealed class ScriptExecutionSceneJournal
 {
-    private const int BLOCK_SIZE = 4096;
+    internal const int BLOCK_SIZE = 4096;
 
     private IReadOnlyList<ReadOnlyMemory<byte>> m_scenes = [];
 
@@ -60,9 +60,9 @@ public sealed class ScriptExecutionSceneJournal
         return previous;
     }
 
-    internal static int MaskSize(int length) => (length + BLOCK_SIZE * 8 - 1) / (BLOCK_SIZE * 8);
+    internal int MaskSize(int length) => (length + BLOCK_SIZE * 8 - 1) / (BLOCK_SIZE * 8);
 
-    internal static IEnumerable<(int offset, int length)> ChangedRanges(
+    internal IEnumerable<(int offset, int length)> ChangedRanges(
         ReadOnlyMemory<byte> mask,
         int length
     ) {

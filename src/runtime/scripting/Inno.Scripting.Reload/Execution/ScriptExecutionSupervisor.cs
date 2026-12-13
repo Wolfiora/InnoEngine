@@ -15,9 +15,10 @@ namespace Inno.Scripting.Reload;
 /// </summary>
 public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 {
-    private static readonly TimeSpan PREPARATION_TIMEOUT = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan FRAME_TIMEOUT = TimeSpan.FromSeconds(5);
+    private const int PREPARATION_MILLISECONDS = 30_000;
+    private const int FRAME_MILLISECONDS = 5_000;
 
+    private readonly ScriptExecutionFrame m_frames = new();
     private readonly Func<ProcessStartInfo> m_launch;
     private readonly SemaphoreSlim m_commands = new(1, 1);
     private readonly SemaphoreSlim m_changes = new(1, 1);
@@ -261,10 +262,10 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 return false;
             }
             using CancellationTokenSource refresh = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            refresh.CancelAfter(FRAME_TIMEOUT);
+            refresh.CancelAfter(FRAME_MILLISECONDS);
             try
             {
-                await ScriptExecutionFrame.RestorePreparationAsync(
+                await m_frames.RestorePreparationAsync(
                     next.channel!,
                     checkpoint.sceneSet,
                     next.journal,
@@ -626,7 +627,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         string name,
         Guid previewID = default
     ) {
-        byte[] request = ScriptExecutionFrame.CreatePropertyRequest(target, name);
+        byte[] request = m_frames.CreatePropertyRequest(target, name);
         return (await ExchangeWorldAsync(
             identity,
             ScriptExecutionWorldCommand.ReadProperty,
@@ -760,7 +761,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 await RetireSecondaryAsync().ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 using CancellationTokenSource preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                preparation.CancelAfter(PREPARATION_TIMEOUT);
+                preparation.CancelAfter(PREPARATION_MILLISECONDS);
                 var slot = new ProcessSlot(identity, new ScriptExecutionProcess(m_launch()), artifactLease)
                 {
                     checkpointSource = checkpoint?.source,
@@ -836,7 +837,17 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         try
         {
             return await ExchangeSingleAsync(
-                identity, command, deltaTime, size, input, previewID, start, target, operation, frames, cancellationToken
+                identity,
+                command,
+                deltaTime,
+                size,
+                input,
+                previewID,
+                start,
+                target,
+                operation,
+                frames,
+                cancellationToken
             ).ConfigureAwait(false);
         }
         finally
@@ -860,7 +871,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     ) {
         cancellationToken.ThrowIfCancellationRequested();
         using CancellationTokenSource exchange = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        exchange.CancelAfter(frames > 1 ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
+        exchange.CancelAfter(frames > 1 ? PREPARATION_MILLISECONDS : FRAME_MILLISECONDS);
         if (m_closing || Volatile.Read(ref m_active) is not { } active || active.identity != identity
             || active.process.hasExited || !active.TryBeginExchange()
         ) {
@@ -879,7 +890,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             if (previewID != Guid.Empty
                 && command is not (ScriptExecutionWorldCommand.OpenPreview or ScriptExecutionWorldCommand.ClosePreview)
             ) {
-                await ScriptExecutionFrame.AddressPreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
+                await m_frames.AddressPreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
             }
             switch (command)
             {
@@ -894,14 +905,14 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.OpenPreview:
-                    state = await ScriptExecutionFrame.OpenPreviewAsync(active.channel!, previewID, start!, exchange.Token)
+                    state = await m_frames.OpenPreviewAsync(active.channel!, previewID, start!, exchange.Token)
                         .ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.ClosePreview:
-                    await ScriptExecutionFrame.ClosePreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
+                    await m_frames.ClosePreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.Advance:
-                    (changed, textInput) = await ScriptExecutionFrame.AdvanceAsync(
+                    (changed, textInput) = await m_frames.AdvanceAsync(
                         active.channel!,
                         deltaTime,
                         input,
@@ -909,7 +920,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.AdvanceWithOutput:
-                    (changed, output, textInput) = await ScriptExecutionFrame.AdvanceWithOutputAsync(
+                    (changed, output, textInput) = await m_frames.AdvanceWithOutputAsync(
                         active.channel!,
                         identity,
                         deltaTime,
@@ -923,21 +934,21 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     }
                     break;
                 case ScriptExecutionWorldCommand.Capture:
-                    captured = await ScriptExecutionFrame.CaptureAsync(
+                    captured = await m_frames.CaptureAsync(
                         active.channel!,
                         previewID == Guid.Empty ? active.journal : null,
                         exchange.Token
                     ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.ReadState:
-                    state = await ScriptExecutionFrame.ReadStateAsync(active.channel!, exchange.Token).ConfigureAwait(false);
+                    state = await m_frames.ReadStateAsync(active.channel!, exchange.Token).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.InspectObject:
-                    inspection = await ScriptExecutionFrame.InspectObjectAsync(active.channel!, target, input, active.control, exchange.Token)
+                    inspection = await m_frames.InspectObjectAsync(active.channel!, target, input, active.control, exchange.Token)
                         .ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.ReadProperty:
-                    property = await ScriptExecutionFrame.ReadPropertyAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
+                    property = await m_frames.ReadPropertyAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
                     break;
                 default:
                     throw new InvalidOperationException("The world operation requires a published execution worker.");
@@ -1084,8 +1095,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ) {
             lock (m_exchanges)
             {
-                if (m_exchangeInFlight || sameSession && m_running && !process.hasExited || expectedVersion is long version && (m_version != version || m_faulted || process.hasExited))
-                {
+                if (m_exchangeInFlight || sameSession && m_running && !process.hasExited
+                    || expectedVersion is long version && (m_version != version || m_faulted || process.hasExited)
+                ) {
                     return false;
                 }
                 if (sameSession && expectedVersion is null && m_version != 0 && !m_faulted && !process.hasExited)

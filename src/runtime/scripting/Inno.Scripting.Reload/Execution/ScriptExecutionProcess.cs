@@ -69,7 +69,7 @@ internal sealed class ScriptExecutionProcess
         CancellationToken cancellationToken
     ) {
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(ScriptExecutionWorker.STARTUP_TIMEOUT);
+        timeout.CancelAfter(ScriptExecutionWorker.STARTUP_MILLISECONDS);
         try
         {
             await m_pipe.WaitForConnectionAsync(timeout.Token).ConfigureAwait(false);

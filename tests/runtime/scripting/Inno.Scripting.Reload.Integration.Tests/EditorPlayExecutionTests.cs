@@ -324,6 +324,11 @@ public sealed class EditorPlayExecutionTests
             Assert.Same(compilation, scripting.lastCompilation);
             playback = ReadAnimator(7f, true);
             long pausedFrame = State().frameCount;
+            WriteScript("invalid +");
+            PumpUntil(() => scripting.state == EditorScriptCompilationState.Failed);
+            Assert.Equal(published, world.active);
+            Assert.Equal(pausedFrame, State().frameCount);
+            Assert.Equal(playback, ReadAnimator(7f, true));
             WriteScript("20");
             PumpUntil(() => world.isPreparing);
             Assert.True(actions.history.Undo().succeeded);
@@ -340,6 +345,8 @@ public sealed class EditorPlayExecutionTests
             Assert.True(advanced.transitionProgress > playback.transitionProgress);
             Assert.True(actions.history.Undo().succeeded);
             Assert.Equal(advanced, ReadAnimator(7f, true));
+            Assert.True(actions.history.Redo().succeeded);
+            Assert.Equal(advanced, ReadAnimator(9f, true));
             PumpUntil(() => scripting.state == EditorScriptCompilationState.Ready);
             Execute("exit");
             PumpUntil(() => State().state == EditorPlayModeState.Editing);

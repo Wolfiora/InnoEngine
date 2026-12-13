@@ -458,9 +458,11 @@ public sealed class ScriptExecutionGenerationTests
             world.Step(2, default, null);
             Assert.Equal(7, world.acknowledgedFrame);
             Assert.Equal("34", world.ReadProperty(counter, "count"));
+            Assert.Equal("14,24,34,", File.ReadAllText(trace + ".saves"));
             ScriptExecutionIdentity crashed = world.active!.Value;
             Assert.False(world.RecoverIfFailed());
-            using (Process process = Process.GetProcessById(int.Parse(File.ReadAllText(trace + ".pid"), System.Globalization.CultureInfo.InvariantCulture)))
+            int workerID = int.Parse(File.ReadAllText(trace + ".pid"), System.Globalization.CultureInfo.InvariantCulture);
+            using (Process process = Process.GetProcessById(workerID))
             {
                 process.Kill();
                 await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
@@ -481,6 +483,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Equal("34", File.ReadAllText(trace));
             world.Step(1, default, null);
             Assert.Equal("44", File.ReadAllText(trace));
+            Assert.Equal("14,24,34,44,", File.ReadAllText(trace + ".saves"));
             Assert.Equal(8, world.acknowledgedFrame);
             world.Dispose();
             Assert.Null(world.active);
@@ -517,6 +520,10 @@ public sealed class ScriptExecutionGenerationTests
                             count += {{increment}};
                             System.IO.File.WriteAllText({{path}}, count.ToString());
                             System.IO.File.WriteAllText({{path}} + ".pid", System.Environment.ProcessId.ToString());
+                            if (count >= 14)
+                            {
+                                System.IO.File.AppendAllText({{path}} + ".saves", count + ",");
+                            }
                         }
                     }
                     """);

@@ -398,9 +398,14 @@ public sealed class ScriptExecutionSession : IDisposable
             throw new InvalidOperationException("Step requires a paused world.");
         }
         long expected = checked(acknowledgedFrame + frames);
-        Accept(m_supervisor.ControlAsync(
-            RequireActive(), ScriptExecutionOperation.Step, frames, input, size.GetValueOrDefault()
-        ).GetAwaiter().GetResult());
+        ScriptExecutionReceipt receipt = m_supervisor.ControlAsync(
+            RequireActive(),
+            ScriptExecutionOperation.Step,
+            frames,
+            input,
+            size.GetValueOrDefault()
+        ).GetAwaiter().GetResult();
+        Accept(receipt);
         if (acknowledgedFrame != expected)
         {
             throw new InvalidOperationException("The worker did not acknowledge the requested step count.");
@@ -563,13 +568,16 @@ public sealed class ScriptExecutionSession : IDisposable
         m_generation = checked(m_generation + 1);
         ScriptExecutionIdentity candidate = next;
         ScriptExecutionArtifacts recovery = deployment.Retain();
-        if (!m_supervisor.StageAsync(
-                candidate,
-                recovery,
-                (channel, cancellationToken) => recovery.RestoreAsync(channel, snapshot, cancellationToken)
-            ).AsTask().GetAwaiter().GetResult()
-            || !m_supervisor.TryPublish(candidate, expectedActive: null)
-        ) {
+        bool staged = m_supervisor.StageAsync(
+            candidate,
+            recovery,
+            (
+                channel,
+                cancellationToken
+            ) => recovery.RestoreAsync(channel, snapshot, cancellationToken)
+        ).AsTask().GetAwaiter().GetResult();
+        if (!staged || !m_supervisor.TryPublish(candidate, expectedActive: null))
+        {
             throw new InvalidOperationException("The committed execution checkpoint could not be recovered.");
         }
         m_active = candidate;
@@ -630,6 +638,8 @@ public sealed class ScriptExecutionSession : IDisposable
         m_active = null;
         m_disposed = true;
     }
+
+    private ScriptExecutionIdentity next => new(m_supervisor.productBuildID, m_sessionID, m_generation);
 
     private void CommitSnapshot()
     {
@@ -697,8 +707,6 @@ public sealed class ScriptExecutionSession : IDisposable
         m_presentationDirty |= receipt.changed;
         m_version++;
     }
-
-    private ScriptExecutionIdentity next => new(m_supervisor.productBuildID, m_sessionID, m_generation);
 
     private ScriptExecutionIdentity RequireActive()
         => m_active ?? throw new InvalidOperationException("The execution world is not published.");

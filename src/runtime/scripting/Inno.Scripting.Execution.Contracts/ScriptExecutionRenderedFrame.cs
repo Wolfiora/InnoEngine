@@ -31,15 +31,4 @@ public sealed record ScriptExecutionRenderedFrame(
     /// Maximum size in bytes of one detached game image.
     /// </summary>
     public const int PIXEL_BYTES_LIMIT = ScriptExecutionChannel.FRAME_LIMIT;
-
-    internal static int GetPixelSize(
-        int width,
-        int height
-    ) {
-        if (width <= 0 || height <= 0 || width > PIXEL_BYTES_LIMIT / 4 / height)
-        {
-            return 0;
-        }
-        return width * height * 4;
-    }
 }

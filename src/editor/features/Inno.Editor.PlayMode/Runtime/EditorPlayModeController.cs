@@ -295,7 +295,7 @@ public sealed class EditorPlayModeController :
     }
 
     /// <summary>
-    /// Advances the isolated runtime session by one complete frame.
+    /// Pumps the isolated worker input and presentation, or advances the local runtime session.
     /// </summary>
     /// <param name="deltaTime">
     /// The elapsed editor frame time in seconds.
@@ -376,8 +376,9 @@ public sealed class EditorPlayModeController :
         }
         if (world is not null)
         {
+            long expected = checked(m_frameCount + frames);
             Simulate(m_runtimeOptions.fixedDeltaTime, frames);
-            return isPlaying;
+            return isPlaying && m_frameCount == expected;
         }
         for (int frame = 0; frame < frames && m_state == EditorPlayModeState.Playing; frame++)
         {
@@ -436,9 +437,7 @@ public sealed class EditorPlayModeController :
     internal void RequestGameOutput(
         int width,
         int height
-    ) {
-        m_outputSize = world is not null && width > 0 && height > 0 ? (width, height) : null;
-    }
+    ) => m_outputSize = world is not null && width > 0 && height > 0 ? (width, height) : null;
 
     internal void Quiesce()
     {
@@ -533,6 +532,7 @@ public sealed class EditorPlayModeController :
 
     private void Synchronize(ScriptExecutionSession current)
     {
+        m_playTime += (current.acknowledgedFrame - m_frameCount) * m_runtimeOptions.fixedDeltaTime;
         m_frameCount = current.acknowledgedFrame;
         InputRuntime input = m_presentation!.subsystems.GetRequiredSubsystem<InputRuntime>();
         m_input!.Apply(input, current.textInput, current.active!.Value.generation);
@@ -570,9 +570,7 @@ public sealed class EditorPlayModeController :
                 {
                     current.Step(frames, sample, m_outputSize);
                 }
-                long previous = m_frameCount;
                 Synchronize(current);
-                m_playTime += (m_frameCount - previous) * m_runtimeOptions.fixedDeltaTime;
                 if (frames == 0)
                 {
                     current.Sample(sample, m_outputSize);
@@ -813,7 +811,7 @@ public sealed class EditorPlayModeController :
         }
     }
 
-    private static string CreateCompilationFailure(IScriptCompilationTicket ticket)
+    private string CreateCompilationFailure(IScriptCompilationTicket ticket)
     {
         ScriptCompilationResult? compilation = ticket.result;
         if (compilation is null)
@@ -831,7 +829,7 @@ public sealed class EditorPlayModeController :
         return "Play Mode is unavailable because the active script compilation failed.";
     }
 
-    private static void DisposeResource<T>(
+    private void DisposeResource<T>(
         ref T? resource,
         ref List<Exception>? failures
     ) where T : class, IDisposable

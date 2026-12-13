@@ -20,16 +20,8 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
 
     internal const int STAMP_SIZE = 16 + 2 * sizeof(long);
 
+    private readonly ScriptExecutionFrame m_frames = new();
     private long m_sequence;
-
-    internal long sequence => m_sequence;
-
-    internal void Issue(Span<byte> stamp)
-    {
-        identity.sessionID.TryWriteBytes(stamp);
-        BinaryPrimitives.WriteInt64LittleEndian(stamp[16..], identity.generation);
-        BinaryPrimitives.WriteInt64LittleEndian(stamp[24..], checked(++m_sequence));
-    }
 
     /// <summary>
     /// Admits the next Inspector request and returns its payload only after checking generation and operation identity.
@@ -49,11 +41,6 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         m_sequence++;
         return message[STAMP_SIZE..];
     }
-
-    private bool Matches(ReadOnlySpan<byte> stamp)
-        => new Guid(stamp[..16]) == identity.sessionID
-           && BinaryPrimitives.ReadInt64LittleEndian(stamp[16..]) == identity.generation
-           && BinaryPrimitives.ReadInt64LittleEndian(stamp[24..]) == checked(m_sequence + 1);
 
     /// <summary>
     /// Sends one request and validates the exact receipt before admitting the next operation.
@@ -112,7 +99,7 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         long frame = BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(8));
         int width = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(16));
         int height = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(20));
-        if (frame < 0 || (width != 0 || height != 0) && ScriptExecutionRenderedFrame.GetPixelSize(width, height) == 0)
+        if (frame < 0 || (width != 0 || height != 0) && m_frames.GetPixelSize(width, height) == 0)
         {
             throw new InvalidDataException("The worker acknowledged an invalid frame or surface.");
         }
@@ -120,7 +107,7 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
             frame,
             response[24] != 0,
             width == 0 ? null : (width, height),
-            ScriptExecutionTextInput.Read(response.AsSpan(RECEIPT_SIZE))
+            m_frames.ReadTextInput(response.AsSpan(RECEIPT_SIZE))
         );
     }
 
@@ -148,7 +135,7 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         {
             throw new InvalidDataException("The operation does not address the next Play barrier.");
         }
-        var operation = (ScriptExecutionOperation)bytes[33];
+        ScriptExecutionOperation operation = (ScriptExecutionOperation)bytes[33];
         int frames = BinaryPrimitives.ReadInt32LittleEndian(bytes[34..]);
         int width = BinaryPrimitives.ReadInt32LittleEndian(bytes[38..]);
         int height = BinaryPrimitives.ReadInt32LittleEndian(bytes[42..]);
@@ -195,6 +182,20 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         return channel.WriteAsync(response, cancellationToken);
     }
 
+    internal long sequence => m_sequence;
+
+    internal void Issue(Span<byte> stamp)
+    {
+        identity.sessionID.TryWriteBytes(stamp);
+        BinaryPrimitives.WriteInt64LittleEndian(stamp[16..], identity.generation);
+        BinaryPrimitives.WriteInt64LittleEndian(stamp[24..], checked(++m_sequence));
+    }
+
+    private bool Matches(ReadOnlySpan<byte> stamp)
+        => new Guid(stamp[..16]) == identity.sessionID
+           && BinaryPrimitives.ReadInt64LittleEndian(stamp[16..]) == identity.generation
+           && BinaryPrimitives.ReadInt64LittleEndian(stamp[24..]) == checked(m_sequence + 1);
+
     private void Validate(
         ScriptExecutionOperation operation,
         int frames,
@@ -204,7 +205,7 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         if (!Enum.IsDefined(operation)
             || (operation == ScriptExecutionOperation.Step ? frames is < 1 or > 100_000 : frames != 0)
             || length > ScriptExecutionFrame.INPUT_BYTES_LIMIT
-            || size != default && ScriptExecutionRenderedFrame.GetPixelSize(size.width, size.height) == 0
+            || size != default && m_frames.GetPixelSize(size.width, size.height) == 0
             || operation is ScriptExecutionOperation.Resume or ScriptExecutionOperation.Pause && (length != 0 || size != default)
         ) {
             throw new InvalidDataException("Invalid Play barrier request.");

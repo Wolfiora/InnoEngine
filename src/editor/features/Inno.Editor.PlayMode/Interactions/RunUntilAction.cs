@@ -164,7 +164,7 @@ internal sealed class RunUntilAction(
         }
     }
 
-    private static GameScene? OwnerScene(
+    private GameScene? OwnerScene(
         EngineObject target,
         IEnumerable<GameScene> worlds
     ) => target switch
@@ -176,7 +176,7 @@ internal sealed class RunUntilAction(
         _ => null
     };
 
-    private static bool TryParse(
+    private bool TryParse(
         string json,
         out JsonNode? node
     ) {
@@ -192,7 +192,7 @@ internal sealed class RunUntilAction(
         }
     }
 
-    private static bool? Compare(
+    private bool? Compare(
         JsonNode? actual,
         JsonNode? expected,
         EditorRunUntilComparison comparison
