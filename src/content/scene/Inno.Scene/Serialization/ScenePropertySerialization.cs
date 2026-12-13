@@ -19,6 +19,90 @@ public sealed class ScenePropertySerialization
     private readonly AssetSerializationContext m_assetSerializationContext = new();
 
     /// <summary>
+    /// Reads selected members of a detached component or system against its current scene identities.
+    /// </summary>
+    /// <param name="owner">
+    /// Live component or system owning the state.
+    /// </param>
+    /// <param name="state">
+    /// Independently encoded member snapshots.
+    /// </param>
+    /// <param name="types">
+    /// Supported declarations from the active generation.
+    /// </param>
+    /// <param name="serialization">
+    /// Registry owning scene reference converters.
+    /// </param>
+    /// <param name="assets">
+    /// Resolver for assets visible in the current scene.
+    /// </param>
+    /// <returns>
+    /// Values borrowing references from the current scene.
+    /// </returns>
+    public IReadOnlyDictionary<string, object?> ReadDetachedProperties(
+        EngineObject owner,
+        ReadOnlySpan<byte> state,
+        IReadOnlyDictionary<string, Type> types,
+        SerializationRegistry serialization,
+        IAssetReferenceResolver assets
+    ) {
+        using IDisposable references = CreateReferences(ResolveScene(owner)).Enter();
+        return serialization.ReadDetachedProperties(state, types, m_assetSerializationContext.Create(assets));
+    }
+
+    /// <summary>
+    /// Replaces a single detached member while preserving unrelated serialized bytes.
+    /// </summary>
+    /// <param name="owner">
+    /// Live scene element defining the reference scope.
+    /// </param>
+    /// <param name="state">
+    /// Current serialized state.
+    /// </param>
+    /// <param name="name">
+    /// Exact member key from the current declaration.
+    /// </param>
+    /// <param name="type">
+    /// Declared member type.
+    /// </param>
+    /// <param name="value">
+    /// Replacement value, resolved in the owning scene.
+    /// </param>
+    /// <param name="serialization">
+    /// Registry owning scene reference converters.
+    /// </param>
+    /// <param name="assets">
+    /// Resolver for assets visible in the current scene.
+    /// </param>
+    /// <returns>
+    /// Updated independent snapshots, including a newly declared member if absent.
+    /// </returns>
+    public byte[] ReplaceDetachedProperty(
+        EngineObject owner,
+        ReadOnlySpan<byte> state,
+        string name,
+        Type type,
+        object? value,
+        SerializationRegistry serialization,
+        IAssetReferenceResolver assets
+    ) {
+        using IDisposable references = CreateReferences(ResolveScene(owner)).Enter();
+        var members = new List<SerializationPropertySnapshot>(serialization.DecodePropertySnapshots(state));
+        byte[] encoded = serialization.EncodeDetachedProperty(name, type, value, m_assetSerializationContext.Create(assets));
+        SerializationPropertySnapshot replacement = serialization.DecodePropertySnapshots(encoded)[0];
+        int index = members.FindIndex(member => member.name == name);
+        if (index < 0)
+        {
+            members.Add(replacement);
+        }
+        else
+        {
+            members[index] = replacement;
+        }
+        return serialization.EncodePropertySnapshots(members);
+    }
+
+    /// <summary>
     /// Encodes a proposed property value in its scene owner's reference scope without changing that owner.
     /// </summary>
     /// <param name="owner">

@@ -560,7 +560,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.DoesNotContain(m_fixture.host.types.current.types, item => item.stableID == type.id);
         using Process previous = Process.GetProcessById(Assert.IsType<int>(reload.authoring.processID));
         var types = new Dictionary<string, Type> { ["count"] = typeof(int) };
-        Assert.Equal(42, m_fixture.host.serialization.ReadScalarProperties(type.defaults, types)["count"]);
+        Assert.Equal(42, m_fixture.host.serialization.ReadDetachedProperties(type.defaults, types)["count"]);
         SerializationSnapshot snapshot = m_fixture.host.serialization.CaptureSnapshot(new CapturedScriptPayload(type.defaults));
         byte[] original = snapshot.ToArray();
 
@@ -720,7 +720,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         AuthoringType behavior = Assert.Single(GetAuthoring(runtime).manifest!.types, type => type.name == "VersionedBehavior");
         Assert.DoesNotContain(fixture.host.types.current.types, type => type.stableID == behavior.id);
         var types = new Dictionary<string, Type> { ["version"] = typeof(int) };
-        return Assert.IsType<int>(fixture.host.serialization.ReadScalarProperties(behavior.defaults, types)["version"]);
+        return Assert.IsType<int>(fixture.host.serialization.ReadDetachedProperties(behavior.defaults, types)["version"]);
     }
 
     private static void AssertCompilationModalHidden(EditorInteractionRuntime runtime)

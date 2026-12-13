@@ -304,7 +304,11 @@ public sealed class ScriptAuthoringWorker
             {
                 foreach (SerializationMemberMetadata member in serialization.GetMetadata(type).members)
                 {
-                    properties.Add(member.name, member.type.FullName ?? member.type.Name);
+                    const PropertyVisibility REQUIRED = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
+                    if ((member.visibility & REQUIRED) == REQUIRED)
+                    {
+                        properties.Add(member.name, Shape(member.type));
+                    }
                 }
             }
             AuthoringElementKind kind = AuthoringElementKind.None;
@@ -528,7 +532,19 @@ public sealed class ScriptAuthoringWorker
         AuthoringEdit[] edits
     ) {
         ISerializable target = (ISerializable)types.CreateInstance(m_elements[element.typeID]);
-        SerializationPropertyRestoreResult restored = serialization.RestorePropertiesData(target, element.properties);
+        // Only the owning scene can resolve live object references. Keep their original bytes through scalar edits.
+        HashSet<string> references = serialization.GetProperties(target)
+            .Where(static member => (
+                member.propertyType == typeof(GameObject)
+                || typeof(AssetObject).IsAssignableFrom(member.propertyType)
+            ))
+            .Select(static member => member.name)
+            .ToHashSet(StringComparer.Ordinal);
+        IReadOnlyList<SerializationPropertySnapshot> original = serialization.DecodePropertySnapshots(element.properties);
+        SerializationPropertyRestoreResult restored = serialization.RestoreProperties(
+            target,
+            original.Where(member => !references.Contains(member.name)).ToArray()
+        );
         if (!restored.success || (restored.ignoredCount > 0 && edits.Length > 0))
         {
             throw new InvalidDataException("Editing would discard serialized properties.");
@@ -541,9 +557,18 @@ public sealed class ScriptAuthoringWorker
             SerializedProperty property = properties[edit.path];
             property.SetValue(JsonSerializer.Deserialize(edit.value, property.propertyType));
         }
+        byte[] state = element.properties;
+        if (edits.Length > 0)
+        {
+            Dictionary<string, SerializationPropertySnapshot> preserved = original.Where(member => references.Contains(member.name))
+                .ToDictionary(static member => member.name, StringComparer.Ordinal);
+            state = serialization.EncodePropertySnapshots(
+                serialization.CaptureProperties(target).Select(member => preserved.GetValueOrDefault(member.name, member)).ToArray()
+            );
+        }
         return new AuthoringElement(
             element.typeID,
-            edits.Length == 0 ? element.properties : serialization.CapturePropertiesData(target),
+            state,
             properties.ToDictionary(
                 static pair => pair.Key,
                 static pair => JsonSerializer.Serialize(pair.Value.GetValue(), pair.Value.propertyType),

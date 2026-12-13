@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
+using Inno.Extensibility.Types;
 using Inno.Scene;
 using Inno.Scripting.Api;
 using Inno.Scripting.Reload;
@@ -13,6 +16,8 @@ namespace Inno.Editor.Scene;
 
 public sealed partial class SceneQueries
 {
+    private readonly ScenePropertySerialization m_scenePropertySerialization = new();
+
     /// <summary>
     /// Captures readable serialized property contracts and values without changing the target or its History.
     /// </summary>
@@ -55,11 +60,11 @@ public sealed partial class SceneQueries
         if (target is MissingGameComponent component
             && FindDeclaration(component.missingType, SceneObjectKind.Component) is { } behavior
         ) {
-            return CaptureDetached(behavior, component.CaptureSerializedState(), references, offset, count);
+            return CaptureDetached(component, behavior, component.CaptureSerializedState(), references, offset, count);
         }
         if (target is MissingGameSystem system && FindDeclaration(system.missingType, SceneObjectKind.System) is { } declaration)
         {
-            return CaptureDetached(declaration, system.CaptureSerializedState(), references, offset, count);
+            return CaptureDetached(system, declaration, system.CaptureSerializedState(), references, offset, count);
         }
         return Array.AsReadOnly(
             m_workspace.serialization.GetProperties(serializable)
@@ -101,7 +106,7 @@ public sealed partial class SceneQueries
                && !(kind == SceneObjectKind.Object && name is "tag" or "layer");
     }
 
-    internal Type ResolveDetachedScalar(
+    internal Type ResolveDetachedProperty(
         EngineObject target,
         string property
     ) {
@@ -112,14 +117,15 @@ public sealed partial class SceneQueries
             _ => null
         };
         if (declaration is null || !declaration.properties.TryGetValue(property, out string? contract)
-            || ScalarType(contract) is not { } type
+            || DetachedType(contract) is not { } type
         ) {
-            throw new ArgumentException("The current declaration has no such scalar property.", nameof(property));
+            throw new ArgumentException("The current declaration has no such supported property.", nameof(property));
         }
         return type;
     }
 
     private IReadOnlyList<ScenePropertySnapshot> CaptureDetached(
+        EngineObject target,
         AuthoringType declaration,
         byte[] state,
         ScenePropertyReferences references,
@@ -129,15 +135,25 @@ public sealed partial class SceneQueries
         var types = new Dictionary<string, Type>(StringComparer.Ordinal);
         foreach ((string name, string contract) in declaration.properties)
         {
-            Type? type = ScalarType(contract);
+            Type? type = DetachedType(contract);
             if (type is not null)
             {
                 types.Add(name, type);
             }
         }
         SerializationRegistry serialization = m_workspace.serialization;
-        var values = new Dictionary<string, object?>(serialization.ReadScalarProperties(declaration.defaults, types));
-        foreach ((string name, object? value) in serialization.ReadScalarProperties(state, types))
+        IAssetReferenceResolver assets = m_workspace.pipeline.ForScope(AssetDeploymentScope.Runtime);
+        var values = new Dictionary<string, object?>(
+            m_scenePropertySerialization.ReadDetachedProperties(target, declaration.defaults, types, serialization, assets)
+        );
+        IReadOnlyDictionary<string, object?> current = m_scenePropertySerialization.ReadDetachedProperties(
+            target,
+            state,
+            types,
+            serialization,
+            assets
+        );
+        foreach ((string name, object? value) in current)
         {
             values[name] = value;
         }
@@ -158,9 +174,10 @@ public sealed partial class SceneQueries
         return properties;
     }
 
-    private Type? ScalarType(string contract)
+    private Type? DetachedType(string contract)
         => contract switch
     {
+        "Inno.Scene.GameObject" => typeof(GameObject),
         "System.Boolean" => typeof(bool),
         "System.Byte" => typeof(byte),
         "System.SByte" => typeof(sbyte),
@@ -175,8 +192,23 @@ public sealed partial class SceneQueries
         "System.Decimal" => typeof(decimal),
         "System.Char" => typeof(char),
         "System.String" => typeof(string),
-        _ => null
+        _ => ResolveAssetType(contract)
     };
+
+    private Type? ResolveAssetType(string contract)
+    {
+        if (!Guid.TryParseExact(contract, "D", out Guid id) || id == Guid.Empty)
+        {
+            return null;
+        }
+        var reference = new TypeRef(id);
+        if (!reference.IsValid(m_workspace.types))
+        {
+            return null;
+        }
+        Type type = reference.Resolve(m_workspace.types);
+        return typeof(AssetObject).IsAssignableFrom(type) ? type : null;
+    }
 
     private InspectionPropertyState DescribeInspection(
         EngineObject target,

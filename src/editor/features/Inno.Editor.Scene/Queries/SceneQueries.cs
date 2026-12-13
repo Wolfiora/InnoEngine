@@ -293,6 +293,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
             typeName,
             target is GameScene document ? document.name : target is GameObject gameObject ? gameObject.name : typeName,
             m_workspace.CanEdit(scene),
+            target is GameScene && m_workspace.scenes.Contains(scene) && m_workspace.IsDirty(scene),
             target is MissingGameComponent or MissingGameSystem && FindDeclaration(type, kind) is null,
             target switch
             {

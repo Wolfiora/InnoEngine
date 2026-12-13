@@ -68,7 +68,7 @@ public abstract class ScriptingPipelineFixture : IDisposable
         AuthoringType type = Assert.Single(reload.authoring.manifest!.types, item => item.name == typeName);
         Assert.DoesNotContain(fixture.host.types.current.types, item => item.stableID == type.id);
         var types = new Dictionary<string, Type> { ["version"] = typeof(int) };
-        Assert.Equal(expectedVersion, fixture.host.serialization.ReadScalarProperties(type.defaults, types)["version"]);
+        Assert.Equal(expectedVersion, fixture.host.serialization.ReadDetachedProperties(type.defaults, types)["version"]);
     }
 
     private protected static void CompleteUnloadVerification(ScriptReloadHost reload)

@@ -509,12 +509,20 @@ public sealed partial class SceneEdits
         EngineObject target,
         AuthoringElement candidate
     ) {
-        using IDisposable execution = m_workspace.EnterSceneExecutionScope();
         TypeRef type = GetElementType(target);
         if (candidate.typeID != type.stableID)
         {
             throw new InvalidOperationException("The prepared edit targets a different scene declaration.");
         }
+        ApplySerializedProperties(target, type, candidate.properties);
+    }
+
+    private void ApplySerializedProperties(
+        EngineObject target,
+        TypeRef type,
+        byte[] properties
+    ) {
+        using IDisposable execution = m_workspace.EnterSceneExecutionScope();
         GameObject? owner = (target as MissingGameComponent)?.gameObject;
         GameScene scene = owner?.scene ?? ResolveOwnerScene((MissingGameSystem)target);
         m_workspace.EnsureEditable(scene);
@@ -525,11 +533,11 @@ public sealed partial class SceneEdits
         {
             if (target is MissingGameComponent component)
             {
-                component.ReplaceSerializedState(candidate.properties);
+                component.ReplaceSerializedState(properties);
             }
             else
             {
-                ((MissingGameSystem)target).ReplaceSerializedState(candidate.properties);
+                ((MissingGameSystem)target).ReplaceSerializedState(properties);
             }
             after = m_sceneElementSerialization.CaptureState(target, m_workspace.serialization, m_workspace.assets);
         }

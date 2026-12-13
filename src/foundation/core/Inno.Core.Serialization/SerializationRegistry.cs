@@ -277,39 +277,39 @@ public sealed class SerializationRegistry : IDisposable
     }
 
     /// <summary>
-    /// Encodes one named scalar for assignment to an independently hosted object.
+    /// Encodes one declared property for assignment to an independently hosted object.
     /// </summary>
     /// <param name="name">
     /// Exact serialized member name.
     /// </param>
     /// <param name="type">
-    /// Primitive, decimal or string type from the current declaration.
+    /// Trusted type from the current declaration. The caller supplies any required reference scope.
     /// </param>
     /// <param name="value">
     /// Proposed value of the declared type.
+    /// </param>
+    /// <param name="context">
+    /// Optional converter context supplied by the owning world.
     /// </param>
     /// <returns>
     /// One encoded property suitable for property restore and history.
     /// </returns>
     [ScriptingApiIgnore]
-    public byte[] EncodeScalarProperty(
+    public byte[] EncodeDetachedProperty(
         string name,
         Type type,
-        object? value
+        object? value,
+        SerializationContext? context = null
     ) {
         EnsureInitialized();
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(type);
-        if (!type.IsPrimitive && type != typeof(string) && type != typeof(decimal))
-        {
-            throw new ArgumentException("A scalar property declaration is required.", nameof(type));
-        }
         if (value is null ? type.IsValueType : !type.IsInstanceOfType(value))
         {
             throw new ArgumentException("The property value does not match its declaration.", nameof(value));
         }
         using ConverterRegistryLease converters = m_converters.Capture();
-        var operation = new SerializationOperation(CreateContext(null), converters);
+        var operation = new SerializationOperation(CreateContext(context), converters);
         try
         {
             SerializationNode node = m_values.Write(value, type, operation, name, allowDefaultObject: false);
@@ -322,26 +322,30 @@ public sealed class SerializationRegistry : IDisposable
     }
 
     /// <summary>
-    /// Reads selected scalar properties from an independent snapshot without constructing its declaring type.
+    /// Reads selected properties from an independent snapshot without constructing its declaring type.
     /// </summary>
     /// <param name="data">
     /// Property bytes produced by <see cref="CapturePropertiesData"/>.
     /// </param>
     /// <param name="declarations">
-    /// Exact serialized keys and their scalar types. Unselected keys remain opaque.
+    /// Trusted serialized keys and types in the caller's current reference scope. Unselected keys remain opaque.
+    /// </param>
+    /// <param name="context">
+    /// Optional converter context supplied by the owning world.
     /// </param>
     /// <returns>
     /// The selected values present in the snapshot.
     /// </returns>
     [ScriptingApiIgnore]
-    public IReadOnlyDictionary<string, object?> ReadScalarProperties(
+    public IReadOnlyDictionary<string, object?> ReadDetachedProperties(
         ReadOnlySpan<byte> data,
-        IReadOnlyDictionary<string, Type> declarations
+        IReadOnlyDictionary<string, Type> declarations,
+        SerializationContext? context = null
     ) {
         EnsureInitialized();
         ArgumentNullException.ThrowIfNull(declarations);
         using ConverterRegistryLease converters = m_converters.Capture();
-        var operation = new SerializationOperation(CreateContext(null), converters);
+        var operation = new SerializationOperation(CreateContext(context), converters);
         var values = new Dictionary<string, object?>(StringComparer.Ordinal);
         try
         {
@@ -350,10 +354,6 @@ public sealed class SerializationRegistry : IDisposable
                 if (!declarations.TryGetValue(snapshot.name, out Type? type))
                 {
                     continue;
-                }
-                if (!type.IsPrimitive && type != typeof(string) && type != typeof(decimal))
-                {
-                    throw new ArgumentException("A scalar property declaration is required.", nameof(declarations));
                 }
                 SerializationNode node = m_binaryFormat.Decode(snapshot.dataSpan);
                 values.Add(snapshot.name, m_values.Read(node, type, operation, snapshot.name, allowDefaultObject: false));

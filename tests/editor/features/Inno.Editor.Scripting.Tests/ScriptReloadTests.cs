@@ -16,6 +16,7 @@ using Inno.Assets;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Core.IO;
+using Inno.Core.Identity;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
@@ -240,6 +241,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     [Fact]
     public void DetachedSceneComponentsPreserveHistoryAndIdentityAcrossRemovalAndSchemaChange()
     {
+        m_fixture.Write("Note.txt", "CLI note");
         WriteBehavior(string.Empty);
         m_fixture.Rescan();
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
@@ -259,6 +261,30 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(added.succeeded, added.message);
         MissingGameComponent component = Assert.Single(owner.GetComponents().OfType<MissingGameComponent>());
         var target = new EditorObjectReference(component);
+        SceneQueries queries = runtime.context.modules.Get<SceneQueries>();
+        Assert.True(queries.GetScenes().Single(item => item.reference.persistentID == scene.identity.persistentID).isDirty);
+        string token = ReferenceToken(owner);
+        string asset = queries.GetAssets().Single(item => item.path.EndsWith("Note.txt", StringComparison.Ordinal)).reference;
+        int baseline = actions.GetHistory().undoCount;
+        using (var gesture = new EditorEditGesture(actions, "Edit script fields"))
+        {
+            Assign("retained", "19", gesture);
+            Assign("retained", "23", gesture);
+            Assign("note", JsonSerializer.Serialize(asset), gesture);
+            Assign("reference", token, gesture);
+            gesture.Commit();
+        }
+        Assert.Equal(baseline + 1, actions.GetHistory().undoCount);
+        Assert.Equal("23", queries.GetProperties(target).Single(row => row.inspection.name == "retained").json);
+        Assert.True(actions.history.Undo().succeeded);
+        Assert.Equal("null", ReferenceValue(target));
+        Assert.Equal("7", queries.GetProperties(target).Single(row => row.inspection.name == "retained").json);
+        Assert.True(actions.history.Redo().succeeded);
+        Assert.Equal(token, ReferenceValue(target));
+        Assign("reference", "null");
+        Assert.Equal("null", ReferenceValue(target));
+        Assert.True(runtime.context.history.Undo().succeeded);
+        Assert.Equal(token, ReferenceValue(target));
         byte[] defaults = component.CaptureSerializedState();
         EditorQueryResult query = actions.CaptureQuery(new EditorQueryRequest("authoring/commands", [target]));
         Assert.True(query.value is IReadOnlyList<AuthoringCommandSnapshot>, query.message);
@@ -281,7 +307,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(completed.succeeded, completed.message);
         byte[] edited = component.CaptureSerializedState();
         Assert.NotEqual(defaults, edited);
-        SceneQueries queries = runtime.context.modules.Get<SceneQueries>();
+        Assert.Equal(token, ReferenceValue(target));
         Assert.Equal("41", queries.GetProperties(target).Single(row => row.inspection.name == "retained").json);
         Assert.False(actions.Execute(request).accepted);
         Assert.True(runtime.context.history.Undo().succeeded);
@@ -334,11 +360,42 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.Equal(target.persistentID, reloaded.identity.persistentID);
         Assert.Equal(edited, reloaded.CaptureSerializedState());
         var reopenedTarget = new EditorObjectReference(reloaded);
+        Assert.Equal(ReferenceToken(restoredOwner), ReferenceValue(reopenedTarget));
+        Assert.Equal(
+            JsonSerializer.Serialize(asset),
+            queries.GetProperties(reopenedTarget).Single(row => row.inspection.name == "note").json
+        );
         Assert.Equal("41", queries.GetProperties(reopenedTarget).Single(row => row.inspection.name == "retained").json);
         PumpEditorUntil(m_fixture, runtime, () => session.retirement.IsCompleted, () => "Retiring worker", timeoutMilliseconds: 15_000);
         Assert.True(session.retirement.IsCompletedSuccessfully);
         Assert.True(retiring.HasExited);
         Assert.Equal(1, session.workerCount);
+
+        string ReferenceToken(GameObject value)
+        {
+            RuntimeIdentity identity = value.identity.runtimeIdentity!.Value;
+            return JsonSerializer.Serialize($"scene/{identity.domainID.value}/{identity.runtimeID}/{value.identity.persistentID:D}");
+        }
+
+        string? ReferenceValue(EditorObjectReference reference)
+            => queries.GetProperties(reference).Single(row => row.inspection.name == "reference").json;
+
+        void Assign(
+            string name,
+            string json,
+            EditorEditGesture? gesture = null
+        ) {
+            ScenePropertySnapshot field = queries.GetProperties(target).Single(row => row.inspection.name == name);
+            var assignment = new ScenePropertyAssignment
+            {
+                property = field.inspection.name,
+                valueContract = field.contracts[0].contract,
+                json = json
+            };
+            EditorActionRequest edit = actions.CreateRequest(SceneActionIDs.SET_PROPERTY, assignment, [target]);
+            EditorActionResult applied = gesture is null ? actions.Execute(edit) : gesture.Execute(edit);
+            Assert.True(applied.succeeded, applied.message);
+        }
 
         AuthoringElement Inspect() => session.PrepareElementAsync(session.manifest!.revision, element, []).GetAwaiter().GetResult();
 
@@ -354,6 +411,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
 
         void WriteBehavior(string extra)
             => m_fixture.Write("ReloadableBehavior.cs", $$"""
+                using InnoEngine.Assets;
                 using InnoEngine.Reflection;
                 using InnoEngine.Scene;
                 using InnoEngine.Serialization;
@@ -363,6 +421,12 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
                 {
                     [SerializableProperty]
                     public int retained { get; set; } = 7;
+
+                    [SerializableProperty]
+                    public GameObject? reference { get; set; }
+
+                    [SerializableProperty]
+                    public TextAsset? note { get; set; }
 
                     {{extra}}
                 }
