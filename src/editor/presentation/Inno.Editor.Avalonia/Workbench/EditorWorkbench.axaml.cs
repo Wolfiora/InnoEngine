@@ -229,7 +229,6 @@ internal sealed partial class EditorWorkbench : UserControl
             ProjectName.Text = projectName;
             ProjectInitial.Text = StringInfo.GetNextTextElement(projectName).ToUpperInvariant();
         }
-        OpenProjectButton.IsEnabled = m_projects.canPick;
         UpdateHierarchyPlayState();
         while (m_pending.TryDequeue(out Action? action))
         {
@@ -238,6 +237,13 @@ internal sealed partial class EditorWorkbench : UserControl
         if (m_projects.Advance(context.projectDirectory) is { } projectError)
         {
             Status.Text = projectError;
+        }
+        // The picker can finish after its action has already completed and refreshed the menu.
+        bool canPick = m_projects.canPick;
+        if (OpenProjectButton.IsEnabled != canPick)
+        {
+            OpenProjectButton.IsEnabled = canPick;
+            m_menuNeedsRefresh = true;
         }
         UpdateHierarchyPlayState();
         AdvanceWorkspaceToolbar();
