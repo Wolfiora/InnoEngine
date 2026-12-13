@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Content;
 using Inno.Core.Diagnostics;
+using Inno.Input.Runtime;
 using Inno.Rendering;
 using Inno.Rendering.Runtime;
 using Inno.Runtime;
@@ -80,6 +81,8 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                                                            host.serialization,
                                                            m_assetSerializationContext.Create(world.assets)
                                                        );
+            // Rendering follows the world tick, after its frame-scoped input binding has ended.
+            InputRuntime input = world.subsystems.GetRequiredSubsystem<InputRuntime>();
             m_runtime = new RenderRuntime(
                 host.types,
                 device,
@@ -87,6 +90,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 contributors: m_color is null ? null : [this],
                 targetArtifacts: artifacts,
                 contentScopeProvider: () => m_sceneContentSource.CreateScope(world.scenes),
+                inputSnapshotProvider: () => input.snapshot,
                 compositionProgramProvider: programs,
                 modelOutputTarget: m_color
             );
