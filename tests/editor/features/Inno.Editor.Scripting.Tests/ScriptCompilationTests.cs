@@ -364,7 +364,8 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         ScriptCompilationResult compiled = fixture.CompilePending(reload);
         Assert.True(compiled.success, FormatDiagnostics(compiled));
         Assert.True(reload.ApplyPendingReload());
-        VerifyInstalledScenePlugin(fixture);
+        using var execution = new PluginExecutionFixture(fixture);
+        execution.Publish(compiled, "scene");
 
         static void Install(
             string root,
@@ -1530,21 +1531,6 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         {
             lifetime.Unload();
         }
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void VerifyInstalledScenePlugin(ScriptingFixture fixture)
-    {
-        using RuntimeSession session = fixture.host.CreateSession(new RuntimeSessionOptions { kind = RuntimeSessionKind.Play });
-        using IDisposable scope = session.EnterExecutionScope();
-        GameScene scene = SceneManager.LoadNewScene("Plugin scene");
-        GameObject owner = scene.CreateObject("Plugin owner");
-        GameComponent component = owner.AddComponent(fixture.ResolveActiveType("FixtureSceneComponent"));
-        GameSystem system = scene.AddSystem(fixture.ResolveActiveType("FixtureSceneSystem"));
-        session.Tick(0.016f);
-        Assert.Same(system, SceneManager.FindCommitted<GameSystem>(system.identity.persistentID));
-        SerializedProperty value = Assert.Single(fixture.host.serialization.GetProperties(component), property => property.name == "value");
-        Assert.Equal(1, Assert.IsType<int>(value.GetValue()));
     }
 
     private static void WriteProjectionPlugin(
