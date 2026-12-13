@@ -8,9 +8,9 @@ using Inno.Core.Jobs;
 
 namespace InnoEngine.Build;
 
-internal static class Program
+internal sealed class Program
 {
-    private static async Task<int> Main(string[] arguments)
+    private async Task<int> RunAsync(string[] arguments)
     {
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler onCancel = (
@@ -42,7 +42,7 @@ internal static class Program
         }
     }
 
-    private static string[] CreateArguments(string[] arguments)
+    private string[] CreateArguments(string[] arguments)
     {
         if (arguments.Length > 0 && arguments[0] is "help" or "--help" or "-h")
         {
@@ -68,7 +68,7 @@ internal static class Program
         return result.ToArray();
     }
 
-    private static string ReadDevelopmentTarget()
+    private string ReadDevelopmentTarget()
     {
         foreach (AssemblyMetadataAttribute metadata in typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
         {
@@ -80,7 +80,7 @@ internal static class Program
         throw new PlatformNotSupportedException("No build host is registered for the selected SDK.");
     }
 
-    private static void AddDefault(
+    private void AddDefault(
         List<string> arguments,
         string name,
         string value
@@ -92,4 +92,6 @@ internal static class Program
         arguments.Add(name);
         arguments.Add(value);
     }
+
+    private static Task<int> Main(string[] arguments) => new Program().RunAsync(arguments);
 }

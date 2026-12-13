@@ -17,9 +17,9 @@ using Inno.Editor.MacOSArm64;
 
 namespace InnoEngine.Editor;
 
-internal static class Program
+internal sealed class Program
 {
-    private static int Main(string[] arguments)
+    private int Run(string[] arguments)
     {
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler onCancel = (
@@ -79,9 +79,19 @@ internal static class Program
                 }
                 var projects = new EditorProjectLauncher(arguments);
 #if INNO_HOST_WINDOWS_X64
-                return WindowsX64EditorComposition.Run(arguments, EditorExecutionEntry.launch, projects.LaunchAsync, cancellation.Token);
+                return new WindowsX64EditorComposition().Run(
+                    arguments,
+                    EditorExecutionEntry.launch,
+                    projects.LaunchAsync,
+                    cancellation.Token
+                );
 #elif INNO_HOST_MACOS_ARM64
-                return MacOSArm64EditorComposition.Run(arguments, EditorExecutionEntry.launch, projects.LaunchAsync, cancellation.Token);
+                return new MacOSArm64EditorComposition().Run(
+                    arguments,
+                    EditorExecutionEntry.launch,
+                    projects.LaunchAsync,
+                    cancellation.Token
+                );
 #else
                 throw new PlatformNotSupportedException("No Editor is implemented for this SDK host.");
 #endif
@@ -102,7 +112,7 @@ internal static class Program
         }
     }
 
-    private static string ReadProductLock()
+    private string ReadProductLock()
     {
         foreach (AssemblyMetadataAttribute metadata in typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
         {
@@ -113,4 +123,6 @@ internal static class Program
         }
         throw new InvalidOperationException("The Editor build did not declare its product ownership path.");
     }
+
+    private static int Main(string[] arguments) => new Program().Run(arguments);
 }

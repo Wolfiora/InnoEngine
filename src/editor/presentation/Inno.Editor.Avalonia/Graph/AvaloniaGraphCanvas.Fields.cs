@@ -191,8 +191,7 @@ internal sealed partial class AvaloniaGraphCanvas
 
     private bool IsCanvasSurface(object? source) => ReferenceEquals(source, this) || source is NodeLayer;
 
-    private double FieldHeight(Node node)
-        => node.fields is { } fields ? fields.DesiredSize.Height + FIELD_PADDING : 0;
+    private double FieldHeight(Node node) => node.fields is { } fields ? fields.DesiredSize.Height + FIELD_PADDING : 0;
 
     private sealed class NodeLayer : Canvas
     {

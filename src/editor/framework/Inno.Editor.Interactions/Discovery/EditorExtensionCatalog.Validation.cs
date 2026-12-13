@@ -195,9 +195,8 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
-    private IReadOnlyDictionary<string, EditorHistoryHandler> CreateHistoryHandlerMap(
-        IReadOnlyList<HistoryHandlerRegistration> handlers
-    ) {
+    private IReadOnlyDictionary<string, EditorHistoryHandler> CreateHistoryHandlerMap(IReadOnlyList<HistoryHandlerRegistration> handlers)
+    {
         var result = new Dictionary<string, EditorHistoryHandler>(handlers.Count, StringComparer.Ordinal);
         for (int i = 0; i < handlers.Count; i++)
         {

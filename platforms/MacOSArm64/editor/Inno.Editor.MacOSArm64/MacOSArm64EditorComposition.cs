@@ -41,12 +41,68 @@ namespace Inno.Editor.MacOSArm64;
 /// <summary>
 /// Composes the MacOS Editor from explicit platform integrations and shared product hosting.
 /// </summary>
-public static class MacOSArm64EditorComposition
+public sealed class MacOSArm64EditorComposition
 {
+    private readonly AvaloniaEditorDesktop m_desktop = new();
+
     /// <summary>
     /// Gets the host-owned presentation contracts shared by authoring and worker modules.
     /// </summary>
     public static IReadOnlyList<Assembly> editorSharedAssemblies => AvaloniaScriptPresentationCompiler.hostAssemblies;
+
+    /// <summary>
+    /// Runs the platform Editor on the caller's main thread; no directory opens the native folder dialog.
+    /// </summary>
+    /// <param name="arguments">
+    /// An optional project directory and the shared Editor command-line options.
+    /// </param>
+    /// <param name="executionWorker">
+    /// The matching Editor executable's private worker launch.
+    /// </param>
+    /// <param name="switchProject">
+    /// Opens an independent Editor and completes when its project accepts owner-thread requests.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels preparation or requests orderly shutdown of the shared Editor host.
+    /// An open native folder dialog retains its callback owner until the user completes or closes it.
+    /// </param>
+    /// <returns>
+    /// Zero on normal exit or dialog cancellation, two on cancellation or invalid arguments, or one on startup failure.
+    /// </returns>
+    public int Run(
+        string[] arguments,
+        EditorExecutionWorkerLaunch executionWorker,
+        Func<string, CancellationToken, Task> switchProject,
+        CancellationToken cancellationToken
+    ) {
+        try
+        {
+            ArgumentNullException.ThrowIfNull(arguments);
+            ArgumentNullException.ThrowIfNull(executionWorker);
+            ArgumentNullException.ThrowIfNull(switchProject);
+            cancellationToken.ThrowIfCancellationRequested();
+            return m_desktop.Run(arguments, StartProjectAsync, showTemplateStatusIcon: true, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return 2;
+        }
+        catch (ArgumentException exception)
+        {
+            Console.Error.WriteLine(exception.Message);
+            return 2;
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine($"[{DateTime.Now:O}] Unhandled exception:{Environment.NewLine}{exception}");
+            return 1;
+        }
+
+        Task<int> StartProjectAsync(
+            string[] projectArguments,
+            CancellationToken cancellationToken
+        ) => RunProjectAsync(projectArguments, switchProject, executionWorker, cancellationToken);
+    }
 
     /// <summary>
     /// Creates an independent host rooted at the same platform deployment for both Editor roles.
@@ -80,61 +136,7 @@ public static class MacOSArm64EditorComposition
         return (device, programs);
     }
 
-    /// <summary>
-    /// Runs the platform Editor on the caller's main thread; no directory opens the native folder dialog.
-    /// </summary>
-    /// <param name="arguments">
-    /// An optional project directory and the shared Editor command-line options.
-    /// </param>
-    /// <param name="executionWorker">
-    /// The matching Editor executable's private worker launch.
-    /// </param>
-    /// <param name="switchProject">
-    /// Opens an independent Editor and completes when its project accepts owner-thread requests.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels preparation or requests orderly shutdown of the shared Editor host.
-    /// An open native folder dialog retains its callback owner until the user completes or closes it.
-    /// </param>
-    /// <returns>
-    /// Zero on normal exit or dialog cancellation, two on cancellation or invalid arguments, or one on startup failure.
-    /// </returns>
-    public static int Run(
-        string[] arguments,
-        EditorExecutionWorkerLaunch executionWorker,
-        Func<string, CancellationToken, Task> switchProject,
-        CancellationToken cancellationToken
-    ) {
-        try
-        {
-            ArgumentNullException.ThrowIfNull(arguments);
-            ArgumentNullException.ThrowIfNull(executionWorker);
-            ArgumentNullException.ThrowIfNull(switchProject);
-            cancellationToken.ThrowIfCancellationRequested();
-            return new AvaloniaEditorDesktop().Run(arguments, StartProjectAsync, showTemplateStatusIcon: true, cancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-            return 2;
-        }
-        catch (ArgumentException exception)
-        {
-            Console.Error.WriteLine(exception.Message);
-            return 2;
-        }
-        catch (Exception exception)
-        {
-            Console.Error.WriteLine($"[{DateTime.Now:O}] Unhandled exception:{Environment.NewLine}{exception}");
-            return 1;
-        }
-
-        Task<int> StartProjectAsync(
-            string[] projectArguments,
-            CancellationToken cancellationToken
-        ) => RunProjectAsync(projectArguments, switchProject, executionWorker, cancellationToken);
-    }
-
-    private static Task<int> RunProjectAsync(
+    private Task<int> RunProjectAsync(
         string[] arguments,
         Func<string, CancellationToken, Task> switchProject,
         EditorExecutionWorkerLaunch executionWorker,
@@ -182,7 +184,7 @@ public static class MacOSArm64EditorComposition
             createPresentation = (
                 presentation,
                 createRuntime
-            ) => AvaloniaEditorRuntime.Create(presentation, createRuntime, switchProject),
+            ) => m_desktop.CreateRuntime(presentation, createRuntime, switchProject),
             frameDriver = new ScheduledShellFrameDriver(
                 token => new ValueTask(Task.Delay(TimeSpan.FromMilliseconds(16), token))
             ),
@@ -212,7 +214,7 @@ public static class MacOSArm64EditorComposition
         return EditorApplication.RunAsync(launch, cancellationToken);
     }
 
-    private static IAuthoringAdapterCatalog CreateAdapterCatalog(string persistentRoot)
+    private IAuthoringAdapterCatalog CreateAdapterCatalog(string persistentRoot)
         => new DefaultAuthoringAdapterCatalog(
             new DefaultAdapterCatalogOptions
             {
