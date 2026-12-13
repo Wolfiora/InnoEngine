@@ -197,14 +197,23 @@ public sealed partial class AssetLoader
     }
 
     private byte[] CaptureAssetState(AssetObject asset)
-        => m_serialization.Encode(writer => writer.WriteProperties(asset), m_serializationContext);
+        => asset is AuthoringImportTable.DetachedAsset detached
+           ? detached.state.ToArray()
+           : m_serialization.Encode(writer => writer.WriteProperties(asset), m_serializationContext);
 
     private void RestoreAssetState(
         AssetObject asset,
         ReadOnlySpan<byte> state
-    ) => m_serialization.Decode(state, reader =>
-    {
-        reader.RestoreProperties(asset);
-        return true;
-    }, m_serializationContext);
+    ) {
+        if (asset is AuthoringImportTable.DetachedAsset detached)
+        {
+            detached.state = state.ToArray();
+            return;
+        }
+        m_serialization.Decode(state, reader =>
+        {
+            reader.RestoreProperties(asset);
+            return true;
+        }, m_serializationContext);
+    }
 }

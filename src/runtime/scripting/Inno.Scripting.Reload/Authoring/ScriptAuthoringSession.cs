@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -358,11 +359,21 @@ public sealed class ScriptAuthoringSession : IDisposable
         private byte[]? m_manifest;
 
         /// <inheritdoc/>
-        public Task<byte[]> ImportAsync(
+        public bool isAvailable => Volatile.Read(ref m_revoked) == 0;
+
+        /// <inheritdoc/>
+        public string fingerprint { get; private set; } = string.Empty;
+
+        /// <inheritdoc/>
+        public async Task<AuthoringImportResult> ImportAsync(
             string id,
             AuthoringSource source,
             CancellationToken cancellationToken
-        ) => RequestAsync(new AuthoringRequest(id: id, source: source), cancellationToken);
+        ) {
+            byte[] bytes = await RequestAsync(new AuthoringRequest(id: id, source: source), cancellationToken).ConfigureAwait(false);
+            return JsonSerializer.Deserialize<AuthoringImportResult>(bytes)
+                   ?? throw new InvalidDataException("Missing authoring import result.");
+        }
 
         internal ScriptRoleClient client { get; } = client;
         internal long revision { get; } = revision;
@@ -372,6 +383,10 @@ public sealed class ScriptAuthoringSession : IDisposable
             CancellationToken cancellationToken
         ) {
             m_manifest = await RequestAsync(new AuthoringRequest(deployment), cancellationToken).ConfigureAwait(false);
+            byte[] artifacts = JsonSerializer.SerializeToUtf8Bytes(
+                deployment.artifacts.OrderBy(static item => item.Key, StringComparer.Ordinal)
+            );
+            fingerprint = Convert.ToHexString(SHA256.HashData(artifacts));
             AuthoringManifest manifest = ReadManifest();
             if (manifest.revision != revision
                 || manifest.commands.Any(static command => (

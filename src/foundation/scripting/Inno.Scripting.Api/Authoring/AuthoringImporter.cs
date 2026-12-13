@@ -11,7 +11,11 @@ namespace Inno.Scripting.Api;
 /// <param name="extensions">
 /// Source suffixes including their leading dots.
 /// </param>
+/// <param name="assetTypeID">
+/// Stable destination identity for typed assets, or empty for a binary artifact.
+/// </param>
 public sealed record AuthoringImporter(
     string id,
-    string[] extensions
+    string[] extensions,
+    Guid assetTypeID = default
 );

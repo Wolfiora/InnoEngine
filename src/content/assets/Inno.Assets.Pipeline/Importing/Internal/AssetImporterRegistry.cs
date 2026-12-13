@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using Inno.Extensibility.Reload;
 using Inno.Extensibility.Types;
+using Inno.Scripting.Api;
 
 namespace Inno.Assets.Pipeline;
 
@@ -25,7 +27,6 @@ internal sealed class AssetImporterRegistry : TypeRegistry<AssetImporterRegistry
     }
 
     internal AuthoringImportTable authoring { get; }
-    internal Snapshot builtins => current;
 
     internal long snapshotVersion
     {
@@ -181,6 +182,11 @@ internal sealed class AssetImporterRegistry : TypeRegistry<AssetImporterRegistry
     /// The immutable state snapshot consumed by this operation.
     /// </param>
     protected override void DisposeSnapshot(Snapshot snapshot) => DisposeExtensions(snapshot.byID.Values);
+
+    internal IGenerationChange PrepareAuthoring(
+        IEnumerable<AuthoringImporter> declarations,
+        IAuthoringImportSource source
+    ) => authoring.Prepare(declarations, source, current, m_types);
 
     internal AssetImporter? FindByPath(string relativePath)
     {

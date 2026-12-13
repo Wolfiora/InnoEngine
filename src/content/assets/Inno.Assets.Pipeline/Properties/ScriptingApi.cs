@@ -3,6 +3,8 @@ using Inno.Scripting.Api;
 
 [assembly: ScriptingApiNamespace("InnoEditor.Assets", "Inno.Assets.Pipeline", ScriptingApiScope.Editor)]
 
+[assembly: ScriptingApiExport(typeof(IAuthoringAssetImporter), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AuthoringAssetProduct), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetImportContext), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetImportExtensionUnavailableException), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetExportContext), ScriptingApiScope.Editor)]

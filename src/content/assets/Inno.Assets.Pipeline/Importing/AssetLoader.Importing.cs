@@ -334,6 +334,19 @@ public sealed partial class AssetLoader
                 $"Authoring-only importer '{importer.GetType().FullName}' cannot write a 'runtime' artifact output."
             );
         }
+        if (product.asset is AuthoringImportTable.DetachedAsset candidate && importer.targetAssetType != candidate.GetType())
+        {
+            AssetObject target = (AssetObject)m_types.current.CreateInstance(importer.targetAssetType);
+            RestoreAssetState(target, candidate.state);
+            product = new AssetImportProduct(
+                target,
+                product.outputs,
+                product.diagnostics,
+                product.authoringOutputs,
+                product.deploymentScope,
+                product.children
+            );
+        }
         if (!importer.targetAssetType.IsInstanceOfType(product.asset))
         {
             throw new InvalidOperationException(
@@ -341,7 +354,12 @@ public sealed partial class AssetLoader
                 + $"instead of '{importer.targetAssetType.FullName}'."
             );
         }
-        if (!m_types.TryGetTypeRef(product.asset.GetType(), out TypeRef assetTypeRef))
+        TypeRef assetTypeRef;
+        if (product.asset is AuthoringImportTable.DetachedAsset detached)
+        {
+            assetTypeRef = new TypeRef(detached.typeID);
+        }
+        else if (!m_types.TryGetTypeRef(product.asset.GetType(), out assetTypeRef))
         {
             throw new InvalidOperationException(
                 $"Imported asset type '{product.asset.GetType().FullName}' requires a StableTypeID."

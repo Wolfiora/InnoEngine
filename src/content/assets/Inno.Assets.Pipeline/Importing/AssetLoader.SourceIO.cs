@@ -424,6 +424,7 @@ public sealed partial class AssetLoader
     private string GetImporterImplementationFingerprint(AssetImporter importer)
         => $"{importer.GetType().Assembly.ManifestModule.ModuleVersionId:D}:"
            + $"{importer.GetType().FullName}:{importer.deploymentScope}"
+           + (importer is AuthoringImportTable.Proxy proxy ? $":{proxy.fingerprint}" : string.Empty)
            + string.Concat(
                m_childContributors.For(importer.targetAssetType).Select(static entry =>
                    $"\n{entry.id}:{entry.contributor.GetType().Module.ModuleVersionId:D}:{entry.contributor.GetType().FullName}")

@@ -413,6 +413,10 @@ public sealed partial class AssetLoader
                 exception
             );
         }
+        if (shell is AuthoringImportTable.DetachedAsset detached)
+        {
+            detached.typeID = record.stableTypeID;
+        }
         m_identities.InitializePersistentIdentity(shell, record.persistentID);
         if (m_identitiesActive)
         {

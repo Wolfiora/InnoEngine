@@ -7,6 +7,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Core.IO;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
@@ -26,6 +28,7 @@ public sealed class ScriptAuthoringWorker
 {
     private readonly Dictionary<string, IAuthoringHandler> m_handlers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringImporter> m_importers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IAuthoringAssetImporter> m_typedImporters = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringHistory> m_history = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringLanguage> m_languages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AuthoringPanel> m_panels = new(StringComparer.Ordinal);
@@ -159,7 +162,24 @@ public sealed class ScriptAuthoringWorker
             }
             if (request.source is { } source && request.query is null)
             {
-                return m_importers[request.id].Import(source);
+                AuthoringImportResult result;
+                if (m_typedImporters.TryGetValue(request.id, out IAuthoringAssetImporter? typed))
+                {
+                    AuthoringAssetProduct product = typed.Import(source);
+                    Guid typeID = types.current.GetTypeRef(product.asset.GetType()).stableID;
+                    if (typeID != typed.importer.assetTypeID)
+                    {
+                        throw new InvalidDataException("The imported object does not match its declared asset type.");
+                    }
+                    byte[] state = serialization.Encode(writer => writer.WriteProperties(product.asset));
+                    result = new AuthoringImportResult(typeID, state, product.outputs);
+                }
+                else
+                {
+                    byte[] bytes = m_importers[request.id].Import(source);
+                    result = new AuthoringImportResult(Guid.Empty, [], new Dictionary<string, byte[]> { ["runtime"] = bytes });
+                }
+                return JsonSerializer.SerializeToUtf8Bytes(result);
             }
             if (request.query is { } query && query.generation == m_revision && request.source is null)
             {
@@ -240,6 +260,7 @@ public sealed class ScriptAuthoringWorker
             declarations.Add(fact);
             if (!typeof(IAuthoringHandler).IsAssignableFrom(type)
                 && !typeof(IAuthoringImporter).IsAssignableFrom(type)
+                && !typeof(IAuthoringAssetImporter).IsAssignableFrom(type)
                 && !typeof(IAuthoringPanel).IsAssignableFrom(type)
                 && !typeof(IAuthoringLanguage).IsAssignableFrom(type)
                 && !typeof(IAuthoringHistory).IsAssignableFrom(type)
@@ -268,15 +289,31 @@ public sealed class ScriptAuthoringWorker
             {
                 m_handlers.Add(handler.command.id, handler);
             }
+            if (instance is IAuthoringAssetImporter typed)
+            {
+                AuthoringImporter descriptor = typed.importer;
+                Type asset = new TypeRef(descriptor.assetTypeID).Resolve(types);
+                if (asset.IsAbstract || !typeof(AssetObject).IsAssignableFrom(asset))
+                {
+                    throw new InvalidDataException("Invalid authoring importer destination.");
+                }
+                m_typedImporters.Add(descriptor.id, typed);
+            }
             if (instance is IAuthoringImporter importer)
             {
+                if (importer.importer.assetTypeID != Guid.Empty)
+                {
+                    throw new InvalidDataException("Binary importers must not declare a typed asset.");
+                }
                 m_importers.Add(importer.importer.id, importer);
             }
         }
         return new AuthoringManifest(
             revision,
             m_handlers.Values.Select(static handler => handler.command).ToArray(),
-            m_importers.Values.Select(static importer => importer.importer).ToArray(),
+            m_importers.Values.Select(static importer => importer.importer)
+                .Concat(m_typedImporters.Values.Select(static importer => importer.importer))
+                .ToArray(),
             declarations,
             m_panels.Values.ToArray(),
             m_languages.Values.Select(static provider => provider.language).ToArray(),

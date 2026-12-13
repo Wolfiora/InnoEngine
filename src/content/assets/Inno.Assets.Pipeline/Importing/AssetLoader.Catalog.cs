@@ -442,6 +442,12 @@ public sealed partial class AssetLoader
         {
             return null;
         }
+        if (record.asset is AuthoringImportTable.DetachedAsset)
+        {
+            return m_importers.FindByID(record.meta.importerId) is AuthoringImportTable.Proxy proxy && proxy.typeID == record.stableTypeID
+                   ? typeof(AuthoringImportTable.DetachedAsset)
+                   : null;
+        }
         if (record.asset is not null)
         {
             return record.asset.GetType();

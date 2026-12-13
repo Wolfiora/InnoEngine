@@ -662,25 +662,21 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             }
             """);
         fixture.Write("ShutdownAssetImporter.editor.cs", """
+            using System;
             using System.Collections.Generic;
-            using System.Threading;
-            using System.Threading.Tasks;
-            using InnoEngine.Assets;
             using InnoEditor.Assets;
+            using InnoEditor.Authoring;
 
-            [AssetImporter("tests.shutdown-script-asset")]
-            public sealed class ShutdownAssetImporter : AssetImporter<ShutdownAsset>
+            public sealed class ShutdownAssetImporter : IAuthoringAssetImporter
             {
-                public override IReadOnlyList<string> supportedExtensions { get; } = [".shutdownasset"];
+                public AuthoringImporter importer => new(
+                    "tests.shutdown-script-asset",
+                    [".shutdownasset"],
+                    Guid.Parse("527df6c8-1373-48c9-9230-805a85590544")
+                );
 
-                protected override async ValueTask ImportAsync(
-                    AssetImportContext context,
-                    AssetImportWriter<ShutdownAsset> output,
-                    CancellationToken cancellationToken)
-                {
-                    output.SetAsset(new ShutdownAsset());
-                    await output.WriteArtifactAsync("runtime", context.sourceBytes, cancellationToken: cancellationToken);
-                }
+                public AuthoringAssetProduct Import(AuthoringSource source)
+                    => new(new ShutdownAsset(), new Dictionary<string, byte[]> { ["runtime"] = source.content });
             }
             """);
         fixture.Write("Content/value.shutdownasset", "last-good");
@@ -698,6 +694,17 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         );
         Assert.True(missing.isMissing);
         Assert.Equal(persistentID, missing.identity.persistentID);
+
+        using ScriptReloadHost restored = fixture.CreateReloadHost();
+        restored.Start();
+        ScriptCompilationResult result = fixture.CompilePending(restored);
+        Assert.True(result.success, FormatDiagnostics(result));
+        Assert.True(restored.ApplyPendingReload());
+        AssetObject loaded = fixture.assets.Load(AssetPath.Project("Content/value.shutdownasset"), typeof(AssetObject));
+        Assert.False(loaded.isMissing);
+        Assert.Equal(persistentID, loaded.identity.persistentID);
+        Assert.True(fixture.assets.TryGetInfo(persistentID, out AssetInfo? current));
+        Assert.Equal(stableTypeID, current!.stableAssetTypeID);
     }
 
     [Fact]
@@ -884,12 +891,15 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         ScriptCompilationResult compilation = fixture.CompilePending(reload);
         Assert.True(compilation.success, FormatDiagnostics(compilation));
         Assert.True(reload.ApplyPendingReload());
-        Type assetType = fixture.ResolveActiveType("ShutdownAsset");
-        AssetObject loaded = fixture.assets.Load(AssetPath.Project("Content/value.shutdownasset"), assetType);
+        AuthoringType type = reload.authoring.manifest!.types.Single(item => item.name == "ShutdownAsset");
+        Assert.DoesNotContain(fixture.host.types.current.types, item => item.stableID == type.id);
+        AssetObject loaded = fixture.assets.Load(AssetPath.Project("Content/value.shutdownasset"), typeof(AssetObject));
+        Assert.False(loaded.isMissing);
         Assert.True(fixture.assets.TryGetInfo(loaded.identity.persistentID, out AssetInfo? imported));
         Assert.Equal(AssetImportStatus.Imported, imported!.status);
         Guid persistentID = loaded.identity.persistentID;
         Guid stableTypeID = imported.stableAssetTypeID;
+        Assert.Equal(type.id, stableTypeID);
         reload.Dispose();
         return (persistentID, stableTypeID);
     }

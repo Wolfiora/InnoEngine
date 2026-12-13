@@ -338,7 +338,7 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
         ArgumentNullException.ThrowIfNull(declarations);
         ArgumentNullException.ThrowIfNull(source);
         AssetImporterRegistry registry = GetLoader().importerRegistry;
-        return registry.authoring.Prepare(declarations, source, registry.builtins);
+        return registry.PrepareAuthoring(declarations, source);
     }
 
     private IDisposable AcquireOperation()

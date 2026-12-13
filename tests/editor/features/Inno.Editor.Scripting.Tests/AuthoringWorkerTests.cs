@@ -53,6 +53,10 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         var query = new AuthoringQuery(initial.revision, 1, Guid.NewGuid(), "[]", "6");
         Assert.Equal(new AuthoringEdit("value", "6"), Assert.Single(Execute()));
         AuthoringEdit[] Execute() => session.ExecuteAsync("sample.edit", query).GetAwaiter().GetResult();
+        AssetPath path = AssetPath.Project("Content/demo.sampledata");
+        m_fixture.Write("Content/demo.sampledata", "12345");
+        m_fixture.Rescan();
+        Assert.Equal(4, m_fixture.assets.Load<BinaryAsset>(path).byteLength);
         Install("Replacement");
         Publish();
         Assert.False(reload.retirement.IsCompleted);
@@ -61,9 +65,7 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         AuthoringQuery current = query with { generation = session.manifest!.revision };
         Assert.Equal(new AuthoringEdit("value", "6"), Assert.Single(ExecuteCurrent()));
         AuthoringEdit[] ExecuteCurrent() => session.ExecuteAsync("sample.edit", current).GetAwaiter().GetResult();
-        m_fixture.Write("Content/demo.sampledata", "12345");
-        m_fixture.Rescan();
-        BinaryAsset asset = m_fixture.assets.Load<BinaryAsset>(AssetPath.Project("Content/demo.sampledata"));
+        BinaryAsset asset = m_fixture.assets.Load<BinaryAsset>(path);
         Assert.Equal(5, asset.byteLength);
         Assert.False(previous.HasExited);
         Assert.Equal("Replacement", Assert.Single(session.manifest!.commands).title);
@@ -126,7 +128,7 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
                         {
                             throw new System.InvalidOperationException("Rejected source");
                         }
-                        return source.content;
+                        return command.title == "Initial" ? source.content[..^1] : source.content;
                     }
 
                     public void Dispose()
