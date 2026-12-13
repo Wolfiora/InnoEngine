@@ -278,9 +278,15 @@ public sealed class OwnershipCommandTests : IDisposable
             {
                 public T current => throw new System.InvalidOperationException();
             }
+            public sealed class ExecutionBindingManager
+            {
+                public static ExecutionBindingManager instance { get; } = new();
+                public TValue Resolve<TKey, TValue>() => throw new System.InvalidOperationException();
+            }
             """);
         Write(PROBE, "Probe.cs", """
             using Service = Inno.Core.Probe.Binding;
+            using Manager = Inno.Core.Execution.ExecutionBindingManager;
             namespace Inno.Core.Probe;
             internal sealed class Binding
             {
@@ -293,6 +299,8 @@ public sealed class OwnershipCommandTests : IDisposable
                 internal static int value => Service.current.Read();
                 internal static int Read() => value;
                 internal static int Forward() { Service owner = Service.current; return owner.Read(); }
+                internal static int Resolve() => Manager.instance.Resolve<object, Service>().Read();
+                internal static int WrongOwner() => new Manager().Resolve<object, Service>().Read();
                 internal static int Match() => Service.current is Service owner ? owner.Read() : throw new System.Exception();
                 internal static int Bad() { _ = Service.current; return VALUE; }
                 internal static System.Func<int> Cache() => Service.current.Read;
@@ -309,7 +317,8 @@ public sealed class OwnershipCommandTests : IDisposable
         (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only");
 
         string[] probe = Findings(output, "R02").Where(line => line.Contains(".Probe.Probe.", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(2, probe.Length);
+        Assert.Equal(3, probe.Length);
+        Assert.Contains(probe, line => line.Contains("WrongOwner()", StringComparison.Ordinal));
         Assert.Contains(probe, line => line.Contains("Bad()", StringComparison.Ordinal));
         Assert.Contains(probe, line => line.Contains("Cache()", StringComparison.Ordinal));
     }

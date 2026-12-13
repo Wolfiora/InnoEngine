@@ -96,7 +96,7 @@ internal sealed class FacadeForwarding(CSharpCompilation compilation)
             => IsScopeLookup(property),
         ILocalReferenceOperation local => owners?.Contains(local.Local) == true,
         IPropertyReferenceOperation property => Resolves(property.Instance, owners) || ForwardsLocal(property.Property),
-        IInvocationOperation call => Resolves(call.Instance, owners) || ForwardsLocal(call.TargetMethod),
+        IInvocationOperation call => IsBindingResolution(call) || Resolves(call.Instance, owners) || ForwardsLocal(call.TargetMethod),
         IFieldReferenceOperation field => Resolves(field.Instance, owners),
         ISimpleAssignmentOperation assignment => Resolves(assignment.Target, owners),
         IConversionOperation conversion => Resolves(conversion.Operand, owners),
@@ -116,6 +116,25 @@ internal sealed class FacadeForwarding(CSharpCompilation compilation)
                    && conditional.WhenFalse is IConversionOperation { Operand: IThrowOperation } or IThrowOperation;
         }
         return Resolves(conditional.WhenTrue, owners) && Resolves(conditional.WhenFalse, owners);
+    }
+
+    private bool IsBindingResolution(IInvocationOperation call)
+    {
+        if (call.TargetMethod is not { Name: "Resolve", Arity: 2, Parameters.Length: 0, IsStatic: false }
+            || call.Instance is not IPropertyReferenceOperation
+            {
+                Property: { Name: "instance", IsStatic: true, SetMethod: null } singleton
+            }
+        ) {
+            return false;
+        }
+        INamedTypeSymbol manager = call.TargetMethod.ContainingType;
+        return manager.ContainingAssembly.Name == "Inno.Core.Execution"
+               && SymbolEqualityComparer.Default.Equals(singleton.ContainingType, manager)
+               && SymbolEqualityComparer.Default.Equals(
+                   manager,
+                   manager.ContainingAssembly.GetTypeByMetadataName("Inno.Core.Execution.ExecutionBindingManager")
+               );
     }
 
     private bool IsScopeLookup(IPropertyReferenceOperation property)
