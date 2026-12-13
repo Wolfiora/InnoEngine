@@ -47,8 +47,10 @@ public sealed class ScriptReloadHost : IDisposable
     private readonly CancellationToken m_lifetimeToken;
     private ScriptModuleDeployment[] m_activeModules = [];
     private ScriptCompilationResult? m_deployment;
+    private Task m_discard = Task.CompletedTask;
     private Task<ScriptAuthoringSession.Worker>? m_staging;
     private PendingReload? m_stagingRequest;
+    private CancellationTokenSource? m_stagingCancellation;
     private CancellationTokenSource? m_activeCompilationCancellation;
     private ScriptCompilationResult? m_activeCompilation;
     private PendingReload? m_pendingCompilation;
@@ -226,7 +228,16 @@ public sealed class ScriptReloadHost : IDisposable
     /// <summary>
     /// Gets asynchronous process exit and artifact release evidence.
     /// </summary>
-    public Task retirement => m_authoring.retirement;
+    public Task retirement
+    {
+        get
+        {
+            lock (m_sync)
+            {
+                return m_discard.IsCompletedSuccessfully ? m_authoring.retirement : WaitForDiscardAsync(m_discard);
+            }
+        }
+    }
 
     /// <summary>
     /// Gets whether the generation coordinator or worker retirement has failed.
@@ -293,7 +304,7 @@ public sealed class ScriptReloadHost : IDisposable
             {
                 return false;
             }
-            cancellation = m_activeCompilationCancellation;
+            cancellation = m_stagingCancellation ?? m_activeCompilationCancellation;
             if (cancellation is not null)
             {
                 SetCompilationProgress(m_progress.fraction, "Canceling script compilation...", operationID, cancellationRequested: true);
@@ -449,11 +460,13 @@ public sealed class ScriptReloadHost : IDisposable
             ScriptCompilationResult deployment = pending.unavailability is null
                                                  ? pending.compilation
                                                  : m_deployment ?? throw new InvalidOperationException("No previous deployment.");
-            SetCompilationProgress(STAGING_PROGRESS, "Staging authoring worker...", pending.operationID);
+            m_stagingCancellation = CancellationTokenSource.CreateLinkedTokenSource(m_lifetimeToken);
+            CancellationToken token = m_stagingCancellation.Token;
+            SetCompilationProgress(STAGING_PROGRESS, "Staging authoring worker...", pending.operationID, canCancel: true);
             m_stagingRequest = pending;
             m_staging = JobResourceManager.instance.RunIOAsync(
-                () => m_authoring.StageAsync(deployment, plan.requests, m_lifetimeToken),
-                m_lifetimeToken
+                () => m_authoring.StageAsync(deployment, plan.requests, token),
+                token
             );
             return m_staging;
         }
@@ -493,6 +506,10 @@ public sealed class ScriptReloadHost : IDisposable
                 else
                 {
                     worker = m_staging.GetAwaiter().GetResult();
+                    if (m_progress.cancellationRequested)
+                    {
+                        throw new OperationCanceledException("The authoring candidate was canceled.");
+                    }
                     SetCompilationProgress(MIGRATION_PROGRESS, "Publishing authoring contributions...", pending.operationID);
                     m_authoring.Publish(
                         worker,
@@ -517,6 +534,17 @@ public sealed class ScriptReloadHost : IDisposable
                 m_reloads.RefreshDiagnostics();
                 return worker is not null;
             }
+        }
+        catch (OperationCanceledException)
+        {
+            lock (m_sync)
+            {
+                if (ReferenceEquals(m_pendingCompilation, m_stagingRequest))
+                {
+                    m_pendingCompilation = null;
+                }
+            }
+            throw;
         }
         catch (Exception exception)
         {
@@ -618,12 +646,23 @@ public sealed class ScriptReloadHost : IDisposable
         {
             m_staging = null;
             m_stagingRequest = null;
-            _ = DiscardAsync(staging);
+            CancellationTokenSource cancellation = m_stagingCancellation!;
+            m_stagingCancellation = null;
+            Task discard = DiscardAsync(staging, cancellation);
+            m_discard = m_discard.IsCompletedSuccessfully ? discard : Task.WhenAll(m_discard, discard);
         }
     }
 
-    private async Task DiscardAsync(Task<ScriptAuthoringSession.Worker> staging)
+    private async Task WaitForDiscardAsync(Task discard)
     {
+        await discard.ConfigureAwait(false);
+        await m_authoring.retirement.ConfigureAwait(false);
+    }
+
+    private async Task DiscardAsync(
+        Task<ScriptAuthoringSession.Worker> staging,
+        CancellationTokenSource cancellation
+    ) {
         try
         {
             ScriptAuthoringSession.Worker worker = await staging.ConfigureAwait(false);
@@ -632,6 +671,10 @@ public sealed class ScriptReloadHost : IDisposable
         catch (Exception) when (!staging.IsCompletedSuccessfully)
         {
             // A failed stage releases its own claim and propagates the error through the compilation ticket.
+        }
+        finally
+        {
+            cancellation.Dispose();
         }
     }
 
@@ -937,7 +980,8 @@ public sealed class ScriptReloadHost : IDisposable
                     Math.Clamp(fraction, 0f, 1f),
                     stage,
                     current.cancellationRequested || cancellationRequested,
-                    m_activeCompilationCancellation is not null && m_activeProgressOperation == current.operationID
+                    (m_activeCompilationCancellation is not null || m_stagingCancellation is not null)
+                    && m_activeProgressOperation == current.operationID
                     && (canCancel || isCompilerUpdate) && !current.cancellationRequested && !cancellationRequested
                 )
             );

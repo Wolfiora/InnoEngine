@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.IO;
 using Inno.Core.Serialization;
+using Inno.Core.Settings;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.Scene;
@@ -106,7 +108,7 @@ public sealed class ScriptAuthoringWorker
                     reload.Activate();
                     reload.Complete();
                 }
-                AuthoringManifest manifest = Discover(revision, builtins, types.current, serialization);
+                AuthoringManifest manifest = Discover(revision, builtins, types, serialization, directory);
                 m_revision = revision;
                 return JsonSerializer.SerializeToUtf8Bytes(manifest);
             }
@@ -117,26 +119,38 @@ public sealed class ScriptAuthoringWorker
                 ReleaseOwners();
                 return [];
             }
-            if (revision == m_revision && request.element is { } element && request.edits is { } edits)
-            {
-                try
-                {
-                    return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, edits));
-                }
-                catch (Exception) when (!cancellationToken.IsCancellationRequested)
-                {
-                    return "null"u8.ToArray();
-                }
-            }
-            if (revision != m_revision || request.id is null || request.deployment is not null)
+            if (revision != m_revision || request.deployment is not null)
             {
                 throw new InvalidDataException("Stale authoring generation.");
+            }
+            try
+            {
+                byte[] result = Execute(request);
+                return JsonSerializer.SerializeToUtf8Bytes(new AuthoringResponse(result, null));
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                string message = exception.Message;
+                var failure = new AuthoringResponse(null, message[..Math.Min(message.Length, 4096)]);
+                return JsonSerializer.SerializeToUtf8Bytes(failure);
+            }
+        }
+
+        byte[] Execute(AuthoringRequest request)
+        {
+            if (request.element is { } element && request.edits is { } edits)
+            {
+                return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, edits));
+            }
+            if (request.id is null)
+            {
+                throw new InvalidDataException("Missing authoring handler.");
             }
             if (request.source is { } source && request.query is null)
             {
                 return m_importers[request.id].Import(source);
             }
-            if (request.query is { } query && query.generation == revision && request.source is null)
+            if (request.query is { } query && query.generation == m_revision && request.source is null)
             {
                 return JsonSerializer.SerializeToUtf8Bytes(m_handlers[request.id].Execute(query));
             }
@@ -147,9 +161,12 @@ public sealed class ScriptAuthoringWorker
     private AuthoringManifest Discover(
         long revision,
         TypeCacheSnapshot builtins,
-        TypeCacheSnapshot types,
-        SerializationRegistry serialization
+        TypeCatalog catalog,
+        SerializationRegistry serialization,
+        string directory
     ) {
+        TypeCacheSnapshot types = catalog.current;
+        ProjectSettingsStore? settings = null;
         List<AuthoringType> declarations = [];
         HashSet<Guid> builtinIDs = builtins.types.Select(static type => type.stableID).ToHashSet();
         foreach (TypeRef reference in types.types)
@@ -187,7 +204,29 @@ public sealed class ScriptAuthoringWorker
             byte[] defaults = kind == AuthoringElementKind.None
                               ? []
                               : serialization.CapturePropertiesData((ISerializable)types.CreateInstance(type));
-            declarations.Add(new AuthoringType(reference.stableID, type.FullName ?? type.Name, properties, kind, defaults));
+            string? settingID = type.GetCustomAttribute<ProjectSettingDefinitionAttribute>(inherit: false)?.id;
+            if (settingID is not null)
+            {
+                if (settings is null)
+                {
+                    settings = new ProjectSettingsStore(
+                        new FileByteDocumentStore(Path.Combine(directory, SettingsFileNames.PROJECT)),
+                        catalog,
+                        serialization,
+                        ProjectID.FromName(new DirectoryInfo(directory).Name),
+                        SerializationContext.empty
+                    );
+                    m_owners.Push(settings);
+                }
+                if (!settings.TryClone(new ProjectSettingID(settingID), out ISerializable? setting) || setting is null)
+                {
+                    throw new InvalidDataException($"Could not resolve the setting '{settingID}'.");
+                }
+                defaults = serialization.CapturePropertiesData(setting);
+                m_elements.Add(reference.stableID, type);
+            }
+            var fact = new AuthoringType(reference.stableID, type.FullName ?? type.Name, properties, kind, defaults, settingID);
+            declarations.Add(fact);
             if (!typeof(IAuthoringHandler).IsAssignableFrom(type) && !typeof(IAuthoringImporter).IsAssignableFrom(type))
             {
                 continue;

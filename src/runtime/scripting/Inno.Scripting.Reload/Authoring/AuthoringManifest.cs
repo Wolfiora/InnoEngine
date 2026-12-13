@@ -42,12 +42,16 @@ public sealed record AuthoringManifest(
 /// Scene role of a document type, or none for other contributions.
 /// </param>
 /// <param name="defaults">
-/// Detached serialized default properties for a new scene element.
+/// Detached serialized properties for a new scene element or the effective project setting.
+/// </param>
+/// <param name="settingID">
+/// Stable setting key for a project setting, otherwise null.
 /// </param>
 public sealed record AuthoringType(
     Guid id,
     string name,
     IReadOnlyDictionary<string, string> properties,
     AuthoringElementKind kind,
-    byte[] defaults
+    byte[] defaults,
+    string? settingID
 );

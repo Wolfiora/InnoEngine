@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using Xunit;
+using Inno.Assets;
 using Inno.Plugins;
 using Inno.Scripting.Api;
 using Inno.Scripting.Compiler;
@@ -13,6 +14,27 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
 {
+    [Fact]
+    public void CancelingAStagedReplacementPreservesThePublishedGeneration()
+    {
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost();
+        m_fixture.WriteVersionedBehavior(1);
+        reload.Start();
+        Assert.True(m_fixture.CompilePending(reload).success);
+        Assert.True(reload.ApplyPendingReload());
+        using Process current = Process.GetProcessById(reload.authoring.processID!.Value);
+        m_fixture.WriteVersionedBehavior(2);
+        Assert.True(m_fixture.CompilePending(reload).success);
+        _ = reload.PreparePendingReloadAsync();
+        Assert.True(reload.progress.canCancel);
+        Assert.True(reload.CancelCompilation(reload.progress.operationID));
+        Assert.ThrowsAny<OperationCanceledException>(() => reload.ApplyPendingReload());
+        CompleteUnloadVerification(reload);
+        Assert.Equal(1, reload.authoring.workerCount);
+        Assert.False(current.HasExited);
+        Assert.Equal(current.Id, reload.authoring.processID);
+    }
+
     [Fact]
     public void PluginContributionsAreIsolatedAndCommandsAreRevokedAtPublication()
     {
@@ -35,16 +57,44 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         Publish();
         Assert.False(reload.retirement.IsCompleted);
         Assert.False(previous.HasExited);
+        Assert.Equal(2, session.workerCount);
+        AuthoringQuery current = query with { generation = session.manifest!.revision };
+        Assert.Equal(new AuthoringEdit("value", "6"), Assert.Single(ExecuteCurrent()));
+        AuthoringEdit[] ExecuteCurrent() => session.ExecuteAsync("sample.edit", current).GetAwaiter().GetResult();
+        m_fixture.Write("Content/demo.sampledata", "12345");
+        m_fixture.Rescan();
+        BinaryAsset asset = m_fixture.assets.Load<BinaryAsset>(AssetPath.Project("Content/demo.sampledata"));
+        Assert.Equal(5, asset.byteLength);
+        Assert.False(previous.HasExited);
         Assert.Equal("Replacement", Assert.Single(session.manifest!.commands).title);
         CompleteUnloadVerification(reload);
         Assert.True(previous.HasExited);
+        Assert.Equal(1, session.workerCount);
         Assert.Equal("Replacement", Assert.Single(session.manifest!.commands).title);
-        Assert.Throws<InvalidOperationException>(() => session.ExecuteAsync("sample.edit", query).GetAwaiter().GetResult());
+        Assert.Throws<InvalidOperationException>(() => Execute());
+        m_fixture.Write("Content/broken.sampledata", "broken");
+        m_fixture.Rescan();
+        Assert.False(m_fixture.assets.TryLoad<BinaryAsset>(AssetPath.Project("Content/broken.sampledata"), out _));
+        Assert.Equal(new AuthoringEdit("value", "6"), Assert.Single(ExecuteCurrent()));
         using Process replacement = Process.GetProcessById(session.processID!.Value);
-        File.Delete(Path.Combine(m_fixture.projectRoot, "Plugins", "example.iplugin"));
+        string package = Path.Combine(m_fixture.projectRoot, "Plugins", "example.iplugin");
+        string disabled = package + ".disabled";
+        File.Move(package, disabled);
         Publish();
         CompleteUnloadVerification(reload);
         Assert.True(replacement.HasExited);
+        Assert.Empty(session.manifest!.commands);
+        Assert.Empty(session.manifest.importers);
+        Assert.Empty(m_fixture.activePlugins);
+        File.Move(disabled, package);
+        Publish();
+        Assert.Equal("Replacement", Assert.Single(session.manifest!.commands).title);
+        Assert.Equal("sample.data", Assert.Single(session.manifest.importers).id);
+        using Process enabled = Process.GetProcessById(session.processID!.Value);
+        File.Delete(package);
+        Publish();
+        CompleteUnloadVerification(reload);
+        Assert.True(enabled.HasExited);
         Assert.Empty(session.manifest!.commands);
         Assert.Empty(session.manifest.importers);
         Assert.Empty(m_fixture.activePlugins);
@@ -70,7 +120,14 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
 
                     public AuthoringEdit[] Execute(AuthoringQuery query) => [new("value", query.input)];
 
-                    public byte[] Import(AuthoringSource source) => source.content;
+                    public byte[] Import(AuthoringSource source)
+                    {
+                        if (source.path.EndsWith("broken.sampledata"))
+                        {
+                            throw new System.InvalidOperationException("Rejected source");
+                        }
+                        return source.content;
+                    }
 
                     public void Dispose()
                     {

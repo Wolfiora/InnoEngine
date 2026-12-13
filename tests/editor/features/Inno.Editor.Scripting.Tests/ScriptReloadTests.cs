@@ -232,60 +232,115 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [Fact]
-    public void SceneReloadParticipantSurvivesCollectionAndMigratesLiveScriptComponents()
+    public void DetachedSceneComponentsPreserveHistoryAndIdentityAcrossRemovalAndSchemaChange()
     {
-        m_fixture.Write("ReloadableBehavior.cs", """
-            using InnoEngine.Scene;
-            using InnoEngine.Serialization;
-
-            public sealed class ReloadableBehavior : GameBehavior
-            {
-                [SerializableProperty]
-                public int retained { get; set; } = 7;
-            }
-            """);
-        var reloads = new EditorReloadCoordinator();
-        using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
-        reload.Start();
-        ScriptCompilationResult firstResult = m_fixture.CompilePending(reload);
-        Assert.True(firstResult.success, FormatDiagnostics(firstResult));
-        Assert.True(reload.ApplyPendingReload());
-        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime(reloads);
+        WriteBehavior(string.Empty);
+        m_fixture.Rescan();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
         runtime.Start();
-        _ = Assert.IsAssignableFrom<IEditorSceneWorkspace>(SceneReloadProbe.workspace);
-        using IDisposable sceneScope = m_fixture.editorSession.EnterExecutionScope();
+        IEditorInteractionHost actions = runtime.interactions;
+        Assert.True(actions.TryGetModule(out IEditorScriptCompilation? scripting));
+        Assert.True(actions.TryGetModule(out IEditorAuthoring? extension));
+        Compile();
+        ScriptAuthoringSession session = extension!.authoring;
+        AuthoringType declaration = Assert.Single(session.manifest!.types, type => type.name == "ReloadableBehavior");
+        using IDisposable scope = m_fixture.editorSession.EnterExecutionScope();
         GameScene scene = m_fixture.editorSession.scenes.LoadNewSceneAdditive("Reload Test");
-        GameObject gameObject = scene.CreateObject("Reload Target");
-        RetiredScriptObject retired = AttachReloadableBehavior(m_fixture, gameObject);
-        ForceFullCollection();
-        m_fixture.Write("ReloadableBehavior.cs", """
-            using InnoEngine.Scene;
-            using InnoEngine.Serialization;
-
-            public sealed class ReloadableBehavior : GameBehavior
-            {
-                [SerializableProperty]
-                public int retained { get; set; } = 7;
-
-                [SerializableProperty]
-                public int added { get; set; } = 2;
-            }
-            """);
-        ScriptCompilationResult secondResult = m_fixture.CompilePending(reload);
-        Assert.True(secondResult.success, FormatDiagnostics(secondResult));
-        Assert.True(reload.ApplyPendingReload());
-        Type currentType = m_fixture.ResolveActiveType("ReloadableBehavior");
-        GameComponent current = Assert.Single(
-            gameObject
-                .GetComponents()
-                .Where(component => string.Equals(component.GetType().Name, "ReloadableBehavior", StringComparison.Ordinal))
+        GameObject owner = runtime.context.modules.Get<SceneEdits>().CreateGameObject(scene);
+        EditorActionResult added = actions.Execute(
+            actions.CreateRequest(SceneActionIDs.ADD_COMPONENT, new TypeRef(declaration.id), [EditorObjectReference.Capture(owner)])
         );
-        Assert.Same(currentType, current.GetType());
-        Assert.Equal(41, currentType.GetProperty("retained")!.GetValue(current));
-        Assert.Equal(2, currentType.GetProperty("added")!.GetValue(current));
-        CompleteUnloadVerification(reload);
-        Assert.False(retired.component.IsAlive, "The retired script component remained reachable.");
-        Assert.False(retired.type.IsAlive, "The retired script type remained reachable.");
+        Assert.True(added.succeeded, added.message);
+        MissingGameComponent component = Assert.Single(owner.GetComponents().OfType<MissingGameComponent>());
+        EditorObjectReference target = EditorObjectReference.Capture(component);
+        byte[] defaults = component.CaptureSerializedState();
+        EditorQueryResult query = actions.CaptureQuery(new EditorQueryRequest("authoring/commands", [target]));
+        Assert.True(query.value is IReadOnlyList<AuthoringCommandSnapshot>, query.message);
+        AuthoringCommandSnapshot command = Assert.Single(
+            (IReadOnlyList<AuthoringCommandSnapshot>)query.value!,
+            item => item.id == "property/retained"
+        );
+        var invocation = new AuthoringInvocation
+        {
+            id = command.id,
+            generation = command.generation,
+            revision = command.revision,
+            input = "41"
+        };
+        EditorActionRequest request = actions.CreateRequest("authoring/invoke", invocation, [target]);
+        EditorActionResult result = actions.Execute(request);
+        Assert.True(result.accepted, result.message);
+        PumpEditorUntil(m_fixture, runtime, () => result.completion!.IsCompleted, () => result.message);
+        EditorActionResult completed = ReadCompletion(result);
+        Assert.True(completed.succeeded, completed.message);
+        byte[] edited = component.CaptureSerializedState();
+        Assert.NotEqual(defaults, edited);
+        SceneQueries queries = runtime.context.modules.Get<SceneQueries>();
+        Assert.Equal("41", queries.GetProperties(target).Single(row => row.inspection.name == "retained").json);
+        Assert.False(actions.Execute(request).accepted);
+        Assert.True(runtime.context.history.Undo().succeeded);
+        Assert.Equal(defaults, component.CaptureSerializedState());
+        Assert.True(runtime.context.history.Redo().succeeded);
+        Assert.Equal(edited, component.CaptureSerializedState());
+
+        m_fixture.Write("ReloadableBehavior.cs", "public sealed class UnrelatedBehavior { }");
+        Compile();
+        Assert.DoesNotContain(session.manifest!.types, type => type.id == declaration.id);
+        Assert.Equal(target, EditorObjectReference.Capture(component));
+        Assert.Equal(edited, component.CaptureSerializedState());
+        Assert.False(actions.Execute(request).accepted);
+        WriteBehavior("[SerializableProperty] public int added { get; set; } = 2;");
+        Compile();
+        Assert.Contains(session.manifest!.types, type => type.id == declaration.id);
+        Assert.Equal(target, EditorObjectReference.Capture(component));
+        var element = new AuthoringElement(declaration.id, component.CaptureSerializedState(), new Dictionary<string, string>());
+        AuthoringElement restored = Inspect();
+        Assert.Equal(edited, restored.properties);
+        Assert.Equal("41", restored.values["retained"]);
+        Assert.Equal("2", restored.values["added"]);
+        Assert.False(actions.Execute(request).accepted);
+        Assert.True(runtime.context.history.Undo().succeeded);
+        Assert.Equal(defaults, component.CaptureSerializedState());
+
+        Assert.True(runtime.context.history.Redo().succeeded);
+        IEditorSceneWorkspace workspace = SceneReloadProbe.workspace!;
+        string file = workspace.Save(scene, string.Empty);
+        Assert.True(runtime.context.modules.Get<SceneEdits>().CloseScene(scene));
+        GameScene reopened = workspace.Open(file);
+        GameObject restoredOwner = reopened.GetObjects().Single(item => item.GetComponents().OfType<MissingGameComponent>().Any());
+        MissingGameComponent reloaded = Assert.Single(restoredOwner.GetComponents().OfType<MissingGameComponent>());
+        Assert.Equal(target.persistentID, reloaded.identity.persistentID);
+        Assert.Equal(edited, reloaded.CaptureSerializedState());
+        EditorObjectReference reopenedTarget = EditorObjectReference.Capture(reloaded);
+        Assert.Equal("41", queries.GetProperties(reopenedTarget).Single(row => row.inspection.name == "retained").json);
+
+        AuthoringElement Inspect() => session.PrepareElementAsync(session.manifest!.revision, element, []).GetAwaiter().GetResult();
+
+        EditorActionResult ReadCompletion(EditorActionResult pending) => pending.completion!.GetAwaiter().GetResult();
+
+        void Compile()
+        {
+            m_fixture.Rescan();
+            IScriptCompilationTicket ticket = scripting!.RequestCompilation();
+            PumpEditorUntil(m_fixture, runtime, () => ticket.isCompleted, () => ticket.status, timeoutMilliseconds: 60_000);
+            Assert.True(ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
+        }
+
+        void WriteBehavior(string extra)
+            => m_fixture.Write("ReloadableBehavior.cs", $$"""
+                using InnoEngine.Reflection;
+                using InnoEngine.Scene;
+                using InnoEngine.Serialization;
+
+                [StableTypeID("d32d1688-5a05-4964-957f-28e816109234")]
+                public sealed class ReloadableBehavior : GameBehavior
+                {
+                    [SerializableProperty]
+                    public int retained { get; set; } = 7;
+
+                    {{extra}}
+                }
+                """);
     }
 
     [Theory]
@@ -321,7 +376,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         var sceneReload = new SceneReloadService(session.scenes, fixture.host.serialization, fixture.assets);
         using IDisposable registration = reloads.Register(new TestSceneReloadParticipant(sceneReload));
         GameScene scene = session.scenes.LoadNewScene("Plugin Availability");
-        AvailabilitySceneState state = CreateAvailabilitySceneState(fixture, scene);
+        AvailabilitySceneState state = CreateAvailabilitySceneState(reload.authoring, scene);
         string installedPlugin = Path.Combine(fixture.projectRoot, "Plugins", "unavailability.iplugin");
         string detachedPlugin = Path.Combine(fixture.projectRoot, "UnavailabilityPlugin.detached");
         if (updateInPlace)
@@ -344,8 +399,9 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         if (updateInPlace)
         {
             Assert.False(reload.ApplyPendingReload());
-            Assert.Contains(fixture.host.modules.modules, static module => module.domain == AssemblyDomain.InnoPlugin);
-            AssertRecoveredAvailability(state);
+            Assert.DoesNotContain(fixture.host.modules.modules, static module => module.domain == AssemblyDomain.InnoPlugin);
+            Assert.Contains(reload.authoring.manifest!.types, type => type.name == "UnavailabilityPlugin.PluginBehavior");
+            AssertRecoveredAvailability(reload.authoring, state);
             Assert.Equal(GenerationState.Ready, fixture.host.modules.generations.state);
             return;
         }
@@ -371,7 +427,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         ScriptCompilationResult recoveredCompilation = fixture.CompilePendingPluginReload(reload);
         Assert.True(recoveredCompilation.success, FormatDiagnostics(recoveredCompilation));
         Assert.True(reload.ApplyPendingReload());
-        AssertRecoveredAvailability(state);
+        AssertRecoveredAvailability(reload.authoring, state);
         CompleteUnloadVerification(reload);
         Assert.Equal(GenerationState.Ready, fixture.host.modules.generations.state);
     }
@@ -393,14 +449,32 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             new ProjectID("tests.detached.settings"),
             AssetSerializationContext.Create(fixture.assets)
         );
-        WeakReference previousType = CaptureCachedSettingType(detachedSettings);
+        using Process previous = Process.GetProcessById(reload.authoring.processID!.Value);
+        AuthoringType cached = ReadSetting();
+        Assert.Equal("17", ReadValue(cached));
         WriteSetting(21);
         ScriptCompilationResult replacement = fixture.CompilePending(reload);
         Assert.True(replacement.success, FormatDiagnostics(replacement));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        Assert.False(previousType.IsAlive, "A neutral settings cache must not retain the old script type.");
-        Assert.True(CaptureCachedSettingType(detachedSettings).IsAlive);
+        Assert.True(previous.HasExited);
+        AuthoringType replacementSetting = ReadSetting();
+        Assert.Equal(cached.id, replacementSetting.id);
+        Assert.Equal("21", ReadValue(replacementSetting));
+        Assert.Equal("17", ReadValue(cached));
+        Assert.DoesNotContain(fixture.host.types.current.types, type => type.stableID == cached.id);
+        Assert.False(detachedSettings.TryClone(new ProjectSettingID("tests.detached.setting"), out _));
+        GC.KeepAlive(detachedSettings);
+
+        AuthoringType ReadSetting() => reload.authoring.manifest!.types.Single(type => type.settingID == "tests.detached.setting");
+
+        string ReadValue(AuthoringType fact)
+        {
+            var element = new AuthoringElement(fact.id, fact.defaults, new Dictionary<string, string>());
+            long revision = reload.authoring.manifest!.revision;
+            return reload.authoring.PrepareElementAsync(revision, element, []).GetAwaiter().GetResult().values["value"];
+        }
+
         void WriteSetting(int value)
             => fixture.Write("DetachedSetting.cs", $$"""
                 using InnoEngine.Reflection;
@@ -446,10 +520,12 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         using IDisposable executionScope = session.EnterExecutionScope();
         var sceneReload = new SceneReloadService(session.scenes, fixture.host.serialization, fixture.assets);
         using IDisposable registration = reloads.Register(new TestSceneReloadParticipant(sceneReload));
+        using Process worker = Process.GetProcessById(reload.authoring.processID!.Value);
         MissingGenerationExpectation expectation = CommitPluginRemoval(fixture, reload, session);
         CompleteUnloadVerification(reload);
-        Assert.False(expectation.retiredComponent.IsAlive, "The retired Plugin component remained strongly reachable.");
-        Assert.False(expectation.retiredType.IsAlive, "The retired Plugin runtime Type remained strongly reachable.");
+        Assert.True(worker.HasExited);
+        Assert.DoesNotContain(reload.authoring.manifest!.types, type => type.id == expectation.typeID);
+        Assert.DoesNotContain(fixture.host.types.current.types, type => type.stableID == expectation.typeID);
         Assert.DoesNotContain(fixture.host.modules.modules, static module => module.domain == AssemblyDomain.InnoPlugin);
         MissingGameComponent missing = Assert.IsType<MissingGameComponent>(
             expectation.owner.GetComponents().Single(component => component is not Transform)
@@ -469,7 +545,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(initial.success, FormatDiagnostics(initial));
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        var scenes = new PluginPlayScene(fixture);
+        var scenes = new PluginPlayScene(reload.authoring);
         var history = new CountingHistoryIsolation();
         using var playMode = new EditorPlayModeController(
             fixture.host,
@@ -570,9 +646,11 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         CompleteUnloadVerification(reload);
         Assert.True(fixture.CompilePendingPluginReload(reload).success);
         Assert.True(reload.ApplyPendingReload());
-        Assert.Equal(GenerationState.AwaitingCollection, fixture.host.modules.generations.state);
+        Assert.Equal(GenerationState.Ready, fixture.host.modules.generations.state);
+        using Process current = Process.GetProcessById(reload.authoring.processID!.Value);
         reload.Dispose();
-        fixture.host.modules.generations.Wait();
+        CompleteUnloadVerification(reload);
+        Assert.True(current.HasExited);
         Assert.Equal(GenerationState.Ready, fixture.host.modules.generations.state);
         Assert.Empty(fixture.host.modules.modules);
     }
@@ -640,7 +718,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(fixture.CompilePending(reload).success);
         Assert.True(reload.ApplyPendingReload());
         CompleteUnloadVerification(reload);
-        var scenes = new PluginPlayScene(fixture);
+        var scenes = new PluginPlayScene(reload.authoring);
         var history = new CountingHistoryIsolation();
         using var play = new EditorPlayModeController(
             fixture.host,
@@ -706,24 +784,29 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         """;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void AssertRecoveredAvailability(AvailabilitySceneState state)
-    {
-        GameComponent recoveredPlugin = state.pluginOwner.GetComponents().Single(component => component is not Transform);
-        GameComponent recoveredScript = state.scriptOwner.GetComponents().Single(component => component is not Transform);
-        Assert.IsNotType<MissingGameComponent>(recoveredPlugin);
-        Assert.IsNotType<MissingGameComponent>(recoveredScript);
-        Assert.Equal(state.pluginComponentID, recoveredPlugin.identity.persistentID);
-        Assert.Equal(state.scriptComponentID, recoveredScript.identity.persistentID);
-        Assert.Equal(47, recoveredPlugin.GetType().GetProperty("retained")!.GetValue(recoveredPlugin));
-        Assert.Equal(73, recoveredScript.GetType().GetProperty("retained")!.GetValue(recoveredScript));
-    }
+    private static void AssertRecoveredAvailability(
+        ScriptAuthoringSession session,
+        AvailabilitySceneState state
+    ) {
+        Check(state.pluginOwner, state.pluginComponentID, "47");
+        Check(state.scriptOwner, state.scriptComponentID, "73");
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static WeakReference CaptureCachedSettingType(ProjectSettingsStore settings)
-    {
-        Assert.True(settings.TryClone(new ProjectSettingID("tests.detached.setting"), out ISerializable? value));
-        Assert.NotNull(value);
-        return new WeakReference(value.GetType());
+        void Check(
+            GameObject owner,
+            Guid persistentID,
+            string expected
+        ) {
+            MissingGameComponent component = Assert.Single(owner.GetComponents().OfType<MissingGameComponent>());
+            Assert.Equal(persistentID, component.identity.persistentID);
+            var element = new AuthoringElement(
+                component.missingType.stableID,
+                component.CaptureSerializedState(),
+                new Dictionary<string, string>()
+            );
+            AuthoringElement read = session.PrepareElementAsync(session.manifest!.revision, element, []).GetAwaiter().GetResult();
+            Assert.Equal(expected, read.values["retained"]);
+            Assert.Equal(element.properties, read.properties);
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -745,35 +828,30 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static RetiredScriptObject AttachReloadableBehavior(
-        ScriptingFixture fixture,
-        GameObject gameObject
-    ) {
-        Type type = fixture.ResolveActiveType("ReloadableBehavior");
-        GameComponent component = gameObject.AddComponent(type);
-        type.GetProperty("retained")!.SetValue(component, 41);
-        return new RetiredScriptObject(new WeakReference(type), new WeakReference(component));
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
     private static AvailabilitySceneState CreateAvailabilitySceneState(
-        ScriptingFixture fixture,
+        ScriptAuthoringSession session,
         GameScene scene
     ) {
         GameObject pluginOwner = scene.CreateObject("Plugin Owner");
         GameObject scriptOwner = scene.CreateObject("Script Owner");
-        Type pluginType = fixture.ResolveActiveType("PluginBehavior");
-        Type scriptType = fixture.ResolveActiveType("DependentBehavior");
-        GameComponent pluginComponent = pluginOwner.AddComponent(pluginType);
-        GameComponent scriptComponent = scriptOwner.AddComponent(scriptType);
-        pluginType.GetProperty("retained")!.SetValue(pluginComponent, 47);
-        scriptType.GetProperty("retained")!.SetValue(scriptComponent, 73);
-        return new AvailabilitySceneState(
-            pluginOwner,
-            scriptOwner,
-            pluginComponent.identity.persistentID,
-            scriptComponent.identity.persistentID
-        );
+        Guid plugin = Attach(pluginOwner, "UnavailabilityPlugin.PluginBehavior", "47");
+        Guid script = Attach(scriptOwner, "DependentBehavior", "73");
+        return new AvailabilitySceneState(pluginOwner, scriptOwner, plugin, script);
+
+        Guid Attach(
+            GameObject owner,
+            string name,
+            string value
+        ) {
+            AuthoringType declaration = session.manifest!.types.Single(type => type.name == name);
+            var element = new AuthoringElement(declaration.id, declaration.defaults, new Dictionary<string, string>());
+            AuthoringElement edited = session.PrepareElementAsync(
+                session.manifest.revision,
+                element,
+                [new AuthoringEdit("retained", value)]
+            ).GetAwaiter().GetResult();
+            return scene.AttachSerializedComponent(owner, new TypeRef(declaration.id), name, edited.properties).identity.persistentID;
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -784,8 +862,8 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     ) {
         GameScene scene = session.scenes.LoadNewScene("Plugin Removal");
         GameObject owner = scene.CreateObject("Plugin Owner");
-        Type pluginType = fixture.ResolveActiveType("PluginBehavior");
-        GameComponent component = owner.AddComponent(pluginType);
+        AuthoringType plugin = reload.authoring.manifest!.types.Single(type => type.name == "UnavailabilityPlugin.PluginBehavior");
+        GameComponent component = scene.AttachSerializedComponent(owner, new TypeRef(plugin.id), plugin.name, plugin.defaults);
         Guid componentID = component.identity.persistentID;
         string installedPlugin = Path.Combine(fixture.projectRoot, "Plugins", "unavailability.iplugin");
         string detachedPlugin = Path.Combine(fixture.projectRoot, "UnavailabilityPlugin.detached");
@@ -806,14 +884,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
                 || module.upstreamModuleNames.Contains("Plugin.tests.unavailability", StringComparer.Ordinal)
             )
         );
-        return new MissingGenerationExpectation(owner, componentID, new WeakReference(component), new WeakReference(pluginType));
-    }
-
-    private static void ForceFullCollection()
-    {
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
-        GC.WaitForPendingFinalizers();
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        return new MissingGenerationExpectation(owner, componentID, plugin.id);
     }
 
     private static void WriteUnavailableGenerationPlugin(
@@ -856,13 +927,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     private readonly record struct MissingGenerationExpectation(
         GameObject owner,
         Guid componentID,
-        WeakReference retiredComponent,
-        WeakReference retiredType
-    );
-
-    private readonly record struct RetiredScriptObject(
-        WeakReference type,
-        WeakReference component
+        Guid typeID
     );
 
     private readonly record struct AvailabilitySceneState(
@@ -872,7 +937,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Guid scriptComponentID
     );
 
-    private sealed class PluginPlayScene(ScriptingFixture fixture) : IEditorScenePlayMode
+    private sealed class PluginPlayScene(ScriptAuthoringSession authoring) : IEditorScenePlayMode
     {
         public (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) CaptureStartSceneSet(
             int maximumScenes,
@@ -892,7 +957,8 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         ) {
             var scene = new GameScene("Plugin Play Reload");
             GameObject owner = scene.CreateObject("Plugin Component Owner");
-            _ = owner.AddComponent(fixture.ResolveActiveType("PluginBehavior"));
+            AuthoringType plugin = authoring.manifest!.types.Single(type => type.name == "UnavailabilityPlugin.PluginBehavior");
+            scene.AttachSerializedComponent(owner, new TypeRef(plugin.id), plugin.name, plugin.defaults);
             runtimeSession.scenes.LoadScene(scene);
             return new RestoreLease(this);
         }

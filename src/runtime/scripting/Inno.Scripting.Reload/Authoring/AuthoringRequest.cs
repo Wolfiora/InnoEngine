@@ -14,6 +14,11 @@ internal sealed record AuthoringRequest(
     AuthoringEdit[]? edits = null
 );
 
+internal sealed record AuthoringResponse(
+    byte[]? payload,
+    string? error
+);
+
 internal sealed record AuthoringDeployment(
     string directory,
     IReadOnlyDictionary<string, string> artifacts,

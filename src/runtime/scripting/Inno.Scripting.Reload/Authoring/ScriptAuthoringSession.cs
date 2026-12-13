@@ -20,15 +20,16 @@ namespace Inno.Scripting.Reload;
 /// </summary>
 public sealed class ScriptAuthoringSession : IDisposable
 {
+    private const int WORKER_LIMIT = 3;
     private readonly Guid m_sessionID = Guid.NewGuid();
     private readonly object m_sync = new();
-    private readonly SemaphoreSlim m_claims = new(3, 3);
+    private readonly SemaphoreSlim m_claims = new(WORKER_LIMIT, WORKER_LIMIT);
     private readonly string m_directory;
     private readonly string? m_entryAssembly;
     private Task m_retirement = Task.CompletedTask;
     private volatile Worker? m_active;
     private long m_nextRevision;
-    private bool m_disposed;
+    private volatile bool m_disposed;
 
     /// <summary>
     /// Binds a worker session to a project root.
@@ -46,6 +47,11 @@ public sealed class ScriptAuthoringSession : IDisposable
         m_directory = Path.GetFullPath(projectDirectory);
         m_entryAssembly = entryAssembly;
     }
+
+    /// <summary>
+    /// Gets the total number of staged, published and retiring worker claims.
+    /// </summary>
+    public int workerCount => WORKER_LIMIT - m_claims.CurrentCount;
 
     /// <summary>
     /// Gets the active process identity for lifecycle diagnostics.
@@ -226,11 +232,14 @@ public sealed class ScriptAuthoringSession : IDisposable
         IGenerationChange pluginChange,
         Func<bool> isCurrent
     ) {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
-        AuthoringManifest facts = candidate.ReadManifest();
-        IGenerationChange imports = assets.PrepareAuthoringImporters(facts.importers, candidate);
-        var publication = new Publication(this, m_active, candidate, isCurrent);
-        generations.Execute("publish authoring generation", publication, [imports, pluginChange]);
+        lock (m_sync)
+        {
+            ObjectDisposedException.ThrowIf(m_disposed, this);
+            AuthoringManifest facts = candidate.ReadManifest();
+            IGenerationChange imports = assets.PrepareAuthoringImporters(facts.importers, candidate);
+            var publication = new Publication(this, m_active, candidate, isCurrent);
+            generations.Execute("publish authoring generation", publication, [imports, pluginChange]);
+        }
     }
 
     internal void Discard(Worker? worker)
@@ -321,9 +330,18 @@ public sealed class ScriptAuthoringSession : IDisposable
             {
                 ObjectDisposedException.ThrowIf(Volatile.Read(ref m_revoked) != 0, this);
                 byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(request);
-                byte[] result = await client.RequestAsync(revision, bytes, cancellationToken).ConfigureAwait(false);
+                if (request.deployment is not null)
+                {
+                    return await client.RequestAsync(revision, bytes, cancellationToken).ConfigureAwait(false);
+                }
+                // Canceling the transport tears down the process. Drain an admitted call and discard its
+                // reply on caller cancellation so other extensions in the same generation stay available.
+                cancellationToken.ThrowIfCancellationRequested();
+                byte[] result = await client.RequestAsync(revision, bytes).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
                 ObjectDisposedException.ThrowIf(Volatile.Read(ref m_revoked) != 0, this);
-                return result;
+                AuthoringResponse? response = JsonSerializer.Deserialize<AuthoringResponse>(result);
+                return response?.payload ?? throw new InvalidOperationException(response?.error ?? "Missing authoring response.");
             }
             finally
             {
@@ -370,7 +388,7 @@ public sealed class ScriptAuthoringSession : IDisposable
         /// <inheritdoc/>
         public void Activate()
         {
-            if (session.m_active != previous || !isCurrent())
+            if (session.m_disposed || session.m_active != previous || !isCurrent())
             {
                 throw new InvalidOperationException("The authoring candidate was superseded.");
             }

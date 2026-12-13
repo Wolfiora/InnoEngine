@@ -621,6 +621,15 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
             FinishLiveProjection(projection);
         }
         m_manager.Dispose();
+        Task retirement = m_manager.retirement;
+        if (retirement.IsFaulted)
+        {
+            m_log.Write(LogLevel.Error, "Authoring retirement failed during shutdown: {0}", [retirement.Exception]);
+        }
+        else if (!retirement.IsCompleted)
+        {
+            m_log.Write(LogLevel.Info, "Shutdown is retiring {0} authoring workers.", [m_authoring.workerCount]);
+        }
         m_currentTicket?.MarkCanceled("Project scripting stopped before this request could activate.");
         m_manager = null;
         m_compilation = null;
