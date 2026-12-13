@@ -378,6 +378,41 @@ public sealed class AssetImportTests : AssetLoaderFixture
     }
 
     [Fact]
+    public void CompilationSnapshotKeepsCommittedIdentityUntilSidecarReconciliation()
+    {
+        using var workspace = new TestWorkspace();
+        var path = new AssetPath(new AssetSourceID(), "sample.txt");
+        workspace.WriteText("sample.txt", "one");
+        using var pipeline = new AssetPipeline(
+            m_modules,
+            m_types,
+            m_serialization,
+            m_identities,
+            m_diagnostics,
+            m_logs,
+            new AssetPipelineOptions(workspace.assetRoot, workspace.libraryRoot)
+        );
+        IAssetSourceSnapshot snapshot = pipeline;
+        Assert.True(snapshot.TryGetInfo(path, out AssetInfo? original));
+        Guid replacement = Guid.NewGuid();
+        byte[] metadata = m_serialization.Serialize(new MountedSourceMetadata
+        {
+            persistentId = replacement,
+            sourceKind = (int)AssetSourceKind.File,
+            importerId = original!.importerID
+        });
+        File.WriteAllBytes(workspace.SourcePath("sample.txt.imeta"), metadata);
+
+        Assert.True(snapshot.TryGetInfo(path, out AssetInfo? captured));
+        Assert.Equal(original.persistentID, captured!.persistentID);
+        Assert.Equal(original.artifactKey, captured.artifactKey);
+        Assert.True(pipeline.TryGetInfo(path, out AssetInfo? reconciled));
+        Assert.Equal(replacement, reconciled!.persistentID);
+        Assert.True(snapshot.TryGetInfo(path, out AssetInfo? updated));
+        Assert.Equal(replacement, updated!.persistentID);
+    }
+
+    [Fact]
     public void WatcherReimportsEditedSourceWithoutReplacingUnchangedSidecarOrEntry()
     {
         using var workspace = new TestWorkspace();

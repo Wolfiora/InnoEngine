@@ -807,6 +807,9 @@ public sealed class ScriptReloadHost : IDisposable
             ScriptCompilationResult result;
             try
             {
+                // TryCompilePending already reconciled the live catalog. An isolated Plugin
+                // generation still owns its own source mounts and artifact leases.
+                IAssetSourceSnapshot sources = m_plugins.compilationAssets ?? (IAssetSourceSnapshot)m_assets;
                 result = await m_compiler
                     .CompileAuthoringGenerationAsync(
                         new ScriptProgressObserver((
@@ -818,6 +821,7 @@ public sealed class ScriptReloadHost : IDisposable
                             operation,
                             isCompilerUpdate: true
                         )),
+                        sourceSnapshot: sources,
                         cancellationToken: effectiveCancellation
                     )
                     .ConfigureAwait(false);

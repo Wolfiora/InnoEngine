@@ -106,16 +106,7 @@ public sealed partial class AssetLoader
     public bool TryGetInfo(
         AssetPath path,
         out AssetInfo? info
-    ) {
-        if (!TryNormalizeCatalogPath(path, out string normalized))
-        {
-            info = null;
-            return false;
-        }
-        AssetInfo? result = Execute(() => CreateInfo(FindRecordLocked(normalized)));
-        info = result;
-        return result is not null;
-    }
+    ) => TryGetInfo(path, out info, reconcileMetadata: true);
 
     /// <summary>
     /// Tries to get a catalog snapshot by persistent identity.
@@ -207,6 +198,22 @@ public sealed partial class AssetLoader
             .OrderBy(static path => path.source.value, StringComparer.Ordinal)
             .ThenBy(static path => path.localPath, StringComparer.Ordinal)
             .ToArray());
+
+    internal bool TryGetInfo(
+        AssetPath path,
+        out AssetInfo? info,
+        bool reconcileMetadata
+    ) {
+        if (!TryNormalizeCatalogPath(path, out string normalized))
+        {
+            info = null;
+            return false;
+        }
+        info = Execute(() => CreateInfo(
+            reconcileMetadata ? FindRecordLocked(normalized) : m_recordsByPath.GetValueOrDefault(normalized)
+        ));
+        return info is not null;
+    }
 
     internal void PromoteCatalogTo(string destinationLibraryRoot)
         => Execute(() =>
