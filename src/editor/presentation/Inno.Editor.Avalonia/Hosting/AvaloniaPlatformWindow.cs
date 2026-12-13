@@ -16,12 +16,16 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
     private const double STARTUP_FRAME_INSET = 12;
     private readonly EditorBranding m_branding = new();
 
-    private readonly Action<Event> m_enqueue;
     private readonly IDisposable? m_surfaceOwner;
-    private readonly Action m_redraw;
-    private readonly Dictionary<Window, uint> m_floatingWindows = [];
+    private readonly Action<uint> m_redraw;
+    private readonly Queue<(uint viewportID, Event evnt)> m_events = new();
+    private readonly HashSet<uint> m_redraws = [];
+    private readonly Dictionary<Window, uint> m_viewports = [];
+    private readonly Dictionary<uint, (Window host, uint windowID)> m_routes = [];
+    private readonly Stack<uint> m_availableIDs = [];
     private AvaloniaViewportTextInput? m_textInput;
-    private uint m_nextWindowID = 1;
+    private uint m_nextViewportID = 1;
+    private uint m_retiringWindowID;
     private int m_normalWidth;
     private int m_normalHeight;
     private Size? m_savedNormalSize;
@@ -32,18 +36,10 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
     internal AvaloniaPlatformWindow(
         PlatformWindowOptions options,
         Func<Window, (PlatformNativeHandles handles, IDisposable? owner)> createSurface,
-        Action<Event> enqueue,
-        Action redraw,
+        Action<uint> redraw,
         bool extendClientArea,
         bool useWindowIcon
     ) {
-        m_enqueue = evnt =>
-        {
-            if (!m_disposed)
-            {
-                enqueue(evnt);
-            }
-        };
         m_redraw = redraw;
         m_normalWidth = options.width;
         m_normalHeight = options.height;
@@ -68,6 +64,8 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         }
         try
         {
+            m_viewports.Add(window, windowID);
+            m_routes.Add(windowID, (window, windowID));
             window.Classes.Add("editor-workbench");
             window.Closing += OnClosing;
             window.PropertyChanged += (
@@ -77,7 +75,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
             {
                 if (args.Property == Window.WindowStateProperty || args.Property == Window.IsVisibleProperty)
                 {
-                    m_enqueue(new WindowVisibilityChangedEvent(windowID, IsPresentable(window)));
+                    EnqueuePrimary(new WindowVisibilityChangedEvent(windowID, IsPresentable(window)));
                 }
                 if (args.Property == Window.WindowStateProperty && window.WindowState != WindowState.Minimized)
                 {
@@ -91,20 +89,20 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
             window.Activated += (
                 _,
                 _
-            ) => m_enqueue(new WindowFocusChangedEvent(windowID, true));
+            ) => EnqueuePrimary(new WindowFocusChangedEvent(windowID, true));
             window.Deactivated += (
                 _,
                 _
-            ) => m_enqueue(new WindowFocusChangedEvent(windowID, false));
+            ) => EnqueuePrimary(new WindowFocusChangedEvent(windowID, false));
             window.SizeChanged += (
                 _,
                 _
-            ) => ReportResize(redraw);
+            ) => ReportResize();
             window.ScalingChanged += (
                 _,
                 _
-            ) => ReportResize(redraw);
-            this.input = new AvaloniaWindowInput(window, windowID, m_enqueue);
+            ) => ReportResize();
+            this.input = new AvaloniaWindowInput(window, windowID, EnqueuePrimary);
             (this.nativeHandles, m_surfaceOwner) = createSurface(window);
             if (options.visible)
             {
@@ -156,7 +154,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         if (!m_closeRequested && !m_disposed)
         {
             m_closeRequested = true;
-            m_enqueue(new WindowCloseEvent(windowID));
+            EnqueuePrimary(new WindowCloseEvent(windowID));
         }
     }
 
@@ -168,10 +166,13 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
             return;
         }
         m_disposed = true;
+        m_events.Clear();
+        m_redraws.Clear();
+        m_viewports.Clear();
+        m_routes.Clear();
         try
         {
             SetTextInput(null);
-            m_floatingWindows.Clear();
             window.Close();
         }
         finally
@@ -186,6 +187,32 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
     internal (int width, int height) normalSize => (m_normalWidth, m_normalHeight);
 
     internal WindowState lastVisibleState => m_lastVisibleState;
+
+    internal bool PollEvent(out Event? evnt)
+    {
+        // The previous close has now returned to the consumer for focus and input retirement.
+        if (m_retiringWindowID != 0)
+        {
+            m_availableIDs.Push(m_retiringWindowID);
+            m_retiringWindowID = 0;
+        }
+        while (m_events.TryDequeue(out (uint viewportID, Event evnt) pending))
+        {
+            if (pending.evnt is WindowCloseEvent close && close.windowID != windowID)
+            {
+                m_retiringWindowID = close.windowID;
+            }
+            else if (!m_routes.TryGetValue(pending.viewportID, out var route)
+                     || pending.evnt is not WindowEvent && !IsPresentable(route.host)
+            ) {
+                continue;
+            }
+            evnt = pending.evnt;
+            return true;
+        }
+        evnt = null;
+        return false;
+    }
 
     internal void RestorePlacement(AvaloniaWorkbenchLayout layout)
     {
@@ -207,43 +234,38 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         window.WindowState = layout.windowState;
     }
 
-    internal bool TryGetWindowID(
+    internal bool TryGetViewportID(
         Window host,
         out uint id
     ) {
-        if (m_disposed)
-        {
-            id = 0;
-            return false;
-        }
-        if (ReferenceEquals(host, window))
-        {
-            id = windowID;
-            return true;
-        }
-        return m_floatingWindows.TryGetValue(host, out id);
+        id = 0;
+        return IsPresentable(host) && m_viewports.TryGetValue(host, out id);
     }
 
-    internal bool ContainsWindowID(uint id) => !m_disposed && (id == windowID || m_floatingWindows.ContainsValue(id));
+    internal bool TryGetWindowID(
+        uint viewportID,
+        out uint id
+    ) {
+        if (m_routes.TryGetValue(viewportID, out (Window host, uint windowID) route) && IsPresentable(route.host))
+        {
+            id = route.windowID;
+            return true;
+        }
+        id = 0;
+        return false;
+    }
 
     internal void SetTextInput(PlatformTextInputRequest? request)
     {
         Window? host = null;
         if (request is not null)
         {
-            if (request.windowID == windowID)
+            foreach ((Window candidate, uint id) in m_routes.Values)
             {
-                host = window;
-            }
-            else
-            {
-                foreach ((Window candidate, uint id) in m_floatingWindows)
+                if (id == request.windowID && IsPresentable(candidate))
                 {
-                    if (id == request.windowID)
-                    {
-                        host = candidate;
-                        break;
-                    }
+                    host = candidate;
+                    break;
                 }
             }
         }
@@ -259,12 +281,15 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
     internal void TrackFloatingWindow(Window host)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        if (ReferenceEquals(host, window) || m_floatingWindows.ContainsKey(host))
+        if (m_viewports.ContainsKey(host))
         {
             return;
         }
-        uint id = checked(++m_nextWindowID);
-        m_floatingWindows.Add(host, id);
+        // Attachments retain a unique viewport identity even when the platform recycles a window ID.
+        uint viewportID = checked(++m_nextViewportID);
+        uint id = m_availableIDs.TryPop(out uint available) ? available : viewportID;
+        m_viewports.Add(host, viewportID);
+        m_routes.Add(viewportID, (host, id));
         _ = new AvaloniaWindowInput(host, id, Enqueue);
         host.Activated += (
             _,
@@ -305,21 +330,22 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
             {
                 SetTextInput(null);
             }
-            m_floatingWindows.Remove(host);
-            m_enqueue(new WindowCloseEvent(id));
+            m_viewports.Remove(host);
+            m_routes.Remove(viewportID);
+            m_events.Enqueue((viewportID, new WindowCloseEvent(id)));
         };
         if (host.IsActive)
         {
             Enqueue(new WindowFocusChangedEvent(id, true));
         }
 
-        bool IsCurrent() => m_floatingWindows.TryGetValue(host, out uint current) && current == id;
+        bool IsCurrent() => m_routes.ContainsKey(viewportID);
 
         void Enqueue(Event evnt)
         {
-            if (IsCurrent())
+            if (IsCurrent() && (evnt is WindowEvent || IsPresentable(host)))
             {
-                m_enqueue(evnt);
+                m_events.Enqueue((viewportID, evnt));
             }
         }
 
@@ -327,13 +353,47 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         {
             if (IsCurrent())
             {
-                m_enqueue(new WindowResizeEvent(id, (int)Math.Ceiling(host.ClientSize.Width), (int)Math.Ceiling(host.ClientSize.Height)));
-                m_redraw();
+                int logicalWidth = (int)Math.Ceiling(host.ClientSize.Width);
+                int logicalHeight = (int)Math.Ceiling(host.ClientSize.Height);
+                Enqueue(new WindowResizeEvent(id, logicalWidth, logicalHeight));
+                RequestRedraw(viewportID);
             }
         }
     }
 
     private bool IsPresentable(Window host) => host.IsVisible && host.WindowState != WindowState.Minimized;
+
+    private void EnqueuePrimary(Event evnt)
+    {
+        if (!m_disposed && (evnt is WindowEvent || IsPresentable(window)))
+        {
+            m_events.Enqueue((windowID, evnt));
+        }
+    }
+
+    private void RequestRedraw(uint viewportID)
+    {
+        if (m_redraws.Add(viewportID) && m_redraws.Count == 1)
+        {
+            Dispatcher.UIThread.Post(DispatchRedraw, DispatcherPriority.Loaded);
+        }
+    }
+
+    private void DispatchRedraw()
+    {
+        // One device frame draws every host. Prefer the primary when its presentation size also changed.
+        uint target = 0;
+        foreach (uint viewportID in m_redraws)
+        {
+            if (TryGetWindowID(viewportID, out uint id))
+            {
+                target = id;
+                if (target == windowID) break;
+            }
+        }
+        m_redraws.Clear();
+        if (target != 0) m_redraw(target);
+    }
 
     private void OnClosing(
         object? sender,
@@ -397,7 +457,7 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
         }
     }
 
-    private void ReportResize(Action redraw)
+    private void ReportResize()
     {
         if (!m_disposed)
         {
@@ -406,8 +466,8 @@ internal sealed class AvaloniaPlatformWindow : IPlatformWindow, INativeWindowSur
                 m_normalWidth = width;
                 m_normalHeight = height;
             }
-            m_enqueue(new WindowResizeEvent(windowID, width, height));
-            redraw();
+            EnqueuePrimary(new WindowResizeEvent(windowID, width, height));
+            RequestRedraw(windowID);
         }
     }
 

@@ -36,11 +36,7 @@ internal sealed class AvaloniaPresentationContext(
     public bool TryGetWindowID(
         uint viewportID,
         out uint windowID
-    ) {
-        bool known = window.ContainsWindowID(viewportID);
-        windowID = known ? viewportID : 0;
-        return known;
-    }
+    ) => window.TryGetWindowID(viewportID, out windowID);
 
     /// <inheritdoc/>
     public void SetLayoutFile(string? filePath)
@@ -127,7 +123,10 @@ internal sealed class AvaloniaPresentationContext(
         {
             throw new InvalidOperationException("A registered texture must be drawn within an active Avalonia viewport.");
         }
-        presenter.Draw(viewport, texture, source);
+        if (TopLevel.GetTopLevel(viewport) is Window host && window.TryGetViewportID(host, out _))
+        {
+            presenter.Draw(viewport, texture, source);
+        }
     }
 
     /// <inheritdoc/>
@@ -284,13 +283,13 @@ internal sealed class AvaloniaPresentationContext(
     private PresentationViewportInput? CaptureInput(AvaloniaViewport viewport)
     {
         if (TopLevel.GetTopLevel(viewport) is Window host
-            && window.TryGetWindowID(host, out uint windowID)
+            && window.TryGetViewportID(host, out uint viewportID)
             && viewport.TranslatePoint(viewport.imageRegion.TopLeft, host) is Point origin
             && viewport.TranslatePoint(viewport.imageRegion.BottomRight, host) is Point end
         ) {
             return new PresentationViewportInput(
                 viewport.id,
-                windowID,
+                viewportID,
                 new Vector2((float)origin.X, (float)origin.Y),
                 new Vector2((float)(end.X - origin.X), (float)(end.Y - origin.Y)),
                 host.IsActive && viewport.IsFocused,
