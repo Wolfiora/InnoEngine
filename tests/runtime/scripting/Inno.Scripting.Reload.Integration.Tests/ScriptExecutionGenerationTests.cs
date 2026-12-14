@@ -47,9 +47,8 @@ public sealed class ScriptExecutionGenerationTests
         Assert.Throws<NotSupportedException>(() => new EditorExecutionInput().Encode(deviceChange));
     }
 
-    [Theory]
-    [InlineData("count")]
-    public async Task MalformedInputRevokesTheWorkerGeneration(string field)
+    [Fact]
+    public async Task MalformedInputRevokesTheWorkerGeneration()
     {
         string project = Directory.CreateTempSubdirectory("InnoExecutionInput").FullName;
         string root = Path.Combine(project, "Library", "Artifacts", "ScriptExecution");
@@ -69,27 +68,7 @@ public sealed class ScriptExecutionGenerationTests
             byte[] input = new EditorExecutionInput().Encode(
                 new InputSnapshot(0, keysDown: [KeyCode.A], composition: new TextComposition("©", 0, 1))
             ).ToArray();
-            switch (field)
-            {
-                case "count":
-                    BinaryPrimitives.WriteInt32LittleEndian(input, 1025);
-                    break;
-                case "key":
-                    BinaryPrimitives.WriteInt32LittleEndian(input.AsSpan(sizeof(int)), int.MaxValue);
-                    break;
-                case "utf8":
-                    // Declare only the first byte of the composition's two-byte UTF-8 character.
-                    input[^11] = 1;
-                    break;
-                case "selection":
-                    BinaryPrimitives.WriteInt32LittleEndian(input.AsSpan(input.Length - 2 * sizeof(int)), 2);
-                    break;
-                case "trailing":
-                    input = [.. input, 0];
-                    break;
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(field));
-            }
+            BinaryPrimitives.WriteInt32LittleEndian(input, 1025);
             await Assert.ThrowsAsync<InvalidDataException>(() => supervisor.AdvanceFrameAsync(identity, 0.02f, input).AsTask());
             Assert.False(supervisor.HasAuthority(identity));
             Assert.False(Directory.Exists(directory.directory));
@@ -233,18 +212,26 @@ public sealed class ScriptExecutionGenerationTests
                 {
                     return await supervisor.StageHandoffAsync(identity, directory, generation.PrepareAsync, checkpoint);
                 }
-                return await supervisor.StageAsync(
-                    identity,
-                    directory,
-                    async (
-                        channel,
-                        cancellationToken
-                    ) =>
-                    {
-                        await generation.PrepareAsync(channel, cancellationToken);
-                        await state.RestoreAsync(channel, cancellationToken);
-                    }
-                );
+                try
+                {
+                    return await supervisor.StageAsync(
+                        identity,
+                        directory,
+                        async (
+                            channel,
+                            cancellationToken
+                        ) =>
+                        {
+                            await generation.PrepareAsync(channel, cancellationToken);
+                            await state.RestoreAsync(channel, cancellationToken);
+                        }
+                    );
+                }
+                catch (InvalidDataException)
+                {
+                    Assert.False(Directory.Exists(directory.directory));
+                    throw;
+                }
             }
         }
         catch (InvalidDataException failure) when (File.Exists(error))

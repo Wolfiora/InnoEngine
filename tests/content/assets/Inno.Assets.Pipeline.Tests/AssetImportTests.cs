@@ -374,10 +374,8 @@ public sealed class AssetImportTests : AssetLoaderFixture
         Assert.Equal(AssetImportStatus.Missing, tombstone!.status);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void StaleSourceReimportsAndUpdatesCanonicalInstanceInPlace(bool preserveTimestamp)
+    [Fact]
+    public void ChangedSourceReimportsInPlaceEvenWhenTheTimestampIsPreserved()
     {
         using var workspace = new TestWorkspace();
         workspace.WriteText("Text/reload.txt", "one");
@@ -389,10 +387,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
         DateTime sourceTime = File.GetLastWriteTimeUtc(sourcePath);
 
         workspace.WriteText("Text/reload.txt", "two");
-        if (preserveTimestamp)
-        {
-            File.SetLastWriteTimeUtc(sourcePath, sourceTime);
-        }
+        File.SetLastWriteTimeUtc(sourcePath, sourceTime);
         TextAsset after = Assert.IsType<TextAsset>(loader.Load(AssetPath.Project("Text/reload.txt"), typeof(TextAsset)));
 
         Assert.Same(before, after);
@@ -442,29 +437,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
     }
 
     [Fact]
-    public void FailedReimportKeepsPreviousCanonicalStateAndVersion()
-    {
-        using var workspace = new TestWorkspace();
-        workspace.WriteText("Data/stable.mutableasset", "one");
-        using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        MutableAsset asset = Assert.IsType<MutableAsset>(
-            loader.Load(AssetPath.Project("Data/stable.mutableasset"), typeof(MutableAsset))
-        );
-        long version = asset.contentVersion;
-
-        workspace.WriteText("Data/stable.mutableasset", "!invalid!");
-        Assert.False(loader.Import(AssetPath.Project("Data/stable.mutableasset")));
-        Assert.True(loader.TryGetInfo(AssetPath.Project("Data/stable.mutableasset"), out AssetInfo? info));
-        Assert.NotNull(info);
-        Assert.Equal(AssetImportStatus.Failed, info.status);
-        Assert.Contains(info.diagnostics, static value => value.Contains("InvalidDataException"));
-
-        Assert.Equal("one", asset.value);
-        Assert.Equal(version, asset.contentVersion);
-    }
-
-    [Fact]
-    public void FailedReimportPublishesCurrentDiagnosticUntilSuccessfulRetry()
+    public void FailedReimportPreservesTheCanonicalAssetAndReportsFailureUntilSuccessfulRetry()
     {
         using var workspace = new TestWorkspace();
         workspace.WriteText("Data/diagnostic.mutableasset", "valid");
@@ -473,12 +446,18 @@ public sealed class AssetImportTests : AssetLoaderFixture
         m_diagnostics.RegisterSink(sink);
         try
         {
-            MutableAsset asset = Assert.IsType<MutableAsset>(
-                loader.Load(AssetPath.Project("Data/diagnostic.mutableasset"), typeof(MutableAsset))
-            );
+            AssetPath path = AssetPath.Project("Data/diagnostic.mutableasset");
+            MutableAsset asset = Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset)));
+            long version = asset.contentVersion;
             workspace.WriteText("Data/diagnostic.mutableasset", "!invalid!");
 
-            Assert.False(loader.Import(AssetPath.Project("Data/diagnostic.mutableasset")));
+            Assert.False(loader.Import(path));
+            Assert.True(loader.TryGetInfo(path, out AssetInfo? info));
+            Assert.NotNull(info);
+            Assert.Equal(AssetImportStatus.Failed, info.status);
+            Assert.Contains(info.diagnostics, static value => value.Contains("InvalidDataException"));
+            Assert.Equal("valid", asset.value);
+            Assert.Equal(version, asset.contentVersion);
             DiagnosticReport report = Assert.Single(
                 sink.reports.Values.Where(value => (value.source.displayName == "Data/diagnostic.mutableasset"))
             );
@@ -487,7 +466,7 @@ public sealed class AssetImportTests : AssetLoaderFixture
             Assert.Equal(DiagnosticSeverity.Error, diagnostic.severity);
 
             workspace.WriteText("Data/diagnostic.mutableasset", "recovered");
-            Assert.True(loader.Import(AssetPath.Project("Data/diagnostic.mutableasset")));
+            Assert.True(loader.Import(path));
             Assert.DoesNotContain(
                 sink.reports.Values,
                 value => value.source.displayName == "Data/diagnostic.mutableasset"

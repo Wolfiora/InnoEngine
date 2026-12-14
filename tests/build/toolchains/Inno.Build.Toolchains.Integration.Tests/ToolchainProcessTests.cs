@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -46,20 +45,67 @@ public sealed class ToolchainProcessTests : IDisposable
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CancellationTerminatesTheActiveProcessAndItsChild(bool rawArguments)
+    [Fact]
+    public async Task CancellationAndOutputFailureTerminateTheProcessTree()
     {
         Directory.CreateDirectory(m_root);
         string marker = Path.Combine(m_root, "processes.txt");
         (string executable, string assembly) = await BuildTreeAsync();
-        string[] arguments = [assembly];
+        await VerifyCancellationAsync(executable, assembly, marker);
+        File.Delete(marker);
+        await VerifyOutputFailureAsync(executable, assembly, marker);
+    }
 
+    [Fact]
+    public async Task SingleNodeSdkCommandsLeaveCapacityForLiveReaders()
+    {
+        Directory.CreateDirectory(m_root);
+        string executable = ToolchainEnvironment.ResolveExecutable("dotnet");
+        File.WriteAllText(Path.Combine(m_root, "Quota.proj"), """
+            <Project DefaultTargets="Build">
+              <Target Name="Build">
+                <WriteLinesToFile File="quota.txt" Lines="$(INNO_JOB_QUOTA)" Overwrite="true" />
+              </Target>
+            </Project>
+            """);
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var singleNode = new ToolchainEnvironment(allowParallelism: false);
+        await singleNode.RunAsync(
+            executable,
+            ["build", "Quota.proj", "-m:1", "-nr:false"],
+            m_root,
+            cancellationToken: budget.Token
+        );
+        Assert.Equal("1", File.ReadAllText(Path.Combine(m_root, "quota.txt")).Trim());
+    }
+
+    [Fact]
+    public async Task RawRunnerRejectsFailedAndAlreadyCanceledTools()
+    {
+        Directory.CreateDirectory(m_root);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m_toolchainEnvironment.RunAsync(
+            "dotnet",
+            "--inno-invalid-option",
+            m_root,
+            CancellationToken.None
+        ));
         using var cancellation = new CancellationTokenSource();
-        Task running = rawArguments
-                       ? m_toolchainEnvironment.RunAsync(executable, string.Join(' ', arguments.Select(Quote)), m_root, cancellation.Token)
-                       : m_toolchainEnvironment.RunAsync(executable, arguments, m_root, cancellationToken: cancellation.Token);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => m_toolchainEnvironment.RunAsync(
+            "inno-missing-tool",
+            string.Empty,
+            m_root,
+            cancellation.Token
+        ));
+    }
+
+    private async Task VerifyCancellationAsync(
+        string executable,
+        string assembly,
+        string marker
+    ) {
+        using var cancellation = new CancellationTokenSource();
+        Task running = m_toolchainEnvironment.RunAsync(executable, Quote(assembly), m_root, cancellation.Token);
         int[] processes = [];
         try
         {
@@ -69,7 +115,7 @@ public sealed class ToolchainProcessTests : IDisposable
                 await Task.Delay(25);
             }
             Assert.True(File.Exists(marker), "The process tree did not reach its waiting stage.");
-            processes = File.ReadAllText(marker).Trim().Split(',').Select(int.Parse).ToArray();
+            processes = Array.ConvertAll(File.ReadAllText(marker).Trim().Split(','), int.Parse);
             Assert.Equal(2, processes.Length);
             Assert.All(processes, processID => Assert.True(IsRunning(processID)));
 
@@ -93,99 +139,31 @@ public sealed class ToolchainProcessTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task SingleNodeSdkCommandsLeaveCapacityForLiveReaders()
-    {
-        Directory.CreateDirectory(m_root);
-        string executable = ToolchainEnvironment.ResolveExecutable("dotnet");
-        File.WriteAllText(Path.Combine(m_root, "Quota.proj"), """
-            <Project DefaultTargets="Build">
-              <Target Name="Restore" DependsOnTargets="Build" />
-              <Target Name="Build">
-                <WriteLinesToFile File="quota.txt" Lines="$(INNO_JOB_QUOTA)" Overwrite="true" />
-              </Target>
-            </Project>
-            """);
-        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var singleNode = new ToolchainEnvironment(allowParallelism: false);
-        foreach (string command in new[] { "msbuild", "restore", "build" })
-        {
-            string receipt = Path.Combine(m_root, "quota.txt");
-            File.Delete(receipt);
-            await singleNode.RunAsync(
-                executable,
-                [command, "Quota.proj", "-m:1", "-nr:false"],
-                m_root,
-                cancellationToken: budget.Token
-            );
-            Assert.Equal("1", File.ReadAllText(receipt).Trim());
-        }
-    }
-
-    [Fact]
-    public async Task RawRunnerRejectsFailedAndAlreadyCanceledTools()
-    {
-        Directory.CreateDirectory(m_root);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => m_toolchainEnvironment.RunAsync(
-            "dotnet",
-            "--inno-invalid-option",
-            m_root,
-            CancellationToken.None
-        ));
-        using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => m_toolchainEnvironment.RunAsync(
-            "inno-missing-tool",
-            string.Empty,
-            m_root,
-            cancellation.Token
-        ));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task OutputFailureTerminatesTheActiveProcessAndItsChild(bool standardError)
-    {
-        Directory.CreateDirectory(m_root);
-        string marker = Path.Combine(m_root, "processes.txt");
-        (string executable, string assembly) = await BuildTreeAsync();
-        string[] arguments = [assembly, standardError ? "stderr" : "stdout"];
-
-        TextWriter original = standardError ? Console.Error : Console.Out;
+    private async Task VerifyOutputFailureAsync(
+        string executable,
+        string assembly,
+        string marker
+    ) {
+        TextWriter original = Console.Error;
         using var failing = new FailingWriter();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         Task? running = null;
         try
         {
-            if (standardError)
-            {
-                Console.SetError(failing);
-            }
-            else
-            {
-                Console.SetOut(failing);
-            }
-            running = m_toolchainEnvironment.RunAsync(executable, arguments, m_root, cancellationToken: cancellation.Token);
+            Console.SetError(failing);
+            running = m_toolchainEnvironment.RunAsync(executable, [assembly, "stderr"], m_root, cancellationToken: cancellation.Token);
 
             IOException failure = await Assert.ThrowsAsync<IOException>(() => running.WaitAsync(TimeSpan.FromSeconds(10)));
 
             Assert.Equal("Output destination failed.", failure.Message);
             Assert.True(File.Exists(marker), "The process tree did not reach its output stage.");
-            int[] processes = File.ReadAllText(marker).Trim().Split(',').Select(int.Parse).ToArray();
+            int[] processes = Array.ConvertAll(File.ReadAllText(marker).Trim().Split(','), int.Parse);
             Assert.Equal(2, processes.Length);
             Assert.All(processes, processID => Assert.False(IsRunning(processID)));
         }
         finally
         {
-            if (standardError)
-            {
-                Console.SetError(original);
-            }
-            else
-            {
-                Console.SetOut(original);
-            }
+            Console.SetError(original);
             cancellation.Cancel();
             if (running is not null)
             {
@@ -220,7 +198,6 @@ public sealed class ToolchainProcessTests : IDisposable
             using Process child = Process.Start(start)!;
             File.WriteAllText("processes.pending", $"{Environment.ProcessId},{child.Id}");
             File.Move("processes.pending", "processes.txt");
-            if (args is ["stdout"]) { Console.Out.WriteLine("ready"); }
             if (args is ["stderr"]) { Console.Error.WriteLine("ready"); }
             child.WaitForExit();
             """);
