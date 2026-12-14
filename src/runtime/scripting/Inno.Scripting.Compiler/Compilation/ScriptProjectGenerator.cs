@@ -73,7 +73,7 @@ internal sealed class ScriptProjectGenerator
         RemoveStalePluginProjectionFiles(options);
         string apiMapDirectory = Path.Combine(options.ideDirectory, "ScriptApiMaps");
         Directory.CreateDirectory(apiMapDirectory);
-        string codeAnalysisPath = CopyCodeAnalysisAssembly(options.ideDirectory);
+        string codeAnalysisPath = PublishCodeAnalysisAssembly(options, cancellationToken);
         var published = new Dictionary<(string root, string name, string fingerprint), string>();
         foreach (ScriptAssemblyInput assembly in userAssemblies)
         {
@@ -128,15 +128,35 @@ internal sealed class ScriptProjectGenerator
         m_cache.Collect(referenceRoot, published.Values.Select(Path.GetDirectoryName));
     }
 
-    private string CopyCodeAnalysisAssembly(string ideDirectory)
-    {
-        string analyzerDirectory = Path.Combine(ideDirectory, "Analyzers");
-        Directory.CreateDirectory(analyzerDirectory);
+    private string PublishCodeAnalysisAssembly(
+        ScriptCompilerOptions options,
+        CancellationToken cancellationToken
+    ) {
         string sourcePath = typeof(LogicalScriptingApiAnalyzer).Assembly.Location;
-        string destinationPath = Path.Combine(analyzerDirectory, Path.GetFileName(sourcePath));
-        // Publish project-owned bytes without inheriting the installed Editor's read-only mode.
-        m_atomicFile.WriteAllBytes(destinationPath, File.ReadAllBytes(sourcePath), overwrite: true);
-        return destinationPath;
+        byte[] image = File.ReadAllBytes(sourcePath);
+        string fingerprint = Convert.ToHexString(SHA256.HashData(image));
+        string fileName = Path.GetFileName(sourcePath);
+        // External IDEs do not participate in the reference cache's reader leases.
+        string root = Path.Combine(options.ideDirectory, "Analyzers", fingerprint);
+        for (int revision = 0; ; revision++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string path = m_paths.RequireUnlinkedPath(
+                options.projectRootDirectory,
+                Path.Combine(root, revision.ToString(System.Globalization.CultureInfo.InvariantCulture), fileName)
+            );
+            if (!File.Exists(path))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                m_atomicFile.WriteAllBytes(path, image, overwrite: false, cancellationToken);
+                return path;
+            }
+            using FileStream reader = File.OpenRead(path);
+            if (reader.Length == image.Length && Convert.ToHexString(SHA256.HashData(reader)) == fingerprint)
+            {
+                return path;
+            }
+        }
     }
 
     private string PublishReference(

@@ -642,7 +642,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     private void DisposeManager()
     {
         m_stopping = true;
-        if (m_manager is null) return;
+        if (m_manager is not { } manager) return;
 
         m_binding?.Dispose();
         if (m_liveProjection is { } projection)
@@ -650,44 +650,30 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
             projection.cancellation.Cancel();
             FinishLiveProjection(projection);
         }
-        m_manager.Dispose();
-        Task retirement = m_manager.retirement;
-        if (!retirement.IsCompleted)
+        try
         {
-            m_log.Write(LogLevel.Info, "Shutdown is retiring {0} authoring workers.", [m_authoring.workerCount]);
-        }
-        _ = retirement.ContinueWith(
-            static (
-                completed,
-                state
-            ) =>
+            try
             {
-                AggregateException failure = completed.Exception!.Flatten();
-                try
-                {
-                    ((Logger)state!).Write(LogLevel.Error, "Authoring retirement failed during shutdown: {0}", [failure]);
-                }
-                catch (ObjectDisposedException)
-                {
-                    // Shutdown may already have retired the project log router.
-                    System.Diagnostics.Trace.TraceError("Authoring retirement failed during shutdown: {0}", failure);
-                }
-            },
-            m_log,
-            CancellationToken.None,
-            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default
-        );
-        m_currentTicket?.MarkCanceled("Project scripting stopped before this request could activate.");
-        m_manager = null;
-        m_currentTicket = null;
-        m_compilation = null;
-        m_compilationTicket = null;
-        m_hideCompilationOnNextUpdate = false;
-        m_showCompilation = false;
-        m_blockFollowingUpdates = false;
-        m_activationFailure = null;
-        m_reports.ClearAll();
+                manager.Dispose();
+            }
+            finally
+            {
+                manager.retirement.GetAwaiter().GetResult();
+            }
+        }
+        finally
+        {
+            m_currentTicket?.MarkCanceled("Project scripting stopped before this request could activate.");
+            m_manager = null;
+            m_currentTicket = null;
+            m_compilation = null;
+            m_compilationTicket = null;
+            m_hideCompilationOnNextUpdate = false;
+            m_showCompilation = false;
+            m_blockFollowingUpdates = false;
+            m_activationFailure = null;
+            m_reports.ClearAll();
+        }
     }
 
     private sealed class ExecutionRegistration : IDisposable

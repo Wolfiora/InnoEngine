@@ -33,6 +33,7 @@ using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload.Integration.Tests;
 
+[Collection(nameof(ScriptProcessCollection))]
 public sealed class ScriptExecutionGenerationTests
 {
     [Fact]

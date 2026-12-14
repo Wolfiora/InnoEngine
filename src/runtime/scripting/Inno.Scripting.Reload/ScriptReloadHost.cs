@@ -760,8 +760,16 @@ public sealed class ScriptReloadHost : IDisposable
 
     private async Task WaitForDiscardAsync(Task discard)
     {
-        await discard.ConfigureAwait(false);
-        await m_authoring.retirement.ConfigureAwait(false);
+        await discard.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        Task retirement = Task.WhenAll(discard, m_authoring.retirement);
+        try
+        {
+            await retirement.ConfigureAwait(false);
+        }
+        catch when (retirement.Exception is not null)
+        {
+            throw retirement.Exception.Flatten();
+        }
     }
 
     private async Task DiscardAsync(

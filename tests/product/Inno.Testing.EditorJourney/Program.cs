@@ -85,9 +85,14 @@ internal sealed class Program
         int? exitCode = null;
         try
         {
-            int quota = JobResourceManager.instance.processCapacity - 1;
+            int capacity = JobResourceManager.instance.processCapacity;
+            if (!smoke && capacity < 2)
+            {
+                throw new InvalidOperationException("The Editor journey requires at least two process slots for the Editor and its CLI.");
+            }
+            int quota = Math.Max(1, capacity - 1);
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(timeout));
-            await using OwnedProcess editorProcess = await JobResourceManager.instance.StartProcessAsync(start, quota);
+            await using OwnedProcess editorProcess = await JobResourceManager.instance.StartProcessAsync(start, quota, deadline.Token);
             Process child = editorProcess.process;
             using (FileStream output = File.Create(stdout))
             using (FileStream errors = File.Create(stderr))
@@ -109,7 +114,7 @@ internal sealed class Program
                 }
                 catch (OperationCanceledException) when (deadline.IsCancellationRequested)
                 {
-                    if (OperatingSystem.IsMacOS() && smoke)
+                    if (OperatingSystem.IsMacOS() && smoke && capacity > 1)
                     {
                         await SystemCommandAsync(
                             "/usr/bin/sample",
