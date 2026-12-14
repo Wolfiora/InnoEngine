@@ -84,7 +84,8 @@ public sealed class BuildPipeline
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(generations);
         m_generations = generations;
-        m_compiler = compiler ?? throw new ArgumentNullException(nameof(compiler));
+        ArgumentNullException.ThrowIfNull(compiler);
+        m_compiler = compiler;
         ArgumentException.ThrowIfNullOrWhiteSpace(supportPackRoot);
         ArgumentNullException.ThrowIfNull(gameTargets);
         ArgumentNullException.ThrowIfNull(managedDeployments);

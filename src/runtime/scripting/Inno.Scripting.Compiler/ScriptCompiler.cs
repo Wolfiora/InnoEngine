@@ -82,6 +82,11 @@ public sealed class ScriptCompiler : IDisposable
     public int? processID => m_session?.processID;
 
     /// <summary>
+    /// Gets the additional source extensions supplied by the selected Editor presentation compiler.
+    /// </summary>
+    public IReadOnlyList<string> presentationSourceExtensions => m_options.presentationCompiler?.sourceExtensions ?? [];
+
+    /// <summary>
     /// Declares that tool admission must not depend on the exit of this project's live script workers.
     /// </summary>
     /// <returns>
@@ -93,11 +98,6 @@ public sealed class ScriptCompiler : IDisposable
         IDisposable? compiler = m_session?.RetainForSdkAdmission();
         return workers is null ? compiler : compiler is null ? workers : new WorkerRetention(compiler, workers);
     }
-
-    /// <summary>
-    /// Gets the additional source extensions supplied by the selected Editor presentation compiler.
-    /// </summary>
-    public IReadOnlyList<string> presentationSourceExtensions => m_options.presentationCompiler?.sourceExtensions ?? [];
 
     /// <summary>
     /// Regenerates IDE project files from a completed authoring compilation or the current source graph.
