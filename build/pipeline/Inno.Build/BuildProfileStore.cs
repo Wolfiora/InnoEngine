@@ -14,6 +14,7 @@ namespace Inno.Build;
 /// </remarks>
 public sealed class BuildProfileStore
 {
+    private readonly AtomicFile m_atomicFile = new();
     private readonly string m_path;
     private readonly SerializationRegistry m_serialization;
 
@@ -101,6 +102,6 @@ public sealed class BuildProfileStore
     {
         ArgumentNullException.ThrowIfNull(profile);
         profile.Validate();
-        AtomicFile.WriteAllBytes(m_path, m_serialization.Serialize(profile));
+        m_atomicFile.WriteAllBytes(m_path, m_serialization.Serialize(profile));
     }
 }

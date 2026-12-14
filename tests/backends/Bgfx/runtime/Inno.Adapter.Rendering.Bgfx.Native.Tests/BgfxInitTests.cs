@@ -9,22 +9,24 @@ public sealed class BgfxInitTests
     [Fact]
     public unsafe void InitAndShutdownShouldSucceed()
     {
+        using var module = new BgfxNativeModule();
+        bgfxContext native = module.context;
         bgfx.Init init;
-        bgfx.Raw.init_ctor(&init);
+        native.Raw.init_ctor(&init);
         init.type = bgfx.RendererType.Noop;
         init.resolution.width = 1;
         init.resolution.height = 1;
 
-        bool ok = bgfx.Raw.init(&init) != 0;
+        bool ok = native.Raw.init(&init) != 0;
         Assert.True(ok);
         try
         {
-            Assert.True(bgfx.Raw.get_caps() is not null);
-            Assert.Equal(bgfx.RendererType.Noop, bgfx.get_renderer_type());
+            Assert.True(native.Raw.get_caps() is not null);
+            Assert.Equal(bgfx.RendererType.Noop, native.get_renderer_type());
         }
         finally
         {
-            bgfx.shutdown();
+            native.shutdown();
         }
     }
 }

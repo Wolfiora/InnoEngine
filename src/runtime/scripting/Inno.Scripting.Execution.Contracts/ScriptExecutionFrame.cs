@@ -11,7 +11,7 @@ namespace Inno.Scripting.Execution;
 /// <summary>
 /// Exchanges frame and preparation commands over an authenticated execution channel.
 /// </summary>
-public static class ScriptExecutionFrame
+public sealed class ScriptExecutionFrame
 {
     private const byte ADVANCE = 5;
     private const byte ADVANCED = 6;
@@ -34,6 +34,7 @@ public static class ScriptExecutionFrame
     private const byte EDIT_OBJECT = 23;
     private const byte ADVANCED_WITH_CHANGES = 24;
     private const byte RENDERED_WITH_CHANGES = 25;
+    private const byte RENDER_PREVIEW = 28;
     private const int NAME_LIMIT = 1024;
     private const int RENDER_WIDTH_OFFSET = 1 + sizeof(long);
     private const int RENDER_HEIGHT_OFFSET = RENDER_WIDTH_OFFSET + sizeof(int);
@@ -82,7 +83,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// Whether the hierarchy changed and the current text input request, if any.
     /// </returns>
-    public static async Task<(bool changed, ScriptExecutionTextInput? textInput)> AdvanceAsync(
+    public async Task<(bool changed, ScriptExecutionTextInput? textInput)> AdvanceAsync(
         ScriptExecutionChannel channel,
         float deltaTime,
         ReadOnlyMemory<byte> input,
@@ -121,7 +122,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// Whether scene membership or hierarchy changed, an authenticated image when ready and the text input request.
     /// </returns>
-    public static async ValueTask<(
+    public async ValueTask<(
         bool changed,
         ScriptExecutionRenderedFrame? output,
         ScriptExecutionTextInput? textInput
@@ -134,30 +135,44 @@ public static class ScriptExecutionFrame
         CancellationToken cancellationToken
     ) {
         await SendFrameAsync(channel, ADVANCE_WITH_OUTPUT, deltaTime, size, input, cancellationToken).ConfigureAwait(false);
-        byte[]? response = await channel.ReadAsync(RENDER_HEADER_SIZE + ScriptExecutionTextInput.SIZE, cancellationToken)
-            .ConfigureAwait(false);
-        if (response is [ADVANCED or ADVANCED_WITH_CHANGES, ..])
+        return await ReadOutputAsync(channel, identity, size, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Requests a detached image of the addressed preview without ticking the simulation.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated connection after addressing a preview.
+    /// </param>
+    /// <param name="identity">
+    /// The active execution generation.
+    /// </param>
+    /// <param name="size">
+    /// Requested physical output dimensions.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels this exchange and invalidates the connection.
+    /// </param>
+    /// <returns>
+    /// A fresh image or null when this world cannot produce output.
+    /// </returns>
+    public async ValueTask<ScriptExecutionRenderedFrame?> RenderPreviewAsync(
+        ScriptExecutionChannel channel,
+        ScriptExecutionIdentity identity,
+        (int width, int height) size,
+        CancellationToken cancellationToken
+    ) {
+        await SendFrameAsync(channel, RENDER_PREVIEW, 0, size, default, cancellationToken).ConfigureAwait(false);
+        (
+            bool changed,
+            ScriptExecutionRenderedFrame? output,
+            ScriptExecutionTextInput? textInput
+        ) = await ReadOutputAsync(channel, identity, size, cancellationToken).ConfigureAwait(false);
+        if (changed || textInput is not null)
         {
-            return (response[0] == ADVANCED_WITH_CHANGES, null, ScriptExecutionTextInput.Read(response.AsSpan(1)));
+            throw new InvalidDataException("Preview rendering cannot change world state or text input.");
         }
-        if (response is null || response.Length < RENDER_HEADER_SIZE
-            || response[0] is not (RENDERED or RENDERED_WITH_CHANGES)
-        ) {
-            throw new InvalidDataException("The script execution worker did not complete the rendered frame.");
-        }
-        ScriptExecutionTextInput? textInput = ScriptExecutionTextInput.Read(response.AsSpan(RENDER_HEADER_SIZE));
-        long frameNumber = BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(1));
-        int width = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(RENDER_WIDTH_OFFSET));
-        int height = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(RENDER_HEIGHT_OFFSET));
-        int bytes = ScriptExecutionRenderedFrame.GetPixelSize(width, height);
-        if (frameNumber <= 0 || bytes == 0 || size != (width, height))
-        {
-            throw new InvalidDataException("The script execution image metadata is invalid.");
-        }
-        byte[] pixels = GC.AllocateUninitializedArray<byte>(bytes);
-        await channel.ReadFrameIntoAsync(pixels, cancellationToken).ConfigureAwait(false);
-        var image = new ScriptExecutionRenderedFrame(identity, frameNumber, width, height, pixels);
-        return (response[0] == RENDERED_WITH_CHANGES, image, textInput);
+        return output;
     }
 
     /// <summary>
@@ -181,7 +196,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// Completion after transferring the response and any image bytes.
     /// </returns>
-    public static async ValueTask ReplyWithOutputAsync(
+    public async ValueTask ReplyWithOutputAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionRenderedFrame? output,
         ScriptExecutionTextInput? textInput,
@@ -209,7 +224,11 @@ public static class ScriptExecutionFrame
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(RENDER_WIDTH_OFFSET), output.width);
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(RENDER_HEIGHT_OFFSET), output.height);
         await channel.WriteAsync(header, cancellationToken).ConfigureAwait(false);
-        await channel.WriteAsync(output.pixels, cancellationToken).ConfigureAwait(false);
+        for (int offset = 0; offset < bytes; offset += ScriptExecutionChannel.FRAME_LIMIT)
+        {
+            int count = Math.Min(bytes - offset, ScriptExecutionChannel.FRAME_LIMIT);
+            await channel.WriteAsync(output.pixels.Slice(offset, count), cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -227,7 +246,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// The detached scene set, or null if the worker declined the capture.
     /// </returns>
-    public static async ValueTask<ScriptExecutionSceneSet?> CaptureAsync(
+    public async ValueTask<ScriptExecutionSceneSet?> CaptureAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionSceneJournal? journal,
         CancellationToken cancellationToken
@@ -245,7 +264,16 @@ public static class ScriptExecutionFrame
         }
         ScriptExecutionSceneSet? scenes = await ScriptExecutionSceneSet.ReceiveAsync(channel, journal, cancellationToken)
             .ConfigureAwait(false);
-        return scenes ?? throw new EndOfStreamException("The script execution worker closed during scene capture.");
+        if (scenes is null)
+        {
+            throw new EndOfStreamException("The script execution worker closed during scene capture.");
+        }
+        ScriptExecutionWorldState? state = await ReceiveStateAsync(channel, cancellationToken).ConfigureAwait(false);
+        if (state is null || state.sceneIDs.Count != scenes.scenes.Count || state.activeSceneID != scenes.activeSceneID)
+        {
+            throw new InvalidDataException("The captured scene identities do not match the checkpoint.");
+        }
+        return scenes with { capturedState = state };
     }
 
     /// <summary>
@@ -266,7 +294,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// Completion after the candidate acknowledges restoration.
     /// </returns>
-    public static async Task RestorePreparationAsync(
+    public async Task RestorePreparationAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionSceneSet sceneSet,
         ScriptExecutionSceneJournal? journal,
@@ -290,7 +318,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// The detached world state, or null when the world exceeds the query's scene budget.
     /// </returns>
-    public static async ValueTask<ScriptExecutionWorldState?> ReadStateAsync(
+    public async ValueTask<ScriptExecutionWorldState?> ReadStateAsync(
         ScriptExecutionChannel channel,
         CancellationToken cancellationToken
     ) {
@@ -317,7 +345,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// The initial state, or null when the worker rejected the preview.
     /// </returns>
-    public static async ValueTask<ScriptExecutionWorldState?> OpenPreviewAsync(
+    public async ValueTask<ScriptExecutionWorldState?> OpenPreviewAsync(
         ScriptExecutionChannel channel,
         Guid previewID,
         ScriptExecutionPreviewStart start,
@@ -344,7 +372,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// Completion after sending the address.
     /// </returns>
-    public static ValueTask AddressPreviewAsync(
+    public ValueTask AddressPreviewAsync(
         ScriptExecutionChannel channel,
         Guid previewID,
         CancellationToken cancellationToken
@@ -365,7 +393,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// Completion after the worker confirms disposal.
     /// </returns>
-    public static async ValueTask ClosePreviewAsync(
+    public async ValueTask ClosePreviewAsync(
         ScriptExecutionChannel channel,
         Guid previewID,
         CancellationToken cancellationToken
@@ -389,7 +417,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// Validated detached property request.
     /// </returns>
-    public static byte[] CreatePropertyRequest(
+    public byte[] CreatePropertyRequest(
         Guid target,
         string name
     ) {
@@ -414,7 +442,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// Persistent identity and serialized member name.
     /// </returns>
-    public static (Guid target, string name) DecodePropertyRequest(ReadOnlyMemory<byte> request)
+    public (Guid target, string name) DecodePropertyRequest(ReadOnlyMemory<byte> request)
     {
         if (request.Length <= 1 + GUID_SIZE || request.Length > 1 + GUID_SIZE + NAME_LIMIT || request.Span[0] != READ_PROPERTY)
         {
@@ -444,7 +472,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// Detached JSON, or null for an unavailable property.
     /// </returns>
-    public static async ValueTask<string?> ReadPropertyAsync(
+    public async ValueTask<string?> ReadPropertyAsync(
         ScriptExecutionChannel channel,
         ReadOnlyMemory<byte> request,
         CancellationToken cancellationToken
@@ -478,7 +506,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// Completion of the bounded reply.
     /// </returns>
-    public static ValueTask ReplyToPropertyAsync(
+    public ValueTask ReplyToPropertyAsync(
         ScriptExecutionChannel channel,
         string? json,
         CancellationToken cancellationToken
@@ -505,36 +533,46 @@ public static class ScriptExecutionFrame
     /// <param name="changes">
     /// A single bounded property payload, or empty to read.
     /// </param>
+    /// <param name="control">
+    /// The ordered operation owner for this worker generation.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the connection on an interrupted exchange.
     /// </param>
     /// <returns>
     /// Detached snapshots on read, empty memory on successful write, or null for a rejection.
     /// </returns>
-    public static async ValueTask<ReadOnlyMemory<byte>?> InspectObjectAsync(
+    public async ValueTask<ReadOnlyMemory<byte>?> InspectObjectAsync(
         ScriptExecutionChannel channel,
         Guid target,
         ReadOnlyMemory<byte> changes,
+        ScriptExecutionControl control,
         CancellationToken cancellationToken
     ) {
         if (target == Guid.Empty || changes.Length > ScriptExecutionChannel.FRAME_LIMIT)
         {
             throw new ArgumentException("A live object and a bounded property payload are required.");
         }
-        var request = new byte[1 + GUID_SIZE];
+        ArgumentNullException.ThrowIfNull(control);
+        var request = new byte[1 + ScriptExecutionControl.STAMP_SIZE + GUID_SIZE];
         request[0] = changes.IsEmpty ? INSPECT_OBJECT : EDIT_OBJECT;
-        target.TryWriteBytes(request.AsSpan(1));
+        control.Issue(request.AsSpan(1));
+        target.TryWriteBytes(request.AsSpan(1 + ScriptExecutionControl.STAMP_SIZE));
         await channel.WriteAsync(request, cancellationToken).ConfigureAwait(false);
         if (!changes.IsEmpty)
         {
             await channel.WriteAsync(changes, cancellationToken).ConfigureAwait(false);
         }
-        byte[]? response = await channel.ReadAsync(1, cancellationToken).ConfigureAwait(false);
-        if (response is [PROPERTY_UNAVAILABLE])
+        byte[]? response = await channel.ReadAsync(1 + sizeof(long), cancellationToken).ConfigureAwait(false);
+        if (response is not { Length: 1 + sizeof(long) } || BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(1)) != control.sequence)
+        {
+            throw new InvalidDataException("The Inspector receipt is missing or out of order.");
+        }
+        if (response[0] == PROPERTY_UNAVAILABLE)
         {
             return null;
         }
-        if (response is not [PROPERTY])
+        if (response[0] != PROPERTY)
         {
             throw new InvalidDataException("Invalid object property response.");
         }
@@ -555,23 +593,32 @@ public static class ScriptExecutionFrame
     /// <param name="result">
     /// Property bytes for a read, empty memory for a committed write, or null for rejection.
     /// </param>
+    /// <param name="control">
+    /// The ordered operation owner for this worker generation.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the response.
     /// </param>
     /// <returns>
     /// Completion after writing the receipt and any requested property data.
     /// </returns>
-    public static async ValueTask ReplyToInspectionAsync(
+    public async ValueTask ReplyToInspectionAsync(
         ScriptExecutionChannel channel,
         ReadOnlyMemory<byte>? result,
+        ScriptExecutionControl control,
         CancellationToken cancellationToken
     ) {
+        ArgumentNullException.ThrowIfNull(control);
+        var response = new byte[1 + sizeof(long)];
+        BinaryPrimitives.WriteInt64LittleEndian(response.AsSpan(1), control.sequence);
         if (result is not { } data || data.Length > ScriptExecutionChannel.FRAME_LIMIT)
         {
-            await channel.WriteAsync(new byte[] { PROPERTY_UNAVAILABLE }, cancellationToken).ConfigureAwait(false);
+            response[0] = PROPERTY_UNAVAILABLE;
+            await channel.WriteAsync(response, cancellationToken).ConfigureAwait(false);
             return;
         }
-        await channel.WriteAsync(new byte[] { PROPERTY }, cancellationToken).ConfigureAwait(false);
+        response[0] = PROPERTY;
+        await channel.WriteAsync(response, cancellationToken).ConfigureAwait(false);
         if (!data.IsEmpty)
         {
             await channel.WriteAsync(data, cancellationToken).ConfigureAwait(false);
@@ -590,7 +637,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// The command, elapsed time, detached input and requested output size. Null indicates the Editor closed the connection.
     /// </returns>
-    public static async ValueTask<(
+    public async ValueTask<(
         ScriptExecutionWorldCommand command,
         float deltaTime,
         ReadOnlyMemory<byte> input,
@@ -604,6 +651,21 @@ public static class ScriptExecutionFrame
         if (request is null)
         {
             return null;
+        }
+        if (request.Length == ScriptExecutionControl.HEADER_SIZE && request[0] == ScriptExecutionControl.COMMAND)
+        {
+            int length = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(46));
+            if (length is < 0 or > INPUT_BYTES_LIMIT)
+            {
+                throw new InvalidDataException("The Play sample exceeds its input budget.");
+            }
+            if (length > 0)
+            {
+                int offset = request.Length;
+                Array.Resize(ref request, offset + length);
+                await channel.ReadFrameIntoAsync(request.AsMemory(offset), cancellationToken).ConfigureAwait(false);
+            }
+            return (ScriptExecutionWorldCommand.Control, 0, request, default);
         }
         if (request is [CAPTURE])
         {
@@ -621,9 +683,9 @@ public static class ScriptExecutionFrame
         {
             return (ScriptExecutionWorldCommand.ReadProperty, 0, request, default);
         }
-        if (request.Length == 1 + GUID_SIZE && request[0] is INSPECT_OBJECT or EDIT_OBJECT)
+        if (request.Length == 1 + ScriptExecutionControl.STAMP_SIZE + GUID_SIZE && request[0] is INSPECT_OBJECT or EDIT_OBJECT)
         {
-            if (new Guid(request.AsSpan(1)) == Guid.Empty)
+            if (new Guid(request.AsSpan(1 + ScriptExecutionControl.STAMP_SIZE)) == Guid.Empty)
             {
                 throw new InvalidDataException("An inspection target must have a persistent identity.");
             }
@@ -632,9 +694,9 @@ public static class ScriptExecutionFrame
             {
                 byte[] changes = await channel.ReadAsync(cancellationToken).ConfigureAwait(false)
                                  ?? throw new EndOfStreamException("Missing object property changes.");
-                var combined = new byte[GUID_SIZE + changes.Length];
+                var combined = new byte[inspection.Length + changes.Length];
                 inspection.CopyTo(combined);
-                changes.CopyTo(combined, GUID_SIZE);
+                changes.CopyTo(combined, inspection.Length);
                 inspection = combined;
             }
             return (ScriptExecutionWorldCommand.InspectObject, 0, inspection, default);
@@ -653,7 +715,7 @@ public static class ScriptExecutionFrame
             };
             return (operation, 0, request.AsMemory(1), default);
         }
-        if (request.Length < REQUEST_SIZE || request[0] is not (ADVANCE or ADVANCE_WITH_OUTPUT))
+        if (request.Length < REQUEST_SIZE || request[0] is not (ADVANCE or ADVANCE_WITH_OUTPUT or RENDER_PREVIEW))
         {
             throw new InvalidDataException("The script execution worker expected a frame request.");
         }
@@ -662,12 +724,19 @@ public static class ScriptExecutionFrame
         {
             throw new InvalidDataException("The script execution frame has an invalid elapsed time.");
         }
-        ScriptExecutionWorldCommand command = request[0] == ADVANCE
-                                              ? ScriptExecutionWorldCommand.Advance
-                                              : ScriptExecutionWorldCommand.AdvanceWithOutput;
+        ScriptExecutionWorldCommand command = request[0] switch
+        {
+            ADVANCE => ScriptExecutionWorldCommand.Advance,
+            ADVANCE_WITH_OUTPUT => ScriptExecutionWorldCommand.AdvanceWithOutput,
+            _ => ScriptExecutionWorldCommand.RenderPreview
+        };
+        if (command == ScriptExecutionWorldCommand.RenderPreview && (request.Length != REQUEST_SIZE || deltaTime != 0))
+        {
+            throw new InvalidDataException("Preview rendering cannot advance simulation or carry input.");
+        }
         int width = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(WIDTH_OFFSET));
         int height = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(HEIGHT_OFFSET));
-        if (command == ScriptExecutionWorldCommand.AdvanceWithOutput
+        if (command != ScriptExecutionWorldCommand.Advance
             ? ScriptExecutionRenderedFrame.GetPixelSize(width, height) == 0
             : width != 0 || height != 0
         ) {
@@ -695,7 +764,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// Completion after sending the reply.
     /// </returns>
-    public static async ValueTask ReplyToCaptureAsync(
+    public async ValueTask ReplyToCaptureAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionSceneSet? sceneSet,
         ScriptExecutionSceneJournal? journal,
@@ -707,6 +776,7 @@ public static class ScriptExecutionFrame
         if (sceneSet is not null)
         {
             Guid revision = await sceneSet.WriteAsync(channel, journal, cancellationToken).ConfigureAwait(false);
+            await ReplyToStateAsync(channel, sceneSet.capturedState, cancellationToken).ConfigureAwait(false);
             journal?.Commit(revision, sceneSet.scenes);
         }
     }
@@ -726,7 +796,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// Completion after the reply is sent.
     /// </returns>
-    public static ValueTask ReplyToStateAsync(
+    public ValueTask ReplyToStateAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionWorldState? state,
         CancellationToken cancellationToken
@@ -765,7 +835,7 @@ public static class ScriptExecutionFrame
     /// <returns>
     /// Completion after the acknowledgement is sent.
     /// </returns>
-    public static ValueTask AcknowledgeAsync(
+    public ValueTask AcknowledgeAsync(
         ScriptExecutionChannel channel,
         bool changed,
         CancellationToken cancellationToken
@@ -824,6 +894,46 @@ public static class ScriptExecutionFrame
         return state;
     }
 
+    private static async ValueTask<(
+        bool changed,
+        ScriptExecutionRenderedFrame? output,
+        ScriptExecutionTextInput? textInput
+    )> ReadOutputAsync(
+        ScriptExecutionChannel channel,
+        ScriptExecutionIdentity identity,
+        (int width, int height) size,
+        CancellationToken cancellationToken
+    ) {
+        byte[]? response = await channel.ReadAsync(RENDER_HEADER_SIZE + ScriptExecutionTextInput.SIZE, cancellationToken)
+            .ConfigureAwait(false);
+        if (response is [ADVANCED or ADVANCED_WITH_CHANGES, ..])
+        {
+            return (response[0] == ADVANCED_WITH_CHANGES, null, ScriptExecutionTextInput.Read(response.AsSpan(1)));
+        }
+        if (response is null || response.Length < RENDER_HEADER_SIZE
+            || response[0] is not (RENDERED or RENDERED_WITH_CHANGES)
+        ) {
+            throw new InvalidDataException("The script execution worker did not complete the rendered frame.");
+        }
+        ScriptExecutionTextInput? textInput = ScriptExecutionTextInput.Read(response.AsSpan(RENDER_HEADER_SIZE));
+        long frameNumber = BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(1));
+        int width = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(RENDER_WIDTH_OFFSET));
+        int height = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(RENDER_HEIGHT_OFFSET));
+        int bytes = ScriptExecutionRenderedFrame.GetPixelSize(width, height);
+        if (frameNumber <= 0 || bytes == 0 || size != (width, height))
+        {
+            throw new InvalidDataException("The script execution image metadata is invalid.");
+        }
+        byte[] pixels = GC.AllocateUninitializedArray<byte>(bytes);
+        for (int offset = 0; offset < bytes; offset += ScriptExecutionChannel.FRAME_LIMIT)
+        {
+            int count = Math.Min(bytes - offset, ScriptExecutionChannel.FRAME_LIMIT);
+            await channel.ReadFrameIntoAsync(pixels.AsMemory(offset, count), cancellationToken).ConfigureAwait(false);
+        }
+        var image = new ScriptExecutionRenderedFrame(identity, frameNumber, width, height, pixels);
+        return (response[0] == RENDERED_WITH_CHANGES, image, textInput);
+    }
+
     private static ValueTask SendFrameAsync(
         ScriptExecutionChannel channel,
         byte command,
@@ -841,7 +951,7 @@ public static class ScriptExecutionFrame
         {
             throw new ArgumentOutOfRangeException(nameof(input));
         }
-        if (command == ADVANCE_WITH_OUTPUT && ScriptExecutionRenderedFrame.GetPixelSize(size.width, size.height) == 0)
+        if (command != ADVANCE && ScriptExecutionRenderedFrame.GetPixelSize(size.width, size.height) == 0)
         {
             throw new ArgumentOutOfRangeException(nameof(size));
         }

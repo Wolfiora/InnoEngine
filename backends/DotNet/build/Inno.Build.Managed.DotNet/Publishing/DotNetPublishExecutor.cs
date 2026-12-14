@@ -10,12 +10,14 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Build.Managed.DotNet;
 
-internal static class DotNetPublishExecutor
+internal sealed class DotNetPublishExecutor
 {
-    internal static async ValueTask<ManagedDeploymentResult> PublishAsync(
+    internal async ValueTask<ManagedDeploymentResult> PublishAsync(
         DotNetPublishRequest request,
         CancellationToken cancellationToken
     ) {
+        var dotNetSdkEnvironment = new DotNetSdkEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment();
         ManagedDeploymentRequest publication = request.publication;
         if (!Directory.Exists(publication.codeInputDirectory))
         {
@@ -73,11 +75,11 @@ internal static class DotNetPublishExecutor
         await using var error = new TailLogWriter(Path.Combine(publication.logDirectory, "managed-error.log"));
         try
         {
-            await ToolchainEnvironment.RunAsync(
+            await toolchainEnvironment.RunAsync(
                 request.sdk.hostPath,
                 arguments,
                 workspace.toolPath,
-                DotNetSdkEnvironment.Create(request.sdk.hostPath),
+                dotNetSdkEnvironment.Create(request.sdk.hostPath),
                 output,
                 error,
                 cancellationToken

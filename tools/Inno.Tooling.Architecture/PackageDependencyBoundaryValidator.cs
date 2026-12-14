@@ -5,9 +5,9 @@ using System.Xml.Linq;
 
 namespace Inno.Tooling.Architecture;
 
-internal static class PackageDependencyBoundaryValidator
+internal sealed class PackageDependencyBoundaryValidator
 {
-    internal static void Validate(
+    internal void Validate(
         string project,
         XDocument document,
         ICollection<string> failures

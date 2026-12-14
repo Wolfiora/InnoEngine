@@ -10,12 +10,11 @@ using Inno.Core.IO;
 
 namespace Inno.Build.TaskHosting;
 
-internal static class TaskRuntimeBuildScope
+internal sealed class TaskRuntimeBuildScope(IBuildEngine4 engine)
 {
     private const string PREFIX = "Inno.TaskRuntime.Build/";
 
-    internal static ITaskItem[]? Read(
-        IBuildEngine4 engine,
+    internal ITaskItem[]? Read(
         string identity,
         string load,
         bool verifyOutputs = true,
@@ -58,8 +57,7 @@ internal static class TaskRuntimeBuildScope
         }
     }
 
-    internal static void Register(
-        IBuildEngine4 engine,
+    internal void Register(
         string identity,
         ITaskItem[] outputs
     ) {

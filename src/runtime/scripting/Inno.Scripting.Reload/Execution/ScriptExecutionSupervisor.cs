@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Core.Jobs;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Execution;
 
@@ -17,7 +18,10 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private static readonly TimeSpan PREPARATION_TIMEOUT = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan FRAME_TIMEOUT = TimeSpan.FromSeconds(5);
 
+    private readonly ScriptExecutionFrame m_frames = new();
+    private readonly ScriptWorkerBudget m_workerBudget;
     private readonly Func<ProcessStartInfo> m_launch;
+    private readonly SemaphoreSlim m_commands = new(1, 1);
     private readonly SemaphoreSlim m_changes = new(1, 1);
     private readonly Guid m_productBuildID;
     private ProcessSlot? m_active;
@@ -39,8 +43,28 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     public ScriptExecutionSupervisor(
         Guid productBuildID,
         Func<ProcessStartInfo> launch
+    ) : this(productBuildID, launch, new ScriptWorkerBudget()) {}
+
+    /// <summary>
+    /// Creates a supervisor that shares an Editor's replacement capacity with Authoring.
+    /// </summary>
+    /// <param name="productBuildID">
+    /// The shipped Editor entry's build identity.
+    /// </param>
+    /// <param name="launch">
+    /// Creates fresh launch options for the matching product entry.
+    /// </param>
+    /// <param name="workerBudget">
+    /// The project-owned budget shared with the Authoring role.
+    /// </param>
+    public ScriptExecutionSupervisor(
+        Guid productBuildID,
+        Func<ProcessStartInfo> launch,
+        ScriptWorkerBudget workerBudget
     ) {
         ArgumentNullException.ThrowIfNull(launch);
+        ArgumentNullException.ThrowIfNull(workerBudget);
+        m_workerBudget = workerBudget;
         m_productBuildID = productBuildID;
         m_launch = launch;
     }
@@ -262,7 +286,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             refresh.CancelAfter(FRAME_TIMEOUT);
             try
             {
-                await ScriptExecutionFrame.RestorePreparationAsync(
+                await m_frames.RestorePreparationAsync(
                     next.channel!,
                     checkpoint.sceneSet,
                     next.journal,
@@ -311,7 +335,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     public bool TryPublish(
         ScriptExecutionIdentity candidate,
         ScriptExecutionIdentity? expectedActive
-    ) => TryPublishWithRetirement(candidate, expectedActive, out _);
+    ) => TryPublishWithRetirement(candidate, expectedActive, out _, out _);
 
     /// <summary>
     /// Determines whether this generation may submit authoritative changes.
@@ -475,7 +499,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         try
         {
             ProcessSlot? active = m_active?.identity.sessionID == sessionID ? m_active : null;
-            if (active is not null && !active.TryCloseExchanges(expectedVersion: null, sameSession: false))
+            if (active is not null && !active.TryCloseExchanges(expectedVersion: null, sameSession: false, out _))
             {
                 return false;
             }
@@ -531,12 +555,24 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
     }
 
+    internal ScriptExecutionArtifacts RetainDeployment(ScriptExecutionIdentity identity)
+    {
+        if (Volatile.Read(ref m_active) is not { } active || active.identity != identity
+            || active.artifactLease is not ScriptExecutionArtifacts artifacts
+        ) {
+            throw new InvalidOperationException("The published deployment is no longer available.");
+        }
+        return artifacts.Retain();
+    }
+
     internal bool TryPublishWithRetirement(
         ScriptExecutionIdentity candidate,
         ScriptExecutionIdentity? expectedActive,
-        out Task retirement
+        out Task retirement,
+        out bool requiresRefresh
     ) {
         retirement = Task.CompletedTask;
+        requiresRefresh = false;
         if (!m_changes.Wait(0))
         {
             return false;
@@ -549,8 +585,13 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ) {
                 return false;
             }
-            if (m_active is { } active && !active.TryCloseExchanges(next.sourceVersion, active.identity.sessionID == candidate.sessionID))
-            {
+            if (m_active is { } active
+                && !active.TryCloseExchanges(
+                    next.sourceVersion,
+                    active.identity.sessionID == candidate.sessionID,
+                    out requiresRefresh
+                )
+            ) {
                 return false;
             }
             // Publication ends the candidate restore stream. Live capture starts with a full checkpoint.
@@ -561,7 +602,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             m_candidateReady = false;
             if (m_secondary is { } previous)
             {
-                m_secondaryRetirement = Task.Run(() => RetireSlotAsync(previous));
+                m_secondaryRetirement = JobResourceManager.instance.RunShutdownAsync(() => RetireSlotAsync(previous));
                 retirement = m_secondaryRetirement;
             }
             return true;
@@ -570,6 +611,24 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         {
             m_changes.Release();
         }
+    }
+
+    internal async Task<ScriptExecutionReceipt> ControlAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionOperation operation,
+        int frames = 0,
+        ReadOnlyMemory<byte> input = default,
+        (int width, int height) size = default
+    ) {
+        WorldReply reply = await ExchangeWorldAsync(
+            identity,
+            ScriptExecutionWorldCommand.Control,
+            size: size,
+            input: input,
+            operation: operation,
+            frames: frames
+        ).ConfigureAwait(false);
+        return reply.receipt ?? throw new InvalidOperationException("The published generation rejected the Play barrier.");
     }
 
     internal async ValueTask<ReadOnlyMemory<byte>> InspectObjectAsync(
@@ -596,13 +655,33 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         string name,
         Guid previewID = default
     ) {
-        byte[] request = ScriptExecutionFrame.CreatePropertyRequest(target, name);
+        byte[] request = m_frames.CreatePropertyRequest(target, name);
         return (await ExchangeWorldAsync(
             identity,
             ScriptExecutionWorldCommand.ReadProperty,
             input: request,
             previewID: previewID
         ).ConfigureAwait(false)).property;
+    }
+
+    internal async ValueTask<ScriptExecutionRenderedFrame?> RenderPreviewAsync(
+        ScriptExecutionIdentity identity,
+        Guid previewID,
+        (int width, int height) size,
+        CancellationToken cancellationToken
+    ) {
+        WorldReply reply = await ExchangeWorldAsync(
+            identity,
+            ScriptExecutionWorldCommand.RenderPreview,
+            size: size,
+            previewID: previewID,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
+        if (!reply.admitted)
+        {
+            throw new InvalidOperationException("The preview generation is no longer available.");
+        }
+        return reply.output;
     }
 
     internal async ValueTask<ScriptExecutionSceneSet?> CapturePreviewAsync(
@@ -683,7 +762,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(compilation);
-        var artifacts = new ScriptExecutionArtifacts(projectDirectory);
+        var artifacts = new ScriptExecutionArtifacts(projectDirectory, compilation);
         return StageCoreAsync(identity, artifacts, PrepareAsync, checkpoint, cancellationToken);
 
         async Task PrepareAsync(
@@ -707,6 +786,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     ) {
         ArgumentNullException.ThrowIfNull(artifactLease);
         bool leaseOwnsSlot = false;
+        IDisposable? claim = null;
         try
         {
             ArgumentNullException.ThrowIfNull(prepare);
@@ -731,7 +811,14 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 cancellationToken.ThrowIfCancellationRequested();
                 using CancellationTokenSource preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 preparation.CancelAfter(PREPARATION_TIMEOUT);
-                var slot = new ProcessSlot(identity, ScriptExecutionProcess.Start(m_launch()), artifactLease)
+                claim = await m_workerBudget.ReserveExecutionAsync(preparation.Token).ConfigureAwait(false);
+                preparation.Token.ThrowIfCancellationRequested();
+                var slot = new ProcessSlot(
+                    identity,
+                    ScriptExecutionProcess.Start(m_launch(), m_workerBudget.admissionGroup),
+                    artifactLease,
+                    claim
+                )
                 {
                     checkpointSource = checkpoint?.source,
                     sourceVersion = checkpoint?.version
@@ -777,6 +864,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         {
             if (!leaseOwnsSlot)
             {
+                claim?.Dispose();
                 artifactLease.Dispose();
             }
         }
@@ -791,11 +879,56 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         Guid previewID = default,
         ScriptExecutionPreviewStart? start = null,
         Guid target = default,
+        ScriptExecutionOperation operation = default,
+        int frames = 0,
         CancellationToken cancellationToken = default
+    ) {
+        // An Editor sample may still be in flight when a Preview, Inspector or CLI barrier arrives.
+        // Preserve the explicit frame API's single-admission contract.
+        bool manual = previewID == Guid.Empty
+                      && command is ScriptExecutionWorldCommand.Advance or ScriptExecutionWorldCommand.AdvanceWithOutput;
+        if (!await m_commands.WaitAsync(manual ? 0 : Timeout.Infinite, cancellationToken).ConfigureAwait(false))
+        {
+            return default;
+        }
+        try
+        {
+            return await ExchangeSingleAsync(
+                identity,
+                command,
+                deltaTime,
+                size,
+                input,
+                previewID,
+                start,
+                target,
+                operation,
+                frames,
+                cancellationToken
+            ).ConfigureAwait(false);
+        }
+        finally
+        {
+            m_commands.Release();
+        }
+    }
+
+    private async ValueTask<WorldReply> ExchangeSingleAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionWorldCommand command,
+        float deltaTime,
+        (int width, int height) size,
+        ReadOnlyMemory<byte> input,
+        Guid previewID,
+        ScriptExecutionPreviewStart? start,
+        Guid target,
+        ScriptExecutionOperation operation,
+        int frames,
+        CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
         using CancellationTokenSource exchange = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        exchange.CancelAfter(FRAME_TIMEOUT);
+        exchange.CancelAfter(frames > 1 ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
         if (m_closing || Volatile.Read(ref m_active) is not { } active || active.identity != identity
             || active.process.hasExited || !active.TryBeginExchange()
         ) {
@@ -803,6 +936,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
         try
         {
+            ScriptExecutionReceipt? receipt = null;
             bool changed = false;
             ScriptExecutionTextInput? textInput = null;
             ScriptExecutionSceneSet? captured = null;
@@ -813,19 +947,32 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             if (previewID != Guid.Empty
                 && command is not (ScriptExecutionWorldCommand.OpenPreview or ScriptExecutionWorldCommand.ClosePreview)
             ) {
-                await ScriptExecutionFrame.AddressPreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
+                await m_frames.AddressPreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
             }
             switch (command)
             {
+                case ScriptExecutionWorldCommand.Control:
+                    receipt = await active.control.ExchangeAsync(
+                        active.channel!,
+                        operation,
+                        frames,
+                        input,
+                        size,
+                        exchange.Token
+                    ).ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.RenderPreview:
+                    output = await m_frames.RenderPreviewAsync(active.channel!, identity, size, exchange.Token).ConfigureAwait(false);
+                    break;
                 case ScriptExecutionWorldCommand.OpenPreview:
-                    state = await ScriptExecutionFrame.OpenPreviewAsync(active.channel!, previewID, start!, exchange.Token)
+                    state = await m_frames.OpenPreviewAsync(active.channel!, previewID, start!, exchange.Token)
                         .ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.ClosePreview:
-                    await ScriptExecutionFrame.ClosePreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
+                    await m_frames.ClosePreviewAsync(active.channel!, previewID, exchange.Token).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.Advance:
-                    (changed, textInput) = await ScriptExecutionFrame.AdvanceAsync(
+                    (changed, textInput) = await m_frames.AdvanceAsync(
                         active.channel!,
                         deltaTime,
                         input,
@@ -833,7 +980,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.AdvanceWithOutput:
-                    (changed, output, textInput) = await ScriptExecutionFrame.AdvanceWithOutputAsync(
+                    (changed, output, textInput) = await m_frames.AdvanceWithOutputAsync(
                         active.channel!,
                         identity,
                         deltaTime,
@@ -847,21 +994,21 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     }
                     break;
                 case ScriptExecutionWorldCommand.Capture:
-                    captured = await ScriptExecutionFrame.CaptureAsync(
+                    captured = await m_frames.CaptureAsync(
                         active.channel!,
                         previewID == Guid.Empty ? active.journal : null,
                         exchange.Token
                     ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.ReadState:
-                    state = await ScriptExecutionFrame.ReadStateAsync(active.channel!, exchange.Token).ConfigureAwait(false);
+                    state = await m_frames.ReadStateAsync(active.channel!, exchange.Token).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.InspectObject:
-                    inspection = await ScriptExecutionFrame.InspectObjectAsync(active.channel!, target, input, exchange.Token)
+                    inspection = await m_frames.InspectObjectAsync(active.channel!, target, input, active.control, exchange.Token)
                         .ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.ReadProperty:
-                    property = await ScriptExecutionFrame.ReadPropertyAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
+                    property = await m_frames.ReadPropertyAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
                     break;
                 default:
                     throw new InvalidOperationException("The world operation requires a published execution worker.");
@@ -869,13 +1016,14 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             long version = active.EndExchange(
                 failed: false,
                 edited: inspection.HasValue && !input.IsEmpty,
+                control: receipt is null ? null : operation,
                 advanced: previewID == Guid.Empty
                           && command is ScriptExecutionWorldCommand.Advance or ScriptExecutionWorldCommand.AdvanceWithOutput
             );
             ScriptExecutionCheckpoint? checkpoint = captured is not null && previewID == Guid.Empty
                                                     ? new ScriptExecutionCheckpoint(active.captureSource, identity, version, captured)
                                                     : null;
-            return new WorldReply(true, checkpoint, captured, state, output, property, inspection, changed, textInput);
+            return new WorldReply(true, checkpoint, captured, state, output, property, inspection, changed, textInput, receipt);
         }
         catch (Exception exchangeFailure)
         {
@@ -929,6 +1077,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private static async Task RetireSlotAsync(ProcessSlot slot)
     {
         await slot.process.RetireAsync().ConfigureAwait(false);
+        slot.claim.Dispose();
         slot.artifactLease.Dispose();
     }
 
@@ -941,27 +1090,34 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         string? property,
         ReadOnlyMemory<byte>? inspection,
         bool changed,
-        ScriptExecutionTextInput? textInput
+        ScriptExecutionTextInput? textInput,
+        ScriptExecutionReceipt? receipt
     );
 
     private sealed class ProcessSlot(
         ScriptExecutionIdentity identity,
         ScriptExecutionProcess process,
-        IDisposable artifactLease
+        IDisposable artifactLease,
+        IDisposable claim
     ) {
         private readonly object m_exchanges = new();
         private bool m_exchangeInFlight;
         private volatile bool m_exchangesClosed;
         private volatile bool m_faulted;
+        private bool m_running;
         private long m_frame;
         private long m_version;
         private long m_outputFrame;
+
+        internal ScriptExecutionControl control { get; } = new(identity);
 
         internal ScriptExecutionIdentity identity { get; } = identity;
 
         internal ScriptExecutionProcess process { get; } = process;
 
         internal IDisposable artifactLease { get; } = artifactLease;
+
+        internal IDisposable claim { get; } = claim;
 
         internal object captureSource { get; } = new();
 
@@ -999,12 +1155,21 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 
         internal bool TryCloseExchanges(
             long? expectedVersion,
-            bool sameSession
+            bool sameSession,
+            out bool requiresRefresh
         ) {
             lock (m_exchanges)
             {
-                if (m_exchangeInFlight || expectedVersion is long version && (m_version != version || m_faulted || process.hasExited))
+                requiresRefresh = false;
+                if (m_exchangeInFlight || sameSession && m_running && !process.hasExited
+                    || expectedVersion.HasValue && (m_faulted || process.hasExited)
+                ) {
+                    return false;
+                }
+                // Only a live, quiescent source can issue a replacement for a stale checkpoint.
+                if (expectedVersion is long version && m_version != version)
                 {
+                    requiresRefresh = true;
                     return false;
                 }
                 if (sameSession && expectedVersion is null && m_version != 0 && !m_faulted && !process.hasExited)
@@ -1019,7 +1184,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         internal long EndExchange(
             bool failed,
             bool advanced,
-            bool edited = false
+            bool edited = false,
+            ScriptExecutionOperation? control = null
         ) {
             lock (m_exchanges)
             {
@@ -1027,7 +1193,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 {
                     m_frame++;
                 }
-                if (advanced || edited)
+                if (control is ScriptExecutionOperation.Resume or ScriptExecutionOperation.Pause)
+                {
+                    m_running = control == ScriptExecutionOperation.Resume;
+                }
+                if (advanced || edited || control.HasValue)
                 {
                     m_version++;
                 }

@@ -25,6 +25,12 @@ namespace Inno.Editor.Shaders;
 [EditorModule("rendering.shader-definitions", order: 160)]
 public sealed class ShaderGraphDefinitions : EditorModule
 {
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderSourceBundle m_shaderSourceBundle = new();
+    private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
+    private readonly ShaderGraphNodes m_shaderGraphNodes = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly AssetPipeline m_assets;
     private readonly SerializationRegistry m_serialization;
     private readonly TypeCatalog m_types;
@@ -90,11 +96,11 @@ public sealed class ShaderGraphDefinitions : EditorModule
         ShaderSourceModuleAnalysis? module = null;
         string implementation = string.Empty;
         ShaderIrStageInput? input = node.definitionID == "inno.shader.stage-input"
-            ? ShaderGraphDocument.Read(node, "settings", new ShaderGraphInputSettings(), m_serialization, context).CreateBinding()
+            ? m_shaderGraphDocument.Read(node, "settings", new ShaderGraphInputSettings(), m_serialization, context).CreateBinding()
             : null;
         if (node.definitionID == "inno.shader.source")
         {
-            Guid id = ShaderGraphDocument.Read(node, "sourceId", Guid.Empty, m_serialization, context);
+            Guid id = m_shaderGraphDocument.Read(node, "sourceId", Guid.Empty, m_serialization, context);
             if (id != Guid.Empty
                 && m_assets.TryGetInfo(id, out AssetInfo? info)
                 && info is not null
@@ -104,9 +110,9 @@ public sealed class ShaderGraphDefinitions : EditorModule
             }
             if (id != Guid.Empty && m_assets.TryLoad(id, out ShaderFunctionAsset? function) && function is not null && !function.isMissing)
             {
-                string selected = ShaderGraphDocument.Read(node, "function", string.Empty, m_serialization, context);
+                string selected = m_shaderGraphDocument.Read(node, "function", string.Empty, m_serialization, context);
                 module = frontends.AnalyzeModule(
-                    ShaderSourceBundle.Decode(ShaderSourceBundle.Read(function, m_assets), selected, m_serialization)
+                    m_shaderSourceBundle.Decode(m_shaderSourceBundle.Read(function, m_assets), selected, m_serialization)
                 );
                 implementation = function.implementationId;
             }
@@ -114,7 +120,7 @@ public sealed class ShaderGraphDefinitions : EditorModule
         GraphNodeRecord described = node;
         if (node.definitionID == ShaderGraphNodes.CALL_DEFINITION_ID)
         {
-            Guid id = ShaderGraphDocument.Read(node, "sourceId", Guid.Empty, m_serialization, context);
+            Guid id = m_shaderGraphDocument.Read(node, "sourceId", Guid.Empty, m_serialization, context);
             if (id != Guid.Empty && TryLoadGraphNodeInterface(id, out ShaderGraphNodeInterface? nodeInterface))
             {
                 described = new GraphNodeRecord(node.id, node.definitionID) { position = node.position };
@@ -124,7 +130,7 @@ public sealed class ShaderGraphDefinitions : EditorModule
                 }
                 described.SetValue(
                     ShaderGraphNodes.INTERFACE_KEY,
-                    ShaderGraphDocument.Encode(nodeInterface!, m_serialization, context)
+                    m_shaderGraphDocument.Encode(nodeInterface!, m_serialization, context)
                 );
             }
         }
@@ -182,7 +188,7 @@ public sealed class ShaderGraphDefinitions : EditorModule
         m_targets = null;
     }
 
-    private SerializationContext context => AssetSerializationContext.Create(m_assets);
+    private SerializationContext context => m_assetSerializationContext.Create(m_assets);
 
     private bool TryLoadGraphNodeInterface(
         Guid id,
@@ -194,8 +200,8 @@ public sealed class ShaderGraphDefinitions : EditorModule
         ) {
             return false;
         }
-        GraphDocument graph = ShaderGraphArtifact.ReadDocument(ShaderGraphArtifact.Read(shader, m_assets), m_serialization);
-        nodeInterface = ShaderGraphNodes.ReadInterface(graph, m_serialization, context);
+        GraphDocument graph = m_shaderGraphArtifact.ReadDocument(m_shaderGraphArtifact.Read(shader, m_assets), m_serialization);
+        nodeInterface = m_shaderGraphNodes.ReadInterface(graph, m_serialization, context);
         return true;
     }
 }

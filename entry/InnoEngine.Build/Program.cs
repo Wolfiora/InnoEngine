@@ -4,12 +4,15 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Build.Cli;
+using Inno.Core.Jobs;
 
 namespace InnoEngine.Build;
 
-internal static class Program
+internal sealed class Program
 {
-    private static async Task<int> Main(string[] arguments)
+    private readonly BuildApplication m_buildApplication = new();
+
+    private async Task<int> RunAsync(string[] arguments)
     {
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler onCancel = (
@@ -23,7 +26,8 @@ internal static class Program
         Console.CancelKeyPress += onCancel;
         try
         {
-            return await BuildApplication.RunAsync(CreateArguments(arguments), cancellation.Token).ConfigureAwait(false);
+            using IDisposable jobs = JobResourceManager.instance.EnterEntry(cancellation.Token);
+            return await m_buildApplication.RunAsync(CreateArguments(arguments), cancellation.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -90,4 +94,6 @@ internal static class Program
         arguments.Add(name);
         arguments.Add(value);
     }
+
+    private static Task<int> Main(string[] arguments) => new Program().RunAsync(arguments);
 }

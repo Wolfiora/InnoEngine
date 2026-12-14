@@ -8,10 +8,12 @@ namespace Inno.Testing.Source;
 /// <summary>
 /// Resolves source and SDK output inputs explicitly declared by a test assembly's project.
 /// </summary>
-public static class TestRepository
+public sealed class TestRepository
 {
     private const string ROOT_METADATA = "Inno.Testing.RepositoryRoot";
     private const string ARTIFACTS_METADATA = "Inno.Testing.ArtifactsPath";
+
+    private TestRepository() {}
 
     /// <summary>
     /// Reads the SDK output owner. Assemblies inside the executor's declared output owner use its process binding

@@ -30,7 +30,7 @@ internal sealed record ProductCleanPlan(
         List<string> directories = [];
         foreach (string selected in projects)
         {
-            string result = await ToolchainEnvironment.CaptureOutputAsync(
+            string result = await new ToolchainEnvironment().CaptureOutputAsync(
                 context.composition.dotnetHost,
                 [
                     "msbuild",
@@ -40,7 +40,7 @@ internal sealed record ProductCleanPlan(
                     "-p:Configuration=" + context.configuration
                 ],
                 context.root,
-                DotNetSdkEnvironment.Create(context.composition.dotnetHost),
+                new DotNetSdkEnvironment().Create(context.composition.dotnetHost),
                 cancellationToken
             ).ConfigureAwait(false);
             using JsonDocument document = JsonDocument.Parse(result);
@@ -66,6 +66,6 @@ internal sealed record ProductCleanPlan(
         ) {
             throw new InvalidOperationException($"The selected product output is outside its '{category}' owner: '{path}'.");
         }
-        return PathBoundary.RequireUnlinkedPath(root, path);
+        return new PathBoundary().RequireUnlinkedPath(root, path);
     }
 }

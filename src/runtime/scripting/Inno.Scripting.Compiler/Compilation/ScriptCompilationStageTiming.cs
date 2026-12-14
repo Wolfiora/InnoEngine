@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace Inno.Scripting.Compiler;
 
@@ -22,6 +23,7 @@ public readonly record struct ScriptCompilationStageTiming
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when <paramref name="elapsed"/> is negative.
     /// </exception>
+    [JsonConstructor]
     public ScriptCompilationStageTiming(
         string stage,
         TimeSpan elapsed

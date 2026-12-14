@@ -13,6 +13,9 @@ namespace Inno.Rendering.Runtime;
 /// </summary>
 public sealed class ContentRenderTargetArtifactProvider : IRenderTargetArtifactProvider
 {
+    private readonly RenderTargetArtifactPath m_renderTargetArtifactPath = new();
+    private readonly RenderShaderArtifactCodec m_renderShaderArtifactCodec = new();
+
     private readonly IRuntimeContentStore m_content;
     private readonly SerializationRegistry m_serialization;
     private readonly SerializationContext m_context;
@@ -94,7 +97,7 @@ public sealed class ContentRenderTargetArtifactProvider : IRenderTargetArtifactP
     ) {
         ArgumentNullException.ThrowIfNull(shader);
         ArgumentNullException.ThrowIfNull(capabilities);
-        string path = RenderTargetArtifactPath.GetShaderPath(
+        string path = m_renderTargetArtifactPath.GetShaderPath(
             shader.identity.persistentID,
             capabilities.backend,
             variant
@@ -112,7 +115,7 @@ public sealed class ContentRenderTargetArtifactProvider : IRenderTargetArtifactP
         {
             ShaderDefinition definition = shader.definition
                 ?? throw new InvalidDataException($"Runtime shader '{shader.assetPath}' has no committed definition.");
-            artifact = RenderShaderArtifactCodec.Decode(ReadContent(new ContentKey(path)), definition.name, variant);
+            artifact = m_renderShaderArtifactCodec.Decode(ReadContent(new ContentKey(path)), definition.name, variant);
             m_shaders.Add(path, artifact);
             return RenderTargetArtifactStatus.Ready;
         }
@@ -152,7 +155,7 @@ public sealed class ContentRenderTargetArtifactProvider : IRenderTargetArtifactP
         {
             throw new ArgumentException("A valid texture artifact reference is required.", nameof(texture));
         }
-        string path = RenderTargetArtifactPath.GetTexturePath(texture);
+        string path = m_renderTargetArtifactPath.GetTexturePath(texture);
         if (!m_content.index.TryGetEntry(new ContentKey(path), out _))
         {
             artifact = ReadOnlyMemory<byte>.Empty;

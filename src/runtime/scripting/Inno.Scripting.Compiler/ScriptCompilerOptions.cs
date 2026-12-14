@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 
 namespace Inno.Scripting.Compiler;
@@ -21,6 +22,22 @@ public sealed class ScriptCompilerOptions
     /// Gets the optional interactive host compiler for explicitly marked Editor presentation assemblies.
     /// </summary>
     public IScriptPresentationCompiler? presentationCompiler { get; init; }
+
+    /// <summary>
+    /// Gets the SDK host for a resident Compiler launched through the Editor executable.
+    /// Headless build owners omit this to compile in their own workspace.
+    /// </summary>
+    public string? workerHost { get; init; }
+
+    /// <summary>
+    /// Gets the managed role entry assembly for applications whose worker composition differs from their executable.
+    /// </summary>
+    public string? workerEntryAssembly { get; init; }
+
+    /// <summary>
+    /// Gets the host scope that marks live project workers as retained during SDK input capture.
+    /// </summary>
+    public Func<IDisposable>? retainWorkersForSdkAdmission { get; init; }
 
     internal string ideDirectory => Path.Combine(projectRootDirectory, "Library", "IDE");
 

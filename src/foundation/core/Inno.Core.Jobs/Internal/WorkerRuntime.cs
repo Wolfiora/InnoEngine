@@ -1,23 +1,19 @@
 using System.Threading;
 
-namespace Inno.Core.Jobs.Internal;
+namespace Inno.Core.Jobs;
 
 internal sealed class WorkerRuntime
 {
     internal WorkerRuntime(
         int workerID,
-        ThreadStart loopBody
+        FrameWorkerManager manager
     ) {
-        this.id = workerID;
-        this.localQueue = new WorkStealingDeque<int>();
-        this.thread = new Thread(loopBody)
+        this.thread = new Thread(() => manager.Run(workerID))
         {
             IsBackground = true,
             Name = $"Inno.JobWorker.{workerID}"
         };
     }
 
-    internal int id { get; }
     internal Thread thread { get; }
-    internal WorkStealingDeque<int> localQueue { get; }
 }

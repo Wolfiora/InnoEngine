@@ -142,6 +142,12 @@ public sealed partial class AssetPipeline
         out AssetInfo? info
     ) => GetLoader().TryGetInfo(persistentID, out info);
 
+    // Script discovery must not reconcile a later sidecar edit into the current import batch.
+    bool IAssetSourceSnapshot.TryGetInfo(
+        AssetPath path,
+        out AssetInfo? info
+    ) => GetLoader().TryGetInfo(path, out info, reconcileMetadata: false);
+
     private sealed class AssetCatalogParticipant(AssetPipeline owner) : IAssemblyCatalogParticipant
     {
         /// <summary>

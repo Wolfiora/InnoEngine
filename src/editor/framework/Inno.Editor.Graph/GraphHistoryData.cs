@@ -108,8 +108,9 @@ internal sealed record GraphHistoryData(
         }
 
         long timestamp = BinaryPrimitives.ReadInt64LittleEndian(payload[offset..]);
-        _ = GraphHistoryDocumentCodec.Decode(before, serialization);
-        _ = GraphHistoryDocumentCodec.Decode(after, serialization);
+        var codec = new GraphHistoryDocumentCodec();
+        _ = codec.Decode(before, serialization);
+        _ = codec.Decode(after, serialization);
         return new GraphHistoryData(id, before, after, timestamp);
     }
 

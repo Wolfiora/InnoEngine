@@ -10,6 +10,8 @@ namespace Inno.Animation.Tests;
 
 public sealed class AnimationSegmentTests
 {
+    private readonly AnimationSampling m_animationSampling = new();
+
     [Theory]
     [InlineData(false, 0f)]
     [InlineData(true, 2.5f)]
@@ -26,14 +28,14 @@ public sealed class AnimationSegmentTests
             ]
         );
 
-        Assert.Equal(0f, AnimationSampling.SampleTrack(track, 0f).x);
-        Assert.Equal(expected, AnimationSampling.SampleTrack(track, 0.25f).x);
-        Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1f).x);
-        Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1.25f).x);
-        Assert.Equal(20f, AnimationSampling.SampleTrack(track, 2f).x);
+        Assert.Equal(0f, m_animationSampling.SampleTrack(track, 0f).x);
+        Assert.Equal(expected, m_animationSampling.SampleTrack(track, 0.25f).x);
+        Assert.Equal(10f, m_animationSampling.SampleTrack(track, 1f).x);
+        Assert.Equal(10f, m_animationSampling.SampleTrack(track, 1.25f).x);
+        Assert.Equal(20f, m_animationSampling.SampleTrack(track, 2f).x);
 
-        Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1.99f).x);
-        Assert.Equal(20f, AnimationSampling.SampleTrack(track, 2f).x);
+        Assert.Equal(10f, m_animationSampling.SampleTrack(track, 1.99f).x);
+        Assert.Equal(20f, m_animationSampling.SampleTrack(track, 2f).x);
     }
 
     [Fact]
@@ -52,10 +54,10 @@ public sealed class AnimationSegmentTests
             ]
         );
 
-        Assert.Equal(0f, AnimationSampling.SampleTrack(track, 0f).x);
-        Assert.Equal(5f, AnimationSampling.SampleTrack(track, 0.125f).x, 4);
-        Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1f).x);
-        Assert.Equal(10f, AnimationSampling.SampleTrack(track, 1.25f).x);
+        Assert.Equal(0f, m_animationSampling.SampleTrack(track, 0f).x);
+        Assert.Equal(5f, m_animationSampling.SampleTrack(track, 0.125f).x, 4);
+        Assert.Equal(10f, m_animationSampling.SampleTrack(track, 1f).x);
+        Assert.Equal(10f, m_animationSampling.SampleTrack(track, 1.25f).x);
 
         track.keyframes[0].outgoingCurve = curve with { x1 = float.NaN };
         Assert.Throws<InvalidOperationException>(() => new AnimationTrack("scalar", track.keyframes));

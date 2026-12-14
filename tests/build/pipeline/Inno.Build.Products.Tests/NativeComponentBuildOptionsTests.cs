@@ -13,6 +13,9 @@ namespace Inno.Build.Products.Tests;
 
 public sealed class NativeComponentBuildOptionsTests
 {
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
+
     [Fact]
     public void OptionsFreezeOrderedDefinitionsAndRejectAmbiguousSdkOverrides()
     {
@@ -64,7 +67,7 @@ public sealed class NativeComponentBuildOptionsTests
                 owner,
                 new NativeComponentBuildOptions(NativeLibraryKind.Shared, ["-DLINKAGE:BOOL=OFF"])
             );
-            await Assert.ThrowsAsync<ArgumentException>(() => NativeCMakeExecutor.BuildAsync(
+            await Assert.ThrowsAsync<ArgumentException>(() => m_nativeCMakeExecutor.BuildAsync(
                 context,
                 owner,
                 root,
@@ -103,7 +106,7 @@ public sealed class NativeComponentBuildOptionsTests
     [Fact]
     public void ProductPlanDeclaresStaticArchivesAndDoesNotGuessLinkageFromTheHost()
     {
-        ProductNativeBuildPlan plan = BuildTestProducts.StaticPlayer();
+        ProductNativeBuildPlan plan = new BuildTestProducts().StaticPlayer();
         Assert.All(plan.steps, static step =>
         {
             Assert.Equal(NativeLibraryKind.Static, step.options.libraryKind);
@@ -152,7 +155,7 @@ public sealed class NativeComponentBuildOptionsTests
                     Directory.CreateDirectory(Path.GetDirectoryName(input.physicalPath)!);
                     File.WriteAllText(input.physicalPath, "executor");
                 }
-                return NativeBuildFingerprint.Create(recipe.declarations, recipe.inputs);
+                return m_nativeBuildFingerprint.Create(recipe.declarations, recipe.inputs);
             }
 
             var options = new NativeComponentBuildOptions(

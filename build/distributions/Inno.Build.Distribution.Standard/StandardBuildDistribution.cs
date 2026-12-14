@@ -72,17 +72,14 @@ public sealed class StandardBuildDistribution
     ) {
         ArgumentNullException.ThrowIfNull(context);
         tools ??= new ToolRunner(context.host.services.workspaces);
+        var browser = new BrowserWasm32BuildIntegration();
+        var windows = new WindowsX64BuildIntegration();
+        var mac = new MacOSArm64BuildIntegration();
         (BuildPlatformContribution platform, BgfxShaderTargetProfile shaders, GameContentCompilerFactory compiler)[] bindings =
         [
-            (WindowsX64BuildIntegration.Create(
-                context
-            ), WindowsX64BgfxIntegration.shaderProfile, WindowsX64BgfxIntegration.CreateContentCompilerFactory(tools)),
-            (MacOSArm64BuildIntegration.Create(
-                context
-            ), MacOSArm64BgfxIntegration.shaderProfile, MacOSArm64BgfxIntegration.CreateContentCompilerFactory(tools)),
-            (BrowserWasm32BuildIntegration.Create(
-                context
-            ), BrowserWasm32BgfxIntegration.shaderProfile, BrowserWasm32BgfxIntegration.CreateContentCompilerFactory(tools))
+            (windows.Create(context), windows.bgfx.shaderProfile, windows.bgfx.CreateContentCompilerFactory(tools)),
+            (mac.Create(context), mac.bgfx.shaderProfile, mac.bgfx.CreateContentCompilerFactory(tools)),
+            (browser.Create(context), browser.bgfx.shaderProfile, browser.bgfx.CreateContentCompilerFactory(tools))
         ];
         foreach ((BuildPlatformContribution platform, BgfxShaderTargetProfile shaders, GameContentCompilerFactory _) in bindings)
         {
@@ -100,7 +97,11 @@ public sealed class StandardBuildDistribution
         var build = new BuildDistribution(
             bindings.Select(static binding => new GameBuildContribution(binding.platform, binding.compiler)).ToArray(),
             [
-                new CoreClrDeploymentCompiler(context.dotnetHost, Runtimes(ManagedDeploymentID.coreClr), context.host.services.workspaces),
+                new CoreClrDeploymentCompiler(
+                    context.dotnetHost,
+                    Runtimes(ManagedDeploymentID.coreClr),
+                    context.host.services.workspaces
+                ),
                 new MonoWasmDeploymentCompiler(
                     context.dotnetHost,
                     Runtimes(ManagedDeploymentID.monoWasm),

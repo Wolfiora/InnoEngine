@@ -14,6 +14,34 @@ namespace Inno.Scripting.Compiler.Tests;
 /// </summary>
 public sealed class IdeProjectIsolationTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
+
+    /// <summary>
+    /// Replaces a stale analyzer without modifying the image held by an existing IDE reader.
+    /// </summary>
+    [Fact]
+    public void RegenerationPublishesAWritableAnalyzerForNewReaders()
+    {
+        using var fixture = new CompilerFixture();
+        fixture.Write("Counter.cs", "public sealed class Counter { }");
+        Assert.True(fixture.Compile().success);
+        fixture.compiler.GenerateProjectFiles();
+        string directory = Path.Combine(fixture.projectRoot, "Library", "IDE", "Analyzers");
+        string analyzer = Assert.Single(Directory.GetFiles(directory, "*.dll"));
+        byte[] expected = File.ReadAllBytes(analyzer);
+        File.WriteAllText(analyzer, "stale");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(analyzer, UnixFileMode.UserRead);
+        }
+        using var reader = new FileStream(analyzer, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        fixture.compiler.GenerateProjectFiles();
+        Assert.Equal('s', (char)reader.ReadByte());
+        Assert.Equal(expected, File.ReadAllBytes(analyzer));
+        Assert.False(new FileInfo(analyzer).IsReadOnly);
+    }
+
     /// <summary>
     /// Builds both generated script projects without importing unrelated repository configuration.
     /// </summary>
@@ -38,11 +66,11 @@ public sealed class IdeProjectIsolationTests
                 """);
         }
         DotNetSdkDescriptor sdk = await ResolveSdkAsync(Path.Combine(fixture.projectRoot, "Inno.GameScripts.csproj"));
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [sdk.cliPath, "build", "InnoProject.sln", "--disable-build-servers", "-m:1", "-nr:false", "-v:quiet"],
             fixture.projectRoot,
-            DotNetSdkEnvironment.Create(sdk.hostPath),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath),
             CancellationToken.None
         );
     }
@@ -77,25 +105,25 @@ public sealed class IdeProjectIsolationTests
             </Project>
             """);
         DotNetSdkDescriptor sdk = await ResolveSdkAsync(project);
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [sdk.cliPath, "new", "sln", "--format", "sln", "--name", "Nested"],
             owner.directory,
-            DotNetSdkEnvironment.Create(sdk.hostPath),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath),
             CancellationToken.None
         );
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [sdk.cliPath, "sln", "Nested.sln", "add", "Nested.csproj"],
             owner.directory,
-            DotNetSdkEnvironment.Create(sdk.hostPath),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath),
             CancellationToken.None
         );
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [sdk.cliPath, "restore", "Nested.sln", "--disable-build-servers", "-m:1", "-nr:false"],
             owner.directory,
-            DotNetSdkEnvironment.Create(sdk.hostPath),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath),
             CancellationToken.None
         );
         Assert.True(File.Exists(Path.Combine(owner.directory, "obj", "project.assets.json")));
@@ -103,7 +131,8 @@ public sealed class IdeProjectIsolationTests
 
     private static ValueTask<DotNetSdkDescriptor> ResolveSdkAsync(string project)
     {
+        var dotNetSdkResolver = new DotNetSdkResolver();
         string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
-        return DotNetSdkResolver.ResolveAsync(host, project);
+        return dotNetSdkResolver.ResolveAsync(host, project);
     }
 }

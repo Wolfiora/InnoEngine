@@ -12,6 +12,9 @@ namespace Inno.Build.BrowserWasm32;
 /// </summary>
 public sealed class EmscriptenNativeToolchainProvider : INativeToolchainProvider
 {
+    private readonly NativeToolchainPreparation m_nativeToolchainPreparation = new();
+    private readonly BrowserWasm32LinkerSettings m_linker = new();
+    private readonly EmscriptenToolchainResolver m_resolver = new();
     private readonly string m_dotnetHost;
 
     /// <summary>
@@ -52,7 +55,7 @@ public sealed class EmscriptenNativeToolchainProvider : INativeToolchainProvider
             "Templates",
             "BrowserWasm32Player.project.xml"
         );
-        IReadOnlyDictionary<string, string> sdk = await EmscriptenToolchainResolver.ResolveAsync(
+        IReadOnlyDictionary<string, string> sdk = await m_resolver.ResolveAsync(
             m_dotnetHost,
             project,
             cancellationToken
@@ -73,7 +76,7 @@ public sealed class EmscriptenNativeToolchainProvider : INativeToolchainProvider
             ["node"] = sdk["EMSDK_NODE"]
         };
         string toolchain = Path.Combine(sdk["EMSCRIPTEN"], "cmake", "Modules", "Platform", "Emscripten.cmake");
-        return NativeToolchainPreparation.Freeze(
+        return m_nativeToolchainPreparation.Freeze(
             targetID,
             host,
             tools,
@@ -85,7 +88,7 @@ public sealed class EmscriptenNativeToolchainProvider : INativeToolchainProvider
                 Path.Combine(sdk["EM_CACHE"], "sysroot", "include")
             ],
             ["-G", "Ninja", "-DCMAKE_MAKE_PROGRAM=" + tools["ninja"], "-DCMAKE_TOOLCHAIN_FILE=" + toolchain],
-            BrowserWasm32LinkerSettings.Create(),
+            m_linker.plan,
             multiConfiguration: false,
             compilerInputs: new NativeCompilerInputs(
                 tools["clang"],

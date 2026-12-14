@@ -33,9 +33,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
             int layerCount = sourceDescriptor.GetSubresourceLayerCount(mipLevel);
             for (int layer = 0; layer < layerCount; layer++)
             {
-                BgfxNativeCalls.EncoderBlit(
-                    m_encoder,
-                    m_viewID,
+                EncoderBlit(
                     destinationTexture,
                     checked((byte)mipLevel),
                     0,
@@ -87,9 +85,7 @@ internal sealed unsafe partial class BgfxCommandEncoder
         ) {
             throw new ArgumentException("BGFX blit source and destination extents must match.");
         }
-        BgfxNativeCalls.EncoderBlit(
-            m_encoder,
-            m_viewID,
+        EncoderBlit(
             m_device.ResolveTexture(destination),
             checked((byte)destinationRegion.mip),
             checked((ushort)destinationRegion.x),

@@ -3,16 +3,36 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Core.Jobs;
 
 namespace Inno.Build.Toolchains;
 
 /// <summary>
 /// Provides deterministic host-process and workspace operations shared by native dependency toolchains.
 /// </summary>
-public static class ToolchainEnvironment
+public sealed class ToolchainEnvironment
 {
+    private readonly bool? m_allowParallelism;
+
+    /// <summary>
+    /// Creates a runner using the default process profile for each executable.
+    /// </summary>
+    public ToolchainEnvironment() {}
+
+    /// <summary>
+    /// Creates a runner using the workload's declared process profile.
+    /// </summary>
+    /// <param name="allowParallelism">
+    /// Allows optional parallelism, or reserves one unit for each single-node operation.
+    /// </param>
+    public ToolchainEnvironment(bool allowParallelism)
+    {
+        m_allowParallelism = allowParallelism;
+    }
+
     /// <summary>
     /// Runs a child build using a complete argument string, without a shell.
     /// </summary>
@@ -40,7 +60,7 @@ public static class ToolchainEnvironment
     /// <exception cref="IOException">
     /// Redirected output cannot be read or forwarded; the process tree is terminated before failure returns.
     /// </exception>
-    public static Task RunAsync(
+    public Task RunAsync(
         string fileName,
         string arguments,
         string workingDirectory,
@@ -82,7 +102,7 @@ public static class ToolchainEnvironment
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled.
     /// </exception>
-    public static Task RunAsync(
+    public Task RunAsync(
         NativeBuildContext context,
         string fileName,
         IReadOnlyList<string> arguments,
@@ -123,7 +143,7 @@ public static class ToolchainEnvironment
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled.
     /// </exception>
-    public static Task RunAsync(
+    public Task RunAsync(
         NativeBuildContext context,
         string fileName,
         string arguments,
@@ -169,7 +189,7 @@ public static class ToolchainEnvironment
     /// <exception cref="IOException">
     /// Redirected output cannot be read or forwarded; the process tree is terminated before failure returns.
     /// </exception>
-    public static Task RunAsync(
+    public Task RunAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         string workingDirectory,
@@ -210,7 +230,7 @@ public static class ToolchainEnvironment
     /// <exception cref="OperationCanceledException">
     /// Execution was canceled.
     /// </exception>
-    public static Task RunAsync(
+    public Task RunAsync(
         NativeBuildContext context,
         string fileName,
         IReadOnlyList<string> arguments,
@@ -265,7 +285,7 @@ public static class ToolchainEnvironment
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled after retiring its owned process tree.
     /// </exception>
-    public static Task RunAsync(
+    public Task RunAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         string workingDirectory,
@@ -282,6 +302,78 @@ public static class ToolchainEnvironment
             start.ArgumentList.Add(argument);
         }
         return RunProcessAsync(start, environment, standardOutput, standardError, cancellationToken);
+    }
+
+    /// <summary>
+    /// Captures platform tool discovery through the same cancellable process lifecycle as builds.
+    /// </summary>
+    /// <param name="start">
+    /// The prepared discovery command, including any platform-specific argument quoting.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels discovery and waits for its process tree to exit.
+    /// </param>
+    /// <returns>
+    /// Complete standard output after successful discovery; errors and cancellation propagate.
+    /// </returns>
+    public async Task<string> CaptureOutputAsync(
+        ProcessStartInfo start,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(start);
+        using var output = new StringWriter();
+        await RunProcessAsync(start, null, output, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return output.ToString();
+    }
+
+    /// <summary>
+    /// Captures a tool's standard output while forwarding errors and preserving the common process lifecycle.
+    /// </summary>
+    /// <param name="fileName">
+    /// The executable to launch.
+    /// </param>
+    /// <param name="arguments">
+    /// Structured arguments passed without shell interpretation.
+    /// </param>
+    /// <param name="workingDirectory">
+    /// The directory used for project and SDK resolution.
+    /// </param>
+    /// <param name="environment">
+    /// Optional child-only environment variables. Null values remove inherited variables;
+    /// empty values remain explicitly empty.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the child process tree and waits for its complete exit.
+    /// </param>
+    /// <returns>
+    /// The complete standard output after successful exit. Unsuccessful exits retain captured output in the exception.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The tool fails to start or exits unsuccessfully.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// The operation was canceled.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// Redirected output cannot be read or forwarded; the process tree is terminated before failure returns.
+    /// </exception>
+    public async Task<string> CaptureOutputAsync(
+        string fileName,
+        IReadOnlyList<string> arguments,
+        string workingDirectory,
+        IReadOnlyDictionary<string, string?>? environment = null,
+        CancellationToken cancellationToken = default
+    ) {
+        using var output = new StringWriter();
+        try
+        {
+            await RunCoreAsync(fileName, arguments, workingDirectory, environment, output, cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException failure)
+        {
+            throw new InvalidOperationException(failure.Message + Environment.NewLine + output, failure);
+        }
+        return output.ToString();
     }
 
     /// <summary>
@@ -326,78 +418,6 @@ public static class ToolchainEnvironment
             }
         }
         throw new FileNotFoundException($"Cannot locate toolchain executable '{name}'.", name);
-    }
-
-    /// <summary>
-    /// Captures platform tool discovery through the same cancellable process lifecycle as builds.
-    /// </summary>
-    /// <param name="start">
-    /// The prepared discovery command, including any platform-specific argument quoting.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels discovery and waits for its process tree to exit.
-    /// </param>
-    /// <returns>
-    /// Complete standard output after successful discovery; errors and cancellation propagate.
-    /// </returns>
-    public static async Task<string> CaptureOutputAsync(
-        ProcessStartInfo start,
-        CancellationToken cancellationToken
-    ) {
-        ArgumentNullException.ThrowIfNull(start);
-        using var output = new StringWriter();
-        await RunProcessAsync(start, null, output, cancellationToken: cancellationToken).ConfigureAwait(false);
-        return output.ToString();
-    }
-
-    /// <summary>
-    /// Captures a tool's standard output while forwarding errors and preserving the common process lifecycle.
-    /// </summary>
-    /// <param name="fileName">
-    /// The executable to launch.
-    /// </param>
-    /// <param name="arguments">
-    /// Structured arguments passed without shell interpretation.
-    /// </param>
-    /// <param name="workingDirectory">
-    /// The directory used for project and SDK resolution.
-    /// </param>
-    /// <param name="environment">
-    /// Optional child-only environment variables. Null values remove inherited variables;
-    /// empty values remain explicitly empty.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels the child process tree and waits for its complete exit.
-    /// </param>
-    /// <returns>
-    /// The complete standard output after successful exit. Unsuccessful exits retain captured output in the exception.
-    /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// The tool fails to start or exits unsuccessfully.
-    /// </exception>
-    /// <exception cref="OperationCanceledException">
-    /// The operation was canceled.
-    /// </exception>
-    /// <exception cref="IOException">
-    /// Redirected output cannot be read or forwarded; the process tree is terminated before failure returns.
-    /// </exception>
-    public static async Task<string> CaptureOutputAsync(
-        string fileName,
-        IReadOnlyList<string> arguments,
-        string workingDirectory,
-        IReadOnlyDictionary<string, string?>? environment = null,
-        CancellationToken cancellationToken = default
-    ) {
-        using var output = new StringWriter();
-        try
-        {
-            await RunCoreAsync(fileName, arguments, workingDirectory, environment, output, cancellationToken).ConfigureAwait(false);
-        }
-        catch (InvalidOperationException failure)
-        {
-            throw new InvalidOperationException(failure.Message + Environment.NewLine + output, failure);
-        }
-        return output.ToString();
     }
 
     /// <summary>
@@ -539,10 +559,7 @@ public static class ToolchainEnvironment
         }
     }
 
-    private static IReadOnlyDictionary<string, string?> CaptureEnvironmentOverrides(IReadOnlyDictionary<string, string> environment)
-        => environment.ToDictionary(static entry => entry.Key, static entry => (string?)entry.Value, StringComparer.OrdinalIgnoreCase);
-
-    private static async Task RunCoreAsync(
+    private async Task RunCoreAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         string workingDirectory,
@@ -558,7 +575,7 @@ public static class ToolchainEnvironment
         await RunProcessAsync(start, environment, standardOutput, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task RunProcessAsync(
+    private async Task RunProcessAsync(
         ProcessStartInfo start,
         IReadOnlyDictionary<string, string?>? environment,
         TextWriter standardOutput,
@@ -585,61 +602,72 @@ public static class ToolchainEnvironment
             }
         }
         cancellationToken.ThrowIfCancellationRequested();
-        using var process = new Process { StartInfo = start };
-        if (!process.Start())
+        await using OwnedProcess child = await JobResourceManager.instance.StartToolProcessAsync(
+            start,
+            m_allowParallelism ?? Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase),
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
+        Task output = ForwardAsync(child.process.StandardOutput, standardOutput);
+        Task error = ForwardAsync(child.process.StandardError, standardError ?? Console.Error);
+        int code = await child.DrainAsync([output, error], cancellationToken).ConfigureAwait(false);
+        if (code != 0)
         {
-            throw new InvalidOperationException($"Cannot start '{start.FileName}'.");
-        }
-        Task output = ForwardAsync(process.StandardOutput, standardOutput);
-        Task error = ForwardAsync(process.StandardError, standardError ?? Console.Error);
-        Task exited = process.WaitForExitAsync(cancellationToken);
-        try
-        {
-            List<Task> pending = [exited, output, error];
-            while (pending.Count > 0)
-            {
-                Task completed = await Task.WhenAny(pending).ConfigureAwait(false);
-                await completed.ConfigureAwait(false);
-                pending.Remove(completed);
-            }
-        }
-        catch
-        {
-            try
-            {
-                if (!process.HasExited)
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-            }
-            catch (InvalidOperationException) when (process.HasExited)
-            {
-                // The process completed between the exit check and failure cleanup.
-            }
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            try
-            {
-                await Task.WhenAll(exited, output, error).ConfigureAwait(false);
-            }
-            catch (Exception)
-            {
-                // Observe all pumps while preserving the failure that initiated process cleanup.
-            }
-            throw;
-        }
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"'{start.FileName}' failed with exit code {process.ExitCode}.");
+            throw new InvalidOperationException($"'{start.FileName}' failed with exit code {code}.");
         }
     }
+
+    private static IReadOnlyDictionary<string, string?> CaptureEnvironmentOverrides(IReadOnlyDictionary<string, string> environment)
+        => environment.ToDictionary(static entry => entry.Key, static entry => (string?)entry.Value, StringComparer.OrdinalIgnoreCase);
 
     private static async Task ForwardAsync(
         StreamReader source,
         TextWriter destination
     ) {
-        while (await source.ReadLineAsync().ConfigureAwait(false) is { } line)
+        // Preserve line-oriented writers without allowing an unterminated line to grow indefinitely.
+        const int MAX_CAPTURE_BYTES = 16 * 1024 * 1024;
+        var buffer = new char[4096];
+        var line = new StringBuilder();
+        bool previousReturn = false;
+        int count;
+        while ((count = await source.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) != 0)
         {
-            await destination.WriteLineAsync(line).ConfigureAwait(false);
+            for (int index = 0; index < count; index++)
+            {
+                char value = buffer[index];
+                if (value == '\n' && previousReturn)
+                {
+                    previousReturn = false;
+                    continue;
+                }
+                previousReturn = value == '\r';
+                if (value is '\r' or '\n')
+                {
+                    await FlushLineAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    if (line.Length >= MAX_CAPTURE_BYTES / sizeof(char))
+                    {
+                        throw new InvalidDataException($"Tool output line exceeded {MAX_CAPTURE_BYTES} bytes.");
+                    }
+                    line.Append(value);
+                }
+            }
+        }
+        if (line.Length > 0)
+        {
+            await FlushLineAsync().ConfigureAwait(false);
+        }
+
+        async Task FlushLineAsync()
+        {
+            if (destination is StringWriter capture
+                && capture.GetStringBuilder().Length + line.Length + capture.NewLine.Length > MAX_CAPTURE_BYTES / sizeof(char)
+            ) {
+                throw new InvalidDataException($"Tool output exceeded {MAX_CAPTURE_BYTES} bytes.");
+            }
+            await destination.WriteLineAsync(line.ToString()).ConfigureAwait(false);
+            line.Clear();
         }
     }
 }

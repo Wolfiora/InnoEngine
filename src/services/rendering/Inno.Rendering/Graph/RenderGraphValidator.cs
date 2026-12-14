@@ -4,9 +4,9 @@ using Inno.Core.Diagnostics;
 
 namespace Inno.Rendering;
 
-internal static partial class RenderGraphValidator
+internal sealed partial class RenderGraphValidator
 {
-    internal static RenderGraphValidationState Validate(
+    internal RenderGraphValidationState Validate(
         GraphicsCapabilities capabilities,
         IReadOnlyList<RenderTextureRecord> textures,
         IReadOnlyList<RenderBufferRecord> buffers,

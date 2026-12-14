@@ -77,7 +77,7 @@ public sealed class ManagedBuildInputSnapshot
     /// </exception>
     public async ValueTask VerifyAsync(CancellationToken cancellationToken = default)
     {
-        ManagedBuildInputCapture current = await ManagedBuildInputReader.CaptureAsync(
+        ManagedBuildInputCapture current = await new ManagedBuildInputReader().CaptureAsync(
             m_context.BeginInputVerification("managed-inputs"),
             m_sdk,
             m_project,
@@ -171,7 +171,7 @@ public sealed class ManagedBuildInputSnapshot
         ArgumentException.ThrowIfNullOrWhiteSpace(project);
         cancellationToken.ThrowIfCancellationRequested();
         string selected = new PhysicalPathResolver().Resolve(Path.GetFullPath(project, context.engineRoot));
-        PathBoundary.RequireContained(context.engineRoot, selected);
+        new PathBoundary().RequireContained(context.engineRoot, selected);
         if (!File.Exists(selected))
         {
             throw new FileNotFoundException("The managed input entry project is absent.", selected);
@@ -179,7 +179,7 @@ public sealed class ManagedBuildInputSnapshot
         var frozen = new ReadOnlyDictionary<string, string>(
             properties.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.OrdinalIgnoreCase)
         );
-        ManagedBuildInputCapture identity = await ManagedBuildInputReader.CaptureAsync(
+        ManagedBuildInputCapture identity = await new ManagedBuildInputReader().CaptureAsync(
             context,
             sdk,
             selected,

@@ -11,6 +11,8 @@ namespace Inno.Editor.Interactions.Tests;
 
 public sealed class EditorValueInspectionTests
 {
+    private readonly EditorValueCodec m_editorValueCodec = new();
+
     [Fact]
     public void MapCaptionsUseEachLiveKeyAndKeepEncodableHiddenEntries()
     {
@@ -25,15 +27,15 @@ public sealed class EditorValueInspectionTests
             ["b"] = new() { [new Key { id = 5, caption = "Second" }] = 20, [new Key { id = 2 }] = 30 }
         };
 
-        EditorValueInspection inspection = EditorValueCodec.InspectValue(source, source.GetType(), serialization);
+        EditorValueInspection inspection = m_editorValueCodec.InspectValue(source, source.GetType(), serialization);
 
         Assert.True(inspection.isComplete);
-        Assert.Equal(EditorValueCodec.WriteJson(source, source.GetType(), serialization), inspection.json);
+        Assert.Equal(m_editorValueCodec.WriteJson(source, source.GetType(), serialization), inspection.json);
         Assert.Equal("First", inspection.mapKeyCaptions["/a~1b/{\"id\":5}"]);
         Assert.Equal("Second", inspection.mapKeyCaptions["/b/{\"id\":5}"]);
         Assert.Null(inspection.mapKeyCaptions["/b/{\"id\":2}"]);
         Assert.IsType<Dictionary<string, Dictionary<Key, int>>>(
-            EditorValueCodec.ReadJson(inspection.json, source.GetType(), serialization)
+            m_editorValueCodec.ReadJson(inspection.json, source.GetType(), serialization)
         );
     }
 
@@ -47,8 +49,8 @@ public sealed class EditorValueInspectionTests
         using var serialization = new SerializationRegistry(types, new ReflectionSerializationMetadataSource());
         var source = new Dictionary<string, AnnotatedOnly> { ["Skipped"] = new() };
 
-        Assert.Equal(EditorActionValueKind.Opaque, EditorValueCodec.Describe(typeof(AnnotatedOnly), serialization)[0].kind);
-        EditorValueInspection inspection = EditorValueCodec.InspectValue(source, source.GetType(), serialization);
+        Assert.Equal(EditorActionValueKind.Opaque, m_editorValueCodec.Describe(typeof(AnnotatedOnly), serialization)[0].kind);
+        EditorValueInspection inspection = m_editorValueCodec.InspectValue(source, source.GetType(), serialization);
         Assert.False(inspection.isComplete);
         Assert.Equal("{}", inspection.json);
     }

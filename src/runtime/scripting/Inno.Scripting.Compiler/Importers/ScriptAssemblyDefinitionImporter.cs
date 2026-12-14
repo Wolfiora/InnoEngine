@@ -10,6 +10,8 @@ namespace Inno.Scripting.Compiler;
 [AssetImporter("inno.editor.script-assembly-definition")]
 internal sealed class ScriptAssemblyDefinitionImporter : AssetImporter<ScriptAssemblyDefinitionAsset>
 {
+    private readonly NativeAssetSourceSerialization m_nativeAssetSourceSerialization = new();
+
     /// <summary>
     /// Gets whether imported output is deployed to runtime, editor, or both domains.
     /// </summary>
@@ -40,7 +42,7 @@ internal sealed class ScriptAssemblyDefinitionImporter : AssetImporter<ScriptAss
         AssetImportWriter<ScriptAssemblyDefinitionAsset> output,
         CancellationToken cancellationToken
     ) {
-        ScriptAssemblyDefinitionAsset asset = NativeAssetSourceSerialization.Import<ScriptAssemblyDefinitionAsset>(
+        ScriptAssemblyDefinitionAsset asset = m_nativeAssetSourceSerialization.Import<ScriptAssemblyDefinitionAsset>(
             context.sourceBytes.Span,
             context.services,
             out IReadOnlyList<AssetDependency> dependencies
@@ -78,7 +80,7 @@ internal sealed class ScriptAssemblyDefinitionImporter : AssetImporter<ScriptAss
         cancellationToken.ThrowIfCancellationRequested();
         Validate(asset);
         return ValueTask.FromResult<ReadOnlyMemory<byte>?>(
-            NativeAssetSourceSerialization.Export(asset, context.services)
+            m_nativeAssetSourceSerialization.Export(asset, context.services)
         );
     }
 

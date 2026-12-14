@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Inno.Adapter.Presentation;
 using Inno.Core.Events;
@@ -89,7 +91,7 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
     /// Creates the shared Editor interaction runtime with the presentation's services.
     /// </param>
     /// <param name="switchProject">
-    /// Records the next project for the desktop after this session is retired.
+    /// Opens a project independently and completes when ready. A null callback disables the project picker.
     /// </param>
     /// <returns>
     /// The presentation runtime owned by the Editor session.
@@ -97,7 +99,7 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
     public static AvaloniaEditorRuntime Create(
         IPresentationContext presentation,
         Func<IEnumerable<object>, EditorInteractionRuntime> createRuntime,
-        Action<string>? switchProject = null
+        Func<string, CancellationToken, Task>? switchProject = null
     ) {
         ArgumentNullException.ThrowIfNull(createRuntime);
         if (presentation is not AvaloniaPresentationContext context)
@@ -105,19 +107,21 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
             throw new ArgumentException("The workbench requires an Avalonia desktop presentation.", nameof(presentation));
         }
         var projects = new AvaloniaProjectPicker(context.window, switchProject);
-        AvaloniaEditorRuntime? editor = null;
+        EditorWorkbench? mounted = null;
+        EditorInteractionRuntime? runtime = null;
         Func<EditorWorkbench> workbench = () => (
-            editor?.m_workbench
+            mounted
             ?? throw new InvalidOperationException("The Avalonia workbench is not constructed.")
         );
         var previews = new AvaloniaPreviewControls(context, () => (
-            editor?.m_runtime.interactions ?? throw new InvalidOperationException("The Avalonia workbench is not constructed.")
+            runtime?.interactions ?? throw new InvalidOperationException("The Avalonia workbench is not constructed.")
         ));
-        EditorInteractionRuntime runtime = createRuntime([projects, workbench, previews]);
+        runtime = createRuntime([projects, workbench, previews, context.theme]);
         try
         {
-            editor = new AvaloniaEditorRuntime(runtime, context, projects);
-            context.Mount(editor.m_workbench);
+            var editor = new AvaloniaEditorRuntime(runtime, context, projects);
+            mounted = editor.m_workbench;
+            context.Mount(mounted);
             return editor;
         }
         catch

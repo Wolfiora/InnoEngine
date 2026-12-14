@@ -3,7 +3,7 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Engine.Default;
 
-internal static class RenderingSubsystem
+internal sealed class RenderingSubsystem
 {
-    internal static RuntimeSubsystemBinding Create(RenderRuntime context) => RuntimeSubsystemBinding.For(_ => context);
+    internal RuntimeSubsystemBinding Create(RenderRuntime context) => RuntimeSubsystemBinding.For(_ => context);
 }

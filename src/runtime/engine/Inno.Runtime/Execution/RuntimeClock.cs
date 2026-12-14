@@ -7,9 +7,7 @@ namespace Inno.Runtime;
 
 internal sealed class RuntimeClock
 {
-    private static readonly ExecutionSlot<RuntimeClock> CURRENT_SCOPE = new("clock");
-
-    internal static RuntimeClock current => CURRENT_SCOPE.current;
+    internal static RuntimeClock current => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeClock>();
 
     internal float time { get; private set; }
 
@@ -31,7 +29,7 @@ internal sealed class RuntimeClock
 
     internal long fixedStepCount { get; private set; }
 
-    internal IDisposable EnterScope() => CURRENT_SCOPE.Enter(this);
+    internal IDisposable EnterScope() => ExecutionBindingManager.instance.Enter<BindingKey, RuntimeClock>(this);
 
     internal void WriteState(BinaryWriter writer)
     {
@@ -113,4 +111,6 @@ internal sealed class RuntimeClock
                ? value
                : throw new InvalidDataException("The session clock checkpoint has an invalid duration or scale.");
     }
+
+    private sealed class BindingKey;
 }

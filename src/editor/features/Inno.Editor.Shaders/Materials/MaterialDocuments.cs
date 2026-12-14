@@ -25,6 +25,9 @@ namespace Inno.Editor.Shaders;
 public sealed partial class MaterialDocuments : EditorModule
 {
     internal const string HISTORY = "inno.material/draft";
+    private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
+
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly AssetDraftDocuments<MaterialAsset> m_documents;
     private readonly SerializationRegistry m_serialization;
     private readonly ConditionalWeakTable<ShaderAsset, PresentationCache> m_presentations = new();
@@ -140,7 +143,7 @@ public sealed partial class MaterialDocuments : EditorModule
             cache.error = string.Empty;
             try
             {
-                cache.graph = ShaderGraphArtifact.ReadDocument(ShaderGraphArtifact.Read(shader, assets), m_serialization);
+                cache.graph = m_shaderGraphArtifact.ReadDocument(m_shaderGraphArtifact.Read(shader, assets), m_serialization);
             }
             catch (Exception failure) when (Recoverable(failure))
             {
@@ -151,7 +154,7 @@ public sealed partial class MaterialDocuments : EditorModule
         error = cache.error;
         return cache.graph is null
                ? new ShaderParameterPresentation()
-               : ShaderParameterPresentation.Read(cache.graph, propertyID, m_serialization, AssetSerializationContext.Create(assets));
+               : ShaderParameterPresentation.Read(cache.graph, propertyID, m_serialization, m_assetSerializationContext.Create(assets));
     }
 
     /// <summary>

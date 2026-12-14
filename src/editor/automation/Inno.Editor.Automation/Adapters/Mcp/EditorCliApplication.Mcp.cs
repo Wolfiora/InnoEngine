@@ -13,7 +13,7 @@ using Request = Inno.Editor.Automation.EditorAutomationRequest;
 
 namespace Inno.Editor.Automation;
 
-public static partial class EditorCliApplication
+public sealed partial class EditorCliApplication
 {
     private const string MCP_PROTOCOL_VERSION = "2025-06-18";
 
@@ -27,7 +27,7 @@ public static partial class EditorCliApplication
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    private static async Task<int> ServeMcpAsync(
+    private async Task<int> ServeMcpAsync(
         EditorCliMessageReader reader,
         EditorAutomationClient client,
         TimeSpan timeout,
@@ -165,6 +165,121 @@ public static partial class EditorCliApplication
         }
     }
 
+    private async Task<JsonObject> CallMcpToolAsync(
+        JsonObject parameters,
+        JsonNode id,
+        EditorAutomationClient client,
+        TimeSpan timeout,
+        CancellationTokenSource requestCancellation,
+        CancellationToken cancellationToken
+    ) {
+        string name = parameters["name"] is JsonValue value && value.TryGetValue(out string? text) ? text : string.Empty;
+        EditorAutomationOperationDescriptor? tool = m_editorAutomationOperations.Find(name);
+        if (tool is null)
+        {
+            return McpToolResult($"The tool '{name}' is unknown.", true);
+        }
+        if (parameters.ContainsKey("arguments") && parameters["arguments"] is not JsonObject)
+        {
+            return McpToolResult("Tool arguments must be an object.", true);
+        }
+        JsonObject arguments = parameters["arguments"]?.DeepClone() as JsonObject ?? [];
+        foreach ((string argument, _) in arguments)
+        {
+            if (argument != nameof(Request.requestID)
+                && !tool.properties.Contains(argument, StringComparer.Ordinal)
+            ) {
+                return McpToolResult($"The tool '{name}' does not accept '{argument}'.", true);
+            }
+        }
+        if (tool.required is not null && arguments[tool.required] is null)
+        {
+            return McpToolResult($"The tool '{name}' requires '{tool.required}'.", true);
+        }
+        arguments["operation"] = tool.name;
+        EditorAutomationRequest request;
+        try
+        {
+            request = m_editorAutomationProtocol.ReadRequest(Encoding.UTF8.GetBytes(arguments.ToJsonString()));
+        }
+        catch (Exception exception) when (exception is ArgumentException or JsonException or InvalidDataException)
+        {
+            return McpToolResult(exception.Message, true);
+        }
+        EditorAutomationResponse response;
+        try
+        {
+            response = await ExchangeAsync(request, client, timeout, requestCancellation, cancellationToken);
+        }
+        catch (OperationCanceledException) when (requestCancellation.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return McpToolResult("The tool call was canceled.", true);
+        }
+        EditorAutomationArtifact? artifact = response.artifact;
+        if (artifact is not null)
+        {
+            if (artifact.disposition is EditorAutomationArtifactDisposition.InlineAvailable
+                && !artifact.mediaType.StartsWith("image/", StringComparison.Ordinal)
+            ) {
+                artifact = artifact with
+                {
+                    base64 = null,
+                    disposition = new EditorAutomationArtifactDisposition.Omitted(
+                        EditorAutomationArtifactOmissionReason.UnsupportedFormat
+                    )
+                };
+            }
+            else if (artifact.disposition is EditorAutomationArtifactDisposition.Omitted)
+            {
+                artifact = artifact with { base64 = null };
+            }
+        }
+        EditorAutomationResponse textResponse = artifact is null
+                                                ? response
+                                                : response with { artifact = artifact with { base64 = null } };
+        JsonObject result = McpToolResult(
+            Encoding.UTF8.GetString(m_editorAutomationProtocol.WriteResponse(textResponse)),
+            response.status is not "Succeeded" and not "Running"
+        );
+        if (artifact is not null)
+        {
+            JsonArray contents = (JsonArray)result["content"]!;
+            JsonObject content = artifact.disposition switch
+            {
+                EditorAutomationArtifactDisposition.InlineAvailable when artifact.base64 is not null
+                    => new JsonObject { ["type"] = "image", ["data"] = string.Empty, ["mimeType"] = artifact.mediaType },
+                EditorAutomationArtifactDisposition.Omitted omitted
+                    => new JsonObject { ["type"] = "text", ["text"] = ArtifactOmissionMessage(omitted.reason) },
+                _ => new JsonObject { ["type"] = "text", ["text"] = "The artifact is not available inline." }
+            };
+            contents.Add(content);
+            if (content.ContainsKey("data") && artifact.base64 is string bytes)
+            {
+                JsonObject envelope = McpResult(id.DeepClone(), result);
+                int overhead = Encoding.UTF8.GetByteCount(envelope.ToJsonString(MCP_OUTPUT));
+                envelope.Remove("result");
+                if (bytes.Length <= EditorAutomationProtocol.MAX_INLINE_RESPONSE_BYTES - overhead)
+                {
+                    content["data"] = bytes;
+                }
+                else
+                {
+                    const EditorAutomationArtifactOmissionReason REASON = EditorAutomationArtifactOmissionReason.QuotaExhausted;
+                    contents[0]!["text"] = Encoding.UTF8.GetString(
+                        m_editorAutomationProtocol.WriteResponse(
+                            textResponse with
+                            {
+                                artifact = EditorAutomationProtocol.Omit(artifact, REASON)
+                            }
+                        )
+                    );
+                    contents[1] = new JsonObject { ["type"] = "text", ["text"] = ArtifactOmissionMessage(REASON) };
+                }
+            }
+        }
+        return result;
+    }
+
     private static bool IsMcpRequestID(JsonNode? id)
         => id is JsonValue value && (value.TryGetValue<string>(out _) || value.TryGetValue<long>(out _));
 
@@ -225,121 +340,6 @@ public static partial class EditorCliApplication
         );
         step["properties"]![nameof(Request.operation)]!["const"] = execute.name;
         return new JsonObject { ["type"] = "array", ["items"] = step };
-    }
-
-    private static async Task<JsonObject> CallMcpToolAsync(
-        JsonObject parameters,
-        JsonNode id,
-        EditorAutomationClient client,
-        TimeSpan timeout,
-        CancellationTokenSource requestCancellation,
-        CancellationToken cancellationToken
-    ) {
-        string name = parameters["name"] is JsonValue value && value.TryGetValue(out string? text) ? text : string.Empty;
-        EditorAutomationOperationDescriptor? tool = EditorAutomationOperations.Find(name);
-        if (tool is null)
-        {
-            return McpToolResult($"The tool '{name}' is unknown.", true);
-        }
-        if (parameters.ContainsKey("arguments") && parameters["arguments"] is not JsonObject)
-        {
-            return McpToolResult("Tool arguments must be an object.", true);
-        }
-        JsonObject arguments = parameters["arguments"]?.DeepClone() as JsonObject ?? [];
-        foreach ((string argument, _) in arguments)
-        {
-            if (argument != nameof(Request.requestID)
-                && !tool.properties.Contains(argument, StringComparer.Ordinal)
-            ) {
-                return McpToolResult($"The tool '{name}' does not accept '{argument}'.", true);
-            }
-        }
-        if (tool.required is not null && arguments[tool.required] is null)
-        {
-            return McpToolResult($"The tool '{name}' requires '{tool.required}'.", true);
-        }
-        arguments["operation"] = tool.name;
-        EditorAutomationRequest request;
-        try
-        {
-            request = EditorAutomationProtocol.ReadRequest(Encoding.UTF8.GetBytes(arguments.ToJsonString()));
-        }
-        catch (Exception exception) when (exception is ArgumentException or JsonException or InvalidDataException)
-        {
-            return McpToolResult(exception.Message, true);
-        }
-        EditorAutomationResponse response;
-        try
-        {
-            response = await ExchangeAsync(request, client, timeout, requestCancellation, cancellationToken);
-        }
-        catch (OperationCanceledException) when (requestCancellation.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-        {
-            return McpToolResult("The tool call was canceled.", true);
-        }
-        EditorAutomationArtifact? artifact = response.artifact;
-        if (artifact is not null)
-        {
-            if (artifact.disposition is EditorAutomationArtifactDisposition.InlineAvailable
-                && !artifact.mediaType.StartsWith("image/", StringComparison.Ordinal)
-            ) {
-                artifact = artifact with
-                {
-                    base64 = null,
-                    disposition = new EditorAutomationArtifactDisposition.Omitted(
-                        EditorAutomationArtifactOmissionReason.UnsupportedFormat
-                    )
-                };
-            }
-            else if (artifact.disposition is EditorAutomationArtifactDisposition.Omitted)
-            {
-                artifact = artifact with { base64 = null };
-            }
-        }
-        EditorAutomationResponse textResponse = artifact is null
-                                                ? response
-                                                : response with { artifact = artifact with { base64 = null } };
-        JsonObject result = McpToolResult(
-            Encoding.UTF8.GetString(EditorAutomationProtocol.WriteResponse(textResponse)),
-            response.status is not "Succeeded" and not "Running"
-        );
-        if (artifact is not null)
-        {
-            JsonArray contents = (JsonArray)result["content"]!;
-            JsonObject content = artifact.disposition switch
-            {
-                EditorAutomationArtifactDisposition.InlineAvailable when artifact.base64 is not null
-                    => new JsonObject { ["type"] = "image", ["data"] = string.Empty, ["mimeType"] = artifact.mediaType },
-                EditorAutomationArtifactDisposition.Omitted omitted
-                    => new JsonObject { ["type"] = "text", ["text"] = ArtifactOmissionMessage(omitted.reason) },
-                _ => new JsonObject { ["type"] = "text", ["text"] = "The artifact is not available inline." }
-            };
-            contents.Add(content);
-            if (content.ContainsKey("data") && artifact.base64 is string bytes)
-            {
-                JsonObject envelope = McpResult(id.DeepClone(), result);
-                int overhead = Encoding.UTF8.GetByteCount(envelope.ToJsonString(MCP_OUTPUT));
-                envelope.Remove("result");
-                if (bytes.Length <= EditorAutomationProtocol.MAX_INLINE_RESPONSE_BYTES - overhead)
-                {
-                    content["data"] = bytes;
-                }
-                else
-                {
-                    const EditorAutomationArtifactOmissionReason REASON = EditorAutomationArtifactOmissionReason.QuotaExhausted;
-                    contents[0]!["text"] = Encoding.UTF8.GetString(
-                        EditorAutomationProtocol.WriteResponse(
-                            textResponse with
-                            {
-                                artifact = EditorAutomationProtocol.Omit(artifact, REASON)
-                            }
-                        )
-                    );
-                    contents[1] = new JsonObject { ["type"] = "text", ["text"] = ArtifactOmissionMessage(REASON) };
-                }
-            }
-        }
-        return result;
     }
 
     private static string ArtifactOmissionMessage(EditorAutomationArtifactOmissionReason reason)

@@ -20,6 +20,8 @@ public sealed partial class EditorHostTests
         IEditorQueries queries = host.interactions;
         EditorSelectionSnapshot selection = queries.GetSelection();
         EditorHistorySnapshot history = queries.GetHistory();
+        long residentBytes = host.interactions.history.residentBytes;
+        long diskBytes = host.interactions.history.diskBytes;
         EditorActionRequest request = host.interactions.CreateRequest("tests/request", "Changed", selection.references);
         Assert.True(host.interactions.Query(request).canExecute);
         Assert.Equal(history.undoCount, queries.GetHistory().undoCount);
@@ -29,6 +31,8 @@ public sealed partial class EditorHostTests
         Assert.Equal(history.undoCount, queries.GetHistory().undoCount);
         Assert.Equal(1, queries.GetHistory().redoCount);
         Assert.Equal(0, history.redoCount);
+        Assert.Equal(residentBytes, history.residentBytes);
+        Assert.Equal(diskBytes, history.diskBytes);
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/redo")).succeeded);
         Assert.Equal("Changed", target.name);
         host.interactions.SetSelection(null);

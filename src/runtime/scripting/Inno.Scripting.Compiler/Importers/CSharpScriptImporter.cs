@@ -15,6 +15,8 @@ namespace Inno.Scripting.Compiler;
 [AssetImporter("inno.editor.csharp-script")]
 internal sealed class CSharpScriptImporter : AssetImporter<ScriptSourceAsset>
 {
+    private readonly ScriptSourceScope m_scope = new();
+
     /// <summary>
     /// Gets whether imported output is deployed to runtime, editor, or both domains.
     /// </summary>
@@ -66,7 +68,7 @@ internal sealed class CSharpScriptImporter : AssetImporter<ScriptSourceAsset>
             .Where(static diagnostic => diagnostic.Severity != DiagnosticSeverity.Hidden)
             .Select(static diagnostic => diagnostic.ToString())
             .ToArray();
-        ScriptAssemblyScope scope = ScriptSourceScope.ReadPath(context.assetPath);
+        ScriptAssemblyScope scope = m_scope.ReadPath(context.assetPath);
         output.SetAsset(new ScriptSourceAsset(scope, declaredTypes, diagnostics));
         await output.WriteArtifactAsync(
             "source",

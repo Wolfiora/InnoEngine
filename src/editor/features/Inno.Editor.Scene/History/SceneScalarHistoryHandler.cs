@@ -25,8 +25,7 @@ internal sealed class SceneScalarHistoryHandler : EditorHistoryHandler
     /// <param name="change">
     /// The borrowed history payload.
     /// </param>
-    protected override void Validate(EditorHistoryChange change)
-        => _ = SceneScalarHistoryData.Decode(change.payload.ReadBytes());
+    protected override void Validate(EditorHistoryChange change) => _ = SceneScalarHistoryData.Decode(change.payload.ReadBytes());
 
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.

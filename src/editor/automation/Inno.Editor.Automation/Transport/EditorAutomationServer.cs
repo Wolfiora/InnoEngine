@@ -22,6 +22,7 @@ namespace Inno.Editor.Automation;
 /// </remarks>
 public sealed partial class EditorAutomationServer : IDisposable
 {
+    private readonly EditorAutomationSessions m_editorAutomationSessions = new();
     private readonly EditorAutomationServerOptions m_options;
     private readonly IEditorInteractionHost m_interactions;
     private readonly EditorAutomationRequestLedger m_requests;
@@ -49,6 +50,7 @@ public sealed partial class EditorAutomationServer : IDisposable
         IEditorInteractionHost interactions
     ) {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(options.artifactClock);
         ArgumentNullException.ThrowIfNull(interactions);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.projectDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.discoveryDirectory);
@@ -69,14 +71,19 @@ public sealed partial class EditorAutomationServer : IDisposable
             startedAt = DateTimeOffset.UtcNow,
             pipeName = EditorAutomationSessions.PipeName(identity)
         };
-        m_requests = new EditorAutomationRequestLedger(identity, options.maximumRememberedRequests, options.responseCacheBytes);
+        m_requests = new EditorAutomationRequestLedger(
+            identity,
+            options.maximumRememberedRequests,
+            options.responseCacheBytes,
+            options.artifactClock
+        );
         m_pending = Channel.CreateBounded<PendingRequest>(new BoundedChannelOptions(options.queueCapacity)
         {
             SingleReader = true,
             SingleWriter = false,
             FullMode = BoundedChannelFullMode.Wait
         });
-        m_manifest = EditorAutomationSessions.Publish(options.discoveryDirectory, session);
+        m_manifest = m_editorAutomationSessions.Publish(options.discoveryDirectory, session);
         using (ExecutionContext.SuppressFlow())
         {
             m_listener = ListenAsync();

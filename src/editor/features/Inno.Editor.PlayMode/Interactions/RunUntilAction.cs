@@ -112,6 +112,8 @@ internal sealed class RunUntilAction(
                     new Dictionary<string, string>
                     {
                         ["frames"] = frames.ToString(CultureInfo.InvariantCulture),
+                        ["frame"] = (play ? playMode.frameCount : previews.GetExecution(scene)?.ReadState().frameCount)
+                            ?.ToString(CultureInfo.InvariantCulture) ?? frames.ToString(CultureInfo.InvariantCulture),
                         ["value"] = json
                     },
                     subject

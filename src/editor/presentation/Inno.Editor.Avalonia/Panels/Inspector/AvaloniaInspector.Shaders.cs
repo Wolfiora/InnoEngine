@@ -85,7 +85,7 @@ internal sealed partial class AvaloniaInspector
             m_inspectorProperties.Children.Clear();
             m_shaderHeaderTitle = InspectorLabel(m_shaderInspector.title);
             m_inspectorHeader.Content = CreateInspectorTitleHeader(
-                EditorIcons.Create(EditorIcons.SHADER),
+                EditorIcon.Create(EditorIcon.SHADER),
                 m_shaderHeaderTitle,
                 "Shader Graph"
             );

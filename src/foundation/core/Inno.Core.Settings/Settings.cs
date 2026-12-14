@@ -39,7 +39,7 @@ public static class Settings
     /// <returns>
     /// The canonical <c>projectId.name</c> identity.
     /// </returns>
-    public static ProjectScopedID QualifyID(string name) => projectID.Qualify(ProjectLocalID.FromName(name));
+    public static ProjectScopedID QualifyID(string name) => Get<ProjectIdentitySettings>(ProjectIdentitySettings.settingID).Qualify(name);
 
     /// <summary>
     /// Gets an isolated effective setting from the current extension generation.

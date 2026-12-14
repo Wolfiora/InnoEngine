@@ -9,6 +9,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Editor.Assets;
+using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Extensibility.Types;
@@ -34,6 +35,8 @@ public sealed partial class AnimationDocuments : EditorModule
     public const string PANEL_ID = "animation.editor";
 
     internal const string HISTORY = "inno.animation/draft";
+    private readonly EditorValueCodec m_editorValueCodec = new();
+    private readonly InspectionMetadata m_inspectionMetadata = new();
 
     private readonly Dictionary<string, AnimationTrackEditor> m_trackEditors = new(StringComparer.Ordinal);
     private readonly IEditorDocumentService m_documents;

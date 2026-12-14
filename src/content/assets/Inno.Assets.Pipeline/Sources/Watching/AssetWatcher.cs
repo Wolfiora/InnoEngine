@@ -11,8 +11,11 @@ namespace Inno.Assets.Pipeline;
 /// </summary>
 internal sealed class AssetWatcher : IDisposable
 {
+    private const int MAX_PENDING_CHANGES = 4096;
+
     private static readonly TimeSpan DEFAULT_IDLE_WAIT_TIMEOUT = TimeSpan.FromSeconds(10);
 
+    private readonly AssetChangeBatchNormalizer m_assetChangeBatchNormalizer = new();
     private readonly string m_root;
     private readonly FileSystemWatcher m_watcher;
     private readonly Lock m_sync = new();
@@ -68,6 +71,17 @@ internal sealed class AssetWatcher : IDisposable
 
     internal bool isWatching => m_watcher.EnableRaisingEvents;
 
+    internal bool hasPendingChanges
+    {
+        get
+        {
+            lock (m_sync)
+            {
+                return m_pending.Count != 0 || m_requiresFullRescan;
+            }
+        }
+    }
+
     internal void Start()
     {
         ThrowIfDisposed();
@@ -98,7 +112,7 @@ internal sealed class AssetWatcher : IDisposable
             requiresFullRescan = m_requiresFullRescan;
             m_requiresFullRescan = false;
         }
-        AssetChangedEvent[] changes = AssetChangeBatchNormalizer.Normalize(m_root, raw);
+        AssetChangedEvent[] changes = m_assetChangeBatchNormalizer.Normalize(m_root, raw);
         return new WatcherPollResult(changes, requiresFullRescan);
     }
 
@@ -135,7 +149,7 @@ internal sealed class AssetWatcher : IDisposable
         m_pending.Clear();
         bool requiresFullRescan = m_requiresFullRescan;
         m_requiresFullRescan = false;
-        return new WatcherPollResult(AssetChangeBatchNormalizer.Normalize(m_root, raw), requiresFullRescan);
+        return new WatcherPollResult(m_assetChangeBatchNormalizer.Normalize(m_root, raw), requiresFullRescan);
     }
 
     private bool HasQuietPeriodElapsed()
@@ -167,6 +181,7 @@ internal sealed class AssetWatcher : IDisposable
             {
                 return;
             }
+            m_pending.Clear();
             m_requiresFullRescan = true;
             m_lastEventTimestamp = Stopwatch.GetTimestamp();
         }
@@ -193,8 +208,19 @@ internal sealed class AssetWatcher : IDisposable
             {
                 return;
             }
-            m_pending.Add(new AssetChangedEvent(relativePath, changeType, oldRelativePath));
             m_lastEventTimestamp = Stopwatch.GetTimestamp();
+            if (m_requiresFullRescan)
+            {
+                return;
+            }
+            // A partial batch cannot describe a checkout replacement. Reconcile the entire source instead.
+            if (m_pending.Count == MAX_PENDING_CHANGES)
+            {
+                m_pending.Clear();
+                m_requiresFullRescan = true;
+                return;
+            }
+            m_pending.Add(new AssetChangedEvent(relativePath, changeType, oldRelativePath));
         }
     }
 

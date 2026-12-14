@@ -7,9 +7,9 @@ using System.Threading.Tasks;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptPackageResolver
+internal sealed class ScriptPackageResolver
 {
-    internal static async ValueTask<ScriptSourceSet> ResolveAsync(
+    internal async ValueTask<ScriptSourceSet> ResolveAsync(
         IScriptCompilationEnvironmentProvider environment,
         ScriptSourceSet sources,
         string runtimeIdentifier,
@@ -65,8 +65,9 @@ internal static class ScriptPackageResolver
                 }
             );
         }
-        ScriptSourceSet.ValidateManagedReferenceOwners(resolved);
-        return sources with { assemblies = resolved };
+        ScriptSourceSet result = sources with { assemblies = resolved };
+        ScriptSourceSet.ValidateManagedReferenceOwners(result.assemblies);
+        return result;
     }
 
     private static ScriptPackageReference[] GetRequirements(

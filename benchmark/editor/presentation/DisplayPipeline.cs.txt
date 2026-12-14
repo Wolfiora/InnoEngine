@@ -1,0 +1,35 @@
+using System;
+using InnoEngine.Rendering;
+
+/// <summary>
+/// Clears the host-provided texture or presentation target with the frame's encoded sample.
+/// </summary>
+[RenderPipelineExtension(DisplayProbe.PIPELINE_ID)]
+public sealed class DisplayPipeline : RenderPipeline
+{
+    private readonly RenderDataChannelID m_channel = new(DisplayProbe.PIPELINE_ID);
+    private readonly RenderPhaseID m_phase = new(DisplayProbe.PIPELINE_ID);
+
+    /// <inheritdoc/>
+    public override void Build(RenderPipelineContext context)
+    {
+        if (!context.request.data.TryGet(m_channel, out RenderClearColor color))
+        {
+            throw new InvalidOperationException("Missing display probe sample.");
+        }
+        RasterPassBuilder pass = context.graph.AddRasterPass(
+            "Display probe",
+            m_phase,
+            0,
+            static (_, _) => {}
+        );
+        if (context.outputTexture.isValid)
+        {
+            pass.UseColorAttachment(context.outputTexture, 0, RenderLoadAction.Clear, clearColor: color);
+        }
+        else
+        {
+            pass.ClearPresentationTarget(color).HasSideEffect();
+        }
+    }
+}

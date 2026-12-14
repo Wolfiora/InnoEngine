@@ -8,6 +8,7 @@ namespace Inno.Core.Serialization;
 /// </summary>
 public sealed class SerializationReader
 {
+    private readonly ValuePipeline m_values = new();
     private readonly SerializationOperation m_operation;
     private readonly ObjectSerializationNode m_node;
 
@@ -97,7 +98,7 @@ public sealed class SerializationReader
     ) {
         ArgumentNullException.ThrowIfNull(declaredType);
         SerializationNode node = GetRequiredNode(name);
-        return ValuePipeline.Read(node, declaredType, m_operation, AppendPath(name), allowDefaultObject: false);
+        return m_values.Read(node, declaredType, m_operation, AppendPath(name), allowDefaultObject: false);
     }
 
     /// <summary>
@@ -126,13 +127,7 @@ public sealed class SerializationReader
             return false;
         }
 
-        value = (TValue)ValuePipeline.Read(
-            node,
-            typeof(TValue),
-            m_operation,
-            AppendPath(name),
-            allowDefaultObject: false
-        )!;
+        value = (TValue)m_values.Read(node, typeof(TValue), m_operation, AppendPath(name), allowDefaultObject: false)!;
         return true;
     }
 
@@ -198,7 +193,7 @@ public sealed class SerializationReader
     {
         ArgumentNullException.ThrowIfNull(target);
         m_operation.EnsureActive();
-        ValuePipeline.RestoreProperties(target, m_node, m_operation, path);
+        m_values.RestoreProperties(target, m_node, m_operation, path);
     }
 
     /// <summary>

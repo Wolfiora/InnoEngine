@@ -8,32 +8,9 @@ using Inno.Animation;
 
 namespace Inno.Editor.Avalonia;
 
-internal static class AnimationParameterControls
+internal sealed class AnimationParameterControls(IReadOnlySet<AnimationParameter> parameters)
 {
-    internal static Control CreatePreview(
-        IReadOnlyCollection<AnimationParameter> parameters,
-        Action<AnimationParameter> change
-    ) {
-        var rows = new StackPanel { Spacing = 4 };
-        foreach (AnimationParameter parameter in parameters)
-        {
-            rows.Children.Add(AvaloniaInspectorControls.CreatePropertyRow(parameter.name, ValueField(parameter, change)));
-        }
-        if (parameters.Count == 0)
-        {
-            rows.Children.Add(new TextBlock { Text = "No parameters", Classes = { "secondary" } });
-        }
-        var scroll = new ScrollViewer { Content = rows, MaxHeight = 280 };
-        return new StackPanel
-        {
-            MinWidth = 220,
-            MaxWidth = 320,
-            Children = { AvaloniaInspectorControls.CreateDocumentHeading("Preview values"), scroll }
-        };
-    }
-
-    internal static (Control content, Func<HashSet<AnimationParameter>> read, Action<IAnimationPlaybackParameters?> update) CreateEditor(
-        IReadOnlySet<AnimationParameter> parameters,
+    internal (Control content, Func<HashSet<AnimationParameter>> read, Action<IAnimationPlaybackParameters?> update) CreateEditor(
         bool canEdit,
         Func<string, InspectorCollectionOrder> order,
         Action<AnimationParameter>? changeLive = null
@@ -110,6 +87,28 @@ internal static class AnimationParameterControls
             AutomationProperties.SetName(map, $"{title} parameters");
             return map;
         }
+    }
+
+    internal static Control CreatePreview(
+        IReadOnlyCollection<AnimationParameter> parameters,
+        Action<AnimationParameter> change
+    ) {
+        var rows = new StackPanel { Spacing = 4 };
+        foreach (AnimationParameter parameter in parameters)
+        {
+            rows.Children.Add(AvaloniaInspectorControls.CreatePropertyRow(parameter.name, ValueField(parameter, change)));
+        }
+        if (parameters.Count == 0)
+        {
+            rows.Children.Add(new TextBlock { Text = "No parameters", Classes = { "secondary" } });
+        }
+        var scroll = new ScrollViewer { Content = rows, MaxHeight = 280 };
+        return new StackPanel
+        {
+            MinWidth = 220,
+            MaxWidth = 320,
+            Children = { AvaloniaInspectorControls.CreateDocumentHeading("Preview values"), scroll }
+        };
     }
 
     private static string? ValidateName(

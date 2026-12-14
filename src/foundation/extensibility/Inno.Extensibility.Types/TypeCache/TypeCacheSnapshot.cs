@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -17,6 +18,7 @@ namespace Inno.Extensibility.Types;
 /// </remarks>
 public sealed class TypeCacheSnapshot
 {
+    private readonly ConcurrentDictionary<Type, Lazy<object>> m_projections = new();
     private readonly ITypeCatalogSource? m_source;
     private readonly Dictionary<Type, TypeCatalogMetadata> m_metadata;
     private readonly Type[] m_types;
@@ -56,6 +58,47 @@ public sealed class TypeCacheSnapshot
     /// Gets every type included in this snapshot.
     /// </summary>
     public IReadOnlyList<TypeRef> types => m_typeRefs;
+
+    /// <summary>
+    /// Resolves a derived index that belongs exclusively to this generation.
+    /// </summary>
+    /// <typeparam name="TProjection">
+    /// The unique index type owned by the consumer. It must require no disposal.
+    /// </typeparam>
+    /// <param name="create">
+    /// Builds the index from this snapshot. A failed construction can be retried.
+    /// </param>
+    /// <returns>
+    /// The same index for all readers of this generation and projection type.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// The factory is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The factory returned null or recursively requested its own projection.
+    /// </exception>
+    public TProjection GetOrCreateProjection<TProjection>(Func<TypeCacheSnapshot, TProjection> create)
+        where TProjection : class
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        Lazy<object> projection = m_projections.GetOrAdd(
+            typeof(TProjection),
+            static (
+                _,
+                state
+            ) => new Lazy<object>(() => state.create(state.snapshot)),
+            (snapshot: this, create)
+        );
+        try
+        {
+            return (TProjection)projection.Value ?? throw new InvalidOperationException("A projection cannot be null.");
+        }
+        catch
+        {
+            m_projections.TryRemove(new KeyValuePair<Type, Lazy<object>>(typeof(TProjection), projection));
+            throw;
+        }
+    }
 
     /// <summary>
     /// Tests whether this generation includes an exact assembly instance, including assemblies with no discoverable public types.
@@ -296,7 +339,7 @@ public sealed class TypeCacheSnapshot
             .SingleOrDefault();
     }
 
-    internal static TypeCacheSnapshot empty { get; } = CreateEmpty();
+    internal static TypeCacheSnapshot empty => CreateEmpty();
 
     internal IReadOnlyList<Type> runtimeTypes => m_types;
 

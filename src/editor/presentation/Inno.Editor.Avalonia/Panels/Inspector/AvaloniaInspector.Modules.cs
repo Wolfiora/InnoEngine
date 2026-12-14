@@ -33,13 +33,13 @@ internal sealed partial class AvaloniaInspector
         if (m_interactions.FindModule(id) is not { } module)
         {
             m_inspectorHeader.Content = CreateInspectorTitleHeader(
-                EditorIcons.Create(EditorIcons.INSPECTOR),
+                EditorIcon.Create(EditorIcon.INSPECTOR),
                 id,
                 "Editor module is unavailable"
             );
             return true;
         }
-        m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcons.Create(EditorIcons.INSPECTOR), module.GetType().Name, id);
+        m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcon.Create(EditorIcon.INSPECTOR), module.GetType().Name, id);
 
         var content = new StackPanel { Classes = { "inspector-fields" } };
         m_inspectorProperties.Children.Add(content);
@@ -57,7 +57,7 @@ internal sealed partial class AvaloniaInspector
         }
         foreach ((DataAssetProperty field, string? revision) in fields)
         {
-            string title = GetDeclaredInspectorTitle(moduleType, field.name) ?? EditorDisplayNames.Nicify(field.name);
+            string title = GetDeclaredInspectorTitle(moduleType, field.name) ?? m_editorDisplayNames.Nicify(field.name);
             Control control;
             if (field.json is not { } json || field.contracts.Count == 0)
             {

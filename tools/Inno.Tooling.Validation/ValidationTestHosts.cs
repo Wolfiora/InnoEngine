@@ -7,9 +7,9 @@ using System.Reflection.PortableExecutable;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationTestHosts
+internal sealed class ValidationTestHosts
 {
-    internal static Dictionary<string, string[]> Read(string assembly)
+    internal Dictionary<string, string[]> Read(string assembly)
     {
         using FileStream stream = File.OpenRead(assembly);
         using var image = new PEReader(stream);

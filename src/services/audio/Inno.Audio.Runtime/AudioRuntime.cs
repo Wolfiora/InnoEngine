@@ -19,6 +19,8 @@ namespace Inno.Audio.Runtime;
 [RuntimeSubsystem("inno.runtime.audio", order = 500, dependencies = ["inno.runtime.scene"])]
 public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
 {
+    private readonly AudioExecutionContext m_audioExecutionContext = new();
+
     private readonly IAssetArtifactLookup m_artifacts;
     private readonly Func<ContentReadScope>? m_contentScopeProvider;
     private readonly Func<IAudioDevice>? m_deviceRecoveryFactory;
@@ -176,7 +178,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     public IDisposable EnterExecutionScope()
     {
         EnsureActive();
-        return AudioExecutionContext.EnterScope(this);
+        return m_audioExecutionContext.EnterScope(this);
     }
 
     /// <summary>

@@ -12,9 +12,9 @@ using Inno.Extensibility.Modules;
 
 namespace Inno.Scripting.Compiler;
 
-internal static class ScriptIdePluginReferenceBuilder
+internal sealed class ScriptIdePluginReferenceBuilder
 {
-    internal static IReadOnlyDictionary<string, string> Build(
+    internal IReadOnlyDictionary<string, string> Build(
         ScriptCompilerOptions options,
         ScriptSourceSet sources,
         ScriptApiReferenceSet runtimeApi,
@@ -43,13 +43,14 @@ internal static class ScriptIdePluginReferenceBuilder
                 .ToArray();
             ScriptManagedReference[] managedReferences = sources.GetCompilationReferences(assembly).ToArray();
             IScriptPresentationCompiler? presentation = assembly.editorPresentation ? options.presentationCompiler : null;
-            string fingerprint = CreateFingerprint(assembly, api, dependencies, managedReferences, presentation?.fingerprint);
+            IReadOnlyList<string> defines = api.environment.inputs.GetDefines(assembly, sources.includesEditor);
+            string fingerprint = CreateFingerprint(assembly, api, defines, dependencies, managedReferences, presentation?.fingerprint);
             string directory = Path.Combine(root, fingerprint);
             string outputPath = Path.Combine(directory, assembly.name + ".dll");
             if (!File.Exists(outputPath))
             {
                 Directory.CreateDirectory(directory);
-                Emit(assembly, api, dependencies, managedReferences, presentation?.referencePaths ?? [], outputPath);
+                Emit(assembly, api, defines, dependencies, managedReferences, presentation?.referencePaths ?? [], outputPath);
             }
             results.Add(assembly.name, outputPath);
         }
@@ -59,6 +60,7 @@ internal static class ScriptIdePluginReferenceBuilder
     private static string CreateFingerprint(
         ScriptAssemblyInput assembly,
         ScriptApiReferenceSet api,
+        IReadOnlyList<string> defines,
         IReadOnlyList<string> dependencies,
         IReadOnlyList<ScriptManagedReference> managedReferences,
         string? presentationFingerprint
@@ -74,7 +76,7 @@ internal static class ScriptIdePluginReferenceBuilder
                 assembly.nullable.ToString(),
                 assembly.allowUnsafe.ToString(),
                 presentationFingerprint ?? string.Empty
-            }.Concat(assembly.defines)
+            }.Concat(defines)
                 .Concat(assembly.sources.Select(static source => source.contentHash))
                 .Concat(managedReferences.Select(static reference => reference.fingerprint))
                 .Concat(dependencies)
@@ -85,21 +87,17 @@ internal static class ScriptIdePluginReferenceBuilder
     private static void Emit(
         ScriptAssemblyInput assembly,
         ScriptApiReferenceSet api,
+        IReadOnlyList<string> defines,
         IReadOnlyList<string> dependencies,
         IReadOnlyList<ScriptManagedReference> managedReferences,
         IReadOnlyList<string> presentationReferences,
         string outputPath
     ) {
-        string[] symbols = assembly.defines
-            .Concat(assembly.scope != ScriptAssemblyScope.Runtime ? ["INNO_EDITOR"] : [])
-            .Concat(["DEBUG", "TRACE"])
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
         var parseOptions = new CSharpParseOptions(
             LanguageVersion.CSharp14,
             DocumentationMode.Parse,
             SourceCodeKind.Regular,
-            preprocessorSymbols: symbols
+            preprocessorSymbols: defines
         );
         SyntaxTree[] trees = assembly.sources.Select(source =>
             CSharpSyntaxTree.ParseText(

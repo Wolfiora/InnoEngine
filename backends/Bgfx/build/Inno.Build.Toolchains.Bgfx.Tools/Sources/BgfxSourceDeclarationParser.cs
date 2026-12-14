@@ -10,6 +10,7 @@ internal sealed class BgfxSourceDeclarationParser(
     List<BgfxSourceToken> tokens,
     ShaderSourceRequest request
 ) {
+    private readonly BgfxSourceLexer m_lexer = new();
     private readonly Dictionary<string, ShaderSourceType> m_types = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> m_constants = new(StringComparer.Ordinal);
     private readonly List<ShaderSourceFunction> m_exports = [];
@@ -303,7 +304,7 @@ internal sealed class BgfxSourceDeclarationParser(
                 Fail($"Unresolved array constant '{token.text}'.", token);
             }
             values.Add(new BgfxSourceToken("(", token.position));
-            foreach (BgfxSourceToken literal in BgfxSourceLexer.Tokenize(
+            foreach (BgfxSourceToken literal in m_lexer.Tokenize(
                 new ShaderSourceFile(token.position.assetPath, constant.ToString(CultureInfo.InvariantCulture))
             )) {
                 values.Add(literal with { position = token.position });

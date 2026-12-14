@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
@@ -16,14 +17,16 @@ namespace Inno.Adapter.Platform.Sdl3;
 /// </summary>
 public sealed unsafe partial class Sdl3PlatformApplication
 {
+    private readonly Sdl3NativeModule m_module;
+    private readonly SDLContext m_api;
     private readonly ISdl3HostIntegration m_hostIntegration;
     private readonly int m_ownerThreadID = Environment.CurrentManagedThreadId;
     private readonly List<Event> m_pendingEvents = [];
     private readonly Dictionary<uint, Sdl3PlatformWindow> m_windows = [];
-    private readonly List<ISdl3ApplicationExtension> m_extensions = [];
     private readonly HashSet<uint> m_composingWindows = [];
     private readonly HashSet<uint> m_endedCompositions = [];
     private readonly HashSet<(uint window, KeyCode key)> m_textKeys = [];
+    private ImmutableArray<ExtensionRegistration> m_extensions = [];
     private SDLEventFilter? m_liveResizeEventWatch;
     private SDLMainThreadCallback? m_liveResizeMainThreadCallback;
     private unsafe delegate* unmanaged[Cdecl]<void*, SDLEvent*, byte> m_liveResizeEventWatchPointer;
@@ -33,7 +36,9 @@ public sealed unsafe partial class Sdl3PlatformApplication
     private uint m_liveResizeWindowID;
     private ExceptionDispatchInfo? m_redrawFailure;
     private bool m_dispatchingRedraw;
+    private int m_dispatchDepth;
     private int m_pendingEventReadIndex;
+    private bool m_disposing;
     private bool m_disposed;
 
     /// <summary>
@@ -94,12 +99,20 @@ public sealed unsafe partial class Sdl3PlatformApplication
         ValidateOwnerThread();
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(extension);
-        if (m_extensions.Contains(extension))
+        if (m_disposing)
         {
-            throw new InvalidOperationException("The platform extension is already registered.");
+            throw new InvalidOperationException("Cannot register an extension during application disposal.");
         }
-        m_extensions.Add(extension);
-        return new ExtensionRegistration(this, extension);
+        foreach (ExtensionRegistration current in m_extensions)
+        {
+            if (ReferenceEquals(extension, current.extension))
+            {
+                throw new InvalidOperationException("The platform extension is already registered.");
+            }
+        }
+        var registration = new ExtensionRegistration(this, extension);
+        m_extensions = m_extensions.Add(registration);
+        return registration;
     }
 
     /// <summary>
@@ -113,12 +126,41 @@ public sealed unsafe partial class Sdl3PlatformApplication
             return;
         }
 
+        if (m_disposing || m_dispatchingRedraw || m_dispatchDepth != 0 || m_selectingFolder)
+        {
+            throw new InvalidOperationException("Cannot dispose the application inside a native callback or modal dialog.");
+        }
+
+        m_disposing = true;
+        try
+        {
+            ReleaseApplication();
+        }
+        finally
+        {
+            m_disposing = false;
+        }
+    }
+
+    private void ReleaseApplication()
+    {
         if (m_liveResizeEventWatch is not null && m_liveResizeEventWatchHandle.IsAllocated)
         {
             nint userData = (nint)GCHandle.ToIntPtr(m_liveResizeEventWatchHandle);
             unsafe
             {
-                SDL.Raw.RemoveEventWatch(m_liveResizeEventWatchPointer, (void*)userData);
+                m_api.Raw.RemoveEventWatch(m_liveResizeEventWatchPointer, (void*)userData);
+            }
+            // SDL may already have queued a redraw on another thread before watch removal.
+            // Drain that callback on the owner thread while both delegates remain rooted.
+            if (Volatile.Read(ref m_liveResizeRedrawQueued) != 0)
+            {
+                Volatile.Write(ref m_liveResizeWindowID, 0);
+                m_api.Raw.PumpEvents();
+                if (Volatile.Read(ref m_liveResizeRedrawQueued) != 0)
+                {
+                    throw new InvalidOperationException("The native redraw callback is still pending on the main thread.");
+                }
             }
             m_liveResizeEventWatchHandle.Free();
             m_liveResizeEventWatch = null;
@@ -131,11 +173,19 @@ public sealed unsafe partial class Sdl3PlatformApplication
         }
 
         StopTextInput();
-        foreach (ISdl3ApplicationExtension extension in m_extensions.ToArray())
+        ExceptionDispatchInfo? extensionFailure = null;
+        foreach (ExtensionRegistration registration in m_extensions)
         {
-            extension.OnApplicationDisposing(this);
+            try
+            {
+                registration.extension?.OnApplicationDisposing(this);
+            }
+            catch (Exception failure)
+            {
+                extensionFailure ??= ExceptionDispatchInfo.Capture(failure);
+            }
+            registration.Dispose();
         }
-        m_extensions.Clear();
 
         foreach (Sdl3PlatformWindow window in new List<Sdl3PlatformWindow>(m_windows.Values))
         {
@@ -144,24 +194,44 @@ public sealed unsafe partial class Sdl3PlatformApplication
 
         m_windows.Clear();
         RetireGamepads();
-        SDL.QuitSubSystem(SDLInitFlags.Video | SDLInitFlags.Events | SDLInitFlags.Gamepad);
+        m_api.QuitSubSystem(SDLInitFlags.Video | SDLInitFlags.Events | SDLInitFlags.Gamepad);
+        redrawRequested = null;
         m_disposed = true;
+        m_module.Dispose();
+        extensionFailure?.Throw();
     }
 
     private unsafe void Initialize()
     {
         // Deliver the activating mouse press to the application as well as focusing the window.
         // This is required for first-click widgets, double-clicks, and drags across editor viewports.
-        _ = SDL.SetHint(SDL.Constants.SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
-        _ = SDL.SetHint(SDL.Constants.SDL_HINT_MOUSE_AUTO_CAPTURE, "0");
+        _ = m_api.SetHint(SDL.Constants.SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+        _ = m_api.SetHint(SDL.Constants.SDL_HINT_MOUSE_AUTO_CAPTURE, "0");
 
-        m_hostIntegration.ConfigureInitialization();
+        m_hostIntegration.ConfigureInitialization(windowOperations);
 
-        if (!SDL.Init(SDLInitFlags.Video | SDLInitFlags.Events | SDLInitFlags.Gamepad))
+        if (!m_api.Init(SDLInitFlags.Video | SDLInitFlags.Events | SDLInitFlags.Gamepad))
         {
-            throw new InvalidOperationException(Sdl3NativeText.ReadError() ?? "SDL_Init failed.");
+            throw new InvalidOperationException(windowOperations.text.ReadError() ?? "SDL_Init failed.");
         }
 
+        try
+        {
+            RegisterLiveResizeWatch();
+        }
+        catch
+        {
+            if (m_liveResizeEventWatchHandle.IsAllocated)
+            {
+                m_liveResizeEventWatchHandle.Free();
+            }
+            m_api.QuitSubSystem(SDLInitFlags.Video | SDLInitFlags.Events | SDLInitFlags.Gamepad);
+            throw;
+        }
+    }
+
+    private void RegisterLiveResizeWatch()
+    {
         // Browser frames are already driven by requestAnimationFrame; SDL's native
         // resize callback is only needed by desktop window move/resize loops.
         if (!m_hostIntegration.capabilities.liveResize)
@@ -177,16 +247,9 @@ public sealed unsafe partial class Sdl3PlatformApplication
             Marshal.GetFunctionPointerForDelegate(m_liveResizeMainThreadCallback);
         m_liveResizeEventWatchHandle = GCHandle.Alloc(this, GCHandleType.Normal);
         nint userData = (nint)GCHandle.ToIntPtr(m_liveResizeEventWatchHandle);
-        if (SDL.Raw.AddEventWatch(m_liveResizeEventWatchPointer, (void*)userData) == 0)
+        if (m_api.Raw.AddEventWatch(m_liveResizeEventWatchPointer, (void*)userData) == 0)
         {
-            Exception failure = new InvalidOperationException(Sdl3NativeText.ReadError() ?? "SDL_AddEventWatch failed.");
-            m_liveResizeEventWatchHandle.Free();
-            m_liveResizeEventWatch = null;
-            m_liveResizeMainThreadCallback = null;
-            m_liveResizeEventWatchPointer = null;
-            m_liveResizeMainThreadCallbackPointer = null;
-            SDL.QuitSubSystem(SDLInitFlags.Video | SDLInitFlags.Events | SDLInitFlags.Gamepad);
-            throw failure;
+            throw new InvalidOperationException(windowOperations.text.ReadError() ?? "SDL_AddEventWatch failed.");
         }
     }
 
@@ -219,7 +282,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
 
         Dictionary<PendingEventCoalesceKey, int> latestEventIndicesByKey = [];
         SDLEvent sdlEvent = default;
-        while (SDL.Raw.PollEvent(&sdlEvent) != 0)
+        while (m_api.Raw.PollEvent(&sdlEvent) != 0)
         {
             m_redrawFailure?.Throw();
             DispatchNativeEvent(ref sdlEvent);
@@ -247,10 +310,19 @@ public sealed unsafe partial class Sdl3PlatformApplication
 
     private unsafe void DispatchNativeEvent(ref SDLEvent sdlEvent)
     {
+        if (m_extensions.IsEmpty) return;
         var nativeEventData = new ReadOnlySpan<byte>(Unsafe.AsPointer(ref sdlEvent), sizeof(SDLEvent));
-        foreach (ISdl3ApplicationExtension extension in m_extensions.ToArray())
+        m_dispatchDepth++;
+        try
         {
-            extension.ProcessNativeEvent(this, nativeEventData);
+            foreach (ExtensionRegistration registration in m_extensions)
+            {
+                registration.extension?.ProcessNativeEvent(this, nativeEventData);
+            }
+        }
+        finally
+        {
+            m_dispatchDepth--;
         }
     }
 
@@ -267,15 +339,17 @@ public sealed unsafe partial class Sdl3PlatformApplication
             {
                 int width = 0;
                 int height = 0;
-                if (SDL.Raw.GetWindowSize(window.sdlWindow, &width, &height) == 0)
+                if (m_api.Raw.GetWindowSize(window.sdlWindow, &width, &height) == 0)
                 {
-                    throw new InvalidOperationException(Sdl3NativeText.ReadError() ?? "SDL_GetWindowSize failed during live resize.");
+                    throw new InvalidOperationException(
+                        windowOperations.text.ReadError() ?? "SDL_GetWindowSize failed during live resize."
+                    );
                 }
                 window.UpdateLogicalSize(width, height);
             }
-            foreach (ISdl3ApplicationExtension extension in m_extensions.ToArray())
+            foreach (ExtensionRegistration registration in m_extensions)
             {
-                extension.PrepareLiveResizeWindow(this, windowID);
+                registration.extension?.PrepareLiveResizeWindow(this, windowID);
             }
             redrawRequested?.Invoke(windowID);
         }
@@ -284,8 +358,6 @@ public sealed unsafe partial class Sdl3PlatformApplication
             m_dispatchingRedraw = false;
         }
     }
-
-    private void UnregisterExtension(ISdl3ApplicationExtension extension) => m_extensions.Remove(extension);
 
     private unsafe bool TryTranslateEvent(
         ref SDLEvent sdlEvent,
@@ -471,7 +543,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
         return false;
     }
 
-    private static unsafe byte LiveResizeEventWatch(
+    private unsafe byte LiveResizeEventWatch(
         void* userData,
         SDLEvent* evnt
     ) {
@@ -486,50 +558,45 @@ public sealed unsafe partial class Sdl3PlatformApplication
             return 1;
         }
 
-        GCHandle handle = GCHandle.FromIntPtr((nint)userData);
-        if (handle.Target is not Sdl3PlatformApplication application || application.m_disposed)
+        Volatile.Write(ref m_liveResizeWindowID, evnt->Window.WindowID);
+        if (Interlocked.Exchange(ref m_liveResizeRedrawQueued, 1) == 0)
         {
-            return 1;
-        }
-
-        Volatile.Write(ref application.m_liveResizeWindowID, evnt->Window.WindowID);
-        if (Interlocked.Exchange(ref application.m_liveResizeRedrawQueued, 1) == 0)
-        {
-            nint userDataPtr = (nint)GCHandle.ToIntPtr(application.m_liveResizeEventWatchHandle);
-            if (SDL.Raw.RunOnMainThread(application.m_liveResizeMainThreadCallbackPointer, (void*)userDataPtr, 0) == 0)
+            try
             {
-                Interlocked.Exchange(ref application.m_liveResizeRedrawQueued, 0);
+                if (m_api.Raw.RunOnMainThread(m_liveResizeMainThreadCallbackPointer, userData, 0) == 0)
+                {
+                    Interlocked.Exchange(ref m_liveResizeRedrawQueued, 0);
+                }
+            }
+            catch (Exception exception)
+            {
+                Interlocked.Exchange(ref m_liveResizeRedrawQueued, 0);
+                Interlocked.CompareExchange(ref m_redrawFailure, ExceptionDispatchInfo.Capture(exception), null);
             }
         }
 
         return 1;
     }
 
-    private static unsafe void LiveResizeMainThreadCallback(void* userData)
+    private unsafe void LiveResizeMainThreadCallback(void* userData)
     {
         if (userData is null)
         {
             return;
         }
 
-        GCHandle handle = GCHandle.FromIntPtr((nint)userData);
-        if (handle.Target is not Sdl3PlatformApplication application || application.m_disposed)
-        {
-            return;
-        }
-
-        uint windowID = Volatile.Read(ref application.m_liveResizeWindowID);
-        Interlocked.Exchange(ref application.m_liveResizeRedrawQueued, 0);
+        uint windowID = Volatile.Read(ref m_liveResizeWindowID);
+        Interlocked.Exchange(ref m_liveResizeRedrawQueued, 0);
         if (windowID != 0)
         {
             try
             {
-                application.DispatchLiveResizeRedraw(windowID);
+                DispatchLiveResizeRedraw(windowID);
             }
             catch (Exception exception)
             {
                 // Never unwind managed exceptions through SDL's native event callback.
-                application.m_redrawFailure ??= ExceptionDispatchInfo.Capture(exception);
+                m_redrawFailure ??= ExceptionDispatchInfo.Capture(exception);
             }
         }
     }
@@ -729,24 +796,24 @@ public sealed unsafe partial class Sdl3PlatformApplication
 
     private sealed class ExtensionRegistration(
         Sdl3PlatformApplication application,
-        ISdl3ApplicationExtension extension
+        ISdl3ApplicationExtension registered
     ) : IDisposable
     {
         private Sdl3PlatformApplication? m_application = application;
-        private ISdl3ApplicationExtension? m_extension = extension;
 
         /// <summary>
         /// Releases the resources owned by this instance.
         /// </summary>
         public void Dispose()
         {
-            Sdl3PlatformApplication? owner = Interlocked.Exchange(ref m_application, null);
-            ISdl3ApplicationExtension? registered = Interlocked.Exchange(ref m_extension, null);
-            if (owner is not null && registered is not null)
-            {
-                owner.UnregisterExtension(registered);
-            }
+            if (m_application is null) return;
+            m_application.ValidateOwnerThread();
+            m_application.m_extensions = m_application.m_extensions.Remove(this);
+            m_application = null;
+            extension = null;
         }
+
+        internal ISdl3ApplicationExtension? extension { get; private set; } = registered;
     }
 
     private readonly record struct PendingEventCoalesceKey(

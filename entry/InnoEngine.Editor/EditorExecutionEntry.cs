@@ -16,20 +16,25 @@ using DesktopComposition = Inno.Editor.WindowsX64.WindowsX64EditorComposition;
 
 namespace InnoEngine.Editor;
 
-internal static class EditorExecutionEntry
+internal sealed class EditorExecutionEntry
 {
     internal static EditorExecutionWorkerLaunch launch { get; } = new(typeof(Program).Module.ModuleVersionId, CreateStartInfo);
 
-    internal static int Run(
+    internal int Run(
         string projectDirectory,
         CancellationToken cancellationToken
     ) {
-        EditorScriptExecution.Run(
+        using var presentation = new DesktopComposition.ExecutionPresentation();
+        new EditorScriptExecution().Run(
             launch.productBuildID,
             projectDirectory,
             DesktopComposition.CreateEngineHost,
             CreateModuleSource,
             DesktopComposition.CreateExecutionRendering,
+            (
+                identity,
+                size
+            ) => presentation.Create(identity.sessionID, identity.generation, size),
             cancellationToken: cancellationToken
         );
         return 0;

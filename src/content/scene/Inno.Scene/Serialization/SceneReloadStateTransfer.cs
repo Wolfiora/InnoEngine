@@ -13,6 +13,9 @@ namespace Inno.Scene;
 
 internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
 {
+    private readonly SceneLifecycle m_sceneLifecycle = new();
+    private readonly ComponentFactory m_componentFactory = new();
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly IAssetReferenceResolver m_assets;
     private readonly TypeCacheReloadContext m_context;
     private readonly SerializationRegistry m_serialization;
@@ -72,7 +75,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         {
             if (state.target is ISceneLifecycleObject lifecycle)
             {
-                SceneLifecycle.DisableForReload(lifecycle);
+                m_sceneLifecycle.DisableForReload(lifecycle);
             }
         }
     }
@@ -263,7 +266,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
                     yield return new SerializedMissingState(
                         new ReferenceKey(elementID, $"assets/{dependency.persistentID:D}"),
                         new ReferenceDescriptor(
-                            AssetReferenceProtocol.id,
+                            new ReferenceKindID(IAssetReferenceResolver.KIND_ID),
                             dependency.persistentID,
                             dependency.type.stableID,
                             lastKnownPath: dependency.lastKnownPath
@@ -333,7 +336,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         try
         {
             return state.target is GameComponent
-                   ? ComponentFactory.Create(replacementType, m_context.candidate)
+                   ? m_componentFactory.Create(replacementType, m_context.candidate)
                    : (EngineObject)m_context.candidate.CreateInstance(replacementType);
         }
         catch (Exception exception)
@@ -406,7 +409,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
                         useCurrentTargets && state.target is not MissingGameComponent and not MissingGameSystem
                         ? SerializationPropertyRestoreMode.CollectFailures
                         : SerializationPropertyRestoreMode.Strict,
-                        AssetSerializationContext.Create(m_assets)
+                        m_assetSerializationContext.Create(m_assets)
                     );
                 }
                 catch (Exception exception) when (!useCurrentTargets && exception is not RetirementPendingException)
@@ -471,50 +474,6 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         }
     }
 
-    private static ObjectState CaptureState(
-        EngineObject target,
-        TypeCacheSnapshot types,
-        SerializationRegistry serialization,
-        IAssetReferenceResolver assets
-    ) {
-        TypeRef activeType = types.GetTypeRef(target.GetType());
-        if (target is MissingGameComponent missingComponent)
-        {
-            return new ObjectState(
-                target,
-                activeType,
-                missingComponent.missingType,
-                missingComponent.missingTypeName,
-                missingComponent.CaptureSerializedState(),
-                missingComponent.dependencies.ToArray()
-            );
-        }
-        if (target is MissingGameSystem missingSystem)
-        {
-            return new ObjectState(
-                target,
-                activeType,
-                missingSystem.missingType,
-                missingSystem.missingTypeName,
-                missingSystem.CaptureSerializedState(),
-                missingSystem.dependencies.ToArray()
-            );
-        }
-        var dependencies = new AssetDependencyCollection();
-        byte[] data = serialization.CapturePropertiesData(
-            (ISerializable)target,
-            AssetSerializationContext.Create(assets, dependencies)
-        );
-        return new ObjectState(
-            target,
-            activeType,
-            activeType,
-            target.GetType().FullName ?? target.GetType().Name,
-            data,
-            dependencies.dependencies.ToArray()
-        );
-    }
-
     private static void RestorePreviousLifecycleState(
         SceneState sceneState,
         ref List<Exception>? failures
@@ -575,6 +534,81 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
             replacementSystem.lifecycleStartCalled = previousSystem.lifecycleStartCalled;
             replacementSystem.lifecycleWasEnabled = false;
         }
+    }
+
+    private static string GetTypeDisplayName(Type type) => type.FullName ?? type.Name;
+
+    private static Type? ResolveCandidateType(
+        ObjectState state,
+        TypeCacheReloadContext context
+    ) {
+        Type requiredBase = state.target is GameSystem ? typeof(GameSystem) : typeof(GameComponent);
+        Type? candidate = null;
+        if (state.target is MissingGameComponent or MissingGameSystem)
+        {
+            _ = TryResolve(state.logicalType, context.candidate, out candidate);
+        }
+        else if (context.IsRetired(state.activeType)
+                 && context.TryResolveReplacement(state.activeType, out TypeRef replacement)
+        ) {
+            candidate = replacement.Resolve(context.candidate);
+        }
+        if (candidate is null)
+        {
+            return null;
+        }
+        if (!requiredBase.IsAssignableFrom(candidate) || candidate.IsAbstract
+            || candidate == typeof(MissingGameComponent) || candidate == typeof(MissingGameSystem)
+        ) {
+            throw new InvalidOperationException(
+                $"Stable type id '{state.logicalType.stableID:D}' resolves to invalid replacement '{candidate.FullName}'."
+            );
+        }
+        return candidate;
+    }
+
+    private static ObjectState CaptureState(
+        EngineObject target,
+        TypeCacheSnapshot types,
+        SerializationRegistry serialization,
+        IAssetReferenceResolver assets
+    ) {
+        TypeRef activeType = types.GetTypeRef(target.GetType());
+        if (target is MissingGameComponent missingComponent)
+        {
+            return new ObjectState(
+                target,
+                activeType,
+                missingComponent.missingType,
+                missingComponent.missingTypeName,
+                missingComponent.CaptureSerializedState(),
+                missingComponent.dependencies.ToArray()
+            );
+        }
+        if (target is MissingGameSystem missingSystem)
+        {
+            return new ObjectState(
+                target,
+                activeType,
+                missingSystem.missingType,
+                missingSystem.missingTypeName,
+                missingSystem.CaptureSerializedState(),
+                missingSystem.dependencies.ToArray()
+            );
+        }
+        var dependencies = new AssetDependencyCollection();
+        byte[] data = serialization.CapturePropertiesData(
+            (ISerializable)target,
+            new AssetSerializationContext().Create(assets, dependencies)
+        );
+        return new ObjectState(
+            target,
+            activeType,
+            activeType,
+            target.GetType().FullName ?? target.GetType().Name,
+            data,
+            dependencies.dependencies.ToArray()
+        );
     }
 
     private static void ValidateMultiplicity(
@@ -674,37 +708,6 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
             inherit: !isSystem
         );
         return new ActiveTypeInfo(activeTypeRef, activeType.FullName ?? activeType.Name, allowsMultiple);
-    }
-
-    private static string GetTypeDisplayName(Type type) => type.FullName ?? type.Name;
-
-    private static Type? ResolveCandidateType(
-        ObjectState state,
-        TypeCacheReloadContext context
-    ) {
-        Type requiredBase = state.target is GameSystem ? typeof(GameSystem) : typeof(GameComponent);
-        Type? candidate = null;
-        if (state.target is MissingGameComponent or MissingGameSystem)
-        {
-            _ = TryResolve(state.logicalType, context.candidate, out candidate);
-        }
-        else if (context.IsRetired(state.activeType)
-                 && context.TryResolveReplacement(state.activeType, out TypeRef replacement)
-        ) {
-            candidate = replacement.Resolve(context.candidate);
-        }
-        if (candidate is null)
-        {
-            return null;
-        }
-        if (!requiredBase.IsAssignableFrom(candidate) || candidate.IsAbstract
-            || candidate == typeof(MissingGameComponent) || candidate == typeof(MissingGameSystem)
-        ) {
-            throw new InvalidOperationException(
-                $"Stable type id '{state.logicalType.stableID:D}' resolves to invalid replacement '{candidate.FullName}'."
-            );
-        }
-        return candidate;
     }
 
     private static bool TryResolve(

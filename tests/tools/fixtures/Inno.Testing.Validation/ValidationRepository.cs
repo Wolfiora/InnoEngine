@@ -15,6 +15,8 @@ public sealed class ValidationRepository : IDisposable
 {
     private static readonly object DIAGNOSTIC_GATE = new();
 
+    private readonly PathBoundary m_paths = new();
+
     private readonly string m_root = Path.Combine(
         new PhysicalPathResolver().Resolve(Path.GetTempPath()),
         "InnoValidation",
@@ -58,8 +60,8 @@ public sealed class ValidationRepository : IDisposable
             // Pair the isolated checkout with the current tool inputs, including uncommitted layout migrations.
             foreach (string relative in changed.Concat(added).Distinct(StringComparer.Ordinal))
             {
-                string original = PathBoundary.RequireUnlinkedPath(source, Path.Combine(source, relative));
-                string destination = PathBoundary.RequireUnlinkedPath(m_root, PathOf(relative));
+                string original = m_paths.RequireUnlinkedPath(source, Path.Combine(source, relative));
+                string destination = m_paths.RequireUnlinkedPath(m_root, PathOf(relative));
                 if (File.Exists(original))
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);

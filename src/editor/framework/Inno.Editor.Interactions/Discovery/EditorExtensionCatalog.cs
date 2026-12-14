@@ -15,6 +15,7 @@ namespace Inno.Editor.Interactions;
 
 internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtensionCatalog.Snapshot>, IEditorModules
 {
+    private readonly EditorXmlDocumentation m_editorXmlDocumentation = new();
     private readonly EditorContext m_context;
     private readonly Action m_extensionsChanged;
     private readonly EditorExtensionDiagnosticPublisher m_diagnostics = new();
@@ -232,7 +233,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
            ? snapshot.modules.Where(registration => IsModuleAvailable(snapshot, registration.module))
                .Select(static registration => (
                    registration.attribute.id,
-                   registration.type.Name,
+                   registration.projectName ?? registration.type.Name,
                    registration.isBuiltIn,
                    registration.pluginID
                ))
@@ -252,6 +253,11 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         out string? displayName
     ) {
         displayName = null;
+        if (m_projectLanguages.TryGetValue(languageID, out TextLanguageRegistration? projected))
+        {
+            displayName = projected.declaration.displayName;
+            return projected.provider;
+        }
         if (m_active is not { } snapshot
             || !snapshot.textLanguages.TryGetValue(languageID, out TextLanguageRegistration? registration)
             || registration.provider is EditorModule module && !IsModuleAvailable(snapshot, module)
@@ -366,6 +372,8 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
 
     internal void Shutdown(bool saveState = true)
     {
+        m_hostServices.OfType<EditorReloadCoordinator>().SingleOrDefault()?.DetachAuthoring(this);
+        m_projectLanguages.Clear();
         List<Exception> failures = [];
         if (m_active is not null)
         {
@@ -439,28 +447,6 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         return new PanelRegistration(attribute, type, panel, type.GetCustomAttribute<IconAttribute>(false)?.iconID);
     }
 
-    private static ModuleRegistration CreateModuleRegistration(
-        Type type,
-        EditorExtensionActivator activator
-    ) {
-        Assembly assembly = type.Assembly;
-        bool classified = assembly.TryGetInnoAssemblyClassification(out AssemblyDomain domain, out _);
-        string? pluginID = null;
-        if (classified && domain == AssemblyDomain.InnoPlugin)
-        {
-            pluginID = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                .FirstOrDefault(static metadata => metadata.Key == "Inno.AssetSource")?.Value
-                       ?? assembly.GetName().Name;
-        }
-        return new ModuleRegistration(
-            type.GetCustomAttribute<EditorModuleAttribute>(false)!,
-            type,
-            activator.CreateModule(type),
-            classified && domain == AssemblyDomain.InnoInternal,
-            pluginID
-        );
-    }
-
     private static IReadOnlyDictionary<string, TextLanguageRegistration> CreateTextLanguageRegistrations(
         TypeCacheSnapshot types,
         EditorExtensionActivator activator
@@ -495,11 +481,6 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         return registrations;
     }
 
-    private static bool IsModuleAvailable(
-        Snapshot snapshot,
-        EditorModule module
-    ) => snapshot.startedModules.Contains(module) && !snapshot.quarantinedModules.Contains(module);
-
     private static bool TryFindModule<TModule>(
         Snapshot? snapshot,
         [NotNullWhen(true)] out TModule? module
@@ -531,6 +512,52 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
                 .SelectMany(static type => type.GetCustomAttributes<TPlacement>(false))
                 .ToArray();
 
+    private static void AttemptCleanup(
+        Action action,
+        List<Exception> failures
+    ) {
+        try
+        {
+            action();
+        }
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            failures.Add(exception);
+        }
+    }
+
+    private static ModuleRegistration CreateModuleRegistration(
+        Type type,
+        EditorExtensionActivator activator
+    ) {
+        var classifier = new AssemblyClassifier();
+        Assembly assembly = type.Assembly;
+        bool classified = classifier.TryGetClassification(assembly, out AssemblyDomain domain, out _);
+        string? pluginID = null;
+        if (classified && domain == AssemblyDomain.InnoPlugin)
+        {
+            pluginID = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .FirstOrDefault(static metadata => metadata.Key == "Inno.AssetSource")?.Value
+                       ?? assembly.GetName().Name;
+        }
+        return new ModuleRegistration(
+            type.GetCustomAttribute<EditorModuleAttribute>(false)!,
+            type,
+            activator.CreateModule(type),
+            classified && domain == AssemblyDomain.InnoInternal,
+            pluginID
+        );
+    }
+
+    private static bool IsModuleAvailable(
+        Snapshot snapshot,
+        EditorModule module
+    ) => snapshot.startedModules.Contains(module) && !snapshot.quarantinedModules.Contains(module);
+
     private static StateRegistration[] GetAvailableState(Snapshot snapshot)
         => snapshot.state
             .Where(
@@ -549,24 +576,6 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
 
     private static PanelRegistration[] GetAvailablePanels(Snapshot snapshot)
         => snapshot.panels.Where(registration => !snapshot.quarantinedPanels.Contains(registration.panel)).ToArray();
-
-    private static void AttemptCleanup(
-        Action action,
-        List<Exception> failures
-    ) {
-        try
-        {
-            action();
-        }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            failures.Add(exception);
-        }
-    }
 
     private static IEnumerable<MenuSourceRegistration> CreateMenuSourceRegistrations(
         Type type,

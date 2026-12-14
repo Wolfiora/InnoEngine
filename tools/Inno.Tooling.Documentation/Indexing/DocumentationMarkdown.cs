@@ -16,23 +16,23 @@ using YamlDotNet.RepresentationModel;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationMarkdown
+internal sealed class DocumentationMarkdown
 {
     // Changes to parsing, tokenization or cached contracts must change this schema identity.
     internal const string SCHEMA = "inno-doc/6;markdig/1.5.1;yaml/16.3.0;tokens/1";
 
-    private static readonly MarkdownPipeline PIPELINE = new MarkdownPipelineBuilder()
+    private readonly MarkdownPipeline m_pipeline = new MarkdownPipelineBuilder()
         .UseYamlFrontMatter()
         .UsePipeTables()
         .UseAutoIdentifiers(AutoIdentifierOptions.GitHub)
         .UseGenericAttributes()
         .Build();
 
-    internal static DocumentationPage Parse(
+    internal DocumentationPage Parse(
         string path,
         string text
     ) {
-        MarkdownDocument document = Markdown.Parse(text, PIPELINE);
+        MarkdownDocument document = Markdown.Parse(text, m_pipeline);
         YamlFrontMatterBlock? front = document.OfType<YamlFrontMatterBlock>().SingleOrDefault();
         if (front is null)
         {
@@ -209,7 +209,7 @@ internal static class DocumentationMarkdown
         );
 
         string HeadingText(HeadingBlock heading)
-            => Markdown.ToPlainText(text[heading.Span.Start..(heading.Span.End + 1)], PIPELINE).Trim();
+            => Markdown.ToPlainText(text[heading.Span.Start..(heading.Span.End + 1)], m_pipeline).Trim();
 
         string? Scalar(string key)
         {

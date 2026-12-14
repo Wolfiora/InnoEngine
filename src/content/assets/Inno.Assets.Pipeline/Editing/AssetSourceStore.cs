@@ -9,8 +9,10 @@ namespace Inno.Assets.Pipeline;
 /// <summary>
 /// Reads detached authoring bytes and saves them independently of successful import.
 /// </summary>
-public sealed class AssetSourceStore
+public sealed partial class AssetSourceStore
 {
+    private readonly NativeAssetSourceSerialization m_nativeAssetSourceSerialization = new();
+    private readonly AtomicFile m_atomicFile = new();
     private readonly AssetPipeline m_assets;
     private readonly AssetSerializationServices m_serialization;
 
@@ -51,7 +53,7 @@ public sealed class AssetSourceStore
     /// Native source bytes, with no canonical asset mutation.
     /// </returns>
     public byte[] Encode<TAsset>(TAsset asset)
-        where TAsset : AssetObject => NativeAssetSourceSerialization.Export(asset, m_serialization);
+        where TAsset : AssetObject => m_nativeAssetSourceSerialization.Export(asset, m_serialization);
 
     /// <summary>
     /// Restores a detached native value using current-generation asset references.
@@ -67,7 +69,7 @@ public sealed class AssetSourceStore
     /// </returns>
     public TAsset Decode<TAsset>(ReadOnlySpan<byte> bytes)
         where TAsset : AssetObject
-            => NativeAssetSourceSerialization.Import<TAsset>(bytes, m_serialization, out _);
+            => m_nativeAssetSourceSerialization.Import<TAsset>(bytes, m_serialization, out _);
 
     /// <summary>
     /// Atomically saves bytes after checking the source fingerprint; import is a separate operation.
@@ -105,7 +107,7 @@ public sealed class AssetSourceStore
         }
         if (expectedHash is null)
         {
-            AtomicFile.WriteAllBytes(destination, bytes, overwrite: false);
+            m_atomicFile.WriteAllBytes(destination, bytes, overwrite: false);
         }
         else
         {
@@ -124,7 +126,7 @@ public sealed class AssetSourceStore
                ?? throw new InvalidOperationException($"Asset source mount '{path.source}' is unavailable.");
     }
 
-    private static void ReplaceExisting(
+    private void ReplaceExisting(
         string destination,
         byte[] bytes,
         string expectedHash
@@ -134,7 +136,7 @@ public sealed class AssetSourceStore
         string replaced = destination + ".staging-" + Guid.NewGuid().ToString("N");
         try
         {
-            AtomicFile.WriteAllBytes(candidate, bytes, overwrite: false);
+            m_atomicFile.WriteAllBytes(candidate, bytes, overwrite: false);
             File.Replace(candidate, destination, replaced);
             if (Hash(File.ReadAllBytes(replaced)) != expectedHash)
             {

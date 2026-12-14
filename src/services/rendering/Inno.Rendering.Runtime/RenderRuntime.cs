@@ -26,6 +26,8 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
 
     private static readonly RenderClearColor PRESENTATION_BACKGROUND_COLOR = new(0f, 0f, 0f, 1f);
 
+    private readonly InputExecutionContext m_inputExecutionContext = new();
+    private readonly GraphicsSettingsExecutionContext m_graphicsSettingsExecutionContext = new();
     private readonly object m_requestLock = new();
     private readonly object m_contributorLock = new();
     private readonly IRenderDevice m_device;
@@ -180,6 +182,16 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     public ulong currentFrameIndex => m_frameIndex;
 
     /// <summary>
+    /// Gets the last published frame statistics, or null when the host has no recorded frame.
+    /// </summary>
+    public RenderFrameStatistics? frameStatistics => m_graphicsSettings.frameStatistics;
+
+    /// <summary>
+    /// Gets the default pipeline type identifier, or null when no pipeline is selected.
+    /// </summary>
+    public string? defaultPipelineTypeID => m_graphicsSettings.defaultPipeline?.pipelineTypeId;
+
+    /// <summary>
     /// Gets the non-zero rendering-device generation that owns persistent handles.
     /// </summary>
     public uint deviceGeneration => m_device.generation;
@@ -258,7 +270,7 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     public IDisposable EnterExecutionScope()
     {
         EnsureActive();
-        return GraphicsSettingsExecutionContext.Enter(m_graphicsSettings);
+        return m_graphicsSettingsExecutionContext.Enter(m_graphicsSettings);
     }
 
     /// <summary>

@@ -14,8 +14,10 @@ namespace Inno.Tooling.Validation;
 /// <summary>
 /// Provides repository validation planning, execution and evidence reconciliation to the existing Build entry.
 /// </summary>
-public static class ValidationCommand
+public sealed class ValidationCommand
 {
+    private ValidationCommand() {}
+
     /// <summary>
     /// Executes planning, checks, evidence reconciliation, and shard joining.
     /// </summary>
@@ -51,10 +53,14 @@ public static class ValidationCommand
         string[] arguments,
         CancellationToken cancellationToken = default
     ) {
+        var planner = new ValidationPlanner();
+        var backendPrebuiltArchive = new BackendPrebuiltArchive();
+        var nativeArtifactTransfer = new NativeArtifactTransfer();
+        var atomicFile = new AtomicFile();
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments is ["support-pack", "--archive", string archive])
         {
-            ValidationSupportPack.Check(archive);
+            new ValidationSupportPack().Check(archive);
             return 0;
         }
         if (arguments.Length == 0
@@ -133,13 +139,13 @@ public static class ValidationCommand
             {
                 string engine = Path.GetFullPath(options["--engine-root"]);
                 ValidationPlan frozen = ValidationPlanTransport.Read(options["--plan"], engine, options["--dotnet"]);
-                ValidationPlan bound = await ValidationPlanner.BindBackendsAsync(
+                ValidationPlan bound = await planner.BindBackendsAsync(
                     frozen,
                     options["--packages"],
                     options.GetValueOrDefault("--test-evidence"),
                     cancellationToken
                 ).ConfigureAwait(false);
-                AtomicFile.WriteAllBytes(options["--output"], ValidationPlanTransport.Write(bound));
+                atomicFile.WriteAllBytes(options["--output"], ValidationPlanTransport.Write(bound));
             }
             else if (arguments[0] == "backend-inputs")
             {
@@ -148,14 +154,14 @@ public static class ValidationCommand
                 byte[]? native = options.TryGetValue("--selection", out string? selected)
                                  ? await File.ReadAllBytesAsync(selected, cancellationToken).ConfigureAwait(false)
                                  : null;
-                BackendInputPlan selection = await ValidationPlanner.BackendInputsAsync(
+                BackendInputPlan selection = await planner.BackendInputsAsync(
                     frozen,
                     options["--target"],
                     native,
                     options.GetValueOrDefault("--configuration"),
                     cancellationToken
                 ).ConfigureAwait(false);
-                AtomicFile.WriteAllBytes(options["--output"], JsonSerializer.SerializeToUtf8Bytes(selection));
+                atomicFile.WriteAllBytes(options["--output"], JsonSerializer.SerializeToUtf8Bytes(selection));
             }
             else if (arguments[0] == "produce-backends")
             {
@@ -165,7 +171,7 @@ public static class ValidationCommand
             }
             else if (arguments[0] == "assemble-backends")
             {
-                BackendPackageInventory.Assemble(
+                new BackendPackageInventory().Assemble(
                     options["--artifacts-path"],
                     options["--plans"],
                     options["--selection"],
@@ -176,11 +182,11 @@ public static class ValidationCommand
             }
             else if (arguments[0] == "pack-backends")
             {
-                BackendPrebuiltArchive.Create(options["--artifacts-path"], options["--inventory"], options["--output"], cancellationToken);
+                backendPrebuiltArchive.Create(options["--artifacts-path"], options["--inventory"], options["--output"], cancellationToken);
             }
             else
             {
-                await BackendPrebuiltArchive.ExtractAsync(
+                await backendPrebuiltArchive.ExtractAsync(
                     options["--archive"],
                     options["--sha256"],
                     options["--target"],
@@ -193,7 +199,7 @@ public static class ValidationCommand
         string root = Path.GetFullPath(options.GetValueOrDefault("--engine-root", Directory.GetCurrentDirectory()));
         bool extended = options.TryGetValue("--extended", out string? depth) && bool.Parse(depth);
         bool full = arguments[0] == "full" || options.TryGetValue("--full", out string? complete) && bool.Parse(complete);
-        ValidationProfile profile = ValidationProfiles.Parse(options.GetValueOrDefault("--profile", full ? "full" : "pull-request"));
+        ValidationProfile profile = ParseProfile(options.GetValueOrDefault("--profile", full ? "full" : "pull-request"));
         if (profile == ValidationProfile.Fast && (full || extended))
         {
             throw new ArgumentException("The selected profile cannot certify full or extended acceptance.");
@@ -238,7 +244,7 @@ public static class ValidationCommand
         }
         else
         {
-            ValidationPlanningResult selected = await ValidationPlanner.CreateAsync(
+            ValidationPlanningResult selected = await planner.CreateAsync(
                 root,
                 options.GetValueOrDefault("--base", "HEAD"),
                 dotnet,
@@ -323,11 +329,11 @@ public static class ValidationCommand
             && plan.contexts.ContainsKey("native")
         ) {
             Console.WriteLine(
-                $"Retained {await NativeArtifactTransfer.ExportAsync(root, retentionArchive, cancellationToken: cancellationToken).ConfigureAwait(false)} complete immutable generations; reconciliation must still succeed independently."
+                $"Retained {await nativeArtifactTransfer.ExportAsync(root, retentionArchive, cancellationToken: cancellationToken).ConfigureAwait(false)} complete immutable generations; reconciliation must still succeed independently."
             );
         }
         if (planPath is not null
-            && plan.environment != await ValidationEnvironment.CaptureAsync(
+            && plan.environment != await new ValidationEnvironment().CaptureAsync(
                 root,
                 plan.dotnet,
                 plan.contexts.Values,
@@ -371,12 +377,12 @@ public static class ValidationCommand
                                                          ).ConfigureAwait(false);
             if (documentation is not null)
             {
-                _ = await ValidationDocumentation.ReadCatalogAsync(plan, documentation, cancellationToken).ConfigureAwait(false);
+                _ = await new ValidationDocumentation().ReadCatalogAsync(plan, documentation, cancellationToken).ConfigureAwait(false);
             }
             using CoordinatedFileLease? outputOwnership = plan.checks.Any(static check => check.kind == "build" && check.exclusion is null)
-                ? await ValidationWorkspace.AcquireReadAsync(plan, cancellationToken).ConfigureAwait(false)
+                ? await new ValidationWorkspace().AcquireReadAsync(plan, cancellationToken).ConfigureAwait(false)
                 : null;
-            Dictionary<string, string> current = await ValidationInputs.CaptureAsync(root, cancellationToken).ConfigureAwait(false);
+            Dictionary<string, string> current = await new ValidationInputs().CaptureAsync(root, cancellationToken).ConfigureAwait(false);
             if (ValidationInputs.Identity(current) != plan.tree || previous.tree != plan.tree || previous.environment != plan.environment)
             {
                 throw new InvalidDataException("Evidence does not certify the current tree and environment.");
@@ -404,7 +410,7 @@ public static class ValidationCommand
         {
             try
             {
-                int imported = await NativeArtifactTransfer.ImportAsync(root, cacheInput, cancellationToken).ConfigureAwait(false);
+                int imported = await nativeArtifactTransfer.ImportAsync(root, cacheInput, cancellationToken).ConfigureAwait(false);
                 Console.WriteLine(
                     $"Restored {imported} complete native candidates; publishers must verify their requested input identities before adoption."
                 );
@@ -417,7 +423,7 @@ public static class ValidationCommand
                 );
             }
         }
-        ValidationEvidence evidence = await ValidationRunner.RunAsync(
+        ValidationEvidence evidence = await new ValidationRunner().RunAsync(
             plan,
             output,
             previous,
@@ -429,11 +435,22 @@ public static class ValidationCommand
         if (options.TryGetValue("--cache-output", out string? cacheOutput) && plan.contexts.ContainsKey("native"))
         {
             Console.WriteLine(
-                $"Exported {await NativeArtifactTransfer.ExportAsync(root, cacheOutput, cancellationToken: cancellationToken).ConfigureAwait(false)} verified immutable generations."
+                $"Exported {await nativeArtifactTransfer.ExportAsync(root, cacheOutput, cancellationToken: cancellationToken).ConfigureAwait(false)} verified immutable generations."
             );
         }
         return 0;
     }
+
+    private static ValidationProfile ParseProfile(string value)
+        => value switch
+    {
+        "fast" => ValidationProfile.Fast,
+        "pull-request" => ValidationProfile.PullRequest,
+        "master" => ValidationProfile.Master,
+        "full" => ValidationProfile.Full,
+        "native-producer" => ValidationProfile.NativeProducer,
+        _ => throw new ArgumentException("Unknown validation profile: " + value)
+    };
 
     private static ValidationEvidence[] ReadReceipts(string directory)
         => Directory.GetFiles(directory, "results.json", SearchOption.AllDirectories)

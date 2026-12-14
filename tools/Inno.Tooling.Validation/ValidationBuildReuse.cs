@@ -10,9 +10,11 @@ using System.Threading.Tasks;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationBuildReuse
+internal sealed class ValidationBuildReuse
 {
-    internal static async Task CheckAsync(
+    private readonly ValidationProcess m_process = new();
+
+    internal async Task CheckAsync(
         ValidationPlan plan,
         ValidationContext context,
         string directory,
@@ -30,7 +32,7 @@ internal static class ValidationBuildReuse
         Directory.CreateDirectory(directory);
         SortedDictionary<string, (DateTime timestamp, string digest)> before = Capture(plan.root);
         string log = Path.Combine(directory, "hot-build.log");
-        await ValidationProcess.RunAsync(
+        await m_process.RunAsync(
             plan.dotnet,
             [
                 "build",
@@ -43,6 +45,7 @@ internal static class ValidationBuildReuse
             ],
             plan.root,
             log,
+            allowParallelism: false,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
         string output = await File.ReadAllTextAsync(log, cancellationToken).ConfigureAwait(false);

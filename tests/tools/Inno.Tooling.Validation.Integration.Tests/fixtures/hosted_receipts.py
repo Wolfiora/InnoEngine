@@ -206,6 +206,98 @@ class HostedReceiptTests(unittest.TestCase):
                 with patch.dict(target, {field: value}):
                     self.assertEqual([], read())
 
+    def test_cancelled_pull_request_only_supplies_its_own_successful_producers(self):
+        head, revision = "a" * 40, "b" * 40
+        event = self.root / "event.json"
+        backends.write(event, {"number": 9, "pull_request": {"head": {"repo": {"id": 2}, "ref": "feature/test"}}})
+        brief = dict(id=3, head_branch="feature/test", head_sha=head, repository_id=2, head_repository_id=2)
+        asset = dict(id=4, expired=False, name="backend-candidate-windows-x64", created_at="02",
+                     digest="sha256:" + "c" * 64, workflow_run=brief)
+        run = dict(id=3, conclusion="cancelled", head_branch="feature/test", head_sha=head, repository={"id": 2},
+                   head_repository={"id": 2}, event="pull_request", path=".github/workflows/engine-ci.yml",
+                   display_title="Engine validation " + revision, run_attempt=1, pull_requests=[{"number": 9}])
+        build = dict(name="Windows / Backend build (windows-x64)", conclusion="success", started_at="01", completed_at="03")
+        commit = {"parents": [{"sha": head}]}
+        def query(path, **_):
+            if path.startswith("git/commits/"):
+                return commit
+            return {"workflow_runs": [run], "artifacts": [asset]}
+        with (patch.dict(os.environ, {"GITHUB_REPOSITORY_ID": "2", "GITHUB_EVENT_PATH": str(event), "GITHUB_EVENT_NAME": "pull_request"}),
+              patch.object(backends, "repository_pages", return_value=[build]), patch.object(backends, "repository_json", side_effect=query)):
+            lookup = lambda: backends.pull_request_sources(["windows-x64", "browser-wasm"])
+            self.assertEqual({"windows-x64": dict(commit=revision, run=3, attempt=1, artifact=4, digest=asset["digest"])}, lookup())
+            for record, key, invalid in ((brief, "head_repository_id", 5), (run, "head_branch", "other"),
+                                         (run, "pull_requests", [{"number": 8}]), (commit, "parents", [{"sha": revision}]),
+                                         (asset, "expired", True), (asset, "digest", "invalid"), (asset, "created_at", "04"),
+                                         (build, "conclusion", "failure"), (run, "event", "push")):
+                with patch.dict(record, {key: invalid}):
+                    self.assertEqual({}, lookup())
+
+    def test_pull_request_consumption_is_per_target_and_never_imports_test_results(self):
+        targets = backends.registrations()
+        host, browser = "windows-x64", "browser-wasm"
+        plan = dict(commit="b" * 40, backendStore="artifacts/b", backendPackages=None, backendHost=host, backendRequired=True,
+                    configuration="Release", contexts={}, checks=[], portableTestChanges=False,
+                    nativeRequests=[dict(target=t, configuration="Release") for t in (host, browser)])
+        source = dict(commit="a" * 40, run=3, attempt=1, artifact=4, digest="sha256:" + "d" * 64)
+        platforms = {t: dict(candidate=source, asset=targets[t]["asset"], sha256="c" * 64,
+                             configurations={"Release": {"owner": "old"}}, native={}) for t in (host, browser)}
+        backends.write(self.root / "plan.json", plan)
+        backends.write(self.root / "entry.json", {"assembly": "tool.dll"})
+        output = self.root / "outputs"
+        inputs = dict(required=["owner"], projects={"owner": "old"}, missingNativeProducts=[])
+        def capture(*args):
+            current = inputs if args[args.index("--target") + 1] == browser else dict(inputs, projects={"owner": "old"}, missingNativeProducts=[])
+            backends.write(args[args.index("--output") + 1], current)
+        with (patch.object(backends, "PLANS", self.root), patch.object(backends, "REQUEST", self.root),
+              patch.object(backends, "validate", side_effect=capture), patch.object(backends, "inventories", return_value=[(None, platforms)]),
+              patch.dict(os.environ, {"GITHUB_OUTPUT": str(output), "REBUILD_TARGETS": "", "MULTI_HOST": "false"})):
+            def resolve():
+                backends.resolve()
+                backends.decide()
+                receipt = backends.read(self.root / "acquisition.json")
+                self.assertEqual([], receipt["testEvidence"])
+                return receipt
+            self.assertTrue(resolve()["executedLocally"])
+            for change in ({"projects": {"owner": "changed"}}, {"missingNativeProducts": ["player"]}):
+                with patch.dict(inputs, change):
+                    receipt = resolve()
+                    self.assertTrue(receipt["deferred"])
+                    self.assertEqual({host: "consume", browser: "produce"}, {p["target"]: p["operation"] for p in receipt["packages"]})
+            with patch.dict(os.environ, {"REBUILD_TARGETS": browser}):
+                self.assertTrue(resolve()["deferred"])
+
+    def test_candidate_archive_requires_complete_matching_sdk_receipts(self):
+        target = "browser-wasm"
+        asset = backends.registrations()[target]["asset"]
+        source = dict(commit="a" * 40, run=3, attempt=1, artifact=4, digest="sha256:" + "d" * 64)
+        plan = {"contexts": {"managed": {"sdkGraph": [{"Path": "${workspace}/player.csproj",
+                "Properties": {"InnoProductTarget": target, "InnoProductId": "player"}}]}}}
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as package:
+            package.writestr("manifest.json", json.dumps(dict(version=1, target=target, files=[
+                dict(path="managed/file", configuration="Release", owner="owner", input="c" * 64)])))
+            package.writestr("native/selection.json", '{"assets":[],"aggregates":[],"requests":[]}')
+        sdk = dict(version=2, target=target, commit=source["commit"], sha256=hashlib.sha256(archive.getvalue()).hexdigest(),
+                   checks=[dict(project="player.csproj", product="player", configuration="Release", identity="b" * 64, source="executed")])
+        def download(resource, path, expected):
+            self.assertEqual("actions/artifacts/4/zip", resource)
+            self.assertEqual(source["digest"][7:], expected)
+            with zipfile.ZipFile(path, "w") as package:
+                package.writestr(asset, archive.getvalue())
+                package.writestr("consumption.json", json.dumps(sdk))
+        targets = backends.registrations()
+        with (patch.object(backends, "ROOT", self.root), patch.object(backends, "REQUEST", self.root),
+              patch.object(backends, "registrations", return_value=targets), patch.object(backends, "download", side_effect=download),
+              patch.object(backends, "pull_request_sources", return_value={target: source}), patch.object(backends, "repository_pages", return_value=[])):
+            lookup = lambda: list(backends.inventories(plan, [target], targets))
+            (_, platforms), = lookup()
+            self.assertEqual(sdk["sha256"], platforms[target]["sha256"])
+            self.assertNotIn("tests", platforms[target])
+            for key, invalid in (("commit", "e" * 40), ("checks", []), ("sha256", "f" * 64), ("target", "windows-x64")):
+                with patch.dict(sdk, {key: invalid}):
+                    self.assertEqual([], lookup())
+
     def test_annotated_catalog_must_bind_the_release_and_asset(self):
         revision, digest = "a" * 40, "b" * 64
         platform = {"target": "fixture", "asset": "fixture-prebuilt-backends.zip", "sha256": digest}

@@ -7,6 +7,8 @@ namespace Inno.Core.Execution.Tests;
 
 public sealed class OwnerThreadExecutionTests
 {
+    private readonly OwnerThreadExecution m_ownerThread = new();
+
     [Fact]
     [Trait("ProcessIsolation", "Required")]
     public void WorkerCompletionCannotLeaveTheOwnerWaitingForAnotherCallback()
@@ -19,7 +21,7 @@ public sealed class OwnerThreadExecutionTests
                 for (int index = 0; index < 4096; index++)
                 {
                     int expected = index;
-                    Assert.Equal(expected, OwnerThreadExecution.Run(() => Task.Run(() => expected)));
+                    Assert.Equal(expected, m_ownerThread.Run(() => Task.Run(() => expected)));
                 }
             }
             catch (Exception exception)
@@ -39,7 +41,7 @@ public sealed class OwnerThreadExecutionTests
         SynchronizationContext? original = SynchronizationContext.Current;
         Assert.Equal(
             42,
-            OwnerThreadExecution.Run(async () =>
+            m_ownerThread.Run(async () =>
             {
                 SynchronizationContext context = SynchronizationContext.Current!;
                 await Task.Run(() => context.Send(_ => Assert.Equal(owner, Environment.CurrentManagedThreadId), null));
@@ -56,16 +58,15 @@ public sealed class OwnerThreadExecutionTests
     public void CompletedOperationsFailuresAndCancellationRestoreThePreviousContext()
     {
         SynchronizationContext? original = SynchronizationContext.Current;
-        Assert.Equal(1, OwnerThreadExecution.Run(() => Task.FromResult(1)));
+        Assert.Equal(1, m_ownerThread.Run(() => Task.FromResult(1)));
         var failure = new InvalidOperationException("Expected owner failure.");
         Assert.Same(
             failure,
-            Assert.Throws<InvalidOperationException>(() =>
-                OwnerThreadExecution.Run(() => Task.FromException<int>(failure)))
+            Assert.Throws<InvalidOperationException>(() => m_ownerThread.Run(() => Task.FromException<int>(failure)))
         );
-        Assert.Throws<TaskCanceledException>(() => OwnerThreadExecution.Run(() =>
+        Assert.Throws<TaskCanceledException>(() => m_ownerThread.Run(() =>
             Task.FromCanceled<int>(new CancellationToken(canceled: true))));
-        Assert.Throws<ArgumentNullException>(() => OwnerThreadExecution.Run<int>(null!));
+        Assert.Throws<ArgumentNullException>(() => m_ownerThread.Run<int>(null!));
         Assert.Same(original, SynchronizationContext.Current);
     }
 
@@ -75,7 +76,7 @@ public sealed class OwnerThreadExecutionTests
         int callbacks = 0;
         Assert.Equal(
             7,
-            OwnerThreadExecution.Run(() =>
+            m_ownerThread.Run(() =>
             {
                 SynchronizationContext context = SynchronizationContext.Current!;
                 context.Post(_ =>

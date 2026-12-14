@@ -22,6 +22,8 @@ namespace Inno.Build.Integration.Tests;
 /// </summary>
 public sealed class NativeBindingConfigurationTests
 {
+    private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
+
     /// <summary>
     /// Materializes every configured component without invoking native generation or selecting a platform SDK.
     /// </summary>
@@ -33,7 +35,10 @@ public sealed class NativeBindingConfigurationTests
     public async Task EveryDeclaredComponentConfigurationCanBeReadByTheInstalledSdk()
     {
         string root = TestRepository.GetRoot(typeof(NativeBindingConfigurationTests).Assembly);
-        BuildCompositionContext environment = StandardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID("windows-x64"));
+        BuildCompositionContext environment = m_standardBuildEnvironment.Capture(
+            AppContext.BaseDirectory,
+            new BuildTargetID("windows-x64")
+        );
         ProductNativeBuildPlan product = StandardBuildDistribution.Create(environment).build
             .ResolveNativeProduct("windows-x64", "editor").plan;
         using HostServices services = new HostServicesProvider().Create(

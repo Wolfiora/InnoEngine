@@ -14,6 +14,9 @@ namespace Inno.Build.WindowsX64.Integration.Tests;
 
 public sealed class ToolchainWorkingDirectoryBuildTests
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+
     [Fact]
     public async Task ProcessTempDirectoriesSelectCompatibleCMakeWorkspaces()
     {
@@ -75,17 +78,19 @@ public sealed class ToolchainWorkingDirectoryBuildTests
                     new Dictionary<string, string> { ["cmake"] = args[1] }, new Dictionary<string, string>(), [], [], new NativeLinkPlan(".native"), false);
                 var context = new NativeBuildContext(args[0], "release").WithToolchain(tools)
                     .WithComponentOptions(owner, new(NativeLibraryKind.Shared));
+                var publisher = new NativeArtifactPublisher();
+                var executor = new NativeCMakeExecutor();
                 var recipe = new NativeBuildRecipe(owner, "fixture", "fixture-x64",
                     new[] { NativeBuildInput.FromPath(args[0], source) }, new[] { "fixture" });
                 string? execution = null;
-                using NativeBuildProduct product = await NativeArtifactPublisher.PublishAsync(context, recipe,
+                using NativeBuildProduct product = await publisher.PublishAsync(context, recipe,
                     async (
                         buildContext,
                         output,
                         cancellation
                     ) => {
                         execution = buildContext.GetNativeBuildRoot(owner);
-                        string build = await NativeCMakeExecutor.BuildAsync(buildContext, owner, source, null, [], cancellation);
+                        string build = await executor.BuildAsync(buildContext, owner, source, null, [], cancellation);
                         File.Copy(Path.Combine(build, "result.txt"), Path.Combine(output, "result.txt"));
                     });
                 bool hit = args[4] == "hit";
@@ -96,8 +101,8 @@ public sealed class ToolchainWorkingDirectoryBuildTests
                 File.WriteAllText(args[2], execution ?? "cache");
                 return 0;
                 """);
-            IReadOnlyDictionary<string, string?> environment = DotNetSdkEnvironment.Create(dotnet);
-            await ToolchainEnvironment.RunAsync(
+            IReadOnlyDictionary<string, string?> environment = m_dotNetSdkEnvironment.Create(dotnet);
+            await new ToolchainEnvironment(allowParallelism: false).RunAsync(
                 dotnet,
                 ["build", project, "--disable-build-servers", "-m:1", "-nr:false", "-p:UseSharedCompilation=false"],
                 repository,
@@ -124,7 +129,7 @@ public sealed class ToolchainWorkingDirectoryBuildTests
                     ["TMPDIR"] = temporary
                 };
                 string report = Path.Combine(root, call.value + (call.hit ? "-hit" : string.Empty) + ".txt");
-                await ToolchainEnvironment.RunAsync(
+                await m_toolchainEnvironment.RunAsync(
                     dotnet,
                     [Path.Combine(root, "bin/Debug/net10.0/Runner.dll"), physical, cmake, report, call.value, call.hit ? "hit" : "build"],
                     repository,

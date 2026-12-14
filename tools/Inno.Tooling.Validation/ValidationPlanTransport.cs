@@ -9,8 +9,10 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationPlanTransport
+internal sealed class ValidationPlanTransport
 {
+    private ValidationPlanTransport() {}
+
     internal static byte[] Write(ValidationPlan plan)
     {
         JsonNode document = JsonSerializer.SerializeToNode(plan)!;

@@ -10,10 +10,13 @@ namespace Inno.Build.Toolchains.MiniAudio;
 /// <summary>
 /// Owns this backend's native recipe while SDK selection remains with the platform provider.
 /// </summary>
-public static class MiniAudioToolchain
+public sealed class MiniAudioToolchain
 {
     private static readonly string[] ARGUMENTS = ["-DBUILD_SHARED_LIBS=ON", "-DMINIAUDIO_BUILD_EXAMPLES=OFF",
         "-DMINIAUDIO_BUILD_TESTS=OFF", "-DMINIAUDIO_BUILD_TOOLS=OFF", "-DMINIAUDIO_NO_EXTRA_NODES=ON", "-DMINIAUDIO_INSTALL=OFF"];
+
+    private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
+    private readonly NativeCMakeExecutor m_nativeCMakeExecutor = new();
 
     /// <summary>
     /// Gets the component's sole source, binding and intermediate owner.
@@ -48,7 +51,7 @@ public static class MiniAudioToolchain
     /// <exception cref="OperationCanceledException">
     /// The operation was canceled before publication.
     /// </exception>
-    public static async Task<NativeBuildProduct> BuildAsync(
+    public async Task<NativeBuildProduct> BuildAsync(
         NativeBuildContext context,
         CancellationToken cancellationToken = default
     ) {
@@ -56,7 +59,7 @@ public static class MiniAudioToolchain
         NativeToolchainSelection selection = context.RequireToolchain();
         string source = componentDescriptor.GetToolchainRoot(context.engineRoot);
         NativeBuildRecipe recipe = CreateRecipe(context);
-        return await NativeArtifactPublisher.PublishAsync(
+        return await m_nativeArtifactPublisher.PublishAsync(
             context,
             recipe,
             async (
@@ -65,7 +68,7 @@ public static class MiniAudioToolchain
                 token
             ) =>
             {
-                string build = await NativeCMakeExecutor.BuildAsync(
+                string build = await m_nativeCMakeExecutor.BuildAsync(
                     scoped,
                     componentDescriptor,
                     source,

@@ -26,4 +26,10 @@ public readonly record struct AnimationControllerStatus(
     Guid destinationState,
     Guid transition,
     float transitionProgress
-);
+) {
+    /// <summary>
+    /// Gets the logical playback identity preserved by a successful checkpoint restore.
+    /// A fresh playback of the same controller has a distinct identity.
+    /// </summary>
+    public Guid playbackID { get; internal init; }
+}

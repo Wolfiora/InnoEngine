@@ -11,8 +11,10 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Runs publisher-owned cache maintenance without backend, generator or Editor dependencies.
 /// </summary>
-public static class BuildMaintenanceApplication
+public sealed class BuildMaintenanceApplication
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+
     /// <summary>
     /// Executes the cache-clean command using the checkout's explicit publisher catalog.
     /// </summary>
@@ -25,7 +27,7 @@ public static class BuildMaintenanceApplication
     /// <returns>
     /// Zero on success, two on cancellation, or one with a diagnostic on failure.
     /// </returns>
-    public static async Task<int> RunAsync(
+    public async Task<int> RunAsync(
         string[] arguments,
         CancellationToken cancellationToken
     ) {
@@ -140,7 +142,7 @@ public static class BuildMaintenanceApplication
     /// <exception cref="OperationCanceledException">
     /// The caller canceled before completion.
     /// </exception>
-    public static async Task CleanAsync(
+    public async Task CleanAsync(
         string engineRoot,
         BuildCachePolicy policy,
         bool retireAll,
@@ -156,7 +158,7 @@ public static class BuildMaintenanceApplication
             inventoryBudget.CancelAfter(policy.timeBudget);
             try
             {
-                owners = BuildCacheOwnerCatalog.ReadOwners(
+                owners = m_buildCacheOwnerCatalog.ReadOwners(
                     engineRoot,
                     new BuildCacheInventoryProgress(engineRoot, dryRun),
                     inventoryBudget.Token

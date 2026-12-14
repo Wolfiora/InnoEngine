@@ -55,8 +55,8 @@ public sealed partial class ShaderCompiler
         using IDisposable operation = types.AcquireOperation("Capture shader graph compilation");
         using var nodes = new ShaderNodeCompilerRegistry(types);
         using var frontends = new ShaderSourceFrontendRegistry(types);
-        ShaderDefinition definition = ShaderGraphArtifact.ReadDefinition(artifact.Span, serialization, context);
-        List<ShaderDiagnostic> diagnostics = ShaderDefinitionValidator.Validate(definition, target.capabilities).ToList();
+        ShaderDefinition definition = m_shaderGraphArtifact.ReadDefinition(artifact.Span, serialization, context);
+        List<ShaderDiagnostic> diagnostics = m_shaderDefinitionValidator.Validate(definition, target.capabilities).ToList();
         if (diagnostics.Any(static value => value.severity == DiagnosticSeverity.Error))
         {
             return ValueTask.FromResult(new ShaderCompilationResult(null, diagnostics));
@@ -82,7 +82,7 @@ public sealed partial class ShaderCompiler
         {
             return ValueTask.FromResult(new ShaderCompilationResult(null, diagnostics));
         }
-        ShaderGraphProgramResult program = ShaderGraphArtifact.Lower(
+        ShaderGraphProgramResult program = m_shaderGraphArtifact.Lower(
             artifact.Span,
             m_toolchain.implementationID,
             nodes,
@@ -136,7 +136,7 @@ public sealed partial class ShaderCompiler
     ) {
         ArgumentNullException.ThrowIfNull(shader);
         return CompileGraphAsync(
-            ShaderGraphArtifact.Read(shader, artifacts),
+            m_shaderGraphArtifact.Read(shader, artifacts),
             target,
             variant,
             types,
@@ -187,7 +187,7 @@ public sealed partial class ShaderCompiler
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(program);
         ArgumentNullException.ThrowIfNull(target);
-        List<ShaderDiagnostic> diagnostics = ShaderDefinitionValidator.Validate(definition, target.capabilities).ToList();
+        List<ShaderDiagnostic> diagnostics = m_shaderDefinitionValidator.Validate(definition, target.capabilities).ToList();
         if (diagnostics.Any(static value => value.severity == DiagnosticSeverity.Error))
         {
             return ValueTask.FromResult(new ShaderCompilationResult(null, diagnostics));
@@ -254,7 +254,7 @@ public sealed partial class ShaderCompiler
         List<ShaderDiagnostic> diagnostics = program.diagnostics
             .Select(static value => new ShaderDiagnostic(value.code, value.severity, value.message))
             .ToList();
-        diagnostics.AddRange(ShaderDefinitionValidator.Validate(definition, target.capabilities));
+        diagnostics.AddRange(m_shaderDefinitionValidator.Validate(definition, target.capabilities));
         if (diagnostics.Any(static value => value.severity == DiagnosticSeverity.Error))
         {
             return new(null, diagnostics);

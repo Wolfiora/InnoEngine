@@ -14,6 +14,8 @@ namespace Inno.Build.BrowserWasm32.Integration.Tests;
 
 public sealed class BrowserSupportPackTests : IDisposable
 {
+    private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
+
     private readonly string m_root = Path.Combine(
         Path.GetTempPath(),
         "InnoBrowserPackTests",
@@ -41,7 +43,7 @@ public sealed class BrowserSupportPackTests : IDisposable
         ).build
             .ResolveNativeProduct("browser-wasm", "player").plan;
         IPlayerSupportPackValidator validator = StandardBuildDistribution.Create(
-            StandardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID("windows-x64"))
+            m_standardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID("windows-x64"))
         ).build.platforms
             .Single(static platform => platform.descriptor.id == new BuildTargetID("browser-wasm")).supportPackSource;
         string pack = Path.Combine(m_root, "candidate");
@@ -67,10 +69,11 @@ public sealed class BrowserSupportPackTests : IDisposable
             Write(pack, "References/" + binding);
         }
         Write(pack, "PlayerLink/References/BGCS.Runtime.dll");
+        var linker = new BrowserWasm32LinkerSettings();
         foreach (ProductNativeBuildStep step in plan.steps)
         {
             foreach (string archive in step.component.staticBuild!.logicalOutputs.Select(
-                BrowserWasm32LinkerSettings.Create().GetStaticFileName
+                linker.plan.GetStaticFileName
             )) {
                 Write(pack, $"PlayerLink/Native/{step.id}/browser-wasm/{archive}");
             }

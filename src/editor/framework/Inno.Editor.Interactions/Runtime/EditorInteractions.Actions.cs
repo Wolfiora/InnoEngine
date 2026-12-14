@@ -8,6 +8,7 @@ namespace Inno.Editor.Interactions;
 internal sealed partial class EditorInteractions
 {
     private readonly SerializationRegistry? m_actionSerialization;
+    private readonly Func<IDisposable>? m_enterExecution;
     private int m_actionInvocations;
 
     /// <inheritdoc/>
@@ -70,12 +71,22 @@ internal sealed partial class EditorInteractions
     internal ActionInvocation EnterActionScope()
     {
         EnsureActionOwner();
+        IDisposable? execution = null;
         if (m_actionInvocations == 0)
         {
-            _ = m_catalog?.extensions ?? throw new InvalidOperationException("The Editor action catalog is not attached.");
+            execution = m_enterExecution?.Invoke();
+            try
+            {
+                _ = m_catalog?.extensions ?? throw new InvalidOperationException("The Editor action catalog is not attached.");
+            }
+            catch
+            {
+                execution?.Dispose();
+                throw;
+            }
         }
         m_actionInvocations++;
-        return new ActionInvocation(this);
+        return new ActionInvocation(this, execution);
     }
 
     private void EnsureActionOwner()
@@ -88,9 +99,16 @@ internal sealed partial class EditorInteractions
         }
     }
 
-    internal readonly struct ActionInvocation(EditorInteractions owner) : IDisposable
+    internal readonly struct ActionInvocation(
+        EditorInteractions owner,
+        IDisposable? execution
+    ) : IDisposable
     {
         /// <inheritdoc/>
-        public void Dispose() => owner.m_actionInvocations--;
+        public void Dispose()
+        {
+            owner.m_actionInvocations--;
+            execution?.Dispose();
+        }
     }
 }

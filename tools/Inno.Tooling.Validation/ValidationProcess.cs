@@ -8,17 +8,23 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Build.Toolchains;
+using Inno.Core.Jobs;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationProcess
+internal sealed class ValidationProcess
 {
-    internal static async Task<string> RunAsync(
+    private static readonly TimeSpan TEST_STALL_TIMEOUT = TimeSpan.FromMinutes(15);
+    private readonly DotNetSdkEnvironment m_environment = new();
+
+    internal async Task<string> RunAsync(
         string executable,
         IEnumerable<string> arguments,
         string directory,
         string? log,
         string? input = null,
+        string? progressFile = null,
+        bool allowParallelism = true,
         CancellationToken cancellationToken = default
     ) {
         var start = new ProcessStartInfo(executable)
@@ -40,9 +46,10 @@ internal static class ValidationProcess
         {
             start.ArgumentList.Add(argument);
         }
-        if (Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+        bool dotnet = Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
+        if (dotnet)
         {
-            foreach (KeyValuePair<string, string?> pair in DotNetSdkEnvironment.Create(executable))
+            foreach (KeyValuePair<string, string?> pair in m_environment.Create(executable))
             {
                 if (pair.Value is null)
                 {
@@ -58,45 +65,37 @@ internal static class ValidationProcess
             new FileStream(log, FileMode.CreateNew, FileAccess.Write, FileShare.Read),
             new UTF8Encoding(false)
         ) { AutoFlush = true });
-        using Process process = Process.Start(start) ?? throw new InvalidOperationException("Validation process did not start.");
+        await using OwnedProcess child = await JobResourceManager.instance.StartToolProcessAsync(
+            start,
+            allowParallelism: dotnet && allowParallelism,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
+        Process process = child.process;
         Stopwatch elapsed = Stopwatch.StartNew();
         long characters = 0;
         long lastOutput = Stopwatch.GetTimestamp();
         string excerpt = string.Empty;
         var progressSync = new object();
         using var progressStop = new CancellationTokenSource();
+        using CancellationTokenSource? stalled = progressFile is null
+                                                 ? null
+                                                 : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stalled?.CancelAfter(TEST_STALL_TIMEOUT);
         Task progress = log is null ? Task.CompletedTask : ReportProgressAsync();
         Task<string> output = DrainAsync(process.StandardOutput);
         Task<string> errors = DrainAsync(process.StandardError);
         try
         {
-            if (input is not null)
-            {
-                await process.StandardInput.WriteAsync(input.AsMemory(), cancellationToken).ConfigureAwait(false);
-                process.StandardInput.Close();
-            }
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            await child.DrainAsync([output, errors, WriteInputAsync()], stalled?.Token ?? cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (OperationCanceledException) when (stalled?.IsCancellationRequested == true && !cancellationToken.IsCancellationRequested)
         {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            throw;
+            throw new TimeoutException($"No test progress for {TEST_STALL_TIMEOUT}; stopped process tree pid={process.Id}. See {log}.");
         }
         finally
         {
-            try
-            {
-                await Task.WhenAll(output, errors).ConfigureAwait(false);
-            }
-            finally
-            {
-                progressStop.Cancel();
-                await progress.ConfigureAwait(false);
-            }
+            progressStop.Cancel();
+            await progress.ConfigureAwait(false);
         }
         if (log is not null)
         {
@@ -113,6 +112,14 @@ internal static class ValidationProcess
         }
         return output.Result;
 
+        async Task WriteInputAsync()
+        {
+            if (input is null) return;
+
+            await process.StandardInput.WriteAsync(input.AsMemory(), cancellationToken).ConfigureAwait(false);
+            process.StandardInput.Close();
+        }
+
         // A failed union is referenced by every affected owner. Preserve its full output once in the log,
         // while keeping receipts bounded and retaining both the first diagnostic and the final summary.
         static string FailureExcerpt(string content)
@@ -127,7 +134,21 @@ internal static class ValidationProcess
             int count;
             while ((count = await reader.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false)) != 0)
             {
-                content.Append(buffer, 0, count);
+                // Logs preserve the complete output on disk. Keep just the failure excerpt in memory.
+                if (log is not null && content.Length + count > 4096)
+                {
+                    content.Append(buffer, 0, count);
+                    content.Remove(2048, content.Length - 4096);
+                }
+                else
+                {
+                    const int MAX_CAPTURE_BYTES = 64 * 1024 * 1024;
+                    if (content.Length + count > MAX_CAPTURE_BYTES / sizeof(char))
+                    {
+                        throw new InvalidDataException($"Validation output exceeded {MAX_CAPTURE_BYTES} bytes.");
+                    }
+                    content.Append(buffer, 0, count);
+                }
                 if (log is not null)
                 {
                     lock (progressSync)
@@ -156,6 +177,8 @@ internal static class ValidationProcess
                 $"Process started: {Path.GetFileName(log)}; executable={Path.GetFileName(executable)}; pid={process.Id}; log={log}."
             );
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+            long previous = ProgressLength();
+            long lastProgress = Stopwatch.GetTimestamp();
             try
             {
                 while (await timer.WaitForNextTickAsync(progressStop.Token).ConfigureAwait(false))
@@ -176,7 +199,18 @@ internal static class ValidationProcess
                     {
                         cpu = "unavailable";
                     }
-                    // A quiet parent may be waiting for active children. Activity is diagnostic, never a completion deadline.
+                    // Only test results renew the deadline. Jobs must stop the tree while the host still owns its children.
+                    if (stalled is not null)
+                    {
+                        long current = ProgressLength();
+                        if (current > previous)
+                        {
+                            previous = current;
+                            lastProgress = Stopwatch.GetTimestamp();
+                            stalled.CancelAfter(TEST_STALL_TIMEOUT);
+                        }
+                        activity = $"testProgressAge={Stopwatch.GetElapsedTime(lastProgress).TotalSeconds:F1}s; " + activity;
+                    }
                     Console.WriteLine(
                         $"Process active: {Path.GetFileName(log)}; pid={process.Id}; elapsed={elapsed.Elapsed.TotalSeconds:F1}s; parentCpu={cpu}; {activity}"
                     );
@@ -184,5 +218,7 @@ internal static class ValidationProcess
             }
             catch (OperationCanceledException) when (progressStop.IsCancellationRequested) { }
         }
+
+        long ProgressLength() => progressFile is not null && new FileInfo(progressFile) is { Exists: true } file ? file.Length : 0;
     }
 }

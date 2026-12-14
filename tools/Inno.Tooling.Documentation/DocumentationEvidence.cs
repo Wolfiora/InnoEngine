@@ -59,9 +59,10 @@ public sealed class DocumentationEvidence
         string trustedIdentity,
         CancellationToken cancellationToken = default
     ) {
+        var pathsService = new PathBoundary();
         DocumentationStore.RequireHash(trustedIdentity, "trusted source certificate");
         path = Path.GetFullPath(path);
-        PathBoundary.RequireUnlinkedPath(Path.GetPathRoot(path)!, path);
+        pathsService.RequireUnlinkedPath(Path.GetPathRoot(path)!, path);
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
         if (stream.Length is <= 0 or > 16 * 1024 * 1024)
         {

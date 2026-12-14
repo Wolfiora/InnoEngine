@@ -12,6 +12,8 @@ namespace Inno.Scene;
 internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneSubtreeState>
 {
     private const string ROOT_ID_KEY = "rootId";
+    private readonly SceneGraphSerialization m_sceneGraphSerialization = new();
+    private readonly SceneRestoreCompensation m_sceneRestoreCompensation = new();
 
     /// <summary>
     /// Writes the supplied value through the owning subsystem's validated output boundary.
@@ -58,7 +60,7 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
         writer.Write(ROOT_ID_KEY, sourceIDs[root]);
         using (references.Enter())
         {
-            SceneGraphSerialization.WriteObjects(
+            m_sceneGraphSerialization.WriteObjects(
                 writer,
                 entries,
                 sourceIDs,
@@ -106,12 +108,12 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
             {
                 throw new InvalidDataException($"Scene subtree root '{rootID}' is missing.");
             }
-            SceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context, root, includeRestoredRoot: true);
+            m_sceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context, root, includeRestoredRoot: true);
             return new SceneSubtreeState(root);
         }
         catch (Exception exception)
         {
-            SceneRestoreCompensation.RethrowAfterRemovingCreatedObjects(
+            m_sceneRestoreCompensation.RethrowAfterRemovingCreatedObjects(
                 exception,
                 scene,
                 existing,

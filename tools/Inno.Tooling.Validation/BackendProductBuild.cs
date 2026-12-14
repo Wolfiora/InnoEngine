@@ -16,6 +16,10 @@ namespace Inno.Tooling.Validation;
 
 internal sealed class BackendProductBuild
 {
+    private readonly BackendPrebuiltArchive m_backendPrebuiltArchive = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_singleNodeEnvironment = new(allowParallelism: false);
+    private readonly PathBoundary m_paths = new();
     private readonly string m_root;
     private readonly string m_sdk;
     private readonly string m_work;
@@ -44,8 +48,8 @@ internal sealed class BackendProductBuild
         JsonElement[] registrations = Read(Path.Combine(m_root, ".github/native-targets.json")).EnumerateArray().ToArray();
         m_targetRegistration = registrations.Single(item => Value(item, "target") == m_target);
         _ = registrations.Single(item => Value(item, "target") == m_host);
-        m_work = PathBoundary.RequireUnlinkedPath(m_root, Path.Combine(m_root, "artifacts/bp"));
-        m_output = PathBoundary.RequireUnlinkedPath(m_root, Path.Combine(m_root, "artifacts/backend-candidate"));
+        m_work = m_paths.RequireUnlinkedPath(m_root, Path.Combine(m_root, "artifacts/bp"));
+        m_output = m_paths.RequireUnlinkedPath(m_root, Path.Combine(m_root, "artifacts/backend-candidate"));
         m_staging = Path.Combine(m_work, "staging");
         m_native = Path.Combine(m_root, "artifacts/components", m_target, "selection.json");
         m_consumption = Path.Combine(m_root, "artifacts/components/selection.json");
@@ -66,7 +70,7 @@ internal sealed class BackendProductBuild
         JsonElement? prior = null;
         if (priorDigest != null)
         {
-            await BackendPrebuiltArchive.ExtractAsync(
+            await m_backendPrebuiltArchive.ExtractAsync(
                 Path.Combine(m_root, "artifacts/backend-seed", asset),
                 priorDigest,
                 m_target,
@@ -86,11 +90,11 @@ internal sealed class BackendProductBuild
         string planList = Path.Combine(m_work, "input-plans.json");
         Write(planList, prepared.Select(item => Path.Combine(item.directory, "inputs.json")));
         string archive = Path.Combine(m_output, asset);
-        BackendPackageInventory.Assemble(m_staging, planList, m_native, m_target, archive, m_cancellation);
+        new BackendPackageInventory().Assemble(m_staging, planList, m_native, m_target, archive, m_cancellation);
         string digest = Hash(archive);
         string store = Path.Combine(m_work, "certified");
         string installed = Path.Combine(store, m_target);
-        await BackendPrebuiltArchive.ExtractAsync(archive, digest, m_target, installed, m_cancellation).ConfigureAwait(false);
+        await m_backendPrebuiltArchive.ExtractAsync(archive, digest, m_target, installed, m_cancellation).ConfigureAwait(false);
         string cold = PrepareConsumption(store, installed);
         List<object> checks = [];
         foreach (Configuration configuration in prepared)
@@ -134,7 +138,7 @@ internal sealed class BackendProductBuild
             directory
         ], m_cancellation).ConfigureAwait(false);
         ValidationPlan plan = ValidationPlanTransport.Read(path, m_root, m_sdk);
-        BackendInputPlan inputs = await ValidationPlanner.BackendInputsAsync(
+        BackendInputPlan inputs = await new ValidationPlanner().BackendInputsAsync(
             plan,
             m_target,
             File.ReadAllBytes(m_consumption),
@@ -446,7 +450,7 @@ internal sealed class BackendProductBuild
             env["InnoBackendExportRoot"] = m_staging;
             env["InnoBackendCompileOwners"] = "|" + string.Join('|', current.changed) + "|";
         }
-        await ToolchainEnvironment.RunAsync(m_sdk, [
+        await m_toolchainEnvironment.RunAsync(m_sdk, [
             cli,
             "support-pack",
             "--engine-root",
@@ -475,7 +479,8 @@ internal sealed class BackendProductBuild
         string[] policy = solution
                           ? ["-m:1", "-p:Platform=Any CPU", "-p:ShouldUnsetParentConfigurationAndPlatform=" + configuration.policy]
                           : ["-m:2"];
-        return ToolchainEnvironment.RunAsync(m_sdk, [
+        ToolchainEnvironment environment = solution ? m_singleNodeEnvironment : m_toolchainEnvironment;
+        return environment.RunAsync(m_sdk, [
             "build",
             path,
             "--configuration",
@@ -494,7 +499,7 @@ internal sealed class BackendProductBuild
         string configuration,
         string[]? options = null
     ) {
-        string value = (await ToolchainEnvironment.CaptureOutputAsync(m_sdk, [
+        string value = (await m_toolchainEnvironment.CaptureOutputAsync(m_sdk, [
             "msbuild",
             project,
             "-nologo",
@@ -561,7 +566,10 @@ internal sealed class BackendProductBuild
     private static void Write<T>(
         string path,
         T value
-    ) => AtomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(value));
+    ) {
+        var atomicFile = new AtomicFile();
+        atomicFile.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(value));
+    }
 
     private sealed record Configuration(
         string name,

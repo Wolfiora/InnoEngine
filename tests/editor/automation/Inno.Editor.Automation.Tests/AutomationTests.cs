@@ -19,13 +19,16 @@ namespace Inno.Editor.Automation.Tests;
 
 public sealed partial class AutomationTests : IDisposable
 {
+    private readonly EditorAutomationProtocol m_editorAutomationProtocol = new();
+    private readonly EditorCliApplication m_editorCliApplication = new();
+    private readonly EditorAutomationSessions m_editorAutomationSessions = new();
     private readonly string m_project = Path.Combine(Path.GetTempPath(), "InnoAutomationTests", Guid.NewGuid().ToString("N"));
     private readonly Guid m_session = Guid.NewGuid();
 
     [Fact]
     public void MinimalProtocolRequestRetainsDeclaredDefaultsWhenBindingIdentities()
     {
-        EditorAutomationRequest request = EditorAutomationProtocol.ReadRequest("{\"operation\":\"actions\"}"u8);
+        EditorAutomationRequest request = m_editorAutomationProtocol.ReadRequest("{\"operation\":\"actions\"}"u8);
         Assert.Equal(EditorAutomationProtocol.PROTOCOL_VERSION, request.protocolVersion);
         Assert.Equal(100, request.count);
         Assert.Equal("editor/global", request.area);
@@ -106,10 +109,10 @@ public sealed partial class AutomationTests : IDisposable
         ];
         foreach (string json in invalid)
         {
-            Assert.Throws<JsonException>(() => EditorAutomationProtocol.ReadRequest(Encoding.UTF8.GetBytes(json)));
+            Assert.Throws<JsonException>(() => m_editorAutomationProtocol.ReadRequest(Encoding.UTF8.GetBytes(json)));
         }
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => EditorAutomationProtocol.ReadRequest(new byte[EditorAutomationProtocol.MAX_MESSAGE_BYTES + 1])
+            () => m_editorAutomationProtocol.ReadRequest(new byte[EditorAutomationProtocol.MAX_MESSAGE_BYTES + 1])
         );
     }
 
@@ -147,10 +150,10 @@ public sealed partial class AutomationTests : IDisposable
                 }
             ]
         };
-        EditorAutomationRequest copied = EditorAutomationProtocol.ReadRequest(EditorAutomationProtocol.WriteRequest(batch));
+        EditorAutomationRequest copied = m_editorAutomationProtocol.ReadRequest(m_editorAutomationProtocol.WriteRequest(batch));
         EditorAutomationResponse response = dispatcher.Dispatch(copied);
         Assert.Equal("Succeeded", response.status);
-        EditorAutomationResponse decoded = EditorAutomationProtocol.ReadResponse(EditorAutomationProtocol.WriteResponse(response));
+        EditorAutomationResponse decoded = m_editorAutomationProtocol.ReadResponse(m_editorAutomationProtocol.WriteResponse(response));
         Assert.Equal(batch.requestID, decoded.requestID);
         Assert.True(decoded.data!.Value.TryGetProperty("created", out _));
         GameObject target = Assert.Single(scene.GetObjects());
@@ -316,7 +319,7 @@ public sealed partial class AutomationTests : IDisposable
     {
         var productResources = new LifetimeScope();
         _ = resources.Own(productResources);
-        return resources.Own(
+        EditorProductSession product = resources.Own(
             EditorProductSession.Open(
                 new EditorHostOptions
                 {
@@ -327,24 +330,14 @@ public sealed partial class AutomationTests : IDisposable
                         new DotNetAssemblyCatalogSource(typeof(AutomationTests).Assembly),
                         new ReflectionTypeCatalogSource(),
                         new ReflectionSerializationMetadataSource()
-                    ).Build(),
-                    createScriptModuleSource = deployment => new DotNetModuleSource
-                    {
-                        artifactRootDirectory = Path.Combine(m_project, "Library", "Assemblies"),
-                        moduleName = deployment.moduleName,
-                        mainAssemblyPath = deployment.mainAssemblyPath,
-                        domain = deployment.domain,
-                        scope = deployment.scope,
-                        preloadAssemblyPaths = deployment.preloadAssemblyPaths,
-                        managedDependencyNames = deployment.managedDependencyNames,
-                        upstreamModuleNames = deployment.upstreamModuleNames,
-                        assemblyScopes = deployment.assemblyScopes,
-                        collectible = true
-                    }
+                    ).Build()
                 },
                 productResources
             )
         );
+        // Scene setup and diagnostic publication run on the owner thread outside the dispatcher.
+        _ = resources.Own(product.EnterExecutionScope());
+        return product;
     }
 
     private static EditorInteractionRuntime StartInteractions(

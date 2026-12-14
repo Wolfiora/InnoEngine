@@ -12,6 +12,8 @@ namespace Inno.Build.Toolchains.Bgfx.Tests;
 
 public sealed class BgfxNativeProfileTests : IDisposable
 {
+    private readonly NativeBindingPreparation m_nativeBindingPreparation = new();
+    private readonly BgfxNativeBuild m_runtime = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoNativeProfileTests", Guid.NewGuid().ToString("N"));
 
     public BgfxNativeProfileTests()
@@ -28,7 +30,7 @@ public sealed class BgfxNativeProfileTests : IDisposable
         var profile = new FixtureProfile("fixture-new-target");
         NativeBuildContext context = CreateContext(profile.targetID);
 
-        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => BgfxNativeBuild.BuildAsync(context, profile, CancellationToken.None));
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => m_runtime.BuildAsync(context, profile, CancellationToken.None));
 
         Assert.Equal(1, profile.invocationCount);
         Assert.False(Directory.Exists(Path.Combine(m_root, "artifacts")));
@@ -40,7 +42,7 @@ public sealed class BgfxNativeProfileTests : IDisposable
         var profile = new FixtureProfile("fixture-new-target");
         NativeBuildContext context = CreateContext("fixture-other-target");
 
-        await Assert.ThrowsAsync<ArgumentException>(() => BgfxNativeBuild.BuildAsync(context, profile, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => m_runtime.BuildAsync(context, profile, CancellationToken.None));
 
         Assert.Equal(0, profile.invocationCount);
         Assert.False(Directory.Exists(Path.Combine(m_root, "artifacts")));
@@ -91,7 +93,7 @@ public sealed class BgfxNativeProfileTests : IDisposable
         Assert.Equal(BgfxNativeBuild.componentDescriptor.nativeProject, tools.nativeProject);
         Assert.Equal(BgfxNativeBuild.componentDescriptor.toolchainProject, tools.toolchainProject);
         Assert.Null(tools.bindingDefinition);
-        using NativeBindingGenerationResult generations = await NativeBindingPreparation.PrepareAsync(
+        using NativeBindingGenerationResult generations = await m_nativeBindingPreparation.PrepareAsync(
             CreateContext("fixture-new-target"),
             [tools],
             cancellationToken: CancellationToken.None

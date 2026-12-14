@@ -18,6 +18,37 @@ namespace Inno.Tooling.Validation.Tests;
 public sealed class ValidationSelectionTests : ValidationPlanFixture
 {
     [Fact]
+    public async Task ManagerChangesSelectLifecycleEvidenceAndBindComparisonToTheMergeBase()
+    {
+        using var repository = new ValidationRepository();
+        repository.Write("src/Example/ProbeManager.cs", """
+            namespace Example;
+            /// <remarks><lifetime scope="session" tests="Example.Tests.LifecycleTests"/></remarks>
+            internal sealed class ProbeManager
+            {
+                private ProbeManager() {}
+            }
+            """);
+        repository.Write("tests/Example.Tests/LifecycleTests.cs", """
+            namespace Example.Tests;
+            public sealed class LifecycleTests
+            {
+                [Xunit.Fact]
+                public void RevokesBeforeDisposal() {}
+            }
+            """);
+
+        using JsonDocument plan = await repository.PlanAsync();
+
+        JsonElement[] checks = plan.RootElement.GetProperty("checks").EnumerateArray().ToArray();
+        JsonElement architecture = checks.Single(check => check.GetProperty("kind").GetString() == "architecture");
+        Assert.Equal(plan.RootElement.GetProperty("baseline").GetString(), architecture.GetProperty("ownershipBase").GetString());
+        JsonElement test = checks.Single(check => check.GetProperty("kind").GetString() == "test");
+        Assert.Equal(JsonValueKind.Null, test.GetProperty("exclusion").ValueKind);
+        Assert.Equal("Example.Tests.LifecycleTests.RevokesBeforeDisposal", test.GetProperty("lifecycleMethods")[0].GetString());
+    }
+
+    [Fact]
     public async Task BuildDefinitionAffectsOnlyTheEntryThatImportsIt()
     {
         using var repository = new ValidationRepository();

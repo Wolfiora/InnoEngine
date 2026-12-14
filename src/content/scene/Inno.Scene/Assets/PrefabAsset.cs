@@ -50,7 +50,7 @@ public sealed class PrefabAsset : AssetObject
         {
             throw new InvalidOperationException("The prefab parent must belong to the target scene.");
         }
-        SerializationContext context = AssetSerializationContext.Create(assets)
+        SerializationContext context = new AssetSerializationContext().Create(assets)
             .With(scene)
             .With<AssetObject>(this);
         GameObject root = serialization.Deserialize<GameObject>(GetPayload(), context);
@@ -99,7 +99,7 @@ public sealed class PrefabAsset : AssetObject
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(assets);
         var dependencyCollection = new AssetDependencyCollection();
-        SerializationContext context = AssetSerializationContext.Create(assets, dependencyCollection);
+        SerializationContext context = new AssetSerializationContext().Create(assets, dependencyCollection);
         byte[] payload = serialization.Serialize(root, context);
         return new PrefabAsset
         {

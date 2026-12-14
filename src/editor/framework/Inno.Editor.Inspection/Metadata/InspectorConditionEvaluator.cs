@@ -6,9 +6,9 @@ using Inno.Editor.Annotations;
 
 namespace Inno.Editor.Inspection;
 
-internal static class InspectorConditionEvaluator
+internal sealed class InspectorConditionEvaluator
 {
-    internal static bool Evaluate(
+    internal bool Evaluate(
         object? value,
         InspectorCondition condition,
         object? expected

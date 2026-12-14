@@ -8,13 +8,14 @@ using Inno.Core.IO;
 
 namespace Inno.Build.Cli;
 
-internal static class SupportPackCommand
+internal sealed class SupportPackCommand
 {
-    internal static async Task RunAsync(
+    internal async Task RunAsync(
         BuildCommandContext context,
         BuildCommandLine options,
         CancellationToken cancellationToken
     ) {
+        var atomicFile = new AtomicFile();
         string output = options.Read("output", Path.Combine(context.root, "artifacts", "support-packs"));
         using PlayerSupportPackPublication pack = await context.distribution.supportPacks.PublishAsync(
             context.root,
@@ -39,7 +40,7 @@ internal static class SupportPackCommand
                     stream.Flush(flushToDisk: true);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
-                AtomicFile.Install(candidate, destination);
+                atomicFile.Install(candidate, destination);
             }
             finally
             {

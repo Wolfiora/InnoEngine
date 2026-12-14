@@ -59,7 +59,7 @@ public sealed class RmlUiDocumentFrontend : IUIDocumentFrontend
     /// <summary>
     /// Gets the RML source language identifier accepted by this frontend.
     /// </summary>
-    public UIDocumentLanguageID languageID => RmlUiIdentifiers.documentLanguage;
+    public UIDocumentLanguageID languageID => RmlUiBackend.documentLanguage;
 
     /// <summary>
     /// Analyzes source text and returns validated output with diagnostics.

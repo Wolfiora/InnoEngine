@@ -4,22 +4,9 @@ using Inno.Core.Collections;
 
 namespace Inno.Rendering.Shaders;
 
-internal static class StorageNodePorts
+internal sealed class StorageNodePorts
 {
-    internal static ShaderSourceType Resource(ShaderNodeDescriptionContext context)
-        => context
-            .Read(
-                "resource",
-                new ShaderGraphType { isStorage = true, storageElement = new() { id = "float4" }, access = RenderStorageAccess.ReadWrite }
-            )
-            .CreateType();
-
-    internal static ShaderSourceType Coordinate(ShaderStorageType storage)
-        => ShaderSourceType.Atomic(
-            !storage.isImage ? "uint" : storage.array || storage.dimension == RenderTextureDimension.Texture3D ? "int3" : "int2"
-        );
-
-    internal static IReadOnlyList<ShaderNodePort> Describe(
+    internal IReadOnlyList<ShaderNodePort> Describe(
         ShaderNodeDescriptionContext context,
         bool write,
         bool atomic
@@ -43,4 +30,17 @@ internal static class StorageNodePorts
         }
         return ports;
     }
+
+    internal static ShaderSourceType Resource(ShaderNodeDescriptionContext context)
+        => context
+            .Read(
+                "resource",
+                new ShaderGraphType { isStorage = true, storageElement = new() { id = "float4" }, access = RenderStorageAccess.ReadWrite }
+            )
+            .CreateType();
+
+    internal static ShaderSourceType Coordinate(ShaderStorageType storage)
+        => ShaderSourceType.Atomic(
+            !storage.isImage ? "uint" : storage.array || storage.dimension == RenderTextureDimension.Texture3D ? "int3" : "int2"
+        );
 }

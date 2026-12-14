@@ -7,9 +7,9 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Build.Bindings;
 
-internal static class BindingDefinitionReader
+internal sealed class BindingDefinitionReader
 {
-    internal static BindingGenerationConfiguration Read(
+    internal BindingGenerationConfiguration Read(
         NativeBuildContext context,
         NativeComponentDescriptor component,
         NativeBindingGenerationRequest request,

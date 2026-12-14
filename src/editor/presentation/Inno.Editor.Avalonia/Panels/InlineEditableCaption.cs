@@ -25,7 +25,7 @@ internal sealed class InlineEditableCaption : Border
         set => m_label.Text = value;
     }
 
-    internal void BindRename(Action rename) => AvaloniaRenameGesture.Bind(m_label, rename);
+    internal void BindRename(Action rename) => new AvaloniaRenameGesture(m_label).Bind(rename);
 
     internal bool BeginEdit(
         string initial,

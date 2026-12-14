@@ -83,7 +83,7 @@ public sealed class BuildCompositionTests
     {
         var first = new FixtureTarget(new BuildTargetID("fixture-a"));
         var second = new FixtureTarget(new BuildTargetID("fixture-b"));
-        ProductNativeBuildPlan complete = BuildTestProducts.Player();
+        ProductNativeBuildPlan complete = new BuildTestProducts().Player();
         var reduced = new ProductNativeBuildPlan("player", [complete.steps[0]]);
         NativeProductContribution[] products = [new NativeProductContribution(complete, new ComponentNativeProductExecutor())];
         var firstContribution = new BuildPlatformContribution(
@@ -156,7 +156,9 @@ public sealed class BuildCompositionTests
             platforms[0] = null!;
             Assert.Same(target, Assert.Single(distribution.CreateBindings(assets, engine.serialization, engine.types)).packager);
             distribution.ValidateDeployment(target, target.defaultManagedDeployment);
-            Assert.Throws<InvalidOperationException>(() => distribution.ValidateDeployment(target, ManagedDeploymentID.coreClr));
+            Assert.Throws<InvalidOperationException>(
+                () => distribution.ValidateDeployment(target, ManagedDeploymentID.coreClr)
+            );
             Assert.Throws<ArgumentException>(() => new BuildPlatformContribution(
                 Descriptor(target),
                 factory,

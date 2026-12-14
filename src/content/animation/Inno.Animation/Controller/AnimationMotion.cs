@@ -10,6 +10,8 @@ namespace Inno.Animation;
 [GenerateSerializationConverter]
 public sealed class AnimationMotion : ISerializable
 {
+    private readonly AnimationSampling m_animationSampling = new();
+
     /// <summary>
     /// Gets or sets the stable motion identity used by states and blend trees.
     /// </summary>
@@ -98,7 +100,7 @@ public sealed class AnimationMotion : ISerializable
         {
             if (string.Equals(track.bindingId, bindingID, StringComparison.Ordinal))
             {
-                value = AnimationSampling.SampleTrack(track, (float)LocalTime(seconds));
+                value = m_animationSampling.SampleTrack(track, (float)LocalTime(seconds));
                 return true;
             }
         }

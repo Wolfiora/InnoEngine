@@ -9,13 +9,15 @@ using Inno.Core.IO;
 
 namespace Inno.Adapter.Content.FileSystem;
 
-internal static class ContentCachePublication
+internal sealed class ContentCachePublication(ContentCacheValidator validator)
 {
-    internal static async ValueTask<string> PublishAsync(
+    internal async ValueTask<string> PublishAsync(
         string cache,
         IRuntimeContentStore source,
         CancellationToken cancellationToken
     ) {
+        var atomicDirectory = new AtomicDirectory();
+        var atomicFile = new AtomicFile();
         string generation = Guid.NewGuid().ToString("N");
         string candidate = Path.Combine(cache, "staging", generation);
         string target = Path.Combine(cache, "generations", generation);
@@ -66,7 +68,7 @@ internal static class ContentCachePublication
                     ArrayPool<byte>.Shared.Return(buffer);
                 }
             }
-            if (!ContentCacheValidator.Validate(candidate, source.index, cancellationToken))
+            if (!validator.Validate(candidate, source.index, cancellationToken))
             {
                 throw new InvalidDataException("The prepared content generation failed complete validation.");
             }
@@ -76,10 +78,10 @@ internal static class ContentCachePublication
                 cancellationToken
             ).ConfigureAwait(false)
             ) {
-                AtomicDirectory.Publish(candidate, target, cancellationToken);
+                atomicDirectory.Publish(candidate, target, cancellationToken);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            AtomicFile.WriteAllBytes(Path.Combine(cache, "current"), Encoding.ASCII.GetBytes(generation));
+            atomicFile.WriteAllBytes(Path.Combine(cache, "current"), Encoding.ASCII.GetBytes(generation));
             return generation;
         }
         finally

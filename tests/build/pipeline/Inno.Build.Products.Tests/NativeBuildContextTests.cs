@@ -13,6 +13,7 @@ namespace Inno.Build.Products.Tests;
 
 public sealed class NativeBuildContextTests : IDisposable
 {
+    private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoNativeBuildTests", Guid.NewGuid().ToString("N"));
 
     [Fact]
@@ -31,7 +32,7 @@ public sealed class NativeBuildContextTests : IDisposable
         NativeBuildRecipe first = NativeBuildRecipe.CreateForComponent(plain, owner, "fixture", "fixture-target", [], [], []);
         NativeBuildRecipe second = NativeBuildRecipe.CreateForComponent(separated, owner, "fixture", "fixture-target", [], [], []);
         Assert.Equal(first.declarations, second.declarations);
-        Assert.Equal(NativeBuildFingerprint.Create(first.declarations, []), NativeBuildFingerprint.Create(second.declarations, []));
+        Assert.Equal(m_nativeBuildFingerprint.Create(first.declarations, []), m_nativeBuildFingerprint.Create(second.declarations, []));
         Assert.Contains("executionRoot=" + new PhysicalPathResolver().Resolve(m_root), first.declarations);
     }
 
@@ -88,10 +89,11 @@ public sealed class NativeBuildContextTests : IDisposable
         cancellation.Cancel();
         var context = new NativeBuildContext(m_root, "debug");
 
+        var products = new BuildTestProducts();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => (
             editor
-            ? new ComponentNativeProductExecutor().BuildAsync(context, BuildTestProducts.Editor(), cancellation.Token)
-            : new ComponentNativeProductExecutor().BuildAsync(context, BuildTestProducts.Player(), cancellation.Token)
+            ? new ComponentNativeProductExecutor().BuildAsync(context, products.Editor(), cancellation.Token)
+            : new ComponentNativeProductExecutor().BuildAsync(context, products.Player(), cancellation.Token)
         ));
 
         Assert.Single(Directory.EnumerateFileSystemEntries(m_root));
@@ -103,7 +105,7 @@ public sealed class NativeBuildContextTests : IDisposable
         CreateCheckout();
         var context = new NativeBuildContext(m_root, "release");
         InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => new ComponentNativeProductExecutor().BuildAsync(context, BuildTestProducts.Player(), CancellationToken.None)
+            () => new ComponentNativeProductExecutor().BuildAsync(context, new BuildTestProducts().Player(), CancellationToken.None)
         );
         Assert.Contains("explicit target toolchain", failure.Message, StringComparison.Ordinal);
         Assert.Single(Directory.EnumerateFileSystemEntries(m_root));

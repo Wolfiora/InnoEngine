@@ -145,7 +145,7 @@ internal sealed partial class AvaloniaInspector
         };
         if (count != 1 || !path.isValid
             || !Path.GetExtension(path.localPath).Equals(".iasset", StringComparison.OrdinalIgnoreCase)
-            || AssetScopeRules.ReadPathScope(path) == AssetDeploymentScope.Tests
+            || m_assetScopeRules.ReadPathScope(path) == AssetDeploymentScope.Tests
             || !m_interactions.TryGetModule(out DataAssetDocuments? documents) || documents is null
         ) {
             return false;
@@ -216,7 +216,7 @@ internal sealed partial class AvaloniaInspector
     ) {
         foreach (DataAssetProperty property in data.properties)
         {
-            string title = GetDeclaredInspectorTitle(data.assetType, property.name) ?? EditorDisplayNames.Nicify(property.name);
+            string title = GetDeclaredInspectorTitle(data.assetType, property.name) ?? m_editorDisplayNames.Nicify(property.name);
             Control field;
             if (property.json is not { } json || property.contracts.Count == 0)
             {
@@ -419,11 +419,10 @@ internal sealed partial class AvaloniaInspector
                 };
                 return choice;
             case EditorActionValueKind.Reference:
-                ComboBox picker = AvaloniaFormFields.SelectAssetReference(
+                ComboBox picker = new AvaloniaFormFields(resolveDrag).SelectAssetReference(
                     label,
                     value?.GetValue<string>(),
                     () => references(schema.contract),
-                    resolveDrag,
                     token => commit(JsonValue.Create(token))
                 );
                 picker.Classes.Add("inspector-input");
@@ -440,7 +439,7 @@ internal sealed partial class AvaloniaInspector
                     {
                         continue;
                     }
-                    string memberTitle = EditorDisplayNames.Nicify(member.name);
+                    string memberTitle = m_editorDisplayNames.Nicify(member.name);
                     Control child = InspectorLabel(node?.ToJsonString() ?? "null");
                     if (member.canDecode && member.canEncode)
                     {
@@ -464,7 +463,7 @@ internal sealed partial class AvaloniaInspector
                                 fields = replacement;
                             },
                             canEdit: canEdit,
-                            view: view.Child(member.name)
+                            view: view.Child(m_editorValueCodec, member.name)
                         );
                         if (!canEdit && child is not AvaloniaInspectorControls.IInspectorPropertyHeader)
                         {
@@ -565,7 +564,7 @@ internal sealed partial class AvaloniaInspector
             {
                 return encoded.GetValue<string>();
             }
-            string id = EditorValueCodec.InspectionChildPath(view.snapshotPath ?? string.Empty, encoded.ToJsonString());
+            string id = m_editorValueCodec.InspectionChildPath(view.snapshotPath ?? string.Empty, encoded.ToJsonString());
             if (view.captions?.TryGetValue(id, out string? caption) == true)
             {
                 return caption;
@@ -592,7 +591,7 @@ internal sealed partial class AvaloniaInspector
             resolveDrag,
             next => submit(new JsonObject { ["key"] = node["key"]?.DeepClone(), ["value"] = next }),
             canEdit: canEdit,
-            view: view.Child(named ? node["key"]!.GetValue<string>() : node["key"]!.ToJsonString()),
+            view: view.Child(m_editorValueCodec, named ? node["key"]!.GetValue<string>() : node["key"]!.ToJsonString()),
             valueLabel: label
         );
 
@@ -687,7 +686,7 @@ internal sealed partial class AvaloniaInspector
                      submit,
                      nameMember?.name,
                      canEditItems,
-                     view.Child(index.ToString(CultureInfo.InvariantCulture), set ? Identity(node) : null),
+                     view.Child(m_editorValueCodec, index.ToString(CultureInfo.InvariantCulture), set ? Identity(node) : null),
                      valueLabel: label
                  )
                  : InspectorLabel("Unavailable")
@@ -829,12 +828,13 @@ internal sealed partial class AvaloniaInspector
         string? snapshotPath = null
     ) {
         internal CollectionFieldView Child(
+            EditorValueCodec codec,
             string key,
             string? displayKey = null
         ) => new(
             path is null ? null : path + "/" + InspectorCollectionOrder.Fingerprint(displayKey ?? key),
             captions,
-            EditorValueCodec.InspectionChildPath(snapshotPath ?? string.Empty, key)
+            codec.InspectionChildPath(snapshotPath ?? string.Empty, key)
         );
     }
 }

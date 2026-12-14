@@ -90,6 +90,24 @@ public sealed class ScriptCompilationResult
     public IReadOnlyList<string> reusedAssemblyNames => reusedAssemblies;
 
     /// <summary>
+    /// Pins the published generation until the last consumer releases its lease.
+    /// </summary>
+    /// <returns>
+    /// An owned read lease for the immutable deployment directory.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The compilation has no published generation.
+    /// </exception>
+    public IDisposable AcquireLease()
+    {
+        if (!success || outputDirectory is null)
+        {
+            throw new InvalidOperationException("Cannot acquire artifacts for an unpublished compilation.");
+        }
+        return new ScriptArtifactCache(Path.GetDirectoryName(outputDirectory)!).AcquireReader(outputDirectory);
+    }
+
+    /// <summary>
     /// Creates a failed result for an exception intercepted at an orchestration boundary.
     /// </summary>
     /// <param name="diagnostic">
@@ -113,5 +131,7 @@ public sealed class ScriptCompilationResult
 
     internal IReadOnlyList<string> reusedAssemblies { get; }
 
+    internal ScriptCompilationManifest? manifest { get; init; }
+    internal ScriptCompilerOptions? owner { get; init; }
     internal ScriptProjectInputs? projectInputs { get; init; }
 }

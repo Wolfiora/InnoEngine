@@ -10,6 +10,7 @@ internal sealed class EditorDropRouter(
     IReadOnlyDictionary<IdentityDomainID, IdentityAllocator> identityDomains,
     Logger log
 ) {
+    private readonly EditorTypeDistance m_editorTypeDistance = new();
     private readonly HashSet<string> m_queryFailures = new(StringComparer.Ordinal);
     private EditorDragData? m_activeDrag;
 
@@ -144,8 +145,8 @@ internal sealed class EditorDropRouter(
             {
                 continue;
             }
-            if (!EditorTypeDistance.TryGet(sourceType, registration.sourceType, out int sourceDistance)
-                || !EditorTypeDistance.TryGet(targetType, registration.targetType, out int targetDistance)
+            if (!m_editorTypeDistance.TryGet(sourceType, registration.sourceType, out int sourceDistance)
+                || !m_editorTypeDistance.TryGet(targetType, registration.targetType, out int targetDistance)
             ) {
                 continue;
             }

@@ -12,9 +12,14 @@ using YamlDotNet.RepresentationModel;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal static class DocumentationApiComposition
+internal sealed class DocumentationApiComposition
 {
-    internal static DocumentationComposedContent Prepare(
+    private readonly MarkdownPipeline m_pipeline = new MarkdownPipelineBuilder()
+        .UsePreciseSourceLocation()
+        .EnableTrackTrivia()
+        .Build();
+
+    internal DocumentationComposedContent Prepare(
         string root,
         DocumentationBinding binding,
         IReadOnlyDictionary<string, string> raw
@@ -202,7 +207,7 @@ internal static class DocumentationApiComposition
             pages.Add(entry.path, text.ToString());
         }
         // Category tables and queries use the same effective summaries as type pages.
-        foreach (KeyValuePair<string, string> category in DocumentationApiNavigation.Create(
+        foreach (KeyValuePair<string, string> category in new DocumentationApiNavigation().Create(
             registry.entries,
             facts,
             DocumentationApiPresentation.ProjectDescriptions(root),
@@ -210,7 +215,7 @@ internal static class DocumentationApiComposition
         )) {
             pages[category.Key] = category.Value;
         }
-        DocumentationProjectGuides.Compose(root, binding, facts, fragments, entries, pages, inputs);
+        new DocumentationProjectGuides().Compose(root, binding, facts, fragments, entries, pages, inputs);
         return new(pages, inputs, origins);
 
         void AppendSymbol(
@@ -256,6 +261,59 @@ internal static class DocumentationApiComposition
                 )
             );
         }
+    }
+
+    private string Rebase(
+        string root,
+        string body,
+        string fragmentPath,
+        string pagePath,
+        int level
+    ) {
+        MarkdownDocument document = Markdown.Parse(body, m_pipeline);
+        List<(int start, int length, string value)> changes = [];
+        foreach (HeadingBlock heading in document.Descendants<HeadingBlock>())
+        {
+            var prefix = new string('#', Math.Min(6, heading.Level + level));
+            if (heading.IsSetext)
+            {
+                string source = body.Substring(heading.Span.Start, heading.Span.Length).TrimEnd();
+                int underline = source.LastIndexOf('\n');
+                if (underline < 0) throw new InvalidDataException("Invalid setext source span: " + fragmentPath);
+                changes.Add((heading.Span.Start, 0, prefix + " "));
+                changes.Add((heading.Span.Start + underline, heading.Span.Length - underline, string.Empty));
+            }
+            else
+            {
+                changes.Add((heading.Span.Start, heading.Level, prefix));
+            }
+        }
+        IEnumerable<(string url, SourceSpan span)> links = document.Descendants<LinkInline>()
+            .Where(link => link.Url is not null && link.Reference is null)
+            .Select(link => (url: link.Url!, span: link.UrlSpan))
+            .Concat(
+                document
+                    .Descendants<LinkReferenceDefinition>()
+                    .Where(link => link.Url is not null)
+                    .Select(link => (url: link.Url!, span: link.UrlSpan))
+            );
+        foreach ((string url, SourceSpan span) link in links)
+        {
+            if (link.url.StartsWith('#') || Uri.TryCreate(link.url, UriKind.Absolute, out _)) continue;
+            if (link.span.Start < 0 || link.span.End < link.span.Start)
+            {
+                throw new InvalidDataException("API link lacks a source span.");
+            }
+            string[] parts = link.url.Split('#', 2);
+            string target = Path.GetFullPath(parts[0], Path.GetDirectoryName(Path.Combine(root, fragmentPath))!);
+            string relative = Path.GetRelativePath(Path.GetDirectoryName(Path.Combine(root, pagePath))!, target).Replace('\\', '/');
+            changes.Add((link.span.Start, link.span.Length, relative + (parts.Length == 2 ? "#" + parts[1] : string.Empty)));
+        }
+        foreach ((int start, int length, string value) change in changes.OrderByDescending(change => change.start))
+        {
+            body = body.Remove(change.start, change.length).Insert(change.start, change.value);
+        }
+        return body;
     }
 
     private static string Category(DocumentationApiFact fact)
@@ -350,62 +408,6 @@ internal static class DocumentationApiComposition
         string yaml = writer.ToString().Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
         if (yaml.EndsWith("\n...", StringComparison.Ordinal)) yaml = yaml[..^4];
         return "---\n" + yaml + "\n---\n";
-    }
-
-    private static string Rebase(
-        string root,
-        string body,
-        string fragmentPath,
-        string pagePath,
-        int level
-    ) {
-        MarkdownDocument document = Markdown.Parse(
-            body,
-            new MarkdownPipelineBuilder().UsePreciseSourceLocation().EnableTrackTrivia().Build()
-        );
-        List<(int start, int length, string value)> changes = [];
-        foreach (HeadingBlock heading in document.Descendants<HeadingBlock>())
-        {
-            var prefix = new string('#', Math.Min(6, heading.Level + level));
-            if (heading.IsSetext)
-            {
-                string source = body.Substring(heading.Span.Start, heading.Span.Length).TrimEnd();
-                int underline = source.LastIndexOf('\n');
-                if (underline < 0) throw new InvalidDataException("Invalid setext source span: " + fragmentPath);
-                changes.Add((heading.Span.Start, 0, prefix + " "));
-                changes.Add((heading.Span.Start + underline, heading.Span.Length - underline, string.Empty));
-            }
-            else
-            {
-                changes.Add((heading.Span.Start, heading.Level, prefix));
-            }
-        }
-        IEnumerable<(string url, SourceSpan span)> links = document.Descendants<LinkInline>()
-            .Where(link => link.Url is not null && link.Reference is null)
-            .Select(link => (url: link.Url!, span: link.UrlSpan))
-            .Concat(
-                document
-                    .Descendants<LinkReferenceDefinition>()
-                    .Where(link => link.Url is not null)
-                    .Select(link => (url: link.Url!, span: link.UrlSpan))
-            );
-        foreach ((string url, SourceSpan span) link in links)
-        {
-            if (link.url.StartsWith('#') || Uri.TryCreate(link.url, UriKind.Absolute, out _)) continue;
-            if (link.span.Start < 0 || link.span.End < link.span.Start)
-            {
-                throw new InvalidDataException("API link lacks a source span.");
-            }
-            string[] parts = link.url.Split('#', 2);
-            string target = Path.GetFullPath(parts[0], Path.GetDirectoryName(Path.Combine(root, fragmentPath))!);
-            string relative = Path.GetRelativePath(Path.GetDirectoryName(Path.Combine(root, pagePath))!, target).Replace('\\', '/');
-            changes.Add((link.span.Start, link.span.Length, relative + (parts.Length == 2 ? "#" + parts[1] : string.Empty)));
-        }
-        foreach ((int start, int length, string value) change in changes.OrderByDescending(change => change.start))
-        {
-            body = body.Remove(change.start, change.length).Insert(change.start, change.value);
-        }
-        return body;
     }
 }
 

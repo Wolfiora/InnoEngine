@@ -12,8 +12,18 @@ namespace Inno.Integration.WindowsX64.Build;
 /// <summary>
 /// Composes this platform's binding, component and deployment policies.
 /// </summary>
-public static class WindowsX64BuildIntegration
+public sealed class WindowsX64BuildIntegration
 {
+    private readonly WindowsX64BuildModule m_module = new();
+    private readonly WindowsX64BindingProfile m_bindings = new();
+    private readonly WindowsX64NativeLayout m_layout = new();
+    private readonly WindowsX64NativeProducts m_products = new();
+
+    /// <summary>
+    /// Gets the backend configuration shared by native publication and content compilation in this distribution.
+    /// </summary>
+    public WindowsX64BgfxIntegration bgfx { get; } = new();
+
     /// <summary>
     /// Creates the complete platform registration without discovering tools or writing outputs.
     /// </summary>
@@ -23,38 +33,33 @@ public static class WindowsX64BuildIntegration
     /// <returns>
     /// A platform contribution containing its selected native and binding capabilities.
     /// </returns>
-    public static BuildPlatformContribution Create(BuildCompositionContext context)
+    public BuildPlatformContribution Create(BuildCompositionContext context)
     {
+        var standardNativeComponents = new StandardNativeComponents();
+        var standardNativeDeployment = new StandardNativeDeployment();
+        var standardSupportPackRequirements = new StandardSupportPackRequirements();
         ArgumentNullException.ThrowIfNull(context);
-        var generator = new NativeBindingGenerator(WindowsX64BindingProfile.Create());
-        ProductNativeBuildPlan player = StandardNativeComponents.CreatePlayer(
+        var generator = new NativeBindingGenerator(m_bindings.Create());
+        ProductNativeBuildPlan player = standardNativeComponents.CreatePlayer(
             WindowsX64BgfxIntegration.nativeProfile,
-            WindowsX64NativeProducts.Options,
-            WindowsX64NativeLayout.Map
+            m_products.Options,
+            m_layout.Map
         );
         var validator = new PlayerSupportPackClosureValidator(
-            StandardSupportPackRequirements.CreateDynamic(player, WindowsX64BuildModule.target.id, ".dll"),
+            standardSupportPackRequirements.CreateDynamic(player, WindowsX64BuildModule.target.id, ".dll"),
             new WindowsX64SupportPackValidator(),
-            StandardNativeDeployment.CreateValidator(WindowsX64BuildModule.target.id, ".dll")
+            standardNativeDeployment.CreateValidator(WindowsX64BuildModule.target.id, ".dll")
         );
         var executor = new ComponentNativeProductExecutor();
-        return WindowsX64BuildModule.CreateContribution(
+        return m_module.CreateContribution(
             context,
             new NativeProductContribution(player, executor),
             new NativeProductContribution(
-                StandardNativeComponents.CreateEditor(
-                    WindowsX64BgfxIntegration.nativeProfile,
-                    WindowsX64NativeProducts.Options,
-                    WindowsX64NativeLayout.Map
-                ),
+                standardNativeComponents.CreateEditor(WindowsX64BgfxIntegration.nativeProfile, m_products.Options, m_layout.Map),
                 executor
             ),
             new NativeProductContribution(
-                StandardNativeComponents.CreateShaderTools(
-                    WindowsX64BgfxIntegration.nativeProfile,
-                    WindowsX64NativeProducts.Options,
-                    WindowsX64NativeLayout.Map
-                ),
+                standardNativeComponents.CreateShaderTools(WindowsX64BgfxIntegration.nativeProfile, m_products.Options, m_layout.Map),
                 executor
             ),
             validator,

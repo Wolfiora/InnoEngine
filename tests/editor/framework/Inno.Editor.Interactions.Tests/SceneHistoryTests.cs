@@ -27,6 +27,9 @@ namespace Inno.Editor.Interactions.Tests;
 
 public sealed partial class SceneHistoryTests : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly SceneElementSerialization m_sceneElementSerialization = new();
+    private readonly SceneSubtreeSerialization m_sceneSubtreeSerialization = new();
     private readonly string m_projectRoot = Path.Combine(Path.GetTempPath(), "InnoSceneHistoryTests", Guid.NewGuid().ToString("N"));
     private readonly EngineHost m_host;
     private readonly RuntimeSession m_session;
@@ -40,7 +43,6 @@ public sealed partial class SceneHistoryTests : IDisposable
     public SceneHistoryTests()
     {
         Directory.CreateDirectory(Path.Combine(m_projectRoot, "Assets"));
-        SceneHistoryProbe.Reset();
         m_host = new EngineHostBuilder().UseMetadataSources(
             new DotNetAssemblyCatalogSource(typeof(SceneHistoryTests).Assembly),
             new ReflectionTypeCatalogSource(),
@@ -75,17 +77,10 @@ public sealed partial class SceneHistoryTests : IDisposable
             m_host.types,
             m_host.serialization,
             new ProjectID("tests.scene-history"),
-            AssetSerializationContext.Create(m_assets)
+            m_assetSerializationContext.Create(m_assets)
         );
-        m_runtime = new EditorInteractionRuntime(
-            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
-            m_host.types,
-            m_host.logs,
-            [m_host.types, m_host.serialization, m_session, m_assets, m_reloads, m_settings]
-        );
-        m_runtime.Start();
-        _ = m_runtime.panelCount;
-        m_edits = Assert.IsType<SceneEdits>(SceneHistoryProbe.edits);
+        m_runtime = OpenProject();
+        m_edits = GetModule<SceneEdits>(m_runtime);
     }
 
     public void Dispose()
@@ -363,7 +358,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         Assert.True(m_edits.RemoveComponent(missing));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.IsType<MissingGameComponent>(m_session.scenes.Find<GameComponent>(id));
-        IEditorSceneWorkspace documents = Assert.IsAssignableFrom<IEditorSceneWorkspace>(SceneHistoryProbe.documents);
+        IEditorSceneWorkspace documents = GetModule<IEditorSceneWorkspace>(m_runtime);
         documents.Save(scene, "Scenes");
         Assert.False(documents.IsDirty(scene));
         ReloadHistoryModule(install: true);
@@ -453,14 +448,14 @@ public sealed partial class SceneHistoryTests : IDisposable
         GameScene scene = CreateScene();
         GameObject sourceObject = scene.CreateObject("Source");
         HistoryReferenceComponent source = sourceObject.AddComponent<HistoryReferenceComponent>();
-        byte[] incompatibleState = SceneElementSerialization.CaptureState(source, m_host.serialization, m_assets);
+        byte[] incompatibleState = m_sceneElementSerialization.CaptureState(source, m_host.serialization, m_assets);
         GameObject owner = scene.CreateObject("Owner");
         TypeRef componentType = m_host.types.GetTypeRef(typeof(HistoryComponent));
         TypeRef systemType = m_host.types.GetTypeRef(typeof(HistorySystem));
         Guid componentID = Guid.NewGuid();
         Guid systemID = Guid.NewGuid();
         InvalidDataException componentFailure = Assert.Throws<InvalidDataException>(
-            () => SceneElementSerialization.RestoreComponent(
+            () => m_sceneElementSerialization.RestoreComponent(
                 owner,
                 componentType,
                 componentID,
@@ -471,7 +466,7 @@ public sealed partial class SceneHistoryTests : IDisposable
             )
         );
         InvalidDataException systemFailure = Assert.Throws<InvalidDataException>(
-            () => SceneElementSerialization.RestoreSystem(
+            () => m_sceneElementSerialization.RestoreSystem(
                 scene,
                 systemType,
                 systemID,
@@ -493,12 +488,12 @@ public sealed partial class SceneHistoryTests : IDisposable
         GameScene scene = CreateScene();
         GameObject sourceOwner = scene.CreateObject("Source");
         RestoreCleanupFailureComponent source = sourceOwner.AddComponent<RestoreCleanupFailureComponent>();
-        byte[] state = SceneElementSerialization.CaptureState(source, m_host.serialization, m_assets);
+        byte[] state = m_sceneElementSerialization.CaptureState(source, m_host.serialization, m_assets);
         GameObject targetOwner = scene.CreateObject("Target");
         TypeRef typeRef = m_host.types.GetTypeRef(typeof(RestoreCleanupFailureComponent));
         Guid persistentID = Guid.NewGuid();
         _ = Assert.ThrowsAny<Exception>(
-            () => SceneElementSerialization.RestoreComponent(
+            () => m_sceneElementSerialization.RestoreComponent(
                 targetOwner,
                 typeRef,
                 persistentID,
@@ -520,7 +515,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         GameObject child = scene.CreateObject("Child");
         child.transform.SetParent(root.transform);
         _ = child.AddComponent<SubtreeRestoreFailureComponent>();
-        byte[] state = SceneSubtreeSerialization.Capture(root, m_host.serialization, m_assets);
+        byte[] state = m_sceneSubtreeSerialization.Capture(root, m_host.serialization, m_assets);
         Guid rootID = root.identity.persistentID;
         Guid childID = child.identity.persistentID;
         Assert.True(scene.DestroyObject(root));
@@ -528,7 +523,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         try
         {
             _ = Assert.ThrowsAny<Exception>(
-                () => SceneSubtreeSerialization.Restore(scene, state, m_host.serialization, m_assets, parent: null, siblingIndex: 0)
+                () => m_sceneSubtreeSerialization.Restore(scene, state, m_host.serialization, m_assets, parent: null, siblingIndex: 0)
             );
         }
         finally
@@ -776,6 +771,26 @@ public sealed partial class SceneHistoryTests : IDisposable
         domain = AssemblyDomain.InnoPlugin,
         scope = AssemblyScope.Runtime
     };
+
+    private TModule GetModule<TModule>(EditorInteractionRuntime runtime)
+        where TModule : class
+    {
+        Assert.True(runtime.interactions.TryGetModule(out TModule? module));
+        return Assert.IsAssignableFrom<TModule>(module);
+    }
+
+    private EditorInteractionRuntime OpenProject()
+    {
+        var runtime = new EditorInteractionRuntime(
+            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
+            m_host.types,
+            m_host.logs,
+            [m_host.types, m_host.serialization, m_session, m_assets, m_reloads, m_settings]
+        );
+        runtime.Start();
+        _ = runtime.panelCount;
+        return runtime;
+    }
 
     private GameScene CreateScene() => m_session.scenes.LoadNewSceneAdditive();
 

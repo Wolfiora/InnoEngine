@@ -65,9 +65,19 @@ public sealed partial class AssetLoader
     private void RescanLocked()
     {
         m_importCancellation.ThrowIfCancellationRequested();
-        LoadCatalogLocked();
         bool registriesChanged = m_importerRegistryVersion != m_importers.snapshotVersion
                                  || m_buildProcessorRegistryVersion != m_buildProcessors.snapshotVersion;
+        string? previousCatalog = m_scannedCatalogHash;
+        m_scannedCatalogHash = null;
+        List<string>? knownSources = null;
+        if (!registriesChanged && !m_runtimeArtifactsOnly && m_sourceMetadataStage is null && previousCatalog is not null)
+        {
+            knownSources = CollectKnownSourcesLocked(previousCatalog);
+        }
+        if (knownSources is null)
+        {
+            LoadCatalogLocked();
+        }
         bool releasedRetiredAssets = ReleaseRetiredCanonicalAssetsLocked();
         if (m_runtimeArtifactsOnly)
         {
@@ -80,6 +90,30 @@ public sealed partial class AssetLoader
             m_buildProcessorRegistryVersion = m_buildProcessors.snapshotVersion;
             return;
         }
+        if (knownSources is null)
+        {
+            ReconcileSourceTreeLocked();
+        }
+        else
+        {
+            ReconcileKnownSourcesLocked(knownSources);
+        }
+        if (releasedRetiredAssets || registriesChanged)
+        {
+            RefreshLoadedAssetReferencesLocked();
+        }
+        if (knownSources is null)
+        {
+            CommitCatalogLocked();
+        }
+        EnsureReadOnlyImportsSucceededLocked();
+        m_importerRegistryVersion = m_importers.snapshotVersion;
+        m_buildProcessorRegistryVersion = m_buildProcessors.snapshotVersion;
+        m_scannedCatalogHash = m_catalog.committedHash;
+    }
+
+    private void ReconcileSourceTreeLocked()
+    {
         EnsureDirectoryMetadataLocked();
         AssetPath[] sourceFiles = m_mounts.Values
             .SelectMany(mount => Directory.GetFiles(mount.rootPath, "*", SearchOption.AllDirectories)
@@ -98,18 +132,7 @@ public sealed partial class AssetLoader
                 continue;
             }
             TryAssociateUntrackedRenameLocked(relative, absoluteSource);
-            AssetRecord? record = FindRecordLocked(relative);
-            if (record is null
-                || record.asset?.isMissing == true
-                || IsStale(record, out _)
-                || (record.meta.importStatus == (int)AssetImportStatus.Imported && !m_artifacts.TryGet(
-                    new AssetArtifactKey(record.meta.artifactKey),
-                    "asset-state",
-                    out _
-                ))
-            ) {
-                ImportLocked(relative);
-            }
+            ReconcileFileLocked(relative, FindRecordLocked(relative));
         }
 
         foreach (AssetRecord record in m_recordsByPath.Values.ToArray())
@@ -127,14 +150,151 @@ public sealed partial class AssetLoader
             }
             HandleDeletedLocked(record.relativePath);
         }
-        if (releasedRetiredAssets || registriesChanged)
+    }
+
+    // A watcher can lag an explicit rescan or lose an entire batch. Verify the physical inventory
+    // and sidecar identities before reusing the last complete scan, then check source bytes as usual.
+    private List<string>? CollectKnownSourcesLocked(string previousCatalog)
+    {
+        try
         {
-            RefreshLoadedAssetReferencesLocked();
+            if (!m_catalog.MatchesSnapshot(previousCatalog))
+            {
+                return null;
+            }
+
+            var sources = new List<string>(m_recordsByPath.Count);
+            var entries = new HashSet<string>(m_recordsByPath.Keys, StringComparer.Ordinal);
+            var sidecars = new HashSet<string>(StringComparer.Ordinal);
+            foreach (AssetSourceMount mount in m_mounts.Values)
+            {
+                var root = new DirectoryInfo(mount.rootPath);
+                foreach (FileSystemInfo item in root.EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
+                {
+                    m_importCancellation.ThrowIfCancellationRequested();
+                    string local = Path.GetRelativePath(mount.rootPath, item.FullName).Replace('\\', '/');
+                    if (item is FileInfo && local.EndsWith(META_POSTFIX, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!VerifySidecarLocked(mount, local, item.FullName, sidecars))
+                        {
+                            return null;
+                        }
+                        continue;
+                    }
+
+                    bool directory = item is DirectoryInfo;
+                    var path = new AssetPath(mount.id, local);
+                    if (IsSourceIgnored(path, directory))
+                    {
+                        continue;
+                    }
+
+                    string relative = path.ToString();
+                    if (!entries.Remove(relative))
+                    {
+                        return null;
+                    }
+                    AssetRecord record = m_recordsByPath[relative];
+                    if (record.meta.isDirectory != directory)
+                    {
+                        return null;
+                    }
+                    if (!directory && record.meta.importStatus == (int)AssetImportStatus.Unsupported
+                        && record.persistentID == Guid.Empty && m_importers.FindByPath(relative) is null
+                    ) {
+                        continue;
+                    }
+                    if (record.meta.importStatus != (int)AssetImportStatus.Imported)
+                    {
+                        return null;
+                    }
+                    if (directory)
+                    {
+                        continue;
+                    }
+                    if (!HasCurrentImporter(record))
+                    {
+                        return null;
+                    }
+                    sources.Add(relative);
+                }
+            }
+            if (entries.Count != 0 || m_recordsByPath.Values.Any(
+                record => record.persistentID != Guid.Empty && !sidecars.Contains(record.relativePath)
+            )) {
+                return null;
+            }
+            return sources;
         }
-        CommitCatalogLocked();
-        EnsureReadOnlyImportsSucceededLocked();
-        m_importerRegistryVersion = m_importers.snapshotVersion;
-        m_buildProcessorRegistryVersion = m_buildProcessors.snapshotVersion;
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Full reconciliation owns diagnostics for inaccessible or concurrently replaced files.
+            return null;
+        }
+    }
+
+    private bool VerifySidecarLocked(
+        AssetSourceMount mount,
+        string local,
+        string absolute,
+        HashSet<string> sidecars
+    ) {
+        string owner = new AssetPath(mount.id, local[..^META_POSTFIX.Length]).ToString();
+        return local.EndsWith(META_POSTFIX, StringComparison.Ordinal)
+               && sidecars.Add(owner)
+               && m_recordsByPath.TryGetValue(owner, out AssetRecord? record)
+               && string.Equals(record.relativePath, owner, StringComparison.Ordinal)
+               && MatchesMetadataLocked(record, IOFile.ReadAllBytes(absolute), out _);
+    }
+
+    private bool HasCurrentImporter(AssetRecord record)
+        => string.Equals(
+            m_importers.FindByPath(record.relativePath)?.importerID,
+            record.meta.importerId,
+            StringComparison.Ordinal
+        );
+
+    private void ReconcileKnownSourcesLocked(List<string> paths)
+    {
+        foreach (AssetRecord record in m_recordsByID.Values)
+        {
+            m_importCancellation.ThrowIfCancellationRequested();
+            if (!record.meta.isTombstone)
+            {
+                record.payload = m_artifacts.Read(new AssetArtifactKey(record.meta.artifactKey), "runtime");
+            }
+        }
+
+        bool stampsChanged = false;
+        foreach (string path in paths)
+        {
+            m_importCancellation.ThrowIfCancellationRequested();
+            stampsChanged |= ReconcileFileLocked(path, m_recordsByPath.GetValueOrDefault(path));
+        }
+        // Each import publishes its own transaction. Only stamp-only updates need a separate commit.
+        if (stampsChanged)
+        {
+            CommitCatalogLocked();
+        }
+    }
+
+    private bool ReconcileFileLocked(
+        string relative,
+        AssetRecord? record
+    ) {
+        if (record is null
+            || record.asset?.isMissing == true
+            || IsStale(record, out bool stampChanged)
+            || (record.meta.importStatus == (int)AssetImportStatus.Imported && !m_artifacts.TryGet(
+                new AssetArtifactKey(record.meta.artifactKey),
+                "asset-state",
+                out _
+            ))
+        ) {
+            ImportLocked(relative);
+            return false;
+        }
+        return stampChanged;
     }
 
     private bool IsMounted(string canonicalPath) => m_mounts.ContainsKey(AssetPath.Parse(canonicalPath).source);
@@ -176,7 +336,20 @@ public sealed partial class AssetLoader
                 HandleDeletedLocked(change.relativePath);
                 continue;
             }
-            ImportLocked(NormalizeRelativePath(change.relativePath));
+            string relative = NormalizeRelativePath(change.relativePath);
+            AssetRecord? record = m_recordsByPath.GetValueOrDefault(relative);
+            // A delayed watcher notification can arrive after an explicit rescan already imported the edit.
+            if (record is null || record.meta.isDirectory || record.meta.importStatus != (int)AssetImportStatus.Imported
+                || !HasCurrentImporter(record) || ReadMetadata(GetMetaPath(relative)) is not { } metadata
+                || !MatchesMetadataLocked(record, metadata, out _)
+            ) {
+                ImportLocked(relative);
+                continue;
+            }
+            if (ReconcileFileLocked(relative, record))
+            {
+                CommitCatalogLocked();
+            }
         }
         foreach ((string path, int matchCount) in ambiguousRenames)
         {
@@ -271,8 +444,8 @@ public sealed partial class AssetLoader
 
         bool catalogChanged = false;
         bool stale = importer is not null && IsStale(record, out catalogChanged);
-        bool scopeChanged = AssetScopeRules.ReadPathScope(AssetPath.Parse(oldNormalized))
-                            != AssetScopeRules.ReadPathScope(AssetPath.Parse(newNormalized));
+        bool scopeChanged = m_assetScopeRules.ReadPathScope(AssetPath.Parse(oldNormalized))
+                            != m_assetScopeRules.ReadPathScope(AssetPath.Parse(newNormalized));
         if (importer is not null
             && (!string.Equals(importer.importerID, record.meta.importerId, StringComparison.Ordinal)
                 || stale || scopeChanged)
@@ -446,13 +619,13 @@ public sealed partial class AssetLoader
         return m_sourcePolicy.IsIgnored(localPath, isDirectory);
     }
 
-    private static bool IsSampleChangePath(string relativePath)
+    private bool IsSampleChangePath(string relativePath)
     {
         if (string.IsNullOrWhiteSpace(relativePath))
         {
             return false;
         }
         AssetPath path = AssetPath.Parse(relativePath);
-        return AssetSample.IsRoot(path) || AssetSample.Contains(path, isDirectory: false);
+        return AssetSample.IsRoot(path) || m_assetSample.Contains(path, isDirectory: false);
     }
 }

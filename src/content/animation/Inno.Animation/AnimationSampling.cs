@@ -3,7 +3,7 @@ namespace Inno.Animation;
 /// <summary>
 /// Provides backend-neutral interpolation and weighted composition used by animation runtimes.
 /// </summary>
-public static class AnimationSampling
+public sealed class AnimationSampling
 {
     /// <summary>
     /// Samples a validated numeric track at a clip-local time.
@@ -17,7 +17,7 @@ public static class AnimationSampling
     /// <returns>
     /// The keyframe value or interpolated value.
     /// </returns>
-    public static AnimationValue SampleTrack(
+    public AnimationValue SampleTrack(
         AnimationTrack track,
         float time
     ) {

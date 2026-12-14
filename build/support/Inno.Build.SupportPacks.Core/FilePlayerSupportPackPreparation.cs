@@ -15,6 +15,13 @@ namespace Inno.Build.SupportPacks;
 /// </summary>
 public sealed class FilePlayerSupportPackPreparation
 {
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
+    private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
+    private readonly PlayerSupportPackFiles m_playerSupportPackFiles = new();
+    private readonly ProductNativeDeployment m_productNativeDeployment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
+    private readonly PathBoundary m_paths = new();
     private readonly BuildTargetID m_target;
     private readonly IPlayerSupportPackValidator m_validator;
     private readonly string m_runtimeIdentifier;
@@ -150,8 +157,8 @@ public sealed class FilePlayerSupportPackPreparation
     ) {
         ArgumentNullException.ThrowIfNull(context);
         cancellationToken.ThrowIfCancellationRequested();
-        string project = PathBoundary.Resolve(context.engineRoot, m_productProject);
-        string template = PathBoundary.Resolve(context.engineRoot, m_templateFile);
+        string project = m_paths.Resolve(context.engineRoot, m_productProject);
+        string template = m_paths.Resolve(context.engineRoot, m_templateFile);
         if (!File.Exists(template))
         {
             throw new FileNotFoundException("The Player publication template is absent.", template);
@@ -169,7 +176,7 @@ public sealed class FilePlayerSupportPackPreparation
                 ).ConfigureAwait(false)
             );
         }
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveAsync(
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(
             context.dotnetHost,
             project,
             cancellationToken
@@ -216,7 +223,7 @@ public sealed class FilePlayerSupportPackPreparation
         CancellationToken cancellationToken
     ) {
         using ProductNativeBuildResult products = identity.nativeDependencies is string manifest
-            ? await NativeDependencyManifest.AcquireAsync(
+            ? await m_nativeDependencyManifest.AcquireAsync(
                 native.engineRoot,
                 manifest,
                 m_target.value,
@@ -263,14 +270,14 @@ public sealed class FilePlayerSupportPackPreparation
                ? new[] { "-p:InnoNativeDependencyManifest=" + selection }
                : Array.Empty<string>())
         ];
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             context.sdk.hostPath,
             [context.sdk.cliPath, "build", project, "--disable-build-servers", "-m:1", "-nodeReuse:false", "--nologo", .. properties],
             context.engineRoot,
-            DotNetSdkEnvironment.Create(context.sdk.hostPath),
+            m_dotNetSdkEnvironment.Create(context.sdk.hostPath),
             cancellationToken
         ).ConfigureAwait(false);
-        string buildOutput = (await ToolchainEnvironment.CaptureOutputAsync(
+        string buildOutput = (await m_toolchainEnvironment.CaptureOutputAsync(
             context.sdk.hostPath,
             [
                 context.sdk.cliPath,
@@ -282,7 +289,7 @@ public sealed class FilePlayerSupportPackPreparation
                 .. properties
             ],
             context.engineRoot,
-            DotNetSdkEnvironment.Create(context.sdk.hostPath),
+            m_dotNetSdkEnvironment.Create(context.sdk.hostPath),
             cancellationToken
         ).ConfigureAwait(false)).Trim();
         PlayerSupportPackFiles.CopyReferences(
@@ -293,20 +300,20 @@ public sealed class FilePlayerSupportPackPreparation
         await CopyNativeRuntimeAsync(products, context.stagingDirectory, cancellationToken).ConfigureAwait(false);
         string link = Path.Combine(context.stagingDirectory, "PlayerLink");
         Directory.CreateDirectory(link);
-        File.Copy(PathBoundary.Resolve(context.engineRoot, m_templateFile), Path.Combine(link, "Player.csproj"));
+        File.Copy(m_paths.Resolve(context.engineRoot, m_templateFile), Path.Combine(link, "Player.csproj"));
         foreach (string input in m_linkInputs)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string source = PathBoundary.Resolve(context.engineRoot, input);
+            string source = m_paths.Resolve(context.engineRoot, input);
             File.Copy(source, Path.Combine(link, Path.GetFileName(source)));
         }
-        await PlayerSupportPackFiles.CopyPlayerSourcesAsync(
+        await m_playerSupportPackFiles.CopyPlayerSourcesAsync(
             context,
             project,
             link,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
-        await PlayerSupportPackFiles.CopyCompositionInputsAsync(
+        await m_playerSupportPackFiles.CopyCompositionInputsAsync(
             context,
             project,
             link,
@@ -343,7 +350,7 @@ public sealed class FilePlayerSupportPackPreparation
                 );
             }
         }
-        await ProductNativeDeployment.StageAsync(products, m_nativePlan, staging, cancellationToken).ConfigureAwait(false);
+        await m_productNativeDeployment.StageAsync(products, m_nativePlan, staging, cancellationToken).ConfigureAwait(false);
     }
 
     private static async ValueTask CopyNativeToTemplateAsync(

@@ -14,6 +14,7 @@ namespace Inno.Build.Toolchains.Integration.Tests;
 public sealed class ToolchainProcessTests : IDisposable
 {
     private const int RETIREMENT_WINDOW_MILLISECONDS = 2000;
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoToolchainProcessTests", Guid.NewGuid().ToString("N"));
 
@@ -57,8 +58,8 @@ public sealed class ToolchainProcessTests : IDisposable
 
         using var cancellation = new CancellationTokenSource();
         Task running = rawArguments
-                       ? ToolchainEnvironment.RunAsync(executable, string.Join(' ', arguments.Select(Quote)), m_root, cancellation.Token)
-                       : ToolchainEnvironment.RunAsync(executable, arguments, m_root, cancellationToken: cancellation.Token);
+                       ? m_toolchainEnvironment.RunAsync(executable, string.Join(' ', arguments.Select(Quote)), m_root, cancellation.Token)
+                       : m_toolchainEnvironment.RunAsync(executable, arguments, m_root, cancellationToken: cancellation.Token);
         int[] processes = [];
         try
         {
@@ -93,10 +94,39 @@ public sealed class ToolchainProcessTests : IDisposable
     }
 
     [Fact]
+    public async Task SingleNodeSdkCommandsLeaveCapacityForLiveReaders()
+    {
+        Directory.CreateDirectory(m_root);
+        string executable = ToolchainEnvironment.ResolveExecutable("dotnet");
+        File.WriteAllText(Path.Combine(m_root, "Quota.proj"), """
+            <Project DefaultTargets="Build">
+              <Target Name="Restore" DependsOnTargets="Build" />
+              <Target Name="Build">
+                <WriteLinesToFile File="quota.txt" Lines="$(INNO_JOB_QUOTA)" Overwrite="true" />
+              </Target>
+            </Project>
+            """);
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var singleNode = new ToolchainEnvironment(allowParallelism: false);
+        foreach (string command in new[] { "msbuild", "restore", "build" })
+        {
+            string receipt = Path.Combine(m_root, "quota.txt");
+            File.Delete(receipt);
+            await singleNode.RunAsync(
+                executable,
+                [command, "Quota.proj", "-m:1", "-nr:false"],
+                m_root,
+                cancellationToken: budget.Token
+            );
+            Assert.Equal("1", File.ReadAllText(receipt).Trim());
+        }
+    }
+
+    [Fact]
     public async Task RawRunnerRejectsFailedAndAlreadyCanceledTools()
     {
         Directory.CreateDirectory(m_root);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => ToolchainEnvironment.RunAsync(
+        await Assert.ThrowsAsync<InvalidOperationException>(() => m_toolchainEnvironment.RunAsync(
             "dotnet",
             "--inno-invalid-option",
             m_root,
@@ -104,7 +134,7 @@ public sealed class ToolchainProcessTests : IDisposable
         ));
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ToolchainEnvironment.RunAsync(
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => m_toolchainEnvironment.RunAsync(
             "inno-missing-tool",
             string.Empty,
             m_root,
@@ -136,7 +166,7 @@ public sealed class ToolchainProcessTests : IDisposable
             {
                 Console.SetOut(failing);
             }
-            running = ToolchainEnvironment.RunAsync(executable, arguments, m_root, cancellationToken: cancellation.Token);
+            running = m_toolchainEnvironment.RunAsync(executable, arguments, m_root, cancellationToken: cancellation.Token);
 
             IOException failure = await Assert.ThrowsAsync<IOException>(() => running.WaitAsync(TimeSpan.FromSeconds(10)));
 
@@ -194,7 +224,7 @@ public sealed class ToolchainProcessTests : IDisposable
             if (args is ["stderr"]) { Console.Error.WriteLine("ready"); }
             child.WaitForExit();
             """);
-        await ToolchainEnvironment.RunAsync(executable, ["build", "Tree.csproj", "--disable-build-servers"], m_root);
+        await m_toolchainEnvironment.RunAsync(executable, ["build", "Tree.csproj", "--disable-build-servers"], m_root);
         return (executable, Path.Combine(m_root, "bin/Debug/net10.0/Tree.dll"));
     }
 

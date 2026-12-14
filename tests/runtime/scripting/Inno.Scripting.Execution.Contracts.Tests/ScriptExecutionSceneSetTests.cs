@@ -24,6 +24,8 @@ public sealed class ScriptExecutionSceneSetTests
         var sceneSet = new ScriptExecutionSceneSet(Guid.NewGuid(), [large, small])
         {
             simulationState = new byte[] { 5, 6 },
+            animationState = new byte[] { 7, 8 },
+            inputState = new byte[] { 9 },
             outputSize = (1280, 720)
         };
         await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
@@ -37,6 +39,8 @@ public sealed class ScriptExecutionSceneSetTests
         Assert.Equal(sceneSet.activeSceneID, received.activeSceneID);
         Assert.Equal(sceneSet.outputSize, received.outputSize);
         Assert.Null(received.randomSeed);
+        Assert.Equal(sceneSet.animationState.ToArray(), received.animationState.ToArray());
+        Assert.Equal(sceneSet.inputState.ToArray(), received.inputState.ToArray());
         Assert.Equal(sceneSet.simulationState.ToArray(), received.simulationState.ToArray());
         Assert.Collection(
             received.scenes,
@@ -127,11 +131,25 @@ public sealed class ScriptExecutionSceneSetTests
     }
 
     [Fact]
+    public async Task RejectsOversizedPlaybackBeforeWritingTheCheckpoint()
+    {
+        using var request = new MemoryStream();
+        var channel = new ScriptExecutionChannel(request, request);
+        var scenes = new ScriptExecutionSceneSet(null, [])
+        {
+            simulationState = new byte[] { 1 },
+            animationState = new byte[ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT + 1]
+        };
+        await Assert.ThrowsAsync<InvalidDataException>(() => scenes.RestoreAsync(channel, CancellationToken.None));
+        Assert.Equal(0, request.Length);
+    }
+
+    [Fact]
     public async Task RejectsOversizedAggregateBeforeReadingAnySceneBytes()
     {
         using var request = new MemoryStream();
         var channel = new ScriptExecutionChannel(request, request);
-        const int HEADER_SIZE = 70;
+        const int HEADER_SIZE = 78;
         var header = new byte[HEADER_SIZE + 2 * sizeof(int)];
         header[0] = 3;
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(17), 2);

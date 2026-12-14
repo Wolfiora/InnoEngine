@@ -12,6 +12,8 @@ namespace Inno.Build.Bindings.Integration.Tests;
 
 public sealed class BindingSelectionLifetimeTests
 {
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
+
     [Fact]
     public async Task PublicationWithoutItsCompiledSelectionFailsBeforePreparingTheTaskRuntime()
     {
@@ -42,7 +44,7 @@ public sealed class BindingSelectionLifetimeTests
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             using var output = new StringWriter();
             using var error = new StringWriter();
-            Exception? failure = await Record.ExceptionAsync(() => ToolchainEnvironment.RunAsync(
+            Exception? failure = await Record.ExceptionAsync(() => m_toolchainEnvironment.RunAsync(
                 sdk,
                 ["msbuild", project, "-t:PublishProductNativeDeployment", "-nodeReuse:false", "-v:minimal"],
                 root,
@@ -136,7 +138,7 @@ public sealed class BindingSelectionLifetimeTests
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
                 using var output = new StringWriter();
                 using var error = new StringWriter();
-                Exception? failure = await Record.ExceptionAsync(() => ToolchainEnvironment.RunAsync(
+                Exception? failure = await Record.ExceptionAsync(() => m_toolchainEnvironment.RunAsync(
                     sdk,
                     [command, project, "--disable-build-servers", "-m:1", "-nodeReuse:false", "-v:minimal"],
                     root,

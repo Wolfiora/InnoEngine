@@ -7,12 +7,10 @@ using Avalonia.Media;
 
 namespace Inno.Editor.Avalonia;
 
-internal static partial class CodeDocumentationCard
+internal sealed partial class CodeDocumentationCard(Func<string, IBrush?> brush)
 {
-    internal static Control? Create(
-        string description,
-        Func<string, IBrush?> brush
-    ) {
+    internal Control? Create(string description)
+    {
         if (string.IsNullOrWhiteSpace(description))
         {
             return null;

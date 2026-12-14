@@ -11,6 +11,8 @@ namespace Inno.Editor.Scene;
 
 public sealed partial class SceneEdits
 {
+    private readonly ScenePropertySerialization m_scenePropertySerialization = new();
+
     /// <summary>
     /// Duplicates GameObject subtrees under their source parents with new identities as one History entry.
     /// </summary>
@@ -51,14 +53,14 @@ public sealed partial class SceneEdits
         foreach (GameObject source in roots)
         {
             Guid? selectedBefore = GetSelectionID();
-            GameObject duplicate = SceneSubtreeSerialization.Duplicate(source, m_workspace.serialization, m_workspace.assets);
+            GameObject duplicate = m_sceneSubtreeSerialization.Duplicate(source, m_workspace.serialization, m_workspace.assets);
             RecordWithRollback(
                 () => RecordSubtree(
                     historyName,
                     duplicate,
                     existsBefore: false,
                     existsAfter: true,
-                    SceneSubtreeSerialization.Capture(duplicate, m_workspace.serialization, m_workspace.assets),
+                    m_sceneSubtreeSerialization.Capture(duplicate, m_workspace.serialization, m_workspace.assets),
                     [],
                     selectedBefore,
                     duplicate.identity.persistentID
@@ -129,7 +131,7 @@ public sealed partial class SceneEdits
             .Select(property => (
                 property.name,
                 property.propertyType,
-                ScenePropertySerialization.EncodeValue(
+                m_scenePropertySerialization.EncodeValue(
                     source,
                     property.GetValue(),
                     property.propertyType,
@@ -154,7 +156,7 @@ public sealed partial class SceneEdits
                 foreach ((string name, Type type, byte[] data) in values)
                 {
                     properties[name].SetValue(
-                        ScenePropertySerialization.DecodeValue(target, data, type, m_workspace.serialization, m_workspace.assets)
+                        m_scenePropertySerialization.DecodeValue(target, data, type, m_workspace.serialization, m_workspace.assets)
                     );
                 }
             }
@@ -186,11 +188,11 @@ public sealed partial class SceneEdits
         transaction.Commit();
     }
 
-    private static bool IsCopyable(
+    private bool IsCopyable(
         EngineObject source,
         SerializedProperty property
     ) => property.canWrite
          && (property.visibility & PropertyVisibility.Serialize) != 0
          && (property.visibility & PropertyVisibility.Deserialize) != 0
-         && !InspectionMetadata.Describe(source, property.name).isReadOnly;
+         && !m_inspectionMetadata.Describe(source, property.name).isReadOnly;
 }

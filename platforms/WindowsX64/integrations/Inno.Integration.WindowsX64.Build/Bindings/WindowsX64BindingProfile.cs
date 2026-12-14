@@ -5,9 +5,9 @@ using Inno.Build.WindowsX64;
 
 namespace Inno.Integration.WindowsX64.Build;
 
-internal static class WindowsX64BindingProfile
+internal sealed class WindowsX64BindingProfile
 {
-    internal static NativeBindingProfile Create()
+    internal NativeBindingProfile Create()
         => new(
             WindowsX64BuildModule.target.id.value,
             new TargetConfiguration { id = "windows-x64-msvc" },

@@ -12,17 +12,17 @@ namespace Inno.Animation.Runtime;
 /// Owns animation playback, sampling, blending, and marker dispatch for one runtime session.
 /// </summary>
 [RuntimeSubsystem("inno.runtime.animation", order = 400, dependencies = ["inno.runtime.scene"])]
-public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
+public sealed partial class AnimationRuntime : RuntimeSubsystem, IAnimationService
 {
-    private readonly AnimationPlaybackAllocator m_handles = new();
-
+    private readonly AnimationExecutionContext m_animationExecutionContext = new();
+    private readonly AnimationSampling m_animationSampling = new();
     private readonly List<Playback?> m_playbacks = [];
     private readonly List<uint> m_slotGenerations = [];
     private readonly Stack<int> m_freeSlots = [];
     private readonly IAnimationBindingSink m_bindings;
     private readonly EventDispatcher m_events;
-    private readonly uint m_runtimeGeneration;
     private readonly int m_maxPlaybacks;
+    private AnimationPlaybackAllocator m_handles = new();
     private bool m_disposed;
     private long m_rejectedPlaybacks;
 
@@ -47,7 +47,6 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         ArgumentNullException.ThrowIfNull(bindings);
         m_events = events;
         m_bindings = bindings;
-        m_runtimeGeneration = m_handles.generation;
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPlaybacks);
         m_maxPlaybacks = maxPlaybacks;
     }
@@ -145,7 +144,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         {
             generation = m_slotGenerations[slot];
         }
-        var playback = new Playback(snapshot, target, options, generation);
+        var playback = new Playback(snapshot, target, options, generation, Guid.NewGuid());
         if (slot == m_playbacks.Count)
         {
             m_playbacks.Add(playback);
@@ -358,7 +357,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
     /// <param name="frame">
     /// The variable frame timing.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame) => OwnFrameScope(AnimationExecutionContext.EnterScope(this));
+    protected override void OnBeginFrame(RuntimeFrame frame) => OwnFrameScope(m_animationExecutionContext.EnterScope(this));
 
     /// <summary>
     /// Advances domain state on the variable clock.
@@ -448,7 +447,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
     ) {
         playback = null;
         (int slot, uint generation) identity = m_handles.Decode(handle);
-        if (m_disposed || !handle.isValid || handle.runtimeGeneration != m_runtimeGeneration
+        if (m_disposed || !handle.isValid || handle.runtimeGeneration != m_handles.generation
             || identity.slot < 0 || identity.slot >= m_playbacks.Count
         ) {
             return false;
@@ -471,7 +470,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         m_freeSlots.Push(slot);
     }
 
-    private static void Sample(
+    private void Sample(
         Playback playback,
         IDictionary<(AnimationTarget target, AnimationBindingID binding), BlendAccumulator> samples
     ) {
@@ -484,7 +483,7 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
             AnimationTrack track = playback.clip.tracks[index];
             var binding = new AnimationBindingID(track.bindingId);
             (AnimationTarget target, AnimationBindingID binding) destination = (playback.target, binding);
-            AnimationValue value = AnimationSampling.SampleTrack(track, playback.time);
+            AnimationValue value = m_animationSampling.SampleTrack(track, playback.time);
             if (!samples.TryGetValue(destination, out BlendAccumulator accumulator)
                 || playback.options.layer > accumulator.layer
             ) {
@@ -501,6 +500,10 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
 
     private static void ValidateOptions(AnimationPlayOptions options)
     {
+        if (!Enum.IsDefined(options.clock))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "The animation clock is unsupported.");
+        }
         if (!float.IsFinite(options.speed) || options.speed < 0f)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Animation speed must be finite and non-negative.");
@@ -515,8 +518,11 @@ public sealed class AnimationRuntime : RuntimeSubsystem, IAnimationService
         AnimationClipSnapshot clip,
         AnimationTarget target,
         AnimationPlayOptions options,
-        uint generation
+        uint generation,
+        Guid playbackID
     ) {
+        internal Guid playbackID { get; } = playbackID;
+
         internal AnimationClipSnapshot clip { get; } = clip;
 
         internal AnimationTarget target { get; } = target;

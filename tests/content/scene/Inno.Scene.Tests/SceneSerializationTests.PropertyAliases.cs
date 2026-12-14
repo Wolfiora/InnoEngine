@@ -8,6 +8,9 @@ namespace Inno.Scene.Tests;
 
 public sealed partial class SceneSerializationTests
 {
+    private readonly SceneElementSerialization m_sceneElementSerialization = new();
+    private readonly ScenePropertySerialization m_scenePropertySerialization = new();
+
     [Fact]
     public void ElementPropertyAliasesResolveThroughTheCurrentSceneIdentityOwner()
     {
@@ -17,18 +20,28 @@ public sealed partial class SceneSerializationTests
         GameObject replacement = scene.CreateObject("Replacement");
         probe.targetObject = original;
         IAssetReferenceResolver assets = m_serializationContext.GetRequired<IAssetReferenceResolver>();
-        byte[] source = SceneElementSerialization.CaptureState(probe, m_serialization, assets);
+        byte[] source = m_sceneElementSerialization.CaptureState(probe, m_serialization, assets);
         // The fixture uses the ordinary serializer and verifies its complete current envelope before mutation.
         PropertyElementEnvelope envelope = m_serialization.Deserialize<PropertyElementEnvelope>(source, m_serializationContext);
         Assert.Equal(m_types.GetTypeRef(typeof(PropertyReferenceProbe)).stableID, envelope.typeId);
         probe.targetObject = null;
-        SceneElementSerialization.RestoreState(probe, m_serialization.Serialize(envelope, m_serializationContext), m_serialization, assets);
+        m_sceneElementSerialization.RestoreState(
+            probe,
+            m_serialization.Serialize(envelope, m_serializationContext),
+            m_serialization,
+            assets
+        );
         Assert.Same(original, probe.targetObject);
         envelope.aliasIds = [original.identity.persistentID];
         envelope.aliasTargets = [replacement.identity.persistentID];
         scene.DestroyObject(original);
         probe.targetObject = null;
-        SceneElementSerialization.RestoreState(probe, m_serialization.Serialize(envelope, m_serializationContext), m_serialization, assets);
+        m_sceneElementSerialization.RestoreState(
+            probe,
+            m_serialization.Serialize(envelope, m_serializationContext),
+            m_serialization,
+            assets
+        );
         Assert.Same(replacement, probe.targetObject);
         Assert.NotSame(original, probe.targetObject);
     }
@@ -43,7 +56,7 @@ public sealed partial class SceneSerializationTests
         probe.targetObject = original;
         IAssetReferenceResolver assets = m_serializationContext.GetRequired<IAssetReferenceResolver>();
         PropertyElementEnvelope envelope = m_serialization.Deserialize<PropertyElementEnvelope>(
-            SceneElementSerialization.CaptureState(probe, m_serialization, assets),
+            m_sceneElementSerialization.CaptureState(probe, m_serialization, assets),
             m_serializationContext
         );
         envelope.aliasIds = [original.identity.persistentID];
@@ -64,7 +77,7 @@ public sealed partial class SceneSerializationTests
         Assert.Null(probe.targetObject);
 
         void Restore()
-            => SceneElementSerialization.RestoreState(
+            => m_sceneElementSerialization.RestoreState(
                 probe,
                 m_serialization.Serialize(envelope, m_serializationContext),
                 m_serialization,
@@ -82,16 +95,16 @@ public sealed partial class SceneSerializationTests
         probe.targetComponent = probe;
         IAssetReferenceResolver assets = m_serializationContext.GetRequired<IAssetReferenceResolver>();
         PropertyElementEnvelope envelope = m_serialization.Deserialize<PropertyElementEnvelope>(
-            SceneElementSerialization.CaptureState(target, m_serialization, assets),
+            m_sceneElementSerialization.CaptureState(target, m_serialization, assets),
             m_serializationContext
         );
-        envelope.properties = ScenePropertySerialization.CaptureProperty(
+        envelope.properties = m_scenePropertySerialization.CaptureProperty(
             probe,
             nameof(PropertyReferenceProbe.targetComponent),
             m_serialization,
             assets
         );
-        Exception failure = Assert.ThrowsAny<Exception>(() => SceneElementSerialization.RestoreState(
+        Exception failure = Assert.ThrowsAny<Exception>(() => m_sceneElementSerialization.RestoreState(
             target,
             m_serialization.Serialize(envelope, m_serializationContext),
             m_serialization,
@@ -109,7 +122,7 @@ public sealed partial class SceneSerializationTests
         PropertyReferenceProbe probe = owner.AddComponent<PropertyReferenceProbe>();
         probe.targetComponent = owner.transform;
         IAssetReferenceResolver assets = m_serializationContext.GetRequired<IAssetReferenceResolver>();
-        SerializationPropertySnapshot property = ScenePropertySerialization.CapturePropertySnapshots(probe, m_serialization, assets)
+        SerializationPropertySnapshot property = m_scenePropertySerialization.CapturePropertySnapshots(probe, m_serialization, assets)
             .Single(value => value.name == nameof(PropertyReferenceProbe.targetComponent));
         byte[] original = property.data.ToArray();
         PropertyReferenceTokenFixture token = m_serialization.Deserialize<PropertyReferenceTokenFixture>(original, m_serializationContext);
@@ -117,7 +130,7 @@ public sealed partial class SceneSerializationTests
         token.kind = int.MaxValue;
         byte[] invalid = m_serialization.Serialize(token, m_serializationContext);
         Assert.Equal(original.Length, invalid.Length);
-        byte[] payload = ScenePropertySerialization.CaptureProperty(
+        byte[] payload = m_scenePropertySerialization.CaptureProperty(
             probe,
             nameof(PropertyReferenceProbe.targetComponent),
             m_serialization,
@@ -128,7 +141,7 @@ public sealed partial class SceneSerializationTests
         invalid.CopyTo(payload.AsSpan(offset, invalid.Length));
         probe.targetComponent = null;
         Exception failure = Assert.ThrowsAny<Exception>(
-            () => ScenePropertySerialization.RestoreProperties(probe, payload, m_serialization, assets)
+            () => m_scenePropertySerialization.RestoreProperties(probe, payload, m_serialization, assets)
         );
         Assert.Contains("not a GameComponent reference", failure.ToString());
         Assert.Null(probe.targetComponent);

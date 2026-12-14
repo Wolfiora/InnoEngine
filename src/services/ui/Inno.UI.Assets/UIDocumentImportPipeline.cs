@@ -13,7 +13,7 @@ namespace Inno.UI.Assets;
 /// <summary>
 /// Coordinates source analysis, font dependencies, and runtime UI asset emission.
 /// </summary>
-public static class UIDocumentImportPipeline
+public sealed class UIDocumentImportPipeline
 {
     /// <summary>
     /// Validates and emits a deterministic runtime payload.
@@ -36,7 +36,7 @@ public static class UIDocumentImportPipeline
     /// <returns>
     /// An operation completing after the payload is staged.
     /// </returns>
-    public static async ValueTask ImportAsync(
+    public async ValueTask ImportAsync(
         AssetImportContext context,
         AssetImportWriter<UIDocumentAsset> output,
         UIDocumentLanguageID language,

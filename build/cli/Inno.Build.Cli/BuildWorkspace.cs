@@ -25,6 +25,9 @@ namespace Inno.Build.Cli;
 
 internal sealed class BuildWorkspace : IDisposable
 {
+    private readonly BuildComposition m_buildComposition = new();
+    private readonly AssetSample m_assetSample = new();
+    private readonly AtomicDirectory m_atomicDirectory = new();
     private readonly EngineHost m_engine;
     private readonly ProjectSettingsStore m_settings;
     private readonly AssetPipeline m_assets;
@@ -65,7 +68,7 @@ internal sealed class BuildWorkspace : IDisposable
         BuildCompositionContext context,
         string supportPackRoot,
         ToolRunner tools
-    ) => BuildComposition.CreatePipeline(context, m_engine, m_assets, m_plugins, m_settings, m_compiler, supportPackRoot, tools);
+    ) => m_buildComposition.CreatePipeline(context, m_engine, m_assets, m_plugins, m_settings, m_compiler, supportPackRoot, tools);
 
     internal AssetPath ImportSample(
         AssetPath source,
@@ -167,7 +170,7 @@ internal sealed class BuildWorkspace : IDisposable
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                AtomicDirectory.Install(staging, destination);
+                m_atomicDirectory.Install(staging, destination);
             }
             catch (DirectoryCleanupException cleanupFailure)
             {
@@ -265,7 +268,7 @@ internal sealed class BuildWorkspace : IDisposable
                 engine.types,
                 engine.serialization,
                 ProjectID.FromName(new DirectoryInfo(projectRoot).Name),
-                AssetSerializationContext.Create(assets)
+                new AssetSerializationContext().Create(assets)
             );
             plugins = new PluginEnvironment(
                 assets,
@@ -317,7 +320,7 @@ internal sealed class BuildWorkspace : IDisposable
     {
         foreach (AssetFileEntry entry in m_assets.GetFileSystemEntries(includeDirectories: false)
             .Where(static entry => entry.source == AssetSourceID.project)
-            .Where(static entry => !AssetSample.IsRuntimeExcluded(entry.assetPath, isDirectory: false))
+            .Where(entry => !m_assetSample.IsRuntimeExcluded(entry.assetPath, isDirectory: false))
             .OrderBy(static entry => entry.assetPath.localPath, StringComparer.Ordinal)
         ) {
             if (m_assets.TryGetAssetType(entry.assetPath, out Type? type) && type == typeof(SceneAsset))

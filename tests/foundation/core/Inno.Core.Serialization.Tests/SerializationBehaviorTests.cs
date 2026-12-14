@@ -62,7 +62,7 @@ public sealed partial class SerializationBehaviorTests : IDisposable
             bytes = nested
         });
 
-        byte[] rewritten = SerializedIdentityRemapper.Rewrite(
+        byte[] rewritten = new SerializedIdentityRemapper().Rewrite(
             source,
             new Dictionary<Guid, Guid> { [oldID] = newID },
             new Dictionary<string, string> { ["plugin::~Samples/Document.rml"] = "plugin-Samples/Document.rml" }

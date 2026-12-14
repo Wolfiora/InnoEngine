@@ -1,6 +1,8 @@
 namespace Inno.Assets.Pipeline.Tests;
 
-internal static class ImporterConflictProbe
+internal sealed class ImporterConflictProbe
 {
     internal static bool duplicateExtension;
+
+    private ImporterConflictProbe() {}
 }

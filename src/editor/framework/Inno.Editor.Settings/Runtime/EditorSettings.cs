@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Inno.Core.Events;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
@@ -22,6 +23,8 @@ public sealed partial class EditorSettings : EditorModule
     private readonly Logger m_log;
     private readonly object m_sync = new();
     private readonly EditorSettingsStore m_store;
+    private Dictionary<string, EditorSetting> m_project = new(StringComparer.Ordinal);
+    private long m_projectRevision;
 
     /// <summary>
     /// Creates the Settings service for one project and its shared editor history.
@@ -70,12 +73,16 @@ public sealed partial class EditorSettings : EditorModule
     /// <summary>
     /// Gets the current discovered type-catalog revision.
     /// </summary>
-    public long catalogRevision => m_catalog.snapshot.revision;
+    public long catalogRevision => m_catalog.snapshot.revision + m_projectRevision;
 
     /// <summary>
     /// Gets all discovered path definitions in deterministic path order.
     /// </summary>
-    public IReadOnlyList<EditorSetting> definitions => Array.AsReadOnly(m_catalog.snapshot.definitions);
+    public IReadOnlyList<EditorSetting> definitions
+        => m_catalog.snapshot.definitions
+            .Concat(m_project.Values)
+            .OrderBy(item => item.path, StringComparer.Ordinal)
+            .ToArray();
 
     /// <summary>
     /// Observes committed Apply, Undo and Redo changes through an owned Core Event hub.
@@ -278,8 +285,9 @@ public sealed partial class EditorSettings : EditorModule
     private EditorSetting ResolveField(string path)
     {
         string normalized = EditorSettingsPathUtility.Normalize(path);
-        if (!m_catalog.snapshot.byPath.TryGetValue(normalized, out EditorSetting? setting))
-        {
+        if (!m_catalog.snapshot.byPath.TryGetValue(normalized, out EditorSetting? setting)
+            && !m_project.TryGetValue(normalized, out setting)
+        ) {
             throw new ArgumentException($"No editor setting is registered at '{normalized}'.", nameof(path));
         }
         if (!setting.hasValue)

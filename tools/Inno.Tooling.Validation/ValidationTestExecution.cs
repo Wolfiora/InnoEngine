@@ -14,8 +14,10 @@ namespace Inno.Tooling.Validation;
 /// <summary>
 /// Executes a compiled VSTest union and gives each discovered process-isolated contract its own host.
 /// </summary>
-public static class ValidationTestExecution
+public sealed class ValidationTestExecution
 {
+    private ValidationTestExecution() {}
+
     /// <summary>
     /// Runs the selected solution and records per-owner discovery, execution receipts and TRX files.
     /// </summary>
@@ -67,6 +69,8 @@ public static class ValidationTestExecution
         string? nativeDependencies,
         CancellationToken cancellationToken
     ) {
+        var process = new ValidationProcess();
+        var atomicFile = new AtomicFile();
         if (assemblies.Count == 0 || assemblies.Any(pair => !File.Exists(pair.Value)) || !File.Exists(logger))
         {
             throw new InvalidDataException("Execution requires compiled test assemblies and their VSTest discovery logger.");
@@ -91,6 +95,15 @@ public static class ValidationTestExecution
         ];
         environment.Add("DOTNET_HOST_PATH", dotnet);
         string[] assemblyEnvironment = environment.SelectMany(item => new[] { "--environment", item.Key + "=" + item.Value }).ToArray();
+        string progress = Path.Combine(results, "test-progress.log");
+        string[] diagnostics =
+        [
+            "--blame",
+            "--test-adapter-path",
+            Path.GetDirectoryName(logger)!,
+            "--logger",
+            "InnoProgress;Progress=" + progress
+        ];
         string[] settings =
         [
             "--",
@@ -103,7 +116,7 @@ public static class ValidationTestExecution
         long tick = Stopwatch.GetTimestamp();
         try
         {
-            await ValidationProcess.RunAsync(dotnet, [
+            await process.RunAsync(dotnet, [
                 "test",
                 solution,
                 "--configuration",
@@ -113,7 +126,7 @@ public static class ValidationTestExecution
                 "--disable-build-servers",
                 "-m:1",
                 "-nr:false",
-                "--blame",
+                ..diagnostics,
                 "--filter",
                 "ProcessIsolation!=Required",
                 "--logger",
@@ -127,7 +140,7 @@ public static class ValidationTestExecution
                     .Select(pair => "-p:" + pair.Key + "=" + pair.Value),
                 ..sharedEnvironment,
                 ..settings
-            ], root, sharedLog, cancellationToken: cancellationToken).ConfigureAwait(false);
+            ], root, sharedLog, progressFile: progress, cancellationToken: cancellationToken).ConfigureAwait(false);
             Record("Shared", solution);
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
@@ -154,7 +167,7 @@ public static class ValidationTestExecution
                 )
             ).Save(runSettings);
             string receipt = Path.Combine(results, "discovery-" + Guid.NewGuid().ToString("N") + ".json");
-            await ValidationProcess.RunAsync(
+            await process.RunAsync(
                 dotnet,
                 [
                     "vstest",
@@ -220,14 +233,14 @@ public static class ValidationTestExecution
                 string id = "isolated-" + Guid.NewGuid().ToString("N");
                 try
                 {
-                    await ValidationProcess.RunAsync(
+                    await process.RunAsync(
                         dotnet,
                         [
                             "test",
                             assemblies[owner],
                             "--filter",
                             "(ProcessIsolation=Required)&(FullyQualifiedName=" + name + ")",
-                            "--blame",
+                            ..diagnostics,
                             "--logger",
                             "trx;LogFileName=" + id + ".trx",
                             "--logger",
@@ -239,6 +252,7 @@ public static class ValidationTestExecution
                         ],
                         root,
                         Path.Combine(results, id + ".log"),
+                        progressFile: progress,
                         cancellationToken: cancellationToken
                     ).ConfigureAwait(false);
                     Verify(Path.Combine(results, id + ".trx"), name);
@@ -278,7 +292,7 @@ public static class ValidationTestExecution
                     Stopwatch.GetElapsedTime(tick).TotalSeconds
                 )
             );
-            AtomicFile.WriteAllBytes(Path.Combine(results, "execution-summary.json"), JsonSerializer.SerializeToUtf8Bytes(stages));
+            atomicFile.WriteAllBytes(Path.Combine(results, "execution-summary.json"), JsonSerializer.SerializeToUtf8Bytes(stages));
         }
     }
 

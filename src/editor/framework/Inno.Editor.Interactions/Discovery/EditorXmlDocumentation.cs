@@ -12,17 +12,17 @@ namespace Inno.Editor.Interactions;
 /// <summary>
 /// Reads type summaries from the compiler-generated XML documentation beside an extension assembly.
 /// </summary>
-internal static class EditorXmlDocumentation
+internal sealed class EditorXmlDocumentation
 {
     private static readonly IReadOnlyDictionary<string, string> EMPTY = new Dictionary<string, string>(StringComparer.Ordinal);
     private static readonly ConditionalWeakTable<Assembly, IReadOnlyDictionary<string, string>> SUMMARIES = new();
 
-    internal static string Describe(
+    internal string Describe(
         Type type,
         string authored
     ) => string.IsNullOrWhiteSpace(authored) ? Summary(type) : authored;
 
-    internal static string Summary(Type type)
+    internal string Summary(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
         IReadOnlyDictionary<string, string> summaries = SUMMARIES.GetValue(type.Assembly, Load);
@@ -50,7 +50,7 @@ internal static class EditorXmlDocumentation
                 .Select(static member => (name: (string?)member.Attribute("name") ?? string.Empty, summary: member.Element("summary")))
                 .Where(static value => value.name.StartsWith("T:", StringComparison.Ordinal) && value.summary is not null)
                 .GroupBy(static value => value.name, StringComparer.Ordinal)
-                .ToDictionary(static group => group.Key, static group => Normalize(group.First().summary!), StringComparer.Ordinal);
+                .ToDictionary(static group => group.Key, group => Normalize(group.First().summary!), StringComparer.Ordinal);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException)
         {

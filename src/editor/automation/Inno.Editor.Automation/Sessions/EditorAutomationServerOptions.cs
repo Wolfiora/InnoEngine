@@ -1,3 +1,5 @@
+using System;
+
 namespace Inno.Editor.Automation;
 
 /// <summary>
@@ -34,4 +36,9 @@ public sealed class EditorAutomationServerOptions
     /// Gets the completed response cache budget in bytes. Older outcomes become Indeterminate while their request identities remain reserved.
     /// </summary>
     public int responseCacheBytes { get; init; } = 16 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets the host's monotonic clock for retained artifact bytes. Transport deadlines use real time.
+    /// </summary>
+    public TimeProvider artifactClock { get; init; } = TimeProvider.System;
 }

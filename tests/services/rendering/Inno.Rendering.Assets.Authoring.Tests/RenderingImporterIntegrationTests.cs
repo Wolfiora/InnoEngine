@@ -27,6 +27,12 @@ namespace Inno.Rendering.Assets.Authoring.Tests;
 [Collection("Rendering assets serialization")]
 public sealed class RenderingImporterIntegrationTests : IDisposable
 {
+    private readonly ShaderGraphTemplates m_shaderGraphTemplates = new();
+    private readonly ShaderGraphDocument m_shaderGraphDocument = new();
+    private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
+    private readonly ShaderSourceBundle m_shaderSourceBundle = new();
+
+    private readonly GraphDocumentCodec m_graphCodec = new();
     private readonly IdentityAllocator m_identities = new();
     private readonly IDisposable m_identityScope;
     private readonly string m_root;
@@ -52,7 +58,8 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
         _ = typeof(AssetSerializationServices);
         m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
         m_serialization = new SerializationRegistry(m_types, new ReflectionSerializationMetadataSource());
-        _ = new BgfxShadercToolchain(MacOSArm64BgfxShaderProfiles.target);
+        var profiles = new MacOSArm64BgfxShaderProfiles();
+        _ = new BgfxShadercToolchain(profiles.target);
         m_types.Rebuild();
     }
 
@@ -72,8 +79,8 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
     [Fact]
     public void LoaderUsesGraphShaderMaterialAndPipelineAssetsWithOneCompilationModel()
     {
-        GraphDocument graph = ShaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
-        ShaderDefinition definition = ShaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty);
+        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
+        ShaderDefinition definition = m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty);
         definition.name = "Tests/Basic";
         definition.properties =
         [
@@ -93,9 +100,9 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
         )];
         graph.SetMetadata(
             ShaderGraphDocument.DEFINITION_KEY,
-            ShaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
+            m_shaderGraphDocument.Encode(m_serialization.Serialize(definition), m_serialization, SerializationContext.empty)
         );
-        WriteBytes("Shaders/basic.ishader", GraphDocumentCodec.Encode(graph, m_serialization));
+        WriteBytes("Shaders/basic.ishader", m_graphCodec.Encode(graph, m_serialization));
         WriteText("Meshes/triangle.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
         var png = new byte[24];
         new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }.CopyTo(png, 0);
@@ -142,7 +149,7 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
         Assert.True(loadedShader.runtimePayload.IsEmpty);
         Assert.Equal(
             graph.nodes.Count,
-            ShaderGraphArtifact.ReadDocument(ShaderGraphArtifact.Read(loadedShader, loader), m_serialization).nodes.Count
+            m_shaderGraphArtifact.ReadDocument(m_shaderGraphArtifact.Read(loadedShader, loader), m_serialization).nodes.Count
         );
         Assert.Same(loadedShader, loadedMaterial.shader);
         Assert.True(loadedMaterial.TryGet(new ShaderPropertyID("roughness"), out MaterialValue roughness));
@@ -206,7 +213,7 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
             loader.Load(new AssetPath(consumerID, "main.ishadersource"), typeof(ShaderFunctionAsset))
         );
         ShaderSourceImplementationRequest request = Assert.Single(
-            ShaderSourceBundle.Decode(ShaderSourceBundle.Read(shader, loader), "Evaluate", m_serialization)
+            m_shaderSourceBundle.Decode(m_shaderSourceBundle.Read(shader, loader), "Evaluate", m_serialization)
         );
         using var frontends = new ShaderSourceFrontendRegistry(m_types);
         ShaderSourceModuleAnalysis analysis = frontends.AnalyzeModule([request]);
@@ -227,7 +234,7 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
     {
         WriteBytes(
             "Surface.ishader",
-            GraphDocumentCodec.Encode(ShaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty), m_serialization)
+            m_graphCodec.Encode(m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty), m_serialization)
         );
         WriteReadOnlyShaderSource(m_assets, "Function.ishadersource", "vec4 Evaluate(vec4 color) { return color; }");
         using AssetLoader loader = CreateLoader(m_assets, m_library);
@@ -235,8 +242,8 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
         ShaderFunctionAsset function = Assert.IsType<ShaderFunctionAsset>(
             loader.Load(AssetPath.Project("Function.ishadersource"), typeof(ShaderFunctionAsset))
         );
-        Assert.NotEmpty(ShaderGraphArtifact.Read(shader, loader));
-        Assert.NotEmpty(ShaderSourceBundle.Read(function, loader));
+        Assert.NotEmpty(m_shaderGraphArtifact.Read(shader, loader));
+        Assert.NotEmpty(m_shaderSourceBundle.Read(function, loader));
         string destination = Path.Combine(m_root, "PlayerContent");
         AssetRuntimeContentInfo content = loader.ExportRuntimeArtifacts(destination);
         Assert.Equal(1, content.assetCount);
@@ -272,28 +279,28 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
             loader.Load(AssetPath.Project("Library.ishadersource"), typeof(ShaderFunctionAsset))
         );
         Assert.Equal(new[] { "Exposure", "Tint" }, library.exports);
-        byte[] bundle = ShaderSourceBundle.Read(library, loader);
+        byte[] bundle = m_shaderSourceBundle.Read(library, loader);
         using var frontends = new ShaderSourceFrontendRegistry(m_types);
         Assert.Equal(
             "Exposure",
             Assert.Single(
-                frontends.AnalyzeModule(ShaderSourceBundle.Decode(bundle, "Exposure", m_serialization)).implementations
+                frontends.AnalyzeModule(m_shaderSourceBundle.Decode(bundle, "Exposure", m_serialization)).implementations
             ).entryPoint
         );
         Assert.Equal(
             "Tint",
             Assert.Single(
-                frontends.AnalyzeModule(ShaderSourceBundle.Decode(bundle, "Tint", m_serialization)).implementations
+                frontends.AnalyzeModule(m_shaderSourceBundle.Decode(bundle, "Tint", m_serialization)).implementations
             ).entryPoint
         );
-        Assert.Throws<InvalidOperationException>(() => ShaderSourceBundle.Decode(bundle, "PrivateHelper", m_serialization));
+        Assert.Throws<InvalidOperationException>(() => m_shaderSourceBundle.Decode(bundle, "PrivateHelper", m_serialization));
     }
 
     [Fact]
     public void InvalidGraphAutosaveSurvivesImportFailureAndRestartWithoutLosingMissingRecords()
     {
         AssetPath path = AssetPath.Project("unfinished.ishader");
-        GraphDocument graph = ShaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
+        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
         graph.AddNode(new GraphNodeRecord(new GraphNodeID("missing"), "unavailable.shader-node"));
         graph.AddEdge(
             new GraphEdgeRecord(
@@ -302,16 +309,16 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
                 new GraphEndpoint(new GraphNodeID("fragment"), new GraphPortID("old-input"))
             )
         );
-        byte[] expected = GraphDocumentCodec.Encode(graph, m_serialization);
+        byte[] expected = m_graphCodec.Encode(graph, m_serialization);
         using (AssetPipeline pipeline = CreatePipeline())
         {
             var store = new ShaderGraphSourceStore(pipeline, m_serialization);
             _ = store.Save(path, graph, null);
-            Assert.Equal(expected, GraphDocumentCodec.Encode(store.Read(path).document, m_serialization));
+            Assert.Equal(expected, m_graphCodec.Encode(store.Read(path).document, m_serialization));
         }
         using AssetPipeline restarted = CreatePipeline();
         var reopened = new ShaderGraphSourceStore(restarted, m_serialization);
-        Assert.Equal(expected, GraphDocumentCodec.Encode(reopened.Read(path).document, m_serialization));
+        Assert.Equal(expected, m_graphCodec.Encode(reopened.Read(path).document, m_serialization));
     }
 
     [Fact]
@@ -320,12 +327,12 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
         using AssetPipeline pipeline = CreatePipeline();
         var store = new ShaderGraphSourceStore(pipeline, m_serialization);
         AssetPath path = AssetPath.Project("conflict.ishader");
-        GraphDocument graph = ShaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
+        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
         string hash = store.Save(path, graph, null);
         Assert.Throws<IOException>(() => store.Save(path, graph, null));
         GraphDocument external = graph.Clone();
         external.nodes[0].position = new(111, 222);
-        byte[] bytes = GraphDocumentCodec.Encode(external, m_serialization);
+        byte[] bytes = m_graphCodec.Encode(external, m_serialization);
         WriteBytes(path.localPath, bytes);
         Assert.Throws<IOException>(() => store.Save(path, graph, hash));
         Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(m_assets, path.localPath)));
@@ -338,8 +345,8 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
     {
         string installed = Path.Combine(m_root, "Installed");
         Directory.CreateDirectory(installed);
-        GraphDocument graph = ShaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
-        byte[] bytes = GraphDocumentCodec.Encode(graph, m_serialization);
+        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
+        byte[] bytes = m_graphCodec.Encode(graph, m_serialization);
         File.WriteAllBytes(Path.Combine(installed, "shader.ishader"), bytes);
         File.WriteAllBytes(
             Path.Combine(installed, "shader.ishader.imeta"),
@@ -365,8 +372,8 @@ public sealed class RenderingImporterIntegrationTests : IDisposable
     [Fact]
     public void NativePipelineSettingsCaptureNestedReferencesAndRestoreAgainstTheirOwner()
     {
-        GraphDocument graph = ShaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
-        WriteBytes("surface.ishader", GraphDocumentCodec.Encode(graph, m_serialization));
+        GraphDocument graph = m_shaderGraphTemplates.CreateRaster(m_serialization, SerializationContext.empty);
+        WriteBytes("surface.ishader", m_graphCodec.Encode(graph, m_serialization));
         using AssetPipeline assets = CreatePipeline();
         ShaderAsset shader = assets.Load<ShaderAsset>(AssetPath.Project("surface.ishader"));
         var state = new SerializedRenderExtensionState(

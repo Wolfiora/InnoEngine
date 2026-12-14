@@ -9,9 +9,9 @@ using Inno.Core.Serialization;
 
 namespace Inno.Assets.Pipeline;
 
-internal static class AssetSampleSnapshot
+internal sealed class AssetSampleSnapshot
 {
-    internal static List<string> Capture(
+    internal List<string> Capture(
         string source,
         string target,
         string targetLocalPath,
@@ -91,7 +91,7 @@ internal static class AssetSampleSnapshot
         {
             cancellationToken.ThrowIfCancellationRequested();
             byte[] original = File.ReadAllBytes(path);
-            byte[] rewritten = SerializedIdentityRemapper.Rewrite(original, identities, paths);
+            byte[] rewritten = new SerializedIdentityRemapper().Rewrite(original, identities, paths);
             if (!original.AsSpan().SequenceEqual(rewritten))
             {
                 File.WriteAllBytes(path, rewritten);

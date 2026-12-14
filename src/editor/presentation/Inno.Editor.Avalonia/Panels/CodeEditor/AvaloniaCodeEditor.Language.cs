@@ -105,7 +105,7 @@ internal sealed partial class AvaloniaCodeEditor
             IEditorTextLanguageProvider? provider = null;
             if (snapshot is not null)
             {
-                provider = EditorTextLanguages.Find(m_interactions, snapshot.languageID, out m_languageName);
+                provider = m_editorTextLanguages.Find(m_interactions, snapshot.languageID, out m_languageName);
             }
             if (snapshot is not null && provider is IEditorTextSemanticLanguage semantic)
             {
@@ -315,7 +315,7 @@ internal sealed partial class AvaloniaCodeEditor
         }
     }
 
-    private Control? CreateCodeDocumentation(string description) => CodeDocumentationCard.Create(description, FindBrush);
+    private Control? CreateCodeDocumentation(string description) => m_documentationCard.Create(description);
 
     private string? FindSymbol(
         EditorTextAnalysis analysis,

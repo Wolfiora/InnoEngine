@@ -14,6 +14,8 @@ namespace Inno.Audio.Assets;
 [AssetImporter("inno.audio.clip")]
 public sealed class AudioClipImporter : AssetImporter<AudioClipAsset>
 {
+    private readonly AudioClipMetadataCodec m_audioClipMetadataCodec = new();
+
     /// <summary>
     /// Gets the source extensions decoded by the standard audio metadata reader.
     /// </summary>
@@ -49,7 +51,7 @@ public sealed class AudioClipImporter : AssetImporter<AudioClipAsset>
         output.SetAsset(new AudioClipAsset());
         await output.WriteArtifactAsync(
             "runtime",
-            AudioClipMetadataCodec.Encode(metadata),
+            m_audioClipMetadataCodec.Encode(metadata),
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
         await output.WriteArtifactAsync("audio-data", context.sourceBytes, cancellationToken: cancellationToken).ConfigureAwait(false);

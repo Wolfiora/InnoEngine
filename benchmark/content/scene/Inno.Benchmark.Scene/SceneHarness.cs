@@ -12,6 +12,7 @@ namespace Inno.Benchmark.Scene;
 
 public sealed class SceneHarness : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly IDisposable m_scope;
 
     public SceneHarness()
@@ -24,7 +25,7 @@ public sealed class SceneHarness : IDisposable
         this.serialization = new SerializationRegistry(types, new ReflectionSerializationMetadataSource());
         this.world = new SceneWorld(identities, types);
         m_scope = world.EnterScope();
-        this.serializationContext = AssetSerializationContext.Create(new RejectingAssetReferenceResolver());
+        this.serializationContext = m_assetSerializationContext.Create(new RejectingAssetReferenceResolver());
     }
 
     public SerializationContext serializationContext { get; }

@@ -13,6 +13,8 @@ namespace Inno.UI.Assets;
 [AssetImporter("inno.ui.document")]
 public sealed class UIDocumentImporter : AssetImporter<UIDocumentAsset>
 {
+    private readonly UIDocumentImportPipeline m_documentPipeline = new();
+
     /// <summary>
     /// Gets the normalized source extensions accepted by this importer.
     /// </summary>
@@ -50,7 +52,7 @@ public sealed class UIDocumentImporter : AssetImporter<UIDocumentAsset>
                                             ?? throw new InvalidOperationException("UI source requires its standard import settings.");
         ArgumentException.ThrowIfNullOrWhiteSpace(settings.languageId);
         ArgumentException.ThrowIfNullOrWhiteSpace(settings.implementationId);
-        await UIDocumentImportPipeline.ImportAsync(
+        await m_documentPipeline.ImportAsync(
             context,
             output,
             new UIDocumentLanguageID(settings.languageId),

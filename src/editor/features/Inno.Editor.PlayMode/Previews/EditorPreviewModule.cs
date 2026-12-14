@@ -31,7 +31,7 @@ using Inno.Scripting.Reload;
 namespace Inno.Editor.PlayMode;
 
 [EditorModule("preview-sessions", order: 210)]
-internal sealed class EditorPreviewModule(
+internal sealed partial class EditorPreviewModule(
     EngineHost engine,
     RuntimeSession editing,
     AssetPipeline assets,
@@ -50,6 +50,12 @@ internal sealed class EditorPreviewModule(
 
     // A maximum-size capture needs just over 448 MiB; smaller captures can share the remaining headroom.
     private const long CAPTURE_STAGING_BYTES = 512L * 1024 * 1024;
+
+    private static readonly EditorViewportKindID GAME = new("inno.editor.viewport.game");
+    private readonly EditorPreviewPng m_encoder = new();
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly SceneContentSource m_sceneContentSource = new();
+    private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly Dictionary<Guid, Preview> m_previews = [];
     private readonly List<WaitingStart> m_waiting = [];
     private readonly List<(Guid clientID, WeakReference<EditorActionArtifact> artifact)> m_captureHandoffs = [];
@@ -144,14 +150,20 @@ internal sealed class EditorPreviewModule(
         {
             if (AttachRenderer(owned, 0, 0, cancellationToken) is null)
             {
-                _ = UpdateOutput(owned);
+                // Render the source once before the test can edit it. The first step opens the
+                // simulation from the edited scene, so this snapshot must retire before the callback.
+                using ScriptExecutionPreview? initial = owned.setup is not null && !owned.renderer!.HasContributors(GAME)
+                                                        ? m_execution!.OpenPreview(owned.setup)
+                                                        : null;
+                owned.setup = null;
+                _ = UpdateOutput(owned, initial, cancellationToken);
             }
             RuntimeSession session = owned.session!;
             using IDisposable execution = session.EnterExecutionScope();
             using IDisposable? audio = session.subsystems.TryGetSubsystem(out AudioRuntime? runtimeAudio)
                                        ? runtimeAudio!.EnterExecutionScope()
                                        : null;
-            using IDisposable? ui = RuntimeUIScope.Enter(session);
+            using var ui = new RuntimeUIScope(session);
             GameScene scene = session.identities.Get<GameScene>(target.persistentID)
                               ?? throw new InvalidOperationException("The preview scene could not be resolved.");
             var world = new PlayTestWorld(this, owned, scene, cancellationToken);
@@ -219,9 +231,10 @@ internal sealed class EditorPreviewModule(
             {
                 CompleteStart(preview, pending);
             }
-            else if (preview.published && !preview.paused && preview.failure is null)
-            {
-                Tick(preview, context.frame.deltaTime);
+            else if (preview.published && !preview.paused && preview.failure is null
+                     && preview.TryAdvance(context.frame.deltaTime, out float deltaTime)
+            ) {
+                Tick(preview, deltaTime);
             }
             if (!preview.retiring && preview.published && preview.renderer is EditorRenderingModule renderer)
             {
@@ -350,7 +363,7 @@ internal sealed class EditorPreviewModule(
         {
             return unavailable;
         }
-        string? failure = UpdateOutput(preview!);
+        string? failure = UpdateOutput(preview!, cancellationToken: context.cancellationToken);
         return failure is null
                ? EditorActionResult.Success(preview!.sceneReference)
                : EditorActionResult.Failure(EditorActionStatus.Unavailable, failure);
@@ -408,7 +421,12 @@ internal sealed class EditorPreviewModule(
                 "The Preview capture staging budget is in use. Wait for another capture to retire."
             );
         }
-        preview.capture = new EditorPreviewCaptureJob(Path.GetFullPath(path), preview.sceneReference, context.cancellationToken);
+        preview.capture = new EditorPreviewCaptureJob(
+            Path.GetFullPath(path),
+            preview.sceneReference,
+            m_encoder,
+            context.cancellationToken
+        );
         preview.captureStagingBytes = stagingBytes;
         m_captureStagingBytes += stagingBytes;
         return EditorActionResult.Pending(preview.capture.completion);
@@ -507,6 +525,10 @@ internal sealed class EditorPreviewModule(
                 "A preview requires an action client and a live editing scene while ordinary Play Mode is stopped."
             );
         }
+        if (argument.frameRate is < 0 or > 240)
+        {
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Preview frame rate must be between 0 and 240 Hz.");
+        }
         int reserved = m_previews.Count + m_waiting.Count;
         if (reserved >= options.maxSessions
             || options.execution is not null && reserved >= ScriptExecutionFrame.PREVIEW_LIMIT
@@ -535,7 +557,7 @@ internal sealed class EditorPreviewModule(
             }
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Preview requires an active script generation.");
         }
-        var preview = new Preview(clientID, EditorObjectReference.Capture(target), argument.paused);
+        var preview = new Preview(clientID, EditorObjectReference.Capture(target), argument.paused, argument.frameRate);
         m_previews.Add(preview.id, preview);
         try
         {
@@ -545,7 +567,7 @@ internal sealed class EditorPreviewModule(
                 {
                     kind = RuntimeSessionKind.Preview,
                     applicationID = "inno.editor.preview",
-                    jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+                    jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
                     randomSeed = argument.randomSeed,
                     createSubsystems = owner => options.createSubsystems(owner, preview.resources, preview.viewportID),
                     assetLookup = runtimeAssets,
@@ -556,14 +578,16 @@ internal sealed class EditorPreviewModule(
             if (options.execution is not null)
             {
                 preview.presentationSuspension = session.scenes.SuspendLifecycle();
+                InputRuntime input = session.subsystems.GetRequiredSubsystem<InputRuntime>();
+                preview.input = preview.resources.Own(new EditorExecutionInputBridge(input));
             }
             using IDisposable operation = engine.types.AcquireOperation("initialize an isolated preview");
             using SerializationGeneration serialization = engine.serialization.CaptureGeneration();
-            SerializationContext serializationContext = AssetSerializationContext.Create(assets);
+            SerializationContext serializationContext = m_assetSerializationContext.Create(assets);
             byte[] sceneBytes = serialization.Serialize(target, serializationContext);
             cancellationToken.ThrowIfCancellationRequested();
             using (IDisposable execution = session.EnterExecutionScope())
-            using (IDisposable? ui = RuntimeUIScope.Enter(session))
+            using (var ui = new RuntimeUIScope(session))
             {
                 GameScene scene = serialization.Deserialize<GameScene>(sceneBytes, serializationContext);
                 session.scenes.LoadSceneAdditive(scene, initialize: candidate =>
@@ -610,6 +634,9 @@ internal sealed class EditorPreviewModule(
                     // A scoped Play test owns the initial scene until its first step.
                     // Capture its setup edits before starting the isolated simulation.
                     preview.awaitingSetup = true;
+                    preview.setup = new ScriptExecutionPreviewStart(
+                        new ScriptExecutionSceneSet(scene.identity.persistentID, [sceneBytes]) { randomSeed = session.randomSeed }
+                    );
                 }
             }
             return Publish(preview);
@@ -668,7 +695,7 @@ internal sealed class EditorPreviewModule(
         CancellationToken cancellationToken
     ) {
         using SerializationGeneration serialization = engine.serialization.CaptureGeneration();
-        byte[] bytes = serialization.Serialize(scene, AssetSerializationContext.Create(assets));
+        byte[] bytes = serialization.Serialize(scene, m_assetSerializationContext.Create(assets));
         var sceneSet = new ScriptExecutionSceneSet(scene.identity.persistentID, [bytes])
         {
             randomSeed = preview.session!.randomSeed
@@ -708,7 +735,7 @@ internal sealed class EditorPreviewModule(
     ) {
         for (int frame = 0; frame < frames; frame++)
         {
-            Tick(preview, preview.session!.options.fixedDeltaTime);
+            Tick(preview, preview.stepDuration);
             if (preview.failure is not null)
             {
                 return EditorActionResult.Failure(EditorActionStatus.Failed, preview.failure);
@@ -880,20 +907,27 @@ internal sealed class EditorPreviewModule(
         }
         cancellationToken.ThrowIfCancellationRequested();
         preview.renderer = renderer;
+        if (preview.pixelWidth != pixelWidth || preview.pixelHeight != pixelHeight)
+        {
+            preview.image = null;
+        }
         preview.pixelWidth = pixelWidth;
         preview.pixelHeight = pixelHeight;
         return null;
     }
 
-    private string? UpdateOutput(Preview preview)
-    {
+    private string? UpdateOutput(
+        Preview preview,
+        ScriptExecutionPreview? initial = null,
+        CancellationToken cancellationToken = default
+    ) {
         try
         {
             EditorRenderingModule renderer = preview.renderer!;
             RefreshPresentation(preview);
             using IDisposable execution = preview.session!.EnterExecutionScope();
-            using IDisposable? ui = RuntimeUIScope.Enter(preview.session);
-            renderer.SetContentScope(preview.viewportID, SceneContentSource.CreateScope(preview.session.scenes));
+            using var ui = new RuntimeUIScope(preview.session);
+            renderer.SetContentScope(preview.viewportID, m_sceneContentSource.CreateScope(preview.session.scenes));
             renderer.SetOutputInput(
                 preview.viewportID,
                 options.inputs?.GetOutputInput(
@@ -903,20 +937,29 @@ internal sealed class EditorPreviewModule(
                     preview.pixelHeight
                 ) ?? RenderOutputInput.suspended
             );
-            if (!renderer.TrySubmit(
-                new EditorViewportKindID("inno.editor.viewport.game"),
-                preview.viewportID,
-                preview.pixelWidth,
-                preview.pixelHeight,
-                out EditorViewportOutput output
-            )) {
+            EditorViewportOutput output;
+            if ((initial ?? preview.worker) is { } worker && !renderer.HasContributors(GAME))
+            {
+                if (preview.image is null)
+                {
+                    ScriptExecutionRenderedFrame? frame = worker.Render(preview.pixelWidth, preview.pixelHeight, cancellationToken);
+                    if (frame is null)
+                    {
+                        throw new InvalidOperationException("No rendering-model contributor accepts the current viewport content.");
+                    }
+                    preview.image = renderer.CreateImage(preview.viewportID, frame.width, frame.height, frame.pixels.Span);
+                }
+                output = renderer.SubmitImage(preview.image);
+            }
+            else if (!renderer.TrySubmit(GAME, preview.viewportID, preview.pixelWidth, preview.pixelHeight, out output))
+            {
                 preview.output = null;
                 preview.viewportOutput = null;
                 options.inputs?.ReportOutput(preview.viewportID, 0, 0, 0);
                 preview.renderFailure = renderer.GetCompositionError(preview.viewportID)
                                         ?? "No rendering contributor accepts this preview.";
             }
-            else
+            if (output.generation != 0)
             {
                 options.inputs?.ReportOutput(
                     preview.viewportID,
@@ -931,6 +974,7 @@ internal sealed class EditorPreviewModule(
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             preview.renderFailure = exception.Message;
             preview.output = null;
             preview.viewportOutput = null;
@@ -952,7 +996,7 @@ internal sealed class EditorPreviewModule(
                 }
                 string json = worker.ReadProperty(id, nameof(GameScene.name))
                               ?? throw new InvalidOperationException("The preview scene is unavailable.");
-                return preview.sceneName = (string)EditorValueCodec.ReadJson(json, typeof(string), engine.serialization)!;
+                return preview.sceneName = (string)m_editorValueCodec.ReadJson(json, typeof(string), engine.serialization)!;
             }
             catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
             {
@@ -979,7 +1023,7 @@ internal sealed class EditorPreviewModule(
                 scene,
                 worker.CaptureScene().Span,
                 engine.serialization,
-                AssetSerializationContext.Create(assets)
+                m_assetSerializationContext.Create(assets)
             );
             preview.dirty = false;
         }
@@ -1000,15 +1044,15 @@ internal sealed class EditorPreviewModule(
             RuntimeSession session = preview.session!;
             if (preview.worker is not { } worker)
             {
-                using IDisposable? ui = RuntimeUIScope.Enter(session);
+                using var ui = new RuntimeUIScope(session);
                 session.Tick(deltaTime);
                 return;
             }
             // Capture the viewport endpoint without running a second simulation in the presentation world.
-            InputRuntime input = session.subsystems.GetRequiredSubsystem<InputRuntime>();
-            InputSnapshot snapshot = EditorExecutionInputBridge.Capture(input, preview.frameIndex, deltaTime);
+            InputSnapshot snapshot = preview.input!.Capture(preview.frameIndex, deltaTime);
             worker.Advance(deltaTime, options.execution!.encodeInput(snapshot));
-            preview.input.Apply(input, worker.textInput, m_execution!.active!.Value.generation);
+            preview.input.Apply(worker.textInput, m_execution!.active!.Value.generation);
+            preview.image = null;
             preview.frameIndex++;
             preview.sceneName = null;
             preview.dirty = true;
@@ -1166,13 +1210,18 @@ internal sealed class EditorPreviewModule(
     private sealed class Preview(
         Guid clientID,
         EditorObjectReference source,
-        bool paused
+        bool paused,
+        int frameRate
     ) {
+        private double m_fractionalFrames;
+
         internal Guid id { get; } = Guid.NewGuid();
         internal string viewportID => "inno.editor.preview." + id.ToString("N", CultureInfo.InvariantCulture);
         internal EditorRenderingModule? renderer { get; set; }
         internal EditorPreviewHandle? output { get; set; }
         internal EditorViewportOutput? viewportOutput { get; set; }
+        internal EditorViewportComposition? image { get; set; }
+        internal ScriptExecutionPreviewStart? setup { get; set; }
         internal EditorPreviewCaptureJob? capture { get; set; }
         internal (EditorPreviewCaptureState state, string? path, string? failure) captureReceipt { get; set; }
         internal long captureStagingBytes { get; set; }
@@ -1187,7 +1236,7 @@ internal sealed class EditorPreviewModule(
         internal ScriptExecutionPreview? worker { get; set; }
         internal bool awaitingSetup { get; set; }
         internal bool dirty { get; set; }
-        internal EditorExecutionInputBridge input { get; } = new();
+        internal EditorExecutionInputBridge? input { get; set; }
         internal long frameIndex { get; set; }
         internal string? sceneName { get; set; }
         internal EditorObjectReference sceneReference { get; set; }
@@ -1196,6 +1245,29 @@ internal sealed class EditorPreviewModule(
         internal bool retiring { get; set; }
         internal string? failure { get; set; }
         internal string? renderFailure { get; set; }
+        internal float stepDuration => frameRate == 0 ? session!.options.fixedDeltaTime : 1f / frameRate;
+
+        internal bool TryAdvance(
+            float elapsed,
+            out float deltaTime
+        ) {
+            deltaTime = elapsed;
+            if (frameRate == 0)
+            {
+                return true;
+            }
+
+            // Preserve cadence across irregular Editor frames without building an unbounded queue of simulation work.
+            m_fractionalFrames += (double)elapsed * frameRate;
+            double due = Math.Floor(m_fractionalFrames);
+            if (due < 1)
+            {
+                return false;
+            }
+            m_fractionalFrames -= due;
+            deltaTime = (float)(due / frameRate);
+            return true;
+        }
     }
 
     private sealed class ReloadChange(EditorPreviewModule owner) : IGenerationChange

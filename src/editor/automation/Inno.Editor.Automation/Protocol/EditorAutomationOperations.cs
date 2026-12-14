@@ -7,7 +7,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Automation;
 
-internal static class EditorAutomationOperations
+internal sealed class EditorAutomationOperations
 {
     private static readonly string[] EXECUTE_PROPERTIES =
     [
@@ -68,7 +68,8 @@ internal static class EditorAutomationOperations
                 nameof(EditorAutomationRequest.arguments),
                 nameof(EditorAutomationRequest.targets),
                 nameof(EditorAutomationRequest.offset),
-                nameof(EditorAutomationRequest.count)
+                nameof(EditorAutomationRequest.count),
+                nameof(EditorAutomationRequest.expectedGeneration)
             ],
             nameof(EditorAutomationRequest.query),
             false,
@@ -197,7 +198,7 @@ internal static class EditorAutomationOperations
 
     internal static EditorAutomationOperationDescriptor execute => BY_NAME["execute"];
 
-    internal static EditorAutomationOperationDescriptor? Find(string? name)
+    internal EditorAutomationOperationDescriptor? Find(string? name)
         => name is null ? null : BY_NAME.GetValueOrDefault(name);
 
     private static EditorAutomationOperationDispatchResult Immediate(EditorAutomationResponse response)

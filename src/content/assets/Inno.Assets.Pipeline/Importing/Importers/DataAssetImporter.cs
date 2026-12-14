@@ -12,6 +12,11 @@ namespace Inno.Assets.Pipeline.Importers;
 [AssetImporter("inno.assets.data")]
 internal sealed class DataAssetImporter : AssetImporter<AssetObject>
 {
+    private readonly NativeAssetSourceSerialization m_nativeAssetSourceSerialization = new();
+    private readonly AssetScopeRules m_assetScopeRules = new();
+
+    private readonly AssemblyClassifier m_classifier = new();
+
     /// <inheritdoc/>
     public override IReadOnlyList<string> supportedExtensions { get; } = [".iasset"];
 
@@ -21,20 +26,26 @@ internal sealed class DataAssetImporter : AssetImporter<AssetObject>
         AssetImportWriter<AssetObject> output,
         CancellationToken cancellationToken
     ) {
-        AssetObject asset = NativeAssetSourceSerialization.Import<AssetObject>(
+        AssetObject asset = m_nativeAssetSourceSerialization.Import<AssetObject>(
             context.sourceBytes.Span,
             context.services,
             out IReadOnlyList<AssetDependency> dependencies
         );
         Assembly assembly = asset.GetType().Assembly;
-        AssetDeploymentScope scope = AssetScopeRules.ReadPathScope(context.assetPath);
+        AssetDeploymentScope scope = m_assetScopeRules.ReadPathScope(context.assetPath);
         AssetDeploymentScope typeScope = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Any(static metadata => metadata.Key == "Inno.ScriptScope" && metadata.Value == "Tests")
                                          ? AssetDeploymentScope.Tests
-                                         : assembly.TryGetInnoAssemblyClassification(out _, out AssemblyScope classification)
+                                         : m_classifier.TryGetClassification(assembly, out _, out AssemblyScope classification)
                                            && classification == AssemblyScope.Editor
                                            ? AssetDeploymentScope.AuthoringOnly
                                            : AssetDeploymentScope.Runtime;
+        if (asset is AuthoringImportTable.DetachedAsset detached && context.services.references is AssetLoader loader)
+        {
+            AuthoringDataType schema = loader.importerRegistry.authoring.active.source!.dataTypes
+                .Single(item => item.id == detached.typeID);
+            typeScope = schema.editor ? AssetDeploymentScope.AuthoringOnly : AssetDeploymentScope.Runtime;
+        }
         if (!AssetScopeRules.CanReference(scope, typeScope))
         {
             throw new InvalidOperationException(
@@ -59,5 +70,5 @@ internal sealed class DataAssetImporter : AssetImporter<AssetObject>
         AssetExportContext context,
         AssetObject asset,
         CancellationToken cancellationToken
-    ) => ValueTask.FromResult<ReadOnlyMemory<byte>?>(NativeAssetSourceSerialization.Export(asset, context.services));
+    ) => ValueTask.FromResult<ReadOnlyMemory<byte>?>(m_nativeAssetSourceSerialization.Export(asset, context.services));
 }

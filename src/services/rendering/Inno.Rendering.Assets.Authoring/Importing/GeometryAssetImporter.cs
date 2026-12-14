@@ -16,6 +16,9 @@ namespace Inno.Rendering.Assets.Authoring;
 [StableTypeID("a7278025-7d95-5fb3-a309-25458cef8765")]
 internal sealed class GeometryAssetImporter : AssetImporter<GeometryAsset>
 {
+    private readonly MeshSourceParser m_meshSourceParser = new();
+    private readonly GeometryArtifact m_geometryArtifact = new();
+
     /// <summary>
     /// Gets the normalized source extensions accepted by this importer.
     /// </summary>
@@ -49,15 +52,15 @@ internal sealed class GeometryAssetImporter : AssetImporter<GeometryAsset>
 
         GeometryData data = context.extension switch
         {
-            ".obj" => MeshSourceParser.ParseObj(context.assetPath.ToString(), context.ReadUtf8Text()),
-            ".gltf" => MeshSourceParser.ParseGltf(
+            ".obj" => m_meshSourceParser.ParseObj(context.assetPath.ToString(), context.ReadUtf8Text()),
+            ".gltf" => m_meshSourceParser.ParseGltf(
                 context.assetPath.ToString(),
                 context.sourceBytes.Span,
                 isBinary: false,
                 ReadDependency,
                 path => output.DependsOnSource(AssetPath.Parse(path))
             ),
-            ".glb" => MeshSourceParser.ParseGltf(
+            ".glb" => m_meshSourceParser.ParseGltf(
                 context.assetPath.ToString(),
                 context.sourceBytes.Span,
                 isBinary: true,
@@ -75,7 +78,7 @@ internal sealed class GeometryAssetImporter : AssetImporter<GeometryAsset>
             boundsExtents
         );
         output.SetAsset(asset);
-        byte[] artifact = GeometryArtifact.Encode(data);
+        byte[] artifact = m_geometryArtifact.Encode(data);
         await output.WriteArtifactAsync("runtime", artifact, cancellationToken: cancellationToken).ConfigureAwait(false);
         await output.WriteArtifactAsync("geometry", artifact, cancellationToken: cancellationToken).ConfigureAwait(false);
     }

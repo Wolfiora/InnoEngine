@@ -11,7 +11,7 @@ namespace Inno.Scripting.Execution;
 /// Authenticates the first exchange on a private execution connection against a launch secret
 /// and verifies that both peers use the same product and contract build.
 /// </summary>
-public static class ScriptExecutionHandshake
+public sealed class ScriptExecutionHandshake
 {
     private const int PRODUCT_OFFSET = 1;
     private const int CONTRACT_OFFSET = PRODUCT_OFFSET + 16;
@@ -42,7 +42,7 @@ public static class ScriptExecutionHandshake
     /// <returns>
     /// A task that completes after the expected worker proof has been verified.
     /// </returns>
-    public static async ValueTask InitiateAsync(
+    public async ValueTask InitiateAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionIdentity identity,
         ReadOnlyMemory<byte> secret,
@@ -88,7 +88,7 @@ public static class ScriptExecutionHandshake
     /// <returns>
     /// The authenticated execution generation.
     /// </returns>
-    public static async ValueTask<ScriptExecutionIdentity> AcceptAsync(
+    public async ValueTask<ScriptExecutionIdentity> AcceptAsync(
         ScriptExecutionChannel channel,
         Guid productBuildID,
         ReadOnlyMemory<byte> secret,

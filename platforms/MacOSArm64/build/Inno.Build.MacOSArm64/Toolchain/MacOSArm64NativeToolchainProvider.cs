@@ -13,6 +13,9 @@ namespace Inno.Build.MacOSArm64;
 /// </summary>
 public sealed class MacOSArm64NativeToolchainProvider : INativeToolchainProvider
 {
+    private readonly NativeToolchainPreparation m_nativeToolchainPreparation = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly MacOSArm64LinkerSettings m_linker = new();
     private readonly string m_dotnetHost;
 
     /// <summary>
@@ -52,19 +55,19 @@ public sealed class MacOSArm64NativeToolchainProvider : INativeToolchainProvider
         List<string> inputs = [];
         List<string> cmakeArguments = [];
         string xcrun = ToolchainEnvironment.ResolveExecutable("xcrun");
-        tools["clang"] = (await ToolchainEnvironment.CaptureOutputAsync(
+        tools["clang"] = (await m_toolchainEnvironment.CaptureOutputAsync(
             xcrun,
             ["--find", "clang"],
             context.engineRoot,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false)).Trim();
-        tools["clang++"] = (await ToolchainEnvironment.CaptureOutputAsync(
+        tools["clang++"] = (await m_toolchainEnvironment.CaptureOutputAsync(
             xcrun,
             ["--find", "clang++"],
             context.engineRoot,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false)).Trim();
-        string sdk = (await ToolchainEnvironment.CaptureOutputAsync(
+        string sdk = (await m_toolchainEnvironment.CaptureOutputAsync(
             xcrun,
             ["--sdk", "macosx", "--show-sdk-path"],
             context.engineRoot,
@@ -75,14 +78,14 @@ public sealed class MacOSArm64NativeToolchainProvider : INativeToolchainProvider
         cmakeArguments.AddRange(["-DCMAKE_OSX_SYSROOT=" + sdk, "-DCMAKE_OSX_ARCHITECTURES=arm64"]);
         ConfigureTools(tools, environment, cmakeArguments);
 
-        return NativeToolchainPreparation.Freeze(
+        return m_nativeToolchainPreparation.Freeze(
             targetID,
             host,
             tools,
             environment,
             inputs,
             cmakeArguments,
-            MacOSArm64LinkerSettings.Create(),
+            m_linker.Create(),
             false,
             new NativeCompilerInputs(tools["clang"], tools["clang++"], sdk)
         );

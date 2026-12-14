@@ -31,6 +31,7 @@ namespace Inno.Editor.Scripting.Tests;
 
 internal sealed class ScriptingFixture : IDisposable
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly IdentityAllocator m_identities = new();
     private readonly IDisposable m_diagnosticScope;
     private readonly IDisposable m_identityScope;
@@ -43,7 +44,8 @@ internal sealed class ScriptingFixture : IDisposable
         Action<string, SerializationRegistry>? configureProject = null,
         bool enableFileSystemWatcher = false,
         int fileWatcherFlushDelayMs = 100,
-        IScriptPresentationCompiler? presentationCompiler = null
+        IScriptPresentationCompiler? presentationCompiler = null,
+        bool useCompilerWorker = false
     ) {
         this.projectRoot = Path.Combine(Path.GetTempPath(), "InnoScriptingPipelineTests", Guid.NewGuid().ToString("N"));
         string assetRoot = Path.Combine(projectRoot, "Assets");
@@ -82,7 +84,7 @@ internal sealed class ScriptingFixture : IDisposable
             host.types,
             host.serialization,
             new ProjectID("tests.scripting"),
-            AssetSerializationContext.Create(assets)
+            m_assetSerializationContext.Create(assets)
         );
         m_plugins = new PluginEnvironment(assets, m_settings, host.serialization, pluginRoot, libraryRoot, scan, host.modules.generations);
         string dotnetHost = Path.Combine(
@@ -90,7 +92,7 @@ internal sealed class ScriptingFixture : IDisposable
             OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
         );
         this.compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot);
-        this.compiler = CreateCompiler(compilationEnvironment, presentationCompiler);
+        this.compiler = CreateCompiler(compilationEnvironment, presentationCompiler, useCompilerWorker);
     }
 
     public void Dispose()
@@ -101,6 +103,7 @@ internal sealed class ScriptingFixture : IDisposable
         }
         m_disposed = true;
         m_editorSession?.Dispose();
+        compiler.Dispose();
         m_plugins.Dispose();
         assets.Dispose();
         m_settings.Dispose();
@@ -119,6 +122,7 @@ internal sealed class ScriptingFixture : IDisposable
     internal EngineHost host { get; }
     internal AssetPipeline assets { get; }
     internal ScriptCompiler compiler { get; }
+    internal ScriptWorkerBudget workerBudget { get; } = new();
     internal IReadOnlyList<PluginCandidate> activePlugins => m_plugins.activePlugins;
 
     internal RuntimeSession editorSession
@@ -162,12 +166,15 @@ internal sealed class ScriptingFixture : IDisposable
 
     internal ScriptCompiler CreateCompiler(
         IScriptCompilationEnvironmentProvider environment,
-        IScriptPresentationCompiler? presentationCompiler = null
+        IScriptPresentationCompiler? presentationCompiler = null,
+        bool useCompilerWorker = false
     ) => new(
         new ScriptCompilerOptions
         {
             projectRootDirectory = projectRoot,
             compilationEnvironment = environment,
+            workerHost = useCompilerWorker ? Environment.ProcessPath : null,
+            workerEntryAssembly = useCompilerWorker ? typeof(AuthoringTestHost).Assembly.Location : null,
             presentationCompiler = presentationCompiler
         },
         assets,
@@ -227,10 +234,9 @@ internal sealed class ScriptingFixture : IDisposable
         assets,
         m_plugins,
         host.modules,
-        m_settings,
         reloads ?? new EditorReloadCoordinator(),
         host.diagnostics,
-        CreateScriptModuleSource
+        new ScriptAuthoringSession(projectRoot, typeof(AuthoringTestHost).Assembly.Location, workerBudget)
     );
 
     internal ScriptCompilationResult CompilePending(ScriptReloadHost reload)
@@ -281,7 +287,7 @@ internal sealed class ScriptingFixture : IDisposable
             m_plugins,
             m_settings,
             compiler,
-            new Func<ScriptModuleDeployment, IModuleSource>(CreateScriptModuleSource),
+            new ScriptAuthoringSession(projectRoot, typeof(AuthoringTestHost).Assembly.Location, workerBudget),
             editorSession,
             reloads
         ];
@@ -312,19 +318,4 @@ internal sealed class ScriptingFixture : IDisposable
         );
         return m_editorSession;
     }
-
-    private IModuleSource CreateScriptModuleSource(ScriptModuleDeployment deployment)
-        => new DotNetModuleSource
-    {
-        artifactRootDirectory = Path.Combine(projectRoot, "Library", "Assemblies"),
-        moduleName = deployment.moduleName,
-        mainAssemblyPath = deployment.mainAssemblyPath,
-        domain = deployment.domain,
-        scope = deployment.scope,
-        preloadAssemblyPaths = deployment.preloadAssemblyPaths,
-        managedDependencyNames = deployment.managedDependencyNames,
-        upstreamModuleNames = deployment.upstreamModuleNames,
-        assemblyScopes = deployment.assemblyScopes,
-        collectible = true
-    };
 }

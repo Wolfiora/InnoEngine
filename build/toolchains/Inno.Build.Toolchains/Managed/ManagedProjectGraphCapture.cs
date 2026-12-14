@@ -12,8 +12,14 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Evaluates repository project inputs in one selected SDK process without executing project targets.
 /// </summary>
-public static class ManagedProjectGraphCapture
+public sealed class ManagedProjectGraphCapture
 {
+    private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
+    private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
+    private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
+    private readonly ManagedInputEvaluatorPreparation m_managedInputEvaluatorPreparation = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
+
     /// <summary>
     /// Captures effective properties, references, source items and imports using the shared SDK evaluator.
     /// </summary>
@@ -50,7 +56,7 @@ public static class ManagedProjectGraphCapture
     /// <exception cref="InvalidOperationException">
     /// SDK discovery or evaluation fails.
     /// </exception>
-    public static async Task<string> CaptureAsync(
+    public async Task<string> CaptureAsync(
         string engineRoot,
         string dotnetHost,
         IReadOnlyList<string> projects,
@@ -59,7 +65,7 @@ public static class ManagedProjectGraphCapture
         CancellationToken cancellationToken = default
     ) {
         ValidateProjects(projects, properties);
-        DotNetSdkDescriptor sdk = await DotNetSdkResolver.ResolveDirectoryAsync(
+        DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveDirectoryAsync(
             dotnetHost,
             engineRoot,
             cancellationToken
@@ -103,7 +109,7 @@ public static class ManagedProjectGraphCapture
     /// <exception cref="InvalidOperationException">
     /// Evaluator preparation or project evaluation fails.
     /// </exception>
-    public static async Task<string> CaptureSelectedAsync(
+    public async Task<string> CaptureSelectedAsync(
         string engineRoot,
         DotNetSdkDescriptor sdk,
         IReadOnlyList<string> projects,
@@ -116,26 +122,7 @@ public static class ManagedProjectGraphCapture
         return await EvaluateAsync(engineRoot, sdk, projects, properties, resolveReferences, cancellationToken).ConfigureAwait(false);
     }
 
-    private static void ValidateProjects(
-        IReadOnlyList<string> projects,
-        IReadOnlyDictionary<string, string> properties
-    ) {
-        ArgumentNullException.ThrowIfNull(projects);
-        ArgumentNullException.ThrowIfNull(properties);
-        if (projects.Count == 0 || projects.Any(static project => !Path.IsPathFullyQualified(project)))
-        {
-            throw new ArgumentException("SDK capture requires nonempty absolute project paths.", nameof(projects));
-        }
-        foreach (string project in projects)
-        {
-            if (!File.Exists(project))
-            {
-                throw new FileNotFoundException("The SDK project input is missing.", project);
-            }
-        }
-    }
-
-    private static async Task<string> EvaluateAsync(
+    private async Task<string> EvaluateAsync(
         string engineRoot,
         DotNetSdkDescriptor sdk,
         IReadOnlyList<string> projects,
@@ -144,13 +131,13 @@ public static class ManagedProjectGraphCapture
         CancellationToken cancellationToken
     ) {
         var context = new NativeBuildContext(engineRoot, "debug");
-        using ManagedInputEvaluatorPreparation.Result evaluator = await ManagedInputEvaluatorPreparation.PrepareAsync(
+        using ManagedInputEvaluatorPreparation.Result evaluator = await m_managedInputEvaluatorPreparation.PrepareAsync(
             context,
             sdk,
             cancellationToken
         ).ConfigureAwait(false);
         string requests = Path.Combine(context.engineRoot, "artifacts", "build-tools", "managed-inputs", "requests");
-        BuildCacheOwnerCatalog.Register(
+        m_buildCacheOwnerCatalog.Register(
             context.engineRoot,
             requests,
             "managed-input-requests",
@@ -230,13 +217,32 @@ public static class ManagedProjectGraphCapture
         Directory.CreateDirectory(request.directory);
         await File.WriteAllTextAsync(compilerTargets, compiler.ToString(), cancellationToken).ConfigureAwait(false);
         await File.WriteAllTextAsync(entry, document.ToString(), cancellationToken).ConfigureAwait(false);
-        await ToolchainEnvironment.RunAsync(
+        await m_toolchainEnvironment.RunAsync(
             sdk.hostPath,
             [sdk.cliPath, "msbuild", entry, "-t:Capture", "-nologo", "-v:minimal", "-m:1", "-nodeReuse:false"],
             context.engineRoot,
-            DotNetSdkEnvironment.Create(sdk.hostPath),
+            m_dotNetSdkEnvironment.Create(sdk.hostPath),
             cancellationToken
         ).ConfigureAwait(false);
         return await File.ReadAllTextAsync(output, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void ValidateProjects(
+        IReadOnlyList<string> projects,
+        IReadOnlyDictionary<string, string> properties
+    ) {
+        ArgumentNullException.ThrowIfNull(projects);
+        ArgumentNullException.ThrowIfNull(properties);
+        if (projects.Count == 0 || projects.Any(static project => !Path.IsPathFullyQualified(project)))
+        {
+            throw new ArgumentException("SDK capture requires nonempty absolute project paths.", nameof(projects));
+        }
+        foreach (string project in projects)
+        {
+            if (!File.Exists(project))
+            {
+                throw new FileNotFoundException("The SDK project input is missing.", project);
+            }
+        }
     }
 }

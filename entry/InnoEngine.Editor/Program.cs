@@ -1,11 +1,13 @@
 using System;
 using System.IO;
-using System.Reflection;
 using System.Text;
 using System.Threading;
 using Inno.Core.IO;
+using Inno.Core.Jobs;
 using Inno.Editor.Automation;
+using Inno.Editor.Avalonia;
 using Inno.Editor.ScriptExecution;
+using Inno.Scripting.Compiler;
 #if INNO_HOST_WINDOWS_X64
 using Inno.Editor.WindowsX64;
 #elif INNO_HOST_MACOS_ARM64
@@ -14,9 +16,11 @@ using Inno.Editor.MacOSArm64;
 
 namespace InnoEngine.Editor;
 
-internal static class Program
+internal sealed class Program
 {
-    private static int Main(string[] arguments)
+    private readonly EditorCliApplication m_editorCliApplication = new();
+
+    private int Run(string[] arguments)
     {
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler onCancel = (
@@ -30,6 +34,7 @@ internal static class Program
         Console.CancelKeyPress += onCancel;
         try
         {
+            using IDisposable jobs = JobResourceManager.instance.EnterEntry(cancellation.Token);
             if (arguments is ["--help"] or ["-h"])
             {
                 Console.Out.WriteLine("InnoEngine.Editor [project]");
@@ -41,32 +46,47 @@ internal static class Program
             {
                 using var input = new StreamReader(Console.OpenStandardInput());
                 using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                return EditorCliApplication.RunAsync(arguments, input, output, Console.Error, cancellation.Token)
+                return m_editorCliApplication.RunAsync(arguments, input, output, Console.Error, cancellation.Token)
                     .GetAwaiter()
                     .GetResult();
             }
-            string ownership = ReadProductLock();
-            // Product clean must wait until the running Editor has released its deployment.
-            if (!File.Exists(ownership))
-            {
-                FileLease.AcquireAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
-                    .GetAwaiter()
-                    .GetResult()
-                    .Dispose();
-            }
-            FileLease reading = FileLease.AcquireSharedAsync(ownership, TimeSpan.FromSeconds(10), cancellation.Token)
-                .GetAwaiter()
-                .GetResult();
+            FileLease reading = AcquireProductLease(cancellation.Token);
             using (reading)
             {
+                if (arguments is ["--script-compiler", string compilerDirectory])
+                {
+                    var worker = new ScriptCompilerWorker(compilerDirectory, static host => new AvaloniaScriptPresentationCompiler(host));
+                    worker.RunAsync(cancellation.Token).GetAwaiter().GetResult();
+                    return 0;
+                }
+                if (arguments is ["--script-authoring", string authoringDirectory])
+                {
+                    return new EditorAuthoringEntry().Run(authoringDirectory, cancellation.Token);
+                }
+                if (arguments is ["--script-project-tests", string testDirectory])
+                {
+                    return new EditorAuthoringEntry().RunProjectTests(testDirectory, cancellation.Token);
+                }
+                var execution = new EditorExecutionEntry();
                 if (arguments is ["--script-execution-project", string project, EditorScriptExecution.WORKER_ARGUMENT])
                 {
-                    return EditorExecutionEntry.Run(project, cancellation.Token);
+                    return execution.Run(project, cancellation.Token);
                 }
+                var projects = new EditorProjectLauncher(arguments);
 #if INNO_HOST_WINDOWS_X64
-                return WindowsX64EditorComposition.Run(arguments, EditorExecutionEntry.launch, cancellation.Token);
+                return new WindowsX64EditorComposition().Run(
+                    arguments,
+                    EditorExecutionEntry.launch,
+                    projects.LaunchAsync,
+                    cancellation.Token
+                );
 #elif INNO_HOST_MACOS_ARM64
-                return MacOSArm64EditorComposition.Run(arguments, EditorExecutionEntry.launch, cancellation.Token);
+                return new MacOSArm64EditorComposition().Run(
+                    arguments,
+                    EditorExecutionEntry.launch,
+                    projects.LaunchAsync,
+                    cancellation.Token
+                );
 #else
                 throw new PlatformNotSupportedException("No Editor is implemented for this SDK host.");
 #endif
@@ -87,15 +107,26 @@ internal static class Program
         }
     }
 
-    private static string ReadProductLock()
+    private static FileLease AcquireProductLease(CancellationToken cancellationToken)
     {
-        foreach (AssemblyMetadataAttribute metadata in typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
+        string declaration = Path.ChangeExtension(typeof(Program).Assembly.Location, ".product");
+        string ownership = File.ReadAllText(declaration).TrimEnd('\r', '\n');
+        TimeSpan timeout = TimeSpan.FromSeconds(10);
+        if (ownership == "installed")
         {
-            if (metadata.Key == "Inno.Editor.ProductLock" && !string.IsNullOrWhiteSpace(metadata.Value))
-            {
-                return metadata.Value;
-            }
+            return FileLease.AcquireSharedAsync(declaration, timeout, cancellationToken).GetAwaiter().GetResult();
         }
-        throw new InvalidOperationException("The Editor build did not declare its product ownership path.");
+        if (!Path.IsPathFullyQualified(ownership) || Path.GetFileName(ownership) != "product.lock")
+        {
+            throw new InvalidDataException("The Editor product lease declaration is invalid.");
+        }
+        // Product clean must wait until every development process has released its deployment.
+        if (!File.Exists(ownership))
+        {
+            FileLease.AcquireAsync(ownership, timeout, cancellationToken).GetAwaiter().GetResult().Dispose();
+        }
+        return FileLease.AcquireSharedAsync(ownership, timeout, cancellationToken).GetAwaiter().GetResult();
     }
+
+    private static int Main(string[] arguments) => new Program().Run(arguments);
 }

@@ -10,8 +10,10 @@ namespace Inno.Assets.Pipeline;
 /// <summary>
 /// Imports and exports editable asset source state through the common native serializer.
 /// </summary>
-public static partial class NativeAssetSourceSerialization
+public sealed partial class NativeAssetSourceSerialization
 {
+    private readonly AssetSerializationContext m_assetSerializationContext = new();
+
     /// <summary>
     /// Serializes one asset's editable properties and direct asset dependencies.
     /// </summary>
@@ -27,13 +29,22 @@ public static partial class NativeAssetSourceSerialization
     /// <returns>
     /// Deterministic native source bytes.
     /// </returns>
-    public static byte[] Export<TAsset>(
+    public byte[] Export<TAsset>(
         TAsset asset,
         AssetSerializationServices services
     ) where TAsset : AssetObject
     {
         ArgumentNullException.ThrowIfNull(asset);
         ArgumentNullException.ThrowIfNull(services);
+        if (asset is AuthoringImportTable.DetachedAsset detached)
+        {
+            return services.serialization.Serialize(new NativeAssetSourceDocument
+            {
+                stableAssetTypeId = detached.typeID,
+                propertyData = detached.state,
+                dependencies = detached.dependencies
+            });
+        }
         TypeRef type = services.types.GetTypeRef(asset.GetType());
         var dependencies = new AssetDependencyCollection();
         SerializationContext context = services.context.With(dependencies);
@@ -67,7 +78,7 @@ public static partial class NativeAssetSourceSerialization
     /// <exception cref="InvalidOperationException">
     /// Thrown when the source type identity is incompatible.
     /// </exception>
-    public static TAsset Import<TAsset>(
+    public TAsset Import<TAsset>(
         ReadOnlySpan<byte> bytes,
         AssetSerializationServices services,
         out IReadOnlyList<AssetDependency> dependencies
@@ -78,6 +89,22 @@ public static partial class NativeAssetSourceSerialization
         Type assetType = typeof(TAsset);
         if (assetType == typeof(AssetObject))
         {
+            IAuthoringImportSource? worker = services.references switch
+            {
+                AssetPipeline pipeline => pipeline.authoringSource,
+                AssetLoader loader => loader.importerRegistry.authoring.active.source,
+                _ => null
+            };
+            if (worker?.dataTypes.Any(item => item.id == document.stableAssetTypeId) == true)
+            {
+                dependencies = document.dependencies ?? [];
+                return (TAsset)(AssetObject)new AuthoringImportTable.DetachedAsset
+                {
+                    typeID = document.stableAssetTypeId,
+                    state = document.propertyData,
+                    dependencies = dependencies.ToArray()
+                };
+            }
             if (!services.types.TryResolve(new TypeRef(document.stableAssetTypeId), out Type? declaredType)
                 || declaredType is null || declaredType.IsAbstract || declaredType.ContainsGenericParameters
                 || !assetType.IsAssignableFrom(declaredType)
@@ -95,7 +122,7 @@ public static partial class NativeAssetSourceSerialization
         }
         TAsset asset = (TAsset)(Activator.CreateInstance(assetType, nonPublic: true)
                                 ?? throw new InvalidOperationException($"Asset type '{assetType.FullName}' could not be created."));
-        SerializationContext context = AssetSerializationContext.Create(services.references);
+        SerializationContext context = m_assetSerializationContext.Create(services.references);
         _ = services.serialization.Decode(document.propertyData, reader =>
         {
             reader.RestoreProperties(asset);

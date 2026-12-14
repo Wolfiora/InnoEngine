@@ -6,9 +6,9 @@ using System.Security.Cryptography;
 
 namespace Inno.Tooling.Validation;
 
-internal static class ValidationSupportPack
+internal sealed class ValidationSupportPack
 {
-    internal static void Check(string archive)
+    internal void Check(string archive)
     {
         using ZipArchive zip = ZipFile.OpenRead(archive);
         ZipArchiveEntry runtime = Library("native/");
