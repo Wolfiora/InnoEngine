@@ -587,10 +587,9 @@ public sealed class ToolchainEnvironment
             }
         }
         cancellationToken.ThrowIfCancellationRequested();
-        bool dotnet = Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
         await using OwnedProcess child = await JobResourceManager.instance.StartProcessAsync(
             start,
-            quota: dotnet ? Math.Min(4, JobResourceManager.instance.processCapacity) : 1,
+            quota: ProcessQuota(start),
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
         Task output = ForwardAsync(child.process.StandardOutput, standardOutput);
@@ -600,6 +599,30 @@ public sealed class ToolchainEnvironment
         {
             throw new InvalidOperationException($"'{start.FileName}' failed with exit code {code}.");
         }
+    }
+
+    private static int ProcessQuota(ProcessStartInfo start)
+    {
+        if (!Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            return 1;
+        }
+
+        // Discovery and single-node SDK work must coexist with the live generation they replace.
+        IList<string> arguments = start.ArgumentList;
+        if (arguments is ["--info"])
+        {
+            return 1;
+        }
+        int command = arguments.Count > 0 && Path.GetFileName(arguments[0]).Equals("dotnet.dll", StringComparison.OrdinalIgnoreCase)
+                      ? 1
+                      : 0;
+        if (arguments.Count > command && arguments[command] is "restore" or "msbuild" or "build"
+            && arguments.Contains("-m:1", StringComparer.OrdinalIgnoreCase)
+        ) {
+            return 1;
+        }
+        return Math.Min(4, JobResourceManager.instance.processCapacity);
     }
 
     private static async Task ForwardAsync(

@@ -90,7 +90,7 @@ public sealed class BindingMaterializationTests : IDisposable
         try
         {
             await m_engine.yielded.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            await Task.Delay(TimeSpan.FromSeconds(32));
+            Assert.False(m_engine.reacquired);
             Assert.False(waiting.IsCompleted);
             Assert.False(Directory.Exists(task.IntermediateDirectory));
             File.WriteAllText(task.Source, "public static class PublishedBinding { }");

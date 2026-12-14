@@ -295,9 +295,10 @@ public sealed partial class AutomationTests
     public async Task ExpiredArtifactBytesAreOmittedWithoutChangingSuccessfulReceipt()
     {
         string discovery = Path.Combine(m_project, "ExpiredArtifactEndpoints");
-        await using var fixture = new AutomationServerFixture(m_project, discovery);
+        var clock = new ArtifactClock();
+        await using var fixture = new AutomationServerFixture(m_project, discovery, artifactClock: clock);
         EditorAutomationSession session = await fixture.ready.WaitAsync(TimeSpan.FromSeconds(15));
-        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
         var execute = new EditorAutomationRequest
         {
@@ -311,7 +312,7 @@ public sealed partial class AutomationTests
         Assert.Equal("Succeeded", produced.status);
         Assert.Equal("AQID", produced.artifact!.base64);
         Assert.Equal(new EditorAutomationArtifactDisposition.InlineAvailable(), produced.artifact!.disposition);
-        await Task.Delay(TimeSpan.FromSeconds(61), budget.Token);
+        clock.Advance(TimeSpan.FromSeconds(60));
 
         EditorAutomationResponse replay = await owner.SendAsync(
             ResultRequest(session, execute.requestID),
@@ -869,4 +870,15 @@ public sealed partial class AutomationTests
         operation = operation,
         query = query
     };
+
+    private sealed class ArtifactClock : TimeProvider
+    {
+        private long m_ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Interlocked.Read(ref m_ticks);
+
+        internal void Advance(TimeSpan elapsed) => Interlocked.Add(ref m_ticks, elapsed.Ticks);
+    }
 }

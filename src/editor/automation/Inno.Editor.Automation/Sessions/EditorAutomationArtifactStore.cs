@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Automation;
 
-internal sealed class EditorAutomationArtifactStore
+internal sealed class EditorAutomationArtifactStore(TimeProvider clock)
 {
     private const int CONNECTION_RETAINED_BYTES = EditorAutomationProtocol.MAX_ARTIFACT_BYTES;
     private const int HOST_RETAINED_BYTES = 4 * CONNECTION_RETAINED_BYTES;
@@ -46,7 +46,7 @@ internal sealed class EditorAutomationArtifactStore
             {
                 return new EditorAutomationArtifactDisposition.Omitted(EditorAutomationArtifactOmissionReason.ReadFailure);
             }
-            m_artifacts.Add(requestID, new Artifact(owner, retained, TimeProvider.System.GetTimestamp()));
+            m_artifacts.Add(requestID, new Artifact(owner, retained, clock));
             committed = true;
             return new EditorAutomationArtifactDisposition.InlineAvailable();
         }
@@ -193,11 +193,13 @@ internal sealed class EditorAutomationArtifactStore
     internal sealed class Artifact(
         Guid connectionID,
         EditorActionArtifact payload,
-        long retainedAt
+        TimeProvider clock
     ) {
+        private readonly long m_retainedAt = clock.GetTimestamp();
+
         internal Guid connectionID { get; } = connectionID;
         internal EditorActionArtifact payload { get; } = payload;
-        internal TimeSpan remainingLifetime => LIFETIME - TimeProvider.System.GetElapsedTime(retainedAt);
+        internal TimeSpan remainingLifetime => LIFETIME - clock.GetElapsedTime(m_retainedAt);
         internal bool isRetained { get; set; } = true;
         internal bool isTransferring { get; set; }
     }

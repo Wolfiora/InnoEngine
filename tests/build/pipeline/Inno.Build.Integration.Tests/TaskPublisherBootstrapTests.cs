@@ -69,9 +69,9 @@ public sealed class TaskPublisherBootstrapTests
                     + "</ProjectReference></ItemDefinitionGroup><ItemGroup>" + references + "</ItemGroup></Project>"
                 );
             }
-            (string output, string binlog) first = await BuildAsync(root, configuration);
+            (string output, string binlog) first = await BuildAsync(root, configuration, restore: true);
             string firstOwner = Validate(first.output, first.binlog);
-            (string output, string binlog) second = await BuildAsync(root, configuration);
+            (string output, string binlog) second = await BuildAsync(root, configuration, restore: false);
             string secondOwner = Validate(second.output, second.binlog);
             Assert.NotEqual(firstOwner, secondOwner);
         }
@@ -249,7 +249,8 @@ public sealed class TaskPublisherBootstrapTests
 
     private static async Task<(string output, string binlog)> BuildAsync(
         string root,
-        string configuration
+        string configuration,
+        bool restore
     ) {
         string dotnet = Path.Combine(
             Path.GetFullPath("../../..", RuntimeEnvironment.GetRuntimeDirectory()),
@@ -280,6 +281,10 @@ public sealed class TaskPublisherBootstrapTests
             "-bl:" + binlog
         }) {
             start.ArgumentList.Add(argument);
+        }
+        if (!restore)
+        {
+            start.ArgumentList.Add("--no-restore");
         }
         using Process process = Process.Start(start) ?? throw new InvalidOperationException("MSBuild did not start.");
         Task<string> output = process.StandardOutput.ReadToEndAsync();

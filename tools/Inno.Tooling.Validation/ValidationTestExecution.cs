@@ -95,6 +95,8 @@ public sealed class ValidationTestExecution
         ];
         environment.Add("DOTNET_HOST_PATH", dotnet);
         string[] assemblyEnvironment = environment.SelectMany(item => new[] { "--environment", item.Key + "=" + item.Value }).ToArray();
+        // VSTest resets this on test events, not on repeated xUnit long-running messages.
+        string[] diagnostics = ["--blame", "--blame-hang-timeout", "15m", "--blame-hang-dump-type", "none"];
         string[] settings =
         [
             "--",
@@ -117,7 +119,7 @@ public sealed class ValidationTestExecution
                 "--disable-build-servers",
                 "-m:1",
                 "-nr:false",
-                "--blame",
+                ..diagnostics,
                 "--filter",
                 "ProcessIsolation!=Required",
                 "--logger",
@@ -231,7 +233,7 @@ public sealed class ValidationTestExecution
                             assemblies[owner],
                             "--filter",
                             "(ProcessIsolation=Required)&(FullyQualifiedName=" + name + ")",
-                            "--blame",
+                            ..diagnostics,
                             "--logger",
                             "trx;LogFileName=" + id + ".trx",
                             "--logger",

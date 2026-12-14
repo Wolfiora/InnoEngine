@@ -10,14 +10,15 @@ namespace Inno.Editor.Automation;
 internal sealed class EditorAutomationRequestLedger(
     Guid sessionID,
     int maximumRequests,
-    int maximumResponseBytes
+    int maximumResponseBytes,
+    TimeProvider artifactClock
 ) {
     private readonly EditorAutomationProtocol m_editorAutomationProtocol = new();
     private readonly Lock m_gate = new();
     private readonly Dictionary<Guid, Entry> m_seen = [];
     private readonly Dictionary<Guid, byte[]> m_responses = [];
     private readonly Queue<Guid> m_responseOrder = [];
-    private readonly EditorAutomationArtifactStore m_artifacts = new();
+    private readonly EditorAutomationArtifactStore m_artifacts = new(artifactClock);
     private long m_responseBytes;
 
     internal EditorAutomationResponse? Admit(

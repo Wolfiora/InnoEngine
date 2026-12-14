@@ -94,6 +94,34 @@ public sealed class ToolchainProcessTests : IDisposable
     }
 
     [Fact]
+    public async Task SingleNodeSdkCommandsLeaveCapacityForLiveReaders()
+    {
+        Directory.CreateDirectory(m_root);
+        string executable = ToolchainEnvironment.ResolveExecutable("dotnet");
+        File.WriteAllText(Path.Combine(m_root, "Quota.proj"), """
+            <Project DefaultTargets="Build">
+              <Target Name="Restore" DependsOnTargets="Build" />
+              <Target Name="Build">
+                <WriteLinesToFile File="quota.txt" Lines="$(INNO_JOB_QUOTA)" Overwrite="true" />
+              </Target>
+            </Project>
+            """);
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        foreach (string command in new[] { "msbuild", "restore", "build" })
+        {
+            string receipt = Path.Combine(m_root, "quota.txt");
+            File.Delete(receipt);
+            await m_toolchainEnvironment.RunAsync(
+                executable,
+                [command, "Quota.proj", "-m:1", "-nr:false"],
+                m_root,
+                cancellationToken: budget.Token
+            );
+            Assert.Equal("1", File.ReadAllText(receipt).Trim());
+        }
+    }
+
+    [Fact]
     public async Task RawRunnerRejectsFailedAndAlreadyCanceledTools()
     {
         Directory.CreateDirectory(m_root);
