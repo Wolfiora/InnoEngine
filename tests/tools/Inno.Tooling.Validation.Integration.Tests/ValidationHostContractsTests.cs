@@ -24,6 +24,26 @@ public sealed class ValidationHostContractsTests
         using ValidationRepository repository = await ManagedValidationFixture.CreateAsync();
         string currentHost = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux";
         string otherHost = currentHost == "linux" ? "windows" : "linux";
+        repository.Write("src/services/input/Inno.Input/ProbeManager.cs", """
+            namespace Inno.Input;
+
+            /// <summary>
+            /// Owns the active probe for this process.
+            /// </summary>
+            /// <remarks>
+            /// <lifetime scope="process" tests="Inno.Input.Tests.HostContractProbe"/>
+            /// </remarks>
+            public sealed class ProbeManager
+            {
+                private ProbeManager() {}
+
+                /// <summary>
+                /// Gets the registered probe.
+                /// </summary>
+                public static ProbeManager instance { get; } = new();
+            }
+
+            """);
         string source = $$"""
             using System;
             using System.Runtime.Versioning;
@@ -39,7 +59,7 @@ public sealed class ValidationHostContractsTests
 
                 [Fact]
                 [SupportedOSPlatform("{{currentHost}}")]
-                public void RequiredHost() => Assert.Equal(2, 1 + 1);
+                public void RequiredHost() => Assert.NotNull(Inno.Input.ProbeManager.instance);
 
                 [Fact]
                 public void ExistingGuard()
@@ -55,6 +75,16 @@ public sealed class ValidationHostContractsTests
         using (JsonDocument plan = await repository.PlanAsync())
         {
             Assert.False(plan.RootElement.GetProperty("contexts").TryGetProperty("native", out _));
+            JsonElement input = plan.RootElement.GetProperty("checks")
+                .EnumerateArray()
+                .Single(static check => (
+                    check.GetProperty("kind").GetString() == "test"
+                    && check.GetProperty("owner").GetString() == ManagedValidationFixture.TEST
+                ));
+            Assert.Contains(
+                input.GetProperty("lifecycleMethods").EnumerateArray(),
+                static method => method.GetString() == "Inno.Input.Tests.HostContractProbe.UnsupportedHost"
+            );
         }
         try
         {

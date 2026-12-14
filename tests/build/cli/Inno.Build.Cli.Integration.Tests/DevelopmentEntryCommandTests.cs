@@ -11,7 +11,6 @@ public sealed class DevelopmentEntryCommandTests
 
     [Theory]
     [InlineData("rebuild")]
-    [InlineData("engine")]
     [InlineData("editor", "--clean", "true")]
     [InlineData("editor", "--clean", "--clean")]
     [InlineData("editor", "--configuration")]

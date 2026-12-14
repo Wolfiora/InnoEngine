@@ -63,29 +63,33 @@ public sealed partial class EditorHostTests
         Assert.Equal(0, host.interactions.GetHistory().undoCount);
     }
 
-    [Theory]
-    [InlineData("{\"unknown\":1}")]
-    [InlineData("{\"number\":1,\"number\":2}")]
-    [InlineData("{\"values\":{\"value\":1,\"value\":2}}")]
-    [InlineData("{\"values\":{\"value\":2147483648}}")]
-    [InlineData("{\"values\":{\"value\":1.5}}")]
-    [InlineData("{\"number\":1e999}")]
-    [InlineData("{\"number\":\"1\"}")]
-    [InlineData("{\"data\":\"not base64\"}")]
-    [InlineData("{\"visibility\":\"4\"}")]
-    [InlineData("{\"type\":\"System.String\"}")]
-    [InlineData("{\"child\":{\"$type\":\"System.String\"}}")]
-    [InlineData("null")]
-    [InlineData("{")]
-    public void InvalidJsonArgumentsDoNotRunActionsOrCreateHistory(string json)
+    [Fact]
+    public void InvalidJsonArgumentsDoNotRunActionsOrCreateHistory()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         EditorActionDescriptor descriptor = Assert.Single(host.interactions.Describe("tests/json-argument"));
-        var request = new EditorActionRequest(descriptor.action, descriptor.argumentContract, json);
-        Assert.Equal(EditorActionStatus.InvalidArguments, host.interactions.Query(request).status);
-        Assert.Equal(EditorActionStatus.InvalidArguments, host.interactions.Execute(request).status);
-        Assert.Equal(0, host.interactions.GetHistory().undoCount);
-        Assert.Equal(EditorActionStatus.Canceled, host.interactions.Execute(request, new CancellationToken(true)).status);
+        foreach (string json in new[]
+        {
+            """{"unknown":1}""",
+            """{"number":1,"number":2}""",
+            """{"values":{"value":1,"value":2}}""",
+            """{"values":{"value":2147483648}}""",
+            """{"values":{"value":1.5}}""",
+            """{"number":1e999}""",
+            """{"number":"1"}""",
+            """{"data":"not base64"}""",
+            """{"visibility":"4"}""",
+            """{"type":"System.String"}""",
+            """{"child":{"$type":"System.String"}}""",
+            "null",
+            "{"
+        }) {
+            var request = new EditorActionRequest(descriptor.action, descriptor.argumentContract, json);
+            Assert.Equal(EditorActionStatus.InvalidArguments, host.interactions.Query(request).status);
+            Assert.Equal(EditorActionStatus.InvalidArguments, host.interactions.Execute(request).status);
+            Assert.Equal(0, host.interactions.GetHistory().undoCount);
+            Assert.Equal(EditorActionStatus.Canceled, host.interactions.Execute(request, new CancellationToken(true)).status);
+        }
     }
 
     [Fact]
