@@ -28,6 +28,7 @@ public sealed class BuildPipeline
     private readonly IPlayerSupportPackProvisioner? m_supportPackProvisioner;
     private readonly GenerationCoordinator m_generations;
     private readonly ManagedDeploymentCatalog m_managedDeployments;
+    private readonly ScriptCompiler m_compiler;
 
     /// <summary>
     /// Creates a build pipeline from installed Player Support Packs and platform packagers.
@@ -83,7 +84,7 @@ public sealed class BuildPipeline
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(generations);
         m_generations = generations;
-        ArgumentNullException.ThrowIfNull(compiler);
+        m_compiler = compiler ?? throw new ArgumentNullException(nameof(compiler));
         ArgumentException.ThrowIfNullOrWhiteSpace(supportPackRoot);
         ArgumentNullException.ThrowIfNull(gameTargets);
         ArgumentNullException.ThrowIfNull(managedDeployments);
@@ -222,6 +223,7 @@ public sealed class BuildPipeline
         IGameBuildTarget packager = binding.packager;
         _ = m_managedDeployments.Resolve(deployment ?? packager.defaultManagedDeployment, packager.runtimeIdentifier);
         cancellationToken.ThrowIfCancellationRequested();
+        using IDisposable? workers = m_compiler.RetainWorkersForProcessAdmission();
         return await m_supportPacks.ResolveOrProvisionAsync(
             target,
             packager,
@@ -279,6 +281,7 @@ public sealed class BuildPipeline
             outputDirectory = Path.GetFullPath(request.outputDirectory)
         };
         using IDisposable admission = m_generations.AcquireRead("build a Player");
+        using IDisposable? workers = m_compiler.RetainWorkersForProcessAdmission();
         return await m_game.BuildAsync(snapshot, progress, cancellationToken).ConfigureAwait(false);
     }
 

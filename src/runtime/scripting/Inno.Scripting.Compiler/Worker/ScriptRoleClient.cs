@@ -22,6 +22,7 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
     private readonly string m_directory;
     private readonly Guid m_session;
     private readonly string? m_entryAssembly;
+    private readonly object m_admissionGroup;
     private OwnedProcess? m_worker;
     private ScriptRoleConnection? m_connection;
     private CancellationTokenSource? m_admission;
@@ -45,6 +46,9 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
     /// <param name="entryAssembly">
     /// Optional absolute managed entry assembly for hosts composed separately from the calling executable.
     /// </param>
+    /// <param name="admissionGroup">
+    /// The optional reference identity shared by children that must be retained together.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// The role, root or session is invalid.
     /// </exception>
@@ -52,7 +56,8 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
         ScriptWorkerRole role,
         string projectDirectory,
         Guid sessionID,
-        string? entryAssembly = null
+        string? entryAssembly = null,
+        object? admissionGroup = null
     ) {
         if (!Enum.IsDefined(role))
         {
@@ -69,6 +74,7 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
             throw new ArgumentException("The scripting entry assembly requires an absolute path.", nameof(entryAssembly));
         }
         m_entryAssembly = entryAssembly;
+        m_admissionGroup = admissionGroup ?? new object();
         m_role = role;
         m_directory = Path.GetFullPath(projectDirectory);
         m_session = sessionID;
@@ -243,6 +249,16 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
         }
     }
 
+    internal IDisposable RetainForProcessAdmission() => JobResourceManager.instance.RetainProcessGroupForAdmission(m_admissionGroup);
+
+    internal Task RetireWhenIdleAsync()
+    {
+        lock (m_sync)
+        {
+            return m_busy ? Task.CompletedTask : RetireLockedAsync();
+        }
+    }
+
     private async Task ReleaseAfterExitAsync(
         OwnedProcess worker,
         ProcessComputeLease compute
@@ -290,7 +306,7 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
         start.Environment[ScriptRoleConnection.SECRET_NAME] = Convert.ToBase64String(secret);
         try
         {
-            m_worker = JobResourceManager.instance.StartProcess(start, quota, cancellationToken);
+            m_worker = JobResourceManager.instance.StartProcess(start, m_admissionGroup, quota, cancellationToken);
             return new ScriptRoleConnection(
                 m_worker.process.StandardOutput.BaseStream,
                 m_worker.process.StandardInput.BaseStream,

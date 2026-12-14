@@ -154,7 +154,7 @@ internal sealed class ValidationInputs
                         root,
                         null,
                         new UTF8Encoding(false, true).GetString(link),
-                        cancellationToken
+                        cancellationToken: cancellationToken
                     ).ConfigureAwait(false);
                     if (identity.Trim() != metadata[2])
                     {
@@ -180,7 +180,7 @@ internal sealed class ValidationInputs
                 root,
                 null,
                 string.Join('\n', blobs.Select(static pair => QuoteGitPath(pair.Key))) + "\n",
-                cancellationToken
+                cancellationToken: cancellationToken
             ).ConfigureAwait(false);
             string[] identities = content.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
             if (identities.Length != blobs.Count)
@@ -200,7 +200,7 @@ internal sealed class ValidationInputs
                     root,
                     null,
                     string.Join('\n', different.Select(static pair => QuoteGitPath(pair.Key))) + "\n",
-                    cancellationToken
+                    cancellationToken: cancellationToken
                 ).ConfigureAwait(false);
                 string[] rawIdentities = raw.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
                 if (rawIdentities.Length != different.Length)

@@ -107,11 +107,12 @@ public sealed class ToolchainProcessTests : IDisposable
             </Project>
             """);
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var singleNode = new ToolchainEnvironment(allowParallelism: false);
         foreach (string command in new[] { "msbuild", "restore", "build" })
         {
             string receipt = Path.Combine(m_root, "quota.txt");
             File.Delete(receipt);
-            await m_toolchainEnvironment.RunAsync(
+            await singleNode.RunAsync(
                 executable,
                 [command, "Quota.proj", "-m:1", "-nr:false"],
                 m_root,

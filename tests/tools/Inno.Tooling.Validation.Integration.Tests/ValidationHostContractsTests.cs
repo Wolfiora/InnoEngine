@@ -69,6 +69,10 @@ public sealed class ValidationHostContractsTests
             }
             throw;
         }
+        string[] progress = File.ReadAllLines(repository.PathOf("artifacts/run/managed-trx/test-progress.log"));
+        Assert.Contains("Inno.Input.Tests.HostContractProbe.ExistingGuard", progress);
+        Assert.Contains("Inno.Input.Tests.HostContractProbe.RequiredHost", progress);
+        Assert.Contains("Inno.Input.Tests.HostContractProbe.UnsupportedHost", progress);
         using (JsonDocument receipt = JsonDocument.Parse(
             File.ReadAllText(repository.PathOf("artifacts/run/managed-trx/host-contracts.json"))
         )) {

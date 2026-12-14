@@ -813,7 +813,12 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 preparation.CancelAfter(PREPARATION_TIMEOUT);
                 claim = await m_workerBudget.ReserveExecutionAsync(preparation.Token).ConfigureAwait(false);
                 preparation.Token.ThrowIfCancellationRequested();
-                var slot = new ProcessSlot(identity, ScriptExecutionProcess.Start(m_launch()), artifactLease, claim)
+                var slot = new ProcessSlot(
+                    identity,
+                    ScriptExecutionProcess.Start(m_launch(), m_workerBudget.admissionGroup),
+                    artifactLease,
+                    claim
+                )
                 {
                     checkpointSource = checkpoint?.source,
                     sourceVersion = checkpoint?.version

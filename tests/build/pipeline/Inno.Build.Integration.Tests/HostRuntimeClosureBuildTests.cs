@@ -13,7 +13,7 @@ namespace Inno.Build.Integration.Tests;
 public sealed class HostRuntimeClosureBuildTests
 {
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
 
     [Theory]
     [InlineData(false)]

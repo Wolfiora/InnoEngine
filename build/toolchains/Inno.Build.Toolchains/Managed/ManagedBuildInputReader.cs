@@ -16,7 +16,7 @@ internal sealed class ManagedBuildInputReader
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly ManagedInputEvaluatorPreparation m_managedInputEvaluatorPreparation = new();
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
 
     internal async ValueTask<ManagedBuildInputCapture> CaptureAsync(
         NativeBuildContext context,

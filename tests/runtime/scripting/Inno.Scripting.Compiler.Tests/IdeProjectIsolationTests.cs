@@ -15,7 +15,7 @@ namespace Inno.Scripting.Compiler.Tests;
 public sealed class IdeProjectIsolationTests
 {
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
 
     /// <summary>
     /// Replaces a stale analyzer without modifying the image held by an existing IDE reader.

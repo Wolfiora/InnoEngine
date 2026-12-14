@@ -682,6 +682,7 @@ public sealed class ScriptReloadHost : IDisposable
             m_assets.Update();
             m_assets.Rescan();
         }
+        using IDisposable retention = m_authoring.workerBudget.RetainForProcessAdmission();
         m_compiler.GenerateProjectFiles(compilation);
     }
 
@@ -889,6 +890,7 @@ public sealed class ScriptReloadHost : IDisposable
             ScriptCompilationResult result;
             try
             {
+                using IDisposable retention = m_authoring.workerBudget.RetainForProcessAdmission();
                 // TryCompilePending already reconciled the live catalog. An isolated Plugin
                 // generation still owns its own source mounts and artifact leases.
                 IAssetSourceSnapshot sources = m_plugins.compilationAssets ?? (IAssetSourceSnapshot)m_assets;

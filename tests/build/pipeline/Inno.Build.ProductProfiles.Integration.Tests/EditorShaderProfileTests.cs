@@ -49,7 +49,7 @@ public sealed class EditorShaderProfileTests
             "-p:ArtifactsPath=" + outputs.directory
         ];
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        await m_toolchainEnvironment.RunAsync(
+        await new ToolchainEnvironment(allowParallelism: false).RunAsync(
             host,
             ["restore", backend, "--disable-build-servers", "-m:1", "-nr:false", ..buildProperties],
             root,

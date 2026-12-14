@@ -169,7 +169,7 @@ public sealed class StaticGraphRestoreTests
                 </Project>
                 """);
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-            await m_toolchainEnvironment.RunAsync(
+            await new ToolchainEnvironment(allowParallelism: false).RunAsync(
                 host,
                 ["msbuild", driver, "-t:Verify", "-m:1", "-nodeReuse:false", "-nologo", "-v:minimal"],
                 root,

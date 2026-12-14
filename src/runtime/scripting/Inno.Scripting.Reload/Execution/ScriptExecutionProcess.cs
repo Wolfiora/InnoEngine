@@ -19,8 +19,10 @@ internal sealed class ScriptExecutionProcess
     private readonly byte[] m_secret;
     private bool m_released;
 
-    private ScriptExecutionProcess(ProcessStartInfo launch)
-    {
+    private ScriptExecutionProcess(
+        ProcessStartInfo launch,
+        object admissionGroup
+    ) {
         string pipeName = Guid.NewGuid().ToString("N");
         var pipe = new NamedPipeServerStream(
             pipeName,
@@ -36,7 +38,7 @@ internal sealed class ScriptExecutionProcess
             launch.ArgumentList.Add(ScriptExecutionWorker.ARGUMENT);
             launch.Environment[ScriptExecutionWorker.PIPE_VARIABLE] = pipeName;
             launch.Environment[ScriptExecutionWorker.SECRET_VARIABLE] = Convert.ToHexString(secret);
-            m_process = JobResourceManager.instance.StartProcess(launch);
+            m_process = JobResourceManager.instance.StartProcess(launch, admissionGroup);
             m_pipe = pipe;
             m_secret = secret;
         }
@@ -109,5 +111,8 @@ internal sealed class ScriptExecutionProcess
         }
     }
 
-    internal static ScriptExecutionProcess Start(ProcessStartInfo launch) => new(launch);
+    internal static ScriptExecutionProcess Start(
+        ProcessStartInfo launch,
+        object admissionGroup
+    ) => new(launch, admissionGroup);
 }

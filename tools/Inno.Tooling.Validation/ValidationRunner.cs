@@ -635,6 +635,7 @@ internal sealed class ValidationRunner
                                             ],
                                             plan.root,
                                             Path.Combine(directory, contextID + "-clean.log"),
+                                            allowParallelism: false,
                                             cancellationToken: cancellationToken
                                         ).ConfigureAwait(false);
                                     }

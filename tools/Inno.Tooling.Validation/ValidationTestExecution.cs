@@ -95,8 +95,15 @@ public sealed class ValidationTestExecution
         ];
         environment.Add("DOTNET_HOST_PATH", dotnet);
         string[] assemblyEnvironment = environment.SelectMany(item => new[] { "--environment", item.Key + "=" + item.Value }).ToArray();
-        // VSTest resets this on test events, not on repeated xUnit long-running messages.
-        string[] diagnostics = ["--blame", "--blame-hang-timeout", "15m", "--blame-hang-dump-type", "none"];
+        string progress = Path.Combine(results, "test-progress.log");
+        string[] diagnostics =
+        [
+            "--blame",
+            "--test-adapter-path",
+            Path.GetDirectoryName(logger)!,
+            "--logger",
+            "InnoProgress;Progress=" + progress
+        ];
         string[] settings =
         [
             "--",
@@ -133,7 +140,7 @@ public sealed class ValidationTestExecution
                     .Select(pair => "-p:" + pair.Key + "=" + pair.Value),
                 ..sharedEnvironment,
                 ..settings
-            ], root, sharedLog, cancellationToken: cancellationToken).ConfigureAwait(false);
+            ], root, sharedLog, progressFile: progress, cancellationToken: cancellationToken).ConfigureAwait(false);
             Record("Shared", solution);
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
@@ -245,6 +252,7 @@ public sealed class ValidationTestExecution
                         ],
                         root,
                         Path.Combine(results, id + ".log"),
+                        progressFile: progress,
                         cancellationToken: cancellationToken
                     ).ConfigureAwait(false);
                     Verify(Path.Combine(results, id + ".trx"), name);

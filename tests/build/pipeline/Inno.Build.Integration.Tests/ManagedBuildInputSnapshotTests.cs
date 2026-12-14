@@ -183,7 +183,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
         Assert.False(File.Exists(marker));
 
         Task RestoreOrdinaryAsync()
-            => m_toolchainEnvironment.RunAsync(
+            => new ToolchainEnvironment(allowParallelism: false).RunAsync(
                 sdk.hostPath,
                 [sdk.cliPath, "restore", project, "--disable-build-servers", "-m:1", "-nodeReuse:false", "--nologo", "-v:quiet"],
                 m_root,
@@ -336,7 +336,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
             File.ReadAllText(Path.Combine(Path.GetDirectoryName(execution.project)!, "App.cs")),
             StringComparison.Ordinal
         );
-        await m_toolchainEnvironment.RunAsync(
+        await new ToolchainEnvironment(allowParallelism: false).RunAsync(
             sdk.hostPath,
             [
                 sdk.cliPath,

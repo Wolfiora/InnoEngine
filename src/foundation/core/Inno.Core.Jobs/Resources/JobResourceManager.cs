@@ -26,8 +26,7 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
     private readonly JobLane m_shutdown;
     private readonly JobComputeBudget m_compute;
     private readonly SemaphoreSlim m_dedicated;
-    private readonly SemaphoreSlim m_processes;
-    private readonly SemaphoreSlim m_launch;
+    private readonly JobProcessBudget m_processes;
     private readonly SemaphoreSlim m_pending;
 
     private JobResourceManager()
@@ -54,8 +53,7 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
         m_io = new JobLane(GetGate("IO", MAX_PENDING), JobComputeBudget.IO, m_compute);
         m_shutdown = new JobLane(GetGate("Retirement", MAX_PENDING), GetGate("Shutdown", 1));
         m_dedicated = GetGate("Dedicated", dedicatedCapacity);
-        m_processes = GetGate("Processes", processCapacity);
-        m_launch = GetGate("Launch", 1);
+        m_processes = new JobProcessBudget(m_state, processCapacity);
         m_pending = GetGate("Pending", MAX_PENDING);
     }
 
@@ -195,7 +193,10 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
     public Task<T> RunIOAsync<T>(
         Func<Task<T>> work,
         CancellationToken cancellationToken = default
-    ) => m_io.SubmitWaitAsync(work, cancellationToken);
+    ) {
+        ArgumentNullException.ThrowIfNull(work);
+        return m_io.SubmitWaitAsync(m_processes.CarryRetention(work), cancellationToken);
+    }
 
     /// <summary>
     /// Starts an asynchronous callback without holding a compute permit during the wait.
@@ -215,7 +216,14 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
     public Task RunIOAsync(
         Func<Task> work,
         CancellationToken cancellationToken = default
-    ) => m_io.SubmitWaitAsync(work, cancellationToken);
+    ) {
+        ArgumentNullException.ThrowIfNull(work);
+        return RunIOAsync(async () =>
+        {
+            await work().ConfigureAwait(false);
+            return true;
+        }, cancellationToken);
+    }
 
     /// <summary>
     /// Starts retirement work using capacity reserved independently of background and frame jobs.

@@ -38,11 +38,21 @@ internal sealed class ScriptCompilerSession(ScriptCompilerOptions options) : IDi
 
     internal int? processID => m_client.processID;
 
+    internal IDisposable? RetainForSdkAdmission()
+        => JobResourceManager.instance.processCapacity > 1
+           ? m_client.RetainForProcessAdmission()
+           : null;
+
     internal void Prewarm()
     {
+        if (JobResourceManager.instance.processCapacity == 1)
+        {
+            return;
+        }
         CancellationToken token = m_lifetime.Token;
         m_warmup ??= JobResourceManager.instance.RunIOAsync(async () =>
         {
+            using IDisposable? workers = options.retainWorkersForSdkAdmission?.Invoke();
             ScriptCompilationManifest manifest = await new ScriptManifestCapture(options)
                 .CaptureAsync(new ScriptSourceSet([], [], [], [], true), null, token)
                 .ConfigureAwait(false);
@@ -118,12 +128,24 @@ internal sealed class ScriptCompilerSession(ScriptCompilerOptions options) : IDi
         }
     }
 
-    private Task<byte[]> SendAsync(
+    private async Task<byte[]> SendAsync(
         ScriptCompilerRequest request,
         CancellationToken cancellationToken
-    ) => m_client.RequestAsync(
-        Interlocked.Increment(ref m_revision),
-        JsonSerializer.SerializeToUtf8Bytes(request, ScriptCompilerJsonContext.Default.ScriptCompilerRequest),
-        cancellationToken
-    );
+    ) {
+        try
+        {
+            return await m_client.RequestAsync(
+                Interlocked.Increment(ref m_revision),
+                JsonSerializer.SerializeToUtf8Bytes(request, ScriptCompilerJsonContext.Default.ScriptCompilerRequest),
+                cancellationToken
+            ).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (JobResourceManager.instance.processCapacity == 1)
+            {
+                await m_client.RetireWhenIdleAsync().ConfigureAwait(false);
+            }
+        }
+    }
 }

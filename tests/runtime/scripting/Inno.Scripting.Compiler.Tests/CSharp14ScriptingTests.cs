@@ -29,7 +29,7 @@ public sealed class CSharp14ScriptingTests
 {
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
 
     [Fact]
     public void CollectionBoundsFreshGenerationAndAssemblyEntriesTogetherAndRetainsLiveOutputs()
@@ -441,7 +441,7 @@ public sealed class CSharp14ScriptingTests
         string directory
     ) {
         var dotNetSdkEnvironment = new DotNetSdkEnvironment();
-        var toolchainEnvironment = new ToolchainEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment(allowParallelism: false);
         using var output = new StringWriter();
         using var errors = new StringWriter();
         try

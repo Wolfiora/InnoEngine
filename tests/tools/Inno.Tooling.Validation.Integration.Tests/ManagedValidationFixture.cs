@@ -40,7 +40,8 @@ internal sealed class ManagedValidationFixture
         {
             "tools/Inno.Tooling.Validation/ValidationTestExecution.cs",
             LOGGER,
-            "tests/support/Inno.Testing.Discovery.TestLogger/DiscoveryLogger.cs"
+            "tests/support/Inno.Testing.Discovery.TestLogger/DiscoveryLogger.cs",
+            "tests/support/Inno.Testing.Discovery.TestLogger/TestProgressLogger.cs"
         }) {
             repository.Write(path, File.ReadAllText(Path.Combine(source, path)));
         }

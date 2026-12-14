@@ -18,6 +18,7 @@ using Inno.Build;
 using Inno.Core.Serialization;
 using Inno.Plugins;
 using Inno.Scripting.Compiler;
+using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 using Inno.Testing.Scripting;
 
@@ -163,6 +164,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         ScriptCompilationResult first = m_fixture.CompilePending(reload);
         Assert.True(first.success, FormatDiagnostics(first));
         Assert.True(reload.ApplyPendingReload());
+        int? authoringProcessID = reload.authoring.processID;
         string packageCache = Path.Combine(m_fixture.projectRoot, "PackageCache");
         string dependency = Assert.Single(
             Directory.EnumerateFiles(packageCache, "Fixture.Projection.dll", SearchOption.AllDirectories)
@@ -193,6 +195,14 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
             """);
         ScriptCompilationResult failed = m_fixture.CompilePending(reload);
         Assert.False(failed.success);
+        if (Environment.GetEnvironmentVariable("INNO_JOB_QUOTA") == "1")
+        {
+            Assert.Contains("requested 1, available 0, capacity 1; holders:", FormatDiagnostics(failed), StringComparison.Ordinal);
+            Assert.Equal(authoringProcessID, reload.authoring.processID);
+            Assert.False(reload.ApplyPendingReload());
+            AssertActiveVersion(reload, m_fixture, "PackageScript", 7);
+            return;
+        }
         Assert.Contains("NU1101", FormatDiagnostics(failed), StringComparison.Ordinal);
         Assert.False(reload.ApplyPendingReload());
         AssertActiveVersion(reload, m_fixture, "PackageScript", 7);
@@ -214,6 +224,86 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         File.WriteAllBytes(dependency, packageBytes);
         ScriptCompilationResult repaired = m_fixture.CompilePending(reload);
         Assert.True(repaired.success, FormatDiagnostics(repaired));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("ProcessIsolation", "Required")]
+    public void ResidentWorkerCannotBlockReplacementOfLiveAuthoring(bool compilerWorker)
+    {
+        using var fixture = new ScriptingFixture(useCompilerWorker: compilerWorker);
+        string feed = Path.Combine(fixture.projectRoot, "EmptyFeed");
+        Directory.CreateDirectory(feed);
+        ConfigurePackageFeed(fixture.projectRoot, feed);
+        fixture.Write("Runtime/PackageScript.cs", """
+            using InnoEngine.Scene;
+            using InnoEngine.Serialization;
+
+            public sealed class PackageScript : GameBehavior
+            {
+                [SerializableProperty]
+                public int version { get; set; } = 7;
+            }
+            """);
+        using ScriptReloadHost reload = fixture.CreateReloadHost();
+        fixture.compiler.Prewarm();
+        reload.Start();
+        ScriptCompilationResult first = CompilePending();
+        Assert.True(first.success, FormatDiagnostics(first));
+        Assert.True(reload.ApplyPendingReload());
+        int authoring = Assert.IsType<int>(reload.authoring.processID);
+        string? capacity = Environment.GetEnvironmentVariable("INNO_JOB_QUOTA");
+        using var execution = new PreviewExecutionProject(fixture);
+        var identity = new ScriptExecutionIdentity(typeof(AuthoringTestHost).Module.ModuleVersionId, Guid.NewGuid(), 1);
+        if (!compilerWorker && capacity != "1")
+        {
+            Assert.True(AwaitOnOwnerThread(execution.supervisor.StageCompilationAsync(identity, fixture.projectRoot, first).AsTask()));
+            Assert.True(execution.supervisor.TryPublish(identity, null));
+        }
+        else if (capacity == "1")
+        {
+            Assert.Null(fixture.compiler.processID);
+        }
+        else
+        {
+            Assert.IsType<int>(fixture.compiler.processID);
+        }
+
+        WritePackageDefinition(
+            Path.Combine(fixture.projectRoot, "Assets", "Runtime"),
+            "Fixture.Replacement",
+            ScriptAssemblyScope.Runtime,
+            "Fixture.Missing@1.0.0"
+        );
+        ScriptCompilationResult failed = CompilePending();
+        Assert.False(failed.success);
+        Assert.Contains(
+            capacity is "1" or "2" ? $"requested 1, available 0, capacity {capacity}; holders:" : "NU1101",
+            FormatDiagnostics(failed),
+            StringComparison.Ordinal
+        );
+        Assert.False(reload.ApplyPendingReload());
+        Assert.Equal(authoring, reload.authoring.processID);
+        AssertActiveVersion(reload, fixture, "PackageScript", 7);
+        if (!compilerWorker && capacity != "1")
+        {
+            Assert.True(execution.supervisor.HasAuthority(identity));
+        }
+
+        ScriptCompilationResult CompilePending()
+        {
+            fixture.Rescan();
+            reload.RecompileScripting();
+            Assert.True(reload.TryCompilePending(out Task<ScriptCompilationResult>? compilation));
+            return AwaitOnOwnerThread(compilation!);
+        }
+
+        TResult AwaitOnOwnerThread<TResult>(Task<TResult> task)
+        {
+            Assert.True(SpinWait.SpinUntil(() => task.IsCompleted, TimeSpan.FromSeconds(30)));
+            return task.GetAwaiter().GetResult();
+        }
     }
 
     [Fact]

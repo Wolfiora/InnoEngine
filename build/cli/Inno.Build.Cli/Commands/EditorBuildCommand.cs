@@ -9,7 +9,7 @@ internal sealed class EditorBuildCommand
 {
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly ProductCleanExecutor m_productCleanExecutor = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
 
     internal async Task RunAsync(
         BuildCommandContext context,

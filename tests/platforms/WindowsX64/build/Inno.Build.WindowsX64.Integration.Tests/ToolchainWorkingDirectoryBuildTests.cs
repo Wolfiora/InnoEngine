@@ -102,7 +102,7 @@ public sealed class ToolchainWorkingDirectoryBuildTests
                 return 0;
                 """);
             IReadOnlyDictionary<string, string?> environment = m_dotNetSdkEnvironment.Create(dotnet);
-            await m_toolchainEnvironment.RunAsync(
+            await new ToolchainEnvironment(allowParallelism: false).RunAsync(
                 dotnet,
                 ["build", project, "--disable-build-servers", "-m:1", "-nr:false", "-p:UseSharedCompilation=false"],
                 repository,

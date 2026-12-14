@@ -110,7 +110,7 @@ public sealed partial class JobResourceManager
     public OwnedProcess StartEntry(
         ProcessStartInfo start,
         CancellationToken cancellationToken = default
-    ) => LaunchAsync(start, 1, independent: true, wait: false, null, cancellationToken).GetAwaiter().GetResult();
+    ) => LaunchAsync(start, 1, 1, independent: true, wait: false, null, null, cancellationToken).GetAwaiter().GetResult();
 
     /// <summary>
     /// Starts a protocol worker immediately. The caller owns both protocol streams through exit.
@@ -134,7 +134,35 @@ public sealed partial class JobResourceManager
         ProcessStartInfo start,
         int quota = 1,
         CancellationToken cancellationToken = default
-    ) => LaunchAsync(start, quota, independent: false, wait: false, null, cancellationToken).GetAwaiter().GetResult();
+    ) => LaunchAsync(start, quota, quota, independent: false, wait: false, null, null, cancellationToken).GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Starts a child without waiting and registers its grant in an owner-defined lifetime group.
+    /// </summary>
+    /// <param name="start">
+    /// The exclusive launch settings, including the caller's stream configuration.
+    /// </param>
+    /// <param name="group">
+    /// The reference identity used by operations that must retain this child.
+    /// </param>
+    /// <param name="quota">
+    /// The positive number of child capacity units required together.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels launch or stops the running tree.
+    /// </param>
+    /// <returns>
+    /// The child lease after successful admission and launch.
+    /// </returns>
+    public OwnedProcess StartProcess(
+        ProcessStartInfo start,
+        object group,
+        int quota = 1,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(group);
+        return LaunchAsync(start, quota, quota, independent: false, wait: false, null, group, cancellationToken).GetAwaiter().GetResult();
+    }
 
     /// <summary>
     /// Waits for sufficient capacity and starts a child whose streams are managed by the caller.
@@ -158,7 +186,58 @@ public sealed partial class JobResourceManager
         ProcessStartInfo start,
         int quota = 1,
         CancellationToken cancellationToken = default
-    ) => LaunchAsync(start, quota, independent: false, wait: true, null, cancellationToken);
+    ) => LaunchAsync(start, quota, quota, independent: false, wait: true, null, null, cancellationToken);
+
+    /// <summary>
+    /// Starts a tool with one or more whole capacity units, without waiting for optional parallelism.
+    /// </summary>
+    /// <param name="start">
+    /// The exclusive tool settings. Jobs supplies the granted concurrency to the child.
+    /// </param>
+    /// <param name="allowParallelism">
+    /// Allows up to four units when available; otherwise the tool receives one unit.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels a queued launch or terminates a running tree.
+    /// </param>
+    /// <returns>
+    /// The child lease after admission and launch.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The queue is full, launch fails, or the minimum cannot fit alongside a retained child.
+    /// </exception>
+    public Task<OwnedProcess> StartToolProcessAsync(
+        ProcessStartInfo start,
+        bool allowParallelism,
+        CancellationToken cancellationToken = default
+    ) => LaunchAsync(
+        start,
+        1,
+        allowParallelism ? Math.Min(4, processCapacity) : 1,
+        independent: false,
+        wait: true,
+        null,
+        null,
+        cancellationToken
+    );
+
+    /// <summary>
+    /// Keeps admission from depending on the exit of children in an owner-defined lifetime group.
+    /// </summary>
+    /// <param name="group">
+    /// The same reference identity used to start the group's children.
+    /// </param>
+    /// <returns>
+    /// A scope to dispose in the same logical flow, in reverse acquisition order.
+    /// </returns>
+    /// <remarks>
+    /// Admission rejects requests that cannot progress beside the group's live grants, including through Jobs IO.
+    /// </remarks>
+    public IDisposable RetainProcessGroupForAdmission(object group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return m_processes.Retain(group);
+    }
 
     /// <summary>
     /// Runs a noninteractive tool, draining both output pipes concurrently.
@@ -231,9 +310,11 @@ public sealed partial class JobResourceManager
         await using OwnedProcess child = await LaunchAsync(
             start,
             quota,
+            quota,
             independent: false,
             wait: true,
             launcher is null ? null : StartPlatform,
+            null,
             cancellationToken
         ).ConfigureAwait(false);
         using StreamReader standardOutput = output ?? child.process.StandardOutput;
@@ -269,9 +350,11 @@ public sealed partial class JobResourceManager
     private async Task<OwnedProcess> LaunchAsync(
         ProcessStartInfo start,
         int quota,
+        int maximumQuota,
         bool independent,
         bool wait,
         Func<ProcessStartInfo, Process>? launcher,
+        object? group,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(start);
@@ -294,13 +377,13 @@ public sealed partial class JobResourceManager
             {
                 (CancellationTokenSource stop, CountdownEvent outstanding, Dictionary<object, int> children)? entry = GetEntry();
                 entry?.stop.Token.ThrowIfCancellationRequested();
-                claim = new ProcessClaim(m_processes, quota, m_state, entry, cancellationToken);
+                claim = new ProcessClaim(m_processes, m_state, entry, cancellationToken);
             }
 
-            await claim.ReserveAsync(m_launch, wait).ConfigureAwait(false);
+            await claim.ReserveAsync(start.FileName, quota, maximumQuota, wait, group).ConfigureAwait(false);
             if (!independent)
             {
-                string grant = quota.ToString(CultureInfo.InvariantCulture);
+                string grant = claim.quota.ToString(CultureInfo.InvariantCulture);
                 start.Environment[QUOTA_VARIABLE] = grant;
                 start.Environment["DOTNET_PROCESSOR_COUNT"] = grant;
                 start.Environment["CMAKE_BUILD_PARALLEL_LEVEL"] = grant;

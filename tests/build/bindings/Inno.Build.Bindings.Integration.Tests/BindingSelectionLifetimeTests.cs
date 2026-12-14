@@ -12,7 +12,7 @@ namespace Inno.Build.Bindings.Integration.Tests;
 
 public sealed class BindingSelectionLifetimeTests
 {
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
 
     [Fact]
     public async Task PublicationWithoutItsCompiledSelectionFailsBeforePreparingTheTaskRuntime()

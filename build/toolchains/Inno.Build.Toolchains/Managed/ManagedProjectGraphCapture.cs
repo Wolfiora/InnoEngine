@@ -18,7 +18,7 @@ public sealed class ManagedProjectGraphCapture
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
     private readonly ManagedInputEvaluatorPreparation m_managedInputEvaluatorPreparation = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
 
     /// <summary>
     /// Captures effective properties, references, source items and imports using the shared SDK evaluator.

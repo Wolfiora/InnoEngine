@@ -59,6 +59,7 @@ public sealed class ScriptCompiler : IDisposable
             compilationEnvironment = options.compilationEnvironment,
             workerHost = options.workerHost,
             workerEntryAssembly = options.workerEntryAssembly,
+            retainWorkersForSdkAdmission = options.retainWorkersForSdkAdmission,
             presentationCompiler = options.presentationCompiler
         };
         if (m_options.workerHost is not null)
@@ -79,6 +80,19 @@ public sealed class ScriptCompiler : IDisposable
     /// Gets the current resident compiler process identifier while connected.
     /// </summary>
     public int? processID => m_session?.processID;
+
+    /// <summary>
+    /// Declares that tool admission must not depend on the exit of this project's live script workers.
+    /// </summary>
+    /// <returns>
+    /// A scope to dispose when the operation completes.
+    /// </returns>
+    public IDisposable? RetainWorkersForProcessAdmission()
+    {
+        IDisposable? workers = m_options.retainWorkersForSdkAdmission?.Invoke();
+        IDisposable? compiler = m_session?.RetainForSdkAdmission();
+        return workers is null ? compiler : compiler is null ? workers : new WorkerRetention(compiler, workers);
+    }
 
     /// <summary>
     /// Gets the additional source extensions supplied by the selected Editor presentation compiler.
@@ -146,6 +160,8 @@ public sealed class ScriptCompiler : IDisposable
         ScriptCompilationManifest manifest;
         if (compilation is null)
         {
+            using IDisposable? workers = m_options.retainWorkersForSdkAdmission?.Invoke();
+            using IDisposable? retention = m_session?.RetainForSdkAdmission();
             ScriptSourceSet sources = m_sourceDiscovery.Discover(
                 m_assets,
                 m_plugins,
@@ -318,4 +334,17 @@ public sealed class ScriptCompiler : IDisposable
     /// Retires this project's resident compiler and cancels startup work.
     /// </summary>
     public void Dispose() => m_session?.Dispose();
+
+    private sealed class WorkerRetention(
+        IDisposable compiler,
+        IDisposable workers
+    ) : IDisposable
+    {
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            compiler.Dispose();
+            workers.Dispose();
+        }
+    }
 }

@@ -27,7 +27,7 @@ internal sealed partial class NativeBindingsVerification
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly ProductNativeDeployment m_productNativeDeployment = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
 
     internal async Task<int> RunAsync(
         string[] args,
