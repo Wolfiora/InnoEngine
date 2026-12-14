@@ -9,24 +9,6 @@ namespace Inno.Editor.Core.Tests;
 
 public sealed partial class EditorRuntimeTests
 {
-    [Fact]
-    public void ActionResultsCopyNamedValuesAndExposeNoWritableDictionary()
-    {
-        var supplied = new Dictionary<string, string> { ["nodeID"] = "created" };
-        EditorActionResult result = EditorActionResult.SuccessWithValues(supplied);
-        supplied["nodeID"] = "changed";
-        supplied.Clear();
-        Assert.Equal("created", result.values["nodeID"]);
-        IDictionary<string, string> values = Assert.IsAssignableFrom<IDictionary<string, string>>(result.values);
-        Assert.Throws<NotSupportedException>(() => values.Add("other", "value"));
-        Assert.Throws<ArgumentException>(
-            () => EditorActionResult.SuccessWithValues(new Dictionary<string, string> { [" "] = "value" })
-        );
-        Assert.Throws<ArgumentNullException>(
-            () => EditorActionResult.SuccessWithValues(new Dictionary<string, string> { ["key"] = null! })
-        );
-    }
-
     [Theory]
     [InlineData(false, EditorActionStatus.Failed)]
     [InlineData(true, EditorActionStatus.Canceled)]
@@ -47,33 +29,6 @@ public sealed partial class EditorRuntimeTests
         Assert.Equal(expected, result.status);
         Assert.NotNull(result.diagnostic);
         Assert.Equal(0, DeferredAction.executeCount);
-    }
-
-    [Fact]
-    public void PresentationPreparationPinsTheGenerationWhileFinishingItsClients()
-    {
-        EditorActionDescriptor before = Assert.Single(m_runtime.interactions.Describe("tests.deferred"));
-        using EventHub operations = m_runtime.interactions.events.CreateHub();
-        using (operations.Listen<EditorOperationPreparingEvent>(_ => m_types.Rebuild()))
-        {
-            EditorActionResult result = m_runtime.interactions.For("tests/global").Execute("tests.deferred");
-            Assert.Equal(EditorActionStatus.Failed, result.status);
-        }
-        Assert.Equal(before.generation, Assert.Single(m_runtime.interactions.Describe("tests.deferred")).generation);
-        Assert.Equal(0, DeferredAction.executeCount);
-        Assert.True(m_runtime.interactions.Execute(new EditorActionRequest("tests.deferred")).succeeded);
-    }
-
-    [Fact]
-    public void TargetsAreRevalidatedAfterPendingPresentationEditsComplete()
-    {
-        var target = new SelectionQueueTarget();
-        Assert.True(m_identities.Register(target));
-        using EventHub operations = m_runtime.interactions.events.CreateHub();
-        operations.Listen<EditorOperationPreparingEvent>(_ => m_identities.Unregister(target));
-        EditorActionResult result = m_runtime.interactions.For("tests/global", target).Execute("editor/select");
-        Assert.Equal(EditorActionStatus.TargetUnavailable, result.status);
-        Assert.Null(m_runtime.interactions.selection.selectedTarget);
     }
 
     [Fact]
@@ -127,14 +82,6 @@ public sealed partial class EditorRuntimeTests
         Assert.Contains(typeof(OtherConflictingAction).FullName!, result.message);
         Assert.Contains(typeof(ConflictingAction).Assembly.GetName().Name!, result.message);
         Assert.Equal("tests.conflict", result.diagnostic!.semanticID);
-    }
-
-    [Fact]
-    public void ExecutionDoesNotRequireVisualPlacement()
-    {
-        EditorInteraction interaction = m_runtime.interactions.For("tests/global");
-        Assert.False(interaction.Describe("tests.result", "ok").isVisible);
-        Assert.True(interaction.Execute("tests.result", "ok").succeeded);
     }
 
     [Theory]

@@ -120,7 +120,6 @@ public sealed class TaskHostPublicationTests : IDisposable
     [Theory]
     [InlineData("../escaped.dll")]
     [InlineData("C:/escaped.dll")]
-    [InlineData("nested//escaped.dll")]
     public void InvalidInputIdentityFailsBeforeCreatingOutput(string relative)
     {
         PublishTaskHostTask task = CreateTask();

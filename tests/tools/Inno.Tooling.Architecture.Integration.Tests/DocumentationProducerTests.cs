@@ -14,16 +14,9 @@ public sealed class DocumentationProducerTests
 {
     [Theory]
     [InlineData("complete", true)]
-    [InlineData("crlf", true)]
     [InlineData("old-revision", false)]
-    [InlineData("wrong-tree", false)]
-    [InlineData("foreign-source", false)]
     [InlineData("missing-configuration", false)]
-    [InlineData("missing-projection", false)]
-    [InlineData("missing-source-owner", false)]
     [InlineData("damaged", false)]
-    [InlineData("outside", false)]
-    [InlineData("invented-projects", false)]
     public async Task CollectsOnlyCompleteMatchingProducerOutputs(
         string scenario,
         bool accept

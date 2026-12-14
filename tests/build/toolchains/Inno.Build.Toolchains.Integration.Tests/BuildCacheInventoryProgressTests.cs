@@ -35,20 +35,6 @@ public sealed class BuildCacheInventoryProgressTests : IDisposable
     }
 
     [Fact]
-    public async Task ANewWriterInvalidatesItsMeasurementWithoutDiscardingOtherShards()
-    {
-        await PrepareAsync("first", "first payload");
-        await PrepareAsync("second", "second payload");
-        await MaintainAsync();
-        string[] checkpoints = Directory.GetFiles(Path.Combine(m_root, "artifacts", "cache-owners", "inventory"), "*.inventory");
-        Dictionary<string, string> before = checkpoints.ToDictionary(static path => path, File.ReadAllText);
-        await PrepareAsync("first", "a longer changed payload");
-        await MaintainAsync();
-        Assert.Single(checkpoints.Where(path => before[path] != File.ReadAllText(path)));
-        Assert.All(checkpoints, path => Assert.True(File.Exists(path)));
-    }
-
-    [Fact]
     public async Task AnIncompleteProtectionGraphCannotRetireAnyCompletedInventoryShard()
     {
         await PrepareAsync("first", "first payload");

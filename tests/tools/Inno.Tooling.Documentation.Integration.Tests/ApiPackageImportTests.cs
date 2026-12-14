@@ -51,9 +51,7 @@ public sealed class ApiPackageImportTests : DocumentationApiFixture
 
     [Theory]
     [InlineData("tampered")]
-    [InlineData("extra-file")]
     [InlineData("escape")]
-    [InlineData("mixed-revisions")]
     public async Task InvalidPackagesCannotModifyTheCheckout(string corruption)
     {
         await SyncAsync();

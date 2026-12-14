@@ -9,6 +9,7 @@ using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload.Integration.Tests;
 
+[Collection(nameof(ScriptProcessCollection))]
 public sealed class ScriptExecutionSupervisorTests
 {
     [Fact]
@@ -45,16 +46,18 @@ public sealed class ScriptExecutionSupervisorTests
     }
 
     [Fact]
-    public async Task PublicationRevokesTheOldWorkerAndRetirementFreesItsSlotAfterExit()
+    public async Task PublicationAndSessionRetirementReclaimSlotsAfterExit()
     {
         Guid build = ScriptExecutionTestHost.buildID;
         var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
         ScriptExecutionIdentity second = first with { generation = 2 };
         ScriptExecutionIdentity third = first with { generation = 3 };
+        var next = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
         var oldLease = new WorkerLease(first.generation);
         var newLease = new WorkerLease(second.generation);
         var blockedLease = new WorkerLease(third.generation);
-        var nextLease = new WorkerLease(third.generation);
+        var candidateLease = new WorkerLease(third.generation);
+        var nextLease = new WorkerLease(next.generation);
         var supervisor = new ScriptExecutionSupervisor(build, () => ScriptExecutionTestHost.CreateLaunch("--hang-after-ready"));
         try
         {
@@ -75,70 +78,26 @@ public sealed class ScriptExecutionSupervisorTests
             await oldLease.retired.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.True(oldLease.disposedAfterExit);
             Assert.True(IsRunning(newLease.pid));
-            Assert.True(await supervisor.StageAsync(third, nextLease, nextLease.PrepareAsync));
+            Assert.True(await supervisor.StageAsync(third, candidateLease, candidateLease.PrepareAsync));
+
+            Task<bool> retirement = supervisor.RetireSessionAsync(first.sessionID).AsTask();
+            Assert.False(supervisor.HasAuthority(second));
+            Assert.False(await supervisor.AdvanceFrameAsync(second, 0.02f));
+            Assert.True(await retirement);
+            Assert.True(newLease.disposedAfterExit);
+            Assert.True(candidateLease.disposedAfterExit);
+
+            Assert.True(await supervisor.StageAsync(next, nextLease, nextLease.PrepareAsync));
+            Assert.True(supervisor.TryPublish(next, expectedActive: null));
+            Assert.True(await supervisor.RetireSessionAsync(first.sessionID));
+            Assert.True(supervisor.HasAuthority(next));
         }
         finally
         {
             await supervisor.DisposeAsync();
         }
-        Assert.False(supervisor.HasAuthority(second));
-        Assert.True(newLease.disposedAfterExit);
+        Assert.False(supervisor.HasAuthority(next));
         Assert.True(nextLease.disposedAfterExit);
-    }
-
-    [Fact]
-    public async Task RetiringOneSessionFreesBothSlotsAndAllowsTheNextSessionToStart()
-    {
-        Guid build = ScriptExecutionTestHost.buildID;
-        var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
-        ScriptExecutionIdentity candidate = first with { generation = 2 };
-        var next = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
-        var activeLease = new WorkerLease(first.generation);
-        var candidateLease = new WorkerLease(candidate.generation);
-        var nextLease = new WorkerLease(next.generation);
-        await using var supervisor = new ScriptExecutionSupervisor(build, () => ScriptExecutionTestHost.CreateLaunch("--hang-after-ready"));
-        Assert.True(await supervisor.StageAsync(first, activeLease, activeLease.PrepareAsync));
-        Assert.True(supervisor.TryPublish(first, expectedActive: null));
-        Assert.True(await supervisor.StageAsync(candidate, candidateLease, candidateLease.PrepareAsync));
-
-        Task<bool> retirement = supervisor.RetireSessionAsync(first.sessionID).AsTask();
-        Assert.False(supervisor.HasAuthority(first));
-        Assert.False(await supervisor.AdvanceFrameAsync(first, 0.02f));
-        Assert.True(await retirement);
-        Assert.True(activeLease.disposedAfterExit);
-        Assert.True(candidateLease.disposedAfterExit);
-
-        Assert.True(await supervisor.StageAsync(next, nextLease, nextLease.PrepareAsync));
-        Assert.True(supervisor.TryPublish(next, expectedActive: null));
-        Assert.True(await supervisor.RetireSessionAsync(first.sessionID));
-        Assert.True(supervisor.HasAuthority(next));
-    }
-
-    [Fact]
-    public async Task FailedCandidatePreparationPreservesTheActiveProcess()
-    {
-        Guid build = ScriptExecutionTestHost.buildID;
-        var active = new ScriptExecutionIdentity(build, Guid.NewGuid(), 10);
-        ScriptExecutionIdentity rejected = active with { generation = 11 };
-        var activeLease = new WorkerLease(active.generation);
-        var rejectedLease = new WorkerLease(rejected.generation);
-        await using var supervisor = new ScriptExecutionSupervisor(build, () => ScriptExecutionTestHost.CreateLaunch());
-        Assert.True(await supervisor.StageAsync(active, activeLease, activeLease.PrepareAsync));
-        Assert.True(supervisor.TryPublish(active, expectedActive: null));
-
-        await Assert.ThrowsAsync<InvalidDataException>(() => supervisor.StageAsync(rejected, rejectedLease, RejectAsync).AsTask());
-        Assert.True(rejectedLease.disposedAfterExit);
-        Assert.False(supervisor.TryPublish(rejected, active));
-        Assert.True(supervisor.HasAuthority(active));
-        Assert.True(IsRunning(activeLease.pid));
-
-        async Task RejectAsync(
-            ScriptExecutionChannel channel,
-            CancellationToken cancellationToken
-        ) {
-            await rejectedLease.PrepareAsync(channel, cancellationToken);
-            throw new InvalidDataException("Candidate manifest is invalid.");
-        }
     }
 
     [Fact]

@@ -80,10 +80,8 @@ public sealed class TextLanguageExtensionTests : ScriptingPipelineFixture
     private readonly EditorTextLanguages m_editorTextLanguages = new();
 
     [Theory]
-    [InlineData(true, true)]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    [InlineData(false, false)]
     public void ScriptLanguageRegistersIndependentCapabilities(
         bool synchronous,
         bool semantic

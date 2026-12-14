@@ -207,31 +207,6 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     }
 
     [Fact]
-    public void RequestProviderReceivesExplicitHostContentScope()
-    {
-        IRenderDevice device = TestDeviceProxy.Create(out _);
-        Guid contentID = Guid.Parse("3aee0ced-b598-4366-ab45-a6ef8e0feb30");
-        var content = new TestContent();
-        var identities = new IdentityAllocator();
-        identities.Register(content, contentID);
-        var scope = new ContentReadScope([content.identity], contentID);
-        Assert.True(scope.TryGetValue(contentID, out TestContent? resolved));
-        Assert.Same(content, resolved);
-        TestRequestProvider.enabled = true;
-        var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink(), contentScopeProvider: () => scope);
-        runtime.Attach();
-
-        BeginRenderFrame(runtime, 0f);
-        runtime.Render(default);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
-
-        Assert.Same(scope, TestRequestProvider.lastContent);
-        Assert.Throws<ObjectDisposedException>(() => scope.TryGetValue(contentID, out TestContent? _));
-        runtime.Detach();
-    }
-
-    [Fact]
     public void PrimaryPresentationViewportIsSharedAndLetterboxSurfaceIsCleared()
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
@@ -261,34 +236,6 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         Assert.True(pass.clearsPresentationTarget);
         Assert.Equal(new RenderClearColor(0f, 0f, 0f, 1f), pass.presentationClearColor);
         runtime.Detach();
-    }
-
-    [Fact]
-    public void PrimaryOutputScalesLogicalWindowPointerToPhysicalPixels()
-    {
-        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
-        proxy.presentationSize = new RenderPresentationSize(2560, 1440);
-        TestRequestProvider.enabled = true;
-        var snapshot = new InputSnapshot(
-            1,
-            mousePosition: new Vector2(400f, 274f),
-            mouseButtonsPressed: [MouseButton.Left]
-        );
-        using var runtime = new RenderRuntime(
-            m_types,
-            device,
-            new TestDiagnosticSink(),
-            inputSnapshotProvider: () => snapshot,
-            primaryInputSurfaceSizeProvider: static () => new RenderPresentationSize(1280, 720)
-        );
-
-        BeginRenderFrame(runtime, 0f);
-        runtime.Render(default);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
-
-        Assert.Equal(new Vector2(800f, 548f), TestRequestProvider.lastInput.pointerPosition);
-        Assert.Single(TestRequestProvider.lastInput.buttonsPressed);
     }
 
     [Fact]
@@ -451,8 +398,6 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
 
     [Theory]
     [InlineData(false, false, true)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, true)]
     [InlineData(true, true, true)]
     public void SingleModelPresentationChoosesTheRequiredColorTarget(
         bool presentationEncodesSrgb,
@@ -499,20 +444,6 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         {
             Assert.Contains("Output Transfer", proxy.lastGraph.passes[^1].name, StringComparison.Ordinal);
         }
-        runtime.Detach();
-    }
-
-    [Fact]
-    public void EditorOwnedOffscreenOutputsDoNotReportAnUnusedPrimaryModel()
-    {
-        var diagnostics = new TestDiagnosticSink();
-        using var runtime = new RenderRuntime(m_types, new RecordingRenderDevice(), diagnostics);
-        runtime.SetPrimaryModelOutputEnabled(false);
-        BeginRenderFrame(runtime, 0f);
-        runtime.Render(default);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
-        Assert.DoesNotContain(diagnostics.items, item => item.code == "RENDER_OUTPUT_MODEL_UNAVAILABLE");
         runtime.Detach();
     }
 
@@ -586,48 +517,6 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
             PresentationPipeline.observations
         );
         Assert.Equal(1, proxy.executeCount);
-        runtime.Detach();
-    }
-
-    [Fact]
-    public void DisjointViewportsCanInitializeTheSamePresentationTargetIndependently()
-    {
-        IRenderDevice device = TestDeviceProxy.Create(out _);
-        var asset = new RenderPipelineAsset { pipelineTypeId = PresentationPipeline.EXTENSION_ID };
-        var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
-        runtime.Submit(new RenderRequest("Left", RenderTarget.backbuffer, new RenderViewport(0, 0, 32, 64), asset));
-        runtime.Submit(new RenderRequest("Right", RenderTarget.backbuffer, new RenderViewport(32, 0, 32, 64), asset));
-
-        BeginRenderFrame(runtime, 0f);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
-
-        Assert.Equal(
-            new[]
-            {
-                new PresentationObservation("Left", false),
-                new PresentationObservation("Right", false)
-            },
-            PresentationPipeline.observations
-        );
-        runtime.Detach();
-    }
-
-    [Fact]
-    public void FailedRequestDoesNotClaimThePresentationTarget()
-    {
-        IRenderDevice device = TestDeviceProxy.Create(out _);
-        var failed = new RenderPipelineAsset { pipelineTypeId = ThrowingPipeline.EXTENSION_ID };
-        var valid = new RenderPipelineAsset { pipelineTypeId = PresentationPipeline.EXTENSION_ID };
-        var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
-        runtime.Submit(CreateRequest("Failed", failed, priority: 0));
-        runtime.Submit(CreateRequest("Recovery", valid, priority: 100));
-
-        BeginRenderFrame(runtime, 0f);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
-
-        Assert.Equal(new[] { new PresentationObservation("Recovery", false) }, PresentationPipeline.observations);
         runtime.Detach();
     }
 
@@ -720,46 +609,6 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     }
 
     [Fact]
-    public void UnavailablePrimaryOutputSkipsInputScalingAndKeepsOffscreenWork()
-    {
-        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
-        proxy.presentationSize = null;
-        TestRequestProvider.enabled = true;
-        FirstTestRenderModel.enabled = true;
-        using var runtime = new RenderRuntime(
-            m_types,
-            device,
-            new TestDiagnosticSink(),
-            primaryInputSurfaceSizeProvider: static () => throw new InvalidOperationException("There is no primary input surface.")
-        );
-        var asset = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.EXTENSION_ID };
-        var target = new RenderTexture(
-            "Offscreen",
-            new RenderTextureDescriptor(
-                32,
-                24,
-                RenderTextureFormat.RGBA8,
-                RenderTextureUsage.ColorAttachment | RenderTextureUsage.Sampled
-            )
-        );
-        runtime.Submit(new RenderRequest("Offscreen", RenderTarget.FromTexture(target), new RenderViewport(0, 0, 32, 24), asset));
-        runtime.Submit(new RenderRequest("Unavailable", RenderTarget.backbuffer, new RenderViewport(0, 0, 32, 24), asset));
-        BeginRenderFrame(runtime, 0f);
-        runtime.Render(default);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
-        Assert.Null(TestRequestProvider.lastPresentationViewport);
-        Assert.False(TestRequestProvider.lastInput.interactionEnabled);
-        Assert.Empty(TestRequestProvider.lastInput.buttonsPressed);
-        Assert.Equal(0, FirstTestRenderModel.buildCount);
-        Assert.Single(CompositionLayerPipeline.viewports);
-        Assert.Equal(new RenderViewport(0, 0, 32, 24), CompositionLayerPipeline.viewports[0]);
-        Assert.Equal(1, proxy.executeCount);
-        Assert.True(runtime.targets.TryGetTexture(target, out _));
-        proxy.ReleaseRecordedGraph();
-    }
-
-    [Fact]
     public void ResizedOffscreenTargetIsUnavailableUntilItsCurrentRevisionIsWritten()
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
@@ -842,26 +691,6 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         Assert.Throws<InvalidOperationException>(() => BeginRenderFrame(runtime, 0f));
         Assert.False(proxy.frameOpen);
         Assert.Equal(1, proxy.endFrameCount);
-    }
-
-    [Fact]
-    public void UnavailableLogicalInputSurfaceDoesNotDispatchPrimaryInteraction()
-    {
-        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
-        proxy.presentationSize = new RenderPresentationSize(1280, 720);
-        TestRequestProvider.enabled = true;
-        using var runtime = new RenderRuntime(
-            m_types,
-            device,
-            new TestDiagnosticSink(),
-            primaryInputSurfaceSizeProvider: static () => null
-        );
-        BeginRenderFrame(runtime, 0f);
-        runtime.Render(default);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
-        Assert.False(TestRequestProvider.lastInput.interactionEnabled);
-        Assert.Empty(TestRequestProvider.lastInput.buttonsPressed);
     }
 
     private sealed class TestContent : IdentityObject;

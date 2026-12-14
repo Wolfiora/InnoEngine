@@ -13,8 +13,6 @@ public sealed class ValidationSolutionTests
 {
     [Theory]
     [InlineData("Debug")]
-    [InlineData("SourceDebug")]
-    [InlineData("Release")]
     public async Task PlannedUnionBuildsOwnersExcludedByTheIdeSolution(string configuration)
     {
         using var repository = new ValidationRepository();

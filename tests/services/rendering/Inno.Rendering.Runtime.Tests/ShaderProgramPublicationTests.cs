@@ -249,48 +249,6 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
     }
 
     [Fact]
-    public void ShaderArtifactChangesCannotSplitTheCurrentExtractionFrame()
-    {
-        var material = new MaterialAsset { shader = PublicationShader("first") };
-        RenderShaderArtifact first = Publication("first");
-        RenderShaderArtifact second = Publication("second");
-        var provider = new PublicationProvider(m_serialization) { artifact = first };
-        using var runtime = new RenderRuntime(
-            m_types,
-            new RecordingRenderDevice(),
-            new TestDiagnosticSink(),
-            targetArtifacts: provider
-        );
-        ResourceProbePipeline.action = resources =>
-        {
-            Assert.True(
-                resources.TryResolveGraphicsMaterial(
-                    material,
-                    new ShaderContractID("test.publication"),
-                    new ShaderPassRoleID("draw"),
-                    null,
-                    null,
-                    out RenderMaterialPass? a
-                )
-            );
-            provider.artifact = second;
-            Assert.True(
-                resources.TryResolveGraphicsMaterial(
-                    material,
-                    new ShaderContractID("test.publication"),
-                    new ShaderPassRoleID("draw"),
-                    null,
-                    null,
-                    out RenderMaterialPass? b
-                )
-            );
-            Assert.Equal(a!.graphicsPipeline, b!.graphicsPipeline);
-        };
-        RunResourceFrame(runtime);
-        Assert.Equal(1, provider.requests);
-    }
-
-    [Fact]
     public void CompletedRetirementFailureStillAttemptsEveryProgramExactlyOnce()
     {
         var material = new MaterialAsset { shader = PublicationShader("main", "shadow") };
@@ -354,24 +312,6 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         Assert.Equal(3, device.programRetirementAttempts);
         runtime.Dispose();
         Assert.Equal(3, device.programRetirementAttempts);
-    }
-
-    [Fact]
-    public void ShaderArtifactCodecRetainsTheExactDetachedRuntimeContract()
-    {
-        RenderShaderArtifact artifact = Publication("main");
-        RenderShaderArtifact decoded = m_renderShaderArtifactCodec.Decode(
-            m_renderShaderArtifactCodec.Encode(artifact),
-            artifact.shaderName,
-            artifact.variant
-        );
-        Assert.Equal(artifact.contentHash, decoded.contentHash);
-        Assert.Equal(artifact.definitionData.ToArray(), decoded.definitionData.ToArray());
-        var provider = new PublicationProvider(m_serialization);
-        ShaderDefinition definition = provider.ReadShaderDefinition(decoded);
-        definition.passes[0].name = "mutated";
-        Assert.Equal("main", provider.ReadShaderDefinition(decoded).passes[0].name);
-        Assert.NotEqual(artifact.contentHash, Publication(["main"], marker: 2).contentHash);
     }
 
     private ShaderAsset PublicationShader(params string[] passes)

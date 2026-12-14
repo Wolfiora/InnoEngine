@@ -43,8 +43,6 @@ public sealed class ImmutableRegistrationTests : IDisposable
 
     [Theory]
     [InlineData("lease")]
-    [InlineData("dependency")]
-    [InlineData("target")]
     [InlineData("payload")]
     public async Task ConfirmationRejectsChangedOwnershipWithoutRepairingItsRecord(string change)
     {

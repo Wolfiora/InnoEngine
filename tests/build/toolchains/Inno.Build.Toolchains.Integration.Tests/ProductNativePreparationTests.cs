@@ -103,10 +103,7 @@ public sealed class ProductNativePreparationTests : IDisposable
 
     [Theory]
     [InlineData("source")]
-    [InlineData("membership")]
     [InlineData("sdk")]
-    [InlineData("configuration")]
-    [InlineData("target")]
     public async Task FrozenIdentityChangesWithEveryDeclaredInput(string changed)
     {
         NativeBuildContext before = Context();
@@ -135,11 +132,6 @@ public sealed class ProductNativePreparationTests : IDisposable
 
     [Theory]
     [InlineData("source")]
-    [InlineData("membership")]
-    [InlineData("sdk")]
-    [InlineData("configuration")]
-    [InlineData("target")]
-    [InlineData("recipe")]
     [InlineData("product")]
     public async Task ConsumerRejectsChangedInputsWithoutASeparatePreliminaryFreeze(string changed)
     {

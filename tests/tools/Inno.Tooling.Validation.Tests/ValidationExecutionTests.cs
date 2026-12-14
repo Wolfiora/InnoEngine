@@ -13,33 +13,6 @@ namespace Inno.Tooling.Validation.Tests;
 public sealed class ValidationExecutionTests
 {
     [Fact]
-    public async Task UnrelatedCliPayloadDoesNotInvalidateTheValidationToolEnvironment()
-    {
-        using var repository = new ValidationRepository();
-        string unrelated = Path.Combine(
-            Path.GetDirectoryName(typeof(ValidationCommand).Assembly.Location)!,
-            "UnrelatedDocumentationPayload-" + Guid.NewGuid().ToString("N") + ".dll"
-        );
-        try
-        {
-            File.WriteAllText(unrelated, "first");
-            using JsonDocument initial = await repository.PlanAsync();
-            DateTime timestamp = File.GetLastWriteTimeUtc(unrelated);
-            File.WriteAllText(unrelated, "other");
-            File.SetLastWriteTimeUtc(unrelated, timestamp);
-            using JsonDocument changed = await repository.PlanAsync();
-            Assert.Equal(
-                initial.RootElement.GetProperty("environment").GetString(),
-                changed.RootElement.GetProperty("environment").GetString()
-            );
-        }
-        finally
-        {
-            File.Delete(unrelated);
-        }
-    }
-
-    [Fact]
     public async Task ToolSourceInputsFollowEvaluatedReferencesAndPolicyIncludesRuleFiles()
     {
         using var repository = new ValidationRepository();

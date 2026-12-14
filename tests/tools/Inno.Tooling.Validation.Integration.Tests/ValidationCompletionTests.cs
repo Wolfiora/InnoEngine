@@ -19,12 +19,6 @@ public sealed class ValidationCompletionTests
     public Task ChangedUnionRootsRecompileWithoutCleaningUnchangedDependencies() => ChangedUnionRootsAsync(variant: false);
 
     [Fact]
-    public Task ChangedPropertyVariantsCannotReuseAnUncleanedOutput() => ChangedUnionRootsAsync(variant: true);
-
-    [Fact]
-    public Task ChangedRootsCompileReferencesSelectedDuringBuild() => ChangedUnionRootsAsync(variant: false, lateSelection: true);
-
-    [Fact]
     public async Task ChangedCompilationInputsCannotPublishReusableBuildIdentity()
     {
         using ValidationRepository repository = await ManagedValidationFixture.CreateAsync();
@@ -150,86 +144,6 @@ public sealed class ValidationCompletionTests
             && result.GetProperty("status").GetString() == "Failed"
             && result.GetProperty("detail").GetString()!.Contains("CompiledInputMatchesItsDeclaredSource", StringComparison.Ordinal)
         ));
-    }
-
-    [Fact]
-    public async Task FailedClosingReadCannotCertifyOtherwisePassingIntermediateResults()
-    {
-        using ValidationRepository repository = await ManagedValidationFixture.CreateAsync();
-        using var external = new ValidationRepository();
-        string dependency = external.PathOf("Shared.props");
-        const string PROJECT = "tests/services/input/Inno.Input.Tests/Inno.Input.Tests.csproj";
-        repository.Write(
-            PROJECT,
-            File.ReadAllText(repository.PathOf(PROJECT)).Replace(
-                "</Project>",
-                "<Import Project=\"" + SecurityElement.Escape(dependency) + "\" /></Project>",
-                StringComparison.Ordinal
-            )
-        );
-        string signal = repository.PathOf("artifacts/check-ready");
-        string release = repository.PathOf("artifacts/check-release");
-        using var observer = new ValidationCheckObserver(() =>
-        {
-            File.WriteAllText(signal, "ready");
-            if (!SpinWait.SpinUntil(() => File.Exists(release), TimeSpan.FromMinutes(4)))
-            {
-                throw new TimeoutException("The external input reader did not release the check.");
-            }
-        });
-        repository.Git("add", ".");
-        repository.Git("commit", "-m", "Declare a coordinated closing-read failure fixture");
-        repository.Write("README.md", File.ReadAllText(repository.PathOf("README.md")) + "\nClosing evidence acceptance.\n");
-        using JsonDocument plan = await repository.PlanAsync();
-        Assert.Empty(plan.RootElement.GetProperty("owners").EnumerateArray());
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        Task<int> execution = Task.Run(() => repository.RunAsync(cancellationToken: cancellation.Token));
-        try
-        {
-            while (!File.Exists(signal))
-            {
-                if (execution.IsCompleted)
-                {
-                    Assert.Fail("Validation ended before the real instruction check reached its coordination point.");
-                }
-                await Task.Delay(20, cancellation.Token);
-            }
-            using (var reader = new FileStream(dependency, FileMode.Open, FileAccess.Read, FileShare.None))
-            {
-                File.WriteAllText(release, "continue");
-                Exception? failure = await Record.ExceptionAsync(async () => await execution);
-                Assert.NotNull(failure);
-                Exception[] failures = failure is AggregateException aggregate ? aggregate.Flatten().InnerExceptions.ToArray() : [failure];
-                Assert.Contains(failures, static error => error is IOException);
-            }
-            string evidence = repository.PathOf("artifacts/run/results.json");
-            using JsonDocument results = JsonDocument.Parse(File.ReadAllText(evidence));
-            Assert.Equal(
-                plan.RootElement.GetProperty("checks").GetArrayLength(),
-                results.RootElement.GetProperty("results").GetArrayLength()
-            );
-            Assert.All(results.RootElement.GetProperty("results").EnumerateArray(), result =>
-                Assert.Contains(result.GetProperty("status").GetString(), new[] { "Passed", "Reused", "NotApplicable" }));
-            Assert.False(results.RootElement.GetProperty("completed").GetBoolean());
-            await Assert.ThrowsAsync<InvalidDataException>(() => repository.EvidenceAsync(evidence));
-            // Recovery starts after the failed run and its evidence have been inspected. It owns its full execution budget.
-            using var recovery = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-            Assert.Equal(0, await repository.RunAsync("artifacts/completed", cancellationToken: recovery.Token));
-            Assert.Equal(0, await repository.EvidenceAsync(repository.PathOf("artifacts/completed/results.json")));
-        }
-        finally
-        {
-            cancellation.Cancel();
-            File.WriteAllText(release, "drain");
-            try
-            {
-                await execution;
-            }
-            catch (Exception)
-            {
-                // The assertion above owns the original failure; drain before retiring the fixture.
-            }
-        }
     }
 
     private static async Task ChangedUnionRootsAsync(

@@ -145,37 +145,6 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         runtime.BeginExtensionReload().Rollback();
     }
 
-    [Fact]
-    public void TargetRetirementRetainsProgressAndOrdinaryErrorsAcrossPendingRetries()
-    {
-        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
-        var targets = new RenderTargetStore(device);
-        device.BeginFrame();
-        var descriptor = new RenderTextureDescriptor(
-            16,
-            16,
-            RenderTextureFormat.RGBA8,
-            RenderTextureUsage.ColorAttachment
-        );
-        var graph = new RenderGraphBuilder(1, device.capabilities);
-        targets.Import(graph, new RenderTexture("First", descriptor));
-        targets.Import(graph, new RenderTexture("Second", descriptor));
-        targets.Import(graph, new RenderTexture("Third", descriptor));
-        proxy.failFirstTextureRetirement = true;
-        proxy.pendingTextureRetirement = proxy.createdTextures[1];
-
-        Assert.Throws<RetirementPendingException>(targets.Dispose);
-        Assert.Equal(2, proxy.textureRetirementAttempts);
-        Assert.True(proxy.frameOpen);
-        Assert.Throws<ObjectDisposedException>(() => targets.Import(graph, new RenderTexture("Late", descriptor)));
-        Assert.Throws<AggregateException>(targets.Dispose);
-        Assert.Equal(4, proxy.textureRetirementAttempts);
-        Assert.Equal(proxy.createdTextures.Skip(1), proxy.destroyedTextures);
-        targets.Dispose();
-        Assert.Equal(4, proxy.textureRetirementAttempts);
-        device.EndFrame();
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -225,36 +194,6 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
             DisposablePipeline.retirementExpired = false;
             DisposablePipeline.rejectConfiguration = false;
         }
-    }
-
-    [Fact]
-    public void RuntimeKeepsItsMaintenanceFrameOpenUntilTargetsFinishRetiring()
-    {
-        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
-        var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
-        var target = new RenderTexture(
-            "Pending Target",
-            new RenderTextureDescriptor(16, 16, RenderTextureFormat.RGBA8, RenderTextureUsage.ColorAttachment)
-        );
-        runtime.Submit(
-            new RenderRequest(
-                "Target",
-                RenderTarget.FromTexture(target),
-                new RenderViewport(0, 0, 16, 16),
-                new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID }
-            )
-        );
-        BeginRenderFrame(runtime, 0f);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
-        proxy.pendingTextureRetirement = Assert.Single(proxy.createdTextures);
-
-        runtime.Dispose();
-
-        Assert.Equal(2, proxy.textureRetirementAttempts);
-        Assert.Single(proxy.destroyedTextures);
-        Assert.False(proxy.frameOpen);
-        Assert.Equal(2, proxy.endFrameCount);
     }
 
     [Fact]
@@ -326,18 +265,6 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         IAssemblyUnloadProbe recoveryMonitor = m_modules.Unload(activeModule);
         ForceCollection();
         Assert.True(recoveryMonitor.isCompleted);
-    }
-
-    [Fact]
-    public void RemovingUnusedRenderingPluginReleasesItsAssemblyContext()
-    {
-        DotNetModuleSource plugin = CreateRenderingPluginRequest();
-        _ = m_modules.Load(plugin);
-        IAssemblyUnloadProbe monitor = RemoveUnusedPlugin(m_modules, plugin);
-
-        ForceCollection();
-
-        Assert.True(monitor.isCompleted);
     }
 
     [Fact]

@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -14,6 +16,32 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class EditorScriptingLifetimeTests : ScriptingPipelineFixture
 {
+    [Fact]
+    public void ClosingProjectReleasesTheWorkerBeforeProjectDeletion()
+    {
+        using var fixture = new ScriptingFixture();
+        fixture.WriteVersionedBehavior(1);
+        fixture.Rescan();
+        using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime();
+        runtime.Start();
+        Assert.True(runtime.interactions.TryGetModule(out IEditorLiveCompilation? scripting));
+        Assert.True(runtime.interactions.TryGetModule(out IEditorAuthoring? authoring));
+        PumpEditorUntil(
+            fixture,
+            runtime,
+            () => scripting!.state == EditorScriptCompilationState.Ready,
+            () => scripting!.progress.status
+        );
+        using Process process = Process.GetProcessById(Assert.IsType<int>(authoring!.authoring.processID));
+        Assert.False(process.HasExited);
+
+        runtime.Dispose();
+
+        Assert.True(process.HasExited);
+        fixture.Dispose();
+        Assert.False(Directory.Exists(fixture.projectRoot));
+    }
+
     [Fact]
     public void ClosingProjectRevokesSemanticQueriesAndReopeningCreatesFreshState()
     {

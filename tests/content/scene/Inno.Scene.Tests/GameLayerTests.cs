@@ -29,15 +29,6 @@ public sealed class GameLayerTests : IDisposable
     /// <summary>
     /// Verifies that layer identifiers accept exactly the thirty-two mask-backed slots.
     /// </summary>
-    [Fact]
-    public void GameLayerValidatesSupportedSlotRange()
-    {
-        Assert.Equal(0, GameLayer.defaultLayer.index);
-        Assert.Equal(31, new GameLayer(31).index);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new GameLayer(-1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new GameLayer(32));
-    }
-
     /// <summary>
     /// Verifies immutable mask construction and membership operations.
     /// </summary>

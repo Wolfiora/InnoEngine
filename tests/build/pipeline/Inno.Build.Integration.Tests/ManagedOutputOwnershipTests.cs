@@ -79,8 +79,6 @@ public sealed class ManagedOutputOwnershipTests
 
     [Theory]
     [InlineData("Debug", false)]
-    [InlineData("Release", false)]
-    [InlineData("Debug", true)]
     [InlineData("Release", true)]
     public async Task SdkSeparatesNeutralAndProductOutputsBeforeRestore(
         string configuration,

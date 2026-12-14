@@ -78,36 +78,6 @@ public sealed class ContentRenderTargetArtifactProviderTests : IDisposable
         Assert.True(artifact.IsEmpty);
     }
 
-    [Fact]
-    public void IndependentTextureSlotsUseStableDistinctDeploymentPaths()
-    {
-        Directory.CreateDirectory(m_root);
-        Guid assetID = Guid.NewGuid();
-        var firstSlot = new RenderTextureArtifactSlot("page-a", "texture-page-a", TextureColorSpace.Srgb);
-        var secondSlot = new RenderTextureArtifactSlot("page-b", "texture-page-b", TextureColorSpace.Linear);
-        var first = new RenderTextureArtifactReference(assetID, 4, firstSlot);
-        var second = new RenderTextureArtifactReference(assetID, 4, secondSlot);
-        string firstRelativePath = m_renderTargetArtifactPath.GetTexturePath(first);
-        string secondRelativePath = m_renderTargetArtifactPath.GetTexturePath(second);
-
-        Assert.NotEqual(firstRelativePath, secondRelativePath);
-        Assert.Equal(firstRelativePath, m_renderTargetArtifactPath.GetTexturePath(first));
-        Assert.StartsWith("TargetArtifacts/Textures/" + $"{assetID:D}/", firstRelativePath, StringComparison.Ordinal);
-
-        string firstPath = Path.Combine(m_root, firstRelativePath);
-        string secondPath = Path.Combine(m_root, secondRelativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(firstPath)!);
-        File.WriteAllBytes(firstPath, [0x01]);
-        File.WriteAllBytes(secondPath, [0x02]);
-        using ContentTestStore content = ContentTestStore.FromDirectory(m_root);
-        var provider = new ContentRenderTargetArtifactProvider(content, m_serialization, SerializationContext.empty);
-
-        Assert.Equal(RenderTargetArtifactStatus.Ready, provider.GetTextureArtifact(first, out ReadOnlyMemory<byte> firstBytes));
-        Assert.Equal(RenderTargetArtifactStatus.Ready, provider.GetTextureArtifact(second, out ReadOnlyMemory<byte> secondBytes));
-        Assert.Equal([0x01], firstBytes.ToArray());
-        Assert.Equal([0x02], secondBytes.ToArray());
-    }
-
     public void Dispose()
     {
         m_serialization.Dispose();

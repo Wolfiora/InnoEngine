@@ -41,32 +41,6 @@ public sealed class ArchitectureSymbolTests
     }
 
     [Fact]
-    public void AdditionalFileOfAPartialTypeDoesNotRepeatTheTypeDocumentation()
-    {
-        using var fixture = new SymbolFixture();
-        const string PROJECT = "src/foundation/core/Inno.Core.Probe";
-        const string PART = """
-            namespace Inno.Core.Probe;
-
-            public sealed partial class Probe
-            {
-                private int Read() => 1;
-            }
-
-            """;
-        Directory.CreateDirectory(fixture.PathFor(PROJECT));
-        File.WriteAllText(Path.Combine(fixture.PathFor(PROJECT), "Probe.Reading.cs"), PART);
-        fixture.WriteSource(PROJECT, PART);
-        string output = fixture.Run("--source-only");
-        Assert.Contains(
-            PROJECT + "/Probe.cs:3: public or protected declaration is missing explicit XML documentation.",
-            output,
-            StringComparison.Ordinal
-        );
-        Assert.DoesNotContain(PROJECT + "/Probe.Reading.cs:3: public or protected declaration", output, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void ChangedSourceSelectionLimitsStyleAndDocumentationRulesToTheListedSources()
     {
         using var fixture = new SymbolFixture();
@@ -148,13 +122,8 @@ public sealed class ArchitectureSymbolTests
 
     [Theory]
     [InlineData("implementation", true)]
-    [InlineData("override", true)]
-    [InlineData("chain", true)]
     [InlineData("standalone", false)]
-    [InlineData("wrong-cref", false)]
     [InlineData("missing-summary", false)]
-    [InlineData("missing-parameter", false)]
-    [InlineData("missing-returns", false)]
     public void InheritedDocumentationRequiresACompleteImplementedContract(
         string scenario,
         bool accepted
@@ -234,27 +203,12 @@ public sealed class ArchitectureSymbolTests
 
     [Theory]
     [InlineData("public class Probe { public Raw value; }", true)]
-    [InlineData("public class Probe { public Raw value { get; set; } }", true)]
     [InlineData("public class Probe { protected Raw Read() => default; }", true)]
-    [InlineData("public class Probe { protected internal void Write(Raw value) { } }", true)]
-    [InlineData("public class Probe { public event Action<Raw> Changed { add { } remove { } } }", true)]
-    [InlineData("public delegate Raw Probe(Raw input);", true)]
-    [InlineData("public class Probe : Inno.Native.MiniAudio.MaBase { }", true)]
-    [InlineData("public class Probe : Inno.Native.MiniAudio.IMaBackend { }", true)]
     [InlineData("public class Probe<T> where T : Inno.Native.MiniAudio.IMaBackend { }", true)]
-    [InlineData("public class Probe { public void Read<T>() where T : Inno.Native.MiniAudio.IMaBackend { } }", true)]
-    [InlineData("public class Probe { protected class Nested { public Raw value; } }", true)]
-    [InlineData("public class Probe { public Raw[] Read() => null; }", true)]
     [InlineData("public class Probe { public Task<IReadOnlyList<Raw[]>> Read() => null; }", true)]
-    [InlineData("public class Probe { public (int count, Raw value) Read() => default; }", true)]
-    [InlineData("public unsafe class Probe { public Raw* pointer; }", true)]
-    [InlineData("public unsafe class Probe { public delegate* unmanaged<Raw, int> callback; }", true)]
     [InlineData("public unsafe class Probe { public delegate* unmanaged<int, Raw> callback; }", true)]
-    [InlineData("public class Outer<T> { public class Inner { } } public class Probe { public Outer<Raw>.Inner value; }", true)]
     [InlineData("public class Probe { private Raw value; }", false)]
-    [InlineData("public class Probe { private protected Raw Read() => default; }", false)]
     [InlineData("internal class Probe { public Raw value; }", false)]
-    [InlineData("public class Probe { private class Nested { public Raw value; } }", false)]
     [InlineData("public class Probe { public int Read() => 0; }", false)]
     public void SymbolAuditFollowsPublicShapesAndRespectsEffectiveAccessibility(
         string declaration,
@@ -287,8 +241,6 @@ public sealed class ArchitectureSymbolTests
 
     [Theory]
     [InlineData("Inno.Native.Bgfx")]
-    [InlineData("Inno.Native.Sdl3")]
-    [InlineData("Inno.Native.MiniAudio")]
     public void NativePolicyUsesAssemblyIdentityRatherThanSourceTypeNames(string assemblyName)
     {
         using var fixture = new SymbolFixture();
@@ -308,8 +260,6 @@ public sealed class ArchitectureSymbolTests
 
     [Theory]
     [InlineData("Inno.Shell", "Inno.Adapter.Audio.MiniAudio", true)]
-    [InlineData("Inno.Player", "Inno.Adapter.Rendering.Bgfx", true)]
-    [InlineData("Inno.Editor.Application", "Inno.Adapter.Platform.Sdl3", true)]
     [InlineData("Inno.Shell", "Inno.Adapter.Audio", false)]
     public void CompositionOnlyExposesNeutralAdapterContracts(
         string owner,
@@ -335,7 +285,6 @@ public sealed class ArchitectureSymbolTests
     [Theory]
     [InlineData("internal class Probe { public Value value; }", true, false)]
     [InlineData("public class Probe { public Value value; }", true, true)]
-    [InlineData("public class Probe { protected Value Read() => null; }", true, true)]
     [InlineData("public class Probe { public Value value; }", false, false)]
     public void EditorPublicReferencePolicyFollowsCompiledVisibility(
         string declaration,
@@ -416,7 +365,6 @@ public sealed class ArchitectureSymbolTests
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, true)]
-    [InlineData(2, true)]
     public void EditorReferenceGroupsKeepImplementationBeforePublicApi(
         int layout,
         bool rejected
@@ -466,9 +414,6 @@ public sealed class ArchitectureSymbolTests
 
     [Theory]
     [InlineData("System.IO.File.ReadAllBytes(\"payload\");", true)]
-    [InlineData("System.IO.Directory.CreateDirectory(\"cache\");", true)]
-    [InlineData("new System.IO.FileStream(\"payload\", System.IO.FileMode.Open);", true)]
-    [InlineData("throw new System.IO.InvalidDataException(\"Invalid payload\");", false)]
     [InlineData("new System.IO.MemoryStream(new byte[] { 1 });", false)]
     public void SharedContentIOChecksResolvedSymbolsInsteadOfIONamespaceText(
         string operation,

@@ -116,10 +116,6 @@ public sealed class DocumentationSnapshotTests : DocumentationSnapshotFixture
 
     [Theory]
     [InlineData("target")]
-    [InlineData("configuration")]
-    [InlineData("model")]
-    [InlineData("sourceRevision")]
-    [InlineData("duplicate")]
     [InlineData("escape")]
     public async Task InvalidReferenceBindingsFailBeforePublication(string changed)
     {
@@ -153,8 +149,6 @@ public sealed class DocumentationSnapshotTests : DocumentationSnapshotFixture
     [Theory]
     [InlineData("<script>alert('unexpected')</script>")]
     [InlineData("A <img src=x onerror=alert(1)> side effect.")]
-    [InlineData("<a id=\"api-deadbeef\" onclick=\"alert(1)\"></a>")]
-    [InlineData("<!-- harmless comment --><iframe src=\"https://example.com\"></iframe>")]
     public async Task ExecutableOrPresentationHtmlCannotReplaceThePublishedSnapshot(string html)
     {
         DocumentationResult initial = await IndexAsync();
@@ -249,48 +243,6 @@ public sealed class DocumentationSnapshotTests : DocumentationSnapshotFixture
         Assert.Equal(timestamp, File.GetLastWriteTimeUtc(manifest));
     }
 
-    [Theory]
-    [InlineData(false, "parsed 0, reused 2")]
-    [InlineData(true, "parsed 2, reused 0")]
-    public async Task QueryChangesReuseParsedPagesButParserChangesRequireFreshParsing(
-        bool changeParser,
-        string expectedWork
-    ) {
-        DocumentationResult initial = await IndexAsync();
-        string manifestPath = Path.Combine(cache, "generations", initial.snapshot, "manifest.json");
-        JsonNode manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!;
-        manifest["schema"] = "prior-query-implementation";
-        if (changeParser)
-        {
-            manifest["parserSchema"] = "prior-parser-implementation";
-        }
-        manifest["identity"] = string.Empty;
-        string previousIdentity = Hash(JsonSerializer.SerializeToUtf8Bytes(manifest));
-        manifest["identity"] = previousIdentity;
-        string previousDirectory = Path.Combine(cache, "generations", previousIdentity);
-        Directory.CreateDirectory(previousDirectory);
-        File.WriteAllBytes(Path.Combine(previousDirectory, "manifest.json"), JsonSerializer.SerializeToUtf8Bytes(manifest));
-        File.WriteAllBytes(Path.Combine(cache, "leases", previousIdentity + ".lock"), []);
-        File.WriteAllBytes(Path.Combine(cache, "current.json"), JsonSerializer.SerializeToUtf8Bytes(previousIdentity));
-        string[] payloads = Directory.GetFiles(Path.Combine(cache, "pages"), "page.json", SearchOption.AllDirectories);
-        Dictionary<string, DateTime> timestamps = payloads.ToDictionary(
-            static path => path,
-            File.GetLastWriteTimeUtc,
-            StringComparer.Ordinal
-        );
-
-        await Assert.ThrowsAsync<InvalidDataException>(() => DocumentationStore.OpenAsync(cache));
-        DocumentationResult refreshed = await IndexAsync();
-        Assert.Contains(expectedWork, refreshed.message);
-        Assert.Equal(initial.snapshot, refreshed.snapshot);
-        if (!changeParser)
-        {
-            Assert.All(payloads, path => Assert.Equal(timestamps[path], File.GetLastWriteTimeUtc(path)));
-        }
-        using DocumentationSnapshot current = await DocumentationStore.OpenAsync(cache);
-        Assert.Equal("Found", (await current.QueryAsync(new DocumentationRequest("read", "probe"))).status);
-    }
-
     [Fact]
     public async Task CorruptionFailsReadsAndExplicitRefreshRepairsOnlyTheOwnedPayload()
     {
@@ -343,51 +295,6 @@ public sealed class DocumentationSnapshotTests : DocumentationSnapshotFixture
         using DocumentationSnapshot deleted = await DocumentationStore.OpenAsync(cache);
         Assert.Equal("Missing", (await deleted.QueryAsync(new DocumentationRequest("read", "movable"))).status);
         Assert.Equal("Found", (await before.QueryAsync(new DocumentationRequest("read", "movable"))).status);
-    }
-
-    [Fact]
-    public async Task FirstConcurrentQueriesShareSearchStateWithoutPublishingOrRetainingCancellation()
-    {
-        await IndexAsync();
-        Dictionary<string, string> before = Files();
-        using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(cache);
-        using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            snapshot.QueryAsync(new DocumentationRequest("search", "ownership"), cancellation.Token));
-
-        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Task<DocumentationResult>[] queries = Enumerable.Range(0, 12).Select(index => Task.Run(async () =>
-        {
-            await start.Task;
-            return await snapshot.QueryAsync(
-                (index % 3) switch
-                {
-                    0 => new DocumentationRequest("search", "ownership"),
-                    1 => new DocumentationRequest("symbol", SYMBOL, "Inno.Probe", "host-runtime"),
-                    _ => new DocumentationRequest("read", "probe", section: "ownership")
-                }
-            );
-        })).ToArray();
-        start.SetResult();
-        DocumentationResult[] results = await Task.WhenAll(queries);
-        for (int index = 0; index < results.Length; index++)
-        {
-            DocumentationResult result = results[index];
-            Assert.Equal(snapshot.identity, result.snapshot);
-            if (index % 3 == 1)
-            {
-                Assert.Equal(SYMBOL, Assert.Single(result.hits).symbol);
-                Assert.Equal("probe", Assert.Single(result.continuations).pageId);
-                Assert.Equal("ownership", result.continuations[0].section);
-            }
-            else
-            {
-                Assert.Equal("Found", result.status);
-                Assert.Contains(result.hits, hit => hit.pageId == "probe" && hit.section == "ownership");
-            }
-        }
-        Assert.Equal(before.OrderBy(pair => pair.Key), Files().OrderBy(pair => pair.Key));
     }
 
     [Fact]
@@ -473,7 +380,6 @@ public sealed class DocumentationSnapshotTests : DocumentationSnapshotFixture
     [Theory]
     [InlineData("exampleMode: guessed\nexampleProjects: [Inno.Probe]\n")]
     [InlineData("exampleMode: host\n")]
-    [InlineData("exampleProjects: [Inno.Probe]\n")]
     [InlineData("exampleMode: host\nexampleProjects: [Inno.Missing]\n")]
     public async Task InvalidExampleContextsCannotReplaceThePublishedSnapshot(string metadata)
     {

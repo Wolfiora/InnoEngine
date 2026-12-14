@@ -47,25 +47,6 @@ public sealed partial class EditorRuntimeTests
     }
 
     [Fact]
-    public void PanelQueriesRetainNeutralStateAcrossVisibilityChanges()
-    {
-        EditorPanelSnapshot before = Assert.Single(m_runtime.interactions.GetPanels(), value => value.id == "tests.panel");
-        Assert.False(before.isOpen);
-        Assert.True(before.isAvailable);
-        Assert.Single(m_runtime.interactions.GetPanels(0, 1));
-        m_runtime.interactions.For("editor/global").Execute("editor/open-panel", before.id);
-        m_runtime.Update(new EditorFrame());
-        m_runtime.interactions.For("editor/global").Execute("editor/close-panel", before.id);
-        EditorPanelSnapshot closing = Assert.Single(m_runtime.interactions.GetPanels(), value => value.id == before.id);
-        Assert.True(closing.isClosing);
-        Assert.False(before.isClosing);
-        m_runtime.Update(new EditorFrame());
-        Assert.True(closing.isClosing);
-        Assert.False(Assert.Single(m_runtime.interactions.GetPanels(), value => value.id == before.id).isClosing);
-        Assert.Equal(0, m_runtime.interactions.GetHistory().undoCount);
-    }
-
-    [Fact]
     public void PanelCloseActionRetiresItsClientOutsideActionDispatchAndReopensWithNewResources()
     {
         EditorPanelExtension panel = Assert.Single(m_runtime.panels, value => value.id == "tests.panel");

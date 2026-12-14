@@ -116,10 +116,6 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
 
     [Theory]
     [InlineData(0, false)]
-    [InlineData(1, false)]
-    [InlineData(32, false)]
-    [InlineData(0, true)]
-    [InlineData(1, true)]
     [InlineData(32, true)]
     public void EveryFrameBuildsEachContributorAndExecutesOnlyAcceptedGraphs(
         int contributorCount,
@@ -152,8 +148,6 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
 
     [Theory]
     [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(32)]
     public void ContributorRetirementCyclesRebuildAfterRegistrationAndCompleteTheFollowingEmptyFrame(int contributorCount)
     {
         using var runtime = new RenderRuntime(

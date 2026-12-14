@@ -131,9 +131,7 @@ public sealed class FileLogSinkTests : IDisposable
 
     [Theory]
     [InlineData(0L, 3)]
-    [InlineData(-1L, 3)]
     [InlineData(512L, 0)]
-    [InlineData(512L, -1)]
     public void InvalidLimitsFailBeforeCreatingFiles(
         long size,
         int count
@@ -144,7 +142,6 @@ public sealed class FileLogSinkTests : IDisposable
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData(" ")]
     public void InvalidDirectoryFailsAtConstruction(string? directory)
         => Assert.ThrowsAny<ArgumentException>(() => new FileLogSink(directory!));

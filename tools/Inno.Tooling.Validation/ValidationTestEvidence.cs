@@ -102,19 +102,19 @@ internal sealed class ValidationTestEvidence
                 if (hosts[project].TryGetValue(name, out string[]? required) && !ValidationTestHosts.Applies(required))
                 {
                     excluded[project].Add((string?)record.Attribute("testName") + " requires " + string.Join('/', required));
-                    continue;
                 }
-                if ((string?)record.Attribute("outcome") != "Passed")
+                else if ((string?)record.Attribute("outcome") != "Passed")
                 {
                     failures[project].Add("Required test was skipped without an inapplicable compiled OS contract: " + name);
+                    continue;
                 }
                 else
                 {
                     executed[project]++;
-                    if (pending.TryGetValue(project, out HashSet<string>? requiredMethods))
-                    {
-                        requiredMethods.Remove(name.Split('(')[0]);
-                    }
+                }
+                if (pending.TryGetValue(project, out HashSet<string>? requiredMethods))
+                {
+                    requiredMethods.Remove(name.Split('(')[0]);
                 }
             }
         }

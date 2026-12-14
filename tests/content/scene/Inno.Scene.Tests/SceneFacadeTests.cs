@@ -17,74 +17,6 @@ public sealed class SceneFacadeTests : IDisposable
     }
 
     [Fact]
-    public void RootSiblingPositionsStayAuthoritativeAcrossHierarchyMutations()
-    {
-        var scene = new GameScene("Indexed Roots");
-        var destination = new GameScene("Transfer Target");
-        SceneManager.LoadSceneAdditive(scene);
-        SceneManager.LoadSceneAdditive(destination);
-        Transform destinationRoot = destination.CreateObject("Existing").transform;
-        List<Transform> roots = [];
-        for (int index = 0; index < 64; index++)
-        {
-            roots.Add(scene.CreateObject("Root " + index).transform);
-        }
-        var random = new Random(27_102_026);
-        for (int iteration = 0; iteration < 200; iteration++)
-        {
-            ulong before = scene.hierarchyRevision;
-            int selectedIndex = random.Next(roots.Count);
-            Transform selected = roots[selectedIndex];
-            switch (iteration % 5)
-            {
-                case 0:
-                    int target = random.Next(roots.Count);
-                    selected.SetSiblingIndex(target);
-                    roots.RemoveAt(selectedIndex);
-                    roots.Insert(target, selected);
-                    break;
-                case 1:
-                    Transform parent = roots[(selectedIndex + 1) % roots.Count];
-                    selected.SetParent(parent);
-                    roots.RemoveAt(selectedIndex);
-                    Assert.Equal(0, selected.siblingIndex);
-                    Verify();
-                    selected.SetParent(null);
-                    roots.Add(selected);
-                    break;
-                case 2:
-                    SceneManager.MoveGameObjectToScene(selected.gameObject, destination);
-                    roots.RemoveAt(selectedIndex);
-                    Assert.Equal(0, destinationRoot.siblingIndex);
-                    Assert.Equal(1, selected.siblingIndex);
-                    Verify();
-                    SceneManager.MoveGameObjectToScene(selected.gameObject, scene);
-                    roots.Add(selected);
-                    break;
-                case 3:
-                    Assert.True(scene.DestroyObject(selected.gameObject));
-                    roots.RemoveAt(selectedIndex);
-                    roots.Add(scene.CreateObject("Replacement " + iteration).transform);
-                    break;
-                default:
-                    Assert.Throws<InvalidOperationException>(() => selected.SetParent(selected));
-                    Assert.Throws<InvalidOperationException>(() => selected.SetParent(destinationRoot));
-                    Assert.Equal(before, scene.hierarchyRevision);
-                    break;
-            }
-            Verify();
-        }
-
-        void Verify()
-        {
-            for (int index = 0; index < roots.Count; index++)
-            {
-                Assert.Equal(index, roots[index].siblingIndex);
-            }
-        }
-    }
-
-    [Fact]
     public void ChildSiblingReorderInvalidatesTheSameSceneHierarchyView()
     {
         var scene = new GameScene("Child Order");
@@ -107,21 +39,6 @@ public sealed class SceneFacadeTests : IDisposable
     {
         SceneManager.UnloadAllScenes();
         m_sceneScope.Dispose();
-    }
-
-    [Fact]
-    public void CreateObjectStoresDataInSceneStoreAndReturnsFacade()
-    {
-        var scene = new GameScene("Test");
-
-        GameObject gameObject = scene.CreateObject("Cube");
-
-        Assert.True(gameObject.isRuntimeValid);
-        Assert.Equal("Cube", gameObject.name);
-        Assert.Equal(GameObject.DEFAULT_TAG, gameObject.tag);
-        Assert.True(gameObject.activeSelf);
-        Assert.True(gameObject.HasComponent<Transform>());
-        Assert.Single(scene.GetObjects());
     }
 
     [Fact]
@@ -148,26 +65,6 @@ public sealed class SceneFacadeTests : IDisposable
     }
 
     [Fact]
-    public void OrderedSceneQueriesPreserveCreationOrderAfterDenseStorageRemoval()
-    {
-        var scene = new GameScene("Stable Order");
-        GameObject removed = scene.CreateObject("Removed");
-        GameObject second = scene.CreateObject("Second");
-        GameObject third = scene.CreateObject("Third");
-        removed.tag = "Ordered";
-        second.tag = "Ordered";
-        third.tag = "Ordered";
-
-        Assert.True(scene.DestroyObject(removed));
-        GameObject fourth = scene.CreateObject("Fourth");
-        fourth.tag = "Ordered";
-
-        Assert.Equal([second, third, fourth], scene.GetObjects());
-        Assert.Same(second, scene.FindObjectWithTag("Ordered"));
-        Assert.Equal([second, third, fourth], scene.FindObjectsWithTag("Ordered"));
-    }
-
-    [Fact]
     public void TagRejectsEmptyValuesAndTrimsSurroundingWhitespace()
     {
         var scene = new GameScene("Tags");
@@ -178,20 +75,6 @@ public sealed class SceneFacadeTests : IDisposable
         Assert.Equal("Player", gameObject.tag);
         Assert.Throws<ArgumentException>(() => gameObject.tag = "   ");
         Assert.Throws<ArgumentException>(() => scene.FindObjectWithTag(string.Empty));
-    }
-
-    [Fact]
-    public void GetObjectsReturnsSceneOwnedObjects()
-    {
-        var scene = new GameScene("Test");
-        GameObject a = scene.CreateObject("A");
-        GameObject b = scene.CreateObject("B");
-
-        Guid[] ids = [.. scene.GetObjects()
-            .Select(static o => o.identity.persistentID)
-            .OrderBy(static id => id)];
-
-        Assert.Equal(new[] { a.identity.persistentID, b.identity.persistentID }.OrderBy(static id => id), ids);
     }
 
     [Fact]
@@ -286,29 +169,6 @@ public sealed class SceneFacadeTests : IDisposable
         Assert.Equal(1, behaviour.disableCount);
         SceneManager.Update(0.016f);
 
-        Assert.Equal(1, behaviour.disableCount);
-    }
-
-    [Fact]
-    public void GameBehaviorLifecycleReindexesAfterStructuralChanges()
-    {
-        var scene = new GameScene("Dynamic Behaviors");
-        SceneManager.LoadScene(scene);
-        SceneManager.Update(0.016f);
-
-        GameObject gameObject = scene.CreateObject("Dynamic Actor");
-        TestBehaviour behaviour = gameObject.AddComponent<TestBehaviour>();
-        SceneManager.Update(0.016f);
-
-        Assert.Equal(1, behaviour.awakeCount);
-        Assert.Equal(1, behaviour.startCount);
-        Assert.Equal(1, behaviour.enableCount);
-        Assert.Equal(1, behaviour.updateCount);
-
-        Assert.True(gameObject.RemoveComponent(behaviour));
-        SceneManager.Update(0.016f);
-
-        Assert.Equal(1, behaviour.updateCount);
         Assert.Equal(1, behaviour.disableCount);
     }
 

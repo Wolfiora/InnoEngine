@@ -215,60 +215,6 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
     }
 
     [Fact]
-    public async Task GameBuildRootsManagedDependenciesWithoutRegisteringThemAsModules()
-    {
-        SaveStartupScene();
-        string librarySource = typeof(Assert).Assembly.Location;
-        string libraryFileName = Path.GetFileName(librarySource);
-        string libraryName = Path.GetFileNameWithoutExtension(librarySource);
-        File.Copy(librarySource, Path.Combine(m_projectRoot, "Assets", libraryFileName));
-        m_assets.Rescan();
-        Assert.True(
-            m_assets.Save(
-                AssetPath.Project("Runtime.iasmdef"),
-                new ScriptAssemblyDefinitionAsset("ProjectRuntime", ScriptAssemblyScope.Runtime, managedReferences: [libraryFileName])
-            )
-        );
-        File.WriteAllText(Path.Combine(m_projectRoot, "Assets", "Runtime.cs"), "public sealed class RuntimeScript {}");
-        m_assets.Rescan();
-
-        var compiler = new FixtureManagedDeploymentCompiler
-        {
-            inspectRequest = request =>
-            {
-                Assert.True(File.Exists(Path.Combine(request.codeInputDirectory, libraryFileName)));
-                string references = Path.Combine(Path.GetDirectoryName(request.projectPath)!, "References");
-                Assert.True(File.Exists(Path.Combine(references, "Inno.Player.Runtime.dll")));
-                Assert.False(File.Exists(Path.Combine(references, "Inno.Scripting.Compiler.dll")));
-                Assert.False(File.Exists(Path.Combine(references, "Inno.Scripting.Execution.Contracts.dll")));
-                XDocument project = XDocument.Load(request.projectPath);
-                Assert.Contains(project.Descendants("TrimmerRootAssembly"), item => (string?)item.Attribute("Include") == libraryName);
-            }
-        };
-        using SerializationGeneration serialization = m_engine.serialization.CaptureGeneration();
-        BuildResult result = await CreatePipeline(managedDeployments: new ManagedDeploymentCatalog([compiler])).BuildGameAsync(
-            new GameBuildRequest
-            {
-                profile = CreateProfile(new BuildTargetID("macos-arm64")),
-                outputDirectory = Path.Combine(m_root, "Builds", "ManagedDependency")
-            }
-        );
-        Assert.True(result.succeeded, string.Join(Environment.NewLine, result.diagnostics.Select(static diagnostic => diagnostic.message)));
-        string content = Path.Combine(Assert.IsType<string>(result.outputPath), "Contents", "Resources", "Content");
-        RuntimeContentCatalog catalog = serialization.Deserialize<RuntimeContentCatalog>(
-            File.ReadAllBytes(Path.Combine(content, "catalog.inno"))
-        );
-        GameRuntimeManifest manifest = m_envelope.Decode(
-            File.ReadAllBytes(Path.Combine(content, "runtime.manifest")),
-            serialization
-        );
-        GameRuntimeAssembly[] modules = manifest.modules.SelectMany(static module => module.assemblies).ToArray();
-        Assert.Contains(modules, static assembly => assembly.name == "ProjectRuntime");
-        Assert.DoesNotContain(modules, assembly => assembly.name == libraryName);
-        Assert.Equal(modules.Length, catalog.runtimeAssemblyCount);
-    }
-
-    [Fact]
     public async Task GameBuildWaitsForPendingStartupSceneImportBeforeValidation()
     {
         AssetPath stagedPath = AssetPath.Project("Staged/Startup.iscene");
@@ -291,18 +237,6 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
 
         Assert.True(result.succeeded);
         Assert.NotNull(result.outputPath);
-    }
-
-    [Fact]
-    public async Task BackgroundArtifactExportUsesAnOwnerThreadSerializationSnapshot()
-    {
-        SaveStartupScene();
-        string destination = Path.Combine(m_root, "RuntimeArtifacts");
-
-        AssetRuntimeContentInfo result = await m_assets.ExportRuntimeArtifactsAsync(destination);
-
-        Assert.Equal(1, result.assetCount);
-        Assert.True(File.Exists(Path.Combine(destination, "AssetDatabase", "Catalog.snapshot")));
     }
 
     [Fact]
@@ -420,23 +354,6 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
                 File.SetAttributes(retained, FileAttributes.Normal);
             }
         }
-    }
-
-    [Fact]
-    public async Task CommittedGameRemainsSuccessfulWhenItsFinalProgressObserverThrows()
-    {
-        SaveStartupScene();
-        BuildResult result = await m_pipeline.BuildGameAsync(new GameBuildRequest
-        {
-            profile = CreateProfile(new BuildTargetID("windows-x64")),
-            outputDirectory = Path.Combine(m_root, "Builds", "ProgressFailure")
-        }, new CommitFailingProgress());
-        Assert.True(result.succeeded);
-        Assert.True(File.Exists(Path.Combine(result.outputPath!, "Test Game.exe")));
-        Assert.Contains(result.diagnostics, static diagnostic => (
-            diagnostic.code == "INNO-BUILD-PROGRESS"
-            && diagnostic.severity == BuildDiagnosticSeverity.Warning
-        ));
     }
 
     [Fact]

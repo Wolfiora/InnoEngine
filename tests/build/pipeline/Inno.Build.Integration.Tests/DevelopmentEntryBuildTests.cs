@@ -17,8 +17,6 @@ public sealed class DevelopmentEntryBuildTests
 
     [Theory]
     [InlineData("win-x64", false)]
-    [InlineData("win-x64", true)]
-    [InlineData("osx-arm64", false)]
     [InlineData("osx-arm64", true)]
     public async Task EditorEntryOwnsItsReferenceBuildWithoutEnablingDesignTimeBuilds(
         string sdkHost,

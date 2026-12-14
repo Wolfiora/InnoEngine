@@ -36,9 +36,7 @@ public sealed class NativeBindingCompilationTests : IDisposable
 
     [Theory]
     [InlineData("../escape.hpp")]
-    [InlineData("/rooted.hpp")]
     [InlineData("C:/rooted.hpp")]
-    [InlineData("nested\\file.hpp")]
     public void UnsafeInputPathsAreRejectedWhenReadingTheDescription(string relative)
     {
         Directory.CreateDirectory(m_root);

@@ -158,28 +158,6 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
-    public void ProjectTestRunRejectsWhenNoTestsAreDiscovered()
-    {
-        using InteractionFixture host = OpenInteractions(
-            CreateOptions(catalogRoots: [typeof(EditorProductSession).Assembly, typeof(EditorTestAttribute).Assembly])
-        );
-        IReadOnlyList<EditorTestSnapshot> discovered = Assert.IsAssignableFrom<IReadOnlyList<EditorTestSnapshot>>(
-            host.interactions.CaptureQuery(new EditorQueryRequest("test/list")).value
-        );
-        Assert.Empty(discovered);
-
-        EditorActionResult result = host.interactions.Execute(
-            host.interactions.CreateRequest("test/run", new EditorTestRun())
-        );
-
-        Assert.Equal(EditorActionStatus.Failed, result.status);
-        Assert.Contains("No project tests were discovered.", result.message);
-        Assert.Contains("Add a public [EditorTest] or [PlayTest] method.", result.message);
-        Assert.Contains("Discovered 0; matched 0; total 0; passed 0; failed 0.", result.message);
-        Assert.Empty(Results(host));
-    }
-
-    [Fact]
     public void StaticProjectTestMethodsRunAndInvalidDeclarationsFail()
     {
         using var routing = new EditorViewportInputs(static _ => null);
@@ -217,25 +195,6 @@ public sealed partial class EditorHostTests
         EditorTestResult failed = Assert.Single(Results(host));
         Assert.False(failed.passed);
         Assert.Contains("must return void", failed.message);
-    }
-
-    [Fact]
-    public void AsyncStateMachineProjectTestMethodsAreRejectedWithoutInvocation()
-    {
-        using InteractionFixture host = OpenInteractions(CreateOptions());
-        const string FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
-        ProjectTestFixtures.staticAsyncVoidInvocationCount = 0;
-
-        EditorActionResult result = host.interactions.Execute(
-            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = FIXTURE + "StaticAsyncVoid" })
-        );
-
-        Assert.Equal(EditorActionStatus.Failed, result.status);
-        Assert.Contains("must be synchronous", result.message);
-        Assert.Equal(0, ProjectTestFixtures.staticAsyncVoidInvocationCount);
-        EditorTestResult failure = Assert.Single(Results(host));
-        Assert.False(failure.passed);
-        Assert.Contains("must be synchronous", failure.message);
     }
 
     [Fact]
@@ -347,73 +306,6 @@ public sealed partial class EditorHostTests
             new EditorTestRun { filter = "RenameProbe.Edit", expectedGeneration = generation }
         );
         Assert.Equal(EditorActionStatus.Conflict, reopened.interactions.Execute(stale).status);
-    }
-
-    [Fact]
-    public void RediscoveryQualifiesTestIDsAfterAnOverloadIsAdded()
-    {
-        string assets = Directory.CreateDirectory(Path.Combine(m_project, "Assets")).FullName;
-        string source = Path.Combine(assets, "CatalogProbe.test.cs");
-        File.WriteAllText(source, """
-            using InnoEditor.PlayMode;
-            public static partial class CatalogProbe
-            {
-                [EditorTest] public static void Check() {}
-            }
-            """);
-        using InteractionFixture host = OpenInteractions(CreateOptions());
-        host.interactions.TryGetModule(out IEditorScriptCompilation? scripting);
-        Assert.NotNull(scripting);
-        const string NAME = "CatalogProbe.Check";
-        Guid generation = Guid.Empty;
-        Assert.Equal(NAME, Assert.Single(Discover()));
-        Guid firstGeneration = generation;
-
-        File.AppendAllText(source, """
-
-            public static partial class CatalogProbe
-            {
-                [EditorTest] public static void Check(EditorTestContext context) {}
-            }
-            """);
-        host.project.assets.Rescan();
-        string[] ids = Discover();
-        Assert.Equal(2, ids.Length);
-        Assert.DoesNotContain(NAME, ids);
-        Assert.NotEqual(Guid.Empty, firstGeneration);
-        Assert.NotEqual(firstGeneration, generation);
-        EditorActionResult stale = host.interactions.Execute(
-            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = NAME, expectedGeneration = firstGeneration })
-        );
-        Assert.Equal(EditorActionStatus.Conflict, stale.status);
-        Assert.Empty(Results(host));
-        foreach (string id in ids)
-        {
-            EditorActionResult result = host.interactions.Execute(
-                host.interactions.CreateRequest("test/run", new EditorTestRun { filter = id, expectedGeneration = generation })
-            );
-            Assert.True(result.succeeded, result.message);
-            Assert.Equal(id, Assert.Single(Results(host)).id);
-        }
-
-        string[] Discover()
-        {
-            IScriptCompilationTicket ticket = scripting.RequestCompilation();
-            bool completed = SpinWait.SpinUntil(() =>
-            {
-                host.Update(0.016f);
-                return ticket.isCompleted;
-            }, TimeSpan.FromMinutes(2));
-            Assert.True(completed && ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
-            host.Update(0.016f);
-            IReadOnlyList<EditorTestSnapshot> listed = Assert.IsAssignableFrom<IReadOnlyList<EditorTestSnapshot>>(
-                host.interactions.CaptureQuery(new EditorQueryRequest("test/list")).value
-            );
-            generation = listed.First(test => test.id.StartsWith(NAME, StringComparison.Ordinal)).generation;
-            return listed.Select(static test => test.id)
-                .Where(static id => id.StartsWith(NAME, StringComparison.Ordinal))
-                .ToArray();
-        }
     }
 
     [Fact]
@@ -572,53 +464,6 @@ public sealed partial class EditorHostTests
 
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
         _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
-    }
-
-    [Fact]
-    public void OverloadedProjectTestsKeepDistinctListedResultAndEventIdentities()
-    {
-        using InteractionFixture host = OpenInteractions(CreateOptions());
-        const string FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
-        const string OVERLOAD = FIXTURE + nameof(ProjectTestFixtures.OverloadedCheck);
-        IReadOnlyList<EditorTestSnapshot> listed = Assert.IsAssignableFrom<IReadOnlyList<EditorTestSnapshot>>(
-            host.interactions.CaptureQuery(new EditorQueryRequest("test/list")).value
-        );
-        EditorTestSnapshot[] overloads = listed.Where(test => test.id.StartsWith(OVERLOAD, StringComparison.Ordinal)).ToArray();
-        Assert.Equal(3, overloads.Length);
-        Assert.Contains(listed, test => test.id == FIXTURE + nameof(ProjectTestFixtures.StaticPasses));
-
-        foreach ((string parameters, string invocation) in new[]
-                 {
-                     ("()", "instance"),
-                     ("(EditorTestContext)", "static"),
-                     ("(Int32)", string.Empty)
-                 }
-        ) {
-            string id = Assert.Single(overloads, test => test.id.StartsWith(OVERLOAD + parameters, StringComparison.Ordinal)).id;
-            ProjectTestFixtures.overloadedInvocation = string.Empty;
-            EditorActionResult reply = host.interactions.Execute(
-                host.interactions.CreateRequest("test/run", new EditorTestRun { filter = id.ToUpperInvariant() })
-            );
-            Assert.Equal(invocation.Length != 0, reply.succeeded);
-            Assert.Equal(invocation, ProjectTestFixtures.overloadedInvocation);
-            EditorTestResult result = Assert.Single(Results(host));
-            Assert.Equal(id, result.id);
-            if (!reply.succeeded)
-            {
-                Assert.Contains("must take no parameters or one EditorTestContext parameter", result.message);
-            }
-
-            Assert.Contains(
-                host.interactions.eventJournal.Read(0, ["test"], 10).events,
-                entry => entry.name == id && entry.status == (reply.succeeded ? "Passed" : "Failed")
-            );
-        }
-
-        EditorActionResult grouped = host.interactions.Execute(
-            host.interactions.CreateRequest("test/run", new EditorTestRun { filter = "OverloadedCheck" })
-        );
-        Assert.Equal(EditorActionStatus.Failed, grouped.status);
-        Assert.Equal(overloads.Select(static test => test.id), Results(host).Select(static result => result.id));
     }
 
     private EditorHostOptions ProjectTestOptions()

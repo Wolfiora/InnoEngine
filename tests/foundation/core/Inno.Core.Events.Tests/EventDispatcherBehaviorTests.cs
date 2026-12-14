@@ -279,33 +279,17 @@ public sealed class EventDispatcherBehaviorTests
         using EventHub secondHub = dispatcher.CreateHub(order: 0);
         bool firstHubSecondListenerCalled = false;
         bool secondHubCalled = false;
+        bool secondHubSecondListenerCalled = false;
 
         firstHub.Listen<ProbeEvent>(e => e.HandleInHub());
         firstHub.Listen<ProbeEvent>(_ => firstHubSecondListenerCalled = true);
         secondHub.Listen<ProbeEvent>(_ => secondHubCalled = true);
+        secondHub.Listen<ProbeEvent>(_ => secondHubSecondListenerCalled = true);
 
         dispatcher.Emit(new ProbeEvent(10));
 
         Assert.False(firstHubSecondListenerCalled);
         Assert.True(secondHubCalled);
-    }
-
-    [Fact]
-    public void HandleInHubDoesNotAffectNextHub()
-    {
-        var dispatcher = new EventDispatcher();
-        using EventHub firstHub = dispatcher.CreateHub(order: 10);
-        using EventHub secondHub = dispatcher.CreateHub(order: 0);
-        bool secondHubFirstListenerCalled = false;
-        bool secondHubSecondListenerCalled = false;
-
-        firstHub.Listen<ProbeEvent>(e => e.HandleInHub());
-        secondHub.Listen<ProbeEvent>(_ => secondHubFirstListenerCalled = true);
-        secondHub.Listen<ProbeEvent>(_ => secondHubSecondListenerCalled = true);
-
-        dispatcher.Emit(new ProbeEvent(11));
-
-        Assert.True(secondHubFirstListenerCalled);
         Assert.True(secondHubSecondListenerCalled);
     }
 

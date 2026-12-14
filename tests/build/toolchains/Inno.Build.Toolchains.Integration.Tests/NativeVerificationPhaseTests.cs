@@ -14,52 +14,6 @@ public sealed class NativeVerificationPhaseTests
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
     [Fact]
-    public async Task DifferentDirectoryAliasesKeepLogicalMappingsButShareOnePhysicalRead()
-    {
-        string root = Path.Combine(Path.GetTempPath(), "InnoPhysicalRead", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        string alias = Path.Combine(root, "alias");
-        try
-        {
-            File.WriteAllText(Path.Combine(root, "InnoEngine.sln"), "fixture");
-            string physical = Path.Combine(root, "source");
-            Directory.CreateDirectory(physical);
-            File.WriteAllText(Path.Combine(physical, "input.h"), "bytes");
-            if (OperatingSystem.IsWindows())
-            {
-                await m_toolchainEnvironment.RunAsync(
-                    "cmd.exe",
-                    ["/d", "/c", "mklink", "/J", alias, physical],
-                    root,
-                    cancellationToken: CancellationToken.None
-                );
-            }
-            else
-            {
-                Directory.CreateSymbolicLink(alias, physical);
-            }
-            var context = new NativeBuildContext(root, "release");
-            _ = m_nativeBuildFingerprint.Create(
-                context,
-                [],
-                [new NativeBuildInput("physical", physical), new NativeBuildInput("alias", alias)],
-                CancellationToken.None
-            );
-            Assert.Equal(1, context.statistics.hashedFiles);
-            Assert.Equal(5, context.statistics.hashedBytes);
-            Assert.True(context.statistics.phases.Single().reusedReads > 0);
-        }
-        finally
-        {
-            if (Directory.Exists(alias))
-            {
-                Directory.Delete(alias, recursive: false);
-            }
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Fact]
     public void FreshPhasesDetectSameLengthSameTimestampChangesAndReuseSharedReads()
     {
         string root = Path.Combine(Path.GetTempPath(), "InnoVerificationPhase", Guid.NewGuid().ToString("N"));

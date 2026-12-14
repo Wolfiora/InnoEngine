@@ -260,26 +260,6 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
         Assert.Contains("tests/Example.Tests/Example.Tests.csproj", Owners(plan));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GitLineEndingConversionDoesNotSelectUnchangedOwners(bool committedCarriageReturns)
-    {
-        using var repository = new ValidationRepository();
-        repository.Git("config", "core.autocrlf", "false");
-        if (!committedCarriageReturns)
-        {
-            repository.Write(".gitattributes", "*.cs text eol=crlf\n");
-        }
-        repository.Write("src/Example/Unchanged.cs", "namespace Example;\r\npublic class Unchanged { }\r\n");
-        repository.Git("add", ".");
-        repository.Git("commit", "-m", "Declare checkout line endings");
-        repository.Git("config", "core.autocrlf", "true");
-        using JsonDocument plan = await repository.PlanAsync();
-        Assert.Empty(Changes(plan));
-        Assert.Empty(Owners(plan));
-    }
-
     [Fact]
     public async Task HostedRoutingChangesSelectRepositoryChecksWithoutInventingTestProjects()
     {

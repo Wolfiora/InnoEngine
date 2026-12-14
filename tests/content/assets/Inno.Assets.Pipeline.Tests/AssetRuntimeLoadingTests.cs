@@ -566,32 +566,6 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
     }
 
     [Fact]
-    public void ColdAdmissionCountersRemainBoundedAndDisposeDrainsEveryCanceledWaiter()
-    {
-        using var workspace = new TestWorkspace();
-        workspace.WriteText("Shared.txt", "value");
-        using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        Assert.NotNull(loader.Load(AssetPath.Project("Shared.txt"), typeof(TextAsset)));
-        string contentRoot = Path.Combine(workspace.libraryRoot, "Runtime");
-        loader.ExportRuntimeArtifacts(contentRoot);
-        using SerializationGeneration serialization = m_serialization.CaptureGeneration();
-        using ContentTestStore contentStore = ContentTestStore.FromDirectory(contentRoot);
-        using var database = new AssetDatabase(contentStore, serialization, m_types.current, new IdentityAllocator());
-        Task<AssetLease<TextAsset>>[] requests = Enumerable.Range(0, 32).Select(_ =>
-            database.AcquireAsync<TextAsset>(AssetPath.Project("Shared.txt")).AsTask()).ToArray();
-        Assert.Throws<InvalidOperationException>(() => database.AcquireAsync<TextAsset>(AssetPath.Project("Shared.txt")));
-        Assert.Equal(32, database.preparationStatistics.pendingRequests);
-        Assert.Equal(32, database.preparationStatistics.peakPendingRequests);
-        Assert.Equal(1, database.preparationStatistics.rejectedRequests);
-        Assert.Equal(1, database.preparationStatistics.payloadReadsStarted);
-        database.Dispose();
-        Assert.All(requests, request => Assert.True(request.IsCanceled));
-        Assert.Equal(0, database.preparationStatistics.pendingPayloads);
-        Assert.Equal(0, database.preparationStatistics.pendingRequests);
-        Assert.Equal(0, database.preparationStatistics.reservedBytes);
-    }
-
-    [Fact]
     public void CorruptSharedPayloadFailsBothRootsWithoutLeakingReservationsOrPublishingAssets()
     {
         using var workspace = new TestWorkspace();

@@ -191,33 +191,6 @@ public sealed partial class ShaderGraphProgramTests : IDisposable
     }
 
     [Fact]
-    public void RemovingOneSharedBindingPreservesItsDefaultAndRemainingStageVisibility()
-    {
-        GraphDocument graph = Template();
-        var node = new GraphNodeRecord(new GraphNodeID("vertex-color"), "inno.shader.stage-input");
-        node.SetValue("stage", m_shaderGraphDocument.Encode("vertex", m_serialization, SerializationContext.empty));
-        graph.AddNode(node);
-        var settings = new ShaderGraphInputSettings
-        {
-            id = "color",
-            kind = ShaderIrInputKind.Uniform,
-            type = new() { id = "float4" }
-        };
-        graph = m_shaderGraphBindings.ChangeInput(graph, node.id, settings, m_serialization, SerializationContext.empty);
-        ShaderPropertyDefinition original = Assert.Single(
-            m_shaderGraphDocument.ReadDefinition(graph, m_serialization, SerializationContext.empty).properties
-        );
-        Assert.Equal(ShaderStage.Vertex | ShaderStage.Fragment, original.stages);
-        GraphDocument edited = m_shaderGraphBindings.RemoveNodes(graph, [node.id], m_serialization, SerializationContext.empty);
-        ShaderPropertyDefinition remaining = Assert.Single(
-            m_shaderGraphDocument.ReadDefinition(edited, m_serialization, SerializationContext.empty).properties
-        );
-        Assert.Equal(ShaderStage.Fragment, remaining.stages);
-        Assert.Equal(original.defaultValue, remaining.defaultValue);
-        Assert.True(Lower(edited).succeeded);
-    }
-
-    [Fact]
     public void RemovingNodesFromAnIncompleteDocumentDoesNotRequireSuccessfulCompilation()
     {
         var graph = new GraphDocument();

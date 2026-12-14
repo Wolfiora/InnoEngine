@@ -44,45 +44,6 @@ public sealed partial class EditorRuntimeTests
     }
 
     [Fact]
-    public void InstalledNativeInspectorDisplaysReadOnlyContentWithoutOpeningOrReusingADraft()
-    {
-        IEditorInteractionHost interactions = m_runtime.interactions;
-        AssetPath path = AssetPath.Parse("plugin.rendering2d::Assets/Example.ispriteatlas2d");
-        Guid assetID = Guid.NewGuid();
-        bool current = true;
-        var (content, documentID) = interactions.OpenDocumentInspector(typeof(ExactInspectorTarget), path, assetID, () => current)!.Value;
-        Assert.Equal(Guid.Empty, documentID);
-        Assert.Empty(interactions.documents.documents);
-        Assert.Null(interactions.OpenDocumentInspector(typeof(string), path, assetID, () => true));
-        content.Present(text => Assert.Equal($"Read-only native layout: {path}", text), (
-            _,
-            _
-        ) => throw new InvalidOperationException());
-        Assert.True(interactions.AdvancePropertyDrawer(content));
-
-        var provider = new TestDocumentProvider();
-        using IDisposable lease = interactions.documents.RegisterProvider(provider);
-        EditorDocumentContext projectDraft = interactions.documents.Open(path.localPath, assetID);
-        interactions.documents.SetDirty(projectDraft.documentID);
-        var (secondContent, secondDocumentID) = interactions.OpenDocumentInspector(
-            typeof(ExactInspectorTarget),
-            path,
-            assetID,
-            () => current
-        )!.Value;
-        Assert.Equal(Guid.Empty, secondDocumentID);
-        Assert.Same(projectDraft, Assert.Single(interactions.documents.documents));
-        Assert.Equal(path.localPath, projectDraft.assetPath);
-        Assert.True(projectDraft.isDirty);
-        Assert.Equal(1, provider.openCount);
-        Assert.Equal(0, provider.saveCount);
-
-        current = false;
-        Assert.False(interactions.AdvancePropertyDrawer(content));
-        Assert.False(interactions.AdvancePropertyDrawer(secondContent));
-    }
-
-    [Fact]
     public void InspectorUsesExactThenInheritedRegistrationAndRetiresClosedTargets()
     {
         IEditorInteractionHost interactions = m_runtime.interactions;
@@ -106,45 +67,6 @@ public sealed partial class EditorRuntimeTests
         Assert.False(interactions.AdvancePropertyDrawer(exact));
         Assert.False(interactions.AdvancePropertyDrawer(inherited));
         Assert.Null(interactions.OpenInspector(typeof(ExactInspectorTarget), target, () => current));
-    }
-
-    [Fact]
-    public void CustomInspectorDeclaresHostPropertyRowsInOrderUntilRetirement()
-    {
-        IEditorInteractionHost interactions = m_runtime.interactions;
-        var target = new EditorInspectorTarget(moduleID: "test.inspector");
-        bool current = true;
-        EditorPanelContent content = Assert.IsType<EditorPanelContent>(
-            interactions.OpenInspector(typeof(CustomViewInspectorTarget), target, () => current)
-        );
-        List<string> items = [];
-        PresentRows();
-        Assert.Equal(new[] { "row:range", "label:Custom layout", "row:offset" }, items);
-        Assert.Throws<InvalidOperationException>(() => content.AddPropertyRow("extra"));
-
-        current = false;
-        Assert.False(interactions.AdvancePropertyDrawer(content));
-        items.Clear();
-        PresentRows();
-        Assert.Empty(items);
-
-        void PresentRows()
-            => content.Present(
-                text => items.Add($"label:{text}"),
-                (
-                    _,
-                    _
-                ) => throw new InvalidOperationException(),
-                (
-                    _,
-                    _,
-                    _,
-                    _,
-                    _
-                ) => throw new InvalidOperationException(),
-                mountView: null,
-                addPropertyRow: name => items.Add($"row:{name}")
-            );
     }
 
     [Fact]

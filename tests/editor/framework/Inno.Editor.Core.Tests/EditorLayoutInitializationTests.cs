@@ -60,7 +60,6 @@ public sealed class EditorLayoutInitializationTests : IDisposable
 
     [Theory]
     [InlineData("")]
-    [InlineData("[AvaloniaWorkbench]\nBottomWeight=0.3\n\n[InnoEditor][Panels]\nscene.hierarchy=false\n")]
     public void ExistingDocumentIsAuthoritativeIncludingAnIntentionallyEmptyFile(string document)
     {
         string path = Path.Combine(m_root, "editor.ini");

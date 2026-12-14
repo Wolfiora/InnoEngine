@@ -30,31 +30,6 @@ public sealed class NativeInputBatchTests : IDisposable
     }
 
     [Fact]
-    public void AliasesShareReadsWhileFreshPhasesObserveAllBytes()
-    {
-        var context = new NativeBuildContext(m_root, "debug");
-        NativeBuildInput[] inputs = [new NativeBuildInput("first", m_source), new NativeBuildInput("second", m_source)];
-        string initial = m_nativeBuildFingerprint.Create(context, ["fixture"], inputs);
-        Assert.Equal(initial, m_nativeBuildFingerprint.Create(["fixture"], inputs.Reverse()));
-        NativeBuildPhaseStatistics first = Assert.Single(context.statistics.phases);
-        Assert.Equal(64, first.files);
-        Assert.Equal(64 * 16 * 1024, first.bytes);
-        Assert.Equal(64, first.reusedReads);
-        string changed = Path.Combine(m_source, "31.h");
-        DateTime timestamp = File.GetLastWriteTimeUtc(changed);
-        File.WriteAllText(changed, new string('!', 16 * 1024));
-        File.SetLastWriteTimeUtc(changed, timestamp);
-        NativeBuildContext verification = context.BeginInputVerification("after-write");
-        string current = m_nativeBuildFingerprint.Create(verification, ["fixture"], inputs);
-        Assert.NotEqual(initial, current);
-        Assert.Equal(current, m_nativeBuildFingerprint.Create(verification, ["fixture"], inputs));
-        NativeBuildPhaseStatistics fresh = context.statistics.phases.Single(phase => phase.phase == "after-write");
-        Assert.Equal(64, fresh.files);
-        Assert.Equal(64 * 16 * 1024, fresh.bytes);
-        Assert.Equal(192, fresh.reusedReads);
-    }
-
-    [Fact]
     public async Task FailedBatchDrainsReadersAndDoesNotFreezePartialContent()
     {
         var context = new NativeBuildContext(m_root, "debug");

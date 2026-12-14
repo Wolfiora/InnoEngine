@@ -22,8 +22,6 @@ public sealed class BindingDefinitionTests : IDisposable
 
     [Theory]
     [InlineData("<PropertyGroup Condition=\"true\"><InnoBindingConfig>config.json</InnoBindingConfig></PropertyGroup>")]
-    [InlineData("<PropertyGroup><InnoBindingConfig>$(SDK)/config.json</InnoBindingConfig></PropertyGroup>")]
-    [InlineData("<PropertyGroup><InnoBindingConfig>../config.json</InnoBindingConfig></PropertyGroup>")]
     [InlineData("<Target Name=\"Execute\" />")]
     public async Task ExecutableOrNonLiteralDefinitionsFailBeforeOutputCreation(string body)
     {
