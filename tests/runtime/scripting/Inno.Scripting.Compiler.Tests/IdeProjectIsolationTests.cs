@@ -47,9 +47,10 @@ public sealed class IdeProjectIsolationTests
         Assert.Equal(expected, File.ReadAllBytes(replacement));
         Assert.False(new FileInfo(replacement).IsReadOnly);
 
-        string ReadAnalyzerPath() => Assert.IsType<XAttribute>(
-            Assert.Single(XDocument.Load(project).Descendants("Analyzer")).Attribute("Include")
-        ).Value;
+        string ReadAnalyzerPath()
+            => Assert.IsType<XAttribute>(
+                Assert.Single(XDocument.Load(project).Descendants("Analyzer")).Attribute("Include")
+            ).Value;
     }
 
     /// <summary>
