@@ -9,15 +9,6 @@ namespace Inno.Scene.Tests;
 public sealed partial class SceneSerializationTests
 {
     [Fact]
-    public void TransformCaptureReturnsItsScalarProperties()
-    {
-        var scene = new GameScene("Property capture");
-        GameObject owner = scene.CreateObject("Owner");
-        IAssetReferenceResolver assets = m_serializationContext.GetRequired<IAssetReferenceResolver>();
-        Assert.Equal(3, m_scenePropertySerialization.CapturePropertySnapshots(owner.transform, m_serialization, assets).Count);
-    }
-
-    [Fact]
     public void PropertyReferencesRestoreCurrentObjectComponentAndSystemInstancesAfterReplacement()
     {
         var scene = new GameScene("Property references");

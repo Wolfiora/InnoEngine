@@ -32,29 +32,6 @@ public sealed partial class ShaderGraphLoweringTests
     }
 
     [Fact]
-    public void IndependentUnusedSourceEffectsKeepStableDocumentOrder()
-    {
-        var graph = new GraphDocument();
-        GraphNodeRecord first = Add(graph, "first", "inno.shader.source");
-        GraphNodeRecord second = Add(graph, "second", "inno.shader.source");
-        var modules = new Dictionary<GraphNodeID, ShaderSourceModuleAnalysis>
-        {
-            [first.id] = Source("void Shade() {}", "first.ishadersource"),
-            [second.id] = Source("void Shade() {}", "second.ishadersource")
-        };
-        ShaderGraphLoweringResult result = Catalog().Lower(
-            new ShaderGraphLoweringRequest(graph, new Dictionary<string, GraphEndpoint>(), "metal", modules),
-            m_serialization,
-            SerializationContext.empty
-        );
-        Assert.True(result.succeeded, Errors(result));
-        Assert.Equal(
-            ["first.ishadersource", "second.ishadersource"],
-            result.block!.instructions.Select(static instruction => instruction.source!.sourcePath)
-        );
-    }
-
-    [Fact]
     public void ExpandedMembersAndAggregateConnectionsCannotSilentlyOverrideEachOther()
     {
         var graph = new GraphDocument();

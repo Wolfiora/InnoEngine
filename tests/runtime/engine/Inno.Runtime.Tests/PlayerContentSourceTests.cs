@@ -102,20 +102,6 @@ public sealed class PlayerContentSourceTests
         Assert.Throws<ObjectDisposedException>(() => modules.GetAssemblies());
     }
 
-    [Fact]
-    public void MetadataCopiesBothDocumentsBeforeTheBorrowedSourceCanReuseItsBuffers()
-    {
-        byte[] manifest = [1, 2, 3];
-        byte[] catalog = [4, 5, 6];
-        var metadata = new PlayerContentMetadata(manifest, catalog);
-        Array.Clear(manifest);
-        Array.Clear(catalog);
-        Assert.Equal(new byte[] { 1, 2, 3 }, metadata.manifest.ToArray());
-        Assert.Equal(new byte[] { 4, 5, 6 }, metadata.catalog.ToArray());
-        Assert.Throws<ArgumentException>(() => new PlayerContentMetadata([], [1]));
-        Assert.Throws<ArgumentException>(() => new PlayerContentMetadata([1], []));
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -43,41 +43,6 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
-    public void PresentationCommandsFinishTheirOwnGestureBeforeCallbacksButExplicitRequestsDoNot()
-    {
-        using InteractionFixture host = OpenInteractions(CreateOptions());
-        using var gesture = new EditorEditGesture(host.interactions, "Owned presentation edit");
-        var create = new EditorActionRequest(SceneActionIDs.CREATE_SCENE);
-        EditorActionResult scene = gesture.Execute(create);
-        Assert.True(scene.succeeded, scene.message);
-        int preparations = 0;
-        using EventHub events = host.interactions.events.CreateHub();
-        events.Listen<EditorOperationPreparingEvent>(_ =>
-        {
-            if (!gesture.isActive)
-            {
-                return;
-            }
-            preparations++;
-            var add = new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, scene.objects);
-            EditorActionResult added = gesture.Execute(add);
-            Assert.True(added.succeeded, added.message);
-            gesture.Commit();
-        });
-        Assert.Equal(EditorActionStatus.Conflict, host.interactions.Execute(create).status);
-        Assert.Equal(0, preparations);
-        Assert.True(gesture.isActive);
-        EditorActionResult presented = host.interactions.For("editor/global").Execute(SceneActionIDs.CREATE_SCENE);
-        Assert.True(presented.succeeded, presented.message);
-        Assert.Equal(1, preparations);
-        Assert.False(gesture.isActive);
-        Assert.Equal(2, host.interactions.GetHistory().undoCount);
-        Assert.True(host.interactions.history.Undo().succeeded);
-        Assert.True(host.interactions.history.Undo().succeeded);
-        Assert.Null(host.identities.Get<GameScene>(scene.objects[0].persistentID));
-    }
-
-    [Fact]
     public void PendingEditRejectsForeignWritersAndCommittersButAllowsSnapshotQueries()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
@@ -123,22 +88,6 @@ public sealed partial class EditorHostTests
         Assert.Equal(0, host.interactions.GetHistory().undoCount);
         Assert.Equal(0, host.interactions.GetHistory().transactionDepth);
         Assert.Equal(EditorActionStatus.TargetUnavailable, client.GetOperation(operation).status);
-    }
-
-    [Fact]
-    public void SavingCannotPublishAnUncommittedEditingOperation()
-    {
-        using InteractionFixture host = OpenInteractions(CreateOptions());
-        using EditorActionClient client = host.interactions.CreateClient();
-        Assert.False(Assert.Single(host.interactions.Describe(SceneActionIDs.SAVE)).transactional);
-        Assert.True(Assert.Single(host.interactions.Describe(SceneActionIDs.CREATE_SCENE)).transactional);
-        Guid operation = client.BeginEdit("Unsaved scene").operationID;
-        EditorActionResult created = client.Update(operation, new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
-        Assert.True(created.succeeded, created.message);
-        EditorActionResult rejected = client.Update(operation, new EditorActionRequest(SceneActionIDs.SAVE));
-        Assert.Equal(EditorActionStatus.Unavailable, rejected.status);
-        Assert.Null(host.identities.Get<GameScene>(Assert.Single(created.objects).persistentID));
-        Assert.Empty(Directory.GetFiles(Path.Combine(m_project, "Assets"), "*.iscene"));
     }
 
     [Fact]

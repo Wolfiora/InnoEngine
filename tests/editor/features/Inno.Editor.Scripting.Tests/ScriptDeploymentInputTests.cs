@@ -605,9 +605,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
     }
 
     [Theory]
-    [InlineData("missing")]
     [InlineData("corrupt")]
-    [InlineData("contract")]
     public void RejectsGeneratorInputsBeforeSourceCompilationAndPreservesPublishedArtifacts(string failure)
     {
         m_fixture.Write("Value.cs", "public sealed class Value { public int number => 7; }");

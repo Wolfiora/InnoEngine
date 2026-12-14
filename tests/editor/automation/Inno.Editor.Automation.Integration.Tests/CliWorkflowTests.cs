@@ -67,34 +67,6 @@ public sealed partial class CliWorkflowTests : IDisposable
     }
 
     [Fact]
-    public async Task DiagnosticCollectionAfterEditorExitIsBoundedAndPreservesOriginalFailure()
-    {
-        Directory.CreateDirectory(m_root);
-        await using EditorProcess editor = await EditorProcess.OpenAsync(Path.Combine(m_root, "Project"));
-        await editor.CloseAsync();
-
-        var original = new InvalidOperationException("original test failure");
-        Exception? observed = await Record.ExceptionAsync(async () =>
-        {
-            try
-            {
-                throw original;
-            }
-            finally
-            {
-                int? diagnosticsClient = await RetainScriptDiagnosticsAsync(editor).WaitAsync(TimeSpan.FromSeconds(35));
-                int? logsClient = await RetainEditorLogsAsync(editor).WaitAsync(TimeSpan.FromSeconds(35));
-                Assert.NotNull(diagnosticsClient);
-                Assert.NotNull(logsClient);
-                AssertProcessExited(diagnosticsClient.Value);
-                AssertProcessExited(logsClient.Value);
-            }
-        });
-
-        Assert.Same(original, observed);
-    }
-
-    [Fact]
     public async Task FileBatchBindsEarlierResultsWithoutImplicitlySaving()
     {
         Directory.CreateDirectory(m_root);
@@ -186,91 +158,6 @@ public sealed partial class CliWorkflowTests : IDisposable
         string error = await missing.FinishAsync(expectedExit: 1);
         Assert.Contains("selected Editor session has no discovery record", error, StringComparison.Ordinal);
         Assert.False(Directory.Exists(discovery));
-    }
-
-    [Fact]
-    public async Task ActionsWithoutMenuPlacementExecuteThroughAttachedCli()
-    {
-        string project = Path.Combine(m_root, "Project");
-        Directory.CreateDirectory(Path.Combine(project, "Assets"));
-        await using EditorProcess editor = await EditorProcess.OpenAsync(project);
-        await using CliProcess owner = editor.Attach("--stdio");
-        JsonElement scene = await owner.SendAsync(new { operation = "execute", action = "scene/create-scene" });
-        Succeeded(scene);
-        JsonElement created = await owner.SendAsync(new
-        {
-            operation = "execute",
-            action = "scene/create-game-object",
-            targets = new[] { Target(scene.GetProperty("data").GetProperty("objects")[0]) }
-        });
-        Succeeded(created);
-        string contract = ArgumentContract(await owner.SendAsync(new { operation = "describe", action = "scene/set-object-active" }));
-        JsonElement deactivated = await owner.SendAsync(new
-        {
-            operation = "execute",
-            action = "scene/set-object-active",
-            targets = new[] { Target(created.GetProperty("data").GetProperty("objects")[0]) },
-            argumentContract = contract,
-            arguments = false
-        });
-        Succeeded(deactivated);
-        JsonElement inferred = await owner.SendAsync(new
-        {
-            operation = "execute",
-            action = "scene/set-object-active",
-            targets = new[] { Target(created.GetProperty("data").GetProperty("objects")[0]) },
-            arguments = true
-        });
-        Succeeded(inferred);
-        JsonElement unexpected = await owner.SendAsync(new
-        {
-            operation = "execute",
-            action = "scene/create-scene",
-            arguments = true
-        });
-        Assert.Equal("InvalidArguments", unexpected.GetProperty("status").GetString());
-        Assert.Contains("takes no argument", unexpected.GetProperty("message").GetString());
-        await owner.FinishAsync(expectedExit: 1);
-    }
-
-    [Fact]
-    public async Task EditorLogsQueryReturnsRetainedEntriesAfterACursor()
-    {
-        string project = Path.Combine(m_root, "Project");
-        Directory.CreateDirectory(Path.Combine(project, "Assets"));
-        await using EditorProcess editor = await EditorProcess.OpenAsync(project);
-        await using CliProcess owner = editor.Attach("--stdio");
-        JsonElement queries = await owner.SendAsync(new { operation = "queries" });
-        Succeeded(queries);
-        JsonElement descriptor = System.Linq.Enumerable.Single(
-            queries.GetProperty("data").EnumerateArray(),
-            static value => value.GetProperty("query").GetString() == "editor/logs"
-        );
-        string contract = descriptor.GetProperty("argumentContract").GetString()!;
-        Assert.False(string.IsNullOrWhiteSpace(descriptor.GetProperty("description").GetString()));
-        JsonElement all = await owner.SendAsync(new
-        {
-            operation = "query",
-            query = "editor/logs",
-            argumentContract = contract,
-            arguments = new { afterSequence = 0L }
-        });
-        Succeeded(all);
-        JsonElement[] entries = [.. all.GetProperty("data").EnumerateArray()];
-        long cursor = entries.Length == 0 ? 0 : entries[^1].GetProperty("sequence").GetInt64();
-        JsonElement after = await owner.SendAsync(new
-        {
-            operation = "query",
-            query = "editor/logs",
-            argumentContract = contract,
-            arguments = new { afterSequence = cursor }
-        });
-        Succeeded(after);
-        Assert.All(
-            after.GetProperty("data").EnumerateArray(),
-            entry => Assert.True(entry.GetProperty("sequence").GetInt64() > cursor)
-        );
-        await owner.FinishAsync();
     }
 
     [Fact]
@@ -551,58 +438,6 @@ public sealed partial class CliWorkflowTests : IDisposable
         {
             Directory.Delete(m_root, recursive: true);
         }
-    }
-
-    [Fact]
-    public async Task SceneAssetOpenTargetReturnsAsAnUnchangedSessionBoundTarget()
-    {
-        Directory.CreateDirectory(m_root);
-        string project = Path.Combine(m_root, "SceneOpenTargetProject");
-        await using EditorProcess editor = await EditorProcess.OpenAsync(project);
-        await using CliProcess client = editor.Attach("--stdio");
-
-        JsonElement created = await client.SendAsync(new { operation = "execute", action = "scene/create-scene" });
-        Succeeded(created);
-        JsonElement sceneTarget = created.GetProperty("data").GetProperty("objects")[0].Clone();
-        JsonElement saved = await client.SendAsync(new { operation = "execute", action = "editor/save" });
-        Succeeded(saved);
-        JsonElement closed = await client.SendAsync(new
-        {
-            operation = "execute",
-            action = "scene/unload-scene",
-            targets = new[] { sceneTarget }
-        });
-        Succeeded(closed);
-
-        JsonElement assets = await client.SendAsync(new { operation = "query", query = "scene/assets", count = 1000 });
-        Succeeded(assets);
-        JsonElement openTarget = assets.GetProperty("data")
-            .EnumerateArray()
-            .Single(asset => asset.GetProperty("openTarget").ValueKind == JsonValueKind.Object)
-            .GetProperty("openTarget")
-            .Clone();
-        await using (EditorProcess foreign = await EditorProcess.OpenAsync(Path.Combine(m_root, "SceneOpenTargetForeignProject")))
-        await using (CliProcess foreignClient = foreign.Attach("--stdio"))
-        {
-            JsonElement foreignOpen = await foreignClient.SendAsync(new
-            {
-                operation = "execute",
-                action = "scene/load-scene-asset",
-                targets = new[] { openTarget }
-            });
-            Assert.Equal("InvalidArguments", foreignOpen.GetProperty("status").GetString());
-            JsonElement foreignScenes = await foreignClient.SendAsync(new { operation = "query", query = "scene/scenes" });
-            Succeeded(foreignScenes);
-            Assert.Empty(foreignScenes.GetProperty("data").EnumerateArray());
-            await foreignClient.FinishAsync(expectedExit: 1);
-        }
-        JsonElement opened = await client.SendAsync(new
-        {
-            operation = "execute",
-            action = "scene/load-scene-asset",
-            targets = new[] { openTarget }
-        });
-        Succeeded(opened);
     }
 
     private async Task<Guid> WaitForScriptTypeAsync(

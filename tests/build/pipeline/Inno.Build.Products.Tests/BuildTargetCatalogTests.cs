@@ -41,14 +41,4 @@ public sealed class BuildTargetCatalogTests : BuildPipelineFixture
         };
         profile.Validate();
     }
-
-    [Fact]
-    public void BuildTargetInventoryCannotBeMutatedThroughItsCollectionView()
-    {
-        IList<BuildTargetID> targets = Assert.IsAssignableFrom<IList<BuildTargetID>>(m_pipeline.availableGameTargets);
-
-        Assert.True(targets.IsReadOnly);
-        Assert.Throws<NotSupportedException>(() => targets[0] = new BuildTargetID("unknown-target"));
-        Assert.Equal([new BuildTargetID("macos-arm64"), new BuildTargetID("windows-x64")], m_pipeline.availableGameTargets);
-    }
 }

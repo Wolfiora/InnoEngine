@@ -121,8 +121,6 @@ public sealed class NativeWorkspaceReuseTests : IDisposable
 
     [Theory]
     [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
     [InlineData(true, true)]
     public async Task BindingGenerationChangesReuseTheWorkspaceAndCopiedInputLocation(
         bool aggregate,

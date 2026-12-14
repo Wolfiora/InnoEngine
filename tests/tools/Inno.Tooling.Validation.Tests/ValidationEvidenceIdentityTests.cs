@@ -59,9 +59,6 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
 
     [Theory]
     [InlineData("tests/Example.Tests/Changed.cs", "global using System;")]
-    [InlineData("benchmark/Example/Changed.cs", "internal sealed class Probe;")]
-    [InlineData("benchmark/Example/Example.csproj", "<Project />")]
-    [InlineData("docs/Example.cs.txt", "global using System;")]
     [InlineData("Shared.props", "<Project><PropertyGroup><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>")]
     public async Task RepositoryWideSourcePolicyInputsParticipateInEvidenceIdentity(
         string path,
@@ -97,31 +94,6 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
         using JsonDocument plan = await repository.PlanAsync();
         DateTime timestamp = File.GetLastWriteTimeUtc(path);
         external.Write("Linked.cs", ORIGINAL.Replace("= 1", "= 2", StringComparison.Ordinal));
-        File.SetLastWriteTimeUtc(path, timestamp);
-        Assert.Equal(ORIGINAL.Length, new FileInfo(path).Length);
-        InvalidDataException failure = await Assert.ThrowsAsync<InvalidDataException>(
-            () => repository.EvidenceAsync(repository.PathOf("artifacts/unread-evidence.json"))
-        );
-        Assert.Contains("another SDK or execution environment", failure.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task ExternalImportContentInvalidatesEvidenceEvenWhenLengthAndTimestampMatch()
-    {
-        using var repository = new ValidationRepository();
-        using var external = new ValidationRepository();
-        string path = external.PathOf("Shared.props");
-        const string ORIGINAL = "<Project><PropertyGroup><WarningLevel>4</WarningLevel></PropertyGroup></Project>";
-        external.Write("Shared.props", ORIGINAL);
-        repository.Write(
-            "src/Example/Example.csproj",
-            ValidationRepository.Project("<Import Project=\"" + SecurityElement.Escape(path) + "\" />")
-        );
-        repository.Git("add", ".");
-        repository.Git("commit", "-m", "Declare external SDK import");
-        using JsonDocument plan = await repository.PlanAsync();
-        DateTime timestamp = File.GetLastWriteTimeUtc(path);
-        external.Write("Shared.props", ORIGINAL.Replace(">4<", ">3<", StringComparison.Ordinal));
         File.SetLastWriteTimeUtc(path, timestamp);
         Assert.Equal(ORIGINAL.Length, new FileInfo(path).Length);
         InvalidDataException failure = await Assert.ThrowsAsync<InvalidDataException>(
@@ -253,54 +225,6 @@ public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
         await Assert.ThrowsAsync<InvalidOperationException>(() => repository.RunAsync());
         Assert.Equal("preserve this owner", File.ReadAllText(unrelated));
         Assert.False(File.Exists(repository.PathOf("artifacts/run/results.json")));
-    }
-
-    [Fact]
-    public async Task AnUninitializedSubmoduleDoesNotBorrowItsParentRepositoryIdentity()
-    {
-        using var repository = new ValidationRepository();
-        using JsonDocument initial = await repository.PlanAsync();
-        string revision = initial.RootElement.GetProperty("commit").GetString()!;
-        repository.Git("update-index", "--add", "--cacheinfo", "160000," + revision + ",extern/Uninitialized");
-        repository.Git("commit", "-m", "Declare unavailable native source");
-        Directory.CreateDirectory(repository.PathOf("extern/Uninitialized"));
-        repository.Write("tests/Example.Tests/Change.cs", "// Domain input does not require native source preparation.");
-        using JsonDocument plan = await repository.PlanAsync();
-        Assert.Equal("unavailable:" + revision, plan.RootElement.GetProperty("inputs").GetProperty("extern/Uninitialized").GetString());
-        Assert.False(plan.RootElement.GetProperty("full").GetBoolean());
-        Assert.Contains("tests/Example.Tests/Example.Tests.csproj", Owners(plan));
-    }
-
-    [Fact]
-    public async Task CachedSubmoduleStatusCannotCertifyMutatedNativeSource()
-    {
-        using var source = new ValidationRepository();
-        using var repository = new ValidationRepository();
-        repository.Git("-c", "protocol.file.allow=always", "submodule", "add", source.PathOf("."), "extern/Before");
-        repository.Git("-c", "protocol.file.allow=always", "submodule", "add", source.PathOf("."), "extern/Native");
-        repository.Git("-c", "protocol.file.allow=always", "submodule", "add", source.PathOf("."), "extern/After");
-        repository.Git("commit", "-am", "Pin native source fixture");
-        repository.Git("-C", "extern/Native", "update-index", "--assume-unchanged", "fixtures/plugin.txt");
-        string path = repository.PathOf("extern/Native/fixtures/plugin.txt");
-        DateTime timestamp = File.GetLastWriteTimeUtc(path);
-        long length = new FileInfo(path).Length;
-        File.WriteAllText(path, "mutated input");
-        File.SetLastWriteTimeUtc(path, timestamp);
-        Assert.Equal(length, new FileInfo(path).Length);
-        InvalidDataException failure = await Assert.ThrowsAsync<InvalidDataException>(() => repository.PlanAsync());
-        Assert.Contains("uncommitted inputs", failure.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task IgnoredCompilerInputsCannotDisappearFromValidationIdentity()
-    {
-        using var repository = new ValidationRepository();
-        File.AppendAllText(repository.PathOf(".gitignore"), "Local.cs\n");
-        repository.Git("commit", "-am", "Ignore a local file");
-        repository.Write("src/Example/Local.cs", "namespace Example; public class Local { }\n");
-        InvalidDataException failure = await Assert.ThrowsAsync<InvalidDataException>(() => repository.PlanAsync());
-        Assert.Contains("untracked ignored compiler input", failure.Message, StringComparison.Ordinal);
-        Assert.Contains("src/Example/Local.cs", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]

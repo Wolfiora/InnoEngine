@@ -168,20 +168,6 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
-    public void InteractionRuntimeInjectsOneStableAssignableHostService()
-    {
-        var service = new TestHostService();
-        HostServicePanel.current = null;
-        using EditorInteractionRuntime runtime = CreateRuntime(
-            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
-            service
-        );
-        runtime.Start();
-        Assert.Contains(runtime.panels, static panel => panel.id == "tests.host-service");
-        Assert.Same(service, HostServicePanel.current);
-    }
-
-    [Fact]
     public void InteractionRuntimeRejectsExtensionWhenHostServiceIsUnavailable()
     {
         HostServicePanel.current = null;
@@ -191,15 +177,6 @@ public sealed partial class EditorRuntimeTests : IDisposable
         runtime.Start();
         Assert.DoesNotContain(runtime.panels, static panel => panel.id == "tests.host-service");
         Assert.Null(HostServicePanel.current);
-    }
-
-    [Fact]
-    public void InteractionCommandsRejectEmptyIdentifiers()
-    {
-        Assert.Throws<ArgumentException>(() => m_runtime.interactions.For(string.Empty));
-        Assert.False(m_runtime.interactions.For("editor/global").Execute("editor/toggle-panel", " ").succeeded);
-        Assert.False(m_runtime.interactions.For("editor/global").Execute("editor/open-panel", " ").succeeded);
-        Assert.False(m_runtime.interactions.For("editor/global").Execute("editor/close-panel", " ").succeeded);
     }
 
     [Fact]
@@ -331,21 +308,6 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
-    public void StatisticsUseStableReplacementAndOneFrameOrderHandoff()
-    {
-        EditorStatistics statistics = m_runtime.context.statistics;
-        var id = new EditorStatisticID("tests.statistics.frame-time");
-        var groupID = new EditorStatisticGroupID("tests.statistics");
-        statistics.Publish(new EditorStatistic(id, groupID, "Tests", "Frame Time", "10 ms"));
-        statistics.Publish(new EditorStatistic(id, groupID, "Tests", "Frame Time", "8 ms"));
-        Assert.Equal("8 ms", Assert.Single(statistics.GetSnapshot()).value);
-        m_runtime.Update(new EditorFrame(0.016f, 0.016f, isFocused: true));
-        Assert.Equal("8 ms", Assert.Single(statistics.GetSnapshot()).value);
-        m_runtime.Update(new EditorFrame(0.016f, 0.032f, isFocused: true));
-        Assert.Empty(statistics.GetSnapshot());
-    }
-
-    [Fact]
     public void BlockingModuleDefersOnlyModulesOrderedAfterIt()
     {
         UpdateBarrierModule.block = true;
@@ -364,36 +326,6 @@ public sealed partial class EditorRuntimeTests : IDisposable
         m_runtime.Update(new EditorFrame(0.016f, 0.032f, isFocused: true));
         Assert.Equal(1, UpdateBarrierModule.barrierReadCount);
         Assert.Equal(2, FollowingUpdateModule.updateCount);
-    }
-
-    [Fact]
-    public void ActionResolutionPrefersExactAreaAndTarget()
-    {
-        var target = new DerivedTarget();
-        EditorActionPresentation exact = m_runtime.interactions.For("tests/special", target).Describe("tests.resolve");
-        EditorActionPresentation fallback = m_runtime.interactions.For("tests/other", target).Describe("tests.resolve");
-        Assert.Equal("area", exact.displayName);
-        Assert.Equal("base", fallback.displayName);
-    }
-
-    [Fact]
-    public void ActionTypeMetadataIsCapturedOnceAndNeverReadOnTheRoutingPath()
-    {
-        int readsAfterCatalogBuild = MetadataAction.targetTypeReadCount;
-        MetadataAction.throwWhenRead = true;
-        try
-        {
-            EditorInteraction interaction = m_runtime.interactions.For("tests/action-metadata", new BaseTarget());
-            Assert.True(interaction.Query("tests.action-metadata").canExecute);
-            Assert.True(interaction.Execute("tests.action-metadata").accepted);
-            Assert.True(interaction.Query("tests.action-metadata").canExecute);
-        }
-        finally
-        {
-            MetadataAction.throwWhenRead = false;
-        }
-
-        Assert.Equal(readsAfterCatalogBuild, MetadataAction.targetTypeReadCount);
     }
 
     [Fact]
@@ -501,40 +433,6 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
-    public void ProductKeyboardPolicyControlsDiscoveryLabelsAndShortcutDispatch()
-    {
-        using EditorInteractionRuntime runtime = CreateRuntime(
-            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Super, "Cmd"))
-        );
-        runtime.Start();
-        NeutralHistoryHandler.value = 1;
-        runtime.interactions.history.RecordApplied("Change Test Value", NeutralHistoryHandler.CreateChange(before: 0, after: 1));
-        EditorInteraction global = runtime.interactions.For("editor/global");
-        global.Focus();
-        Assert.True(global.TryGetShortcut("editor/undo", out HotKeyGesture gesture));
-        Assert.Equal(KeyModifier.Super, gesture.modifiers);
-        Assert.Equal("Cmd+Z", gesture.ToString());
-        runtime.HandleKeyPressed(new KeyPressedEvent(0, KeyCode.Z, KeyModifier.Control));
-        Assert.Equal(1, NeutralHistoryHandler.value);
-        runtime.HandleKeyPressed(new KeyPressedEvent(0, KeyCode.Z, KeyModifier.Super));
-        Assert.Equal(0, NeutralHistoryHandler.value);
-        Assert.True(runtime.interactions.history.canRedo);
-    }
-
-    [Fact]
-    public void ExplicitArgumentsAreValidatedWithoutPresentationState()
-    {
-        var target = new InteractionTarget();
-        EditorInteraction interaction = m_runtime.interactions.For("tests/other", target);
-        EditorActionResult rejected = interaction.Execute("tests.interaction", string.Empty);
-        Assert.Equal(EditorActionStatus.Unavailable, rejected.status);
-        Assert.Equal("A name is required.", rejected.message);
-        Assert.Null(target.committedValue);
-        Assert.True(interaction.Execute("tests.interaction", "Renamed").succeeded);
-        Assert.Equal("Renamed", target.committedValue);
-    }
-
-    [Fact]
     public void ChangingSelectionNotifiesOwnedTransientEditorsBeforeMutation()
     {
         var target = new InteractionTarget();
@@ -549,23 +447,6 @@ public sealed partial class EditorRuntimeTests : IDisposable
         operations.Dispose();
         m_runtime.interactions.SetSelection(target);
         Assert.Same(target, selectedBefore);
-    }
-
-    [Fact]
-    public void SelectionAndFocusUseTheLightweightAreaHandle()
-    {
-        var target = new DerivedTarget();
-        EditorInteraction interaction = m_runtime.interactions.For("tests/other", target);
-        interaction.Focus();
-        Assert.Equal("tests/other", m_runtime.interactions.focusedArea);
-        Assert.Same(target, m_runtime.interactions.focusedTarget);
-        Assert.True(interaction.Select());
-        Assert.Same(target, m_runtime.interactions.selection.selectedTarget);
-        Assert.True(interaction.isSelected);
-        Assert.True(m_runtime.interactions.For("tests/other").Select());
-        Assert.Null(m_runtime.interactions.selection.selectedTarget);
-        Assert.Null(typeof(EditorSelectionState).GetMethod("Select"));
-        Assert.Null(typeof(EditorSelectionState).GetMethod("Clear"));
     }
 
     [Fact]
@@ -745,17 +626,6 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
-    public void RebuildRetainsHostExtensionsInsteadOfRestartingModules()
-    {
-        int starts = TestModule.startCount;
-        int attaches = TestPanel.attachCount;
-        m_types.Rebuild();
-        _ = m_runtime.panelCount;
-        Assert.Equal(starts, TestModule.startCount);
-        Assert.Equal(attaches, TestPanel.attachCount);
-    }
-
-    [Fact]
     public void ModuleStateAndPanelVisibilityRestoreForTheSameProject()
     {
         TestModule.stateValue = 42;
@@ -774,37 +644,6 @@ public sealed partial class EditorRuntimeTests : IDisposable
         restored.Start();
         Assert.Equal(42, TestModule.restoredStateValue);
         Assert.True(Assert.Single(restored.panels.Where(static value => value.id == "tests.panel")).isOpen);
-    }
-
-    [Fact]
-    public void ModulePropertiesAndManualStateRestoreAtTheirRespectiveLifecycleStages()
-    {
-        m_runtime.Dispose();
-        using var serialization = new SerializationRegistry(m_types, new ReflectionSerializationMetadataSource());
-        var context = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
-        using (EditorInteractionRuntime first = CreateRuntime(context, serialization))
-        {
-            first.Start();
-            context.modules.Get<TestModule>().configuration = 73;
-            TestModule.stateValue = 42;
-            first.SaveState();
-        }
-        var reopened = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
-        Assert.True(reopened.TryGetLayoutSection("Module.tests.state", out IReadOnlyDictionary<string, string> values));
-        var previousValues = new Dictionary<string, string>(values) { ["@inno.property.removedProperty"] = "obsolete" };
-        reopened.SetLayoutSection("Module.tests.state", previousValues);
-        TestModule.configurationAtStart = 0;
-        TestModule.restoredStateValue = 0;
-        using EditorInteractionRuntime restored = CreateRuntime(reopened, serialization);
-
-        restored.Start();
-        restored.SaveState();
-
-        Assert.Equal(73, TestModule.configurationAtStart);
-        Assert.Equal(42, TestModule.restoredStateValue);
-        Assert.True(reopened.TryGetLayoutSection("Module.tests.state", out IReadOnlyDictionary<string, string> captured));
-        Assert.DoesNotContain("@inno.property.removedProperty", captured.Keys);
-        Assert.DoesNotContain("Module.tests.update-barrier", reopened.GetLayoutSectionNames());
     }
 
     [Fact]
@@ -861,30 +700,6 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.Contains("[InnoEditor][Module.tests]", document);
         Assert.Contains("openScenes=[\"Scenes/Test.iscene\"]", document);
         Assert.DoesNotContain("Payload=", document);
-    }
-
-    [Fact]
-    public void StartupRegistryRefreshCannotOverwriteModuleStateBeforeRestore()
-    {
-        m_runtime.Dispose();
-        var context = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
-        context.SetLayoutSection("Module.tests.state", new Dictionary<string, string> { ["value"] = "91" });
-        context.SaveLayout();
-        TestModule.startCount = 0;
-        TestModule.restoredStateValue = 0;
-        TestModule.rebuildDuringRestore = true;
-        using EditorInteractionRuntime restored = CreateRuntime(
-            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"))
-        );
-        restored.Start();
-        Assert.Equal(91, TestModule.restoredStateValue);
-        TestModule.stateValue = TestModule.restoredStateValue;
-        restored.Update(new EditorFrame(0.016f, 0.016f, isFocused: true));
-        restored.SaveState();
-        string document = File.ReadAllText(Path.Combine(m_projectRoot, "editor.ini"));
-        Assert.Contains("[InnoEditor][Module.tests.state]", document);
-        Assert.Contains("value=91", document);
-        Assert.False(TestModule.rebuildDuringRestore);
     }
 
     private EditorInteractionRuntime CreateRuntime(

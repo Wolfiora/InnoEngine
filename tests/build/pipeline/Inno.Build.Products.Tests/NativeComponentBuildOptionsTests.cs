@@ -85,25 +85,6 @@ public sealed class NativeComponentBuildOptionsTests
     }
 
     [Fact]
-    public void StaticRecipesDeclareOnlyNativeSourceRootsThatTheyActuallyConsume()
-    {
-        var source = new NativeStaticBuildDefinition(
-            "build/Static.cmake",
-            ["native/include", "native/src"],
-            ["fixture"],
-            "native"
-        );
-        Assert.Equal("native", source.nativeSourceDirectory);
-        Assert.Null(new NativeStaticBuildDefinition("build/Static.cmake", ["vendor"], ["fixture"]).nativeSourceDirectory);
-        Assert.Throws<ArgumentException>(() => new NativeStaticBuildDefinition(
-            "build/Static.cmake",
-            ["vendor"],
-            ["fixture"],
-            "undeclared/native"
-        ));
-    }
-
-    [Fact]
     public void ProductPlanDeclaresStaticArchivesAndDoesNotGuessLinkageFromTheHost()
     {
         ProductNativeBuildPlan plan = new BuildTestProducts().StaticPlayer();

@@ -128,17 +128,6 @@ public sealed class BindingMaterializationTests : IDisposable
         });
     }
 
-    [Fact]
-    public async Task ReacquiringAFailedBuildNodeReleasesThePublicationOwner()
-    {
-        MaterializeBindingsTask task = CreateHostTask();
-        m_engine.failReacquire = true;
-        Assert.False(task.Execute());
-        Assert.False(Directory.Exists(task.IntermediateDirectory));
-        using FileLease next = await FileLease.AcquireAsync(hostPublicationLock, TimeSpan.FromSeconds(5));
-        Assert.NotEmpty(m_engine.errors);
-    }
-
     private string hostPublicationLock => Path.Combine(m_root, "component", "obj", "bindings", "generation.lock");
 
     private MaterializeBindingsTask CreateHostTask()

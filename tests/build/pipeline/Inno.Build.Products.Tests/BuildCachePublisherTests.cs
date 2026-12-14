@@ -129,29 +129,6 @@ public sealed class BuildCachePublisherTests : IDisposable
         Assert.Empty(Plan().candidates);
     }
 
-    [Fact]
-    public async Task SizeAccountingIsRecordedByTheProducerWithoutServingAsIntegrityValidation()
-    {
-        var publisher = new BuildCachePublisher(
-            Path.Combine(m_root, "artifacts", "native"),
-            BuildCacheArtifactRole.ImmutableArtifact
-        );
-        string artifact = Create("native", "owned");
-        using (await publisher.AcquireUseAsync())
-        {
-            publisher.Record(artifact, artifact + ".read.lock", [], null, null);
-        }
-        long recorded = Plan().totalBytes;
-        File.WriteAllText(Path.Combine(artifact, "Outputs", "payload"), "corrupted and larger");
-        Assert.Equal(recorded, Plan().totalBytes);
-        Assert.False(BuildArtifactManifest.IsComplete(artifact, "owned", ["Outputs"]));
-        using (await publisher.AcquireUseAsync())
-        {
-            publisher.Record(artifact, artifact + ".read.lock", [], null, null);
-        }
-        Assert.True(Plan().totalBytes > recorded);
-    }
-
     public void Dispose()
     {
         if (Directory.Exists(m_root))

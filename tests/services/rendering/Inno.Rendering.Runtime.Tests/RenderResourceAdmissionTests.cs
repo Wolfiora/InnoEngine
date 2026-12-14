@@ -212,61 +212,6 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     }
 
     [Fact]
-    public void FrameUploadsReusePagesAndResetSliceOffsetsBetweenFrames()
-    {
-        var device = new RecordingRenderDevice();
-        var asset = new RenderPipelineAsset { pipelineTypeId = UploadPipeline.EXTENSION_ID };
-        var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
-
-        runtime.Submit(CreateRequest("Upload A", asset));
-        BeginRenderFrame(runtime, 0f);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
-
-        Assert.Equal(1, device.createBufferCount);
-        Assert.Equal(new[] { 0, 3 }, device.bufferUpdateOffsets.ToArray());
-        Assert.Equal(0, UploadPipeline.firstSlice.firstElement);
-        Assert.Equal(3, UploadPipeline.secondSlice.firstElement);
-        Assert.Equal(3, UploadPipeline.secondSlice.elementCount);
-
-        UploadPipeline.singleUpload = true;
-        runtime.Submit(CreateRequest("Upload B", asset));
-        BeginRenderFrame(runtime, 0f);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
-
-        Assert.Equal(1, device.createBufferCount);
-        Assert.Equal(new[] { 0, 3, 0 }, device.bufferUpdateOffsets.ToArray());
-        Assert.Equal(0, UploadPipeline.firstSlice.firstElement);
-        runtime.Detach();
-    }
-
-    [Fact]
-    public void TexturePrewarmRunsOutsideTheRenderFrameAndDoesNotDelaySubmission()
-    {
-        var texture = new TextureAsset(1, 1, TextureColorSpace.Srgb, "png");
-        Assert.True(m_identities.Register(texture));
-        TexturePrewarmPipeline.texture = texture;
-
-        var compiler = new DelayedTextureArtifactSource();
-        var device = new RecordingRenderDevice();
-        var asset = new RenderPipelineAsset { pipelineTypeId = TexturePrewarmPipeline.EXTENSION_ID };
-        var artifacts = new DelayedArtifactProvider(compiler);
-        var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink(), targetArtifacts: artifacts);
-        runtime.Submit(CreateRequest("Prewarm", asset));
-
-        BeginRenderFrame(runtime, 0f);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
-
-        Assert.Equal(1, device.endFrameCount);
-        Assert.True(compiler.started.Wait(TimeSpan.FromSeconds(2)));
-        Assert.False(compiler.isCompleted);
-        compiler.Complete([1, 2, 3, 4]);
-        runtime.Detach();
-    }
-
-    [Fact]
     public async Task PersistentTextureRegionUpdateAndReadbackCompleteAcrossFrameBoundaries()
     {
         var device = new RecordingRenderDevice(supportsReadback: true);

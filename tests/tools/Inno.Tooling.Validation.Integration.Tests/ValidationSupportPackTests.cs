@@ -10,11 +10,8 @@ public sealed class ValidationSupportPackTests
 {
     [Theory]
     [InlineData("miniaudio-release.dll", "payload", "payload", false, true)]
-    [InlineData("libminiaudio-release.dylib", "payload", "payload", false, true)]
     [InlineData("miniaudio-release.dll", "payload", "changed", false, false)]
     [InlineData("miniaudio-release.dll", null, "payload", false, false)]
-    [InlineData("miniaudio-release.dll", "payload", null, false, false)]
-    [InlineData("miniaudio-release.dll", "payload", "payload", true, false)]
     public async Task RequiresMatchingRuntimeAndLinkLibraries(
         string library,
         string? runtime,

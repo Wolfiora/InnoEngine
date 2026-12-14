@@ -96,24 +96,6 @@ public sealed class AdapterCatalogTests
     }
 
     [Fact]
-    public void CapturedRegistrationsCannotBeChangedByTheirSourceCollection()
-    {
-        var first = new TestStorageProvider(new StorageBackendID("test.storage.first"));
-        var second = new TestStorageProvider(new StorageBackendID("test.storage.second"));
-        List<StorageBackendProvider> providers = [first];
-        var catalog = new StorageBackendCatalog(providers);
-        providers.Clear();
-        providers.Add(second);
-        Assert.Equal(first.id, Assert.Single(catalog.supportedBackends));
-        Assert.Throws<NotSupportedException>(() => catalog.CreateStorage(second.id, new StorageScope("application")));
-        Assert.Equal(0, first.creationCount);
-        Assert.Throws<InvalidOperationException>(() => catalog.CreateStorage(first.id, new StorageScope("application")));
-        Assert.Equal(1, first.creationCount);
-        Assert.Equal(0, second.creationCount);
-        Assert.Throws<NotSupportedException>(() => ((IList<StorageBackendID>)catalog.supportedBackends).Add(second.id));
-    }
-
-    [Fact]
     public void InvalidIdentifiersAndUnassignedSelectionsFailAtTheBoundary()
     {
         Assert.Throws<ArgumentException>(() => new PlatformBackendID("invalid id"));

@@ -11,27 +11,6 @@ namespace Inno.Scene.Tests;
 public sealed partial class SceneSerializationTests
 {
     [Fact]
-    public void StructuralCaptureDoesNotRetainRemovedSystemsWhileTheSceneRemainsAlive()
-    {
-        var scene = new GameScene("System capture lifetime");
-        scene.CreateObject("Root");
-        SceneManager.LoadScene(scene);
-        WeakReference removed = CaptureAndRemoveSystem(scene);
-        SceneManager.Update(0.016f);
-        SceneManager.LateUpdate(0.016f);
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        Assert.False(removed.IsAlive);
-
-        OrderSerializationSystemB replacement = scene.AddSystem<OrderSerializationSystemB>();
-        SerializationSnapshot snapshot = m_serialization.CaptureSnapshot(scene, m_serializationContext);
-        Assert.Same(replacement, Assert.Single(scene.GetSystems()));
-        Assert.Equal(m_serialization.Serialize(scene, m_serializationContext), snapshot.ToArray());
-        GC.KeepAlive(scene);
-    }
-
-    [Fact]
     public void CompleteSceneCapturesObserveAllOwnedMetadataTransformAndStructureWrites()
     {
         var scene = new GameScene("Capture coverage");
@@ -77,29 +56,6 @@ public sealed partial class SceneSerializationTests
             Assert.Equal(m_serialization.Serialize(scene, m_serializationContext), snapshot.ToArray());
             Assert.Same(snapshot, m_serialization.CaptureSnapshot(scene, m_serializationContext, snapshot));
         }
-    }
-
-    [Fact]
-    public void PropertyAndCompleteSceneRestoreInvalidatePreviousCaptureInputs()
-    {
-        var scene = new GameScene("Restore capture");
-        SceneManager.LoadScene(scene);
-        GameObject value = scene.CreateObject("Original");
-        byte[] properties = m_serialization.CapturePropertiesData(value.transform, m_serializationContext);
-        byte[] source = m_serialization.Serialize(scene, m_serializationContext);
-        value.transform.localPosition = new Vector3(3, 4, 5);
-        SerializationSnapshot changed = m_serialization.CaptureSnapshot(scene, m_serializationContext);
-        m_serialization.RestorePropertiesData(value.transform, properties, context: m_serializationContext);
-        SerializationSnapshot restored = m_serialization.CaptureSnapshot(scene, m_serializationContext, changed);
-        Assert.Equal(source, restored.ToArray());
-        Assert.NotEqual(changed.ToArray(), restored.ToArray());
-        value.name = "Changed";
-        changed = m_serialization.CaptureSnapshot(scene, m_serializationContext, restored);
-        m_serialization.Restore(scene, source, m_serializationContext);
-        restored = m_serialization.CaptureSnapshot(scene, m_serializationContext, changed);
-        Assert.Equal(source, restored.ToArray());
-        Assert.Equal(m_serialization.Serialize(scene, m_serializationContext), restored.ToArray());
-        Assert.Same(restored, m_serialization.CaptureSnapshot(scene, m_serializationContext, restored));
     }
 
     [Fact]

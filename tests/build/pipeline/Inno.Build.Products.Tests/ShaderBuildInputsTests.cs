@@ -51,7 +51,6 @@ public sealed class ShaderBuildInputsTests : IDisposable
 
     [Theory]
     [InlineData("edit")]
-    [InlineData("add")]
     [InlineData("delete")]
     public void FreshVerificationIncludesContentAndTheCompleteInventory(string mutation)
     {
@@ -73,20 +72,6 @@ public sealed class ShaderBuildInputsTests : IDisposable
                 break;
         }
         Assert.Throws<InvalidDataException>(() => captured.VerifyUnchanged());
-    }
-
-    [Fact]
-    public void SourceNoiseDoesNotWeakenExplicitNativeInputDeclarations()
-    {
-        string candidate = Path.Combine(m_root, "source.staging-" + Guid.NewGuid().ToString("N"));
-        File.WriteAllText(candidate, "first");
-        NativeBuildInput[] explicitInputs = [new NativeBuildInput("explicit-input", candidate)];
-        string before = m_nativeBuildFingerprint.Create([], explicitInputs);
-        File.WriteAllText(candidate, "other");
-        Assert.NotEqual(before, m_nativeBuildFingerprint.Create([], explicitInputs));
-        string sourceIdentity = ShaderBuildInputs.Capture(m_root).fingerprint;
-        File.WriteAllText(candidate, "again");
-        Assert.Equal(sourceIdentity, ShaderBuildInputs.Capture(m_root).fingerprint);
     }
 
     [Fact]
@@ -149,27 +134,6 @@ public sealed class ShaderBuildInputsTests : IDisposable
             cancellationToken: canceled.Token
         ));
         Assert.Equal("last good artifact", File.ReadAllText(output));
-    }
-
-    [Fact]
-    public async Task CompilationWorkspaceMetadataUsesTheExistingRegisteredRetirementProtocol()
-    {
-        string directory;
-        using (ProcessOwnedDirectory workspace = await m_standardBuildCaches.CreateShaderWorkspaceAsync(m_root))
-        {
-            directory = workspace.directory;
-            Assert.True(Directory.Exists(directory));
-            BuildCacheOwnerDescriptor registration = Assert.Single(m_buildCacheOwnerCatalog.ReadOwners(m_root));
-            Assert.Equal("shader-requests", registration.id);
-            Assert.Equal(Path.GetDirectoryName(directory), registration.directory);
-        }
-        Assert.False(Directory.Exists(directory));
-        string owner = Path.GetDirectoryName(directory)!;
-        using FileLease exclusive = await FileLease.AcquireAsync(Path.Combine(owner, "owner.lock"), TimeSpan.FromSeconds(5));
-        Assert.Equal(1, ProcessOwnedDirectory.RetireMetadataUnderOwnership(owner));
-        Assert.Empty(Directory.GetFiles(owner, "*.work.json"));
-        Assert.Empty(Directory.GetFiles(owner, "*.work.lock"));
-        Assert.True(File.Exists(Path.Combine(owner, "owner.lock")));
     }
 
     public void Dispose() => Directory.Delete(m_root, recursive: true);

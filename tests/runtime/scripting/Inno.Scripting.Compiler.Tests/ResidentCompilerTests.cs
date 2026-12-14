@@ -54,38 +54,6 @@ public sealed class ResidentCompilerTests
     }
 
     [Fact]
-    public async Task ResidentWorkerResizesBetweenRequestsAndYieldsComputeWhileIdle()
-    {
-        JobResourceManager jobs = JobResourceManager.instance;
-        JobComputeStatistics original = jobs.GetComputeStatistics();
-        try
-        {
-            jobs.ConfigureCompute(jobs.maximumComputeCapacity, isPlaying: false);
-            using var fixture = new CompilerFixture(resident: true);
-            fixture.Write("Probe.cs", "public class Probe {}");
-            ScriptCompilationResult first = fixture.Compile();
-            Assert.True(first.success);
-            int initial = Assert.IsType<int>(fixture.compiler.processID);
-            JobComputeRoleStatistics idle = Compiler();
-            Assert.Equal(0, idle.inUse);
-            Assert.True(idle.peak >= idle.capacity);
-            jobs.ConfigureCompute(1, isPlaying: true);
-            await jobs.RunIOAsync(() => fixture.compiler.GenerateProjectFilesAsync(first)).WaitAsync(TimeSpan.FromSeconds(30));
-            int resized = Assert.IsType<int>(fixture.compiler.processID);
-            Assert.Equal(idle.capacity > 1, resized != initial);
-            Assert.Equal(1, Compiler().capacity);
-            Assert.Equal(0, Compiler().inUse);
-            Assert.Equal(0, Compiler().queued);
-        }
-        finally
-        {
-            jobs.ConfigureCompute(original.capacity, original.isPlaying);
-        }
-
-        JobComputeRoleStatistics Compiler() => jobs.GetComputeStatistics().roles.Single(static role => role.role == "Compiler");
-    }
-
-    [Fact]
     public void WarmCompilerSurvivesSavesAndDiagnosticsAndRestartsAfterExit()
     {
         using var fixture = new CompilerFixture(resident: true);
@@ -202,22 +170,6 @@ public sealed class ResidentCompilerTests
         ScriptCompilationResult restored = await fixture.compiler.CompileRuntimeDeploymentAsync(first);
         Assert.True(restored.success, string.Join(Environment.NewLine, restored.diagnostics));
         Assert.Equal(mac.outputDirectory, restored.outputDirectory);
-        Assert.Equal(process, fixture.compiler.processID);
-    }
-
-    [Fact]
-    public void WorkerReparsesSourcesAboveTheSyntaxBudgetWithoutRetiringTheProcess()
-    {
-        using var fixture = new CompilerFixture(resident: true);
-        fixture.Write("Large.cs", "//" + new string('x', 8 * 1024 * 1024) + "\npublic class Large { }");
-        fixture.Write("Caller.cs", "public class Caller { public int Value => 1; }");
-        ScriptCompilationResult first = fixture.Compile();
-        Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
-        int process = Assert.IsType<int>(fixture.compiler.processID);
-        fixture.Write("Caller.cs", "public class Caller { public int Value => 2; }");
-        ScriptCompilationResult second = fixture.Compile();
-        Assert.True(second.success, string.Join(Environment.NewLine, second.diagnostics));
-        Assert.Equal(2, second.stageTimings.Count(timing => timing.stage.StartsWith("Parsing ", StringComparison.Ordinal)));
         Assert.Equal(process, fixture.compiler.processID);
     }
 

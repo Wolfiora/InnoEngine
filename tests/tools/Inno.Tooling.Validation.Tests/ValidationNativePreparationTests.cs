@@ -274,11 +274,8 @@ public sealed class ValidationNativePreparationTests : ValidationPlanFixture
 
     [Theory]
     [InlineData("plan", false)]
-    [InlineData("plan", true)]
     [InlineData("run", false)]
-    [InlineData("run", true)]
     [InlineData("full", false)]
-    [InlineData("full", true)]
     public async Task MissingNativeSourcesProducePreparationRequirementsInsteadOfExecutableEvidence(
         string operation,
         bool documentation

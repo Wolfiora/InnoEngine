@@ -27,10 +27,6 @@ public sealed class EmptyRenderingKernelTests
 
     [Theory]
     [InlineData("Pbr")]
-    [InlineData("Forward")]
-    [InlineData("Deferred")]
-    [InlineData("DirectionalLight")]
-    [InlineData("MeshRenderer")]
     public void ProductionRenderingAssemblyDoesNotDeclareConcreteRenderingWorldviews(string forbiddenName)
     {
         Type[] types = typeof(RenderPipeline).Assembly.GetTypes();

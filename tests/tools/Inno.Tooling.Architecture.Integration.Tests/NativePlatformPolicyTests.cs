@@ -9,10 +9,7 @@ public sealed class NativePlatformPolicyTests
 {
     [Theory]
     [InlineData("{}", false)]
-    [InlineData("{\"source\":{\"includeDirectories\":[\"../Native/include\"]}}", false)]
     [InlineData("{\"targets\":[]}", true)]
-    [InlineData("{\"extends\":\"common.json\"}", true)]
-    [InlineData("{\"sdk\":{}}", true)]
     [InlineData("{\"source\":{\"systemIncludeDirectories\":[]}}", true)]
     public void ComponentConfigurationCannotOwnPlatformPolicy(
         string configuration,

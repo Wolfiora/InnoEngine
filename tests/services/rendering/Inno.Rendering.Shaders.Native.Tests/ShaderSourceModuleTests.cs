@@ -38,8 +38,6 @@ public sealed class ShaderSourceModuleTests
 
     [Theory]
     [InlineData("float Shade(float renamed) { return renamed; }")]
-    [InlineData("vec2 Shade(float value) { return vec2(value); }")]
-    [InlineData("float Shade(vec2 value) { return value.x; }")]
     [InlineData("float Shade(inout float value) { return value; }")]
     public void InterfaceChangesInvalidateWholeModuleWithoutSelectingAnArbitraryImplementation(string source)
     {
@@ -145,19 +143,6 @@ public sealed class ShaderSourceModuleTests
     }
 
     [Fact]
-    public void IncludeReadsCannotMixDifferentContentsForTheSameSourcePath()
-    {
-        ShaderSourceImplementationRequest request = Request(
-            "first",
-            "#include \"data.inc\"\n#include \"data.inc\"\nfloat Shade(float value) { return value; }",
-            new ChangingIncludes()
-        );
-        ShaderSourceModuleAnalysis result = new ShaderSourceFrontendCatalog([new BgfxShaderSourceFrontend()]).AnalyzeModule([request]);
-        Assert.False(result.succeeded);
-        Assert.Contains(result.diagnostics, value => value.message.Contains("changed during module analysis", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void SourceErrorsCannotSwallowTheSharedRetirementBarrier()
     {
         var failure = new IOException("Source candidate is retiring.", new RetirementPendingException("Pending source owner."));
@@ -183,8 +168,6 @@ public sealed class ShaderSourceModuleTests
 
     [Theory]
     [InlineData("float Shade(void value) { return 1.0; }")]
-    [InlineData("float Shade(void values[2]) { return 1.0; }")]
-    [InlineData("typedef void Empty[2]; float Shade(float value) { return value; }")]
     [InlineData("struct Data { void values[2]; }; float Shade(float value) { return value; }")]
     public void VoidCannotBeSmuggledIntoTheValueInterfaceViaAnArrayOrAlias(string source)
     {

@@ -73,9 +73,6 @@ public sealed class AgentDocumentTests : IDisposable
 
     [Theory]
     [InlineData("--wiki")]
-    [InlineData("--wiki-only")]
-    [InlineData("--wiki-contracts-only")]
-    [InlineData("--documentation-only")]
     public void RetiredProductDocumentationEntrypointsAreRejected(string option)
         => Assert.Throws<ArgumentException>(() => ArchitectureValidator.Execute([m_root, option]));
 

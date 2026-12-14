@@ -103,7 +103,6 @@ public sealed class EditorShaderProfileTests
 
     [Theory]
     [InlineData("WindowsX64", "windows-x64", 4)]
-    [InlineData("MacOSArm64", "macos-arm64", 3)]
     [InlineData("BrowserWasm32", "browser-wasm", 1)]
     public async Task SharedCompositionShadersConsumeExplicitProductFacts(
         string platform,

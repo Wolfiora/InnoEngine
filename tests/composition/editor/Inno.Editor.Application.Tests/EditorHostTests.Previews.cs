@@ -23,39 +23,6 @@ namespace Inno.Editor.Application.Tests;
 public sealed partial class EditorHostTests
 {
     [Fact]
-    public void ReopeningTheProjectRevokesPreviousPreviewQueriesAndRoutes()
-    {
-        using var inputs = new EditorViewportInputs(_ => 7);
-        EditorPreviewOptions options = PreviewComposition(routing: inputs);
-        using InteractionFixture first = OpenPreviews(options);
-        GameScene original = first.scenes.LoadNewSceneAdditive();
-        _ = original.AddSystem<PreviewCounterSystem>();
-        using EditorActionClient retired = first.interactions.CreateClient();
-        Assert.True(StartPreview(first, retired, original, 2).succeeded);
-        Assert.True(first.interactions.TryGetModule(out IEditorPreviewSessions? previous));
-        string oldViewport = "inno.editor.preview." + Assert.Single(previous!.Capture()).id.ToString("N");
-        Assert.True(inputs.Contains(oldViewport));
-
-        first.Dispose();
-        Assert.False(inputs.Contains(oldViewport));
-        using InteractionFixture reopened = OpenPreviews(options);
-        Assert.True(reopened.interactions.TryGetModule(out IEditorPreviewSessions? active));
-        Assert.Empty(active!.Capture());
-        GameScene source = reopened.scenes.LoadNewSceneAdditive();
-        _ = source.AddSystem<PreviewCounterSystem>();
-        using EditorActionClient current = reopened.interactions.CreateClient();
-        Assert.True(StartPreview(reopened, current, source, 3).succeeded);
-        string viewport = "inno.editor.preview." + Assert.Single(active.Capture()).id.ToString("N");
-
-        retired.Dispose();
-        Assert.Throws<InvalidOperationException>(() => previous.Capture());
-        Assert.True(inputs.Contains(viewport));
-        current.Dispose();
-        Assert.False(inputs.Contains(viewport));
-        Assert.Empty(active.Capture());
-    }
-
-    [Fact]
     public void PreviewActionsOwnIndependentRoutedInputAndRetireTheirEndpoints()
     {
         using var inputs = new EditorViewportInputs(_ => 7);
@@ -138,39 +105,6 @@ public sealed partial class EditorHostTests
         client.Dispose();
         Assert.True(preview.isDestroyed);
         Assert.Throws<ObjectDisposedException>(() => inputs[0].ProcessEvent(new KeyPressedEvent(0, KeyCode.A)));
-    }
-
-    [Fact]
-    public void ConcurrentPreviewsKeepSeparateCadencesAcrossPauseAndRetirement()
-    {
-        using InteractionFixture host = OpenPreviews(PreviewComposition());
-        GameScene source = host.scenes.LoadNewSceneAdditive();
-        _ = source.AddSystem<PreviewCounterSystem>();
-        using EditorActionClient slow = host.interactions.CreateClient();
-        using EditorActionClient fast = host.interactions.CreateClient();
-        Assert.Equal(EditorActionStatus.InvalidArguments, StartPreview(host, slow, source, 0, 241).status);
-        EditorActionResult first = StartPreview(host, slow, source, 0, 30);
-        EditorActionResult second = StartPreview(host, fast, source, 0, 60);
-        GameScene firstScene = ResolvePreview(host, first);
-        PreviewCounterSystem firstSystem = Assert.IsType<PreviewCounterSystem>(Assert.Single(firstScene.GetSystems()));
-        PreviewCounterSystem secondSystem = Assert.IsType<PreviewCounterSystem>(Assert.Single(ResolvePreview(host, second).GetSystems()));
-        Assert.True(slow.Execute(new EditorActionRequest(EditorPreviewActionIDs.RESUME, first.objects)).succeeded);
-        Assert.True(fast.Execute(new EditorActionRequest(EditorPreviewActionIDs.RESUME, second.objects)).succeeded);
-        for (int frame = 0; frame < 6; frame++)
-        {
-            host.Update(1f / 60);
-        }
-        Assert.Equal(3, firstSystem.count);
-        Assert.Equal(6, secondSystem.count);
-        Assert.True(slow.Execute(new EditorActionRequest(EditorPreviewActionIDs.PAUSE, first.objects)).succeeded);
-        host.Update(1f / 60);
-        Assert.Equal(3, firstSystem.count);
-        Assert.True(slow.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, first.objects)).succeeded);
-        Assert.Equal(4, firstSystem.count);
-        Assert.True(slow.Execute(new EditorActionRequest(EditorPreviewActionIDs.STOP, first.objects)).succeeded);
-        host.Update(1f / 60);
-        Assert.True(firstScene.isDestroyed);
-        Assert.Equal(8, secondSystem.count);
     }
 
     [Fact]

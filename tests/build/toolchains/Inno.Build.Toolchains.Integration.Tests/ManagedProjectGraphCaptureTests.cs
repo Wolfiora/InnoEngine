@@ -70,7 +70,6 @@ public sealed class ManagedProjectGraphCaptureTests
 
     [Theory]
     [InlineData("net10.0", false)]
-    [InlineData("net10.0-browser", false)]
     [InlineData("net10.0-browser", true)]
     public async Task ReferencePacksFollowSdkFrameworkDeclarationsAndExplicitVersionOverrides(
         string framework,

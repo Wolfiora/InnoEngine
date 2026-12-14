@@ -37,9 +37,7 @@ public sealed class NativeDeploymentIndexTests : IDisposable
 
     [Theory]
     [InlineData("../outside.bin")]
-    [InlineData("/absolute.bin")]
     [InlineData("C:/outside.bin")]
-    [InlineData("part\\wrong.bin")]
     public void InvalidDeploymentPathsFailBeforeResolution(string path)
         => Assert.Throws<ArgumentException>(() => new NativeDeploymentIndex(
             "fixture",

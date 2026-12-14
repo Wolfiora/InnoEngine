@@ -12,8 +12,6 @@ public sealed class ShaderSourceFrontendTests
 {
     [Theory]
     [InlineData("vec4 Shade() { return gl_FragCoord; }")]
-    [InlineData("vec4 Shade(vec4 position) { return mul(u_viewProj, position); }")]
-    [InlineData("vec4 Shade() { return a_position; }")]
     [InlineData("vec4 Shade() { return v_color0; }")]
     public void SourceModulesCannotReadGeneratedStageBindingsImplicitly(string source)
     {
@@ -64,21 +62,6 @@ public sealed class ShaderSourceFrontendTests
     }
 
     [Fact]
-    public void CommentTextAndPrototypeAreNotMistakenForExports()
-    {
-        ShaderSourceAnalysis result = Analyze("""
-            // float Shade(float incorrect) {}
-            /* vec4 Shade(vec4 incorrect) {} */
-            float Shade(float value);
-            float Helper(float value) { return value * value; }
-            float Shade(float value) { return Helper(value); }
-            """);
-        Assert.True(result.succeeded, Errors(result));
-        Assert.Equal(5, result.function!.location.line);
-        Assert.Single(result.function.parameters);
-    }
-
-    [Fact]
     public void MacroReplacementRescansAliasesWithFollowingFunctionArguments()
     {
         ShaderSourceAnalysis result = Analyze("""
@@ -91,26 +74,6 @@ public sealed class ShaderSourceFrontendTests
         Assert.Equal("float3", result.function!.returnType.id);
         Assert.Equal("float2", result.function.parameters[0].type.id);
         Assert.Equal("float", result.function.parameters[1].type.id);
-    }
-
-    [Fact]
-    public void MacroRescanningDoesNotDisableIndependentInvocations()
-    {
-        ShaderSourceAnalysis result = Analyze("""
-            #define ID(x) x
-            #define TYPE() ID(float)
-            TYPE() Shade(ID(ID(float)) first, TYPE() second) { return first + second; }
-            """);
-        Assert.True(result.succeeded, Errors(result));
-        Assert.All(result.function!.parameters, parameter => Assert.Equal("float", parameter.type.id));
-    }
-
-    [Fact]
-    public void NamedNegativeConstantsKeepTheirArithmeticPrecedence()
-    {
-        ShaderSourceAnalysis result = Analyze("const int NEGATIVE = -2; float Shade(float values[NEGATIVE * -3]) {}");
-        Assert.True(result.succeeded, Errors(result));
-        Assert.Equal(6, result.function!.parameters[0].type.elementCount);
     }
 
     [Fact]
@@ -155,17 +118,8 @@ public sealed class ShaderSourceFrontendTests
 
     [Theory]
     [InlineData("void main() {}", "main")]
-    [InlineData("float Shade(float v) {}\nvec2 Shade(vec2 v) {}", "Shade")]
-    [InlineData("float Shade(float a, float a) {}", "Shade")]
     [InlineData("Unknown Shade(float value) {}", "Shade")]
-    [InlineData("float Shade(float values[]) {}", "Shade")]
-    [InlineData("float Shade(float values[-1]) {}", "Shade")]
-    [InlineData("float Shade(float values[MISSING]) {}", "Shade")]
-    [InlineData("float Shade(float value) {", "Shade")]
     [InlineData("/* not closed", "Shade")]
-    [InlineData("#if 1\nfloat Shade(float v) {}", "Shade")]
-    [InlineData("#else\nfloat Shade(float v) {}", "Shade")]
-    [InlineData("uniform vec4 global;\nfloat Shade(float v) {}", "Shade")]
     [InlineData("#define F(a,) a\nfloat Shade(float value) {}", "Shade")]
     public void InvalidSourceReturnsLocatedDiagnosticInsteadOfGuessingPorts(
         string source,

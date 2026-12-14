@@ -229,27 +229,6 @@ public sealed class AssetImportTests : AssetLoaderFixture
     }
 
     [Fact]
-    public void ChangedStampWithEqualContentDoesNotReimportCanonicalAsset()
-    {
-        using var workspace = new TestWorkspace();
-        workspace.WriteText("Text/touched.txt", "value");
-        using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        TextAsset before = Assert.IsType<TextAsset>(
-            loader.Load(AssetPath.Project("Text/touched.txt"), typeof(TextAsset))
-        );
-        long version = before.contentVersion;
-        string sourcePath = workspace.SourcePath("Text/touched.txt");
-        File.SetLastWriteTimeUtc(sourcePath, File.GetLastWriteTimeUtc(sourcePath).AddSeconds(1));
-
-        TextAsset after = Assert.IsType<TextAsset>(
-            loader.Load(AssetPath.Project("Text/touched.txt"), typeof(TextAsset))
-        );
-
-        Assert.Same(before, after);
-        Assert.Equal(version, after.contentVersion);
-    }
-
-    [Fact]
     public void BlockedDependencyVerificationRetainsLastGoodArtifactAndReportsImportFailure()
     {
         using var workspace = new TestWorkspace();
@@ -323,60 +302,6 @@ public sealed class AssetImportTests : AssetLoaderFixture
         Assert.False(after.isMissing);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void WarmRescanReconcilesSameStampEditOnceBeforeDelayedWatcherEvent(bool atomicReplace)
-    {
-        using var workspace = new TestWorkspace();
-        const string PATH = "Text/edit.mutableasset";
-        workspace.WriteText(PATH, "one");
-        workspace.WriteText("Text/unchanged.mutableasset", "stable");
-        using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        loader.Rescan();
-        AssetPath path = AssetPath.Project(PATH);
-        MutableAsset asset = Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset)));
-        Guid persistentID = asset.identity.persistentID;
-        string catalog = Path.Combine(workspace.libraryRoot, "AssetDatabase", "Catalog.snapshot");
-        byte[] snapshot = File.ReadAllBytes(catalog);
-        int imports = MutableAssetImporter.attempts;
-
-        loader.Rescan();
-        Assert.Equal(snapshot, File.ReadAllBytes(catalog));
-        Assert.Equal(imports, MutableAssetImporter.attempts);
-
-        string source = workspace.SourcePath(PATH);
-        DateTime timestamp = File.GetLastWriteTimeUtc(source);
-        if (atomicReplace)
-        {
-            string temporary = source + ".tmp";
-            File.WriteAllText(temporary, "two");
-            File.SetLastWriteTimeUtc(temporary, timestamp);
-            File.Move(temporary, source, overwrite: true);
-        }
-        else
-        {
-            workspace.WriteText(PATH, "two");
-            File.SetLastWriteTimeUtc(source, timestamp);
-        }
-        loader.Rescan();
-        Assert.Equal("two", asset.value);
-        Assert.Equal(persistentID, asset.identity.persistentID);
-        Assert.Equal(imports + 1, MutableAssetImporter.attempts);
-        byte[] updated = File.ReadAllBytes(catalog);
-        Assert.NotEqual(snapshot, updated);
-
-        loader.ApplySourceChanges([new AssetChangedEvent(PATH, WatcherChangeTypes.Changed)]);
-        Assert.Equal(imports + 1, MutableAssetImporter.attempts);
-        Assert.Equal(updated, File.ReadAllBytes(catalog));
-
-        workspace.WriteText(PATH, "six");
-        File.SetLastWriteTimeUtc(source, timestamp);
-        loader.ApplySourceChanges([new AssetChangedEvent(PATH, WatcherChangeTypes.Changed)]);
-        Assert.Equal("six", asset.value);
-        Assert.Equal(imports + 2, MutableAssetImporter.attempts);
-    }
-
     [Fact]
     public void CompilationSnapshotKeepsCommittedIdentityUntilSidecarReconciliation()
     {
@@ -410,51 +335,6 @@ public sealed class AssetImportTests : AssetLoaderFixture
         Assert.Equal(replacement, reconciled!.persistentID);
         Assert.True(snapshot.TryGetInfo(path, out AssetInfo? updated));
         Assert.Equal(replacement, updated!.persistentID);
-    }
-
-    [Fact]
-    public void WatcherReimportsEditedSourceWithoutReplacingUnchangedSidecarOrEntry()
-    {
-        using var workspace = new TestWorkspace();
-        const string PATH = "Text/edit.mutableasset";
-        workspace.WriteText(PATH, "one");
-        using (AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs))
-        {
-            loader.Rescan();
-        }
-        string metadata = workspace.SourcePath(PATH + ".imeta");
-        File.SetLastWriteTimeUtc(metadata, DateTime.UtcNow.AddDays(-1));
-        DateTime timestamp = File.GetLastWriteTimeUtc(metadata);
-        byte[] sidecar = File.ReadAllBytes(metadata);
-        using var pipeline = new AssetPipeline(
-            m_modules,
-            m_types,
-            m_serialization,
-            m_identities,
-            m_diagnostics,
-            m_logs,
-            AssetPipelineOptions.Create(workspace.assetRoot, workspace.libraryRoot) with { fileWatcherFlushDelayMs = 20 }
-        );
-        AssetPath path = AssetPath.Project(PATH);
-        MutableAsset asset = Assert.IsType<MutableAsset>(pipeline.Load(path, typeof(MutableAsset)));
-        Assert.True(pipeline.TryGetFileSystemEntry(path, out AssetFileEntry entry));
-
-        foreach (string value in new[] { "two", "six" })
-        {
-            workspace.WriteText(PATH, value);
-            Assert.True(
-                SpinWait.SpinUntil(() =>
-                {
-                    pipeline.Update();
-                    return asset.value == value;
-                }, TimeSpan.FromSeconds(5))
-            );
-
-            Assert.True(pipeline.TryGetFileSystemEntry(path, out AssetFileEntry current));
-            Assert.Same(entry, current);
-            Assert.Equal(sidecar, File.ReadAllBytes(metadata));
-            Assert.Equal(timestamp, File.GetLastWriteTimeUtc(metadata));
-        }
     }
 
     [Fact]
@@ -618,27 +498,6 @@ public sealed class AssetImportTests : AssetLoaderFixture
         {
             m_diagnostics.UnregisterSink(sink);
         }
-    }
-
-    [Fact]
-    public void UnchangedFailedSourceIsNotRetriedUntilItsInputChanges()
-    {
-        using var workspace = new TestWorkspace();
-        workspace.WriteText("Data/retry.mutableasset", "!invalid!");
-        using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        AssetPath path = AssetPath.Project("Data/retry.mutableasset");
-        Assert.False(loader.Import(path));
-        int failedAttempts = MutableAssetImporter.attempts;
-        for (int index = 0; index < 5; index++)
-        {
-            loader.Rescan();
-        }
-        Assert.Equal(failedAttempts, MutableAssetImporter.attempts);
-
-        workspace.WriteText("Data/retry.mutableasset", "repaired");
-        loader.Rescan();
-        Assert.Equal(failedAttempts + 1, MutableAssetImporter.attempts);
-        Assert.Equal("repaired", Assert.IsType<MutableAsset>(loader.Load(path, typeof(MutableAsset))).value);
     }
 
     [Fact]

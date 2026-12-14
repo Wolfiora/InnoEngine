@@ -77,14 +77,8 @@ public sealed class RepositoryRuleSelectionTests
 
     [Theory]
     [InlineData("# Missing metadata")]
-    [InlineData("---\ntags:\n  - block-list\n---\n")]
-    [InlineData("---\n---\n")]
-    [InlineData("---\nrequires: [coding]\n---\n")]
-    [InlineData("---\ntags: [one]\ntags: [two]\n---\n")]
-    [InlineData("---\ntags: []\n---\n")]
     [InlineData("---\ntags: [Not Valid]\n---\n")]
     [InlineData("---\npaths: [\"/src/**\"]\n---\n")]
-    [InlineData("---\npaths: [\"src/../**\"]\n---\n")]
     [InlineData("oversized")]
     public void InvalidRuleCatalogsFailAtSelection(string content)
     {

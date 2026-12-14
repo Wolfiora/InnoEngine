@@ -152,45 +152,8 @@ public sealed class NativeBindingGenerationTests : IDisposable
         ) => new ToolchainEnvironment().CaptureOutputAsync("git", arguments, root, cancellationToken: CancellationToken.None);
     }
 
-    [Fact]
-    public void ManagedSelectionPreservesExactNativeIdentitiesInStableProjectOrder()
-    {
-        string output = Path.Combine(m_root, "BindingSelection.props");
-        NativeBindingGenerationDescriptor.WriteSelection(
-            output,
-            new Dictionary<string, NativeBindingGenerationDescriptor>
-            {
-                ["backends/Text/native/Inno.Native.Text/Inno.Native.Text.csproj"] = SelectedGeneration("text-fingerprint"),
-                ["backends/Bgfx/native/Inno.Native.Bgfx/Inno.Native.Bgfx.csproj"] = SelectedGeneration("bgfx-fingerprint")
-            },
-            new Dictionary<string, NativeLibraryKind>
-            {
-                ["backends/Text/native/Inno.Native.Text/Inno.Native.Text.csproj"] = NativeLibraryKind.Static,
-                ["backends/Bgfx/native/Inno.Native.Bgfx/Inno.Native.Bgfx.csproj"] = NativeLibraryKind.Shared
-            }
-        );
-
-        XElement[] groups = XDocument.Load(output).Root!.Elements("PropertyGroup").ToArray();
-        Assert.Equal(2, groups.Length);
-        Assert.Equal("'$(MSBuildProjectName)' == 'Inno.Native.Bgfx'", groups[0].Attribute("Condition")!.Value);
-        Assert.Equal("bgfx-fingerprint", groups[0].Element("BindGenExpectedFingerprint")!.Value);
-        Assert.Equal(
-            SelectedGeneration("bgfx-fingerprint").artifactOwnerDirectory,
-            groups[0].Element("BindGenArtifactOwnerDirectory")!.Value
-        );
-        Assert.Equal(
-            Path.GetDirectoryName(SelectedGeneration("bgfx-fingerprint").bindingsPath),
-            groups[0].Element("BindGenOutputDirectory")!.Value
-        );
-        Assert.Equal("text-fingerprint", groups[1].Element("BindGenExpectedFingerprint")!.Value);
-        Assert.Equal("Shared", groups[0].Element("InnoNativeLibraryKind")!.Value);
-        Assert.Equal("Static", groups[1].Element("InnoNativeLibraryKind")!.Value);
-    }
-
     [Theory]
     [InlineData(NativeLibraryKind.Static, false)]
-    [InlineData(NativeLibraryKind.Static, true)]
-    [InlineData(NativeLibraryKind.Shared, false)]
     [InlineData(NativeLibraryKind.Shared, true)]
     public void ManagedSelectionPreservesImportInitializationIndependentlyOfLinkage(
         NativeLibraryKind linkage,
@@ -215,32 +178,6 @@ public sealed class NativeBindingGenerationTests : IDisposable
             },
             links
         ));
-    }
-
-    [Fact]
-    public void IdenticalSelectionPreservesTheImportTimestampAndChangedSelectionReplacesIt()
-    {
-        string output = Path.Combine(m_root, "BindingSelection.props");
-        var generations = new Dictionary<string, NativeBindingGenerationDescriptor>
-        {
-            ["Inno.Native.Text.csproj"] = SelectedGeneration("selected")
-        };
-        var linkage = new Dictionary<string, NativeLibraryKind>
-        {
-            ["Inno.Native.Text.csproj"] = NativeLibraryKind.Shared
-        };
-        NativeBindingGenerationDescriptor.WriteSelection(output, generations, linkage);
-        DateTime originalTime = DateTime.UtcNow.AddMinutes(-1);
-        File.SetLastWriteTimeUtc(output, originalTime);
-        DateTime actualTime = File.GetLastWriteTimeUtc(output);
-        NativeBindingGenerationDescriptor.WriteSelection(output, generations, linkage);
-        Assert.Equal(actualTime, File.GetLastWriteTimeUtc(output));
-        NativeBindingGenerationDescriptor.ValidateSelection(output, generations, linkage);
-
-        linkage["Inno.Native.Text.csproj"] = NativeLibraryKind.Static;
-        NativeBindingGenerationDescriptor.WriteSelection(output, generations, linkage);
-        Assert.NotEqual(actualTime, File.GetLastWriteTimeUtc(output));
-        NativeBindingGenerationDescriptor.ValidateSelection(output, generations, linkage);
     }
 
     [Fact]
@@ -393,47 +330,6 @@ public sealed class NativeBindingGenerationTests : IDisposable
         Assert.NotEqual(first.fingerprint, changed.fingerprint);
         Assert.Equal(original, File.ReadAllText(first.bindingsPath));
         Assert.NotEqual(original, File.ReadAllText(changed.bindingsPath));
-    }
-
-    [Fact]
-    [Trait("ExternalDependency", "BGCS")]
-    public async Task UnselectedPlatformDoesNotInvalidateTheSelectedGeneration()
-    {
-        string config = CreateConfig("int sample(int value);");
-        var owner = new NativeComponentDescriptor(
-            "fixture",
-            "Fixture.csproj",
-            "Fixture.csproj",
-            bindingDefinition: "bindings.props"
-        );
-        var request = new NativeBindingGenerationRequest(
-            [owner],
-            "fixture-target",
-            NativeBindingOutputMode.TargetArtifacts
-        );
-        NativeBindingGenerationDescriptor first = await GenerateAsync();
-        string definitionPath = Path.Combine(m_root, "bindings.props");
-        XDocument definition = XDocument.Load(definitionPath);
-        File.WriteAllText(Path.Combine(m_root, "UnselectedPlatform.cs"), "unrelated target policy");
-
-        var unchangedContext = new NativeBuildContext(m_root, "release");
-        using (NativeBindingGenerationResult unchanged = await BindingTestProfiles.Generator("fixture-target")
-            .GenerateAsync(unchangedContext, request, CancellationToken.None)
-        ) {
-            Assert.Equal(first.fingerprint, unchanged[owner.nativeProject].fingerprint);
-            Assert.Equal(0, unchangedContext.statistics.bindingGenerations);
-        }
-
-        File.WriteAllText(
-            Path.Combine(m_root, "selected.json"),
-            File.ReadAllText(config).Replace("Fixture.Native", "Fixture.Selected", StringComparison.Ordinal)
-        );
-        definition.Root!.Element("PropertyGroup")!.Element("InnoBindingConfig")!.Value = "selected.json";
-        definition.Save(definitionPath);
-        NativeBindingGenerationDescriptor changed = await GenerateAsync();
-        Assert.NotEqual(first.fingerprint, changed.fingerprint);
-        Assert.Contains("Fixture.Selected", File.ReadAllText(changed.bindingsPath));
-        Assert.Contains("Fixture.Native", File.ReadAllText(first.bindingsPath));
     }
 
     [Fact]

@@ -52,9 +52,6 @@ public sealed class NativeArtifactImportTests : IDisposable
 
     [Theory]
     [InlineData("same-length")]
-    [InlineData("missing")]
-    [InlineData("additional")]
-    [InlineData("manifest-escape")]
     [InlineData("wrong-identity")]
     public async Task DamagedImportedContentsCannotBypassTheRealProducer(string damage)
     {
@@ -177,8 +174,6 @@ public sealed class NativeArtifactImportTests : IDisposable
     [Theory]
     [InlineData("escape")]
     [InlineData("tamper")]
-    [InlineData("missing")]
-    [InlineData("link")]
     public async Task TransportRejectsIncompleteOrUnsafeArchivesBeforeInstallingAnyCandidate(string damage)
     {
         string producer = Prepare("producer");

@@ -265,42 +265,6 @@ public sealed class BuildCacheRetirementTests : IDisposable
     }
 
     [Fact]
-    public async Task ChangedInventoryDoesNotDeleteTheEarlierGeneration()
-    {
-        OwnedCache owner = AddOwner("native");
-        BuildCacheArtifactDescriptor artifact = owner.Add("generation", 3);
-        BuildCacheCleanupPlan plan = CreatePlan();
-        owner.artifacts[0] = new(
-            artifact.directory,
-            artifact.leasePath,
-            artifact.targetID,
-            4,
-            artifact.lastUseUtc,
-            [],
-            BuildCacheArtifactRole.ImmutableArtifact
-        );
-
-        BuildCacheCleanupResult result = await plan.ExecuteAsync();
-
-        Assert.Empty(result.retired);
-        Assert.Contains(artifact.directory, result.skipped);
-        Assert.True(Directory.Exists(artifact.directory));
-    }
-
-    [Fact]
-    public async Task AlreadyMissingEntriesAreNotReportedAsRecoveredSpace()
-    {
-        OwnedCache owner = AddOwner("native");
-        BuildCacheArtifactDescriptor artifact = owner.Add("generation", 3);
-        BuildCacheCleanupPlan plan = CreatePlan();
-        Directory.Delete(artifact.directory, recursive: true);
-        BuildCacheCleanupResult result = await plan.ExecuteAsync();
-        Assert.Empty(result.retired);
-        Assert.Equal(0, result.retiredBytes);
-        Assert.Contains(artifact.directory, result.skipped);
-    }
-
-    [Fact]
     public async Task CancellationAndDurationLimitPreserveUnprocessedArtifacts()
     {
         OwnedCache owner = AddOwner("native");

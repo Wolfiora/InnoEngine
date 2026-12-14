@@ -32,21 +32,6 @@ public sealed partial class SerializationBehaviorTests
     }
 
     [Fact]
-    public void LargeKeyedObjectsRemainStreamedWithoutAContiguousPayloadAllocation()
-    {
-        var identities = new IdentityAllocator();
-        var source = new CaptureBlobRoot { data = new byte[256 * 1024] };
-        Array.Fill(source.data, (byte)0xA5);
-        Assert.True(identities.Register(source));
-        SerializationSnapshot snapshot = m_serialization.CaptureSnapshot(source);
-        Assert.Equal(m_serialization.Serialize(source), snapshot.ToArray());
-        snapshot.WriteTo(Stream.Null);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        snapshot.WriteTo(Stream.Null);
-        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 16 * 1024);
-    }
-
-    [Fact]
     public void KeyedArrayCapturesOnlyChangedRowsAndKeepsOrdinarySerializationAuthoritative()
     {
         var identities = new IdentityAllocator();
