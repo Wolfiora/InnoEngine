@@ -122,6 +122,46 @@ public sealed class ScriptExecutionFrameTests
         Assert.Null(await m_frames.ReceiveAsync(worker, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task PreviewRenderTransfersMultipleChunksWithoutTimeOrInputAndKeepsTheNextReplyAligned()
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        var identity = new ScriptExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), 2);
+        var pixels = new byte[1025 * 1024 * 4];
+        const int FOUR_MIB = 4 * 1024 * 1024;
+        pixels[FOUR_MIB - 1] = 17;
+        pixels[FOUR_MIB] = 31;
+        pixels[^1] = 42;
+        var frame = new ScriptExecutionRenderedFrame(identity, 7, 1025, 1024, pixels);
+        await m_frames.ReplyWithOutputAsync(worker, frame, null, false, CancellationToken.None);
+        await m_frames.ReplyWithOutputAsync(worker, null, null, false, CancellationToken.None);
+        response.Position = 0;
+
+        ScriptExecutionRenderedFrame? result = await m_frames.RenderPreviewAsync(
+            editor,
+            identity,
+            (1025, 1024),
+            CancellationToken.None
+        );
+        Assert.NotNull(result);
+        Assert.Equal(identity, result.identity);
+        Assert.Equal(7, result.frameNumber);
+        Assert.True(result.pixels.Span.SequenceEqual(pixels));
+        Assert.Null(await m_frames.RenderPreviewAsync(editor, identity, (1, 1), CancellationToken.None));
+        request.Position = 0;
+        Assert.Equal(
+            (ScriptExecutionWorldCommand.RenderPreview, 0f, default(ReadOnlyMemory<byte>), (1025, 1024)),
+            await m_frames.ReceiveAsync(worker, CancellationToken.None)
+        );
+        Assert.Equal(
+            (ScriptExecutionWorldCommand.RenderPreview, 0f, default(ReadOnlyMemory<byte>), (1, 1)),
+            await m_frames.ReceiveAsync(worker, CancellationToken.None)
+        );
+    }
+
     [Theory]
     [InlineData(0, 1, 1, 4)]
     [InlineData(1, int.MaxValue, int.MaxValue, 4)]
@@ -153,6 +193,25 @@ public sealed class ScriptExecutionFrameTests
         );
         long headerLength = sizeof(int) + header.Length;
         Assert.Equal(headerLength + (bytes == 3 ? sizeof(int) : 0), response.Position);
+    }
+
+    [Fact]
+    public async Task PreviewRenderingRejectsSimulationChangesAndHonorsCancellationBeforeSending()
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        var identity = new ScriptExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), 2);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => m_frames.RenderPreviewAsync(editor, identity, (1, 1), new CancellationToken(true)).AsTask()
+        );
+        Assert.Equal(0, request.Length);
+        await m_frames.ReplyWithOutputAsync(worker, null, null, changed: true, CancellationToken.None);
+        response.Position = 0;
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => m_frames.RenderPreviewAsync(editor, identity, (1, 1), CancellationToken.None).AsTask()
+        );
     }
 
     [Fact]

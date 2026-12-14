@@ -14,6 +14,7 @@ namespace Inno.Tooling.Validation;
 
 internal sealed class ValidationProcess
 {
+    private static readonly TimeSpan TEST_STALL_TIMEOUT = TimeSpan.FromMinutes(15);
     private readonly DotNetSdkEnvironment m_environment = new();
 
     internal async Task<string> RunAsync(
@@ -22,6 +23,8 @@ internal sealed class ValidationProcess
         string directory,
         string? log,
         string? input = null,
+        string? progressFile = null,
+        bool allowParallelism = true,
         CancellationToken cancellationToken = default
     ) {
         var start = new ProcessStartInfo(executable)
@@ -62,9 +65,9 @@ internal sealed class ValidationProcess
             new FileStream(log, FileMode.CreateNew, FileAccess.Write, FileShare.Read),
             new UTF8Encoding(false)
         ) { AutoFlush = true });
-        await using OwnedProcess child = await JobResourceManager.instance.StartProcessAsync(
+        await using OwnedProcess child = await JobResourceManager.instance.StartToolProcessAsync(
             start,
-            quota: dotnet ? Math.Min(4, JobResourceManager.instance.processCapacity) : 1,
+            allowParallelism: dotnet && allowParallelism,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
         Process process = child.process;
@@ -74,12 +77,20 @@ internal sealed class ValidationProcess
         string excerpt = string.Empty;
         var progressSync = new object();
         using var progressStop = new CancellationTokenSource();
+        using CancellationTokenSource? stalled = progressFile is null
+                                                 ? null
+                                                 : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stalled?.CancelAfter(TEST_STALL_TIMEOUT);
         Task progress = log is null ? Task.CompletedTask : ReportProgressAsync();
         Task<string> output = DrainAsync(process.StandardOutput);
         Task<string> errors = DrainAsync(process.StandardError);
         try
         {
-            await child.DrainAsync([output, errors, WriteInputAsync()], cancellationToken).ConfigureAwait(false);
+            await child.DrainAsync([output, errors, WriteInputAsync()], stalled?.Token ?? cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stalled?.IsCancellationRequested == true && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"No test progress for {TEST_STALL_TIMEOUT}; stopped process tree pid={process.Id}. See {log}.");
         }
         finally
         {
@@ -166,6 +177,8 @@ internal sealed class ValidationProcess
                 $"Process started: {Path.GetFileName(log)}; executable={Path.GetFileName(executable)}; pid={process.Id}; log={log}."
             );
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+            long previous = ProgressLength();
+            long lastProgress = Stopwatch.GetTimestamp();
             try
             {
                 while (await timer.WaitForNextTickAsync(progressStop.Token).ConfigureAwait(false))
@@ -186,7 +199,18 @@ internal sealed class ValidationProcess
                     {
                         cpu = "unavailable";
                     }
-                    // A quiet parent may be waiting for active children. Activity is diagnostic, never a completion deadline.
+                    // Only test results renew the deadline. Jobs must stop the tree while the host still owns its children.
+                    if (stalled is not null)
+                    {
+                        long current = ProgressLength();
+                        if (current > previous)
+                        {
+                            previous = current;
+                            lastProgress = Stopwatch.GetTimestamp();
+                            stalled.CancelAfter(TEST_STALL_TIMEOUT);
+                        }
+                        activity = $"testProgressAge={Stopwatch.GetElapsedTime(lastProgress).TotalSeconds:F1}s; " + activity;
+                    }
                     Console.WriteLine(
                         $"Process active: {Path.GetFileName(log)}; pid={process.Id}; elapsed={elapsed.Elapsed.TotalSeconds:F1}s; parentCpu={cpu}; {activity}"
                     );
@@ -194,5 +218,7 @@ internal sealed class ValidationProcess
             }
             catch (OperationCanceledException) when (progressStop.IsCancellationRequested) { }
         }
+
+        long ProgressLength() => progressFile is not null && new FileInfo(progressFile) is { Exists: true } file ? file.Length : 0;
     }
 }

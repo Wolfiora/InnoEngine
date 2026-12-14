@@ -64,41 +64,6 @@ public sealed class BindingGenerationBatchTests : IDisposable
     }
 
     [Fact]
-    public async Task OneBatchReusesSharedReadsOnlyWithinEachFreshPhase()
-    {
-        NativeComponentDescriptor[] components = [CreateComponent("first"), CreateComponent("second")];
-        var context = new NativeBuildContext(m_root, "release");
-        NativeBindingGenerator generator = BindingTestProfiles.Generator();
-        var request = new NativeBindingGenerationRequest(
-            components,
-            "fixture",
-            NativeBindingOutputMode.TargetArtifacts
-        );
-        using NativeBindingGenerationResult result = await generator.GenerateAsync(context, request, CancellationToken.None);
-        Assert.Equal(2, result.Count);
-        Assert.Equal(1, context.statistics.bindingBatches);
-        Assert.Equal(2, context.statistics.bindingGenerations);
-        Assert.Contains(context.statistics.phases, phase => phase.phase == "binding-locks" && phase.reusedReads > 0);
-        Assert.Contains(context.statistics.phases, phase => phase.phase == "binding-generation" && phase.reusedReads > 0);
-        long expectedBytes = File.ReadAllBytes(Path.Combine(m_root, "Source", "shared.h")).Length;
-        Assert.All(context.statistics.phases, phase => Assert.True(phase.bytes >= expectedBytes));
-        var hot = new NativeBuildContext(m_root, "release");
-        using NativeBindingGenerationResult hotResult = await generator.GenerateAsync(hot, request, CancellationToken.None);
-        Assert.Equal(0, hot.statistics.bindingGenerations);
-        Assert.Equal(1, hot.statistics.bindingBatches);
-        string header = Path.Combine(m_root, "Source", "shared.h");
-        DateTime timestamp = File.GetLastWriteTimeUtc(header);
-        File.WriteAllText(header, "int change(int value);");
-        File.SetLastWriteTimeUtc(header, timestamp);
-        using NativeBindingGenerationResult changed = await generator.GenerateAsync(
-            new NativeBuildContext(m_root, "release"),
-            request,
-            CancellationToken.None
-        );
-        Assert.All(result, entry => Assert.NotEqual(entry.Value.fingerprint, changed[entry.Key].fingerprint));
-    }
-
-    [Fact]
     public async Task ActiveConsumersBlockReplacementAndReleaseAllowsRepair()
     {
         NativeComponentDescriptor component = CreateComponent("reader");

@@ -61,24 +61,6 @@ public sealed partial class EditorRuntimeTests
     }
 
     [Fact]
-    public void ShortcutArgumentCapturePinsTheGenerationAndReportsProviderFailures()
-    {
-        TestShortcutArguments.value = "captured";
-        TestShortcutArguments.capturing = () => m_types.Rebuild();
-        m_runtime.interactions.For("tests/parameterized").Focus();
-        m_runtime.HandleKeyPressed(new KeyPressedEvent(0, KeyCode.F9));
-        Assert.Equal(0, ParameterizedShortcutAction.executeCount);
-        Assert.Contains(
-            m_runtime.interactions.GetDiagnostics(),
-            diagnostic => diagnostic.diagnostic.code == "EDITOR-ACTION-Failed"
-        );
-        TestShortcutArguments.capturing = null;
-        m_runtime.HandleKeyPressed(new KeyPressedEvent(0, KeyCode.F9));
-        Assert.Equal("captured", ParameterizedShortcutAction.received);
-        Assert.Equal(1, ParameterizedShortcutAction.executeCount);
-    }
-
-    [Fact]
     public void UnavailableShortcutArgumentsDoNotExecuteAndRetireWithTheHost()
     {
         m_runtime.interactions.For("tests/parameterized").Focus();

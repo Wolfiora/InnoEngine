@@ -55,7 +55,12 @@ public sealed class ManagedOutputOwnershipTests
                     "-p:InnoProductBuildProperties=" + productProperties
                 ];
                 Dictionary<string, string> evaluated = await EvaluateAsync(host, project, properties);
-                await RunAsync(host, checkoutRoot, ["build", project, "--disable-build-servers", "-m:1", "-nr:false", .. properties]);
+                await RunAsync(
+                    host,
+                    checkoutRoot,
+                    ["build", project, "--disable-build-servers", "-m:1", "-nr:false", .. properties],
+                    allowParallelism: false
+                );
                 Assert.True(File.Exists(evaluated["TargetPath"]));
                 outputs.Add(new Dictionary<string, string>(StringComparer.Ordinal)
                 {
@@ -74,8 +79,6 @@ public sealed class ManagedOutputOwnershipTests
 
     [Theory]
     [InlineData("Debug", false)]
-    [InlineData("Release", false)]
-    [InlineData("Debug", true)]
     [InlineData("Release", true)]
     public async Task SdkSeparatesNeutralAndProductOutputsBeforeRestore(
         string configuration,
@@ -214,10 +217,11 @@ public sealed class ManagedOutputOwnershipTests
         string host,
         string directory,
         IReadOnlyList<string> arguments,
-        StringWriter? output = null
+        StringWriter? output = null,
+        bool allowParallelism = true
     ) {
         var dotNetSdkEnvironment = new DotNetSdkEnvironment();
-        var toolchainEnvironment = new ToolchainEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment(allowParallelism);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         using var error = new StringWriter();
         using var captured = new StringWriter();

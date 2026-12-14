@@ -86,6 +86,8 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         TimeSpan sourceCapture = Stopwatch.GetElapsedTime(sourceCaptureStart);
         return await JobResourceManager.instance.RunIOAsync(async () =>
         {
+            using IDisposable? workers = options.retainWorkersForSdkAdmission?.Invoke();
+            using IDisposable? retention = session?.RetainForSdkAdmission();
             ScriptCompilationInputs selection = options.compilationEnvironment.Capture(cancellationToken);
             ScriptCompilationManifest manifest;
             try

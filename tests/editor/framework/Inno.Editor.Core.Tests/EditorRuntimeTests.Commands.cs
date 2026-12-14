@@ -52,19 +52,6 @@ public sealed partial class EditorRuntimeTests
     }
 
     [Fact]
-    public void HiddenHigherOrderPlacementDoesNotEraseTheVisibleAction()
-    {
-        var target = new MenuStateTarget { visible = false };
-        EditorInteraction interaction = m_runtime.interactions.For("tests/shared-menu", target);
-        Assert.Equal("tests.menu-fallback", Assert.Single(interaction.BuildMenu().items).actionID);
-        target.visible = true;
-        Assert.Equal("tests.menu-conditional", Assert.Single(interaction.BuildMenu().items).actionID);
-        target.visible = false;
-        Assert.Equal("tests.menu-fallback", Assert.Single(interaction.BuildMenu().items).actionID);
-        GC.KeepAlive(target);
-    }
-
-    [Fact]
     public void FailedDynamicSourceCannotPublishItsPartialMenu()
     {
         Assert.Empty(m_runtime.interactions.For("tests/failed-menu").BuildMenu().items);

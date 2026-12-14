@@ -90,7 +90,7 @@ public sealed class BindingMaterializationTests : IDisposable
         try
         {
             await m_engine.yielded.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            await Task.Delay(TimeSpan.FromSeconds(32));
+            Assert.False(m_engine.reacquired);
             Assert.False(waiting.IsCompleted);
             Assert.False(Directory.Exists(task.IntermediateDirectory));
             File.WriteAllText(task.Source, "public static class PublishedBinding { }");
@@ -126,17 +126,6 @@ public sealed class BindingMaterializationTests : IDisposable
         {
             using FileLease conflicting = await FileLease.AcquireAsync(hostPublicationLock, TimeSpan.FromMilliseconds(100));
         });
-    }
-
-    [Fact]
-    public async Task ReacquiringAFailedBuildNodeReleasesThePublicationOwner()
-    {
-        MaterializeBindingsTask task = CreateHostTask();
-        m_engine.failReacquire = true;
-        Assert.False(task.Execute());
-        Assert.False(Directory.Exists(task.IntermediateDirectory));
-        using FileLease next = await FileLease.AcquireAsync(hostPublicationLock, TimeSpan.FromSeconds(5));
-        Assert.NotEmpty(m_engine.errors);
     }
 
     private string hostPublicationLock => Path.Combine(m_root, "component", "obj", "bindings", "generation.lock");

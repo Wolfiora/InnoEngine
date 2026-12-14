@@ -20,7 +20,7 @@ public sealed class FilePlayerSupportPackPreparation
     private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
     private readonly PlayerSupportPackFiles m_playerSupportPackFiles = new();
     private readonly ProductNativeDeployment m_productNativeDeployment = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
     private readonly PathBoundary m_paths = new();
     private readonly BuildTargetID m_target;
     private readonly IPlayerSupportPackValidator m_validator;

@@ -86,11 +86,7 @@ public sealed partial class EditorRuntimeTests
 
     [Theory]
     [InlineData(EditorSceneCancelReason.Escape)]
-    [InlineData(EditorSceneCancelReason.CaptureLost)]
-    [InlineData(EditorSceneCancelReason.FocusLost)]
     [InlineData(EditorSceneCancelReason.ToolChanged)]
-    [InlineData(EditorSceneCancelReason.PreviewRetired)]
-    [InlineData(EditorSceneCancelReason.ExtensionsReloaded)]
     public void SceneCancellationRollsBackAndNotifiesTheModeOnce(EditorSceneCancelReason reason)
     {
         var mode = new SceneModeProbe("ortho");

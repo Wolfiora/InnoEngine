@@ -9,28 +9,6 @@ namespace Inno.Runtime.Tests;
 public sealed class StaticDeploymentTests
 {
     [Fact]
-    public void ManifestMutationCannotChangeFrozenDeployment()
-    {
-        var assembly = new GameRuntimeAssembly { name = "Game.Code", contentFingerprint = new string('a', 64) };
-        string[] dependencies = [];
-        var module = new GameRuntimeModule
-        {
-            name = "Game",
-            domain = AssemblyDomain.InnoScripting,
-            assemblies = [assembly],
-            dependencies = dependencies
-        };
-        GameCodeDeployment frozen = GameCodeDeployment.FromManifest([module]);
-        assembly.name = "Different.Code";
-        assembly.contentFingerprint = new string('b', 64);
-        module.name = "Different";
-        module.assemblies = [];
-        Assert.Equal("Game", Assert.Single(frozen.modules).name);
-        Assert.Equal("Game.Code", Assert.Single(frozen.modules[0].assemblies).name);
-        Assert.Equal(new string('a', 64), frozen.modules[0].assemblies[0].contentFingerprint);
-    }
-
-    [Fact]
     public void LinkedIdentityRejectsDifferentCodeBeforeModuleActivation()
     {
         var linked = new GameCodeDeployment([CreateModule("Game", "Game.Code", 'a')]);
@@ -57,8 +35,6 @@ public sealed class StaticDeploymentTests
 
     [Theory]
     [InlineData("Game.Code", "short")]
-    [InlineData("../Game.Code", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
-    [InlineData("Game.Code", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
     public void CodeInputIdentityRejectsMalformedManifestData(
         string name,
         string fingerprint

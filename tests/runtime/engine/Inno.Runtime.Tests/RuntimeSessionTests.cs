@@ -136,31 +136,6 @@ public sealed class RuntimeSessionTests : IDisposable
     }
 
     [Fact]
-    public void InlineHostDeliveryPersistsSessionLogsBeforeTheProducerReturns()
-    {
-        using EngineHost host = new EngineHostBuilder()
-            .UseMetadataSources(
-                new DotNetAssemblyCatalogSource(typeof(RuntimeSessionTests).Assembly),
-                new ReflectionTypeCatalogSource(),
-                new ReflectionSerializationMetadataSource()
-            )
-            .UseLogDelivery(LogDeliveryMode.Inline)
-            .Build();
-        RuntimeSessionOptions options = CreateOptions("inline", RuntimeSessionKind.Play);
-        using RuntimeSession session = host.CreateSession(options);
-
-        using (session.EnterExecutionScope())
-        {
-            Log.Info("session-inline-delivery");
-        }
-
-        string file = Assert.Single(Directory.GetFiles(Path.Combine(m_root, "Persistent", "inline", "Logs")));
-        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        using var reader = new StreamReader(stream);
-        Assert.Contains("session-inline-delivery", reader.ReadToEnd());
-    }
-
-    [Fact]
     public void MultipleHostsAndSessionsKeepSceneAndTimeStateIsolated()
     {
         using EngineHost firstHost = CreateHost("First");

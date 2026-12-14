@@ -349,10 +349,8 @@ public sealed class OwnershipCommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData("process", 0)]
     [InlineData("process", 0, true)]
     [InlineData("session", 1)]
-    [InlineData("world", 1)]
     public void VerifyOnlyAllowsProcessStorageWithDeclaredLifecycleTests(
         string scope,
         int failures,

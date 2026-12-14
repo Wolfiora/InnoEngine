@@ -24,10 +24,10 @@ PLAN = Path("artifacts/validation/ci-plan")
 BOOTSTRAP = Path("artifacts/validation/bootstrap/outputs")
 RECEIVED = Path("artifacts/validation/received")
 MANAGED_TEST_ACTIVITY = re.compile(
-    r"Process active: managed-tests\.log; pid=(\d+); elapsed=([0-9]+(?:\.[0-9]+)?)s;"
-    r".*lastOutputAge=([0-9]+(?:\.[0-9]+)?)s"
+    r"Process active: (?:managed-tests|isolated-[0-9a-f]+)\.log; pid=(\d+); elapsed=([0-9]+(?:\.[0-9]+)?)s;"
+    r" parentCpu=\S+; testProgressAge=([0-9]+(?:\.[0-9]+)?)s"
 )
-MANAGED_TEST_OUTPUT_AGE_SECONDS = 60.0
+MANAGED_TEST_PROGRESS_AGE_SECONDS = 60.0
 MAX_MANAGED_STALL_SAMPLES = 3
 FINAL_MANAGED_SAMPLE_AFTER_SECONDS = 330 * 60
 PROCESS_SNAPSHOT_TIMEOUT_SECONDS = 5
@@ -262,16 +262,16 @@ def stream_validation_child(child, name, log, results, diagnostics_enabled):
             match = MANAGED_TEST_ACTIVITY.search(message)
             if not match:
                 continue
-            elapsed, output_age = float(match.group(2)), float(match.group(3))
-            if output_age < MANAGED_TEST_OUTPUT_AGE_SECONDS:
+            elapsed, progress_age = float(match.group(2)), float(match.group(3))
+            if progress_age < MANAGED_TEST_PROGRESS_AGE_SECONDS:
                 in_silence_episode = False
             reason = None
             if (elapsed >= FINAL_MANAGED_SAMPLE_AFTER_SECONDS and not final_sample_requested):
                 reason = "pre-timeout managed worker sample"
                 final_sample_requested = True
-            elif (output_age >= MANAGED_TEST_OUTPUT_AGE_SECONDS
+            elif (progress_age >= MANAGED_TEST_PROGRESS_AGE_SECONDS
                     and not in_silence_episode and sample_count < MAX_MANAGED_STALL_SAMPLES):
-                reason = f"managed test output silent for {output_age:.1f}s"
+                reason = f"no completed managed test for {progress_age:.1f}s"
                 in_silence_episode = True
             if reason is not None:
                 sample_count += 1

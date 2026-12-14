@@ -61,6 +61,7 @@ public sealed class EditorProductSession : IDisposable
                 engine,
                 options.dotnetHost,
                 options.presentationCompiler,
+                m_workerBudget,
                 cancellationToken
             )
         );

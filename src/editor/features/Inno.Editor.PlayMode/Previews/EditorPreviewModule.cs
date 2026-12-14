@@ -51,6 +51,7 @@ internal sealed partial class EditorPreviewModule(
     // A maximum-size capture needs just over 448 MiB; smaller captures can share the remaining headroom.
     private const long CAPTURE_STAGING_BYTES = 512L * 1024 * 1024;
 
+    private static readonly EditorViewportKindID GAME = new("inno.editor.viewport.game");
     private readonly EditorPreviewPng m_encoder = new();
     private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly SceneContentSource m_sceneContentSource = new();
@@ -149,7 +150,13 @@ internal sealed partial class EditorPreviewModule(
         {
             if (AttachRenderer(owned, 0, 0, cancellationToken) is null)
             {
-                _ = UpdateOutput(owned);
+                // Render the source once before the test can edit it. The first step opens the
+                // simulation from the edited scene, so this snapshot must retire before the callback.
+                using ScriptExecutionPreview? initial = owned.setup is not null && !owned.renderer!.HasContributors(GAME)
+                                                        ? m_execution!.OpenPreview(owned.setup)
+                                                        : null;
+                owned.setup = null;
+                _ = UpdateOutput(owned, initial, cancellationToken);
             }
             RuntimeSession session = owned.session!;
             using IDisposable execution = session.EnterExecutionScope();
@@ -356,7 +363,7 @@ internal sealed partial class EditorPreviewModule(
         {
             return unavailable;
         }
-        string? failure = UpdateOutput(preview!);
+        string? failure = UpdateOutput(preview!, cancellationToken: context.cancellationToken);
         return failure is null
                ? EditorActionResult.Success(preview!.sceneReference)
                : EditorActionResult.Failure(EditorActionStatus.Unavailable, failure);
@@ -627,6 +634,9 @@ internal sealed partial class EditorPreviewModule(
                     // A scoped Play test owns the initial scene until its first step.
                     // Capture its setup edits before starting the isolated simulation.
                     preview.awaitingSetup = true;
+                    preview.setup = new ScriptExecutionPreviewStart(
+                        new ScriptExecutionSceneSet(scene.identity.persistentID, [sceneBytes]) { randomSeed = session.randomSeed }
+                    );
                 }
             }
             return Publish(preview);
@@ -897,13 +907,20 @@ internal sealed partial class EditorPreviewModule(
         }
         cancellationToken.ThrowIfCancellationRequested();
         preview.renderer = renderer;
+        if (preview.pixelWidth != pixelWidth || preview.pixelHeight != pixelHeight)
+        {
+            preview.image = null;
+        }
         preview.pixelWidth = pixelWidth;
         preview.pixelHeight = pixelHeight;
         return null;
     }
 
-    private string? UpdateOutput(Preview preview)
-    {
+    private string? UpdateOutput(
+        Preview preview,
+        ScriptExecutionPreview? initial = null,
+        CancellationToken cancellationToken = default
+    ) {
         try
         {
             EditorRenderingModule renderer = preview.renderer!;
@@ -920,20 +937,29 @@ internal sealed partial class EditorPreviewModule(
                     preview.pixelHeight
                 ) ?? RenderOutputInput.suspended
             );
-            if (!renderer.TrySubmit(
-                new EditorViewportKindID("inno.editor.viewport.game"),
-                preview.viewportID,
-                preview.pixelWidth,
-                preview.pixelHeight,
-                out EditorViewportOutput output
-            )) {
+            EditorViewportOutput output;
+            if ((initial ?? preview.worker) is { } worker && !renderer.HasContributors(GAME))
+            {
+                if (preview.image is null)
+                {
+                    ScriptExecutionRenderedFrame? frame = worker.Render(preview.pixelWidth, preview.pixelHeight, cancellationToken);
+                    if (frame is null)
+                    {
+                        throw new InvalidOperationException("No rendering-model contributor accepts the current viewport content.");
+                    }
+                    preview.image = renderer.CreateImage(preview.viewportID, frame.width, frame.height, frame.pixels.Span);
+                }
+                output = renderer.SubmitImage(preview.image);
+            }
+            else if (!renderer.TrySubmit(GAME, preview.viewportID, preview.pixelWidth, preview.pixelHeight, out output))
+            {
                 preview.output = null;
                 preview.viewportOutput = null;
                 options.inputs?.ReportOutput(preview.viewportID, 0, 0, 0);
                 preview.renderFailure = renderer.GetCompositionError(preview.viewportID)
                                         ?? "No rendering contributor accepts this preview.";
             }
-            else
+            if (output.generation != 0)
             {
                 options.inputs?.ReportOutput(
                     preview.viewportID,
@@ -948,6 +974,7 @@ internal sealed partial class EditorPreviewModule(
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             preview.renderFailure = exception.Message;
             preview.output = null;
             preview.viewportOutput = null;
@@ -1025,6 +1052,7 @@ internal sealed partial class EditorPreviewModule(
             InputSnapshot snapshot = preview.input!.Capture(preview.frameIndex, deltaTime);
             worker.Advance(deltaTime, options.execution!.encodeInput(snapshot));
             preview.input.Apply(worker.textInput, m_execution!.active!.Value.generation);
+            preview.image = null;
             preview.frameIndex++;
             preview.sceneName = null;
             preview.dirty = true;
@@ -1192,6 +1220,8 @@ internal sealed partial class EditorPreviewModule(
         internal EditorRenderingModule? renderer { get; set; }
         internal EditorPreviewHandle? output { get; set; }
         internal EditorViewportOutput? viewportOutput { get; set; }
+        internal EditorViewportComposition? image { get; set; }
+        internal ScriptExecutionPreviewStart? setup { get; set; }
         internal EditorPreviewCaptureJob? capture { get; set; }
         internal (EditorPreviewCaptureState state, string? path, string? failure) captureReceipt { get; set; }
         internal long captureStagingBytes { get; set; }

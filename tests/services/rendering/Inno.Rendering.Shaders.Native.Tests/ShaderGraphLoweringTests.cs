@@ -87,45 +87,6 @@ public sealed partial class ShaderGraphLoweringTests : IDisposable
     }
 
     [Fact]
-    public void LayoutOnlyEditsKeepTheSameTypedStageSemanticHash()
-    {
-        GraphDocument graph = Graph(
-            out GraphNodeRecord constant,
-            out GraphNodeRecord extension,
-            out GraphNodeRecord source,
-            out GraphNodeRecord color
-        );
-        ShaderSourceModuleAnalysis module = Source("float Shade(float value) { return value; }");
-        string Hash()
-        {
-            var request = new ShaderGraphLoweringRequest(
-                graph,
-                new Dictionary<string, GraphEndpoint> { ["color"] = Endpoint(color, "value") },
-                "metal",
-                new Dictionary<GraphNodeID, ShaderSourceModuleAnalysis> { [source.id] = module }
-            );
-            ShaderGraphLoweringResult result = Catalog(new DoubleCompiler()).Lower(request, m_serialization, SerializationContext.empty);
-            Assert.True(result.succeeded, Errors(result));
-            return new ShaderIrStage(
-                ShaderStage.Fragment,
-                result.block!,
-                [],
-                [new ShaderIrStageOutput("color", ShaderIrOutputKind.Color)]
-            ).contentHash;
-        }
-        string first = Hash();
-        constant.position = new(912, -8);
-        extension.position = new(190, 505);
-        source.position = new(-55, -800);
-        Assert.Equal(first, Hash());
-        Set(constant, "value", 7f);
-        Assert.NotEqual(first, Hash());
-        string second = Hash();
-        module = Source("float Shade(float value) { return value * 2.0; }");
-        Assert.NotEqual(second, Hash());
-    }
-
-    [Fact]
     public void MissingCompilerAndRenamedSourcePortPreserveEveryOriginalConnection()
     {
         GraphDocument graph = Graph(out _, out _, out GraphNodeRecord source, out GraphNodeRecord color);

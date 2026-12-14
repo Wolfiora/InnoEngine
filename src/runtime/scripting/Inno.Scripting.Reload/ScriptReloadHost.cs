@@ -682,6 +682,7 @@ public sealed class ScriptReloadHost : IDisposable
             m_assets.Update();
             m_assets.Rescan();
         }
+        using IDisposable retention = m_authoring.workerBudget.RetainForProcessAdmission();
         m_compiler.GenerateProjectFiles(compilation);
     }
 
@@ -759,8 +760,16 @@ public sealed class ScriptReloadHost : IDisposable
 
     private async Task WaitForDiscardAsync(Task discard)
     {
-        await discard.ConfigureAwait(false);
-        await m_authoring.retirement.ConfigureAwait(false);
+        await discard.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        Task retirement = Task.WhenAll(discard, m_authoring.retirement);
+        try
+        {
+            await retirement.ConfigureAwait(false);
+        }
+        catch when (retirement.Exception is not null)
+        {
+            throw retirement.Exception.Flatten();
+        }
     }
 
     private async Task DiscardAsync(
@@ -889,6 +898,7 @@ public sealed class ScriptReloadHost : IDisposable
             ScriptCompilationResult result;
             try
             {
+                using IDisposable retention = m_authoring.workerBudget.RetainForProcessAdmission();
                 // TryCompilePending already reconciled the live catalog. An isolated Plugin
                 // generation still owns its own source mounts and artifact leases.
                 IAssetSourceSnapshot sources = m_plugins.compilationAssets ?? (IAssetSourceSnapshot)m_assets;

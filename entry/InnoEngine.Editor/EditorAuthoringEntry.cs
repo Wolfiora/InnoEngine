@@ -2,7 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Inno.Adapter.Input;
 using Inno.Adapter.Modules.DotNet;
+using Inno.Adapter.UI.RmlUi;
 using Inno.Editor.ProjectTests;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
@@ -39,7 +41,7 @@ internal sealed class EditorAuthoringEntry
         CancellationToken cancellationToken
     ) {
         using EngineHost host = DesktopComposition.CreateEngineHost();
-        var worker = new ProjectTestWorker();
+        var worker = new ProjectTestWorker(static () => new EventInputBackend(0), static () => new RmlUiBackend());
         worker.Run(directory, host, new ScriptTestLoader(host.modules, CreateModuleSource), cancellationToken);
         return 0;
     }

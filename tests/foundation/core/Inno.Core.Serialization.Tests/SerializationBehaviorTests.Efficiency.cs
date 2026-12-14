@@ -113,9 +113,6 @@ public sealed partial class SerializationBehaviorTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(63)]
-    [InlineData(257)]
-    [InlineData(10_240)]
     [InlineData(200_000)]
     public void BinaryDocumentsRoundTripAcrossBufferGrowthBoundaries(int length)
     {

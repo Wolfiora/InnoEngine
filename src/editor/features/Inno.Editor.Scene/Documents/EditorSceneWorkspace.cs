@@ -13,6 +13,7 @@ using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
+using Inno.Editor.Scripting;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
 using Inno.Extensibility.Types;
@@ -268,6 +269,10 @@ internal sealed partial class EditorSceneWorkspace :
         {
             m_reloadRegistration = m_reloads.Register(this);
             m_assets.changed += OnAssetDatabaseChanged;
+            if (context.modules.TryGet(out IEditorAuthoring? scripting))
+            {
+                m_statePublisher.authoring = scripting!.authoring;
+            }
             m_sceneStateDiagnostics.Reconcile(force: true);
             m_isAttached = true;
         }
@@ -455,6 +460,7 @@ internal sealed partial class EditorSceneWorkspace :
         m_reloadRegistration = null;
         m_reloadIntegration?.Dispose();
         m_reloadIntegration = null;
+        m_statePublisher.authoring = null;
         m_statePublisher.ClearAll();
         Clear();
     }

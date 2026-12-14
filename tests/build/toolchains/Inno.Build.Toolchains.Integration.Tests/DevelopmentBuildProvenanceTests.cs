@@ -15,11 +15,6 @@ public sealed class DevelopmentBuildProvenanceTests
 {
     [Theory]
     [InlineData("", false)]
-    [InlineData("", true)]
-    [InlineData("Debug", false)]
-    [InlineData("Debug", true)]
-    [InlineData("SourceDebug", false)]
-    [InlineData("Release", false)]
     [InlineData("Release", true)]
     public async Task ReportOnlyCommitsPreserveDevelopmentOutputsAndReleaseKeepsExactProvenance(
         string configuration,

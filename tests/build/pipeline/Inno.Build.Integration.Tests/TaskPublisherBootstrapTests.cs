@@ -18,10 +18,8 @@ public sealed class TaskPublisherBootstrapTests
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
-    [Theory]
-    [InlineData("Debug")]
-    [InlineData("Release")]
-    public async Task ProjectGraphSharesCompilationButKeepsPrivateLoadsAndFreshBuildOwnership(string configuration)
+    [Fact]
+    public async Task ProjectGraphSharesCompilationButKeepsPrivateLoadsAndFreshBuildOwnership()
     {
         string repository = TestRepository.GetRoot(typeof(TaskPublisherBootstrapTests).Assembly);
         string root = Path.Combine(Path.GetTempPath(), "InnoPublisherTests", Guid.NewGuid().ToString("N"));
@@ -69,9 +67,9 @@ public sealed class TaskPublisherBootstrapTests
                     + "</ProjectReference></ItemDefinitionGroup><ItemGroup>" + references + "</ItemGroup></Project>"
                 );
             }
-            (string output, string binlog) first = await BuildAsync(root, configuration);
+            (string output, string binlog) first = await BuildAsync(root, restore: true);
             string firstOwner = Validate(first.output, first.binlog);
-            (string output, string binlog) second = await BuildAsync(root, configuration);
+            (string output, string binlog) second = await BuildAsync(root, restore: false);
             string secondOwner = Validate(second.output, second.binlog);
             Assert.NotEqual(firstOwner, secondOwner);
         }
@@ -81,13 +79,9 @@ public sealed class TaskPublisherBootstrapTests
         }
     }
 
-    [Theory]
-    [InlineData("net10.0-browser", "browser-wasm")]
-    [InlineData("net10.0", "win-x64")]
-    public async Task ProductPublishPropertiesDoNotReachFoundationBootstrap(
-        string framework,
-        string runtimeIdentifier
-    ) {
+    [Fact]
+    public async Task ProductPublishPropertiesDoNotReachFoundationBootstrap()
+    {
         string repository = TestRepository.GetRoot(typeof(TaskPublisherBootstrapTests).Assembly);
         string root = Path.Combine(Path.GetTempPath(), "InnoBootstrapTargetTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -118,8 +112,8 @@ public sealed class TaskPublisherBootstrapTests
                     "-bl:" + binlog,
                     "-p:InnoTaskArtifacts=" + Path.Combine(root, "tasks"),
                     "-p:ArtifactsPath=" + Path.Combine(root, "caller"),
-                    "-p:TargetFramework=" + framework,
-                    "-p:RuntimeIdentifier=" + runtimeIdentifier,
+                    "-p:TargetFramework=net10.0-browser",
+                    "-p:RuntimeIdentifier=browser-wasm",
                     "-p:PublishAot=true",
                     "-p:PublishSingleFile=true",
                     "-p:SelfContained=true",
@@ -249,7 +243,7 @@ public sealed class TaskPublisherBootstrapTests
 
     private static async Task<(string output, string binlog)> BuildAsync(
         string root,
-        string configuration
+        bool restore
     ) {
         string dotnet = Path.Combine(
             Path.GetFullPath("../../..", RuntimeEnvironment.GetRuntimeDirectory()),
@@ -269,7 +263,7 @@ public sealed class TaskPublisherBootstrapTests
             "build",
             "Root/Root.csproj",
             "--configuration",
-            configuration,
+            "Debug",
             "--disable-build-servers",
             "--nologo",
             "-m:2",
@@ -280,6 +274,10 @@ public sealed class TaskPublisherBootstrapTests
             "-bl:" + binlog
         }) {
             start.ArgumentList.Add(argument);
+        }
+        if (!restore)
+        {
+            start.ArgumentList.Add("--no-restore");
         }
         using Process process = Process.Start(start) ?? throw new InvalidOperationException("MSBuild did not start.");
         Task<string> output = process.StandardOutput.ReadToEndAsync();

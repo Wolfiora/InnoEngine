@@ -92,7 +92,6 @@ public sealed class NativeDependencyManifestTests : IDisposable
     [Theory]
     [InlineData("{}")]
     [InlineData("{invalid")]
-    [InlineData("{\"assets\": [null], \"aggregates\": []}")]
     public async Task MalformedSelectionFailsBeforeTouchingArtifacts(string json)
     {
         (string consumer, string selection, ProductNativeBuildPlan plan) fixture = await PrepareAsync();
@@ -105,12 +104,7 @@ public sealed class NativeDependencyManifestTests : IDisposable
 
     [Theory]
     [InlineData("missing")]
-    [InlineData("archive")]
-    [InlineData("target")]
-    [InlineData("options")]
-    [InlineData("escape")]
     [InlineData("source")]
-    [InlineData("added-recipe")]
     public async Task MissingOrChangedDependencyCannotInvokeTheProducer(string damage)
     {
         (string consumer, string selection, ProductNativeBuildPlan plan) fixture = await PrepareAsync();

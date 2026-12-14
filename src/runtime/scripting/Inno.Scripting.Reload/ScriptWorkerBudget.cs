@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Core.Jobs;
 
 namespace Inno.Scripting.Reload;
 
@@ -17,6 +18,7 @@ public sealed class ScriptWorkerBudget
     private readonly Role m_authoring = new("Authoring");
     private readonly Role m_execution = new("Execution");
     private readonly SemaphoreSlim m_project = new(PROJECT_LIMIT, PROJECT_LIMIT);
+    private readonly object m_admissionGroup = new();
     private int m_peak;
 
     /// <summary>
@@ -44,6 +46,15 @@ public sealed class ScriptWorkerBudget
         }
     }
 
+    /// <summary>
+    /// Declares that process admission must not depend on the exit of the project's live workers.
+    /// </summary>
+    /// <returns>
+    /// A scope to dispose when the operation completes.
+    /// </returns>
+    public IDisposable RetainForProcessAdmission() => JobResourceManager.instance.RetainProcessGroupForAdmission(m_admissionGroup);
+
+    internal object admissionGroup => m_admissionGroup;
     internal int authoringCount => ROLE_LIMIT - m_authoring.slots.CurrentCount;
 
     internal ValueTask<IDisposable> ReserveAuthoringAsync(CancellationToken cancellationToken)

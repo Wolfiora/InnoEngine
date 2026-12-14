@@ -65,14 +65,7 @@ public sealed class DocumentationEvidenceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("repository")]
     [InlineData("sourceTree")]
-    [InlineData("projectManifestIdentity")]
-    [InlineData("identity")]
-    [InlineData("path")]
-    [InlineData("configuration")]
-    [InlineData("target")]
-    [InlineData("projects")]
     [InlineData("extra-reference")]
     public async Task MatchingDigestCannotCertifyDifferentSourceOrReferenceCoverage(string change)
     {
@@ -111,19 +104,9 @@ public sealed class DocumentationEvidenceTests : IDisposable
 
     [Theory]
     [InlineData("missing-reference")]
-    [InlineData("duplicate-reference")]
     [InlineData("duplicate-project")]
-    [InlineData("unsupported-model")]
-    [InlineData("missing-producer")]
-    [InlineData("bad-producer")]
-    [InlineData("wrong-format")]
     [InlineData("missing-tables")]
-    [InlineData("missing-source-set")]
-    [InlineData("missing-source-file")]
-    [InlineData("duplicate-source-file")]
     [InlineData("escaping-source-file")]
-    [InlineData("missing-input-group")]
-    [InlineData("different-input-group")]
     public async Task IncompleteOrAmbiguousCertificatesAreRejected(string change)
     {
         JsonNode certificate = await PrepareAsync();

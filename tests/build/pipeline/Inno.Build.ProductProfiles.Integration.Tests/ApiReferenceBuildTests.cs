@@ -62,7 +62,7 @@ public sealed class ApiReferenceBuildTests
     private static async Task RunAsync(IReadOnlyList<string> arguments)
     {
         var dotNetSdkEnvironment = new DotNetSdkEnvironment();
-        var toolchainEnvironment = new ToolchainEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment(allowParallelism: false);
         string root = TestRepository.GetRoot(typeof(ApiReferenceBuildTests).Assembly);
         string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(2));

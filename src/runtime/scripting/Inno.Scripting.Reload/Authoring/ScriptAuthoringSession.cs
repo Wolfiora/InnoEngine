@@ -292,7 +292,13 @@ public sealed class ScriptAuthoringSession : IDisposable
     public ScriptRoleClient CreateProjectTestClient()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        return new ScriptRoleClient(ScriptWorkerRole.ProjectTests, m_directory, Guid.NewGuid(), m_entryAssembly);
+        return new ScriptRoleClient(
+            ScriptWorkerRole.ProjectTests,
+            m_directory,
+            Guid.NewGuid(),
+            m_entryAssembly,
+            workerBudget.admissionGroup
+        );
     }
 
     internal async Task<Worker> StageAsync(
@@ -309,7 +315,7 @@ public sealed class ScriptAuthoringSession : IDisposable
             lease = compilation.AcquireLease();
             long revision = Interlocked.Increment(ref m_nextRevision);
             worker = new Worker(
-                new ScriptRoleClient(ScriptWorkerRole.Authoring, m_directory, m_sessionID, m_entryAssembly),
+                new ScriptRoleClient(ScriptWorkerRole.Authoring, m_directory, m_sessionID, m_entryAssembly, workerBudget.admissionGroup),
                 revision,
                 lease,
                 claim

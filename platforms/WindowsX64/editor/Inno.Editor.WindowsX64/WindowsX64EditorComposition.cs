@@ -246,7 +246,7 @@ public sealed class WindowsX64EditorComposition
             new DefaultAdapterCatalogOptions
             {
                 platform = new PlatformBackendCatalog(
-                    [new AvaloniaPlatformProvider(_ => WindowsX64EditorRenderWindow.Create(), useWindowIcon: true)]
+                    [new AvaloniaPlatformProvider(WindowsX64EditorRenderWindow.Create, useWindowIcon: true)]
                 ),
                 rendering = new RenderingBackendCatalog([new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration())]),
                 storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])

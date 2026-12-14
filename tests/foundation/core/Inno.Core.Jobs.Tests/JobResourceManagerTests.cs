@@ -340,6 +340,45 @@ public sealed class JobResourceManagerTests
     }
 
     [Fact]
+    public async Task CancelingWholeGrantWaiterAdmitsTheNextChildWithoutReleasingTheLiveChild()
+    {
+        if (m_jobs.processCapacity == 1) return;
+
+        await using OwnedProcess live = m_jobs.StartProcess(Stalled());
+        using var cancellation = new CancellationTokenSource(m_timeout);
+        using var smallCancellation = new CancellationTokenSource(m_timeout);
+        Task<OwnedProcess> full = m_jobs.StartProcessAsync(Stalled(), m_jobs.processCapacity, cancellation.Token);
+        Task<ProcessOutput> small = m_jobs.RunProcessAsync(Shell("exit 0", "exit 0"), cancellationToken: smallCancellation.Token);
+        Assert.False(full.IsCompleted);
+        Assert.False(small.IsCompleted);
+        InvalidOperationException blocked = Assert.Throws<InvalidOperationException>(() => m_jobs.StartProcess(Stalled()));
+        Assert.Contains($"available {m_jobs.processCapacity - 1}", blocked.Message);
+
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => full.WaitAsync(m_timeout));
+        Assert.Equal(0, (await small.WaitAsync(m_timeout)).exitCode);
+        Assert.False(live.exit.IsCompleted);
+    }
+
+    [Fact]
+    public async Task RetainedGrantRejectsImpossibleReplacementWithoutStoppingTheHolder()
+    {
+        var group = new object();
+        using IDisposable retention = m_jobs.RetainProcessGroupForAdmission(group);
+        await using OwnedProcess live = m_jobs.StartProcess(Stalled(), group, m_jobs.processCapacity);
+        using var cancellation = new CancellationTokenSource(m_timeout);
+        InvalidOperationException capacity = await Assert.ThrowsAsync<InvalidOperationException>(() => m_jobs.RunIOAsync(
+            () => m_jobs.StartToolProcessAsync(Stalled(), allowParallelism: false, cancellation.Token),
+            cancellation.Token
+        ));
+        Assert.Contains("requested 1", capacity.Message);
+        Assert.Contains($"capacity {m_jobs.processCapacity}", capacity.Message);
+        Assert.Contains($"PID {live.process.Id}, {live.quota} units", capacity.Message);
+        Assert.False(live.exit.IsCompleted);
+        Assert.Equal(0, m_jobs.GetProcessStatistics().pending);
+    }
+
+    [Fact]
     public async Task NestedRoleEnforcesItsLocalGrantOnToolDescendants()
     {
         string host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";

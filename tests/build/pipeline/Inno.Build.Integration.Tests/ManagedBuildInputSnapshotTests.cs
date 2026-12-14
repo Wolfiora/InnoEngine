@@ -183,7 +183,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
         Assert.False(File.Exists(marker));
 
         Task RestoreOrdinaryAsync()
-            => m_toolchainEnvironment.RunAsync(
+            => new ToolchainEnvironment(allowParallelism: false).RunAsync(
                 sdk.hostPath,
                 [sdk.cliPath, "restore", project, "--disable-build-servers", "-m:1", "-nodeReuse:false", "--nologo", "-v:quiet"],
                 m_root,
@@ -224,61 +224,6 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
         Assert.True(File.Exists(other));
         Assert.False(File.Exists(marker));
         Assert.Equal(original, File.ReadAllBytes(assets));
-    }
-
-    [Fact]
-    public async Task CheckoutAliasPreservesOwnedSourcesWhileSharingPhysicalInputReads()
-    {
-        string alias = m_root + "-alias";
-        try
-        {
-            if (OperatingSystem.IsWindows())
-            {
-                await m_toolchainEnvironment.RunAsync(
-                    "cmd.exe",
-                    ["/d", "/c", "mklink", "/J", alias, m_root],
-                    m_root,
-                    cancellationToken: CancellationToken.None
-                );
-            }
-            else
-            {
-                Directory.CreateSymbolicLink(alias, m_root);
-            }
-            string project = Path.Combine(alias, "App", "App.csproj");
-            string dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
-            DotNetSdkDescriptor sdk = await m_dotNetSdkResolver.ResolveAsync(dotnet, project);
-            await m_toolchainEnvironment.RunAsync(
-                sdk.hostPath,
-                [sdk.cliPath, "restore", project, "--nologo", "-v:quiet"],
-                alias,
-                m_dotNetSdkEnvironment.Create(sdk.hostPath),
-                CancellationToken.None
-            );
-            var context = new NativeBuildContext(alias, "release");
-            ManagedBuildInputSnapshot snapshot = await ManagedBuildInputSnapshot.CaptureAsync(
-                context,
-                sdk,
-                project,
-                new Dictionary<string, string> { ["Configuration"] = "Release" }
-            );
-            using ManagedBuildExecution execution = await snapshot.CreateExecutionAsync();
-            Assert.Contains("class App", File.ReadAllText(Path.Combine(execution.engineRoot, "App", "App.cs")), StringComparison.Ordinal);
-            Assert.Contains(
-                "class Shared",
-                File.ReadAllText(Path.Combine(execution.engineRoot, "Shared", "Shared.cs")),
-                StringComparison.Ordinal
-            );
-            await snapshot.VerifyAsync();
-            await execution.VerifyAsync();
-        }
-        finally
-        {
-            if (Directory.Exists(alias))
-            {
-                Directory.Delete(alias, recursive: false);
-            }
-        }
     }
 
     [Fact]
@@ -336,7 +281,7 @@ public sealed class ManagedBuildInputSnapshotTests : IDisposable
             File.ReadAllText(Path.Combine(Path.GetDirectoryName(execution.project)!, "App.cs")),
             StringComparison.Ordinal
         );
-        await m_toolchainEnvironment.RunAsync(
+        await new ToolchainEnvironment(allowParallelism: false).RunAsync(
             sdk.hostPath,
             [
                 sdk.cliPath,

@@ -89,11 +89,10 @@ internal sealed class ProjectTestCatalog
         PlayTestContext? play
     ) {
         MethodInfo method = m_methods[id];
-        object? instance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!);
         object?[] arguments = method.GetParameters().Length == 0 ? [] : [(object?)edit ?? play];
         try
         {
-            Invoke(method, instance, arguments);
+            Invoke(method, arguments);
             return play?.frames ?? 0;
         }
         finally
@@ -196,11 +195,11 @@ internal sealed class ProjectTestCatalog
 
     private static void Invoke(
         MethodInfo method,
-        object? instance,
         object?[] arguments
     ) {
         try
         {
+            object? instance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!);
             _ = method.Invoke(instance, arguments);
         }
         catch (TargetInvocationException exception) when (exception.InnerException is not null)

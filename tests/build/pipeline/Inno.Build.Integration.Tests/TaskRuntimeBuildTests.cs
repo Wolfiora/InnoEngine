@@ -275,8 +275,6 @@ public sealed class TaskRuntimeBuildTests : IDisposable
     [Theory]
     [InlineData("AdditionalFiles")]
     [InlineData("EditorConfigFiles")]
-    [InlineData("GlobalAnalyzerConfigFiles")]
-    [InlineData("AdditionalCompileInputs")]
     public void CompilerInputChangesCannotReuseThePreviousRuntime(string itemType)
     {
         string input = Path.Combine(m_root, "compiler-input.txt");

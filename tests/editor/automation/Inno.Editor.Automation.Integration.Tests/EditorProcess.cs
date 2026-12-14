@@ -51,6 +51,12 @@ internal sealed class EditorProcess : IAsyncDisposable
         {
             if (!await EditorWindowClose.RequestAsync(m_process))
             {
+                if (m_process.HasExited)
+                {
+                    throw new InvalidOperationException(
+                        $"Editor exited before close ({m_process.ExitCode}).\n{await m_errors}\n{await m_output}"
+                    );
+                }
                 throw new InvalidOperationException("The owned Editor did not accept a normal window close.");
             }
             await m_process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(35));

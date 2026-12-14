@@ -450,7 +450,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         using var errors = new StringWriter();
         try
         {
-            await new ToolchainEnvironment().RunAsync(
+            await new ToolchainEnvironment(allowParallelism: false).RunAsync(
                 sdk.hostPath,
                 arguments,
                 directory,
@@ -464,7 +464,7 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
         catch (InvalidOperationException failure)
         {
             throw new InvalidOperationException(
-                $"Script project evaluation with SDK '{sdk.sdkIdentity}' failed.\n{output}{errors}",
+                $"Script project evaluation with SDK '{sdk.sdkIdentity}' failed: {failure.Message}\n{output}{errors}",
                 failure
             );
         }

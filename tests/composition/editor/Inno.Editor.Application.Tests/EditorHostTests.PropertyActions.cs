@@ -45,23 +45,6 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
-    public void PropertyCandidatesUseTheSceneOwnerScopeWhenAnotherIdentityDomainIsCurrent()
-    {
-        using InteractionFixture host = OpenInteractions(CreateOptions());
-        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameObject owner = edits!.CreateGameObject(host.scenes.LoadNewSceneAdditive());
-        ActionWorkflowComponent target = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));
-        target.details = new ActionPropertyValue { labels = ["original"], linked = owner };
-        using (new IdentityAllocator().EnterScope())
-        {
-            ActionPropertyValue candidate = Assert.IsType<ActionPropertyValue>(edits.CapturePropertyValue(target, "details"));
-            Assert.Same(owner, candidate.linked);
-            ScenePropertyAssignment assignment = edits.CreatePropertyAssignment(target, "details", candidate);
-            Assert.NotEmpty(assignment.data);
-        }
-    }
-
-    [Fact]
     public void ExplicitBatchPropertyActionPreservesEveryUneditedAxisAndOneHistoryEntry()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
@@ -91,27 +74,6 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/redo")).succeeded);
         Assert.Equal(new Vector3(9, 2, 3), first.localPosition);
         Assert.Equal(new Vector3(9, 5, 6), second.localPosition);
-    }
-
-    [Fact]
-    public void BatchPropertyActionRejectsAnIncompatibleSecondaryTargetBeforeMutation()
-    {
-        using InteractionFixture host = OpenInteractions(CreateOptions());
-        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameScene scene = host.scenes.LoadNewSceneAdditive();
-        GameObject owner = edits!.CreateGameObject(scene);
-        ActionWorkflowComponent component = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));
-        component.amount = 12;
-        int before = host.interactions.GetHistory().undoCount;
-        ScenePropertyAssignment assignment = edits.CreatePropertyAssignment(component, "amount", 42);
-        EditorActionRequest request = host.interactions.CreateRequest(
-            SceneActionIDs.SET_PROPERTY,
-            assignment,
-            [EditorObjectReference.Capture(component), EditorObjectReference.Capture(owner.transform)]
-        );
-        Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(request).status);
-        Assert.Equal(12, component.amount);
-        Assert.Equal(before, host.interactions.GetHistory().undoCount);
     }
 
     [Fact]

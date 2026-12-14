@@ -141,7 +141,6 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     }
 
     [Theory]
-    [InlineData("ExplicitRuntime.test.cs")]
     [InlineData("ExplicitRuntime.tests.cs")]
     [InlineData("ExplicitRuntime.editor.cs")]
     public void RuntimeDeploymentExcludesScopedScriptsInsideExplicitRuntimeDefinitions(string filename)

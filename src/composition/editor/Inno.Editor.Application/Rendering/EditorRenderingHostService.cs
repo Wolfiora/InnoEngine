@@ -631,7 +631,7 @@ public sealed class EditorRenderingHostService :
             )).ToArray();
         if (layers.Length == 1)
         {
-            m_runtime.Submit(layers[0]);
+            m_runtime.Submit(layers[0], replaceQueued: true);
         }
         else
         {
@@ -1042,6 +1042,7 @@ public sealed class EditorRenderingHostService :
             composition.pixelHeight,
             composition.targetFormat,
             RenderTextureUsage.ColorAttachment | RenderTextureUsage.Sampled | RenderTextureUsage.CopySource
+            | RenderTextureUsage.CopyDestination
         );
 
     private sealed class ViewportState(RenderTexture target)

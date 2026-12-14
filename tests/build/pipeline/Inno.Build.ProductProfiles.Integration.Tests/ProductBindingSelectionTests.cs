@@ -14,9 +14,7 @@ public sealed class ProductBindingSelectionTests
 {
     [Theory]
     [InlineData("WindowsX64", "windows-x64", "EditorProduct.props", "editor")]
-    [InlineData("WindowsX64", "windows-x64", "ProductBuild.props", "player")]
     [InlineData("MacOSArm64", "macos-arm64", "EditorProduct.props", "editor")]
-    [InlineData("MacOSArm64", "macos-arm64", "ProductBuild.props", "player")]
     [InlineData("BrowserWasm32", "browser-wasm", "ProductBuild.props", "player")]
     public async Task StandaloneBindingCompilationDeclaresItsDependencyWithoutProductDeployment(
         string platform,

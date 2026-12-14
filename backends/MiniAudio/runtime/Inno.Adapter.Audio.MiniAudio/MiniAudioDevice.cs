@@ -77,6 +77,10 @@ public sealed unsafe partial class MiniAudioDevice :
             config.SampleRate = checked((uint)m_options.sampleRate);
             config.ListenerCount = checked((uint)m_options.listenerCount);
             config.NoDevice = m_options.noDevice ? 1u : 0u;
+            if (!m_options.noDevice && m_options.canStartPlayback?.Invoke() == false)
+            {
+                config.NoAutoStart = 1;
+            }
             MaResult result = m_api.Raw.EngineInit(&config, m_engine);
             if (result != MaResult.MA_SUCCESS)
             {
@@ -1104,6 +1108,10 @@ public sealed unsafe partial class MiniAudioDevice :
         if (state is MaDeviceState.ma_device_state_started or MaDeviceState.ma_device_state_starting)
         {
             m_state = AudioDeviceState.Ready;
+            return;
+        }
+        if (state == MaDeviceState.ma_device_state_stopped && m_options.canStartPlayback?.Invoke() == false)
+        {
             return;
         }
         if (state == MaDeviceState.ma_device_state_stopped && m_api.Raw.EngineStart(m_engine) == MaResult.MA_SUCCESS)

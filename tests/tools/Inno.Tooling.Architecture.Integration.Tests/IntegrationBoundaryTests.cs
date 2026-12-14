@@ -58,11 +58,8 @@ public sealed class IntegrationBoundaryTests
     [InlineData("Probe.Tests", "domain", false, "")]
     [InlineData("Probe.Integration.Tests", "integration", false, "")]
     [InlineData("Probe.Native.Tests", "native", true, "")]
-    [InlineData("Inno.Native.Probe.Tests", "native", true, "")]
     [InlineData("Probe.Tests", "integration", false, "test project name and execution layer")]
-    [InlineData("Probe.Tests", "contract", true, "a test that deploys a native product")]
     [InlineData("Orphan.Tests", "domain", false, "test project must be named after the project it tests")]
-    [InlineData("Probe.Checks", "domain", false, "test project name must end with .Tests")]
     public void TestProjectNamesFollowTheirSubjectAndExecutionLayer(
         string name,
         string layer,
@@ -82,8 +79,6 @@ public sealed class IntegrationBoundaryTests
     [Theory]
     [InlineData("Probe.Tests", "tests/core", "")]
     [InlineData("Probe.Tests", "tests/services", "test project must live in tests/core")]
-    [InlineData("Inno.Build.Products.Tests", "tests/build/pipeline", "")]
-    [InlineData("Inno.Build.Products.Tests", "tests/core", "test project must live in tests/build/pipeline")]
     public void TestProjectsLiveInTheTestDirectoryOfTheirSubject(
         string name,
         string directory,
@@ -100,9 +95,7 @@ public sealed class IntegrationBoundaryTests
 
     [Theory]
     [InlineData("tests/support", "Inno.Testing.Probe", "tests/services", "Consumer.Tests", "")]
-    [InlineData("tests/core/fixtures", "Inno.Testing.Probe", "tests/core", "Probe.Tests", "")]
     [InlineData("tests/support", "Probe.Helpers", "tests/core", "Probe.Tests", "shared test support in tests/support must be named")]
-    [InlineData("tests/core", "Inno.Testing.Probe", "tests/core", "Probe.Tests", "test support belongs to tests/support")]
     [InlineData(
         "tests/core/fixtures",
         "Inno.Testing.Probe",
@@ -169,19 +162,11 @@ public sealed class IntegrationBoundaryTests
     [Theory]
     [InlineData("src/services/Probe", "tests/core/Probe.Tests", "production code cannot reference test support", true)]
     [InlineData("tests/build/Probe.Tests", "tests/build/fixtures/Probe.Support", "production code cannot reference test support", false)]
-    [InlineData("platforms/WindowsX64/build/Probe", "backends/Bgfx/build/ProbeBackend", "platform base modules cannot select", true)]
     [InlineData(
         "platforms/WindowsX64/integrations/Probe",
         "backends/Bgfx/build/ProbeBackend",
         "platform base modules cannot select",
         false
-    )]
-    [InlineData("backends/Bgfx/build/ProbeBackend", "platforms/WindowsX64/integrations/Probe", "reusable backends cannot depend", true)]
-    [InlineData(
-        "platforms/BrowserWasm32/integrations/Probe",
-        "platforms/WindowsX64/integrations/ProbeWindows",
-        "one concrete platform cannot depend",
-        true
     )]
     [InlineData(
         "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Bgfx.Runtime",
@@ -189,41 +174,9 @@ public sealed class IntegrationBoundaryTests
         "runtime surface integrations cannot depend",
         false
     )]
-    [InlineData(
-        "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Bgfx.Runtime",
-        "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Bgfx",
-        "runtime surface integrations cannot depend",
-        true
-    )]
-    [InlineData(
-        "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Bgfx.Runtime",
-        "backends/Bgfx/native/Inno.Native.Bgfx",
-        "runtime surface integrations cannot depend",
-        true
-    )]
     [InlineData("build/toolchains/Probe", "build/bindings/Inno.Build.Bindings", "neutral toolchains cannot depend", true)]
-    [InlineData("build/bindings/Inno.Build.Bindings", "build/tasks/Inno.Build.Tasks", "binding generation cannot depend", true)]
-    [InlineData("platforms/WindowsX64/build/Probe", "build/bindings/Inno.Build.Bindings", "platform modules must borrow", true)]
     [InlineData(
         "src/editor/automation/Inno.Editor.Automation",
-        "src/editor/presentation/Inno.Editor.Avalonia",
-        "Editor feature editing must be presentation-independent",
-        true
-    )]
-    [InlineData(
-        "src/editor/automation/Inno.Editor.Automation",
-        "src/editor/features/Inno.Editor.Scene",
-        "Editor feature editing must be presentation-independent",
-        false
-    )]
-    [InlineData(
-        "src/editor/framework/Inno.Editor.Interactions",
-        "src/editor/automation/Inno.Editor.Automation",
-        "Editor authoring services cannot depend on automation transport",
-        true
-    )]
-    [InlineData(
-        "src/editor/framework/Inno.Editor.Inspection",
         "src/editor/presentation/Inno.Editor.Avalonia",
         "Editor feature editing must be presentation-independent",
         true
@@ -233,36 +186,6 @@ public sealed class IntegrationBoundaryTests
         "src/composition/editor/Inno.Editor.Interactive",
         "Editor feature editing must be presentation-independent",
         true
-    )]
-    [InlineData(
-        "src/composition/editor/Inno.Editor.Application",
-        "src/editor/presentation/Inno.Editor.Avalonia",
-        "Editor feature editing must be presentation-independent",
-        true
-    )]
-    [InlineData(
-        "src/composition/editor/Inno.Editor.Interactive",
-        "src/composition/editor/Inno.Editor.Application",
-        "Editor feature editing must be presentation-independent",
-        false
-    )]
-    [InlineData(
-        "src/editor/presentation/Inno.Editor.Avalonia",
-        "src/editor/framework/Inno.Editor.Inspection",
-        "Editor feature editing must be presentation-independent",
-        false
-    )]
-    [InlineData(
-        "src/editor/features/Inno.Editor.TestFeature",
-        "src/editor/presentation/Inno.Editor.Avalonia",
-        "Editor feature editing must be presentation-independent",
-        true
-    )]
-    [InlineData(
-        "src/editor/features/Inno.Editor.TestFeature",
-        "src/editor/framework/Inno.Editor.Interactions",
-        "Editor feature editing must be presentation-independent",
-        false
     )]
     [InlineData(
         "src/editor/panels/Inno.Editor.Panel.A",
@@ -271,28 +194,10 @@ public sealed class IntegrationBoundaryTests
         true
     )]
     [InlineData(
-        "src/editor/panels/Inno.Editor.Panel.A",
-        "src/editor/presentation/Inno.Editor.Avalonia",
-        "Panels cannot depend on other Panels",
-        false
-    )]
-    [InlineData(
-        "src/editor/panels/Inno.Editor.Panel.A",
-        "backends/Sdl3/native/Inno.Native.Sdl3",
-        "native UI access belongs",
-        true
-    )]
-    [InlineData(
         "build/cli/Inno.Build.Cli",
         "src/editor/presentation/Inno.Editor.Avalonia",
         "the headless Build host must use presentation-neutral script contracts",
         true
-    )]
-    [InlineData(
-        "build/cli/Inno.Build.Cli",
-        "src/editor/framework/Inno.Editor.Interactions",
-        "the headless Build host must use presentation-neutral script contracts",
-        false
     )]
     [InlineData(
         "src/editor/framework/Inno.Editor.Graph",

@@ -39,6 +39,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         EngineHost engineHost,
         string dotnetHost,
         IScriptPresentationCompiler? presentationCompiler,
+        ScriptWorkerBudget? workerBudget,
         CancellationToken cancellationToken
     ) {
         var assetSerializationContext = new AssetSerializationContext();
@@ -125,6 +126,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
                         projectRootDirectory = projectRoot,
                         compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot),
                         workerHost = presentationCompiler is null ? null : dotnetHost,
+                        retainWorkersForSdkAdmission = workerBudget is null ? null : workerBudget.RetainForProcessAdmission,
                         presentationCompiler = presentationCompiler
                     },
                     assets,
@@ -314,7 +316,40 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         string dotnetHost,
         IScriptPresentationCompiler? presentationCompiler,
         CancellationToken cancellationToken
-    ) => new(projectDirectory, engineHost, dotnetHost, presentationCompiler, cancellationToken);
+    ) => new(projectDirectory, engineHost, dotnetHost, presentationCompiler, null, cancellationToken);
+
+    /// <summary>
+    /// Opens an Editor project whose SDK input capture must coexist with its isolated workers.
+    /// </summary>
+    /// <param name="projectDirectory">
+    /// The project root containing Assets, Plugins and Library.
+    /// </param>
+    /// <param name="engineHost">
+    /// The borrowed metadata-configured engine, which must outlive this project.
+    /// </param>
+    /// <param name="dotnetHost">
+    /// The explicit SDK executable used by formal script compilation.
+    /// </param>
+    /// <param name="presentationCompiler">
+    /// The optional host compiler for marked Editor presentation assemblies.
+    /// </param>
+    /// <param name="workerBudget">
+    /// The shared budget for the Editor's Authoring and Execution roles.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before acquiring project ownership.
+    /// </param>
+    /// <returns>
+    /// The project owner responsible for retiring the acquired services.
+    /// </returns>
+    public static EditorProject Open(
+        string projectDirectory,
+        EngineHost engineHost,
+        string dotnetHost,
+        IScriptPresentationCompiler? presentationCompiler,
+        ScriptWorkerBudget workerBudget,
+        CancellationToken cancellationToken
+    ) => new(projectDirectory, engineHost, dotnetHost, presentationCompiler, workerBudget, cancellationToken);
 
     private T Borrow<T>(T resource)
     {

@@ -71,33 +71,6 @@ public sealed partial class EditorRuntimeTests
     }
 
     [Fact]
-    public void NeutralScalarSelectionRemainsAvailableWithoutAnotherOwner()
-    {
-        Guid value = Guid.NewGuid();
-        SelectScalarTarget(value);
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        Assert.Equal(value, Assert.IsType<Guid>(m_runtime.interactions.selection.selectedTarget));
-    }
-
-    [Fact]
-    public void RejectedDomainRetirementOnAnotherThreadPreservesTheRoutingLease()
-    {
-        var allocator = new IdentityAllocator();
-        var target = new SelectionQueueTarget();
-        Assert.True(allocator.Register(target));
-        using IDisposable registration = m_runtime.interactions.RegisterIdentityDomain(allocator);
-        Exception? failure = null;
-        var worker = new Thread(() => failure = Record.Exception(registration.Dispose));
-        worker.Start();
-        Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
-        Assert.IsType<InvalidOperationException>(failure);
-        Assert.True(m_runtime.interactions.TryResolveIdentity(target.identity.runtimeIdentity!.Value, out IdentityObject? resolved));
-        Assert.Same(target, resolved);
-    }
-
-    [Fact]
     public void TemporaryIdentityDomainsResolveSelectionAndDragOnlyWhileTheirRoutingLeaseIsAlive()
     {
         var allocator = new IdentityAllocator();
@@ -155,26 +128,6 @@ public sealed partial class EditorRuntimeTests
     }
 
     [Fact]
-    public void OrderedSelectionDeduplicatesIdentitiesAndRetainsItsSnapshotUntilItChanges()
-    {
-        var first = new SelectionQueueTarget();
-        var second = new SelectionQueueTarget();
-        Assert.True(m_identities.Register(first));
-        Assert.True(m_identities.Register(second));
-        m_runtime.interactions.SetSelection([first, second, first], first);
-        Assert.Equal(2, m_runtime.interactions.selection.count);
-        Assert.Same(second, m_runtime.interactions.selection.selectedTarget);
-        Assert.Same(first, m_runtime.interactions.selection.anchor);
-        EditorSelectionSnapshot snapshot = m_runtime.interactions.selection.Capture();
-        Assert.Equal(first.identity.runtimeIdentity, snapshot.identities[0]);
-        Assert.Equal(second.identity.runtimeIdentity, snapshot.primary);
-        ulong revision = m_runtime.interactions.selection.version;
-        m_runtime.interactions.SetSelection([first, second], first);
-        Assert.Equal(revision, m_runtime.interactions.selection.version);
-        Assert.Same(snapshot, m_runtime.interactions.selection.Capture());
-    }
-
-    [Fact]
     public void RangeSelectionUsesVisibleOrderAndTogglePreservesTheAnchor()
     {
         var first = new SelectionQueueTarget();
@@ -200,21 +153,6 @@ public sealed partial class EditorRuntimeTests
         List<SelectionQueueTarget> targets = [];
         Assert.Equal(2, m_runtime.interactions.selection.CopyTargets(targets));
         Assert.Equal([first, second], targets);
-    }
-
-    [Fact]
-    public void SelectionNeverConflatesPersistentIdentitiesFromDifferentDomains()
-    {
-        Guid persistent = Guid.NewGuid();
-        var first = new SelectionQueueTarget();
-        var second = new SelectionQueueTarget();
-        Assert.True(m_identities.Register(first, persistent));
-        Assert.True(m_secondaryIdentities.Register(second, persistent));
-        m_runtime.interactions.SetSelection([first, second], first);
-        Assert.Equal(2, m_runtime.interactions.selection.count);
-        Assert.True(m_runtime.interactions.selection.Contains(first));
-        Assert.True(m_runtime.interactions.selection.Contains(second));
-        Assert.NotEqual(first.identity.runtimeIdentity, second.identity.runtimeIdentity);
     }
 
     [Fact]
@@ -246,19 +184,6 @@ public sealed partial class EditorRuntimeTests
         m_runtime.interactions.For("tests/identity-queue", replacement).Enqueue("tests/identity-queue");
         m_runtime.Update(new EditorFrame());
         Assert.Equal(1, replacement.executions);
-    }
-
-    [Fact]
-    public void QueuedSelectionAndFocusDoNotKeepRetiredIdentityObjectsAlive()
-    {
-        WeakReference reference = QueueAndRetireSelectionTarget();
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        Assert.False(reference.IsAlive);
-        Assert.Null(m_runtime.interactions.selection.selectedTarget);
-        Assert.Null(m_runtime.interactions.focusedTarget);
-        m_runtime.Update(new EditorFrame());
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

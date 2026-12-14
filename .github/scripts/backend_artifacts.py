@@ -15,6 +15,7 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+from urllib.parse import urlencode
 
 from github_artifacts import download, repository_json, repository_pages, upload_release_asset
 
@@ -128,7 +129,92 @@ def test_evidence(plan):
             yield from proof["tests"]
 
 
+def pull_request_sources(targets):
+    """Only a successful producer is required. Its run need not have passed Engine tests."""
+    if not targets or os.getenv("GITHUB_EVENT_NAME") != "pull_request":
+        return {}
+    event = read(Path(os.environ["GITHUB_EVENT_PATH"]))
+    repository = int(os.environ["GITHUB_REPOSITORY_ID"])
+    head = event["pull_request"]["head"]
+    if (head.get("repo") or {}).get("id") != repository:
+        return {}
+    query = urlencode({"event": "pull_request", "branch": head["ref"], "per_page": 100})
+    history = repository_json("actions/workflows/engine-ci.yml/runs?" + query)["workflow_runs"]
+    current = int(os.environ["GITHUB_RUN_ID"])
+    runs = {}
+    for run in history:
+        title = re.fullmatch(r"Engine validation ([0-9a-f]{40})", run["display_title"])
+        if (not title or run["id"] > current or run["event"] != "pull_request"
+                or run["path"] != ".github/workflows/engine-ci.yml" or run["head_branch"] != head["ref"]
+                or run["repository"]["id"] != repository or (run["head_repository"] or {}).get("id") != repository
+                or not any(pr["number"] == event["number"] for pr in run["pull_requests"])):
+            continue
+        runs[run["id"]] = (title[1], run["head_sha"], run["run_attempt"])
+
+    found, jobs = {}, {}
+    for target in targets:
+        name = "backend-candidate-" + target
+        assets = repository_json(f"actions/artifacts?name={name}&per_page=100")["artifacts"]
+        for asset in sorted(assets, key=lambda item: item["id"], reverse=True):
+            brief = asset.get("workflow_run") or {}
+            run = brief.get("id")
+            if (run not in runs or asset["name"] != name or asset["expired"]
+                    or brief["repository_id"] != repository or brief["head_repository_id"] != repository
+                    or brief["head_sha"] != runs[run][1] or brief["head_branch"] != head["ref"]
+                    or not re.fullmatch("sha256:[0-9a-f]{64}", asset.get("digest") or "")):
+                continue
+            revision, _, attempt = runs[run]
+            if run == current:
+                attempt = int(os.environ["GITHUB_RUN_ATTEMPT"]) - 1
+            if attempt < 1:
+                continue
+            if run not in jobs:
+                commit = repository_json("git/commits/" + revision, optional=True)
+                if not commit or brief["head_sha"] not in {parent["sha"] for parent in commit["parents"]}:
+                    continue
+                jobs[run] = list(repository_pages(f"actions/runs/{run}/attempts/{attempt}/jobs", key="jobs"))
+            builds = [job for job in jobs[run] if job["name"].endswith(f" / Backend build ({target})")
+                      and job["conclusion"] == "success" and job["started_at"] <= asset["created_at"] <= job["completed_at"]]
+            if len(builds) == 1:
+                found[target] = {"commit": revision, "run": run, "attempt": attempt,
+                                 "artifact": asset["id"], "digest": asset["digest"]}
+                break
+    return found
+
+
+def inventories(plan, packages, targets):
+    from validation import append_summary, digest
+
+    candidates = {}
+    try:
+        sources = pull_request_sources(packages)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        append_summary(f"PR backend lookup unavailable ({type(error).__name__}); trying releases.")
+        sources = {}
+    for target, source in sources.items():
+        name = targets[target]["asset"]
+        try:
+            with tempfile.TemporaryDirectory(dir=REQUEST) as temporary:
+                archive = receive({"target": target, "asset": name, "candidate": source}, Path(temporary))
+                identity = digest(archive)
+                sdk = read(archive.parent / "consumption.json")
+                verify_consumption(plan, target, sdk, source["commit"], identity)
+                platform = platform_metadata(archive, target, identity)
+                directory = ROOT / "artifacts/backend-downloads"
+                directory.mkdir(parents=True, exist_ok=True)
+                archive.replace(directory / (identity + ".zip"))
+                candidates[target] = {**platform, "candidate": source}
+        except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as error:
+            append_summary(f"Rejected {target} from PR run {source['run']} ({type(error).__name__}); trying releases.")
+    if candidates:
+        yield None, candidates
+    for published in published_backends(repository_pages("releases")):
+        yield published, catalog(published)
+
+
 def resolve():
+    from validation import append_summary
+
     plan_path = PLANS / "plan.json"
     plan = read(plan_path)
     if not plan["backendStore"] or plan["backendPackages"] is not None:
@@ -165,10 +251,8 @@ def resolve():
                                     "sha256": None, "assetId": None, "changed": changed}
     certificates = {}
     if packages:
-        releases = (r for r in repository_pages("releases") if r["prerelease"] and not r["draft"] and RELEASE.fullmatch(r["tag_name"]))
-        for release in sorted(releases, key=lambda r: (r["published_at"], r["id"]), reverse=True):
-            platforms = catalog(release)
-            selection = REQUEST / (release["tag_name"] + ".json")
+        for release, platforms in inventories(plan, packages, targets):
+            selection = REQUEST / ((release["tag_name"] if release else "pr-candidates") + ".json")
             write(selection, {key: [item for platform in platforms.values() for item in platform["native"].get(key, [])]
                               for key in ("assets", "requests", "aggregates")})
             for target, decision in packages.items():
@@ -187,6 +271,15 @@ def resolve():
                     changed[configuration] = [key for key in current["required"] if owners.get(key) != current["projects"][key]]
                     cost += len(changed[configuration]) + len(current["missingNativeProducts"])
                 if cost < decision.get("cost", float("inf")):
+                    if not release:
+                        source = platform["candidate"]
+                        if cost:
+                            append_summary(f"PR backend {target} from run {source['run']}: {cost} changed inputs; trying releases.")
+                            continue
+                        decision.update(operation="consume", candidate=source, assetId=source["artifact"],
+                                        sha256=platform["sha256"], cost=0, changed=changed)
+                        append_summary(f"Reusing {target} from PR run {source['run']}, attempt {source['attempt']}; no backend build.")
+                        continue
                     asset = next(item for item in release["assets"] if item["name"] == platform["asset"])
                     decision.update(operation="produce" if cost else "consume", tag=release["tag_name"], assetId=asset["id"],
                                     sha256=platform["sha256"], cost=cost, changed=changed)
@@ -215,8 +308,14 @@ def release_archive(package):
                 raise ValueError("Cached backend ZIP differs from catalog digest")
     else:
         with tempfile.TemporaryDirectory(dir=directory) as temporary:
-            partial = Path(temporary) / "download"
-            download(f"releases/assets/{asset}", partial, digest)
+            if package.get("candidate"):
+                partial = receive({**package, "asset": registrations()[package["target"]]["asset"]}, Path(temporary))
+                with partial.open("rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                        raise ValueError("PR candidate changed after resolution")
+            else:
+                partial = Path(temporary) / "download"
+                download(f"releases/assets/{asset}", partial, digest)
             partial.rename(archive)
     from validation import append_summary
     size = archive.stat().st_size
@@ -514,7 +613,7 @@ def matrix():
             if name not in targets:
                 targets[name] = {"target": name, "asset": registration["asset"], "runner": registration["runner"],
                                  "hostTarget": host_targets[registration["runner"]], "operation": operation,
-                                 **{key: item.get(key) for key in ("sha256", "assetId", "tag")}}
+                                 **{key: item.get(key) for key in ("sha256", "assetId", "tag", "candidate")}}
             elif operation == "produce" or targets[name]["sha256"] != item["sha256"]:
                 targets[name]["operation"] = "produce"
         if deferred:
@@ -526,7 +625,7 @@ def matrix():
             independent.append({"runner": host, "digest": packages[0]["sha256"] if len(packages) == 1 else ""})
     bootstrap = registry.keys() == targets.keys() and not any(t["sha256"] for t in targets.values())
     for name in forced:
-        targets[name].update(operation="produce", sha256=None, assetId=None, tag=None)
+        targets[name].update(operation="produce", sha256=None, assetId=None, tag=None, candidate=None)
     eligible = {k: v for k, v in targets.items() if v["operation"] == "produce" and k not in forced}
     branch = os.environ["DEFAULT_BRANCH"]
     if eligible and os.environ["GITHUB_EVENT_NAME"] == "push" and os.environ["GITHUB_REF"] == "refs/heads/" + branch:
@@ -538,7 +637,7 @@ def matrix():
         if name in produced and item["hostTarget"] != name:
             host = targets[item["hostTarget"]]
             if host["sha256"]:
-                item["hostSeed"] = {key: host[key] for key in ("sha256", "assetId")}
+                item["hostSeed"] = {key: host[key] for key in ("target", "sha256", "assetId", "candidate")}
         item["nativeInputs"] = name in produced or any(v["hostTarget"] == name for v in produced.values())
     requirements = {}
     for host, consumer in consumers.items():
@@ -573,7 +672,7 @@ def receive(platform, directory):
     asset = platform["asset"]
     registered = json.loads((Path(__file__).resolve().parents[1] / "native-targets.json").read_text(encoding="utf-8"))
     matches = [item for item in registered if item["target"] == target]
-    source = platform["promotion"]
+    source = platform.get("candidate") or platform["promotion"]
     if (len(matches) != 1 or matches[0]["asset"] != asset or Path(asset).name != asset
             or not re.fullmatch("sha256:[a-f0-9]{64}", source["digest"])
             or not re.fullmatch("[1-9][0-9]*", str(source["artifact"]))):
@@ -673,6 +772,21 @@ def verify_publication(item, plan_file, result_file, candidate, revision, releas
         if tree != origin["tree"] or not re.fullmatch("[0-9a-f]{40}", origin["commit"]):
             raise ValueError("Candidate source tree differs from the landing")
         source = origin["commit"]
+    consumers = verify_consumption(plan, target, sdk, source, identity, releases)
+    if plan["full"] and target not in {r["target"] for r in plan["nativeRequests"] or []}:
+        raise ValueError("Full acceptance omitted the native target")
+    ids = {r["id"] for r in plan["checks"] if r["kind"] == "test" and r["owner"].startswith("tests/backends/") and not r["exclusion"]}
+    tests = [r for r in result["results"] if r["id"] in ids]
+    if len(tests) != len(ids) or {r["id"] for r in tests if r["status"] in ("Reused", "Passed")} != ids:
+        raise ValueError("Missing backend test certification")
+    platform = {**platform_metadata(path, target, identity), "consumers": consumers, "tests": tests}
+    if origin:
+        platform["origin"] = origin
+    return path, platform
+
+
+def verify_consumption(plan, target, sdk, source, identity, releases=None):
+    registered = registrations()[target]
     products = [(entry["Properties"]["InnoProductId"], entry["Path"].removeprefix("$"+"{workspace}").lstrip("/\\").replace("\\", "/"))
                 for entry in plan["contexts"]["managed"]["sdkGraph"] if entry["Properties"].get("InnoProductTarget") == target
                 and entry["Properties"].get("InnoProductId")]
@@ -687,16 +801,16 @@ def verify_publication(item, plan_file, result_file, candidate, revision, releas
             raise ValueError("Invalid SDK proof identity")
         record = {key: proof[key] for key in ("configuration", "product", "project", "identity")}
         if proof["source"] != "executed":
+            if releases is None:
+                releases = list(repository_pages("releases"))
             prior, = [r for r in releases if r["tag_name"] == proof["source"]]
             if catalog(prior)[target].get("consumers", []).count(record) != 1:
                 raise ValueError("Missing trusted SDK product proof")
         consumers.append(record)
-    if plan["full"] and target not in {r["target"] for r in plan["nativeRequests"] or []}:
-        raise ValueError("Full acceptance omitted the native target")
-    ids = {r["id"] for r in plan["checks"] if r["kind"] == "test" and r["owner"].startswith("tests/backends/") and not r["exclusion"]}
-    tests = [r for r in result["results"] if r["id"] in ids]
-    if len(tests) != len(ids) or {r["id"] for r in tests if r["status"] in ("Reused", "Passed")} != ids:
-        raise ValueError("Missing backend test certification")
+    return consumers
+
+
+def platform_metadata(path, target, identity):
     with zipfile.ZipFile(path) as archive:
         def metadata(key):
             if archive.namelist().count(key) != 1 or archive.getinfo(key).file_size > 16 * 1024**2:
@@ -713,11 +827,10 @@ def verify_publication(item, plan_file, result_file, candidate, revision, releas
                     raise ValueError("Conflicting certified backend owner")
         if not configurations:
             raise ValueError("No compiled backend owners in package")
-        platform = {"target": target, "asset": name, "sha256": identity, "configurations": configurations,
-                    "native": metadata("native/selection.json"), "consumers": consumers, "tests": tests}
-    if origin:
-        platform["origin"] = origin
-    return path, platform
+        native = metadata("native/selection.json")
+        if any(item["target"] != target for key in ("assets", "requests", "aggregates") for item in native[key]):
+            raise ValueError("Foreign native selection")
+        return {"target": target, "asset": path.name, "sha256": identity, "configurations": configurations, "native": native}
 
 
 def require_idle_readers():

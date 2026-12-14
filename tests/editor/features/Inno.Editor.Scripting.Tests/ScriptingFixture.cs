@@ -37,6 +37,7 @@ internal sealed class ScriptingFixture : IDisposable
     private readonly IDisposable m_identityScope;
     private readonly ProjectSettingsStore m_settings;
     private readonly PluginEnvironment m_plugins;
+    private readonly List<ScriptReloadHost> m_reloadHosts = [];
     private RuntimeSession? m_editorSession;
     private bool m_disposed;
 
@@ -44,7 +45,8 @@ internal sealed class ScriptingFixture : IDisposable
         Action<string, SerializationRegistry>? configureProject = null,
         bool enableFileSystemWatcher = false,
         int fileWatcherFlushDelayMs = 100,
-        IScriptPresentationCompiler? presentationCompiler = null
+        IScriptPresentationCompiler? presentationCompiler = null,
+        bool useCompilerWorker = false
     ) {
         this.projectRoot = Path.Combine(Path.GetTempPath(), "InnoScriptingPipelineTests", Guid.NewGuid().ToString("N"));
         string assetRoot = Path.Combine(projectRoot, "Assets");
@@ -91,7 +93,7 @@ internal sealed class ScriptingFixture : IDisposable
             OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
         );
         this.compilationEnvironment = new SdkScriptCompilationEnvironment(dotnetHost, projectRoot);
-        this.compiler = CreateCompiler(compilationEnvironment, presentationCompiler);
+        this.compiler = CreateCompiler(compilationEnvironment, presentationCompiler, useCompilerWorker);
     }
 
     public void Dispose()
@@ -101,7 +103,12 @@ internal sealed class ScriptingFixture : IDisposable
             return;
         }
         m_disposed = true;
+        Task.WhenAll(m_reloadHosts.Select(static reload => reload.retirement))
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing)
+            .GetAwaiter()
+            .GetResult();
         m_editorSession?.Dispose();
+        compiler.Dispose();
         m_plugins.Dispose();
         assets.Dispose();
         m_settings.Dispose();
@@ -164,12 +171,15 @@ internal sealed class ScriptingFixture : IDisposable
 
     internal ScriptCompiler CreateCompiler(
         IScriptCompilationEnvironmentProvider environment,
-        IScriptPresentationCompiler? presentationCompiler = null
+        IScriptPresentationCompiler? presentationCompiler = null,
+        bool useCompilerWorker = false
     ) => new(
         new ScriptCompilerOptions
         {
             projectRootDirectory = projectRoot,
             compilationEnvironment = environment,
+            workerHost = useCompilerWorker ? Environment.ProcessPath : null,
+            workerEntryAssembly = useCompilerWorker ? typeof(AuthoringTestHost).Assembly.Location : null,
             presentationCompiler = presentationCompiler
         },
         assets,
@@ -218,21 +228,25 @@ internal sealed class ScriptingFixture : IDisposable
     internal ScriptReloadHost CreateReloadHost(
         EditorReloadCoordinator? reloads = null,
         bool autoCompile = false
-    ) => new(
-        new ScriptReloadOptions
-        {
-            autoCompile = autoCompile,
-            debounceMilliseconds = 0,
-            compilationWarningTimeout = Timeout.InfiniteTimeSpan
-        },
-        compiler,
-        assets,
-        m_plugins,
-        host.modules,
-        reloads ?? new EditorReloadCoordinator(),
-        host.diagnostics,
-        new ScriptAuthoringSession(projectRoot, typeof(AuthoringTestHost).Assembly.Location, workerBudget)
-    );
+    ) {
+        var reload = new ScriptReloadHost(
+            new ScriptReloadOptions
+            {
+                autoCompile = autoCompile,
+                debounceMilliseconds = 0,
+                compilationWarningTimeout = Timeout.InfiniteTimeSpan
+            },
+            compiler,
+            assets,
+            m_plugins,
+            host.modules,
+            reloads ?? new EditorReloadCoordinator(),
+            host.diagnostics,
+            new ScriptAuthoringSession(projectRoot, typeof(AuthoringTestHost).Assembly.Location, workerBudget)
+        );
+        m_reloadHosts.Add(reload);
+        return reload;
+    }
 
     internal ScriptCompilationResult CompilePending(ScriptReloadHost reload)
     {

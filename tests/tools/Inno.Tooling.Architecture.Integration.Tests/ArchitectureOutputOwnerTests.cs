@@ -14,7 +14,7 @@ public sealed class ArchitectureOutputOwnerTests
 {
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly ManagedProjectGraphCapture m_managedProjectGraphCapture = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
 
     [Fact]
     public async Task PublicContractsUseTheEvaluatedOutputOwnerInsteadOfStaleDefaultAssemblies()

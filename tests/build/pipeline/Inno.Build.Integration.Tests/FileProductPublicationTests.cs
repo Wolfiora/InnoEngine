@@ -18,7 +18,7 @@ public sealed class FileProductPublicationTests : IDisposable
 {
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoFileProductPublicationTests", Guid.NewGuid().ToString("N"));
 
     [Theory]

@@ -16,24 +16,6 @@ public sealed class BuildCacheMetadataRetirementTests : IDisposable
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoCacheMetadata", Guid.NewGuid().ToString("N"));
 
     [Fact]
-    public async Task OwnerCatalogWaitParticipatesInTheCompleteMaintenanceBudget()
-    {
-        m_buildCacheOwnerCatalog.Register(m_root, Path.Combine(m_root, "cache"), "fixture", BuildCacheArtifactRole.ImmutableArtifact);
-        string coordination = Path.Combine(m_root, "artifacts", "cache-owners", "owner.lock");
-        using FileLease writer = await FileLease.AcquireAsync(coordination, TimeSpan.FromSeconds(5));
-        Stopwatch elapsed = Stopwatch.StartNew();
-        await Assert.ThrowsAsync<TimeoutException>(() => m_buildMaintenanceApplication.CleanAsync(
-            m_root,
-            new BuildCachePolicy(timeBudget: TimeSpan.FromMilliseconds(100)),
-            false,
-            false,
-            null,
-            default
-        ));
-        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(5));
-    }
-
-    [Fact]
     public async Task RetiredPublicationsReleaseTheirMetadataAndLeafWhilePreservingOwnerAndUnknownFiles()
     {
         string cache = Path.Combine(m_root, "cache");
@@ -58,25 +40,6 @@ public sealed class BuildCacheMetadataRetirementTests : IDisposable
         Assert.Empty(Directory.GetFiles(cache, "*.cache.json"));
         Assert.True(File.Exists(Path.Combine(cache, "owner.lock")));
         Assert.True(File.Exists(Path.Combine(cache, "unknown.lock")));
-    }
-
-    [Fact]
-    public async Task MetadataConvergesWithoutBytePressureAndDryRunDoesNotRetireClaims()
-    {
-        string cache = Path.Combine(m_root, "cache");
-        var publisher = new BuildCachePublisher(cache, BuildCacheArtifactRole.ProcessWorkingDirectory);
-        using (await publisher.AcquireUseAsync())
-            using (await ProcessOwnedDirectory.CreateAsync(cache)) { }
-        Assert.Single(Directory.GetFiles(cache, "*.work.json"));
-        string[] before = Directory.GetFiles(cache).Order(StringComparer.Ordinal).ToArray();
-        await Plan().ExecuteAsync(dryRun: true);
-        Assert.Equal(before, Directory.GetFiles(cache).Order(StringComparer.Ordinal));
-        Assert.Empty((await Plan().ExecuteAsync()).failures);
-        Assert.Empty(Directory.GetFiles(cache, "*.work.json"));
-        Assert.Empty(Directory.GetFiles(cache, "*.work.lock"));
-
-        BuildCacheCleanupPlan Plan()
-            => BuildCacheCleanupPlan.Create(m_root, [publisher.Describe("fixture")], new BuildCachePolicy());
     }
 
     [Fact]

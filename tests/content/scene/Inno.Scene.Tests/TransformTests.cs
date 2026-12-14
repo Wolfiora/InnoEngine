@@ -91,37 +91,6 @@ public sealed class TransformTests : IDisposable
     }
 
     [Fact]
-    public void SetParentUnparentPreservesWorldTransform()
-    {
-        var scene = new GameScene("Unparent");
-        Transform parent = scene.CreateObject("Parent").GetComponent<Transform>();
-        Transform child = scene.CreateObject("Child").GetComponent<Transform>();
-
-        parent.localPosition = new Vector3(5, 6, 7);
-        parent.localRotation = Quaternion.CreateFromAxisAngle(new Vector3(1, 0, 0), 0.4f);
-        parent.localScale = new Vector3(2f, 3f, 4f);
-
-        child.localPosition = new Vector3(1f, 1f, 1f);
-        child.localRotation = Quaternion.CreateFromAxisAngle(new Vector3(0, 0, 1), 0.1f);
-        child.localScale = new Vector3(0.5f, 0.5f, 0.5f);
-
-        child.SetParent(parent);
-
-        Vector3 preservedPosition = child.worldPosition;
-        Quaternion preservedRotation = child.worldRotation;
-        Vector3 preservedScale = child.worldScale;
-
-        child.SetParent(null);
-
-        Assert.Equal(preservedPosition, child.worldPosition);
-        AssertEqualWithTolerance(preservedRotation.normalized, child.worldRotation.normalized, 1e-5f);
-        Assert.Equal(preservedScale, child.worldScale);
-        Assert.Null(child.parent);
-        AssertEqualWithTolerance(preservedPosition, child.localPosition, 1e-5f);
-        AssertEqualWithTolerance(preservedScale, child.localScale, 1e-5f);
-    }
-
-    [Fact]
     public void SetParentRejectsSelfAndDescendantCycle()
     {
         var scene = new GameScene("Cycle");

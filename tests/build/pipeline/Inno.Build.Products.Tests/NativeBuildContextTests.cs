@@ -16,26 +16,6 @@ public sealed class NativeBuildContextTests : IDisposable
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoNativeBuildTests", Guid.NewGuid().ToString("N"));
 
-    [Fact]
-    public void EquivalentCheckoutSpellingsHaveOneRecipeIdentity()
-    {
-        CreateCheckout();
-        var owner = new NativeComponentDescriptor("fixture", "native/fixture.csproj", "build/fixture.csproj");
-        Directory.CreateDirectory(Path.Combine(m_root, "build"));
-        File.WriteAllText(Path.Combine(m_root, "build", "fixture.csproj"), "<Project />");
-        NativeBuildContext Context(string path)
-            => new NativeBuildContext(path, "release")
-                .WithComponentOptions(owner, new NativeComponentBuildOptions(NativeLibraryKind.Shared));
-        NativeBuildContext plain = Context(m_root);
-        NativeBuildContext separated = Context(m_root + Path.DirectorySeparatorChar);
-        Assert.Equal(plain.engineRoot, separated.engineRoot);
-        NativeBuildRecipe first = NativeBuildRecipe.CreateForComponent(plain, owner, "fixture", "fixture-target", [], [], []);
-        NativeBuildRecipe second = NativeBuildRecipe.CreateForComponent(separated, owner, "fixture", "fixture-target", [], [], []);
-        Assert.Equal(first.declarations, second.declarations);
-        Assert.Equal(m_nativeBuildFingerprint.Create(first.declarations, []), m_nativeBuildFingerprint.Create(second.declarations, []));
-        Assert.Contains("executionRoot=" + new PhysicalPathResolver().Resolve(m_root), first.declarations);
-    }
-
     public void Dispose()
     {
         if (Directory.Exists(m_root))

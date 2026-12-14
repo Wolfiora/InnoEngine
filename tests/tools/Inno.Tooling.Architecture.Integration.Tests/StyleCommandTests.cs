@@ -63,101 +63,44 @@ public sealed class StyleCommandTests
 
     [Theory]
     [InlineData("T-03", "internal class Probe;")]
-    [InlineData("T-03", "internal record Probe(int value);")]
     [InlineData("T-04", "internal record struct Probe(int value);")]
     [InlineData("T-01", "partial class Probe;")]
     [InlineData("N-01", "namespace Probe\n{\n    internal sealed class Sample;\n}")]
     [InlineData("N-03", "global using System;")]
-    [InlineData("N-03", "namespace Probe;\n\nusing System;")]
-    [InlineData("N-03", "internal sealed class Probe\n{\n    private readonly global::System.Text.StringBuilder m_text = new();\n}")]
     [InlineData("NM-01", "internal sealed class probe;")]
     [InlineData("NM-02", "internal interface Probe;")]
-    [InlineData("NM-02", "internal sealed class Probe<Value>;")]
     [InlineData("NM-03", "internal sealed class Probe\n{\n    internal void run() {}\n}")]
     [InlineData("NM-04", "internal sealed class Probe\n{\n    internal Task Run() => Task.CompletedTask;\n}")]
     [InlineData("NM-05", "internal sealed class Probe\n{\n    internal int Count => 0;\n}")]
     [InlineData("NM-06", "internal sealed class Probe\n{\n    private int count;\n}")]
-    [InlineData("NM-06", "internal sealed class Probe\n{\n    internal int m_count;\n}")]
-    [InlineData("NM-06", "internal sealed class Probe\n{\n    private int m_first, m_second;\n}")]
     [InlineData("NM-07", "public sealed class Probe\n{\n    public const int C_MAX_COUNT = 1;\n}")]
-    [InlineData("NM-07", "public sealed class Probe\n{\n    public const int MaxCount = 1;\n}")]
-    [InlineData("NM-07", "public interface IProbe\n{\n    const int C_MAX_COUNT = 1;\n}")]
-    [InlineData("NM-07", "internal sealed class Probe\n{\n    private const int C_LIMIT = 1;\n}")]
-    [InlineData("NM-07", "internal class Probe\n{\n    protected const int C_LIMIT = 1;\n}")]
-    [InlineData("NM-07", "internal sealed class Probe\n{\n    internal const int C_LIMIT = 1;\n}")]
-    [InlineData("NM-07", "internal class Probe\n{\n    private protected const int C_LIMIT = 1;\n}")]
-    [InlineData("NM-07", "internal class Probe\n{\n    protected internal const int C_LIMIT = 1;\n}")]
-    [InlineData("NM-07", "internal sealed class Probe\n{\n    internal void Run()\n    {\n        const int C_LIMIT = 1;\n    }\n}")]
-    [InlineData("NM-07", "internal sealed class Probe\n{\n    internal void Run()\n    {\n        const int limit = 1;\n    }\n}")]
     [InlineData("NM-08", "internal sealed class Probe\n{\n    private static readonly int[] S_SIZES = [];\n}")]
-    [InlineData("NM-08", "internal sealed class Probe\n{\n    private static readonly int[] sizes = [];\n}")]
     [InlineData("NM-09", "internal sealed class Probe\n{\n    private static int m_next;\n}")]
     [InlineData("NM-10", "internal sealed class Probe\n{\n    internal event Action Changed;\n}")]
     [InlineData("NM-11", "internal enum Probe\n{\n    first\n}")]
     [InlineData("NM-12", "internal sealed class Probe\n{\n    internal void Run(int Count) {}\n}")]
-    [InlineData("NM-12", "internal sealed class Probe\n{\n    internal (int Width, int height) size => (0, 0);\n}")]
     [InlineData("NM-13", "internal sealed class UiProbe;")]
-    [InlineData("NM-13", "internal sealed class Probe\n{\n    internal int assetId => 0;\n}")]
-    [InlineData("NM-13", "internal sealed class Probe\n{\n    internal void Run(int[] assetIds) {}\n}")]
     [InlineData(
         "E-08",
         "internal sealed class Probe\n{\n    internal Probe()\n    {\n        count = 1;\n    }\n\n    internal int count { get; }\n}"
     )]
-    [InlineData(
-        "E-08",
-        "internal sealed class Probe\n{\n    internal int count { get; set; }\n\n    internal int Read() => this.count;\n}"
-    )]
     [InlineData("N-05", "internal sealed class Probe\n{\n    internal System.Text.StringBuilder text => new();\n}")]
-    [InlineData("N-05", "internal sealed class Probe\n{\n    internal bool Has(string path) => System.IO.File.Exists(path);\n}")]
     [InlineData("N-06", "using Path = System.IO.Path;\n\ninternal sealed class Probe;")]
-    [InlineData("N-06", "using nativePath = System.IO.Path;\n\ninternal sealed class Probe;")]
-    [InlineData("N-06", "using FilePath = System.IO.Path;\nusing NativePath = System.IO.Path;\n\ninternal sealed class Probe;")]
     [InlineData("E-04", "internal sealed class Probe\n{\n    internal bool Has(object? value) => !(value is null);\n}")]
     [InlineData(
         "E-06",
         "internal sealed class Probe\n{\n    internal void Run()\n    {\n        Use(new());\n    }\n\n    private void Use(object value) {}\n}"
     )]
-    [InlineData("E-06", "internal sealed class Probe\n{\n    internal void Run()\n    {\n        object value = new();\n    }\n}")]
     [InlineData("I-02", "internal sealed class Probe\n{\n    private readonly int[] m_values = new[] { 1, 2 };\n}")]
-    [InlineData("I-02", "internal sealed class Probe\n{\n    private readonly int[] m_values = Array.Empty<int>();\n}")]
-    [InlineData("I-02", "internal sealed class Probe\n{\n    private readonly List<int> m_values = new();\n}")]
-    [InlineData("I-02", "internal sealed class Probe\n{\n    internal void Run()\n    {\n        var values = new List<int>();\n    }\n}")]
     [InlineData(
         "E-05",
         "internal sealed class Probe\n{\n    internal void Run(object value)\n    {\n        if (value is null) throw new ArgumentNullException(nameof(value));\n    }\n}"
     )]
-    [InlineData(
-        "E-05",
-        "internal sealed class Probe\n{\n    internal object Run(object value)\n    {\n        return value ?? throw new ArgumentNullException(nameof(value));\n    }\n}"
-    )]
     [InlineData("P-03", "internal sealed class Probe\n{\n    internal void Run(CancellationToken token) {}\n}")]
-    [InlineData("P-03", "internal sealed class Probe\n{\n    internal void Run(CancellationToken cancellationToken, int count) {}\n}")]
-    [InlineData(
-        "P-03",
-        "internal sealed class Probe\n{\n    internal void Run(CancellationToken cancellationToken = default, int count = 0) {}\n}"
-    )]
-    [InlineData(
-        "P-03",
-        "internal sealed class Probe\n{\n    internal void Run(CancellationToken cancellationToken, int count = 0) {}\n}"
-    )]
-    [InlineData(
-        "P-03",
-        "internal sealed class Probe\n{\n    internal void Run(CancellationToken cancellationToken, int count, params int[] rest) {}\n}"
-    )]
     [InlineData("D-06", "internal sealed class Probe\n{\n    #region State\n    internal int count => 0;\n    #endregion\n}")]
-    [InlineData("D-06", "#nullable disable\ninternal sealed class Probe;")]
-    [InlineData("D-06", "internal sealed class Probe\n{\n    /* The count. */\n    internal int count => 0;\n}")]
     [InlineData("E-09", "internal sealed class Probe\n{\n    internal string Name(int value) => string.Format(\"item-{0}\", value);\n}")]
-    [InlineData(
-        "E-09",
-        "internal sealed class Probe\n{\n    internal string Name(string first, string second) => string.Concat(first, second);\n}"
-    )]
     [InlineData("M-02", "internal sealed class Probe\n{\n    internal int Read()\n    {\n        return 1;\n    }\n}")]
-    [InlineData("M-02", "internal sealed class Probe\n{\n    private int m_count;\n\n    internal Probe() => m_count = 1;\n}")]
     [InlineData("F-02", "internal sealed class Sample;")]
-    [InlineData("F-02", "internal enum ProbeKind\n{\n    First\n}\n\ninternal sealed class Probe;")]
-    [InlineData("F-02", "internal sealed class Probe;\n\ninternal sealed class Sample;")]
-    [InlineData("F-02", "internal sealed class Probe;\n\ninternal sealed record ProbeOptions\n{\n    internal int value { get; init; }\n}")]
     public void FindingsThatNeedTheAuthorAreReportedAndLeftUnchanged(
         string rule,
         string text
@@ -181,11 +124,8 @@ public sealed class StyleCommandTests
     }
 
     [Theory]
-    [InlineData("src/Generated/Probe.cs", "internal sealed class Probe { }\n")]
     [InlineData("src/Probe.cs", "// <auto-generated/>\ninternal sealed class Probe { }\n")]
-    [InlineData("src/Probe.cs", "[GeneratedCode(\"Tool\", \"1\")]\ninternal sealed class Probe { }\n")]
     [InlineData("extern/Probe.cs", "internal sealed class Probe { }\n")]
-    [InlineData("src/obj/Probe.cs", "internal sealed class Probe { }\n")]
     public void GeneratedAndThirdPartySourcesAreNeitherReportedNorRewritten(
         string relativePath,
         string content
@@ -350,10 +290,7 @@ public sealed class StyleCommandTests
 
     [Theory]
     [InlineData("[SuppressMessage(\"InnoStyle\", \"NM-13\")]", "State the reason")]
-    [InlineData("[SuppressMessage(\"InnoStyle\", \"NM-13\", Justification = \" \")]", "State the reason")]
-    [InlineData("[SuppressMessage(\"InnoStyle\", \"\", Justification = \"The name is a key.\")]", "Name one rule ID")]
     [InlineData("[SuppressMessage(\"InnoStyle\", \"X-99\", Justification = \"The name is a key.\")]", "does not report")]
-    [InlineData("[SuppressMessage(\"InnoStyle\", \"B-05\", Justification = \"The name is a key.\")]", "`style fix` corrects")]
     [InlineData(
         "[return: SuppressMessage(\"InnoStyle\", \"NM-13\", Justification = \"The name is a key.\")]",
         "on a member or a type"

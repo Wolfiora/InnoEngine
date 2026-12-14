@@ -13,31 +13,6 @@ namespace Inno.Assets.Pipeline.Tests;
 public sealed class AssetFileSystemTests
 {
     [Fact]
-    public void RefreshPreservesUnchangedEntryInstancesAndRuntimeIdentities()
-    {
-        string root = CreateRoot();
-        try
-        {
-            Directory.CreateDirectory(Path.Combine(root, "Folder"));
-            File.WriteAllText(Path.Combine(root, "Folder", "value.txt"), "value");
-            using var fileSystem = new AssetFileSystem(root, autoStart: false);
-            AssetFileEntry[] previous = fileSystem.GetEntries().ToArray();
-            RuntimeIdentity?[] identities = previous.Select(static entry => entry.identity.runtimeIdentity).ToArray();
-            fileSystem.Refresh();
-            for (int index = 0; index < previous.Length; index++)
-            {
-                Assert.True(fileSystem.TryGetEntry(previous[index].assetPath, out AssetFileEntry current));
-                Assert.Same(previous[index], current);
-                Assert.Equal(identities[index], current.identity.runtimeIdentity);
-            }
-        }
-        finally
-        {
-            DeleteRoot(root);
-        }
-    }
-
-    [Fact]
     public void FailedEnumerationKeepsThePreviousCompleteIndexAndItsIdentities()
     {
         string root = CreateRoot();

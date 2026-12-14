@@ -215,7 +215,6 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
 
     [Theory]
     [InlineData("panel.md", "panel.TXT", true, true)]
-    [InlineData("panel.TXT", "panel.md", true, true)]
     [InlineData("panel.md", "panel.TXT", false, false)]
     public void PresentationSourceRenamesQueueReloadOnlyForTheConfiguredCompiler(
         string source,

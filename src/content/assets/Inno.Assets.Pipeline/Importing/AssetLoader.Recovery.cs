@@ -188,6 +188,11 @@ public sealed partial class AssetLoader
                 RestoreAssetState(asset, rollback);
                 throw;
             }
+            finally
+            {
+                // Imported properties can contain an empty or pre-rename path. The catalog owns the current location.
+                m_runtimeOwner.UpdateAssetPath(asset, AssetPath.Parse(record.relativePath));
+            }
         }
         for (int i = 0; i < loaded.Length; i++)
         {

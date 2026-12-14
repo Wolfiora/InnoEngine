@@ -250,6 +250,11 @@ internal sealed class AvaloniaPresentationContext(
             gameSurface.Refresh();
             return false;
         }
+        // A pending resize keeps the installed image's keyboard focus. A reveal or
+        // a different window still needs a size receipt before it can acquire input.
+        bool retainsFocus = slot?.current is { visible: true, focused: true } previous
+                            && previous.viewportID == input.viewportID && input.focused;
+        bool acceptsInput = !inputBlocked && (ready || retainsFocus);
         var attachment = new PresentationViewportAttachment(
             sessionID,
             generation,
@@ -258,7 +263,7 @@ internal sealed class AvaloniaPresentationContext(
             input.size,
             host.RenderScaling,
             true,
-            ready && !inputBlocked && input.focused
+            acceptsInput && input.focused
         );
         slot ??= new PresentationViewportSlot(sessionID);
         bool refresh = slot.current == attachment;
@@ -271,7 +276,7 @@ internal sealed class AvaloniaPresentationContext(
         {
             gameSurface.Refresh();
         }
-        if (ready && !inputBlocked)
+        if (acceptsInput)
         {
             m_inputs.Add(input);
         }

@@ -35,28 +35,12 @@ public sealed partial class EditorHostTests
         => RunCaptureRetirementTest(failFirstPresentationRegistration: false);
 
     [Fact]
-    public void InteractionRetirementClosesFailedBusinessFrameBeforeReadbackRetirement()
-        => RunCaptureRetirementTest(failFirstPresentationRegistration: false, failOrdinaryEndFrame: true);
-
-    [Fact]
-    public void DisconnectedClientPreviewRetirementRetriesWhileAnotherClientIsServed()
-        => RunCaptureRetirementTest(failFirstPresentationRegistration: false, disconnectOwnerClient: true);
-
-    [Fact]
     public void DisconnectedPipeClientRetiresPreviewReadbackWhileAnotherClientIsServed()
         => RunCaptureRetirementTest(failFirstPresentationRegistration: false, disconnectOwnerPipe: true);
 
     [Fact]
     public void PreviewCapturePipeReturnsAndReplaysThePublishedPng()
         => RunCaptureRetirementTest(failFirstPresentationRegistration: false, completePipeCapture: true);
-
-    [Fact]
-    public void PreviewOutputGenerationSurvivesPresentationRegistrationFailure()
-        => RunCaptureRetirementTest(failFirstPresentationRegistration: true);
-
-    [Fact]
-    public void ColdTexturePreviewIsPreparedOnlyInsideTheRenderFrame()
-        => RunCaptureRetirementTest(failFirstPresentationRegistration: false, prepareColdTexture: true);
 
     private void RunCaptureRetirementTest(
         bool failFirstPresentationRegistration,

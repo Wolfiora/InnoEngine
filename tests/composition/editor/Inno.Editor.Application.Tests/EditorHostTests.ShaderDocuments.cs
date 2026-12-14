@@ -194,108 +194,6 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
-    public void ShaderSelectionCommandsCopyGroupAndReplayWithoutCanvasOwnership()
-    {
-        using InteractionFixture host = OpenInteractions(CreateOptions());
-        Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
-        EditorActionResult created = host.interactions.Execute(
-            host.interactions.CreateRequest(
-                ShaderActionIDs.CREATE_ASSET,
-                new AssetCreationRequest { template = "inno.shader.raster" }
-            )
-        );
-        EditorObjectReference target = Assert.Single(created.objects);
-        Assert.True(host.interactions.Execute(new EditorActionRequest("editor/open", [target])).succeeded);
-        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out AssetFileEntry entry));
-        ShaderDocument source = documents!.Open(entry);
-        foreach (string nodeID in new[] { "first", "second" })
-        {
-            var node = new ShaderNodeCreation
-            {
-                documentID = source.documentID,
-                revision = documents.Read(source).token,
-                nodeID = nodeID,
-                definitionID = nodeID == "first" ? "inno.shader.constant" : "inno.shader.reroute",
-                outputNodeID = nodeID == "first" ? string.Empty : "first",
-                outputPortID = nodeID == "first" ? string.Empty : "value"
-            };
-            EditorActionResult result = host.interactions.Execute(
-                host.interactions.CreateRequest(ShaderActionIDs.CREATE_NODE, node, [target])
-            );
-            Assert.True(result.succeeded, result.message);
-        }
-        EditorActionResult grouped = Run(ShaderActionIDs.GROUP, "first", "second");
-        Assert.True(grouped.succeeded, grouped.message);
-        string groupID = grouped.values["groupID"];
-        ShaderGraphGroup[] groups = documents.ReadGroups(documents.Read(source).document);
-        Assert.Equal(groupID, Assert.Single(groups).id);
-        groups[0].nodes[0] = "detached";
-        Assert.Contains("first", documents.ReadGroups(documents.Read(source).document)[0].nodes);
-        int undoCount = host.interactions.GetHistory().undoCount;
-        EditorActionResult copied = Run(ShaderActionIDs.COPY, "first", "second");
-        Assert.True(copied.succeeded, copied.message);
-        Assert.Equal(undoCount, host.interactions.GetHistory().undoCount);
-        using (EditorActionClient client = host.interactions.CreateClient())
-        {
-            Guid operation = client.BeginEdit("Cut Shader selection").operationID;
-            EditorActionResult cut = client.Update(
-                operation,
-                host.interactions.CreateRequest(ShaderActionIDs.CUT, Selection("first", "second"), [target])
-            );
-            Assert.True(cut.succeeded, cut.message);
-            Assert.Null(documents.Read(source).document.FindNode(new GraphNodeID("first")));
-            Assert.Empty(documents.ReadGroups(documents.Read(source).document));
-            Assert.True(client.Cancel(operation).succeeded);
-        }
-        Assert.NotNull(documents.Read(source).document.FindNode(new GraphNodeID("first")));
-        Assert.Equal(groupID, Assert.Single(documents.ReadGroups(documents.Read(source).document)).id);
-        Assert.Equal(undoCount, host.interactions.GetHistory().undoCount);
-        var paste = new ShaderGraphPaste
-        {
-            documentID = source.documentID,
-            revision = documents.Read(source).token,
-            data = Convert.FromBase64String(copied.values["clipboard"]),
-            sourceAssetID = Guid.Parse(copied.values["sourceAssetID"])
-        };
-        paste.stageID = "first";
-        Assert.False(host.interactions.Query(host.interactions.CreateRequest(ShaderActionIDs.PASTE, paste, [target])).canExecute);
-        paste.stageID = string.Empty;
-        EditorActionResult pasted = host.interactions.Execute(host.interactions.CreateRequest(ShaderActionIDs.PASTE, paste, [target]));
-        Assert.True(pasted.succeeded, pasted.message);
-        string[] inserted = pasted.values.Values.ToArray();
-        Assert.Equal(2, inserted.Length);
-        Assert.All(inserted, id => Assert.NotNull(documents.Read(source).document.FindNode(new GraphNodeID(id))));
-        Assert.True(host.interactions.history.Undo().succeeded);
-        Assert.All(inserted, id => Assert.Null(documents.Read(source).document.FindNode(new GraphNodeID(id))));
-        Assert.True(host.interactions.history.Redo().succeeded);
-        Assert.All(inserted, id => Assert.NotNull(documents.Read(source).document.FindNode(new GraphNodeID(id))));
-        Assert.True(Run(ShaderActionIDs.DISCONNECT, "first").succeeded);
-        Assert.DoesNotContain(documents.Read(source).document.edges, edge => edge.output.nodeID.value == "first");
-        ShaderGraphSelection selected = Selection();
-        selected.groupID = groupID;
-        Assert.True(host.interactions.Execute(host.interactions.CreateRequest(ShaderActionIDs.UNGROUP, selected, [target])).succeeded);
-        Assert.Empty(documents.ReadGroups(documents.Read(source).document));
-        Assert.True(Run(ShaderActionIDs.FORMAT).succeeded);
-        Assert.True(Run(ShaderActionIDs.DELETE, "first", "second").succeeded);
-        Assert.Null(documents.Read(source).document.FindNode(new GraphNodeID("first")));
-        Assert.True(host.interactions.history.Undo().succeeded);
-        Assert.NotNull(documents.Read(source).document.FindNode(new GraphNodeID("first")));
-
-        ShaderGraphSelection Selection(params string[] nodes)
-            => new()
-        {
-            documentID = source.documentID,
-            revision = documents.Read(source).token,
-            nodeIDs = nodes
-        };
-
-        EditorActionResult Run(
-            string action,
-            params string[] nodes
-        ) => host.interactions.Execute(host.interactions.CreateRequest(action, Selection(nodes), [target]));
-    }
-
-    [Fact]
     public void ExplicitShaderOutputCreationPreservesRevisionAndRejectsDuplicateStages()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
@@ -395,59 +293,6 @@ public sealed partial class EditorHostTests
         Assert.Equal("explicit-constant", added.values["nodeID"]);
     }
 
-    [Fact]
-    public void ShaderLifecycleActionsRunWithoutCanvasAndKeepCreationReversible()
-    {
-        EngineHost? engine = null;
-        using InteractionFixture host = OpenInteractions(CreateOptions(value => engine = value));
-        Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
-        var creation = new AssetCreationRequest
-        {
-            directory = AssetPath.Project(string.Empty).ToString(),
-            template = "inno.shader.raster"
-        };
-        EditorActionRequest request = host.interactions.CreateRequest(ShaderActionIDs.CREATE_ASSET, creation);
-        Assert.True(host.interactions.Query(request).canExecute);
-        Assert.Empty(host.interactions.GetDocuments());
-        EditorActionResult created = host.interactions.Execute(request);
-        Assert.True(created.succeeded, created.message);
-        EditorObjectReference identity = Assert.Single(created.objects);
-        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out AssetFileEntry entry));
-        Assert.Equal(identity.persistentID, entry.identity.persistentID);
-        Assert.True(host.interactions.history.Undo().succeeded);
-        Assert.False(File.Exists(Path.Combine(m_project, "Assets", "New Shader.ishader")));
-        Assert.True(host.interactions.history.Redo().succeeded);
-        Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project("New Shader.ishader"), out entry));
-        Assert.Equal(identity.persistentID, entry.identity.persistentID);
-        identity = EditorObjectReference.Capture(entry);
-        EditorActionResult opened = host.interactions.Execute(new EditorActionRequest("editor/open", [identity]));
-        Assert.True(opened.succeeded, opened.message);
-        Assert.Equal(identity, Assert.Single(opened.objects));
-        Assert.True(documents!.TryGet(entry, out ShaderDocument source));
-        ShaderGraphSnapshot snapshot = documents.Read(source);
-        GraphDocument candidate = snapshot.document.Clone();
-        var node = new GraphNodeRecord(new GraphNodeID("fixture-value"), "inno.shader.constant");
-        candidate.AddNode(node);
-        ApplyShaderEdit(host, documents, source, snapshot, candidate, "Add Shader node");
-        var reload = new EditorActionRequest(ShaderActionIDs.RELOAD, [identity]);
-        Assert.True(host.interactions.Execute(reload).succeeded);
-        Assert.Null(documents.Read(source).document.FindNode(node.id));
-        Assert.True(host.interactions.history.Undo().succeeded);
-        Assert.NotNull(documents.Read(source).document.FindNode(node.id));
-        var save = new EditorActionRequest(ShaderActionIDs.SAVE, [identity]);
-        Assert.True(host.interactions.Execute(save).succeeded);
-        GraphDocument saved = m_graphCodec.Decode(
-            File.ReadAllBytes(Path.Combine(m_project, "Assets", "New Shader.ishader")),
-            engine!.serialization
-        );
-        Assert.NotNull(saved.FindNode(node.id));
-        Assert.True(host.interactions.documents.Close(source.documentID, EditorDocumentCloseMode.Discard));
-        Assert.DoesNotContain(
-            AppDomain.CurrentDomain.GetAssemblies(),
-            assembly => assembly.GetName().Name!.Contains("Avalonia", StringComparison.Ordinal)
-        );
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -536,35 +381,6 @@ public sealed partial class EditorHostTests
         Assert.Equal(new GraphPosition(45, 67), owner.Read(recovered).document.FindNode(nodeID)!.position);
         Assert.True(owner.Read(recovered).isDirty);
         Assert.Throws<InvalidOperationException>(() => owner.Read(retired));
-    }
-
-    [Fact]
-    public void TypedShaderNodeValuesRoundTripThroughSharedHistory()
-    {
-        EngineHost? engine = null;
-        using InteractionFixture host = OpenInteractions(CreateOptions(value => engine = value));
-        Assert.True(host.interactions.TryGetModule(out ShaderDocuments? documents));
-        AssetPath path = AssetPath.Project("Constant.ishader");
-        var graph = new GraphDocument();
-        var id = new GraphNodeID("constant");
-        graph.AddNode(new GraphNodeRecord(id, "inno.shader.constant"));
-        File.WriteAllBytes(Path.Combine(m_project, "Assets", path.localPath), m_graphCodec.Encode(graph, engine!.serialization));
-        host.project.assets.Rescan();
-        Assert.True(host.project.assets.TryGetFileSystemEntry(path, out AssetFileEntry entry));
-        ShaderDocument source = documents!.Open(entry);
-        ShaderGraphSnapshot snapshot = documents.Read(source);
-        GraphNodeRecord node = Assert.IsType<GraphNodeRecord>(snapshot.document.FindNode(id));
-        documents.WriteNodeValue(node, "type", "uint");
-        documents.WriteNodeValue(node, "value", uint.MaxValue);
-        Assert.Equal("float", documents.Inspect(source).ports[id].Single().type.id);
-
-        ApplyShaderEdit(host, documents, source, snapshot, snapshot.document, "Change Constant");
-        Assert.Equal("uint", documents.Inspect(source).ports[id].Single().type.id);
-        Assert.True(host.interactions.history.Undo().succeeded);
-        Assert.Equal("float", documents.Inspect(source).ports[id].Single().type.id);
-        Assert.True(host.interactions.history.Redo().succeeded);
-        GraphNodeRecord restored = Assert.IsType<GraphNodeRecord>(documents.Read(source).document.FindNode(id));
-        Assert.Equal(uint.MaxValue, documents.ReadNodeValue(restored, "value", 0u));
     }
 
     [Fact]

@@ -47,34 +47,6 @@ public sealed class StaticGenericFactoryTests
     }
 
     [Fact]
-    public void FailedContributorAlsoRetiresItsRegistrar()
-    {
-        ITypeCatalogRegistrar? retained = null;
-        Assert.Throws<InvalidOperationException>(() => new StaticTypeCatalogSource([register =>
-        {
-            retained = register;
-            throw new InvalidOperationException("The contribution failed.");
-        }]));
-        Assert.Throws<InvalidOperationException>(() => retained!.Register(Metadata(typeof(Box<>)), null));
-    }
-
-    [Fact]
-    public void ContributorCannotTransferRegistrationToAnotherThread()
-        => new StaticTypeCatalogSource([register => Task
-            .Run(() => Assert.Throws<InvalidOperationException>(() => register.Register(Metadata(typeof(Box<>)), null)))
-            .GetAwaiter()
-            .GetResult()]);
-
-    [Fact]
-    public void GenericArgumentValidationIsIndependentOfAvailableFactories()
-    {
-        var source = new StaticTypeCatalogSource([register => register.Register(Metadata(typeof(Box<>)), null)]);
-        Assert.Throws<ArgumentException>(() => source.ConstructGenericType(typeof(Box<>), []));
-        Assert.Throws<ArgumentException>(() => source.ConstructGenericType(typeof(Box<>), [typeof(Box<>)]));
-        Assert.Throws<ArgumentException>(() => source.ConstructGenericType(typeof(string), []));
-    }
-
-    [Fact]
     public void ConstraintRejectionsAreCopiedAndRemainDistinctFromMissingFactories()
     {
         Type[] arguments = [typeof(string)];

@@ -50,6 +50,7 @@ public sealed partial class EditorAutomationServer : IDisposable
         IEditorInteractionHost interactions
     ) {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(options.artifactClock);
         ArgumentNullException.ThrowIfNull(interactions);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.projectDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.discoveryDirectory);
@@ -70,7 +71,12 @@ public sealed partial class EditorAutomationServer : IDisposable
             startedAt = DateTimeOffset.UtcNow,
             pipeName = EditorAutomationSessions.PipeName(identity)
         };
-        m_requests = new EditorAutomationRequestLedger(identity, options.maximumRememberedRequests, options.responseCacheBytes);
+        m_requests = new EditorAutomationRequestLedger(
+            identity,
+            options.maximumRememberedRequests,
+            options.responseCacheBytes,
+            options.artifactClock
+        );
         m_pending = Channel.CreateBounded<PendingRequest>(new BoundedChannelOptions(options.queueCapacity)
         {
             SingleReader = true,

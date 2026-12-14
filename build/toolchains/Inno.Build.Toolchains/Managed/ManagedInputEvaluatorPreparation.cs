@@ -15,7 +15,7 @@ internal sealed class ManagedInputEvaluatorPreparation
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
 
     internal async ValueTask<Result> PrepareAsync(
         NativeBuildContext context,

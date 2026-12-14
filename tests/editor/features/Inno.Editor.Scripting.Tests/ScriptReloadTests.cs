@@ -239,6 +239,46 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void ScriptActivationPreservesLoadedSceneSourceAndContent()
+    {
+        m_fixture.Write("Draft.cs", "internal sealed class Draft { }");
+        m_fixture.Rescan();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        using IDisposable scope = m_fixture.editorSession.EnterExecutionScope();
+        IEditorSceneWorkspace workspace = runtime.context.modules.Get<IEditorSceneWorkspace>();
+        SceneEdits edits = runtime.context.modules.Get<SceneEdits>();
+        GameScene scene = m_fixture.editorSession.scenes.LoadNewSceneAdditive("Source Scene");
+        Guid sceneID = scene.identity.persistentID;
+        Guid objectID = edits.CreateGameObject(scene).identity.persistentID;
+        string file = workspace.Save(scene, string.Empty);
+        AssetPath path = AssetPath.Project(file);
+        SceneAsset asset = m_fixture.assets.Load<SceneAsset>(path);
+        Guid assetID = asset.identity.persistentID;
+        byte[] payload = asset.runtimePayload.ToArray();
+        Assert.NotEmpty(payload);
+
+        IScriptCompilationTicket ticket = runtime.context.modules.Get<IEditorScriptCompilation>().RequestCompilation();
+        PumpEditorUntil(m_fixture, runtime, () => ticket.isCompleted, () => ticket.status, timeoutMilliseconds: 60_000);
+        Assert.True(ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
+        m_fixture.Rescan();
+
+        Assert.Same(asset, m_fixture.assets.Load<SceneAsset>(assetID));
+        Assert.Equal(path, asset.assetPath);
+        Assert.Equal(payload, asset.runtimePayload.ToArray());
+        Assert.False(workspace.IsDirty(scene));
+        Guid addedID = edits.CreateGameObject(scene).identity.persistentID;
+        Assert.Equal(file, workspace.Save(scene, string.Empty));
+        Assert.Equal(assetID, m_fixture.assets.Load<SceneAsset>(path).identity.persistentID);
+        Assert.True(edits.CloseScene(scene));
+        GameScene reopened = workspace.Open(asset.assetPath.ToString());
+        Assert.Equal(sceneID, reopened.identity.persistentID);
+        Assert.Contains(reopened.GetObjects(), item => item.identity.persistentID == objectID);
+        Assert.Contains(reopened.GetObjects(), item => item.identity.persistentID == addedID);
+        RetireAuthoring(runtime);
+    }
+
+    [Fact]
     public void DetachedSceneComponentsPreserveHistoryAndIdentityAcrossRemovalAndSchemaChange()
     {
         m_fixture.Write("Note.txt", "CLI note");
@@ -329,6 +369,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         m_fixture.Write("ReloadableBehavior.cs", "public sealed class UnrelatedBehavior { }");
         Compile();
         Assert.DoesNotContain(session.manifest!.types, type => type.id == declaration.id);
+        Assert.True(HasMissingDiagnostic());
         Assert.Equal(target, EditorObjectReference.Capture(component));
         Assert.Equal(edited, component.CaptureSerializedState());
         Assert.False(actions.Execute(request).accepted);
@@ -337,6 +378,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         WriteBehavior("[SerializableProperty] public int added { get; set; } = 2;");
         Compile();
         Assert.Contains(session.manifest!.types, type => type.id == declaration.id);
+        Assert.False(HasMissingDiagnostic());
         Assert.Equal(target, EditorObjectReference.Capture(component));
         var element = new AuthoringElement(declaration.id, component.CaptureSerializedState(), new Dictionary<string, string>());
         AuthoringElement restored = Inspect();
@@ -370,6 +412,12 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(session.retirement.IsCompletedSuccessfully);
         Assert.True(retiring.HasExited);
         Assert.Equal(1, session.workerCount);
+        RetireAuthoring(runtime);
+
+        bool HasMissingDiagnostic()
+            => m_fixture.host.diagnostics.Capture()
+                .SelectMany(report => report.diagnostics)
+                .Any(item => item.code == "INNOHR0002" && item.objectID == target.persistentID);
 
         string ReferenceToken(GameObject value)
         {
@@ -931,6 +979,13 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     ) {
         _ = m_editorTextLanguages.Find(interactions, languageID, out string? displayName);
         return displayName;
+    }
+
+    private static void RetireAuthoring(EditorInteractionRuntime runtime)
+    {
+        ScriptAuthoringSession session = runtime.context.modules.Get<IEditorAuthoring>().authoring;
+        runtime.Dispose();
+        session.retirement.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
     }
 
     private static string TextProvider(string symbol) => $$"""

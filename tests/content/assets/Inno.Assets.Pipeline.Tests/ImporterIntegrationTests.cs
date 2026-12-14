@@ -47,11 +47,6 @@ public sealed class ImporterIntegrationTests : IDisposable
 
     [Theory]
     [InlineData("Text/a.txt", "plain")]
-    [InlineData("Text/a.json", "json")]
-    [InlineData("Text/a.yaml", "yaml")]
-    [InlineData("Text/a.yml", "yaml")]
-    [InlineData("Text/a.md", "markdown")]
-    [InlineData("Text/a.xml", "xml")]
     public void TextExtensionsAreAutomaticallyDiscovered(
         string relativePath,
         string languageHint

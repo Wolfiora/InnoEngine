@@ -18,6 +18,7 @@ internal sealed class BackendProductBuild
 {
     private readonly BackendPrebuiltArchive m_backendPrebuiltArchive = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_singleNodeEnvironment = new(allowParallelism: false);
     private readonly PathBoundary m_paths = new();
     private readonly string m_root;
     private readonly string m_sdk;
@@ -478,7 +479,8 @@ internal sealed class BackendProductBuild
         string[] policy = solution
                           ? ["-m:1", "-p:Platform=Any CPU", "-p:ShouldUnsetParentConfigurationAndPlatform=" + configuration.policy]
                           : ["-m:2"];
-        return m_toolchainEnvironment.RunAsync(m_sdk, [
+        ToolchainEnvironment environment = solution ? m_singleNodeEnvironment : m_toolchainEnvironment;
+        return environment.RunAsync(m_sdk, [
             "build",
             path,
             "--configuration",

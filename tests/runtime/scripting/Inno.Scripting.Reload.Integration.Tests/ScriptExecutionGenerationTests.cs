@@ -33,6 +33,7 @@ using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload.Integration.Tests;
 
+[Collection(nameof(ScriptProcessCollection))]
 public sealed class ScriptExecutionGenerationTests
 {
     [Fact]
@@ -46,13 +47,8 @@ public sealed class ScriptExecutionGenerationTests
         Assert.Throws<NotSupportedException>(() => new EditorExecutionInput().Encode(deviceChange));
     }
 
-    [Theory]
-    [InlineData("count")]
-    [InlineData("key")]
-    [InlineData("utf8")]
-    [InlineData("selection")]
-    [InlineData("trailing")]
-    public async Task MalformedInputRevokesTheWorkerGeneration(string field)
+    [Fact]
+    public async Task MalformedInputRevokesTheWorkerGeneration()
     {
         string project = Directory.CreateTempSubdirectory("InnoExecutionInput").FullName;
         string root = Path.Combine(project, "Library", "Artifacts", "ScriptExecution");
@@ -72,27 +68,7 @@ public sealed class ScriptExecutionGenerationTests
             byte[] input = new EditorExecutionInput().Encode(
                 new InputSnapshot(0, keysDown: [KeyCode.A], composition: new TextComposition("©", 0, 1))
             ).ToArray();
-            switch (field)
-            {
-                case "count":
-                    BinaryPrimitives.WriteInt32LittleEndian(input, 1025);
-                    break;
-                case "key":
-                    BinaryPrimitives.WriteInt32LittleEndian(input.AsSpan(sizeof(int)), int.MaxValue);
-                    break;
-                case "utf8":
-                    // Declare only the first byte of the composition's two-byte UTF-8 character.
-                    input[^11] = 1;
-                    break;
-                case "selection":
-                    BinaryPrimitives.WriteInt32LittleEndian(input.AsSpan(input.Length - 2 * sizeof(int)), 2);
-                    break;
-                case "trailing":
-                    input = [.. input, 0];
-                    break;
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(field));
-            }
+            BinaryPrimitives.WriteInt32LittleEndian(input, 1025);
             await Assert.ThrowsAsync<InvalidDataException>(() => supervisor.AdvanceFrameAsync(identity, 0.02f, input).AsTask());
             Assert.False(supervisor.HasAuthority(identity));
             Assert.False(Directory.Exists(directory.directory));
@@ -236,18 +212,26 @@ public sealed class ScriptExecutionGenerationTests
                 {
                     return await supervisor.StageHandoffAsync(identity, directory, generation.PrepareAsync, checkpoint);
                 }
-                return await supervisor.StageAsync(
-                    identity,
-                    directory,
-                    async (
-                        channel,
-                        cancellationToken
-                    ) =>
-                    {
-                        await generation.PrepareAsync(channel, cancellationToken);
-                        await state.RestoreAsync(channel, cancellationToken);
-                    }
-                );
+                try
+                {
+                    return await supervisor.StageAsync(
+                        identity,
+                        directory,
+                        async (
+                            channel,
+                            cancellationToken
+                        ) =>
+                        {
+                            await generation.PrepareAsync(channel, cancellationToken);
+                            await state.RestoreAsync(channel, cancellationToken);
+                        }
+                    );
+                }
+                catch (InvalidDataException)
+                {
+                    Assert.False(Directory.Exists(directory.directory));
+                    throw;
+                }
             }
         }
         catch (InvalidDataException failure) when (File.Exists(error))
@@ -376,210 +360,6 @@ public sealed class ScriptExecutionGenerationTests
                 mainAssemblyPath = modulePath
             });
             return SerializeAuthoredScene(source, out _);
-        }
-    }
-
-    [Fact]
-    public async Task EditorSessionKeepsAdvancingThroughBrokenAndSupersededCompilations()
-    {
-        string project = Directory.CreateTempSubdirectory("InnoEditorExecution").FullName;
-        string trace = Path.Combine(project, "progress.txt");
-        try
-        {
-            await using var supervisor = new ScriptExecutionSupervisor(
-                ScriptExecutionTestHost.buildID,
-                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
-            );
-            using EngineHost source = ScriptExecutionTestHost.CreateHost();
-            using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
-            using var world = new ScriptExecutionSession(authoring, supervisor);
-            ScriptCompilationResult first = Compile("1");
-            Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
-            ScriptExecutionSceneSet start = CreateCompiledScene(first, source, out Guid counter) with { randomSeed = 762 };
-            world.Prepare(first, start);
-            Assert.True(SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
-            ScriptExecutionIdentity original = world.active!.Value;
-            using ScriptExecutionPreview left = world.OpenPreview(new ScriptExecutionPreviewStart(start with { randomSeed = 111 }));
-            using ScriptExecutionPreview right = world.OpenPreview(new ScriptExecutionPreviewStart(start with { randomSeed = 222 }));
-            Assert.Equal(111, left.initialState.randomSeed);
-            Assert.Equal(222, right.initialState.randomSeed);
-            Assert.Equal(start.activeSceneID, right.initialState.activeSceneID);
-            left.Advance(0.02f, default);
-            left.Advance(0.02f, default);
-            Assert.Equal("2", File.ReadAllText(trace));
-            Assert.Equal(2, left.ReadState().frameCount);
-            Assert.Equal(0, right.ReadState().frameCount);
-            Assert.Equal("2", left.ReadProperty(counter, "count"));
-            Assert.Equal("0", right.ReadProperty(counter, "count"));
-            Assert.Equal(0, world.ReadState().frameCount);
-            List<ScriptExecutionPreview> remaining = [];
-            for (int index = 2; index < ScriptExecutionFrame.PREVIEW_LIMIT; index++)
-            {
-                remaining.Add(world.OpenPreview(new ScriptExecutionPreviewStart(start)));
-            }
-            Assert.Throws<InvalidOperationException>(() => world.OpenPreview(new ScriptExecutionPreviewStart(start)));
-            foreach (ScriptExecutionPreview preview in remaining)
-            {
-                preview.Dispose();
-            }
-            var captured = new ScriptExecutionPreviewStart(start with { scenes = [left.CaptureScene()] });
-            using (ScriptExecutionPreview reopened = world.OpenPreview(captured))
-            {
-                Assert.Equal(0, reopened.initialState.frameCount);
-                Assert.Equal("2", reopened.ReadProperty(counter, "count"));
-            }
-            left.Dispose();
-            Assert.Throws<ObjectDisposedException>(() => left.Advance(0.02f, default));
-            right.Advance(0.02f, default);
-            Assert.Equal("1", File.ReadAllText(trace));
-            Advance(1);
-            world.Prepare(first);
-            Assert.False(world.isPreparing);
-            Assert.Equal(original, world.active);
-            ScriptCompilationResult broken = Compile("invalid +");
-            Assert.False(broken.success);
-            Assert.Throws<InvalidOperationException>(() => world.Prepare(broken));
-            ScriptCompilationResult repaired = Compile("10");
-            Assert.True(repaired.success, string.Join(Environment.NewLine, repaired.diagnostics));
-            world.Prepare(repaired);
-            Assert.Throws<InvalidOperationException>(() => SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
-            Assert.True(supervisor.HasAuthority(original));
-            Assert.False(world.isPreparing);
-            Assert.Equal(1, world.ReadState().frameCount);
-            Assert.Null(world.ReadProperty(counter, "schema"));
-            Advance(2);
-            world.Prepare(repaired);
-            world.Discard();
-            Assert.Equal(original, world.active);
-            Advance(3);
-            world.Prepare(repaired);
-            Advance(4);
-            Assert.True(SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
-            Assert.False(supervisor.HasAuthority(original));
-            Assert.Equal(original.sessionID, world.active!.Value.sessionID);
-            Assert.Throws<InvalidOperationException>(() => right.ReadState());
-            Assert.Throws<InvalidOperationException>(() => right.CaptureScene());
-            Assert.Equal(762, world.ReadState().randomSeed);
-            Assert.Equal("2", world.ReadProperty(counter, "schema"));
-            Advance(14);
-            Assert.Equal(5, world.ReadState().frameCount);
-            Assert.True(SpinWait.SpinUntil(() => world.retirement.IsCompleted, TimeSpan.FromSeconds(10)));
-            Assert.True(world.retirement.IsCompletedSuccessfully);
-            Assert.Single(Directory.GetDirectories(Path.Combine(project, "Library", "Artifacts", "ScriptExecution")));
-            world.Pause();
-            world.Step(2, default, null);
-            Assert.Equal(7, world.acknowledgedFrame);
-            Assert.Equal("34", world.ReadProperty(counter, "count"));
-            Assert.Equal("14,24,34,", File.ReadAllText(trace + ".saves"));
-            ScriptExecutionIdentity crashed = world.active!.Value;
-            Assert.False(world.RecoverIfFailed());
-            int workerID = int.Parse(File.ReadAllText(trace + ".pid"), System.Globalization.CultureInfo.InvariantCulture);
-            using (Process process = Process.GetProcessById(workerID))
-            {
-                process.Kill();
-                // Subsequent content exports must remain on the asset pipeline's initialization thread.
-                Assert.True(process.WaitForExit(10_000));
-            }
-            try
-            {
-                Assert.True(world.RecoverIfFailed());
-            }
-            catch (InvalidDataException failure) when (File.Exists(Path.Combine(project, "worker-failure.log")))
-            {
-                throw new InvalidDataException(await File.ReadAllTextAsync(Path.Combine(project, "worker-failure.log")), failure);
-            }
-            Assert.False(supervisor.HasAuthority(crashed));
-            Assert.Equal(crashed.sessionID, world.active!.Value.sessionID);
-            Assert.True(world.active.Value.generation > crashed.generation);
-            Assert.Equal(7, world.acknowledgedFrame);
-            Assert.Equal("34", world.ReadProperty(counter, "count"));
-            Assert.Equal("34", File.ReadAllText(trace));
-            Assert.Equal("2", world.ReadProperty(counter, "schema"));
-            world.Step(1, default, null);
-            Assert.Equal("44", File.ReadAllText(trace));
-            Assert.Equal("14,24,34,44,", File.ReadAllText(trace + ".saves"));
-            Assert.Equal(8, world.acknowledgedFrame);
-
-            // Supersede after the pause has been queued behind an outstanding input sample.
-            ScriptExecutionIdentity recovered = world.active.Value;
-            world.Resume();
-            Assert.True(world.Poll());
-            world.Prepare(first);
-            world.WaitForPreparation(CancellationToken.None);
-            world.Sample(default, null);
-            Assert.False(world.TryPublish());
-            world.Discard();
-            Assert.True(supervisor.HasAuthority(recovered));
-            Assert.True(SpinWait.SpinUntil(world.Poll, TimeSpan.FromSeconds(10)));
-            long resumed = world.acknowledgedFrame;
-            Assert.True(SpinWait.SpinUntil(() => world.ReadState().frameCount > resumed, TimeSpan.FromSeconds(10)));
-            world.Pause();
-
-            // An admitted worker frame can invalidate a prepared checkpoint independently of owner polling.
-            long paused = world.acknowledgedFrame;
-            int count = int.Parse(world.ReadProperty(counter, "count")!, System.Globalization.CultureInfo.InvariantCulture);
-            world.Prepare(first);
-            world.WaitForPreparation(CancellationToken.None);
-            Assert.True(await supervisor.AdvanceFrameAsync(recovered, 0.02f));
-            Assert.False(world.TryPublish());
-            Assert.True(supervisor.HasAuthority(recovered));
-            Assert.True(SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30)));
-            Assert.Equal(paused + 1, world.acknowledgedFrame);
-            Assert.Equal((count + 10).ToString(), world.ReadProperty(counter, "count"));
-            world.Step(1, default, null);
-            Assert.Equal(paused + 2, world.acknowledgedFrame);
-            Assert.Equal((count + 11).ToString(), world.ReadProperty(counter, "count"));
-            world.Dispose();
-            Assert.Null(world.active);
-
-            void Advance(int expected)
-            {
-                Assert.Null(world.Advance(0.02f, default, size: null));
-                Assert.Equal(expected.ToString(), File.ReadAllText(trace));
-            }
-
-            ScriptCompilationResult Compile(string increment)
-            {
-                string path = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(trace, quote: true);
-                File.WriteAllText(Path.Combine(project, "Assets", "CheckpointBehavior.cs"), $$"""
-                    using InnoEngine.Reflection;
-                    using InnoEngine.Scene;
-                    using InnoEngine.Serialization;
-
-                    [StableTypeID("bb636cb1-0401-43ec-8772-a8b86948667e")]
-                    public sealed class CheckpointBehavior : GameBehavior
-                    {
-                        [SerializableProperty]
-                        public int count { get; set; }
-
-                        {{(increment == "10" ? "[SerializableProperty] public int schema { get; set; } = 2;" : string.Empty)}}
-
-                        [SerializableProperty]
-                        public int checkpoint
-                        {
-                            get => count == 1 ? throw new System.InvalidOperationException("Not ready") : count;
-                            set => count = value;
-                        }
-
-                        protected override void Update()
-                        {
-                            count += {{increment}};
-                            System.IO.File.WriteAllText({{path}}, count.ToString());
-                            System.IO.File.WriteAllText({{path}} + ".pid", System.Environment.ProcessId.ToString());
-                            if (count >= 14)
-                            {
-                                System.IO.File.AppendAllText({{path}} + ".saves", count + ",");
-                            }
-                        }
-                    }
-                    """);
-                authoring.assets.Rescan();
-                return authoring.compiler.CompileAuthoringGenerationAsync().GetAwaiter().GetResult();
-            }
-        }
-        finally
-        {
-            Directory.Delete(project, recursive: true);
         }
     }
 

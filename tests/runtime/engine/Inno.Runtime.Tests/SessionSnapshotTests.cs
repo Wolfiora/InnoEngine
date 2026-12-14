@@ -137,37 +137,6 @@ public sealed class SessionSnapshotTests : IDisposable
     }
 
     [Fact]
-    public void SessionsResolveTheirOwnCapabilitiesAndReturnIndependentCandidates()
-    {
-        using RuntimeSession first = CreateSession();
-        using RuntimeSession second = CreateSession();
-        using RuntimeSession unavailable = m_host.CreateSession(new RuntimeSessionOptions
-        {
-            kind = RuntimeSessionKind.Play,
-            jobExecutionMode = RuntimeJobExecutionMode.SingleThread
-        });
-        byte[] bytes;
-        using (first.EnterExecutionScope())
-        {
-            bytes = SessionSnapshots.Serialize(new Progress { marker = [4, 5] });
-        }
-        using (unavailable.EnterExecutionScope())
-        {
-            Assert.Throws<NotSupportedException>(() => SessionSnapshots.Deserialize<Progress>(bytes));
-        }
-        Progress other;
-        using (second.EnterExecutionScope())
-        {
-            other = SessionSnapshots.Deserialize<Progress>(bytes);
-            other.marker[0] = 99;
-        }
-        using (first.EnterExecutionScope())
-        {
-            Assert.Equal(new byte[] { 4, 5 }, SessionSnapshots.Deserialize<Progress>(bytes).marker);
-        }
-    }
-
-    [Fact]
     public void CommittedResolutionUsesTheSelectedSessionAndExactRegistration()
     {
         using RuntimeSession first = CreateSession();

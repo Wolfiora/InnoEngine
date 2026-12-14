@@ -12,7 +12,7 @@ namespace Inno.Build.Toolchains;
 public sealed class DotNetSdkResolver
 {
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
 
     /// <summary>
     /// Asks the selected host to resolve its SDK from the project location without guessing installed versions.

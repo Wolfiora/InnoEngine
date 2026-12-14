@@ -664,6 +664,26 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ).ConfigureAwait(false)).property;
     }
 
+    internal async ValueTask<ScriptExecutionRenderedFrame?> RenderPreviewAsync(
+        ScriptExecutionIdentity identity,
+        Guid previewID,
+        (int width, int height) size,
+        CancellationToken cancellationToken
+    ) {
+        WorldReply reply = await ExchangeWorldAsync(
+            identity,
+            ScriptExecutionWorldCommand.RenderPreview,
+            size: size,
+            previewID: previewID,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
+        if (!reply.admitted)
+        {
+            throw new InvalidOperationException("The preview generation is no longer available.");
+        }
+        return reply.output;
+    }
+
     internal async ValueTask<ScriptExecutionSceneSet?> CapturePreviewAsync(
         ScriptExecutionIdentity identity,
         Guid previewID
@@ -793,7 +813,12 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 preparation.CancelAfter(PREPARATION_TIMEOUT);
                 claim = await m_workerBudget.ReserveExecutionAsync(preparation.Token).ConfigureAwait(false);
                 preparation.Token.ThrowIfCancellationRequested();
-                var slot = new ProcessSlot(identity, ScriptExecutionProcess.Start(m_launch()), artifactLease, claim)
+                var slot = new ProcessSlot(
+                    identity,
+                    ScriptExecutionProcess.Start(m_launch(), m_workerBudget.admissionGroup),
+                    artifactLease,
+                    claim
+                )
                 {
                     checkpointSource = checkpoint?.source,
                     sourceVersion = checkpoint?.version
@@ -935,6 +960,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                         size,
                         exchange.Token
                     ).ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.RenderPreview:
+                    output = await m_frames.RenderPreviewAsync(active.channel!, identity, size, exchange.Token).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.OpenPreview:
                     state = await m_frames.OpenPreviewAsync(active.channel!, previewID, start!, exchange.Token)

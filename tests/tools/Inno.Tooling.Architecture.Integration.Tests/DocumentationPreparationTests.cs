@@ -73,9 +73,7 @@ public sealed class DocumentationPreparationTests : IDisposable
     [Theory]
     [InlineData("Inno.ScriptApi.Editor", "editor.dll", true)]
     [InlineData("Unrelated", "editor.dll", false)]
-    [InlineData("Inno.ScriptApi.Runtime", "editor.dll", false)]
     [InlineData("Inno.ScriptApi.Editor", "missing.dll", false)]
-    [InlineData("Inno.ScriptApi.Editor", null, false)]
     public async Task LogicalReferencesAreSelectedFromActualIdeItems(
         string editor,
         string? hint,

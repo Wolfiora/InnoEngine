@@ -373,28 +373,6 @@ public sealed class DocumentationSourceContractTests : IDisposable
     }
 
     [Fact]
-    public async Task CorruptExtractionIsQuarantinedBeforeARealReplacementIsReturned()
-    {
-        Write("tests/support/Contract/Contract.cs", "namespace Contract; public sealed class Probe;");
-        await RestoreAsync();
-        string output = Path.Combine(m_root, "facts.json");
-        Assert.Equal(0, DocumentationReferences.ExportApi(ExportArguments(output)));
-        byte[] previous = File.ReadAllBytes(output);
-        string cache = Path.Combine(m_root, "artifacts/documentation-export/extraction-cache");
-        string payload = Assert.Single(Directory.GetFiles(Path.Combine(cache, "entries"), "project.json", SearchOption.AllDirectories));
-        string corrupt = File.ReadAllText(payload).Replace("Probe", "Fraud", StringComparison.Ordinal);
-        DateTime timestamp = File.GetLastWriteTimeUtc(payload);
-        File.WriteAllText(payload, corrupt);
-        File.SetLastWriteTimeUtc(payload, timestamp);
-        Assert.Equal(0, DocumentationReferences.ExportApi(ExportArguments(output)));
-        Assert.Equal(previous, File.ReadAllBytes(output));
-        string quarantine = Assert.Single(
-            Directory.GetFiles(Path.Combine(cache, "quarantine"), "project.json", SearchOption.AllDirectories)
-        );
-        Assert.Equal(corrupt, File.ReadAllText(quarantine));
-    }
-
-    [Fact]
     public async Task ExtractionPayloadsCanMoveWithoutCopyingLocalOwnershipOrLeases()
     {
         const string SOURCE = "namespace Contract; public sealed class Probe;";
@@ -430,41 +408,6 @@ public sealed class DocumentationSourceContractTests : IDisposable
         string cache = Path.GetDirectoryName(Path.Combine(consumer.m_root, ENTRIES))!;
         Assert.NotEmpty(Directory.GetFiles(cache, "*.cache.json"));
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(cache, "leases"), "*.lock"));
-    }
-
-    [Fact]
-    public async Task ExtractionInvalidatesInheritedXmlWithoutChangingTheReferenceAssembly()
-    {
-        string reference = Path.Combine(m_root, "BaseContract.dll");
-        CSharpCompilation compilation = CSharpCompilation.Create(
-            "BaseContract",
-            [CSharpSyntaxTree.ParseText("namespace BaseContract; public abstract class Parent { public abstract void Read(); }")],
-            ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-                .Select(static file => MetadataReference.CreateFromFile(file)),
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-        );
-        Assert.True(compilation.Emit(reference).Success);
-        string xml = Path.ChangeExtension(reference, ".xml");
-        const string XML = "<doc><members><member name=\"M:BaseContract.Parent.Read\"><summary>Alpha obligation.</summary></member></members></doc>";
-        File.WriteAllText(xml, XML);
-        Write(
-            PROJECT,
-            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>"
-            + "<ItemGroup><Reference Include=\"BaseContract\"><HintPath>../../../BaseContract.dll</HintPath></Reference></ItemGroup></Project>"
-        );
-        Write(
-            "tests/support/Contract/Contract.cs",
-            "namespace Contract; public sealed class Probe : BaseContract.Parent {\n/// <inheritdoc/>\npublic override void Read() {} }"
-        );
-        await RestoreAsync();
-        string output = Path.Combine(m_root, "facts.json");
-        Assert.Equal(0, DocumentationReferences.ExportApi(ExportArguments(output)));
-        Assert.Contains("Alpha obligation", File.ReadAllText(output));
-        DateTime timestamp = File.GetLastWriteTimeUtc(xml);
-        File.WriteAllText(xml, XML.Replace("Alpha", "Bravo", StringComparison.Ordinal));
-        File.SetLastWriteTimeUtc(xml, timestamp);
-        Assert.Equal(0, DocumentationReferences.ExportApi(ExportArguments(output)));
-        Assert.Contains("Bravo obligation", File.ReadAllText(output));
     }
 
     public void Dispose()

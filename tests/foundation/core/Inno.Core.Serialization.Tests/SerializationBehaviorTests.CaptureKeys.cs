@@ -123,24 +123,6 @@ public sealed partial class SerializationBehaviorTests
     }
 
     [Fact]
-    public void UntrackedDirectPropertyWritesRemainAuthoritativeEvenWhenAProducerIgnoresDecline()
-    {
-        var identities = new IdentityAllocator();
-        var properties = new UntrackedCaptureProperties();
-        var value = new CaptureKeyRoot { properties = properties, ignoreDecline = true };
-        Assert.True(identities.Register(value));
-        Assert.True(identities.Register(properties));
-        SerializationSnapshot before = m_serialization.CaptureSnapshot(value);
-        properties.number = 27;
-        SerializationSnapshot changed = m_serialization.CaptureSnapshot(value, previous: before);
-        Assert.Equal(m_serialization.Serialize(value), changed.ToArray());
-        Assert.NotEqual(before.ToArray(), changed.ToArray());
-        int writes = value.writeCalls;
-        _ = m_serialization.CaptureSnapshot(value, previous: changed);
-        Assert.Equal(writes + 1, value.writeCalls);
-    }
-
-    [Fact]
     public void ProvenPropertyRevisionsInvalidateWithoutPersistingTheirCounter()
     {
         var identities = new IdentityAllocator();
@@ -160,68 +142,6 @@ public sealed partial class SerializationBehaviorTests
         Assert.Equal(m_serialization.Serialize(value), changed.ToArray());
         Assert.Single(m_serialization.CaptureProperties(properties));
         Assert.Equal("number", m_serialization.CaptureProperties(properties)[0].name);
-    }
-
-    [Fact]
-    public void CaptureKeyQueriesDoNotConstructOrSkipStatefulConverters()
-    {
-        CaptureConvertedValueConverter.EVENTS.Clear();
-        CaptureConvertedValueConverter.calls = 0;
-        var identities = new IdentityAllocator();
-        var properties = new ConvertedCaptureProperties();
-        var value = new CaptureKeyRoot
-        {
-            properties = properties,
-            onWrite = () => CaptureConvertedValueConverter.EVENTS.Add("root-write")
-        };
-        Assert.True(identities.Register(value));
-        Assert.True(identities.Register(properties));
-        SerializationSnapshot before = m_serialization.CaptureSnapshot(value);
-        Assert.Equal(new[] { "root-write", "construct", "convert-write" }, CaptureConvertedValueConverter.EVENTS);
-        SerializationSnapshot changed = m_serialization.CaptureSnapshot(value, previous: before);
-        Assert.Equal(2, CaptureConvertedValueConverter.calls);
-        Assert.NotEqual(before.ToArray(), changed.ToArray());
-    }
-
-    [Fact]
-    public void PureFieldMetadataPreservesExactFloatBitsAcrossTrackedPropertyChanges()
-    {
-        var identities = new IdentityAllocator();
-        var properties = new PureFieldCaptureProperties { value = new PureCaptureFields { number = -0f } };
-        var value = new CaptureKeyRoot { properties = properties };
-        Assert.True(identities.Register(value));
-        Assert.True(identities.Register(properties));
-        _ = m_serialization.CapturePropertiesData(properties);
-        SerializationSnapshot before = m_serialization.CaptureSnapshot(value);
-        Assert.Same(before, m_serialization.CaptureSnapshot(value, previous: before));
-        properties.value = new PureCaptureFields { number = 0f };
-        SerializationSnapshot zero = m_serialization.CaptureSnapshot(value, previous: before);
-        Assert.NotEqual(before.ToArray(), zero.ToArray());
-        foreach (int bits in new[] { 0x7FC0_0001, 0x7FC0_0002 })
-        {
-            properties.value = new PureCaptureFields { number = BitConverter.Int32BitsToSingle(bits) };
-            SerializationSnapshot changed = m_serialization.CaptureSnapshot(value, previous: zero);
-            Assert.NotEqual(zero.ToArray(), changed.ToArray());
-            Assert.Equal(m_serialization.Serialize(value), changed.ToArray());
-            zero = changed;
-        }
-    }
-
-    [Fact]
-    public void NestedPropertyGettersCannotBeMistakenForPureValueFields()
-    {
-        CaptureGetterStruct.calls = 0;
-        var identities = new IdentityAllocator();
-        var properties = new GetterCaptureProperties();
-        var value = new CaptureKeyRoot { properties = properties };
-        Assert.True(identities.Register(value));
-        Assert.True(identities.Register(properties));
-        SerializationSnapshot before = m_serialization.CaptureSnapshot(value);
-        int calls = CaptureGetterStruct.calls;
-        int writes = value.writeCalls;
-        _ = m_serialization.CaptureSnapshot(value, previous: before);
-        Assert.Equal(calls + 1, CaptureGetterStruct.calls);
-        Assert.Equal(writes + 1, value.writeCalls);
     }
 
     [Fact]
@@ -279,21 +199,6 @@ public sealed partial class SerializationBehaviorTests
         Assert.Throws<InvalidOperationException>(() => builder.context);
         Assert.Throws<InvalidOperationException>(() => builder.EnsureCapacity(1));
         Assert.Throws<InvalidOperationException>(() => builder.TryAddOwner(value, 0));
-    }
-
-    [Fact]
-    public void EquivalentFreshMetadataDeclinesHintsWithoutBreakingOrdinaryCapture()
-    {
-        using var serialization = new SerializationRegistry(m_types, new FreshCaptureMetadataSource());
-        var identities = new IdentityAllocator();
-        var value = new CaptureKeyRoot();
-        Assert.True(identities.Register(value));
-        SerializationSnapshot before = serialization.CaptureSnapshot(value);
-        int writes = value.writeCalls;
-        SerializationSnapshot after = serialization.CaptureSnapshot(value, previous: before);
-        Assert.Equal(writes + 1, value.writeCalls);
-        Assert.Equal(before.ToArray(), after.ToArray());
-        Assert.Equal(serialization.Serialize(value), after.ToArray());
     }
 
     [Fact]

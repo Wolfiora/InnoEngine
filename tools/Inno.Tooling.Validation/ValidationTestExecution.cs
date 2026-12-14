@@ -95,6 +95,15 @@ public sealed class ValidationTestExecution
         ];
         environment.Add("DOTNET_HOST_PATH", dotnet);
         string[] assemblyEnvironment = environment.SelectMany(item => new[] { "--environment", item.Key + "=" + item.Value }).ToArray();
+        string progress = Path.Combine(results, "test-progress.log");
+        string[] diagnostics =
+        [
+            "--blame",
+            "--test-adapter-path",
+            Path.GetDirectoryName(logger)!,
+            "--logger",
+            "InnoProgress;Progress=" + progress
+        ];
         string[] settings =
         [
             "--",
@@ -117,7 +126,7 @@ public sealed class ValidationTestExecution
                 "--disable-build-servers",
                 "-m:1",
                 "-nr:false",
-                "--blame",
+                ..diagnostics,
                 "--filter",
                 "ProcessIsolation!=Required",
                 "--logger",
@@ -131,7 +140,7 @@ public sealed class ValidationTestExecution
                     .Select(pair => "-p:" + pair.Key + "=" + pair.Value),
                 ..sharedEnvironment,
                 ..settings
-            ], root, sharedLog, cancellationToken: cancellationToken).ConfigureAwait(false);
+            ], root, sharedLog, progressFile: progress, cancellationToken: cancellationToken).ConfigureAwait(false);
             Record("Shared", solution);
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
@@ -231,7 +240,7 @@ public sealed class ValidationTestExecution
                             assemblies[owner],
                             "--filter",
                             "(ProcessIsolation=Required)&(FullyQualifiedName=" + name + ")",
-                            "--blame",
+                            ..diagnostics,
                             "--logger",
                             "trx;LogFileName=" + id + ".trx",
                             "--logger",
@@ -243,6 +252,7 @@ public sealed class ValidationTestExecution
                         ],
                         root,
                         Path.Combine(results, id + ".log"),
+                        progressFile: progress,
                         cancellationToken: cancellationToken
                     ).ConfigureAwait(false);
                     Verify(Path.Combine(results, id + ".trx"), name);

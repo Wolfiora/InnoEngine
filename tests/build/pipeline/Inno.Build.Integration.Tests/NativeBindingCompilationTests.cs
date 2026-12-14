@@ -157,7 +157,7 @@ public sealed class NativeBindingCompilationTests
                 },
                 new Dictionary<string, NativeLibraryKind> { [project] = NativeLibraryKind.Shared }
             );
-            (int reused, string reuseOutput) = await BuildAsync(project, ["-p:InnoNativeBindingSelection=" + selection]);
+            (int reused, string reuseOutput) = await BuildAsync(project, ["--no-restore", "-p:InnoNativeBindingSelection=" + selection]);
             Assert.True(reused == 0, reuseOutput);
             Assert.Equal(
                 selected,
@@ -202,7 +202,10 @@ public sealed class NativeBindingCompilationTests
             XDocument staticProject = XDocument.Load(project);
             staticProject.Root!.Add(new XElement("ItemGroup", new XElement("Compile", new XAttribute("Include", bootstrap))));
             staticProject.Save(project);
-            (int staticExit, string staticOutput) = await BuildAsync(project, ["-p:InnoNativeBindingSelection=" + staticSelection]);
+            (int staticExit, string staticOutput) = await BuildAsync(
+                project,
+                ["--no-restore", "-p:InnoNativeBindingSelection=" + staticSelection]
+            );
             Assert.True(staticExit == 0, staticOutput);
             staticProject.Root!.Elements("ItemGroup").Last().Remove();
             staticProject.Save(project);
@@ -211,7 +214,7 @@ public sealed class NativeBindingCompilationTests
 
             (int rejected, string failure) = await BuildAsync(
                 project,
-                ["-p:InnoNativeBindingSelection=" + Path.Combine(root, "absent-selection.props")]
+                ["--no-restore", "-p:InnoNativeBindingSelection=" + Path.Combine(root, "absent-selection.props")]
             );
             Assert.NotEqual(0, rejected);
             Assert.Contains("The selected native binding manifest is missing", failure);

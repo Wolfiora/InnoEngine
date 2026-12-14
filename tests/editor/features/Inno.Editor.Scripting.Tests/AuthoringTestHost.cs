@@ -7,6 +7,7 @@ using Inno.Adapter.Serialization.DotNet;
 using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
+using Inno.Scripting.Compiler;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 
@@ -32,6 +33,11 @@ internal sealed class AuthoringTestHost
         {
             var probe = new PluginExecutionWorker(pluginProject, scenario, entry.CreateHost, entry.CreateModuleSource);
             return probe.Run();
+        }
+        if (arguments is ["--script-compiler", string compilerProject])
+        {
+            new ScriptCompilerWorker(compilerProject, static _ => throw new NotSupportedException()).RunAsync().GetAwaiter().GetResult();
+            return 0;
         }
         return arguments is ["--script-authoring", string directory] ? entry.Run(directory, CancellationToken.None) : 1;
     }

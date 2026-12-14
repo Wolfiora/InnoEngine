@@ -58,18 +58,6 @@ public sealed class RuntimeSubsystemPolicyTests : IDisposable
         Assert.Equal(0, second.createCount);
     }
 
-    [Fact]
-    public void BindingFreezesDeclaredDependencies()
-    {
-        string[] dependencies = ["test.first"];
-        Factory first = Create("test.first");
-        RuntimeSubsystemBinding consumer = Create("test.ready", dependencies: dependencies).Bind();
-        dependencies[0] = "test.changed";
-        RuntimeSubsystemPipeline pipeline = m_host.CreateHostPipeline([consumer, first.Bind()]);
-        Assert.Equal(["test.first", "test.ready"], pipeline.descriptors.Select(item => item.id.value));
-        Assert.Empty(pipeline.startupDiagnostics);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

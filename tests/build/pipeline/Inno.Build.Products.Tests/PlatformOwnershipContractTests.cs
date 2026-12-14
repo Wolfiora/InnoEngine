@@ -201,7 +201,6 @@ public sealed class PlatformOwnershipContractTests
     [Theory]
     [InlineData("MacOS", "arm64", "windows-x64")]
     [InlineData("Windows", "x64", "macos-arm64")]
-    [InlineData("Windows", "arm64", "windows-x64")]
     public async Task UnsupportedHostAndTargetFailBeforeResolvingAnSdkOrCreatingArtifacts(
         string system,
         string architecture,

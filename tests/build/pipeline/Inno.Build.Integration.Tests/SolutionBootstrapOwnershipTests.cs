@@ -38,7 +38,7 @@ public sealed class SolutionBootstrapOwnershipTests
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(1));
             using var output = new StringWriter();
             using var error = new StringWriter();
-            Exception? failure = await Record.ExceptionAsync(() => m_toolchainEnvironment.RunAsync(
+            Exception? failure = await Record.ExceptionAsync(() => new ToolchainEnvironment(allowParallelism: false).RunAsync(
                 host,
                 [
                     "clean",

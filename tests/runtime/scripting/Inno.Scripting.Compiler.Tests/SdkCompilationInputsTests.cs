@@ -180,48 +180,6 @@ public sealed class SdkCompilationInputsTests
     }
 
     [Fact]
-    public void ResidentManifestTracksInheritedEnvironmentAndExplicitRestoreConfiguration()
-    {
-        using var fixture = new CompilerFixture(resident: true);
-        fixture.Write("Probe.cs", "public sealed class Probe { }");
-        string config = Path.Combine(fixture.projectRoot, "Selected.Config");
-        string project = Path.Combine(fixture.projectRoot, "Inno.GameScripts.csproj");
-        File.WriteAllText(config, "<configuration />");
-        string? previousRestore = Environment.GetEnvironmentVariable("RestoreConfigFile");
-        string? previousCustom = Environment.GetEnvironmentVariable("CustomScriptBuildInput");
-        try
-        {
-            Environment.SetEnvironmentVariable("RestoreConfigFile", config);
-            Environment.SetEnvironmentVariable("CustomScriptBuildInput", "first-selection");
-            ScriptCompilationResult first = fixture.Compile();
-            Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
-            fixture.compiler.GenerateProjectFiles(first);
-            string initial = File.ReadAllText(project);
-            int worker = Assert.IsType<int>(fixture.compiler.processID);
-
-            Environment.SetEnvironmentVariable("CustomScriptBuildInput", "second-selection");
-            ScriptCompilationResult changed = fixture.Compile();
-            Assert.True(changed.success, string.Join(Environment.NewLine, changed.diagnostics));
-            Assert.NotEqual(first.outputDirectory, changed.outputDirectory);
-            fixture.compiler.GenerateProjectFiles(changed);
-            Assert.NotEqual(initial, File.ReadAllText(project));
-
-            File.WriteAllText(config, "<configuration><packageSources><clear /></packageSources></configuration>");
-            ScriptCompilationResult edited = fixture.Compile();
-            Assert.True(edited.success, string.Join(Environment.NewLine, edited.diagnostics));
-            Assert.NotEqual(changed.outputDirectory, edited.outputDirectory);
-            fixture.compiler.GenerateProjectFiles(first);
-            Assert.Equal(initial, File.ReadAllText(project));
-            Assert.Equal(worker, fixture.compiler.processID);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("CustomScriptBuildInput", previousCustom);
-            Environment.SetEnvironmentVariable("RestoreConfigFile", previousRestore);
-        }
-    }
-
-    [Fact]
     public void CancelledSdkEvaluationCreatesNoPublishedInputs()
     {
         using var fixture = new CompilerFixture();

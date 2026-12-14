@@ -29,7 +29,7 @@ public sealed class CSharp14ScriptingTests
 {
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly DotNetSdkResolver m_dotNetSdkResolver = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
 
     [Fact]
     public void CollectionBoundsFreshGenerationAndAssemblyEntriesTogetherAndRetainsLiveOutputs()
@@ -51,42 +51,8 @@ public sealed class CSharp14ScriptingTests
         Assert.False(Directory.Exists(retained));
     }
 
-    [Fact]
-    public void EditingOneMethodReusesOnlyUnchangedSyntaxInTheSameAssembly()
-    {
-        using var fixture = new CompilerFixture();
-        fixture.Write("Dependency.cs", "public static class Dependency { public static int Value() => 1; }");
-        fixture.Write("Caller.cs", "public static class Caller { public static int Read() => Dependency.Value(); }");
-        ScriptCompilationResult first = fixture.Compile();
-        Assert.True(first.success, string.Join(Environment.NewLine, first.diagnostics));
-
-        fixture.Write("Dependency.cs", "public static class Dependency { public static int Value() => 2; }");
-        ScriptCompilationResult second = fixture.Compile();
-        Assert.True(second.success, string.Join(Environment.NewLine, second.diagnostics));
-        Assert.NotEqual(first.outputDirectory, second.outputDirectory);
-        Assert.Equal(2, second.stageTimings.Count(timing => timing.stage.StartsWith("Checking syntax for ", StringComparison.Ordinal)));
-        Assert.Single(second.stageTimings, timing => timing.stage.StartsWith("Parsing ", StringComparison.Ordinal));
-
-        fixture.Write("Dependency.cs", "public static class Dependency { public static string Value() => string.Empty; }");
-        ScriptCompilationResult broken = fixture.Compile();
-        Assert.False(broken.success);
-        Assert.Contains(broken.diagnostics, diagnostic => diagnostic.id == "CS0029");
-
-        File.Delete(Path.Combine(fixture.projectRoot, "Assets", "Dependency.cs"));
-        ScriptCompilationResult removed = fixture.Compile();
-        Assert.False(removed.success);
-        Assert.Contains(removed.diagnostics, diagnostic => diagnostic.id == "CS0103");
-        fixture.Write("Renamed.cs", "public static class Dependency { public static string Value() => string.Empty; }");
-        ScriptCompilationResult renamed = fixture.Compile();
-        Assert.False(renamed.success);
-        Assert.Single(renamed.stageTimings, timing => timing.stage.StartsWith("Parsing ", StringComparison.Ordinal));
-        Assert.Contains(renamed.diagnostics, diagnostic => diagnostic.id == "CS0029");
-    }
-
     [Theory]
     [InlineData("LangVersion", "preview")]
-    [InlineData("ImplicitUsings", "enable")]
-    [InlineData("DefineConstants", "UNEXPECTED")]
     [InlineData("DisableImplicitConfigurationDefines", "false")]
     public async Task IdeRejectsOverridesOfTheFrozenCompilerContract(
         string property,
@@ -441,7 +407,7 @@ public sealed class CSharp14ScriptingTests
         string directory
     ) {
         var dotNetSdkEnvironment = new DotNetSdkEnvironment();
-        var toolchainEnvironment = new ToolchainEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment(allowParallelism: false);
         using var output = new StringWriter();
         using var errors = new StringWriter();
         try

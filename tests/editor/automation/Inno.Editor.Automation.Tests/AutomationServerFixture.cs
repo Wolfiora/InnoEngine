@@ -19,12 +19,15 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
     private readonly CancellationTokenSource m_stopping = new();
     private readonly TaskCompletionSource<EditorAutomationSession> m_ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource m_finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TimeProvider m_artifactClock;
 
     internal AutomationServerFixture(
         string projectDirectory,
         string discovery,
-        int cacheBytes = 16 * 1024 * 1024
+        int cacheBytes = 16 * 1024 * 1024,
+        TimeProvider? artifactClock = null
     ) {
+        m_artifactClock = artifactClock ?? TimeProvider.System;
         var owner = new Thread(() => Run(projectDirectory, discovery, cacheBytes))
         {
             IsBackground = true,
@@ -121,7 +124,8 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
                     {
                         projectDirectory = projectDirectory,
                         discoveryDirectory = discovery,
-                        responseCacheBytes = cacheBytes
+                        responseCacheBytes = cacheBytes,
+                        artifactClock = m_artifactClock
                     },
                     runtime.interactions
                 )

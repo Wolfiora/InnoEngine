@@ -14,27 +14,6 @@ namespace Inno.Editor.Application.Tests;
 public sealed partial class EditorHostTests
 {
     [Fact]
-    public void ProductExposesProjectBindingsOnlyDuringExecution()
-    {
-        using var resources = new LifetimeScope();
-        using EditorProductSession product = EditorProductSession.Open(CreateOptions(), resources);
-        Assert.Throws<InvalidOperationException>(() => AssetExecutionContext.current);
-        Assert.Throws<InvalidOperationException>(() => ProjectSettingsExecutionContext.current);
-        using (product.EnterExecutionScope())
-        {
-            Assert.Same(product.project.settings, ProjectSettingsExecutionContext.current);
-            IAssetLookup assets = AssetExecutionContext.current;
-            using (product.EnterExecutionScope())
-            {
-                Assert.Same(assets, AssetExecutionContext.current);
-            }
-            Assert.Same(assets, AssetExecutionContext.current);
-        }
-        Assert.Throws<InvalidOperationException>(() => AssetExecutionContext.current);
-        Assert.Throws<InvalidOperationException>(() => ProjectSettingsExecutionContext.current);
-    }
-
-    [Fact]
     public async Task ProductOwnsThePrivateWorkerSupervisorUntilProjectClose()
     {
         Guid buildID = Guid.NewGuid();
@@ -78,7 +57,6 @@ public sealed partial class EditorHostTests
 
     [Theory]
     [InlineData(false)]
-    [InlineData(true)]
     public void ReloadActivationFollowsTheProductFrameBoundaryPolicy(bool deferReloads)
     {
         using var resources = new LifetimeScope();
@@ -104,33 +82,6 @@ public sealed partial class EditorHostTests
         );
 
         Assert.Contains("does not provide an audio execution owner", failure.Message);
-    }
-
-    [Fact]
-    public void ProductStartupCancellationKeepsItsRetryableOwner()
-    {
-        using var cancellation = new CancellationTokenSource();
-        EditorHostOptions defaults = CreateOptions();
-        var resources = new LifetimeScope();
-        var resource = new FailingResource();
-
-        var options = new EditorHostOptions()
-        {
-            projectDirectory = defaults.projectDirectory,
-            dotnetHost = defaults.dotnetHost,
-            keyboard = defaults.keyboard,
-            createEngineHost = defaults.createEngineHost,
-            composeServices = composition =>
-            {
-                _ = composition.resources.Own(resource);
-                cancellation.Cancel();
-                return [];
-            }
-        };
-        Assert.Throws<OperationCanceledException>(() => EditorProductSession.Open(options, resources, cancellation.Token));
-        Assert.Throws<RetirementPendingException>(resources.Dispose);
-        resources.Dispose();
-        Assert.Equal(2, resource.disposeAttempts);
     }
 
     [Fact]

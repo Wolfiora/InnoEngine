@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using Xunit;
 using Inno.Build.Toolchains;
 using Inno.Core.IO;
@@ -15,7 +16,7 @@ namespace Inno.Scripting.Compiler.Tests;
 public sealed class IdeProjectIsolationTests
 {
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
-    private readonly ToolchainEnvironment m_toolchainEnvironment = new();
+    private readonly ToolchainEnvironment m_toolchainEnvironment = new(allowParallelism: false);
 
     /// <summary>
     /// Replaces a stale analyzer without modifying the image held by an existing IDE reader.
@@ -27,8 +28,8 @@ public sealed class IdeProjectIsolationTests
         fixture.Write("Counter.cs", "public sealed class Counter { }");
         Assert.True(fixture.Compile().success);
         fixture.compiler.GenerateProjectFiles();
-        string directory = Path.Combine(fixture.projectRoot, "Library", "IDE", "Analyzers");
-        string analyzer = Assert.Single(Directory.GetFiles(directory, "*.dll"));
+        string project = Path.Combine(fixture.projectRoot, "Inno.GameScripts.csproj");
+        string analyzer = ReadAnalyzerPath();
         byte[] expected = File.ReadAllBytes(analyzer);
         File.WriteAllText(analyzer, "stale");
         if (!OperatingSystem.IsWindows())
@@ -36,10 +37,20 @@ public sealed class IdeProjectIsolationTests
             File.SetUnixFileMode(analyzer, UnixFileMode.UserRead);
         }
         using var reader = new FileStream(analyzer, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+
         fixture.compiler.GenerateProjectFiles();
+
+        string replacement = ReadAnalyzerPath();
+        Assert.NotEqual(analyzer, replacement);
         Assert.Equal('s', (char)reader.ReadByte());
-        Assert.Equal(expected, File.ReadAllBytes(analyzer));
-        Assert.False(new FileInfo(analyzer).IsReadOnly);
+        Assert.True(File.Exists(analyzer));
+        Assert.Equal(expected, File.ReadAllBytes(replacement));
+        Assert.False(new FileInfo(replacement).IsReadOnly);
+
+        string ReadAnalyzerPath()
+            => Assert.IsType<XAttribute>(
+                Assert.Single(XDocument.Load(project).Descendants("Analyzer")).Attribute("Include")
+            ).Value;
     }
 
     /// <summary>

@@ -58,7 +58,7 @@ internal sealed class TaskHostPublicationProcess : IAsyncDisposable
     internal static async Task<TaskHostPublicationProcess> StartAsync(string root)
     {
         var dotNetSdkEnvironment = new DotNetSdkEnvironment();
-        var toolchainEnvironment = new ToolchainEnvironment();
+        var toolchainEnvironment = new ToolchainEnvironment(allowParallelism: false);
         string identity = Guid.NewGuid().ToString("N");
         string worker = Path.Combine(root, "workers", identity);
         Directory.CreateDirectory(worker);

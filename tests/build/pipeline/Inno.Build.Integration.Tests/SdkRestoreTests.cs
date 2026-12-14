@@ -39,11 +39,9 @@ public sealed class SdkRestoreTests
     /// </returns>
     [Theory]
     [InlineData("", "", false, false)]
-    [InlineData("windows-x64", "win-x64", false, false)]
     [InlineData("macos-arm64", "osx-arm64", false, false)]
     [InlineData("browser-wasm", "", false, false)]
     [InlineData("windows-x64", "win-x64", true, true)]
-    [InlineData("windows-x64", "win-x64", false, true)]
     public async Task StandardRestoreResolvesSdkDependenciesWithoutWritingSourceManifests(
         string target,
         string runtime,

@@ -15,6 +15,24 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class ToolchainEnvironment
 {
+    private readonly bool? m_allowParallelism;
+
+    /// <summary>
+    /// Creates a runner using the default process profile for each executable.
+    /// </summary>
+    public ToolchainEnvironment() {}
+
+    /// <summary>
+    /// Creates a runner using the workload's declared process profile.
+    /// </summary>
+    /// <param name="allowParallelism">
+    /// Allows optional parallelism, or reserves one unit for each single-node operation.
+    /// </param>
+    public ToolchainEnvironment(bool allowParallelism)
+    {
+        m_allowParallelism = allowParallelism;
+    }
+
     /// <summary>
     /// Runs a child build using a complete argument string, without a shell.
     /// </summary>
@@ -541,10 +559,7 @@ public sealed class ToolchainEnvironment
         }
     }
 
-    private static IReadOnlyDictionary<string, string?> CaptureEnvironmentOverrides(IReadOnlyDictionary<string, string> environment)
-        => environment.ToDictionary(static entry => entry.Key, static entry => (string?)entry.Value, StringComparer.OrdinalIgnoreCase);
-
-    private static async Task RunCoreAsync(
+    private async Task RunCoreAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         string workingDirectory,
@@ -560,7 +575,7 @@ public sealed class ToolchainEnvironment
         await RunProcessAsync(start, environment, standardOutput, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task RunProcessAsync(
+    private async Task RunProcessAsync(
         ProcessStartInfo start,
         IReadOnlyDictionary<string, string?>? environment,
         TextWriter standardOutput,
@@ -587,10 +602,9 @@ public sealed class ToolchainEnvironment
             }
         }
         cancellationToken.ThrowIfCancellationRequested();
-        bool dotnet = Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
-        await using OwnedProcess child = await JobResourceManager.instance.StartProcessAsync(
+        await using OwnedProcess child = await JobResourceManager.instance.StartToolProcessAsync(
             start,
-            quota: dotnet ? Math.Min(4, JobResourceManager.instance.processCapacity) : 1,
+            m_allowParallelism ?? Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase),
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
         Task output = ForwardAsync(child.process.StandardOutput, standardOutput);
@@ -601,6 +615,9 @@ public sealed class ToolchainEnvironment
             throw new InvalidOperationException($"'{start.FileName}' failed with exit code {code}.");
         }
     }
+
+    private static IReadOnlyDictionary<string, string?> CaptureEnvironmentOverrides(IReadOnlyDictionary<string, string> environment)
+        => environment.ToDictionary(static entry => entry.Key, static entry => (string?)entry.Value, StringComparer.OrdinalIgnoreCase);
 
     private static async Task ForwardAsync(
         StreamReader source,

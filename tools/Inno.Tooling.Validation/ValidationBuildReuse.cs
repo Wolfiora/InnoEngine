@@ -45,6 +45,7 @@ internal sealed class ValidationBuildReuse
             ],
             plan.root,
             log,
+            allowParallelism: false,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
         string output = await File.ReadAllTextAsync(log, cancellationToken).ConfigureAwait(false);

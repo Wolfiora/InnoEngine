@@ -1,10 +1,12 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 using Inno.Build.Toolchains;
+using Inno.Core.Jobs;
 using Inno.Testing.Source;
 using Inno.Testing.Validation;
 
@@ -59,6 +61,7 @@ public sealed class EditorJourneyProtocolTests
         (string name, string scenario, string? diagnostic)[] cases =
         [
             ("valid", "Workflows", null),
+            ("insufficient-quota", "Workflows", "requires at least two process slots"),
             ("missing-evidence", "Workflows", "did not complete the journey"),
             ("missing-stage", "Workflows", "Expected eight completed workflow stages"),
             ("failed-process", "Workflows", "exited with code 3"),
@@ -86,36 +89,39 @@ public sealed class EditorJourneyProtocolTests
                 continue;
             }
             string output = repository.PathOf("artifacts/" + scenario + "-" + name);
-            var env = new System.Collections.Generic.Dictionary<string, string?>
+            var start = new ProcessStartInfo(repository.dotnet)
             {
-                ["INNO_JOURNEY_PROTOCOL_CASE"] = name,
-                ["INNO_JOURNEY_PROTOCOL_SCENARIO"] = scenario,
-                ["INNO_JOURNEY_DOTNET"] = repository.dotnet
+                WorkingDirectory = engine
             };
-            Exception? failure = await Record.ExceptionAsync(() => m_toolchainEnvironment.RunAsync(
-                repository.dotnet,
-                [
-                    journey,
-                    scenario,
-                    "--editor",
-                    app,
-                    "--engine-root",
-                    engine,
-                    "--output",
-                    output,
-                    "--dotnet",
-                    appKit
-                    ? cocoa
-                    : repository.dotnet,
-                    "--graphics-api",
-                    "ProtocolFixture",
-                    "--timeout-seconds",
-                    appKit ? "30" : name == "timeout" ? "1" : "8"
-                ],
+            start.Environment["INNO_JOURNEY_PROTOCOL_CASE"] = name;
+            start.Environment["INNO_JOURNEY_PROTOCOL_SCENARIO"] = scenario;
+            start.Environment["INNO_JOURNEY_DOTNET"] = repository.dotnet;
+            string[] arguments =
+            [
+                journey,
+                scenario,
+                "--editor",
+                app,
+                "--engine-root",
                 engine,
-                env,
+                "--output",
+                output,
+                "--dotnet",
+                appKit ? cocoa : repository.dotnet,
+                "--graphics-api",
+                "ProtocolFixture",
+                "--timeout-seconds",
+                appKit ? "30" : name == "timeout" ? "1" : "8"
+            ];
+            foreach (string argument in arguments)
+            {
+                start.ArgumentList.Add(argument);
+            }
+            ProcessOutput process = await JobResourceManager.instance.RunProcessAsync(
+                start,
+                name == "insufficient-quota" ? 1 : 2,
                 cancellation.Token
-            ));
+            );
             using JsonDocument result = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(output, "result.json")));
             string expected = diagnostic == null ? "Passed" : "Failed";
             string? status = result.RootElement.GetProperty("status").GetString();
@@ -123,14 +129,14 @@ public sealed class EditorJourneyProtocolTests
             Assert.True(status == expected, $"{name}/{scenario}: expected {expected}, reported {status}. {detail}");
             if (diagnostic == null)
             {
-                Assert.Null(failure);
+                Assert.True(process.exitCode == 0, process.error);
                 string assets = Path.Combine(output, "Project", "Assets");
                 Assert.Empty(Directory.EnumerateFiles(assets, "*.editor.cs", SearchOption.AllDirectories));
                 Assert.Equal(scenario == "Workflows", File.Exists(Path.Combine(assets, "Acceptance", "WorkflowState.cs")));
             }
             else
             {
-                Assert.NotNull(failure);
+                Assert.NotEqual(0, process.exitCode);
                 Assert.Contains(diagnostic, result.RootElement.GetProperty("diagnostic").GetString());
             }
         }

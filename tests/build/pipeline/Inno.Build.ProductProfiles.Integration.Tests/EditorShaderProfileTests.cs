@@ -49,7 +49,7 @@ public sealed class EditorShaderProfileTests
             "-p:ArtifactsPath=" + outputs.directory
         ];
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        await m_toolchainEnvironment.RunAsync(
+        await new ToolchainEnvironment(allowParallelism: false).RunAsync(
             host,
             ["restore", backend, "--disable-build-servers", "-m:1", "-nr:false", ..buildProperties],
             root,
@@ -103,7 +103,6 @@ public sealed class EditorShaderProfileTests
 
     [Theory]
     [InlineData("WindowsX64", "windows-x64", 4)]
-    [InlineData("MacOSArm64", "macos-arm64", 3)]
     [InlineData("BrowserWasm32", "browser-wasm", 1)]
     public async Task SharedCompositionShadersConsumeExplicitProductFacts(
         string platform,

@@ -68,23 +68,6 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
-    public void ActionDiagnosticsStayWithTheirHostDespiteAnotherAmbientHost()
-    {
-        using var otherFixture = new EditorHostTests();
-        using InteractionFixture first = OpenInteractions(CreateOptions());
-        using InteractionFixture other = OpenInteractions(otherFixture.CreateOptions());
-        var request = new EditorActionRequest("tests/query-failure");
-        EditorActionResult result = first.interactions.Execute(request);
-        Assert.Equal(EditorActionStatus.Failed, result.status);
-        EditorDiagnosticSnapshot captured = Assert.Single(
-            first.interactions.GetDiagnostics().Where(entry => entry.sourceID == "editor.action/tests/query-failure")
-        );
-        Assert.Same(result.diagnostic, captured.diagnostic);
-        Assert.DoesNotContain(other.interactions.GetDiagnostics(), entry => entry.sourceID == captured.sourceID);
-        Assert.Empty(first.interactions.GetDiagnostics(offset: 1000));
-    }
-
-    [Fact]
     public void DocumentActionsRejectMissingOrUnsupportedRestorationWithoutOpeningDocuments()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());

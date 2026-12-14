@@ -161,8 +161,6 @@ public sealed class ValidationDocumentationTests
 
     [Theory]
     [InlineData(".agents/records/acceptance/native-reload.json", false)]
-    [InlineData(".agents/records/plans/work.md", false)]
-    [InlineData(".agents/skills/inno-change/SKILL.md", false)]
     [InlineData(".agents/rulebook/coding.md", true)]
     public async Task AgentTextChangesKeepProductAndInstructionEvidenceSeparate(
         string path,

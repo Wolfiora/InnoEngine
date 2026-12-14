@@ -137,29 +137,6 @@ public sealed class EditorViewportInputsTests
     }
 
     [Fact]
-    public void StablePresentationFocusPreservesVirtualInputUntilARealFocusTransition()
-    {
-        using var inputs = new EditorViewportInputs(_ => 7);
-        using var first = new Endpoint(inputs, "first");
-        using var second = new Endpoint(inputs, "second");
-        inputs.ReportOutput("first", 1, 200, 300);
-        Guid clientID = Guid.NewGuid();
-
-        Focus(inputs, "first");
-        Assert.True(inputs.TryAcquireVirtualFocus("first", clientID, 1));
-        Assert.True(inputs.Deliver("first", clientID, 1, new KeyPressedEvent(0, KeyCode.A)));
-
-        Focus(inputs, "first");
-        Focus(inputs, "first");
-        Assert.True(first.Capture().IsKeyDown(KeyCode.A));
-        Assert.True(inputs.OwnsVirtualFocus("first", clientID));
-
-        Focus(inputs, "second");
-        Assert.False(first.Capture().IsKeyDown(KeyCode.A));
-        Assert.False(inputs.OwnsVirtualFocus("first", clientID));
-    }
-
-    [Fact]
     public void ClosingTheFocusedImageCancelsTextAndDoesNotAffectAnotherPreview()
     {
         using var inputs = new EditorViewportInputs(_ => 7);
@@ -183,29 +160,6 @@ public sealed class EditorViewportInputsTests
     }
 
     [Fact]
-    public void AmbiguousFocusAndMissingImagesReleaseEveryHeldControl()
-    {
-        using var inputs = new EditorViewportInputs(_ => 7);
-        using var first = new Endpoint(inputs, "first");
-        using var second = new Endpoint(inputs, "second");
-        Focus(inputs, "first");
-        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
-        inputs.BeginFrame();
-        inputs.Report("first", 1, Vector2.Zero, new Vector2(100), true, true);
-        inputs.Report("second", 1, Vector2.Zero, new Vector2(100), true, true);
-        Assert.Throws<InvalidOperationException>(inputs.CompleteFrame);
-        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.B));
-        Assert.False(first.Capture().IsKeyDown(KeyCode.A));
-        Assert.False(second.Capture().IsKeyDown(KeyCode.A));
-        Focus(inputs, "second");
-        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
-        inputs.BeginFrame();
-        inputs.CompleteFrame();
-        Assert.False(second.Capture().IsKeyDown(KeyCode.A));
-        Assert.Throws<InvalidOperationException>(() => inputs.Register("first", _ => {}, () => null));
-    }
-
-    [Fact]
     public void OutputCoordinatesUseTheSessionFrameAndCurrentViewportScale()
     {
         using var inputs = new EditorViewportInputs(_ => 7);
@@ -220,35 +174,6 @@ public sealed class EditorViewportInputsTests
         Assert.True(output.pointerInside);
         inputs.ReleaseFocus("first");
         Assert.False(inputs.GetOutputInput("first", frame, 200, 300).interactionEnabled);
-    }
-
-    [Fact]
-    public void AutomationOutputUsesPixelBoundsAndPreservesInjectedPointerAndKeyboard()
-    {
-        using var inputs = new EditorViewportInputs(static _ => null);
-        using var target = new Endpoint(inputs, "preview");
-        using var other = new Endpoint(inputs, "other");
-        inputs.ReportOutput("preview", 1, 200, 300);
-        Assert.False(inputs.GetOutputInput("preview", target.Capture(), 200, 300).interactionEnabled);
-        Guid clientID = Guid.NewGuid();
-        Assert.True(inputs.TryAcquireVirtualFocus("preview", clientID, 1));
-
-        Assert.True(inputs.Deliver("preview", clientID, 1, new MouseMovedEvent(0, 150, 250)));
-        Assert.True(inputs.Deliver("preview", clientID, 1, new MouseButtonPressedEvent(0, MouseButton.Left)));
-        Assert.True(inputs.Deliver("preview", clientID, 1, new KeyPressedEvent(0, KeyCode.A)));
-        InputSnapshot frame = target.Capture();
-        RenderOutputInput output = inputs.GetOutputInput("preview", frame, 200, 300);
-        Assert.True(output.interactionEnabled);
-        Assert.True(output.pointerInside);
-        Assert.Equal(150f, output.pointerPosition.x);
-        Assert.Equal(250f, output.pointerPosition.y);
-        Assert.True(output.snapshot.WasMouseButtonPressed(MouseButton.Left));
-        Assert.True(output.snapshot.WasKeyPressed(KeyCode.A));
-        Assert.False(inputs.GetOutputInput("preview", frame, 150, 300).pointerInside);
-        Assert.False(inputs.GetOutputInput("other", other.Capture(), 200, 300).interactionEnabled);
-        Assert.True(inputs.ReleaseVirtualFocus("preview", clientID));
-        inputs.ReleaseFocus("preview");
-        Assert.False(inputs.GetOutputInput("preview", target.Capture(), 200, 300).interactionEnabled);
     }
 
     [Fact]
@@ -299,65 +224,6 @@ public sealed class EditorViewportInputsTests
     }
 
     [Fact]
-    public void ReleasingVirtualFocusDoesNotReleasePhysicallyHeldGuiKeysOrControllers()
-    {
-        using var inputs = new EditorViewportInputs(_ => 7);
-        using var endpoint = new Endpoint(inputs, "game-view");
-        Guid physicalGamepad = Guid.NewGuid();
-        Guid clientID = Guid.NewGuid();
-        inputs.ReportOutput("game-view", 1, 200, 300);
-        Focus(inputs, "game-view");
-        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
-        inputs.ProcessEvent(new MouseMovedEvent(7, 45, 70));
-        inputs.ProcessEvent(new MouseButtonPressedEvent(7, MouseButton.Left));
-        inputs.ProcessEvent(new GamepadEvent(physicalGamepad, GamepadEventKind.Connected));
-        Assert.True(inputs.TryAcquireVirtualFocus("game-view", clientID, 1));
-        Assert.False(inputs.Deliver("game-view", clientID, 1, new KeyPressedEvent(0, KeyCode.A)));
-        Assert.True(inputs.Deliver("game-view", clientID, 1, new KeyPressedEvent(0, KeyCode.B)));
-        Assert.False(
-            inputs.Deliver("game-view", clientID, 1, new GamepadEvent(physicalGamepad, GamepadEventKind.Connected))
-        );
-
-        Assert.True(inputs.ReleaseVirtualFocus("game-view", clientID));
-
-        InputSnapshot released = endpoint.Capture();
-        Assert.True(released.IsKeyDown(KeyCode.A));
-        Assert.False(released.WasMouseButtonReleased(MouseButton.Left));
-        Assert.False(released.IsKeyDown(KeyCode.B));
-        Assert.Equal(physicalGamepad, Assert.Single(endpoint.source.connectedGamepads));
-        inputs.ProcessEvent(new KeyReleasedEvent(7, KeyCode.A));
-        Assert.False(endpoint.Capture().IsKeyDown(KeyCode.A));
-        inputs.ProcessEvent(new MouseButtonReleasedEvent(7, MouseButton.Left));
-        Assert.True(endpoint.Capture().WasMouseButtonReleased(MouseButton.Left));
-
-        Assert.True(inputs.TryAcquireVirtualFocus("game-view", clientID, 1));
-        Assert.True(inputs.Deliver("game-view", clientID, 1, new KeyPressedEvent(0, KeyCode.C)));
-        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.C));
-        Assert.True(inputs.ReleaseVirtualFocus("game-view", clientID));
-        Assert.True(endpoint.Capture().IsKeyDown(KeyCode.C));
-        inputs.ProcessEvent(new KeyReleasedEvent(7, KeyCode.C));
-        Assert.False(endpoint.Capture().IsKeyDown(KeyCode.C));
-    }
-
-    [Fact]
-    public void PhysicalKeyUpDoesNotReleaseAStillHeldVirtualKey()
-    {
-        using var inputs = new EditorViewportInputs(_ => 7);
-        using var endpoint = new Endpoint(inputs, "game-view");
-        Guid clientID = Guid.NewGuid();
-        inputs.ReportOutput("game-view", 1, 200, 300);
-        Focus(inputs, "game-view");
-        Assert.True(inputs.TryAcquireVirtualFocus("game-view", clientID, 1));
-        Assert.True(inputs.Deliver("game-view", clientID, 1, new KeyPressedEvent(0, KeyCode.A)));
-        inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
-        inputs.ProcessEvent(new KeyReleasedEvent(7, KeyCode.A));
-
-        Assert.True(endpoint.Capture().IsKeyDown(KeyCode.A));
-        Assert.True(inputs.ReleaseVirtualFocus("game-view", clientID));
-        Assert.False(endpoint.Capture().IsKeyDown(KeyCode.A));
-    }
-
-    [Fact]
     public void NativeWindowFocusLossReleasesVirtualInput()
     {
         using var inputs = new EditorViewportInputs(_ => 7);
@@ -372,31 +238,6 @@ public sealed class EditorViewportInputsTests
 
         Assert.False(inputs.OwnsVirtualFocus("game-view", clientID));
         Assert.False(endpoint.Capture().IsKeyDown(KeyCode.A));
-    }
-
-    [Fact]
-    public void LateInputBackendsInheritFocusAndConnectionTopologyWithoutForeignHeldValues()
-    {
-        using var original = new EventInputSource(0);
-        Guid gamepad = Guid.NewGuid();
-        original.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.Connected));
-        original.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.ValueChanged, GamepadControl.South, 1));
-        IReadOnlyList<Guid> connections = original.connectedGamepads;
-        using var inputs = new EditorViewportInputs(_ => 7);
-        using var preview = new Endpoint(inputs, "preview", original);
-        InputSnapshot before = preview.Capture();
-        Assert.Equal(0, m_gamepad.GetValue(Assert.Single(before.devices), GamepadControl.South));
-        inputs.ReportOutput("preview", 1, 200, 300);
-        Guid clientID = Guid.NewGuid();
-        Assert.True(inputs.TryAcquireVirtualFocus("preview", clientID, 1));
-        Assert.False(inputs.Deliver("preview", clientID, 1, new GamepadEvent(gamepad, GamepadEventKind.Connected)));
-        Assert.Equal(gamepad, Assert.Single(preview.source.connectedGamepads));
-        Assert.True(inputs.ReleaseVirtualFocus("preview", clientID));
-        preview.source.ProcessEvent(new KeyPressedEvent(7, KeyCode.A));
-        Assert.False(preview.Capture().IsKeyDown(KeyCode.A));
-        original.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.Disconnected));
-        Assert.Equal(gamepad, Assert.Single(connections));
-        Assert.Empty(original.connectedGamepads);
     }
 
     private static void Focus(

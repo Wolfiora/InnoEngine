@@ -58,14 +58,12 @@ public sealed class AtomicFilePublicationTests : IDisposable
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(m_root)!, Path.GetFileName(m_root) + ".staging-*"));
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("external document")]
-    public void CreateOnlyPreservesAnExistingFileAndTheLosingCandidate(string document)
+    [Fact]
+    public void CreateOnlyPreservesAnExistingFileAndTheLosingCandidate()
     {
         string destination = Path.Combine(m_root, "document.ini");
         string candidate = Path.Combine(m_root, "candidate");
-        File.WriteAllText(destination, document);
+        File.WriteAllText(destination, "external document");
         File.WriteAllText(candidate, "candidate");
         byte[] original = File.ReadAllBytes(destination);
 

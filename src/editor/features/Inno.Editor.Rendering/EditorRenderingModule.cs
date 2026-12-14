@@ -10,6 +10,7 @@ using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.References;
 using Inno.Rendering;
+using Inno.Rendering.Assets;
 using Inno.Rendering.Runtime;
 using Inno.Scripting.Api;
 
@@ -41,6 +42,7 @@ public sealed class EditorRenderingModule : EditorModule
     private readonly EditorViewportContributorRegistry m_contributors;
     private readonly EditorGizmoProviderRegistry m_gizmos;
     private EditorContext? m_context;
+    private long m_imageRevision;
 
     /// <summary>
     /// Creates the composition host around stable rendering and interaction services.
@@ -421,6 +423,66 @@ public sealed class EditorRenderingModule : EditorModule
         }
         SetCompositionFailures(viewportID, failures);
     }
+
+    /// <summary>
+    /// Copies a worker image into a reusable composition for an isolated viewport.
+    /// </summary>
+    /// <param name="viewportID">
+    /// The receiving viewport.
+    /// </param>
+    /// <param name="width">
+    /// Pixel width.
+    /// </param>
+    /// <param name="height">
+    /// Pixel height.
+    /// </param>
+    /// <param name="pixels">
+    /// Top-down packed sRGB RGBA8 image.
+    /// </param>
+    /// <returns>
+    /// A composition owned by this viewport until its next rendered image.
+    /// </returns>
+    public EditorViewportComposition CreateImage(
+        string viewportID,
+        int width,
+        int height,
+        ReadOnlySpan<byte> pixels
+    ) {
+        if (pixels.Length != checked(width * height * 4))
+        {
+            throw new ArgumentException("The image does not match the viewport dimensions.", nameof(pixels));
+        }
+        const string ID = EditorViewportUploadPipeline.ID;
+        const RenderTextureFormat FORMAT = RenderTextureFormat.RGBA8Srgb;
+        var data = new RenderFrameData();
+        data.Set(
+            EditorViewportUploadPipeline.CHANNEL,
+            new EditorViewportUploadPipeline.Image(
+                viewportID,
+                checked(++m_imageRevision),
+                new RenderTextureDescriptor(width, height, FORMAT, RenderTextureUsage.Sampled | RenderTextureUsage.CopySource),
+                new RenderTextureSubresourceData(0, 0, pixels)
+            )
+        );
+        return new EditorViewportComposition(
+            viewportID,
+            width,
+            height,
+            FORMAT,
+            [new EditorViewportLayer(ID, new RenderPipelineAsset { pipelineTypeId = ID }, data, 0)]
+        );
+    }
+
+    /// <summary>
+    /// Submits an isolated viewport composition to the active host.
+    /// </summary>
+    /// <param name="composition">
+    /// The detached image composition for this frame.
+    /// </param>
+    /// <returns>
+    /// The renderer's current output and readiness.
+    /// </returns>
+    public EditorViewportOutput SubmitImage(EditorViewportComposition composition) => m_host.Submit(composition);
 
     /// <summary>
     /// Builds, composes, submits, and returns one host-owned offscreen viewport.
