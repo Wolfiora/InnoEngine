@@ -630,6 +630,23 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(playback, ReadAnimator(7f, true));
             Assert.True(State().paused);
             Assert.Equal("510", world.ReadProperty(target, "count"));
+            EditorObjectReference currentPlayer = Assert.Single(
+                playQueries.GetObjects(Assert.Single(playQueries.GetScenes()).reference),
+                item => item.reference.persistentID == player.persistentID
+            ).reference;
+            EditorObjectReference boundTransform = playQueries.GetComponents(currentPlayer)
+                .Single(item => item.typeName == typeof(Transform).FullName).reference;
+            string originalPosition = Assert.IsType<string>(world.ReadProperty(boundTransform.persistentID, "localPosition"));
+            using ScenePropertyProjectionInterest drawerInterest = playQueries.TrackPropertyProjection();
+            drawerInterest.SetTargets([boundTransform]);
+            PumpUntil(() => playQueries.GetProperties(boundTransform).Any(item => item.inspection.name == "localPosition"));
+            ScenePropertySnapshot boundPosition = playQueries.GetProperties(boundTransform)
+                .Single(item => item.inspection.name == "localPosition");
+            Assert.Equal(originalPosition, boundPosition.json);
+            bool submitted = false;
+            (EditorPanelContent queuedDrawer, Action queuedClick) = OpenPositionDrawer(boundPosition, _ => submitted = true);
+            queuedClick();
+            Assert.False(submitted);
             WriteScript("20", allowCountEdits: false);
             PumpUntil(() => world.isPreparing);
             SetParameter(speed with { defaultFloat = 9f });
@@ -642,6 +659,11 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(playback, ReadAnimator(9f, true));
             Assert.Equal("500", world.ReadProperty(target, "count"));
             AssertRetiredProperty(edited);
+            Assert.False(actions.AdvancePropertyDrawer(queuedDrawer));
+            queuedClick();
+            Assert.False(actions.AdvancePropertyDrawer(queuedDrawer));
+            Assert.False(submitted);
+            Assert.Equal(originalPosition, world.ReadProperty(boundTransform.persistentID, "localPosition"));
             PumpUntil(() => actions.GetHistory().canUndo);
             Assert.Equal(beforePropertyHandoff.undoCount, actions.GetHistory().undoCount);
             FinishEdit(new EditorActionRequest("editor/undo", []));
@@ -744,6 +766,33 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(default, animator.playbackStatus);
             Assert.True(animator.TryGetFloat(speed.id, out float authored));
             Assert.Equal(2f, authored);
+
+            (EditorPanelContent drawer, Action click) OpenPositionDrawer(
+                ScenePropertySnapshot position,
+                Action<string> submit
+            ) {
+                EditorObjectReference transform = position.target;
+                EditorPanelContent drawer = Assert.IsType<EditorPanelContent>(
+                    actions.OpenPropertyDrawer(
+                        typeof(Transform),
+                        new EditorInspectorTarget(reference: transform),
+                        position.inspection.name,
+                        position.json!,
+                        submit,
+                        () => State().paused && playQueries.FindHierarchyTarget(transform) is not null
+                    )
+                );
+                Action? click = null;
+                drawer.Present(
+                    _ => throw new InvalidOperationException(),
+                    (
+                        _,
+                        activate
+                    ) => click = activate
+                );
+                Assert.NotNull(click);
+                return (drawer, click);
+            }
 
             void ExercisePropertyPanel(EditorObjectReference component)
             {
@@ -1072,25 +1121,10 @@ public sealed class EditorPlayExecutionTests
                 Assert.False(actions.TryResolveIdentity(transform.runtimeIdentity, out _));
                 Assert.Equal(typeof(Transform), actions.ResolveDeclaredType(transformSnapshot.typeID));
                 EditorActionRequest? drawerRequest = null;
-                EditorPanelContent drawer = Assert.IsType<EditorPanelContent>(
-                    actions.OpenPropertyDrawer(
-                        actions.ResolveDeclaredType(transformSnapshot.typeID)!,
-                        new EditorInspectorTarget(reference: transform),
-                        position.inspection.name,
-                        position.json!,
-                        json => drawerRequest = PropertyEdit(position, json),
-                        () => State().paused && playQueries.FindHierarchyTarget(transform) is not null
-                    )
+                (EditorPanelContent drawer, Action click) = OpenPositionDrawer(
+                    position,
+                    json => drawerRequest = PropertyEdit(position, json)
                 );
-                Action? click = null;
-                drawer.Present(
-                    _ => throw new InvalidOperationException(),
-                    (
-                        _,
-                        activate
-                    ) => click = activate
-                );
-                Assert.NotNull(click);
                 int beforeDrawer = actions.GetHistory().undoCount;
                 click();
                 Assert.Null(drawerRequest);
