@@ -39,6 +39,19 @@ dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll verify "$PW
 
 Style check: 26 Scene editor sources, zero findings. The combined 291-source path list (SHA-256 `19d4af46b70d560fc0d8a8777968da79b99d9734afa8c8216504320498b467ad`) evaluated 265/265 projects and still failed on 225 findings outside `Inno.Editor.Scene`, first M-02 at `MacOSArm64EditorComposition.cs:292`. This is not a complete source or hosted certificate.
 
+### Paused Play scene documents
+
+On `871d3e45a` plus the test source blob `415fad3d7ae7c7bbaac72eb479a9d0fb5441e2ea`, macOS ARM64 Debug with .NET 10.0.402 passed the same real-worker filter above (2/2). Load, open, create, unload, set active and reordering to a different index are unavailable or rejected without adding Undo entries. The authoring scene reference, Play scene order, active Play scene and acknowledged frame remain unchanged. The existing byte and asset-count assertions still pass after Stop.
+
+```sh
+dotnet test tests/composition/editor/Inno.Editor.Application.Tests -c Debug --no-build \
+  --filter 'FullyQualifiedName~SharedSceneActionsSaveCloseAndReopenWithoutAPanelOrAmbientSelection'
+dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll style check "$PWD" \
+  --paths-from /tmp/inno-scene-play.gALlGy/scene-document-commands-paths.txt
+```
+
+The Edit save, close and reopen test passed (1/1) using the previously built, unchanged Edit test assembly. The single-file style check reports 50 existing findings, none on changed lines; the first is A-01 in an existing invocation at line 504. The broader source check was not rerun for this test-only change.
+
 ## Process-isolated project scripting
 
 [Implementation plan](../plans/PROCESS_ISOLATED_SCRIPTING.md) · [Draft PR #137](https://github.com/Wolfiora/InnoEngine/pull/137)

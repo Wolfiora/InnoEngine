@@ -179,6 +179,8 @@ public sealed class EditorPlayExecutionTests
             string assets = Path.Combine(project, "Assets");
             string sceneAsset = Assert.Single(Directory.GetFiles(assets, "*.iscene"));
             byte[] authoredScene = File.ReadAllBytes(sceneAsset);
+            SceneAsset sceneDocument = product.project.assets.Load<SceneAsset>(AssetPath.Project(Path.GetFileName(sceneAsset)));
+            EditorObjectReference openTarget = EditorObjectReference.Capture(sceneDocument);
             EditorObjectReference authoredOwner = EditorObjectReference.Capture(owner);
             EditorActionResult prefab = actions.Execute(
                 actions.CreateRequest(SceneActionIDs.SAVE_PREFAB_ASSET, string.Empty, [authoredOwner])
@@ -222,10 +224,6 @@ public sealed class EditorPlayExecutionTests
             ScenePropertySnapshot sourceCount = playQueries.GetProperties(editCounter).Single(row => row.inspection.name == "count");
             Assert.Equal("0", sourceCount.json);
             Assert.Equal(EditorActionStatus.Rejected, actions.Execute(PropertyEdit(sourceCount, "72")).status);
-            Assert.Equal(
-                EditorActionStatus.Rejected,
-                actions.Execute(actions.CreateRequest(SceneActionIDs.SET_SCENE_INDEX, 0, [playing])).status
-            );
             EditorObjectReference player = Assert.Single(playQueries!.GetObjects(playing)).reference;
             PumpUntil(() => Equals(actions.selection.selectedTarget, player));
             using (var content = presentation!.Capture())
@@ -273,17 +271,27 @@ public sealed class EditorPlayExecutionTests
             ScriptExecutionSceneEdit previousEdit = ExercisePausedSceneEdits();
             PumpUntil(() => world.hierarchy?.scenes.SelectMany(static item => item.objects)
                 .Any(item => item.target.persistentID == player.persistentID && item.name == PLAY_NAME) == true);
-            Assert.Equal(
-                EditorActionStatus.Rejected,
-                actions.Execute(new EditorActionRequest(SceneActionIDs.SET_ACTIVE_SCENE, [playing])).status
+            EditorObjectReference loadTarget = Assert.Single(
+                playQueries.GetAssets(),
+                static asset => asset.openTarget.HasValue
+            ).openTarget!.Value;
+            AssertPlayEditRejected(
+                new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [loadTarget]),
+                EditorActionStatus.Unavailable
             );
-            Assert.Equal(
-                EditorActionStatus.Unavailable,
-                actions.Execute(new EditorActionRequest(SceneActionIDs.SAVE)).status
-            );
+            AssertPlayEditRejected(new EditorActionRequest("editor/open", [openTarget]));
+            AssertPlayEditRejected(new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
+            AssertPlayEditRejected(new EditorActionRequest(SceneActionIDs.UNLOAD_SCENE, [sourceScene.reference]));
+            AssertPlayEditRejected(new EditorActionRequest(SceneActionIDs.SET_ACTIVE_SCENE, [playing]));
+            EditorObjectReference[] sceneOrder = playQueries.GetScenes().Select(static item => item.reference).ToArray();
+            int newIndex = sceneOrder[0] == playing ? 1 : 0;
+            AssertPlayEditRejected(actions.CreateRequest(SceneActionIDs.SET_SCENE_INDEX, newIndex, [playing]));
+            AssertPlayEditRejected(new EditorActionRequest(SceneActionIDs.SAVE), EditorActionStatus.Unavailable);
             AssertPlayEditRejected(actions.CreateRequest(SceneActionIDs.SAVE_SCENE_TO_DIRECTORY, string.Empty, [playing]));
             AssertPlayEditRejected(actions.CreateRequest(SceneActionIDs.SAVE_PREFAB_ASSET, string.Empty, [player]));
             AssertPlayEditRejected(actions.CreateRequest(SceneActionIDs.OVERWRITE_PREFAB_ASSET, prefabPath, [authoredOwner]));
+            Assert.Equal(sourceScene.reference, Assert.Single(playQueries.GetAuthoringScenes()).reference);
+            Assert.Equal(sceneOrder, playQueries.GetScenes().Select(static item => item.reference));
             Assert.Equal(extra.reference.persistentID, world.ReadState().activeSceneID);
             Assert.Equal(1, world.acknowledgedFrame);
             Execute("step");
@@ -1285,12 +1293,14 @@ public sealed class EditorPlayExecutionTests
                 Assert.DoesNotContain(owner.GetComponents(), item => item.GetType().Name == "Marker");
             }
 
-            void AssertPlayEditRejected(EditorActionRequest request)
-            {
+            void AssertPlayEditRejected(
+                EditorActionRequest request,
+                EditorActionStatus status = EditorActionStatus.Rejected
+            ) {
                 int undoCount = actions.GetHistory().undoCount;
                 Assert.False(actions.Query(request).canExecute);
                 EditorActionResult result = actions.Execute(request);
-                Assert.Equal(EditorActionStatus.Rejected, result.status);
+                Assert.Equal(status, result.status);
                 Assert.Equal(undoCount, actions.GetHistory().undoCount);
             }
 
