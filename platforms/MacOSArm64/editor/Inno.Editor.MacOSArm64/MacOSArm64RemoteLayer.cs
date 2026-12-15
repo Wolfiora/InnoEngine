@@ -86,25 +86,33 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
         {
             throw new InvalidOperationException("Cannot export the worker IOSurface.");
         }
+        uint exportedPort = message.port;
         try
         {
             const uint SEND_WITH_TIMEOUT = 0x11;
             const int INVALID_DESTINATION = 0x1000_0003;
             const int SEND_TIMED_OUT = 0x1000_0004;
             int result = Transfer(ref message, SEND_WITH_TIMEOUT, MESSAGE_SIZE, 0, 0, 0, 0);
+            if (result == SEND_TIMED_OUT)
+            {
+                // Mach returns the copied destination and surface rights in a pseudo-receive.
+                // Release both independently of the original export held by this publisher.
+                DestroyMessage(ref message);
+                return false;
+            }
             return result switch
             {
                 0 => true,
                 // The host can close its receive right while the last GPU submission
                 // finishes. Leave that frame unacknowledged and let the execution
                 // channel drive shutdown and retirement on the rendering thread.
-                INVALID_DESTINATION or SEND_TIMED_OUT => false,
+                INVALID_DESTINATION => false,
                 _ => throw new InvalidOperationException($"Cannot send the worker IOSurface ({result:X}).")
             };
         }
         finally
         {
-            Deallocate(task, message.port);
+            Deallocate(task, exportedPort);
         }
     }
 
