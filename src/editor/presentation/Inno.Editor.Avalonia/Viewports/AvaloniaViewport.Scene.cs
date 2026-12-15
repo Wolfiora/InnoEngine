@@ -461,11 +461,12 @@ internal sealed partial class AvaloniaViewport
             {
                 FinishHandle(session);
             }
-            else if (!buttons.IsLeftButtonPressed || !IsFocused || !session.paused)
+            else if (!IsFocused || !session.paused)
             {
                 CancelInteraction();
             }
-            else if (m_handle is not null)
+            // A captured move can report the released button before the matching Up event.
+            else if (buttons.IsLeftButtonPressed && m_handle is not null)
             {
                 m_sceneOverlay?.ShowDrag(m_handleStart, m_pointer);
             }
