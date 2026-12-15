@@ -314,7 +314,7 @@ public sealed class AvaloniaInspectorControls
         TextBlock label,
         Func<decimal?> readValue,
         Action<decimal, double> update,
-        Action finish
+        Action<bool> finish
     ) {
         label.Cursor = new Cursor(StandardCursorType.SizeWestEast);
         IPointer? pointer = null;
@@ -360,7 +360,9 @@ public sealed class AvaloniaInspectorControls
         {
             if (pointer == args.Pointer)
             {
-                pointer.Capture(null);
+                pointer = null;
+                args.Pointer.Capture(null);
+                finish(false);
                 args.Handled = true;
             }
         };
@@ -372,7 +374,7 @@ public sealed class AvaloniaInspectorControls
             if (pointer is not null)
             {
                 pointer = null;
-                finish();
+                finish(true);
             }
         };
     }
@@ -430,11 +432,12 @@ public sealed class AvaloniaInspectorControls
                 }
                 next = ClampNumericOffset(initial, steps * number.Increment, number.Minimum, number.Maximum);
             },
-            () =>
+            cancel =>
             {
-                if (next is decimal value)
+                decimal? pending = next;
+                next = null;
+                if (!cancel && pending is decimal value)
                 {
-                    next = null;
                     number.SetCurrentValue(NumericUpDown.ValueProperty, value);
                 }
             }

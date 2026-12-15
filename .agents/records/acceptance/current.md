@@ -91,6 +91,12 @@ Two native Editor journeys loaded the produced Avalonia assembly (SHA-256 `dfe59
 
 These routes submit the existing action with the sampled expected value; Edit still uses its local gesture. The native journeys did not exercise selection, mode or generation changes mid-gesture, multi-selection, the standalone text box path, or a custom Drawer. During the transition between fixtures, Metal shutdown still reported reference counts of 1, 1 and 20. No full hosted or warning-free retirement result is claimed.
 
+On `7470a480a`, the native paused Play Inspector discarded a focused numeric draft when the CLI changed selection. A compatible file-watcher reload failed: the unconfirmed draft produced a successful `scene/set-property` before the swap, created an Undo entry, and replaced X `7` with `456` in the new worker.
+
+The [corrected macOS ARM64 Debug retest](https://app.devin.ai/sessions/6036a63b27cd4626aee07eb094437b28?testRecording=01e840ca-aba7-4c5e-93fe-942f95ceaf0a) used `7470a480a` plus Inspector blobs `dae0e4d1e4fa`, `f5950f6cad642`, `e65f3f22b0ee` and `4a35c9ba6d87`. The deployed and loaded Avalonia assembly matched SHA-256 `148ad3719de5906c984ab1bf764994a2a08c13342d64467bea9d035ba19aac21`. At paused frame 165, the same watcher edit replaced worker `45984` with `46146`; Enter after the swap did not submit the old text. The value stayed `7` and the Action journal and History stayed unchanged. Click-away also discarded text; Enter and normal pointer release each submitted one Action and one Undo entry. A second swap with the pointer held canceled the scrub; later release left the committed value at `24.6` with no additional write or Undo entry.
+
+The first corrected build missed the data-asset scrub caller. After adapting it, all three Avalonia contract tests and the four-file style check passed. The native retest did not repeat selection switching or exercise the trusted-host Drawer during replacement. Stop retired the worker, but Metal still reported reference counts `1, 1, 20` on the first replacement and `1, 1, 18` on the second replacement and final Stop.
+
 ### Paused Play property Drawer contract
 
 On `12a98863e` plus integration test blob `f243ea35129b3c6cff30e6e20f48493bc4f1b5b0`, macOS ARM64 Debug passed the existing real-worker journey with the added host Drawer. The first build used an unavailable loop property; the corrected test uses the public Play state query.

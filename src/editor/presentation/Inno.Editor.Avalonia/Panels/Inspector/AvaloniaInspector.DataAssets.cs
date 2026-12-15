@@ -110,7 +110,17 @@ internal sealed partial class AvaloniaInspector
         {
             return field;
         }
-        numeric.finishScrub = () => Dispatcher.UIThread.Post(Submit);
+        numeric.finishScrub = cancel =>
+        {
+            if (cancel)
+            {
+                numeric.Text = original;
+            }
+            else
+            {
+                Dispatcher.UIThread.Post(Submit);
+            }
+        };
         if (valueLabel is not null)
         {
             numeric.ConfigureLabel(valueLabel);

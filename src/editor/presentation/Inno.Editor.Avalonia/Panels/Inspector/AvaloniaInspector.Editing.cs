@@ -457,7 +457,7 @@ internal sealed partial class AvaloniaInspector
         return input;
     }
 
-    private Action ConnectInspectorInput(
+    private Action<bool> ConnectInspectorInput(
         TextBox input,
         string editName,
         Action<string> change,
@@ -495,7 +495,7 @@ internal sealed partial class AvaloniaInspector
         input.LostFocus += (
             _,
             _
-        ) => QueueCompletion(cancel: false);
+        ) => QueueCompletion(cancel: submitOnCommit);
         input.KeyDown += (
             _,
             args
@@ -519,7 +519,7 @@ internal sealed partial class AvaloniaInspector
             }
         };
 
-        return () => QueueCompletion(cancel: false);
+        return QueueCompletion;
 
         void QueueCompletion(bool cancel)
         {

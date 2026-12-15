@@ -16,7 +16,7 @@ internal sealed partial class AvaloniaInspector
         /// <inheritdoc/>
         protected override Type StyleKeyOverride => typeof(TextBox);
 
-        internal Action? finishScrub { get; set; }
+        internal Action<bool>? finishScrub { get; set; }
 
         internal void ConfigureLabel(TextBlock label)
         {
@@ -51,7 +51,7 @@ internal sealed partial class AvaloniaInspector
                         Text = next;
                     }
                 },
-                () => finishScrub?.Invoke()
+                cancel => finishScrub?.Invoke(cancel)
             );
         }
     }
