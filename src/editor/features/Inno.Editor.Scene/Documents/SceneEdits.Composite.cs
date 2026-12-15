@@ -348,6 +348,20 @@ public sealed partial class SceneEdits
                 return failure;
             }
         }
+        foreach (ScenePropertyAssignment assignment in assignments)
+        {
+            if (assignment.expectedJson is null)
+            {
+                continue;
+            }
+            foreach (SceneObjectSnapshot target in targets)
+            {
+                if (CheckPropertyAssignment(target.reference, assignment) is { } conflict)
+                {
+                    return conflict;
+                }
+            }
+        }
         return null;
     }
 

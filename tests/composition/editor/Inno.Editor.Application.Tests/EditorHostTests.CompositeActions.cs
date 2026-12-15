@@ -152,6 +152,14 @@ public sealed partial class EditorHostTests
         Assert.Equal(SceneEditStatus.Rejected, (await edits.SubmitAsync(grouped)).status);
         Assert.Equal(before, host.interactions.GetHistory().undoCount);
         target.rejectAnswer = true;
+        var stale = new SceneEditBatch(snapshot);
+        ScenePropertyAssignment link = PropertyAssignment(queries, reference, "linked", "null");
+        link.expectedJson = ReferenceJson(EditorObjectReference.Capture(other));
+        stale.SetProperties([PropertyAssignment(queries, reference, "amount", "42"), link]);
+        Assert.Equal(SceneEditStatus.Conflict, (await edits.SubmitAsync(stale)).status);
+        Assert.Equal(SceneEditStatus.Conflict, edits.Query(stale).refusal?.status);
+        Assert.Equal(before, host.interactions.GetHistory().undoCount);
+
         EditorActionResult rejected = host.interactions.Execute(
             host.interactions.CreateRequest(
                 SceneActionIDs.SET_PROPERTIES,
