@@ -99,6 +99,24 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task CancellingTransformGesturePreservesNewerPositionUntilRetry()
+    {
+        Transform transform = CreateScene().CreateObject("Object").transform;
+        using var gesture = new EditorEditGesture(m_runtime.interactions, "Move Object");
+        Assert.True((await SetPropertyAsync(transform, "localPosition", """{"x":9,"y":2,"z":3}""")).succeeded);
+        Vector3 preview = transform.localPosition;
+        var newer = new Vector3(7, 8, 9);
+        transform.localPosition = newer;
+        Assert.False(gesture.Cancel().succeeded);
+        Assert.Equal(newer, transform.localPosition);
+        Assert.True(gesture.isActive);
+        transform.localPosition = preview;
+        Assert.True(gesture.Cancel().succeeded);
+        Assert.Equal(Vector3.ZERO, transform.localPosition);
+        Assert.False(m_runtime.interactions.history.canUndo);
+    }
+
+    [Fact]
     public async Task PropertyUndoRestoresOnlyThePropertyOnTheExistingSceneGraph()
     {
         GameScene scene = CreateScene();

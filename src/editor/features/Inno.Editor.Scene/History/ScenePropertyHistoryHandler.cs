@@ -148,9 +148,19 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
             return EditorHistoryResult.Failure(exception.Message);
         }
 
+        bool redo = direction == EditorHistoryDirection.Redo;
+        for (int index = 0; index < rollback.Length; index++)
+        {
+            ScenePropertyValueDelta delta = data.deltas[index];
+            if (!rollback[index].AsSpan().SequenceEqual(redo ? delta.before : delta.after))
+            {
+                return EditorHistoryResult.Failure($"Property '{delta.propertyName}' changed since the recorded edit.");
+            }
+        }
+
         try
         {
-            RestoreDeltas(target, data.deltas, direction == EditorHistoryDirection.Redo);
+            RestoreDeltas(target, data.deltas, redo);
             return EditorHistoryResult.Success();
         }
         catch (Exception exception)
@@ -211,6 +221,14 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
                 static delta => delta.propertyName,
                 StringComparer.Ordinal
             );
+            foreach (ScenePropertyValueDelta delta in current.deltas)
+            {
+                if (previousByName.TryGetValue(delta.propertyName, out ScenePropertyValueDelta? prior)
+                    && !prior.after.AsSpan().SequenceEqual(delta.before)
+                ) {
+                    return false;
+                }
+            }
             IReadOnlyDictionary<string, ScenePropertyValueDelta> currentByName = current.deltas.ToDictionary(
                 static delta => delta.propertyName,
                 StringComparer.Ordinal
