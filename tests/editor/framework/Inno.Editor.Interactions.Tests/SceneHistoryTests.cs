@@ -578,6 +578,28 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
+    public void SceneMovesRejectForeignCatalogsAndSceneRootsAsSources()
+    {
+        GameScene source = CreateScene();
+        GameScene destination = CreateScene();
+        GameObject child = source.CreateObject("Child");
+        EditorObjectReference target = Snapshot(destination).reference;
+        EditorActionRequest Request(EditorObjectReference item)
+            => m_runtime.interactions.CreateRequest(SceneActionIDs.MOVE_GAME_OBJECTS, new SceneObjectMove(), [item, target]);
+        EditorActionRequest valid = Request(Snapshot(child).reference);
+        Assert.True(m_runtime.interactions.Query(valid).canExecute);
+        using EditorInteractionRuntime other = OpenProject();
+        Assert.Equal(EditorActionStatus.Conflict, other.interactions.Query(valid).status);
+        Assert.Equal(EditorActionStatus.Conflict, other.interactions.Execute(valid).status);
+        EditorActionRequest invalid = Request(Snapshot(source).reference);
+        Assert.False(m_runtime.interactions.Query(invalid).canExecute);
+        Assert.False(m_runtime.interactions.Execute(invalid).succeeded);
+        Assert.Same(source, child.scene);
+        Assert.False(other.interactions.history.canUndo);
+        Assert.False(m_runtime.interactions.history.canUndo);
+    }
+
+    [Fact]
     public void CrossSceneMoveRejectsSourceChangesAfterDragStarted()
     {
         GameScene source = CreateScene();
