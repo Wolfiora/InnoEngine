@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Adapter.Presentation;
@@ -358,12 +359,30 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             void Restore(ScriptExecutionSceneSet snapshot)
             {
-                preparation.Restore(snapshot.scenes, snapshot.activeSceneID);
-                if (!snapshot.simulationState.IsEmpty)
+                if (TryRestore(snapshot) is { } diagnostic)
                 {
-                    world.RestoreSimulationState(snapshot.simulationState.Span);
-                    input.Restore(snapshot.inputState);
-                    playback.Restore(world, snapshot.animationState);
+                    throw new InvalidDataException(diagnostic);
+                }
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            string? TryRestore(ScriptExecutionSceneSet snapshot)
+            {
+                try
+                {
+                    preparation.Restore(snapshot.scenes, snapshot.activeSceneID);
+                    if (!snapshot.simulationState.IsEmpty)
+                    {
+                        world.RestoreSimulationState(snapshot.simulationState.Span);
+                        input.Restore(snapshot.inputState);
+                        playback.Restore(world, snapshot.animationState);
+                    }
+                    return null;
+                }
+                catch (Exception failure)
+                {
+                    // Script exception stacks can pin the collectible generation during host disposal.
+                    return $"The prepared scene set could not be restored: {failure}";
                 }
             }
 

@@ -553,11 +553,10 @@ public sealed class ScriptExecutionGenerationTests
             using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
             using var world = new ScriptExecutionSession(authoring, supervisor);
             ScriptCompilationResult initial = Compile(1);
-            ScriptCompilationResult replacement = Compile(2);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             ScriptExecutionSceneSet sceneSet = CreateCompiledScene(initial, source, out Guid probe);
             world.Prepare(initial, sceneSet);
             Assert.True(SpinWaitForPublication());
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             world.Pause();
             using var inputIdentities = new IdentityAllocator();
             var pad = new InputDeviceState(
@@ -578,9 +577,24 @@ public sealed class ScriptExecutionGenerationTests
             ScriptExecutionHierarchyObject target = Assert.Single(Assert.Single(before.scenes).objects);
             long frame = world.ReadState().frameCount;
             ulong editVersion = world.sceneEditVersion;
+            string deployments = Path.Combine(project, "Library", "Artifacts", "ScriptExecution");
+            string activeDeployment = Assert.Single(Directory.EnumerateDirectories(deployments));
 
-            world.Prepare(replacement);
-            world.WaitForPreparation(timeout.Token);
+            world.Prepare(Compile(2, rejectCheckpoint: true));
+            InvalidDataException failure = Assert.Throws<InvalidDataException>(() => SpinWaitForPublication());
+            Assert.Equal("The script execution worker did not restore the scene set.", failure.Message);
+            Assert.Contains("Cannot restore the checkpoint.", File.ReadAllText(Path.Combine(project, "worker-failure.log")));
+            Assert.Equal(first, world.active);
+            ScriptExecutionWorldState retained = world.ReadState();
+            Assert.True(retained.isPaused);
+            Assert.Equal(frame, retained.frameCount);
+            Assert.Equal("1", world.ReadProperty(probe, "gamepadPresses"));
+            Assert.Equal(activeDeployment, Assert.Single(Directory.EnumerateDirectories(deployments)));
+            Assert.True(world.canSubmitSceneEdit);
+
+            world.Prepare(Compile(3));
+            world.WaitForPreparation(CancellationToken.None);
+            using var handoff = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             Assert.True(world.canSubmitSceneEdit);
             var edit = new ScriptExecutionSceneEdit(
                 ScriptExecutionSceneEdit.CreateRequestID(1),
@@ -590,7 +604,7 @@ public sealed class ScriptExecutionGenerationTests
                 [],
                 metadata: [new(target.target, new(null, null, null, null, target.name, "Edited after checkpoint"))]
             );
-            Task<ScriptExecutionSceneEditReceipt> admitted = world.ExchangeSceneEditAsync(first, edit, timeout.Token).AsTask();
+            Task<ScriptExecutionSceneEditReceipt> admitted = world.ExchangeSceneEditAsync(first, edit, handoff.Token).AsTask();
             Assert.False(world.TryPublish());
             Assert.Equal(first, world.active);
             Assert.False(world.canSubmitSceneEdit);
@@ -605,7 +619,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(state.isPaused);
             Assert.Equal(frame, state.frameCount);
             ScriptExecutionHierarchy inherited = Assert.IsType<ScriptExecutionHierarchy>(
-                world.ReadHierarchyAsync(second, timeout.Token).GetAwaiter().GetResult()
+                world.ReadHierarchyAsync(second, handoff.Token).GetAwaiter().GetResult()
             );
             world.PumpHierarchy();
             Assert.True(world.canSubmitSceneEdit);
@@ -614,7 +628,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Equal("Edited after checkpoint", renamed.name);
             Assert.Equal(
                 ScriptExecutionSceneEditState.TargetUnavailable,
-                world.ExchangeSceneEditAsync(first, edit, timeout.Token).GetAwaiter().GetResult().state
+                world.ExchangeSceneEditAsync(first, edit, handoff.Token).GetAwaiter().GetResult().state
             );
 
             world.Resume();
@@ -639,8 +653,13 @@ public sealed class ScriptExecutionGenerationTests
             bool SpinWaitForPublication()
                 => SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30));
 
-            ScriptCompilationResult Compile(int revision)
-            {
+            ScriptCompilationResult Compile(
+                int revision,
+                bool rejectCheckpoint = false
+            ) {
+                string restoreGuard = rejectCheckpoint
+                    ? """if (value == 1) throw new System.InvalidOperationException("Cannot restore the checkpoint.");"""
+                    : "";
                 File.WriteAllText(Path.Combine(project, "Assets", "CheckpointBehavior.cs"), $$"""
                     using System.Linq;
                     using InnoEngine.Input;
@@ -655,7 +674,15 @@ public sealed class ScriptExecutionGenerationTests
                         public bool gamepadSouthDown { get; set; }
 
                         [SerializableProperty]
-                        public int gamepadPresses { get; set; }
+                        public int gamepadPresses
+                        {
+                            get => field;
+                            set
+                            {
+                                {{restoreGuard}}
+                                field = value;
+                            }
+                        }
 
                         [SerializableProperty]
                         public int keyPresses { get; set; }
