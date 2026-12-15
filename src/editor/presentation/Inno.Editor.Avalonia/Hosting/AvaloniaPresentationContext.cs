@@ -238,8 +238,10 @@ internal sealed class AvaloniaPresentationContext(
     internal bool PresentOutput(
         AvaloniaViewport viewport,
         AvaloniaViewportSession session,
-        bool inputBlocked
+        bool inputBlocked,
+        out bool retainingImage
     ) {
+        retainingImage = false;
         WorkerOutput transport = m_outputs[viewport.id];
         if (transport.surface is not { } surface)
         {
@@ -254,11 +256,20 @@ internal sealed class AvaloniaPresentationContext(
         long generation = session.generation;
         PresentationViewportSlot? slot = transport.slot?.current?.output == output ? transport.slot : null;
 
+        // Only the pixels survive handoff. Input and output receipts require a fresh install.
+        bool handoff = slot?.current is { visible: true } installed && installed.workerGeneration < generation
+                       && installed.windowID == input.viewportID && transport.CanRetainImage(viewport);
+
         // A resize or reveal can precede the next size receipt. Only an already
         // installed generation may move its last completed image in the meantime.
         bool ready = session.PresentedSize(viewport.id).HasValue;
         if (output.sessionID == Guid.Empty || generation <= 0 || !ready && slot?.current?.workerGeneration != generation)
         {
+            if (handoff)
+            {
+                retainingImage = true;
+                return false;
+            }
             if (transport.slot is not null && slot?.current?.workerGeneration != generation)
             {
                 transport.Hide();
@@ -292,14 +303,18 @@ internal sealed class AvaloniaPresentationContext(
             {
                 return false;
             }
-            composition = transport.PrepareComposition(viewport, root, (output.sessionID, generation));
+            composition = transport.PrepareComposition(viewport, root, output.sessionID);
         }
         bool hostChanged = composition != transport.installedComposition;
         bool layoutUnchanged = !hostChanged && slot.current == attachment;
         if (!slot.Present(attachment, session.acknowledgedFrame, Install, requireInstall: hostChanged)
             || layoutUnchanged && !surface.Refresh()
         ) {
-            composition?.Hide();
+            retainingImage = handoff && surface.unavailableReason is null;
+            if (!retainingImage)
+            {
+                composition?.Hide();
+            }
             return false;
         }
         transport.slot = slot;
@@ -378,23 +393,27 @@ internal sealed class AvaloniaPresentationContext(
         private readonly List<Task> m_retirements = [];
         private AvaloniaViewportComposition? m_composition;
         private AvaloniaViewport? m_viewport;
-        private (Guid sessionID, long generation) m_identity;
+        private Guid m_sessionID;
 
         internal AvaloniaWorkerOutput? surface { get; } = surface;
         internal PresentationViewportSlot? slot { get; set; }
         internal AvaloniaViewportComposition? installedComposition { get; set; }
 
+        internal bool CanRetainImage(AvaloniaViewport viewport)
+            => m_viewport == viewport && installedComposition is not null && surface?.unavailableReason is null
+               && ElementComposition.GetElementVisual(viewport.imageHost)?.Compositor == installedComposition.compositor;
+
         internal AvaloniaViewportComposition PrepareComposition(
             AvaloniaViewport viewport,
             CompositionVisual root,
-            (Guid sessionID, long generation) identity
+            Guid sessionID
         ) {
             m_retirements.RemoveAll(static item => item.IsCompletedSuccessfully);
-            if (m_composition is null || m_identity != identity || m_viewport != viewport || m_composition.compositor != root.Compositor)
+            if (m_composition is null || m_sessionID != sessionID || m_viewport != viewport || m_composition.compositor != root.Compositor)
             {
                 RetireComposition();
                 m_viewport = viewport;
-                m_identity = identity;
+                m_sessionID = sessionID;
                 m_composition = new AvaloniaViewportComposition(viewport.imageHost, root);
             }
             return m_composition;

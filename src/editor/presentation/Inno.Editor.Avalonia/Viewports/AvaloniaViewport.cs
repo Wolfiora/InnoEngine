@@ -151,7 +151,7 @@ internal sealed partial class AvaloniaViewport : Border
                 return;
             }
             session.RequestOutput(id, width, height);
-            if (m_presentation.PresentOutput(this, session, inputBlocked))
+            if (m_presentation.PresentOutput(this, session, inputBlocked, out bool retainingImage))
             {
                 RevealImage();
                 if (session.PresentedSize(id) is { } ready)
@@ -166,6 +166,11 @@ internal sealed partial class AvaloniaViewport : Border
             }
             session.ReportOutput(id, 0, 0, 0);
             SetPlaySceneInput(default);
+            if (retainingImage)
+            {
+                RevealImage();
+                return;
+            }
             ShowStatus(m_presentation.GetOutputUnavailableReason(id) ?? "Waiting for the Play viewport…");
             return;
         }
