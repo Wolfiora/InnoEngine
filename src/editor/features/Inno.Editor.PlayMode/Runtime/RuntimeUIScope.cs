@@ -13,7 +13,7 @@ internal readonly ref struct RuntimeUIScope
 
     internal RuntimeUIScope(RuntimeSession session)
     {
-        m_scope = session.subsystems.TryGetSubsystem(out UIRuntime? ui) ? ui!.EnterExecutionScope() : null;
+        m_scope = session.modules.TryGet(out UIRuntime? ui) ? ui!.EnterExecutionScope() : null;
     }
 
     /// <summary>

@@ -11,7 +11,7 @@ namespace Inno.Engine.Default;
 
 internal sealed class AudioSubsystem
 {
-    internal RuntimeSubsystemBinding Create(EngineSessionComposition context)
+    internal RuntimeModuleRegistration Create(EngineSessionComposition context)
         => context.audioOverride ?? CreateBinding(
             context.session,
             context.artifacts,
@@ -19,19 +19,19 @@ internal sealed class AudioSubsystem
             context.audioSettings
         );
 
-    internal static RuntimeSubsystemBinding CreateBinding(
+    internal static RuntimeModuleRegistration CreateBinding(
         RuntimeSession session,
         IAssetArtifactLookup artifacts,
         Func<IAudioDevice> createDevice,
         Func<AudioProjectSettings> audioSettings
-    ) => RuntimeSubsystemBinding.For(owner => CreateRuntime(session, artifacts, createDevice, audioSettings, owner));
+    ) => RuntimeModuleRegistration.For(owner => CreateRuntime(session, artifacts, createDevice, audioSettings, owner));
 
     private static AudioRuntime CreateRuntime(
         RuntimeSession session,
         IAssetArtifactLookup artifacts,
         Func<IAudioDevice> createDevice,
         Func<AudioProjectSettings> audioSettings,
-        RuntimeSubsystemContext owner
+        RuntimeContext owner
     ) {
         var sceneContentSource = new SceneContentSource();
         DiagnosticReporter diagnostics = owner.resources.Own(

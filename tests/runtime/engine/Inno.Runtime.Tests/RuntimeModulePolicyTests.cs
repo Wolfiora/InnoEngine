@@ -12,16 +12,16 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Runtime.Tests;
 
-public sealed class RuntimeSubsystemPolicyTests : IDisposable
+public sealed class RuntimeModulePolicyTests : IDisposable
 {
-    private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoSubsystemPolicyTests", Guid.NewGuid().ToString("N"));
+    private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoModulePolicyTests", Guid.NewGuid().ToString("N"));
     private readonly EngineHost m_host;
 
-    public RuntimeSubsystemPolicyTests()
+    public RuntimeModulePolicyTests()
     {
         m_host = new EngineHostBuilder()
             .UseMetadataSources(
-                new DotNetAssemblyCatalogSource(typeof(RuntimeSubsystemPolicyTests).Assembly),
+                new DotNetAssemblyCatalogSource(typeof(RuntimeModulePolicyTests).Assembly),
                 new ReflectionTypeCatalogSource(),
                 new ReflectionSerializationMetadataSource()
             )
@@ -34,6 +34,46 @@ public sealed class RuntimeSubsystemPolicyTests : IDisposable
         if (Directory.Exists(m_root))
         {
             Directory.Delete(m_root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StartupLookupOrdersPhasesAndRejectsMissingBackend()
+    {
+        RuntimeModuleRegistration[] modules = [
+            RuntimeModuleRegistration.Create(static () => new Consumer()),
+            RuntimeModuleRegistration.Create(static () => new Provider()),
+        ];
+        var error = Assert.Throws<InvalidOperationException>(() => m_host.CreateHostPipeline(modules));
+        Assert.Contains(typeof(List<string>).FullName!, error.Message);
+        List<string> events = [];
+        using RuntimeModulePipeline pipeline = m_host.CreateHostPipeline(modules, [events]);
+        pipeline.BeginFrame(default);
+        pipeline.Update(default);
+        pipeline.EndFrame(default);
+        pipeline.Dispose();
+        Assert.Equal(["provider", "consumer", "consumer.stop", "provider.stop"], events);
+    }
+
+    [RuntimeModule("test.consumer", lifetime = RuntimeModuleLifetime.Host, order = -100)]
+    private sealed class Consumer : RuntimeModule
+    {
+        protected override void OnStart(RuntimeContext context) => context.modules.Get<Provider>();
+        protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<string>>().Add("consumer");
+        protected override void OnStop(RuntimeContext context)
+        {
+            if (context.backends.TryGet(out List<string>? events)) events.Add("consumer.stop");
+        }
+    }
+
+    [RuntimeModule("test.provider", lifetime = RuntimeModuleLifetime.Host)]
+    private sealed class Provider : RuntimeModule
+    {
+        protected override void OnStart(RuntimeContext context) => context.backends.Get<List<string>>();
+        protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<string>>().Add("provider");
+        protected override void OnStop(RuntimeContext context)
+        {
+            if (context.backends.TryGet(out List<string>? events)) events.Add("provider.stop");
         }
     }
 
@@ -65,17 +105,17 @@ public sealed class RuntimeSubsystemPolicyTests : IDisposable
     {
         Factory unavailable = Create(
             "test.optional",
-            RuntimeSubsystemRequirement.Optional,
+            RuntimeModuleRequirement.Optional,
             dependencies: missingDependency ? ["test.absent"] : []
         );
         unavailable.failCreate = !missingDependency;
         Factory consumer = Create(
             "test.consumer",
-            RuntimeSubsystemRequirement.Optional,
+            RuntimeModuleRequirement.Optional,
             dependencies: ["test.optional"]
         );
         Factory available = Create("test.available");
-        RuntimeSubsystemPipeline pipeline = m_host.CreateHostPipeline([consumer.Bind(), available.Bind(), unavailable.Bind()]);
+        RuntimeModulePipeline pipeline = m_host.CreateHostPipeline([consumer.Bind(), available.Bind(), unavailable.Bind()]);
         Assert.Equal("test.available", Assert.Single(pipeline.descriptors).id.value);
         Assert.Equal(2, pipeline.startupDiagnostics.Count);
         Assert.Equal(0, consumer.createCount);
@@ -86,7 +126,7 @@ public sealed class RuntimeSubsystemPolicyTests : IDisposable
     [Fact]
     public void RequiredConsumerCannotRunWithoutFailedOptionalDependency()
     {
-        Factory optional = Create("test.optional", RuntimeSubsystemRequirement.Optional);
+        Factory optional = Create("test.optional", RuntimeModuleRequirement.Optional);
         optional.failCreate = true;
         Factory required = Create("test.required", dependencies: ["test.optional"]);
         Assert.Throws<InvalidOperationException>(() => m_host.CreateHostPipeline([required.Bind(), optional.Bind()]));
@@ -99,10 +139,10 @@ public sealed class RuntimeSubsystemPolicyTests : IDisposable
     [InlineData(true)]
     public void OptionalStartupIsUnavailableOnlyAfterFactoryResourcesRetire(bool failAttach)
     {
-        Factory optional = Create("test.optional", RuntimeSubsystemRequirement.Optional);
+        Factory optional = Create("test.optional", RuntimeModuleRequirement.Optional);
         optional.failCreate = !failAttach;
         optional.failAttach = failAttach;
-        RuntimeSubsystemPipeline pipeline = m_host.CreateHostPipeline([optional.Bind()]);
+        RuntimeModulePipeline pipeline = m_host.CreateHostPipeline([optional.Bind()]);
         Assert.Empty(pipeline.descriptors);
         Assert.Single(pipeline.startupDiagnostics);
         Assert.Equal(1, optional.releaseCount);
@@ -113,7 +153,7 @@ public sealed class RuntimeSubsystemPolicyTests : IDisposable
     [Fact]
     public void OptionalRetirementFailureFaultsInsteadOfDegrading()
     {
-        Factory optional = Create("test.optional", RuntimeSubsystemRequirement.Optional);
+        Factory optional = Create("test.optional", RuntimeModuleRequirement.Optional);
         optional.failCreate = true;
         optional.failRelease = true;
         Assert.Throws<AggregateException>(() => m_host.CreateHostPipeline([optional.Bind()]));
@@ -126,10 +166,10 @@ public sealed class RuntimeSubsystemPolicyTests : IDisposable
     [Fact]
     public void OptionalMissingDependencyIsDiagnosedButCyclesStillReject()
     {
-        Factory missing = Create("test.missing", RuntimeSubsystemRequirement.Optional, dependencies: ["test.absent"]);
+        Factory missing = Create("test.missing", RuntimeModuleRequirement.Optional, dependencies: ["test.absent"]);
         Assert.Single(m_host.CreateHostPipeline([missing.Bind()]).startupDiagnostics);
-        Factory a = Create("test.a", RuntimeSubsystemRequirement.Optional, dependencies: ["test.b"]);
-        Factory b = Create("test.b", RuntimeSubsystemRequirement.Optional, dependencies: ["test.a"]);
+        Factory a = Create("test.a", RuntimeModuleRequirement.Optional, dependencies: ["test.b"]);
+        Factory b = Create("test.b", RuntimeModuleRequirement.Optional, dependencies: ["test.a"]);
         Assert.Throws<InvalidOperationException>(() => m_host.CreateHostPipeline([a.Bind(), b.Bind()]));
         Assert.Equal(0, a.createCount);
         Assert.Equal(0, b.createCount);
@@ -141,7 +181,7 @@ public sealed class RuntimeSubsystemPolicyTests : IDisposable
         string root = Path.Combine(m_root, "Timeout");
         EngineHost host = new EngineHostBuilder()
             .UseMetadataSources(
-                new DotNetAssemblyCatalogSource(typeof(RuntimeSubsystemPolicyTests).Assembly),
+                new DotNetAssemblyCatalogSource(typeof(RuntimeModulePolicyTests).Assembly),
                 new ReflectionTypeCatalogSource(),
                 new ReflectionSerializationMetadataSource()
             )
@@ -166,16 +206,16 @@ public sealed class RuntimeSubsystemPolicyTests : IDisposable
 
     private static Factory Create(
         string id,
-        RuntimeSubsystemRequirement requirement = RuntimeSubsystemRequirement.Required,
+        RuntimeModuleRequirement requirement = RuntimeModuleRequirement.Required,
         string[]? dependencies = null
-    ) => new(new RuntimeSubsystemAttribute(id)
+    ) => new(new RuntimeModuleAttribute(id)
     {
         dependencies = dependencies ?? [],
-        lifetime = RuntimeSubsystemLifetime.Host,
+        lifetime = RuntimeModuleLifetime.Host,
         requirement = requirement
     });
 
-    private sealed class Factory(RuntimeSubsystemAttribute declaration)
+    private sealed class Factory(RuntimeModuleAttribute declaration)
     {
         internal int createCount;
         internal int releaseCount;
@@ -184,9 +224,9 @@ public sealed class RuntimeSubsystemPolicyTests : IDisposable
         internal bool failRelease;
         internal Task? pending;
 
-        internal RuntimeSubsystemBinding Bind() => new(declaration, Create);
+        internal RuntimeModuleRegistration Bind() => new(declaration, Create);
 
-        private RuntimeSubsystem Create(RuntimeSubsystemContext context)
+        private RuntimeModule Create(RuntimeContext context)
         {
             createCount++;
             context.resources.Own(new Resource(this));
@@ -198,7 +238,7 @@ public sealed class RuntimeSubsystemPolicyTests : IDisposable
             {
                 throw new InvalidOperationException("factory failed");
             }
-            return new Subsystem(this);
+            return new Module(this);
         }
 
         private sealed class Resource(Factory factory) : IDisposable
@@ -213,9 +253,9 @@ public sealed class RuntimeSubsystemPolicyTests : IDisposable
             }
         }
 
-        private sealed class Subsystem(Factory factory) : RuntimeSubsystem
+        private sealed class Module(Factory factory) : RuntimeModule
         {
-            protected override void OnActivate()
+            protected override void OnStart(RuntimeContext context)
             {
                 if (factory.failAttach)
                 {

@@ -199,7 +199,7 @@ public sealed partial class InputRuntimeTests
     }
 
     [Fact]
-    public void RuntimeSubsystemBindsSnapshotAcrossSimulationPhases()
+    public void RuntimeModuleBindsSnapshotAcrossSimulationPhases()
     {
         string root = Path.Combine(Path.GetTempPath(), "InnoInputRuntimeTests", Guid.NewGuid().ToString("N"));
         using var source = new EventInputSource(windowID: 1);
@@ -217,10 +217,10 @@ public sealed partial class InputRuntimeTests
             applicationID = "tests.input",
             createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "tests.input"), "Logs")),
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createSubsystems = owner =>
+            createModules = owner =>
             [
-                RuntimeSubsystemBinding.For(owner => new InputRuntime(source.CreateBackend(), owner.identities, owner.events)),
-                RuntimeSubsystemBinding.For(_ => new InputProbe(observations))
+                RuntimeModuleRegistration.For(owner => new InputRuntime(source.CreateBackend(), owner.identities, owner.events)),
+                RuntimeModuleRegistration.For(_ => new InputProbe(observations))
             ]
         };
 
@@ -307,12 +307,12 @@ public sealed partial class InputRuntimeTests
         Assert.Equal(1, prior.controls["position"]);
     }
 
-    [RuntimeSubsystem("tests.input.probe", dependencies = ["inno.runtime.input"])]
-    private sealed class InputProbe(List<bool> observations) : RuntimeSubsystem
+    [RuntimeModule("tests.input.probe", dependencies = ["inno.runtime.input"])]
+    private sealed class InputProbe(List<bool> observations) : RuntimeModule
     {
-        protected override void OnUpdate(RuntimeFrame frame) => observations.Add(Input.IsKeyDown(KeyCode.Enter));
+        protected override void OnUpdate(RuntimeContext context) => observations.Add(Input.IsKeyDown(KeyCode.Enter));
 
-        protected override void OnLateUpdate(RuntimeFrame frame)
+        protected override void OnLateUpdate(RuntimeContext context)
             => observations.Add(Input.WasKeyPressed(KeyCode.Enter));
     }
 }

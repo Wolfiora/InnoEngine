@@ -38,7 +38,7 @@ public sealed partial class RuntimeSession : IDisposable
     private readonly RuntimeRandom m_random;
     private readonly RetirementBarrier m_retirement;
     private JobScheduler m_jobs = null!;
-    private RuntimeSubsystemPipeline? m_subsystems;
+    private RuntimeModulePipeline? m_modules;
     private SerializationGeneration? m_serialization;
     private SessionLogSink? m_sessionLog;
     private AssetDatabase? m_assets;
@@ -99,10 +99,10 @@ public sealed partial class RuntimeSession : IDisposable
     public ReferenceCatalog references => m_references;
 
     /// <summary>
-    /// Gets the dependency-ordered subsystem generation owned by this session.
+    /// Gets the dependency-ordered module generation owned by this session.
     /// </summary>
-    public RuntimeSubsystemPipeline subsystems
-        => m_subsystems ?? throw new InvalidOperationException("Runtime subsystems are not initialized.");
+    public RuntimeModulePipeline modules
+        => m_modules ?? throw new InvalidOperationException("Runtime modules are not initialized.");
 
     /// <summary>
     /// Gets or sets the finite non-negative simulation time multiplier.
@@ -117,7 +117,7 @@ public sealed partial class RuntimeSession : IDisposable
     }
 
     /// <summary>
-    /// Gets or sets whether scaled simulation is paused while unscaled subsystems continue to receive frames.
+    /// Gets or sets whether scaled simulation is paused while unscaled modules continue to receive frames.
     /// </summary>
     public bool isPaused
     {
@@ -212,12 +212,12 @@ public sealed partial class RuntimeSession : IDisposable
         float delta = Math.Clamp(deltaTime, 0f, options.maxFrameDeltaTime);
         RuntimeFrame frame = m_clock.Update(delta);
         m_jobs.BeginFrame();
-        bool subsystemFrameActive = false;
+        bool moduleFrameActive = false;
         try
         {
             _ = m_assets?.CompletePendingLoads();
-            subsystemFrameActive = true;
-            subsystems.BeginFrame(frame);
+            moduleFrameActive = true;
+            modules.BeginFrame(frame);
             events.Flush();
             m_coroutines.Tick(frame.deltaTime);
             if (options.kind != RuntimeSessionKind.Edit && !frame.isPaused)
@@ -228,7 +228,7 @@ public sealed partial class RuntimeSession : IDisposable
                        && steps < options.maxFixedStepsPerFrame
                 ) {
                     RuntimeFixedFrame fixedFrame = m_clock.BeginFixedStep(options.fixedDeltaTime);
-                    subsystems.FixedUpdate(fixedFrame);
+                    modules.FixedUpdate(fixedFrame);
                     m_fixedAccumulator -= options.fixedDeltaTime;
                     steps++;
                 }
@@ -238,17 +238,17 @@ public sealed partial class RuntimeSession : IDisposable
                     m_fixedAccumulator = 0f;
                 }
             }
-            subsystems.Update(frame);
-            subsystems.LateUpdate(frame);
-            subsystems.RenderFrame(frame);
+            modules.Update(frame);
+            modules.LateUpdate(frame);
+            modules.RenderFrame(frame);
         }
         finally
         {
             try
             {
-                if (subsystemFrameActive)
+                if (moduleFrameActive)
                 {
-                    subsystems.EndFrame(frame);
+                    modules.EndFrame(frame);
                 }
             }
             finally
@@ -380,20 +380,20 @@ public sealed partial class RuntimeSession : IDisposable
         m_references = referenceResolvers.Length == 0
                        ? ReferenceCatalog.empty
                        : ReferenceCatalog.Create(1, referenceResolvers);
-        var context = new RuntimeSubsystemContext(
+        var context = new RuntimeContext(
             events,
             m_host.diagnostics,
             m_identities,
             m_host.types,
             new LifetimeScope(),
-            RuntimeSubsystemLifetime.Session,
+            RuntimeModuleLifetime.Session,
             options.kind == RuntimeSessionKind.Edit
         );
-        m_subsystems = new RuntimeSubsystemPipeline(context, m_host.retirementTimeout, m_host.generations);
-        m_subsystems.Start([
-            RuntimeSubsystemBinding.For<SceneRuntimeSubsystem>(_ => new SceneRuntimeSubsystem(scenes, options.kind)),
-            .. options.createSubsystems(this)
-        ]);
+        m_modules = new RuntimeModulePipeline(context, m_host.retirementTimeout, m_host.generations);
+        m_modules.Start([
+            RuntimeModuleRegistration.Create(static () => new SceneRuntimeModule()),
+            .. options.createModules(this)
+        ], [scenes, ..options.createBackends(this)]);
     }
 
     internal void DisposeFromHost() => Retire();
@@ -444,9 +444,9 @@ public sealed partial class RuntimeSession : IDisposable
                 DisposeStage(m_coroutineGenerations, ref m_retirementFailures);
                 DisposeStage(m_coroutines, ref m_retirementFailures);
             }
-            if (m_subsystems is not null)
+            if (m_modules is not null)
             {
-                DisposeStage(m_subsystems, ref m_retirementFailures);
+                DisposeStage(m_modules, ref m_retirementFailures);
             }
             if (m_assets is not null)
             {
@@ -550,8 +550,9 @@ public sealed partial class RuntimeSession : IDisposable
             jobExecutionMode = options.jobExecutionMode,
             jobWorkerCount = options.jobWorkerCount,
             randomSeed = options.randomSeed,
-            createSubsystems = options.createSubsystems
-                               ?? throw new ArgumentException("Runtime subsystem bindings cannot be null.", nameof(options)),
+            createBackends = options.createBackends,
+            createModules = options.createModules
+                               ?? throw new ArgumentException("Runtime module bindings cannot be null.", nameof(options)),
             referenceResolvers = options.referenceResolvers?.ToArray()
                                  ?? throw new ArgumentException("Runtime reference resolvers cannot be null.", nameof(options))
         };

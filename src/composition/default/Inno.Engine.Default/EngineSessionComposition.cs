@@ -49,7 +49,7 @@ public sealed class EngineSessionComposition
         IAssetArtifactLookup artifacts,
         Func<AudioProjectSettings> audioSettings,
         Func<IApplicationStorage> createStorage,
-        RuntimeSubsystemBinding? audioOverride = null
+        RuntimeModuleRegistration? audioOverride = null
     ) {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(adapters);
@@ -105,5 +105,5 @@ public sealed class EngineSessionComposition
     /// <summary>
     /// Gets an optional product-specific audio owner factory.
     /// </summary>
-    public RuntimeSubsystemBinding? audioOverride { get; }
+    public RuntimeModuleRegistration? audioOverride { get; }
 }

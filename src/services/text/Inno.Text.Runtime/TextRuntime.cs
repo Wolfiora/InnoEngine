@@ -10,8 +10,8 @@ namespace Inno.Text.Runtime;
 /// <summary>
 /// Owns imported font leases and a replaceable Unicode shaping backend for one runtime session.
 /// </summary>
-[RuntimeSubsystem("inno.runtime.text", order = -800)]
-public sealed class TextRuntime : RuntimeSubsystem, ITextService
+[RuntimeModule("inno.runtime.text", order = -800)]
+public sealed class TextRuntime : RuntimeModule, ITextService
 {
     private readonly TextExecutionContext m_textExecutionContext = new();
 
@@ -118,15 +118,15 @@ public sealed class TextRuntime : RuntimeSubsystem, ITextService
     /// <summary>
     /// Binds the script-facing text facade for the complete runtime frame.
     /// </summary>
-    /// <param name="frame">
-    /// The current runtime frame.
+    /// <param name="context">
+    /// The current runtime context.frame.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame) => OwnFrameScope(EnterExecutionScope());
+    protected override void OnBeginFrame(RuntimeContext context) => OwnFrameScope(EnterExecutionScope());
 
     /// <summary>
     /// Releases every native face and retained immutable artifact before the backend.
     /// </summary>
-    protected override void OnStop()
+    protected override void OnStop(RuntimeContext context)
     {
         if (m_disposed)
         {

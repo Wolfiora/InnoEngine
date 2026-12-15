@@ -46,7 +46,7 @@ public sealed record RuntimeSessionOptions
     /// <summary>
     /// Gets or initializes the factory that composes session-owned project settings after the runtime
     /// asset database is available. It cannot be combined with borrowed <see cref="projectSettings"/>.
-    /// The session disposes the returned store after retiring its subsystems and scenes.
+    /// The session disposes the returned store after retiring its modules and scenes.
     /// </summary>
     public Func<RuntimeSession, ProjectSettingsStore>? createProjectSettings { get; init; }
 
@@ -96,9 +96,12 @@ public sealed record RuntimeSessionOptions
     public int jobWorkerCount { get; init; }
 
     /// <summary>
-    /// Gets or initializes the backend-neutral subsystem bindings composed into each session.
+    /// Gets or initializes the backend-neutral module bindings composed into each session.
     /// </summary>
-    public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];
+    public Func<RuntimeSession, IReadOnlyList<RuntimeModuleRegistration>> createModules { get; init; } = static _ => [];
+
+    /// <summary>Creates the fixed platform backends for one session.</summary>
+    public Func<RuntimeSession, IReadOnlyList<object>> createBackends { get; init; } = static _ => [];
 
     /// <summary>
     /// Gets or initializes the seed of the session's <see cref="Random"/> stream, or null to draw one from operating

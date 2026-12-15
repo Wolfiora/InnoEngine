@@ -11,8 +11,8 @@ namespace Inno.Animation.Runtime;
 /// <summary>
 /// Owns animation playback, sampling, blending, and marker dispatch for one runtime session.
 /// </summary>
-[RuntimeSubsystem("inno.runtime.animation", order = 400, dependencies = ["inno.runtime.scene"])]
-public sealed partial class AnimationRuntime : RuntimeSubsystem, IAnimationService
+[RuntimeModule("inno.runtime.animation", order = 400, dependencies = ["inno.runtime.scene"])]
+public sealed partial class AnimationRuntime : RuntimeModule, IAnimationService
 {
     private readonly AnimationExecutionContext m_animationExecutionContext = new();
     private readonly AnimationSampling m_animationSampling = new();
@@ -339,8 +339,8 @@ public sealed partial class AnimationRuntime : RuntimeSubsystem, IAnimationServi
     /// <returns>
     /// A binding whose playback, providers and diagnostics retire with the session.
     /// </returns>
-    public static RuntimeSubsystemBinding CreateBinding()
-        => RuntimeSubsystemBinding.For(static owner =>
+    public static RuntimeModuleRegistration CreateBinding()
+        => RuntimeModuleRegistration.For(static owner =>
         {
             DiagnosticReporter reporter = owner.resources.Own(
                 owner.diagnostics.CreateReporter(
@@ -354,23 +354,23 @@ public sealed partial class AnimationRuntime : RuntimeSubsystem, IAnimationServi
     /// <summary>
     /// Captures snapshots and binds service façades.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame) => OwnFrameScope(m_animationExecutionContext.EnterScope(this));
+    protected override void OnBeginFrame(RuntimeContext context) => OwnFrameScope(m_animationExecutionContext.EnterScope(this));
 
     /// <summary>
     /// Advances domain state on the variable clock.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected override void OnUpdate(RuntimeFrame frame) => Update(frame.deltaTime, frame.unscaledDeltaTime);
+    protected override void OnUpdate(RuntimeContext context) => Update(context.frame.deltaTime, context.frame.unscaledDeltaTime);
 
     /// <summary>
     /// Releases every live playback in this runtime generation.
     /// </summary>
-    protected override void OnStop()
+    protected override void OnStop(RuntimeContext context)
     {
         if (m_disposed)
         {

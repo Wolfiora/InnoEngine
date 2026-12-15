@@ -11,8 +11,8 @@ namespace Inno.Input.Runtime;
 /// <summary>
 /// Captures one immutable input snapshot and binds it for the complete runtime frame.
 /// </summary>
-[RuntimeSubsystem("inno.runtime.input", order = -1000)]
-public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInputDeviceSource
+[RuntimeModule("inno.runtime.input", order = -1000)]
+public sealed partial class InputRuntime : RuntimeModule, IInputService, IInputDeviceSource
 {
     private readonly InputExecutionContext m_inputExecutionContext = new();
 
@@ -51,20 +51,20 @@ public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInp
     public InputSnapshot snapshot { get; private set; } = InputSnapshot.empty;
 
     /// <inheritdoc/>
-    protected override void OnActivate() => m_backend.AttachDevices(this);
+    protected override void OnStart(RuntimeContext context) => m_backend.AttachDevices(this);
 
     /// <summary>
     /// Captures pending backend input and binds the resulting snapshot to the runtime frame.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The immutable frame state whose index labels the captured snapshot.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame)
+    protected override void OnBeginFrame(RuntimeContext context)
     {
         m_capturingBackend = true;
         try
         {
-            snapshot = m_backend.Capture(frame.frameIndex);
+            snapshot = m_backend.Capture(context.frame.frameIndex);
         }
         finally
         {
@@ -81,7 +81,7 @@ public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInp
     /// <summary>
     /// Releases the input backend after its frame scope and owned work have quiesced.
     /// </summary>
-    protected override void OnStop()
+    protected override void OnStop(RuntimeContext context)
     {
         m_accepting = false;
         List<Exception>? failures = null;

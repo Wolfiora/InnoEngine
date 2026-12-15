@@ -105,7 +105,7 @@ public sealed class EditorPlayExecutionTests
             {
                 execution = loop.execution,
                 inputs = routing,
-                createSubsystems = (
+                createModules = (
                     session,
                     lifetime,
                     viewportID
@@ -113,7 +113,7 @@ public sealed class EditorPlayExecutionTests
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
                     lifetime.Own(routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
-                    return [RuntimeSubsystemBinding.For<InputRuntime>(
+                    return [RuntimeModuleRegistration.For<InputRuntime>(
                         _ => new InputRuntime(source.CreateBackend(), session.identities, session.events)
                     )];
                 }

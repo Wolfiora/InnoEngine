@@ -159,7 +159,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
             }
             RuntimeSession session = owned.session!;
             using IDisposable execution = session.EnterExecutionScope();
-            using IDisposable? audio = session.subsystems.TryGetSubsystem(out AudioRuntime? runtimeAudio)
+            using IDisposable? audio = session.modules.TryGet(out AudioRuntime? runtimeAudio)
                                        ? runtimeAudio!.EnterExecutionScope()
                                        : null;
             using var ui = new RuntimeUIScope(session);
@@ -195,7 +195,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
         m_interactions = context.services.Get<IEditorInteractionHost>();
         m_settings = context.services.Get<ProjectSettingsStore>();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(m_options.maxSessions);
-        ArgumentNullException.ThrowIfNull(m_options.createSubsystems);
+        ArgumentNullException.ThrowIfNull(m_options.createModules);
         m_events = m_interactions.events.CreateHub();
         m_events.Listen<EditorActionClientRetiringEvent>(message =>
         {
@@ -575,7 +575,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
                     applicationID = "inno.editor.preview",
                     jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
                     randomSeed = argument.randomSeed,
-                    createSubsystems = owner => m_options.createSubsystems(owner, preview.resources, preview.viewportID),
+                    createModules = owner => m_options.createModules(owner, preview.resources, preview.viewportID),
                     assetLookup = runtimeAssets,
                     referenceResolvers = [runtimeAssets]
                 })
@@ -584,7 +584,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
             if (m_options.execution is not null)
             {
                 preview.presentationSuspension = session.scenes.SuspendLifecycle();
-                InputRuntime input = session.subsystems.GetRequiredSubsystem<InputRuntime>();
+                InputRuntime input = session.modules.Get<InputRuntime>();
                 preview.input = preview.resources.Own(new EditorExecutionInputBridge(input));
             }
             using IDisposable operation = m_engine.types.AcquireOperation("initialize an isolated preview");
@@ -938,7 +938,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
                 preview.viewportID,
                 m_options.inputs?.GetOutputInput(
                     preview.viewportID,
-                    preview.session.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot,
+                    preview.session.modules.Get<InputRuntime>().snapshot,
                     preview.pixelWidth,
                     preview.pixelHeight
                 ) ?? RenderOutputInput.suspended

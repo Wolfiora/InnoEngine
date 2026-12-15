@@ -108,9 +108,9 @@ public sealed class EditorAudioHostTests : IDisposable
             CreateOptions(host, RuntimeSessionKind.Edit, "preview-edit")
         );
         using RuntimeSession play = m_engine.CreateSession(
-            CreateOptions(host, RuntimeSessionKind.Play, "preview-play") with { createSubsystems = static _ => [] }
+            CreateOptions(host, RuntimeSessionKind.Play, "preview-play") with { createModules = static _ => [] }
         );
-        Assert.Throws<ArgumentException>(() => host.BindRuntimeSubsystem(play));
+        Assert.Throws<ArgumentException>(() => host.BindRuntimeModule(play));
         AudioClipAsset clip = CreateClip();
 
         AudioVoiceHandle voice = host.PlayPreview(edit, clip);
@@ -130,7 +130,7 @@ public sealed class EditorAudioHostTests : IDisposable
         applicationID = name,
         createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(m_root, "Persistent", name), "Logs")),
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-        createSubsystems = owner => [host.BindRuntimeSubsystem(owner)]
+        createModules = owner => [host.BindRuntimeModule(owner)]
     };
 
     private AudioClipAsset CreateClip()

@@ -19,10 +19,10 @@ public sealed partial class RenderRuntime
     /// <summary>
     /// Captures snapshots and binds service façades.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame)
+    protected override void OnBeginFrame(RuntimeContext context)
     {
         m_frameInput = m_inputExecutionContext.TryGet(out IInputService? input)
                        ? input!.snapshot
@@ -33,26 +33,26 @@ public sealed partial class RenderRuntime
     /// <summary>
     /// Opens resources required for this frame's output.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected override void OnPrepareOutput(RuntimeFrame frame) => BeginRendering(frame.unscaledDeltaTime);
+    protected override void OnPrepareOutput(RuntimeContext context) => BeginRendering(context.frame.unscaledDeltaTime);
 
     /// <summary>
     /// Collects output commands without executing managed code on a native realtime callback.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected override void OnProduceOutput(RuntimeFrame frame) => CollectRendering(frame.unscaledDeltaTime);
+    protected override void OnProduceOutput(RuntimeContext context) => CollectRendering(context.frame.unscaledDeltaTime);
 
     /// <summary>
     /// Submits output and closes output-specific temporary resources.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected override void OnCompleteOutput(RuntimeFrame frame) => CompleteRendering(frame.unscaledDeltaTime);
+    protected override void OnCompleteOutput(RuntimeContext context) => CompleteRendering(context.frame.unscaledDeltaTime);
 
     /// <summary>
     /// Prepares frame-scoped state before render requests are submitted.

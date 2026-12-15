@@ -5,24 +5,24 @@ using System.Linq;
 namespace Inno.Runtime.Contracts;
 
 /// <summary>
-/// Describes stable ordering and dependency requirements for one runtime subsystem.
+/// Describes stable ordering and dependency requirements for one runtime module.
 /// </summary>
-public sealed class RuntimeSubsystemDescriptor
+public sealed class RuntimeModuleDescriptor
 {
     /// <summary>
-    /// Creates an immutable runtime subsystem descriptor.
+    /// Creates an immutable runtime module descriptor.
     /// </summary>
     /// <param name="id">
-    /// The unique subsystem protocol identifier.
+    /// The unique module protocol identifier.
     /// </param>
     /// <param name="order">
-    /// The deterministic tie-break order among otherwise independent subsystems.
+    /// The deterministic tie-break order among otherwise independent modules.
     /// </param>
     /// <param name="dependencies">
-    /// Features that must attach and execute before this subsystem.
+    /// Features that must attach and execute before this module.
     /// </param>
     /// <param name="lifetime">
-    /// The exclusive Host or Session lifetime required by this subsystem.
+    /// The exclusive Host or Session lifetime required by this module.
     /// </param>
     /// <param name="requirement">
     /// Whether startup must succeed or may remain explicitly unavailable after complete compensation.
@@ -30,16 +30,16 @@ public sealed class RuntimeSubsystemDescriptor
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="id"/> is invalid or a dependency is invalid, duplicated, or self-referential.
     /// </exception>
-    public RuntimeSubsystemDescriptor(
-        RuntimeSubsystemID id,
+    public RuntimeModuleDescriptor(
+        RuntimeModuleID id,
         int order = 0,
-        IReadOnlyList<RuntimeSubsystemID>? dependencies = null,
-        RuntimeSubsystemLifetime lifetime = RuntimeSubsystemLifetime.Session,
-        RuntimeSubsystemRequirement requirement = RuntimeSubsystemRequirement.Required
+        IReadOnlyList<RuntimeModuleID>? dependencies = null,
+        RuntimeModuleLifetime lifetime = RuntimeModuleLifetime.Session,
+        RuntimeModuleRequirement requirement = RuntimeModuleRequirement.Required
     ) {
         if (!id.isValid)
         {
-            throw new ArgumentException("A runtime subsystem requires a valid ID.", nameof(id));
+            throw new ArgumentException("A runtime module requires a valid ID.", nameof(id));
         }
         if (!Enum.IsDefined(lifetime))
         {
@@ -49,18 +49,18 @@ public sealed class RuntimeSubsystemDescriptor
         {
             throw new ArgumentOutOfRangeException(nameof(requirement));
         }
-        RuntimeSubsystemID[] dependencySnapshot = dependencies?.ToArray() ?? [];
+        RuntimeModuleID[] dependencySnapshot = dependencies?.ToArray() ?? [];
         if (dependencySnapshot.Any(static dependency => !dependency.isValid))
         {
-            throw new ArgumentException("Runtime subsystem dependencies must be valid.", nameof(dependencies));
+            throw new ArgumentException("Runtime module dependencies must be valid.", nameof(dependencies));
         }
         if (dependencySnapshot.Contains(id))
         {
-            throw new ArgumentException("A runtime subsystem cannot depend on itself.", nameof(dependencies));
+            throw new ArgumentException("A runtime module cannot depend on itself.", nameof(dependencies));
         }
         if (dependencySnapshot.Distinct().Count() != dependencySnapshot.Length)
         {
-            throw new ArgumentException("Runtime subsystem dependencies must be unique.", nameof(dependencies));
+            throw new ArgumentException("Runtime module dependencies must be unique.", nameof(dependencies));
         }
         this.id = id;
         this.order = order;
@@ -70,14 +70,14 @@ public sealed class RuntimeSubsystemDescriptor
     }
 
     /// <summary>
-    /// Gets the unique subsystem protocol identifier.
+    /// Gets the unique module protocol identifier.
     /// </summary>
-    public RuntimeSubsystemID id { get; }
+    public RuntimeModuleID id { get; }
 
     /// <summary>
-    /// Gets the exclusive owner scope required by this subsystem.
+    /// Gets the exclusive owner scope required by this module.
     /// </summary>
-    public RuntimeSubsystemLifetime lifetime { get; }
+    public RuntimeModuleLifetime lifetime { get; }
 
     /// <summary>
     /// Gets the deterministic order used after dependency constraints.
@@ -85,12 +85,12 @@ public sealed class RuntimeSubsystemDescriptor
     public int order { get; }
 
     /// <summary>
-    /// Gets the immutable required-subsystem identifiers.
+    /// Gets the immutable required-module identifiers.
     /// </summary>
-    public IReadOnlyList<RuntimeSubsystemID> dependencies { get; }
+    public IReadOnlyList<RuntimeModuleID> dependencies { get; }
 
     /// <summary>
-    /// Gets whether this subsystem must start for its owner to become available.
+    /// Gets whether this module must start for its owner to become available.
     /// </summary>
-    public RuntimeSubsystemRequirement requirement { get; }
+    public RuntimeModuleRequirement requirement { get; }
 }

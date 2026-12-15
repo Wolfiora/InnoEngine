@@ -11,8 +11,8 @@ namespace Inno.Storage.Runtime;
 /// <summary>
 /// Binds one application storage sandbox throughout every runtime frame.
 /// </summary>
-[RuntimeSubsystem("inno.runtime.storage", order = -900)]
-public sealed class StorageRuntime : RuntimeSubsystem, IApplicationStorage
+[RuntimeModule("inno.runtime.storage", order = -900)]
+public sealed class StorageRuntime : RuntimeModule, IApplicationStorage
 {
     private readonly StorageExecutionContext m_storageExecutionContext = new();
 
@@ -166,13 +166,13 @@ public sealed class StorageRuntime : RuntimeSubsystem, IApplicationStorage
     /// <summary>
     /// Begins a frame-scoped operation and makes queued work visible.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The frame consumed by begin frame; ownership remains with the caller unless explicitly stated otherwise.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame) => OwnFrameScope(m_storageExecutionContext.EnterScope(this));
+    protected override void OnBeginFrame(RuntimeContext context) => OwnFrameScope(m_storageExecutionContext.EnterScope(this));
 
     /// <summary>
     /// Releases the storage backend after owned work has quiesced.
     /// </summary>
-    protected override void OnStop() => m_operations.Dispose();
+    protected override void OnStop(RuntimeContext context) => m_operations.Dispose();
 }

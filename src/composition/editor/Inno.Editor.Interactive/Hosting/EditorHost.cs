@@ -410,7 +410,7 @@ internal sealed class EditorHost : ShellHost
                                             engine
                                         ) => createPlayContentCompiler(assets, engine.serialization, engine.types)
                                         : null,
-            createSubsystems = owner => CreateLocalEditorSubsystems(
+            createModules = owner => CreateLocalEditorSubsystems(
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
                 inputSource,
                 owner,
@@ -593,7 +593,7 @@ internal sealed class EditorHost : ShellHost
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
         m_rendering = renderingLayer;
-        RuntimeSubsystemPipeline hostPipeline = engineHost.CreateHostPipeline(m_composition.CreateHostSubsystems(renderingLayer));
+        RuntimeModulePipeline hostPipeline = engineHost.CreateHostPipeline(m_composition.CreateHostSubsystems(renderingLayer));
         m_resources.Register(hostPipeline.Dispose);
         UseHostPipeline(hostPipeline);
         EditorReloadCoordinator reloadCoordinator = activeProduct.reloads;
@@ -639,7 +639,7 @@ internal sealed class EditorHost : ShellHost
                 {
                     execution = playLoop.execution,
                     inputs = viewportInputs,
-                    createSubsystems = (
+                    createModules = (
                         owner,
                         resources,
                         viewportID
@@ -715,7 +715,7 @@ internal sealed class EditorHost : ShellHost
         );
     }
 
-    private IReadOnlyList<RuntimeSubsystemBinding> CreateLocalEditorSubsystems(
+    private IReadOnlyList<RuntimeModuleRegistration> CreateLocalEditorSubsystems(
         IEditorAudioHost activeAudio,
         IInputEventSource activeInputSource,
         RuntimeSession owner,
@@ -727,7 +727,7 @@ internal sealed class EditorHost : ShellHost
         {
             throw new ArgumentException("Interactive Editor subsystems require an Edit or local Preview session.", nameof(owner));
         }
-        return m_composition.CreateSessionSubsystems(
+        return m_composition.CreateSessionModules(
             new EngineSessionComposition(
                 owner,
                 adapters,
@@ -750,7 +750,7 @@ internal sealed class EditorHost : ShellHost
                         new StorageScope(owner.options.applicationID)
                     )
                 ),
-                activeAudio.BindRuntimeSubsystem(owner)
+                activeAudio.BindRuntimeModule(owner)
             )
         );
     }

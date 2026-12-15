@@ -58,7 +58,7 @@ public sealed class EditorHostOptions
     /// <summary>
     /// Gets explicit session subsystem composition. Omitted services remain unavailable rather than selecting hardware.
     /// </summary>
-    public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];
+    public Func<RuntimeSession, IReadOnlyList<RuntimeModuleRegistration>> createModules { get; init; } = static _ => [];
 
     /// <summary>
     /// Gets a policy transform for the common Edit session before product-owned subsystem bindings are applied.

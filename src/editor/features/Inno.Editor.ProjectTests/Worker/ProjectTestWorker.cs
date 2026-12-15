@@ -150,11 +150,11 @@ public sealed class ProjectTestWorker
             randomSeed = test.seed,
             assetLookup = assets,
             referenceResolvers = [assets],
-            createSubsystems = owner => audio is null ? [] : CreatePreviewSubsystems(owner, assets, audio)
+            createModules = owner => audio is null ? [] : CreatePreviewSubsystems(owner, assets, audio)
         });
         using IDisposable execution = session.EnterExecutionScope();
         using IDisposable? audioScope = audio?.EnterExecutionScope(session);
-        using IDisposable? uiScope = session.subsystems.TryGetSubsystem(out UIRuntime? ui) ? ui!.EnterExecutionScope() : null;
+        using IDisposable? uiScope = session.modules.TryGet(out UIRuntime? ui) ? ui!.EnterExecutionScope() : null;
         using IDisposable suspension = session.scenes.SuspendLifecycle();
         SerializationContext context = m_serializationContext.Create(assets);
         foreach (byte[] bytes in invocation.scenes)
@@ -175,19 +175,19 @@ public sealed class ProjectTestWorker
         return catalog.Execute(invocation.id, edit, null);
     }
 
-    private RuntimeSubsystemBinding[] CreatePreviewSubsystems(
+    private RuntimeModuleRegistration[] CreatePreviewSubsystems(
         RuntimeSession owner,
         ProjectTestAssets assets,
         EditorAudioHost audio
     ) {
-        RuntimeSubsystemBinding binding = audio.BindRuntimeSubsystem(owner);
+        RuntimeModuleRegistration binding = audio.BindRuntimeModule(owner);
         if (m_createInput is null || m_createUI is null)
         {
             return [binding];
         }
         return [
-            RuntimeSubsystemBinding.For(context => new InputRuntime(m_createInput(), context.identities, context.events)),
-            RuntimeSubsystemBinding.For(_ => new UIRuntime(m_createUI(), assets)),
+            RuntimeModuleRegistration.For(context => new InputRuntime(m_createInput(), context.identities, context.events)),
+            RuntimeModuleRegistration.For(_ => new UIRuntime(m_createUI(), assets)),
             binding
         ];
     }

@@ -73,14 +73,14 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenPreviews(
             new EditorPreviewOptions
             {
-                createSubsystems = (
+                createModules = (
                     session,
                     resources,
                     viewportID
                 ) =>
                 {
                     resources.Track(pending.Task);
-                    return composition.createSubsystems(session, resources, viewportID);
+                    return composition.createModules(session, resources, viewportID);
                 }
             }
         );
@@ -264,7 +264,7 @@ public sealed partial class EditorHostTests
     ) => new()
     {
         inputs = routing,
-        createSubsystems = (
+        createModules = (
             session,
             resources,
             viewportID
@@ -278,8 +278,8 @@ public sealed partial class EditorHostTests
             created?.Invoke(input);
             return
             [
-                RuntimeSubsystemBinding.For<InputRuntime>(_ => new InputRuntime(input.CreateBackend(), session.identities, session.events)),
-                RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
+                RuntimeModuleRegistration.For<InputRuntime>(_ => new InputRuntime(input.CreateBackend(), session.identities, session.events)),
+                RuntimeModuleRegistration.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
             ];
         }
     };

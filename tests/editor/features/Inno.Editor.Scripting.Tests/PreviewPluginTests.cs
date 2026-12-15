@@ -107,7 +107,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         {
             execution = worker,
             inputs = inputs,
-            createSubsystems = (
+            createModules = (
                 session,
                 resources,
                 viewportID
@@ -117,10 +117,10 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
                 resources.Own(inputs.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
                 return
                 [
-                    RuntimeSubsystemBinding.For<InputRuntime>(
+                    RuntimeModuleRegistration.For<InputRuntime>(
                         _ => new InputRuntime(input.CreateBackend(), session.identities, session.events)
                     ),
-                    RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
+                    RuntimeModuleRegistration.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
                 ];
             }
         }, rendering, inputs, new EditorPlayModeLoop { execution = worker }, play, audio);

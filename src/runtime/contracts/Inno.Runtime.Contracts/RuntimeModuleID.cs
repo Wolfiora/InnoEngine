@@ -3,12 +3,12 @@ using System;
 namespace Inno.Runtime.Contracts;
 
 /// <summary>
-/// Identifies one backend-neutral runtime subsystem protocol.
+/// Identifies one backend-neutral runtime module protocol.
 /// </summary>
-public readonly record struct RuntimeSubsystemID
+public readonly record struct RuntimeModuleID
 {
     /// <summary>
-    /// Creates a stable runtime subsystem identifier.
+    /// Creates a stable runtime module identifier.
     /// </summary>
     /// <param name="value">
     /// The non-empty protocol identifier.
@@ -16,7 +16,7 @@ public readonly record struct RuntimeSubsystemID
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="value"/> is empty.
     /// </exception>
-    public RuntimeSubsystemID(string value)
+    public RuntimeModuleID(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         this.value = value;
@@ -33,7 +33,7 @@ public readonly record struct RuntimeSubsystemID
     public bool isValid => !string.IsNullOrWhiteSpace(value);
 
     /// <summary>
-    /// Formats the subsystem identifier for diagnostics.
+    /// Formats the module identifier for diagnostics.
     /// </summary>
     /// <returns>
     /// The protocol value, or an empty string for an uninitialized value.

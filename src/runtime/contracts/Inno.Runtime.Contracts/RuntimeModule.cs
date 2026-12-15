@@ -8,12 +8,12 @@ namespace Inno.Runtime.Contracts;
 /// <summary>
 /// Enforces one control-thread lifecycle while derived runtimes compose their own domain services.
 /// </summary>
-public abstract class RuntimeSubsystem : IRuntimeSubsystem
+public abstract class RuntimeModule : IDisposable
 {
     private readonly List<IDisposable> m_frameScopes = [];
     private readonly LifetimeScope m_lifetime = new();
     private readonly List<Exception> m_retirementFailures = [];
-    private RuntimeSubsystemContext? m_context;
+    private RuntimeContext? m_context;
     private bool m_started;
     private bool m_frameOpen;
     private bool m_disposed;
@@ -33,25 +33,25 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     /// The pipeline owner, or null for a directly driven standalone domain runtime.
     /// </param>
     /// <exception cref="InvalidOperationException">
-    /// The subsystem is already started.
+    /// The module is already started.
     /// </exception>
     /// <remarks>
     /// The caller must own this instance before attachment. Failed attachment stops admission but leaves partial
     /// resources with that owner, which must drive Dispose through any pending retirement.
     /// </remarks>
-    public void Attach(RuntimeSubsystemContext? context = null)
+    public void Attach(RuntimeContext? context = null)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         if (m_started)
         {
-            throw new InvalidOperationException("A subsystem cannot be attached to multiple owners.");
+            throw new InvalidOperationException("A module cannot be attached to multiple owners.");
         }
         m_ownerThread = Environment.CurrentManagedThreadId;
         m_context = context;
         m_started = true;
         try
         {
-            OnActivate();
+            OnStart(this.context);
         }
         catch
         {
@@ -72,12 +72,12 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
         EnsureStarted();
         if (m_frameOpen)
         {
-            throw new InvalidOperationException("A subsystem frame is already open.");
+            throw new InvalidOperationException("A module frame is already open.");
         }
         m_frameOpen = true;
         try
         {
-            OnBeginFrame(frame);
+            OnBeginFrame(context.SetFrame(frame));
         }
         catch (Exception failure)
         {
@@ -87,7 +87,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
             }
             catch (Exception cleanup)
             {
-                throw new AggregateException("Subsystem frame entry and rollback failed.", failure, cleanup);
+                throw new AggregateException("Module frame entry and rollback failed.", failure, cleanup);
             }
             throw;
         }
@@ -102,7 +102,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     public void FixedUpdate(RuntimeFixedFrame frame)
     {
         EnsureFrame();
-        OnFixedUpdate(frame);
+        OnFixedUpdate(context.SetFrame(frame));
     }
 
     /// <summary>
@@ -114,7 +114,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     public void Update(RuntimeFrame frame)
     {
         EnsureFrame();
-        OnUpdate(frame);
+        OnUpdate(context.SetFrame(frame));
     }
 
     /// <summary>
@@ -126,7 +126,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     public void LateUpdate(RuntimeFrame frame)
     {
         EnsureFrame();
-        OnLateUpdate(frame);
+        OnLateUpdate(context.SetFrame(frame));
     }
 
     /// <summary>
@@ -138,11 +138,11 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     public void BeforeRender(RuntimeFrame frame)
     {
         EnsureFrame();
-        OnPrepareOutput(frame);
+        OnPrepareOutput(context.SetFrame(frame));
     }
 
     /// <summary>
-    /// Produces frame output owned by this subsystem.
+    /// Produces frame output owned by this module.
     /// </summary>
     /// <param name="frame">
     /// The immutable variable-frame state.
@@ -150,7 +150,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     public void Render(RuntimeFrame frame)
     {
         EnsureFrame();
-        OnProduceOutput(frame);
+        OnProduceOutput(context.SetFrame(frame));
     }
 
     /// <summary>
@@ -162,7 +162,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     public void AfterRender(RuntimeFrame frame)
     {
         EnsureFrame();
-        OnCompleteOutput(frame);
+        OnCompleteOutput(context.SetFrame(frame));
     }
 
     /// <summary>
@@ -179,7 +179,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
         }
         EnsureThread();
         List<Exception> failures = [];
-        TryRelease(() => OnEndFrame(frame), failures);
+        TryRelease(() => OnEndFrame(context.SetFrame(frame)), failures);
         for (int index = m_frameScopes.Count - 1; index >= 0; index--)
         {
             TryRelease(m_frameScopes[index].Dispose, failures);
@@ -216,12 +216,12 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
         if (!m_lifetime.isQuiescent)
         {
             throw new RetirementPendingException(
-                "Subsystem retirement is pending: tracked work must finish before domain resources can be released."
+                "Module retirement is pending: tracked work must finish before domain resources can be released."
             );
         }
         if (!m_stopCompleted)
         {
-            TryRetire(OnStop);
+            TryRetire(() => OnStop(context));
             m_stopCompleted = true;
         }
         TryRetire(m_lifetime.Dispose);
@@ -231,12 +231,12 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
         m_retirementFailures.Clear();
         if (failures.Length > 0)
         {
-            throw new AggregateException("Subsystem retirement failed after all cleanup stages were attempted.", failures);
+            throw new AggregateException("Module retirement failed after all cleanup stages were attempted.", failures);
         }
     }
 
     /// <summary>
-    /// Gets resources and cancellation owned exclusively by this subsystem.
+    /// Gets resources and cancellation owned exclusively by this module.
     /// </summary>
     [ScriptingApiIgnore]
     protected LifetimeScope lifetime => m_lifetime;
@@ -247,7 +247,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     /// <exception cref="InvalidOperationException">
     /// This instance has no pipeline owner.
     /// </exception>
-    protected RuntimeSubsystemContext context => m_context ?? throw new InvalidOperationException("This subsystem has no pipeline owner.");
+    protected RuntimeContext context => m_context ?? throw new InvalidOperationException("This module has no pipeline owner.");
 
     /// <summary>
     /// Registers a binding that must close even when a frame hook fails.
@@ -256,7 +256,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     /// The newly entered execution scope.
     /// </param>
     /// <exception cref="InvalidOperationException">
-    /// No subsystem frame is open.
+    /// No module frame is open.
     /// </exception>
     protected void OwnFrameScope(IDisposable scope)
     {
@@ -272,88 +272,88 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     /// The owner calls this hook once before the first frame. Frame-scoped services become available during
     /// their frame callbacks. A failing activation retains its partial resources for the usual retirement path.
     /// </remarks>
-    protected virtual void OnActivate() {}
+    protected virtual void OnStart(RuntimeContext context) {}
 
     /// <summary>
     /// Captures snapshots and binds service façades.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected virtual void OnBeginFrame(RuntimeFrame frame) {}
+    protected virtual void OnBeginFrame(RuntimeContext context) {}
 
     /// <summary>
     /// Advances one deterministic fixed step.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The fixed-step timing.
     /// </param>
-    protected virtual void OnFixedUpdate(RuntimeFixedFrame frame) {}
+    protected virtual void OnFixedUpdate(RuntimeContext context) {}
 
     /// <summary>
     /// Advances domain state on the variable clock.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected virtual void OnUpdate(RuntimeFrame frame) {}
+    protected virtual void OnUpdate(RuntimeContext context) {}
 
     /// <summary>
     /// Updates state that depends on completed simulation.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected virtual void OnLateUpdate(RuntimeFrame frame) {}
+    protected virtual void OnLateUpdate(RuntimeContext context) {}
 
     /// <summary>
     /// Opens resources required for this frame's output.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected virtual void OnPrepareOutput(RuntimeFrame frame) {}
+    protected virtual void OnPrepareOutput(RuntimeContext context) {}
 
     /// <summary>
     /// Collects output commands without executing managed code on a native realtime callback.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected virtual void OnProduceOutput(RuntimeFrame frame) {}
+    protected virtual void OnProduceOutput(RuntimeContext context) {}
 
     /// <summary>
     /// Submits output and closes output-specific temporary resources.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected virtual void OnCompleteOutput(RuntimeFrame frame) {}
+    protected virtual void OnCompleteOutput(RuntimeContext context) {}
 
     /// <summary>
     /// Finalizes control-thread frame state before execution bindings are revoked.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The frame being closed.
     /// </param>
-    protected virtual void OnEndFrame(RuntimeFrame frame) {}
+    protected virtual void OnEndFrame(RuntimeContext context) {}
 
     /// <summary>
     /// Releases domain resources, including allocations made before attachment.
     /// </summary>
-    protected virtual void OnStop() {}
+    protected virtual void OnStop(RuntimeContext context) {}
 
     private void EnsureStarted()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         if (m_stopping)
         {
-            throw new InvalidOperationException("The subsystem is retiring and cannot accept new work.");
+            throw new InvalidOperationException("The module is retiring and cannot accept new work.");
         }
         EnsureThread();
         if (!m_started)
         {
-            throw new InvalidOperationException("The subsystem has not been attached.");
+            throw new InvalidOperationException("The module has not been attached.");
         }
     }
 
@@ -362,7 +362,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
         EnsureStarted();
         if (!m_frameOpen)
         {
-            throw new InvalidOperationException("No subsystem frame is active.");
+            throw new InvalidOperationException("No module frame is active.");
         }
     }
 
@@ -370,7 +370,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     {
         if (m_ownerThread != 0 && m_ownerThread != Environment.CurrentManagedThreadId)
         {
-            throw new InvalidOperationException("Subsystem lifecycle operations require the owner thread.");
+            throw new InvalidOperationException("Module lifecycle operations require the owner thread.");
         }
     }
 
@@ -408,7 +408,7 @@ public abstract class RuntimeSubsystem : IRuntimeSubsystem
     {
         if (failures.Count > 0)
         {
-            throw new AggregateException("Subsystem retirement failed after all cleanup stages were attempted.", failures);
+            throw new AggregateException("Module retirement failed after all cleanup stages were attempted.", failures);
         }
     }
 }

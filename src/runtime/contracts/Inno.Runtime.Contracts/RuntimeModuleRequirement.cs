@@ -3,7 +3,7 @@ namespace Inno.Runtime.Contracts;
 /// <summary>
 /// Selects startup failure behavior without changing runtime-frame or retirement error semantics.
 /// </summary>
-public enum RuntimeSubsystemRequirement
+public enum RuntimeModuleRequirement
 {
     /// <summary>
     /// Missing dependencies or failed startup reject the entire owner.

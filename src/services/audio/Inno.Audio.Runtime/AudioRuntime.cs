@@ -16,8 +16,8 @@ namespace Inno.Audio.Runtime;
 /// <summary>
 /// Owns playback scheduling, clip retention, mixer generations, and content synchronization.
 /// </summary>
-[RuntimeSubsystem("inno.runtime.audio", order = 500, dependencies = ["inno.runtime.scene"])]
-public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
+[RuntimeModule("inno.runtime.audio", order = 500, dependencies = ["inno.runtime.scene"])]
+public sealed class AudioRuntime : RuntimeModule, IAudioService
 {
     private readonly AudioExecutionContext m_audioExecutionContext = new();
 
@@ -763,28 +763,28 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     }
 
     /// <inheritdoc/>
-    protected override void OnActivate() => m_events.dispatched += OnEventDispatched;
+    protected override void OnStart(RuntimeContext context) => m_events.dispatched += OnEventDispatched;
 
     /// <summary>
     /// Captures snapshots and binds service façades.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame) => OwnFrameScope(EnterExecutionScope());
+    protected override void OnBeginFrame(RuntimeContext context) => OwnFrameScope(EnterExecutionScope());
 
     /// <summary>
     /// Advances domain state on the variable clock.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The variable frame timing.
     /// </param>
-    protected override void OnUpdate(RuntimeFrame frame) => Update(frame.unscaledDeltaTime);
+    protected override void OnUpdate(RuntimeContext context) => Update(context.frame.unscaledDeltaTime);
 
     /// <summary>
     /// Stops voices and releases providers, cache entries, mixer generations, and the owned backend device.
     /// </summary>
-    protected override void OnStop()
+    protected override void OnStop(RuntimeContext context)
     {
         if (m_disposed)
         {

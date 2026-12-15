@@ -103,7 +103,7 @@ internal sealed class PluginExecutionWorker(
         {
             kind = scenario is "input" or "scene" ? RuntimeSessionKind.Play : RuntimeSessionKind.Edit,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createSubsystems = _ => [RuntimeSubsystemBinding.For(
+            createModules = _ => [RuntimeModuleRegistration.For(
                 owner => new InputRuntime(input.CreateBackend(), owner.identities, owner.events)
             )]
         });
@@ -254,9 +254,9 @@ internal sealed class PluginExecutionWorker(
                         kind = RuntimeSessionKind.Play,
                         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                         referenceResolvers = [assets],
-                        createSubsystems = _ =>
+                        createModules = _ =>
                         [
-                            RuntimeSubsystemBinding.For(_ => new StorageRuntime(new FileSystemApplicationStorage(storage)))
+                            RuntimeModuleRegistration.For(_ => new StorageRuntime(new FileSystemApplicationStorage(storage)))
                         ]
                     })
                 );
@@ -286,7 +286,7 @@ internal sealed class PluginExecutionWorker(
         float deltaTime,
         string trace
     ) {
-        InputRuntime input = session.subsystems.GetRequiredSubsystem<InputRuntime>();
+        InputRuntime input = session.modules.Get<InputRuntime>();
         session.Tick(deltaTime);
         if (scenario == "removed")
         {
@@ -294,8 +294,8 @@ internal sealed class PluginExecutionWorker(
             return;
         }
 
-        Assert.Contains(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
-        Assert.Contains(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.consumer");
+        Assert.Contains(session.modules.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
+        Assert.Contains(session.modules.descriptors, static descriptor => descriptor.id.value == "fixture.consumer");
         if (m_controller is null)
         {
             session.Tick(deltaTime);
@@ -313,9 +313,9 @@ internal sealed class PluginExecutionWorker(
 
     private void CheckRemoved(RuntimeSession session)
     {
-        Assert.Empty(session.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot.devices);
-        Assert.DoesNotContain(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
-        Assert.DoesNotContain(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.consumer");
+        Assert.Empty(session.modules.Get<InputRuntime>().snapshot.devices);
+        Assert.DoesNotContain(session.modules.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
+        Assert.DoesNotContain(session.modules.descriptors, static descriptor => descriptor.id.value == "fixture.consumer");
     }
 
     private void CheckInput(

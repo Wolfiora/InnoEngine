@@ -15,8 +15,8 @@ namespace Inno.UI.Runtime;
 /// <summary>
 /// Owns retained UI contexts, imported font leases, and current-frame input for one runtime session.
 /// </summary>
-[RuntimeSubsystem("inno.runtime.ui", order = -700, dependencies = ["inno.runtime.input"])]
-public sealed class UIRuntime : RuntimeSubsystem, IUIService
+[RuntimeModule("inno.runtime.ui", order = -700, dependencies = ["inno.runtime.input"])]
+public sealed class UIRuntime : RuntimeModule, IUIService
 {
     private readonly UIExecutionContext m_uiExecutionContext = new();
 
@@ -488,10 +488,10 @@ public sealed class UIRuntime : RuntimeSubsystem, IUIService
     /// <summary>
     /// Captures the input service snapshot and binds script-facing UI for the complete runtime frame.
     /// </summary>
-    /// <param name="frame">
-    /// The current runtime frame.
+    /// <param name="context">
+    /// The current runtime context.frame.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame)
+    protected override void OnBeginFrame(RuntimeContext context)
     {
         m_input = InputExecutionContext.current.snapshot;
         OwnFrameScope(EnterExecutionScope());
@@ -500,7 +500,7 @@ public sealed class UIRuntime : RuntimeSubsystem, IUIService
     /// <summary>
     /// Releases native UI state before releasing retained font artifacts.
     /// </summary>
-    protected override void OnStop()
+    protected override void OnStop(RuntimeContext context)
     {
         if (m_disposed)
         {

@@ -32,7 +32,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     private readonly IRenderDevice m_device;
     private readonly ScriptExecutionIdentity m_identity;
     private readonly DiagnosticReporter m_diagnostics;
-    private readonly RuntimeSubsystemPipeline m_pipeline;
+    private readonly RuntimeModulePipeline m_pipeline;
     private readonly RenderRuntime m_runtime;
     private readonly EditorExecutionViewport m_viewport;
     private readonly Queue<SceneSample> m_samples = new();
@@ -100,11 +100,11 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 contributors: [this],
                 targetArtifacts: artifacts,
                 contentScopeProvider: () => m_sceneContentSource.CreateScope(m_world.scenes),
-                inputSnapshotProvider: () => m_world.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot,
+                inputSnapshotProvider: () => m_world.modules.Get<InputRuntime>().snapshot,
                 compositionProgramProvider: programs,
                 modelOutputTarget: m_game?.target ?? m_color
             );
-            m_pipeline = host.CreateHostPipeline([RuntimeSubsystemBinding.For(_ => m_runtime)]);
+            m_pipeline = host.CreateHostPipeline([RuntimeModuleRegistration.For(_ => m_runtime)]);
         }
         catch
         {
@@ -490,7 +490,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 RenderOutputInput input = RenderOutputInput.suspended;
                 if (acceptGameInput && !scene)
                 {
-                    InputSnapshot snapshot = world.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot;
+                    InputSnapshot snapshot = world.modules.Get<InputRuntime>().snapshot;
                     bool inside = snapshot.mousePosition.x >= 0 && snapshot.mousePosition.x < size.width
                                   && snapshot.mousePosition.y >= 0 && snapshot.mousePosition.y < size.height;
                     input = new RenderOutputInput(snapshot.mousePosition, inside, snapshot);

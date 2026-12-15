@@ -74,14 +74,14 @@ public sealed class AnimationPlayExecutionTests
             {
                 execution = loop.execution,
                 inputs = routing,
-                createSubsystems = static (
+                createModules = static (
                     session,
                     lifetime,
                     _
                 ) =>
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
-                    return [RuntimeSubsystemBinding.For<InputRuntime>(
+                    return [RuntimeModuleRegistration.For<InputRuntime>(
                         _ => new InputRuntime(source.CreateBackend(), session.identities, session.events)
                     )];
                 }

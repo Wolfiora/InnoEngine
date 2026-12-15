@@ -19,7 +19,7 @@ public interface IEditorAudioHost : IDisposable
     /// <returns>
     /// A factory whose features are owned and released by their runtime sessions.
     /// </returns>
-    RuntimeSubsystemBinding BindRuntimeSubsystem(RuntimeSession session);
+    RuntimeModuleRegistration BindRuntimeModule(RuntimeSession session);
 
     /// <summary>
     /// Binds the script-facing <see cref="Audio"/> façade to one session's audio runtime.

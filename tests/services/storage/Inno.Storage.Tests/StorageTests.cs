@@ -159,7 +159,7 @@ public sealed class StorageTests
     }
 
     [Fact]
-    public void RuntimeSubsystemBindsStorageForTheCompleteFrame()
+    public void RuntimeModuleBindsStorageForTheCompleteFrame()
     {
         string root = CreateTemporaryRoot();
         try
@@ -177,9 +177,9 @@ public sealed class StorageTests
                 applicationID = "tests.storage",
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "tests.storage"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createSubsystems = owner =>
+                createModules = owner =>
                 [
-                    RuntimeSubsystemBinding.For(_ => new StorageRuntime(
+                    RuntimeModuleRegistration.For(_ => new StorageRuntime(
                         new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))
                     ))
                 ]
@@ -187,7 +187,7 @@ public sealed class StorageTests
 
             using (RuntimeSession session = host.CreateSession(options))
             {
-                Assert.True(session.subsystems.GetRequiredSubsystem<StorageProbe>().isStarted);
+                Assert.True(session.modules.Get<StorageProbe>().isStarted);
                 session.Tick(0.01f);
             }
 
@@ -205,10 +205,10 @@ public sealed class StorageTests
     private static string CreateTemporaryRoot()
         => Path.Combine(Path.GetTempPath(), "InnoStorageTests", Guid.NewGuid().ToString("N"));
 
-    [RuntimeSubsystem("tests.storage.probe", dependencies = ["inno.runtime.storage"])]
-    private sealed class StorageProbe : RuntimeSubsystem
+    [RuntimeModule("tests.storage.probe", dependencies = ["inno.runtime.storage"])]
+    private sealed class StorageProbe : RuntimeModule
     {
-        protected override void OnUpdate(RuntimeFrame frame) => Assert.NotNull(StorageExecutionContext.current);
+        protected override void OnUpdate(RuntimeContext context) => Assert.NotNull(StorageExecutionContext.current);
     }
 
     private sealed class PendingStorage : IApplicationStorage, IDisposable

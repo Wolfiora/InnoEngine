@@ -83,7 +83,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// <exception cref="ArgumentException">
     /// The session is not an Edit or local Preview session.
     /// </exception>
-    public RuntimeSubsystemBinding BindRuntimeSubsystem(RuntimeSession session)
+    public RuntimeModuleRegistration BindRuntimeModule(RuntimeSession session)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(session);
@@ -91,7 +91,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
         {
             throw new ArgumentException("Editor audio can only bind Edit and local Preview sessions.", nameof(session));
         }
-        return RuntimeSubsystemBinding.For(context =>
+        return RuntimeModuleRegistration.For(context =>
         {
             AudioRuntime runtime = CreateRuntime(session, context);
             context.resources.Own(new SessionAudioRegistration(this, session, runtime));
@@ -234,7 +234,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
 
     private AudioRuntime CreateRuntime(
         RuntimeSession session,
-        RuntimeSubsystemContext context
+        RuntimeContext context
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(session);

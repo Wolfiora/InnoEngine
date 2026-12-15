@@ -238,12 +238,12 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         fixture.Write("InputConsumer.cs", """
             using InnoEngine.Input;
             using InnoEngine.Runtime;
-            [RuntimeSubsystem("fixture.consumer", dependencies = ["fixture.controller"])]
-            public sealed class Consumer : RuntimeSubsystem
+            [RuntimeModule("fixture.consumer", dependencies = ["fixture.controller"])]
+            public sealed class Consumer : RuntimeModule
             {
                 private InputDeviceConnection? m_device;
-                protected override void OnUpdate(RuntimeFrame frame) => m_device ??= Input.ConnectDevice("fixture.consumer");
-                protected override void OnStop() => m_device?.Dispose();
+                protected override void OnUpdate(RuntimeContext context) => m_device ??= Input.ConnectDevice("fixture.consumer");
+                protected override void OnStop(RuntimeContext context) => m_device?.Dispose();
             }
             """);
         using ScriptReloadHost reload = fixture.CreateReloadHost();

@@ -86,7 +86,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         Func<(IRenderDevice device, IRenderLayerCompositionProgramProvider programs)>? createRendering = null,
         Func<ScriptExecutionIdentity, (int width, int height), ScriptExecutionChannel, ExecutionPresentationDevice>?
             createPresentation = null,
-        Func<RuntimeSession, AudioProjectSettings, RuntimeSubsystemBinding>? createPlayAudio = null,
+        Func<RuntimeSession, AudioProjectSettings, RuntimeModuleRegistration>? createPlayAudio = null,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(createHost);
@@ -168,17 +168,17 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 contentStore = content,
                 randomSeed = seed,
                 createProjectSettings = content is null ? null : CreateProjectSettings,
-                createSubsystems = session =>
+                createModules = session =>
                 {
-                    List<RuntimeSubsystemBinding> bindings =
+                    List<RuntimeModuleRegistration> bindings =
                     [
-                        RuntimeSubsystemBinding.For(owner => new InputRuntime(backend, owner.identities, owner.events)),
+                        RuntimeModuleRegistration.For(owner => new InputRuntime(backend, owner.identities, owner.events)),
                         AnimationRuntime.CreateBinding()
                     ];
                     if (kind == RuntimeSessionKind.Preview)
                     {
                         bindings.Add(
-                            RuntimeSubsystemBinding.For(_ => new StorageRuntime(new TransientApplicationStorage()))
+                            RuntimeModuleRegistration.For(_ => new StorageRuntime(new TransientApplicationStorage()))
                         );
                     }
                     else if (createPlayAudio is not null)

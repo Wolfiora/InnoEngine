@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.ExceptionServices;
 using Inno.Core.Collections;
 using Inno.Core.Diagnostics;
@@ -11,12 +12,14 @@ using Inno.Runtime.Contracts;
 namespace Inno.Runtime;
 
 /// <summary>
-/// Owns the dependency-ordered runtime subsystem generation for one Host or Session scope.
+/// Owns the dependency-ordered runtime module generation for one Host or Session scope.
 /// </summary>
-public sealed partial class RuntimeSubsystemPipeline : IDisposable
+public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
 {
+    private RuntimeBackendSet m_backends = new([]);
+    private Func<Type, RuntimeModule?>? m_resolve;
     private readonly LifetimeScope m_resources;
-    private readonly RuntimeSubsystemContext m_context;
+    private readonly RuntimeContext m_context;
     private readonly List<Exception> m_retirementFailures = [];
     private readonly List<Diagnostic> m_startupDiagnostics = [];
     private readonly TimeSpan m_retirementTimeout;
@@ -42,8 +45,8 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
     /// <param name="generations">
     /// The shared gate faulted by irreversible retirement failure.
     /// </param>
-    internal RuntimeSubsystemPipeline(
-        RuntimeSubsystemContext context,
+    internal RuntimeModulePipeline(
+        RuntimeContext context,
         TimeSpan retirementTimeout,
         GenerationCoordinator generations
     ) {
@@ -55,83 +58,78 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
     }
 
     /// <summary>
-    /// Gets the active immutable subsystem descriptors in execution order.
+    /// Gets the active immutable module descriptors in execution order.
     /// </summary>
-    public IReadOnlyList<RuntimeSubsystemDescriptor> descriptors => m_entries.Select(static entry => entry.descriptor).ToArray();
+    public IReadOnlyList<RuntimeModuleDescriptor> descriptors => m_entries.Select(static entry => entry.descriptor).ToArray();
 
     /// <summary>
-    /// Gets immutable diagnostics for unavailable optional subsystems; no exception or extension instance is retained.
+    /// Gets immutable diagnostics for unavailable optional modules; no exception or extension instance is retained.
     /// </summary>
     public IReadOnlyList<Diagnostic> startupDiagnostics => Array.AsReadOnly(m_startupDiagnostics.ToArray());
 
     /// <summary>
-    /// Resolves the unique active subsystem that implements the requested contract.
+    /// Resolves the unique active module that implements the requested contract.
     /// </summary>
     /// <typeparam name="TFeature">
-    /// The subsystem contract or concrete subsystem type required by the composition root.
+    /// The module contract or concrete module type required by the composition root.
     /// </typeparam>
     /// <returns>
-    /// The unique compatible subsystem owned by this pipeline.
+    /// The unique compatible module owned by this pipeline.
     /// </returns>
     /// <exception cref="InvalidOperationException">
-    /// Thrown when no compatible subsystem exists or more than one compatible subsystem is active.
+    /// Thrown when no compatible module exists or more than one compatible module is active.
     /// </exception>
     /// <exception cref="ObjectDisposedException">
     /// Thrown after this pipeline has been disposed.
     /// </exception>
-    public TFeature GetRequiredSubsystem<TFeature>()
-        where TFeature : class, IRuntimeSubsystem
+    public TFeature Get<TFeature>()
+        where TFeature : class
     {
-        EnsureActive();
-        TFeature[] matches = m_entries
-            .Select(static entry => entry.subsystem)
-            .OfType<TFeature>()
-            .ToArray();
-        return matches.Length switch
-        {
-            1 => matches[0],
-            0 => throw new InvalidOperationException($"No runtime subsystem implements '{typeof(TFeature).FullName}'."),
-            _ => throw new InvalidOperationException(
-                $"Multiple runtime subsystems implement '{typeof(TFeature).FullName}'."
-            )
-        };
+        return TryGet(out TFeature? value)
+               ? value
+               : throw new InvalidOperationException($"No runtime module implements '{typeof(TFeature).FullName}'.");
     }
 
     /// <summary>
-    /// Resolves the unique active subsystem that implements an optional contract.
+    /// Resolves the unique active module that implements an optional contract.
     /// </summary>
     /// <typeparam name="TFeature">
-    /// The subsystem contract or concrete subsystem type that this composition may omit.
+    /// The module contract or concrete module type that this composition may omit.
     /// </typeparam>
-    /// <param name="subsystem">
-    /// The unique compatible subsystem, or <see langword="null"/> when none is active.
+    /// <param name="module">
+    /// The unique compatible module, or <see langword="null"/> when none is active.
     /// </param>
     /// <returns>
-    /// <see langword="true"/> when exactly one compatible subsystem is active.
+    /// <see langword="true"/> when exactly one compatible module is active.
     /// </returns>
     /// <exception cref="InvalidOperationException">
-    /// Thrown when more than one compatible subsystem is active.
+    /// Thrown when more than one compatible module is active.
     /// </exception>
     /// <exception cref="ObjectDisposedException">
     /// Thrown after this pipeline has been disposed.
     /// </exception>
-    public bool TryGetSubsystem<TFeature>(out TFeature? subsystem)
-        where TFeature : class, IRuntimeSubsystem
+    public bool TryGet<TFeature>([NotNullWhen(true)] out TFeature? module)
+        where TFeature : class
     {
+        if (m_resolve is not null)
+        {
+            module = m_resolve(typeof(TFeature)) as TFeature;
+            return module is not null;
+        }
         EnsureActive();
         TFeature[] matches = m_entries
-            .Select(static entry => entry.subsystem)
+            .Select(static entry => entry.module)
             .OfType<TFeature>()
             .ToArray();
-        subsystem = matches.Length switch
+        module = matches.Length switch
         {
             0 => null,
             1 => matches[0],
             _ => throw new InvalidOperationException(
-                $"Multiple runtime subsystems implement '{typeof(TFeature).FullName}'."
+                $"Multiple runtime modules implement '{typeof(TFeature).FullName}'."
             )
         };
-        return subsystem is not null;
+        return module is not null;
     }
 
     /// <summary>
@@ -145,19 +143,19 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         EnsureActive();
         if (m_frameOpen)
         {
-            throw new InvalidOperationException("A runtime subsystem frame is already active.");
+            throw new InvalidOperationException("A runtime module frame is already active.");
         }
         m_frameOpen = true;
         m_begunEntryCount = 0;
         for (int index = 0; index < m_entries.Count; index++)
         {
-            m_entries[index].subsystem.BeginFrame(frame);
+            m_entries[index].module.BeginFrame(frame);
             m_begunEntryCount++;
         }
     }
 
     /// <summary>
-    /// Advances every subsystem by one deterministic fixed step.
+    /// Advances every module by one deterministic fixed step.
     /// </summary>
     /// <param name="frame">
     /// The fixed-step timing snapshot.
@@ -166,9 +164,9 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
     {
         EnsureFrame();
         ExecuteForward(static (
-            subsystem,
+            module,
             state
-        ) => subsystem.FixedUpdate(state), frame);
+        ) => module.FixedUpdate(state), frame);
     }
 
     /// <summary>
@@ -181,9 +179,9 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
     {
         EnsureFrame();
         ExecuteForward(static (
-            subsystem,
+            module,
             state
-        ) => subsystem.Update(state), frame);
+        ) => module.Update(state), frame);
     }
 
     /// <summary>
@@ -196,9 +194,9 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
     {
         EnsureFrame();
         ExecuteForward(static (
-            subsystem,
+            module,
             state
-        ) => subsystem.LateUpdate(state), frame);
+        ) => module.LateUpdate(state), frame);
     }
 
     /// <summary>
@@ -221,14 +219,14 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         {
             for (int index = 0; index < m_entries.Count; index++)
             {
-                m_entries[index].subsystem.BeforeRender(frame);
+                m_entries[index].module.BeforeRender(frame);
                 preparedCount++;
             }
             submit?.Invoke();
             ExecuteForward(static (
-                subsystem,
+                module,
                 state
-            ) => subsystem.Render(state), frame);
+            ) => module.Render(state), frame);
         }
         catch (Exception failure)
         {
@@ -236,11 +234,11 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         }
         try
         {
-            ExecuteReverse(
+            ExecuteCleanup(
                 static (
-                    subsystem,
+                    module,
                     state
-                ) => subsystem.AfterRender(state),
+                ) => module.AfterRender(state),
                 frame,
                 preparedCount
             );
@@ -255,7 +253,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         }
         if (failures.Count > 1)
         {
-            throw new AggregateException("Subsystem output and cleanup failed.", failures);
+            throw new AggregateException("Module output and cleanup failed.", failures);
         }
     }
 
@@ -273,11 +271,11 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         }
         try
         {
-            ExecuteReverse(
+            ExecuteCleanup(
                 static (
-                    subsystem,
+                    module,
                     state
-                ) => subsystem.EndFrame(state),
+                ) => module.EndFrame(state),
                 frame,
                 m_begunEntryCount
             );
@@ -290,10 +288,10 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
     }
 
     /// <summary>
-    /// Detaches and disposes every subsystem in reverse dependency order.
+    /// Detaches and disposes every module in reverse dependency order.
     /// </summary>
     /// <exception cref="AggregateException">
-    /// Thrown after every release stage is attempted when one or more subsystems fail to detach or dispose.
+    /// Thrown after every release stage is attempted when one or more modules fail to detach or dispose.
     /// </exception>
     public void Dispose()
     {
@@ -321,71 +319,33 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         m_disposed = true;
         if (m_retirementFailures.Count > 0)
         {
-            var failure = new AggregateException("Subsystem pipeline retirement failed.", m_retirementFailures);
+            var failure = new AggregateException("Module pipeline retirement failed.", m_retirementFailures);
             m_retirementFailures.Clear();
             throw failure;
         }
     }
 
-    internal void Start(IReadOnlyList<RuntimeSubsystemBinding> configuredBindings)
+    internal void Start(IReadOnlyList<RuntimeModuleRegistration> configuredBindings, IReadOnlyList<object> backends)
     {
+        m_backends = new RuntimeBackendSet(backends);
         ArgumentNullException.ThrowIfNull(configuredBindings);
         try
         {
             m_extensions = new ExtensionRegistry(this, configuredBindings.ToArray());
-            RuntimeSubsystemBinding[] ordered = m_extensions.ordered;
+            RuntimeModuleRegistration[] ordered = m_extensions.ordered;
             if (ordered.Any(binding => binding.descriptor.lifetime != m_context.lifetime))
             {
-                throw new InvalidOperationException($"Subsystem lifetime does not match its {m_context.lifetime} owner.");
+                throw new InvalidOperationException($"Module lifetime does not match its {m_context.lifetime} owner.");
             }
             m_reporter = m_resources.Own(
                 m_context.diagnostics.CreateReporter(
                     new DiagnosticSource(
-                        $"inno.runtime.subsystems.{m_context.identities.domainID}",
-                        "Runtime subsystems"
+                        $"inno.runtime.modules.{m_context.identities.domainID}",
+                        "Runtime modules"
                     )
                 )
             );
-            foreach (RuntimeSubsystemBinding binding in ordered)
-            {
-                RuntimeSubsystemDescriptor descriptor = binding.descriptor;
-                string? unavailable = UnavailableReason(descriptor);
-                if (unavailable is not null)
-                {
-                    RejectOrReport(descriptor, unavailable);
-                    continue;
-                }
-                var entry = new Entry(descriptor);
-                m_entries.Add(entry);
-                try
-                {
-                    Attach(entry, binding);
-                }
-                catch (Exception failure) when (descriptor.requirement == RuntimeSubsystemRequirement.Optional
-                                                && failure is not RetirementPendingException
-                                                && m_generations.state != GenerationState.Faulted)
-                {
-                    // Optional startup can degrade only after the exact candidate owner has retired completely.
-                    try
-                    {
-                        new RetirementBarrier($"Optional subsystem {descriptor.id}", m_retirementTimeout)
-                            .Wait(() => RetireEntry(entry));
-                    }
-                    catch (Exception cleanupFailure)
-                    {
-                        m_generations.Fault(
-                            new AggregateException(
-                                $"Optional subsystem '{descriptor.id}' could not compensate startup.",
-                                failure,
-                                cleanupFailure
-                            )
-                        );
-                        throw;
-                    }
-                    m_entries.RemoveAt(m_entries.Count - 1);
-                    RejectOrReport(descriptor, $"Startup failed: {failure.Message}");
-                }
-            }
+            m_entries = Activate(ordered, [], m_entries);
             m_started = true;
         }
         catch
@@ -397,20 +357,23 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
 
     private void Attach(
         Entry entry,
-        RuntimeSubsystemBinding binding
+        RuntimeModuleRegistration binding
     ) {
-        var context = new RuntimeSubsystemContext(
+        var context = new RuntimeContext(
             m_context.events,
             m_context.diagnostics,
             m_context.identities,
             m_context.types,
             entry.resources,
             m_context.lifetime,
-            m_context.isEditMode
+            m_context.isEditMode,
+            this,
+            m_backends,
+            m_backends.TryGet(out IRuntimeContent? content) ? content : null
         );
-        entry.subsystem = binding.Create(context)
-                          ?? throw new InvalidOperationException($"Runtime subsystem binding '{entry.descriptor.id}' returned null.");
-        entry.subsystem.Attach(context);
+        entry.module = binding.Instantiate(context)
+                          ?? throw new InvalidOperationException($"Runtime module binding '{entry.descriptor.id}' returned null.");
+        entry.module.Attach(context);
         entry.isAttached = true;
     }
 
@@ -435,24 +398,16 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         }
     }
 
-    private string? UnavailableReason(RuntimeSubsystemDescriptor descriptor)
-    {
-        RuntimeSubsystemID[] dependencies = descriptor.dependencies
-            .Where(id => !m_entries.Any(entry => entry.descriptor.id == id && entry.isAttached))
-            .ToArray();
-        return dependencies.Length == 0 ? null : $"Unavailable dependencies: {string.Join(", ", dependencies)}.";
-    }
-
     private void RejectOrReport(
-        RuntimeSubsystemDescriptor descriptor,
+        RuntimeModuleDescriptor descriptor,
         string reason
     ) {
-        if (descriptor.requirement == RuntimeSubsystemRequirement.Required)
+        if (descriptor.requirement == RuntimeModuleRequirement.Required)
         {
-            throw new InvalidOperationException($"Required subsystem '{descriptor.id}' cannot start: {reason}");
+            throw new InvalidOperationException($"Required module '{descriptor.id}' cannot start: {reason}");
         }
         var diagnostic = new Diagnostic(
-            "runtime.subsystem.unavailable",
+            "runtime.module.unavailable",
             reason,
             DiagnosticSeverity.Warning,
             semanticID: descriptor.id.value
@@ -462,26 +417,26 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
     }
 
     private void ExecuteForward<TState>(
-        Action<IRuntimeSubsystem, TState> action,
+        Action<RuntimeModule, TState> action,
         TState state
     ) {
         foreach (Entry entry in m_entries)
         {
-            action(entry.subsystem, state);
+            action(entry.module, state);
         }
     }
 
-    private void ExecuteReverse<TState>(
-        Action<IRuntimeSubsystem, TState> action,
+    private void ExecuteCleanup<TState>(
+        Action<RuntimeModule, TState> action,
         TState state,
         int count
     ) {
         List<Exception>? failures = null;
-        for (int index = count - 1; index >= 0; index--)
+        for (int index = 0; index < count; index++)
         {
             try
             {
-                action(m_entries[index].subsystem, state);
+                action(m_entries[index].module, state);
             }
             catch (Exception exception)
             {
@@ -491,7 +446,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         }
         if (failures is not null)
         {
-            throw new AggregateException("One or more runtime subsystem phases failed.", failures);
+            throw new AggregateException("One or more runtime module phases failed.", failures);
         }
     }
 
@@ -500,11 +455,11 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         ObjectDisposedException.ThrowIf(m_disposed, this);
         if (m_stopping)
         {
-            throw new InvalidOperationException("The subsystem pipeline is retiring and cannot execute new work.");
+            throw new InvalidOperationException("The module pipeline is retiring and cannot execute new work.");
         }
         if (!m_started)
         {
-            throw new InvalidOperationException("The subsystem pipeline has not finished startup.");
+            throw new InvalidOperationException("The module pipeline has not finished startup.");
         }
     }
 
@@ -513,53 +468,54 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         EnsureActive();
         if (!m_frameOpen)
         {
-            throw new InvalidOperationException("No runtime subsystem frame is active.");
+            throw new InvalidOperationException("No runtime module frame is active.");
         }
     }
 
-    private static RuntimeSubsystemBinding[] Order(IReadOnlyList<RuntimeSubsystemBinding> bindings)
+    private static DependencyGraph<string> BuildGraph(IReadOnlyList<RuntimeModuleRegistration> bindings)
     {
-        var byID = new Dictionary<RuntimeSubsystemID, RuntimeSubsystemBinding>();
-        foreach (RuntimeSubsystemBinding binding in bindings)
+        var byID = new Dictionary<string, RuntimeModuleRegistration>();
+        foreach (RuntimeModuleRegistration binding in bindings)
         {
             ArgumentNullException.ThrowIfNull(binding);
-            RuntimeSubsystemDescriptor descriptor = binding.descriptor;
-            if (!byID.TryAdd(descriptor.id, binding))
+            RuntimeModuleDescriptor descriptor = binding.descriptor;
+            if (!byID.TryAdd(descriptor.id.value, binding))
             {
-                throw new InvalidOperationException($"Runtime subsystem ID '{descriptor.id}' is duplicated.");
+                throw new InvalidOperationException($"Runtime module ID '{descriptor.id}' is duplicated.");
             }
         }
-        Comparer<RuntimeSubsystemID> priority = Comparer<RuntimeSubsystemID>.Create((
+        Comparer<string> priority = Comparer<string>.Create((
             left,
             right
         ) => CompareBindings(byID[left], byID[right]));
-        var graph = new DependencyGraph<RuntimeSubsystemID>(orderingComparer: priority);
-        foreach (RuntimeSubsystemID id in byID.Keys)
+        var graph = new DependencyGraph<string>(orderingComparer: priority);
+        foreach (string id in byID.Keys)
         {
             graph.AddNode(id);
         }
-        foreach (RuntimeSubsystemBinding binding in bindings)
+        foreach (RuntimeModuleRegistration binding in bindings)
         {
-            foreach (RuntimeSubsystemID dependency in binding.descriptor.dependencies)
+            foreach (RuntimeModuleID dependency in binding.descriptor.dependencies)
             {
-                if (byID.ContainsKey(dependency))
+                if (byID.ContainsKey(dependency.value))
                 {
-                    graph.AddDependency(binding.descriptor.id, dependency);
+                    graph.AddDependency(binding.descriptor.id.value, dependency.value);
                 }
-                else if (binding.descriptor.requirement == RuntimeSubsystemRequirement.Required)
+                else if (binding.descriptor.requirement == RuntimeModuleRequirement.Required)
                 {
                     throw new InvalidOperationException(
-                        $"Runtime subsystem '{binding.descriptor.id}' requires missing subsystem '{dependency}'."
+                        $"Runtime module '{binding.descriptor.id}' requires missing module '{dependency}'."
                     );
                 }
             }
         }
-        return graph.TopologicalSort().Select(id => byID[id]).ToArray();
+        CheckCycle(graph);
+        return graph;
     }
 
     private static int CompareBindings(
-        RuntimeSubsystemBinding left,
-        RuntimeSubsystemBinding right
+        RuntimeModuleRegistration left,
+        RuntimeModuleRegistration right
     ) {
         int order = left.descriptor.order.CompareTo(right.descriptor.order);
         return order != 0
@@ -573,7 +529,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         {
             try
             {
-                entry.subsystem.Detach();
+                entry.module.Detach();
             }
             catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
@@ -585,11 +541,11 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
             }
             entry.isAttached = false;
         }
-        if (entry.subsystem is not null)
+        if (entry.module is not null)
         {
             try
             {
-                entry.subsystem.Dispose();
+                entry.module.Dispose();
             }
             catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
@@ -599,7 +555,7 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
             {
                 entry.failures.Add(exception);
             }
-            entry.subsystem = null!;
+            entry.module = null!;
         }
         try
         {
@@ -615,22 +571,23 @@ public sealed partial class RuntimeSubsystemPipeline : IDisposable
         }
         if (entry.failures.Count > 0)
         {
-            var failure = new AggregateException($"Subsystem '{entry.descriptor.id}' failed to retire.", entry.failures);
+            var failure = new AggregateException($"Module '{entry.descriptor.id}' failed to retire.", entry.failures);
             entry.failures.Clear();
             throw failure;
         }
     }
 
-    private sealed class Entry(RuntimeSubsystemDescriptor descriptor)
+    private sealed class Entry(RuntimeModuleDescriptor descriptor)
     {
-        internal RuntimeSubsystemDescriptor descriptor { get; } = descriptor;
+        internal RuntimeModuleDescriptor descriptor { get; } = descriptor;
 
-        internal IRuntimeSubsystem subsystem { get; set; } = null!;
+        internal RuntimeModule module { get; set; } = null!;
 
         internal LifetimeScope resources { get; } = new();
 
         internal List<Exception> failures { get; } = [];
 
+        internal string[] dependencies { get; set; } = [];
         internal bool isAttached { get; set; }
     }
 }

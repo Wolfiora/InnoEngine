@@ -413,7 +413,7 @@ public sealed partial class EditorHostTests
                 var previews = new EditorPreviewOptions
                 {
                     execution = execution,
-                    createSubsystems = PreviewComposition().createSubsystems
+                    createModules = PreviewComposition().createModules
                 };
                 return [previews, routing, play];
             }

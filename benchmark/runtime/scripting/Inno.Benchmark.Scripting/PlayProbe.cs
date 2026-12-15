@@ -71,7 +71,7 @@ internal sealed class PlayProbe(
         {
             execution = loop.execution,
             inputs = routing,
-            createSubsystems = static (
+            createModules = static (
                 _,
                 _,
                 _

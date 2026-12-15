@@ -165,7 +165,7 @@ internal sealed class GamePlayerHost : ShellHost
     ) {
         using IDisposable scope = settings.EnterExecutionScope();
         using IDisposable sessionScope = session.EnterExecutionScope();
-        using IDisposable uiScope = session.subsystems.GetRequiredSubsystem<UIRuntime>().EnterExecutionScope();
+        using IDisposable uiScope = session.modules.Get<UIRuntime>().EnterExecutionScope();
         return await RunAsync(frameDriver, smokeFrameLimit, cancellationToken);
     }
 
@@ -283,7 +283,7 @@ internal sealed class GamePlayerHost : ShellHost
             applicationID = manifest.applicationId,
             contentStore = m_content,
             createLogSink = options.createLogSink is null ? null : id => options.createLogSink(manifest, id),
-            createSubsystems = owner =>
+            createModules = owner =>
             {
                 m_settings = new RuntimeProjectSettings().Open(
                     m_content!,
@@ -296,7 +296,7 @@ internal sealed class GamePlayerHost : ShellHost
                 {
                     throw new InvalidDataException("Runtime manifest and Project Settings identities do not match.");
                 }
-                return m_composition.CreateSessionSubsystems(
+                return m_composition.CreateSessionModules(
                     new EngineSessionComposition(
                         owner,
                         adapters,
@@ -310,12 +310,12 @@ internal sealed class GamePlayerHost : ShellHost
             }
         });
         GamePresentationSettings presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
-        AudioRuntime audio = session.subsystems
-            .GetRequiredSubsystem<AudioRuntime>();
-        AnimationRuntime animation = session.subsystems
-            .GetRequiredSubsystem<AnimationRuntime>();
-        InputRuntime inputRuntime = session.subsystems
-            .GetRequiredSubsystem<InputRuntime>();
+        AudioRuntime audio = session.modules
+            .Get<AudioRuntime>();
+        AnimationRuntime animation = session.modules
+            .Get<AnimationRuntime>();
+        InputRuntime inputRuntime = session.modules
+            .Get<InputRuntime>();
         m_rendering = new RenderRuntime(
             m_engine.types,
             renderDevice,

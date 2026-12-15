@@ -357,13 +357,13 @@ public sealed class RuntimeSessionTests : IDisposable
     }
 
     [Fact]
-    public void RuntimeSubsystemsFollowDependenciesAndReleaseInReverseOrder()
+    public void RuntimeModulesFollowDependenciesAndReleaseInReverseOrder()
     {
         using EngineHost host = CreateHost("Features");
         List<string> events = [];
-        var first = new RuntimeSubsystemBinding(new RuntimeSubsystemAttribute("tests.first"), _ => new ProbeFeature("tests.first", events));
-        var second = new RuntimeSubsystemBinding(
-            new RuntimeSubsystemAttribute("tests.second") { dependencies = ["tests.first"] },
+        var first = new RuntimeModuleRegistration(new RuntimeModuleAttribute("tests.first"), _ => new ProbeFeature("tests.first", events));
+        var second = new RuntimeModuleRegistration(
+            new RuntimeModuleAttribute("tests.second") { dependencies = ["tests.first"] },
             _ => new ProbeFeature("tests.second", events)
         );
         RuntimeSessionOptions baseline = CreateOptions("features", RuntimeSessionKind.Play);
@@ -374,7 +374,7 @@ public sealed class RuntimeSessionTests : IDisposable
             createLogSink = baseline.createLogSink,
             fixedDeltaTime = baseline.fixedDeltaTime,
             jobExecutionMode = baseline.jobExecutionMode,
-            createSubsystems = owner => [second, first]
+            createModules = owner => [second, first]
         };
         RuntimeSession session = host.CreateSession(options);
 
@@ -395,10 +395,10 @@ public sealed class RuntimeSessionTests : IDisposable
                 "before-render:tests.second",
                 "render:tests.first",
                 "render:tests.second",
-                "after-render:tests.second",
                 "after-render:tests.first",
-                "end:tests.second",
+                "after-render:tests.second",
                 "end:tests.first",
+                "end:tests.second",
                 "detach:tests.second",
                 "dispose:tests.second",
                 "detach:tests.first",
@@ -490,25 +490,25 @@ public sealed class RuntimeSessionTests : IDisposable
     private sealed class ProbeFeature(
         string id,
         List<string> events
-    ) : RuntimeSubsystem
+    ) : RuntimeModule
     {
-        protected override void OnActivate() => events.Add($"attach:{id}");
+        protected override void OnStart(RuntimeContext context) => events.Add($"attach:{id}");
 
-        protected override void OnBeginFrame(RuntimeFrame frame) => events.Add($"begin:{id}");
+        protected override void OnBeginFrame(RuntimeContext context) => events.Add($"begin:{id}");
 
-        protected override void OnUpdate(RuntimeFrame frame) => events.Add($"update:{id}");
+        protected override void OnUpdate(RuntimeContext context) => events.Add($"update:{id}");
 
-        protected override void OnLateUpdate(RuntimeFrame frame) => events.Add($"late:{id}");
+        protected override void OnLateUpdate(RuntimeContext context) => events.Add($"late:{id}");
 
-        protected override void OnPrepareOutput(RuntimeFrame frame) => events.Add($"before-render:{id}");
+        protected override void OnPrepareOutput(RuntimeContext context) => events.Add($"before-render:{id}");
 
-        protected override void OnProduceOutput(RuntimeFrame frame) => events.Add($"render:{id}");
+        protected override void OnProduceOutput(RuntimeContext context) => events.Add($"render:{id}");
 
-        protected override void OnCompleteOutput(RuntimeFrame frame) => events.Add($"after-render:{id}");
+        protected override void OnCompleteOutput(RuntimeContext context) => events.Add($"after-render:{id}");
 
-        protected override void OnEndFrame(RuntimeFrame frame) => events.Add($"end:{id}");
+        protected override void OnEndFrame(RuntimeContext context) => events.Add($"end:{id}");
 
-        protected override void OnStop()
+        protected override void OnStop(RuntimeContext context)
         {
             events.Add($"detach:{id}");
             events.Add($"dispose:{id}");

@@ -20,7 +20,7 @@ public sealed class EngineHost : IDisposable
 {
     private readonly object m_sync = new();
     private readonly HashSet<RuntimeSession> m_sessions = [];
-    private readonly List<RuntimeSubsystemPipeline> m_hostPipelines = [];
+    private readonly List<RuntimeModulePipeline> m_hostPipelines = [];
     private RetirementBarrier? m_retirement;
     private List<Exception>? m_retirementFailures;
     private bool m_disposed;
@@ -128,7 +128,7 @@ public sealed class EngineHost : IDisposable
     }
 
     /// <summary>
-    /// Creates host-owned subsystems that outlive individual Edit, Play or Player sessions.
+    /// Creates host-owned modules that outlive individual Edit, Play or Player sessions.
     /// </summary>
     /// <param name="bindings">
     /// The complete host binding set; session-lifetime bindings are rejected.
@@ -139,7 +139,11 @@ public sealed class EngineHost : IDisposable
     /// <exception cref="ObjectDisposedException">
     /// The engine host is disposed.
     /// </exception>
-    public RuntimeSubsystemPipeline CreateHostPipeline(IReadOnlyList<RuntimeSubsystemBinding> bindings)
+    /// <param name="backends">The fixed platform objects supplied to this pipeline.</param>
+    public RuntimeModulePipeline CreateHostPipeline(
+        IReadOnlyList<RuntimeModuleRegistration> bindings,
+        IReadOnlyList<object>? backends = null
+    )
     {
         ArgumentNullException.ThrowIfNull(bindings);
         lock (m_sync)
@@ -149,20 +153,20 @@ public sealed class EngineHost : IDisposable
             {
                 throw new InvalidOperationException("The engine host is retiring and cannot acquire new owners.");
             }
-            generations.EnsureReady("create a host subsystem pipeline");
-            var context = new RuntimeSubsystemContext(
+            generations.EnsureReady("create a host module pipeline");
+            var context = new RuntimeContext(
                 new EventDispatcher(),
                 diagnostics,
                 new IdentityAllocator(),
                 types,
                 new LifetimeScope(),
-                RuntimeSubsystemLifetime.Host
+                RuntimeModuleLifetime.Host
             );
-            var pipeline = new RuntimeSubsystemPipeline(context, retirementTimeout, generations);
+            var pipeline = new RuntimeModulePipeline(context, retirementTimeout, generations);
             m_hostPipelines.Add(pipeline);
             try
             {
-                pipeline.Start(bindings);
+                pipeline.Start(bindings, backends ?? []);
             }
             catch (Exception failure)
             {
@@ -189,7 +193,7 @@ public sealed class EngineHost : IDisposable
         generations.EnsureRetirementSafe();
         try
         {
-            // Metadata-only hosts are thread-neutral; attached subsystems enforce their own control thread.
+            // Metadata-only hosts are thread-neutral; attached modules enforce their own control thread.
             m_retirement ??= new RetirementBarrier("EngineHost", retirementTimeout);
             if (!m_retirement.TryComplete(DisposeCore))
             {

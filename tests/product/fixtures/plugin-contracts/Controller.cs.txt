@@ -11,14 +11,14 @@ using InnoEngine.Events;
 using InnoEngine.Input;
 using InnoEngine.Runtime;
 
-[RuntimeSubsystem("fixture.controller", dependencies = ["inno.runtime.input"])]
-public sealed class Controller : RuntimeSubsystem
+[RuntimeModule("fixture.controller", dependencies = ["inno.runtime.input"])]
+public sealed class Controller : RuntimeModule
 {
     private InputDeviceConnection? m_connection;
 
     protected override void OnActivate() => Console.WriteLine("Controller fixture activated.");
 
-    protected override void OnUpdate(RuntimeFrame frame)
+    protected override void OnUpdate(RuntimeContext context)
     {
         if (m_connection is not null) return;
         m_connection = Input.ConnectDevice("fixture.two-knob");

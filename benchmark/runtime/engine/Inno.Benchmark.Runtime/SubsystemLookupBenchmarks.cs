@@ -32,15 +32,15 @@ public class SubsystemLookupBenchmarks
             applicationID = "bench.lookup",
             kind = RuntimeSessionKind.Play,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createSubsystems = _ => Enumerable.Range(0, subsystemCount).Select(i => new RuntimeSubsystemBinding(
-                new RuntimeSubsystemAttribute($"bench.lookup.{i}"),
+            createModules = _ => Enumerable.Range(0, subsystemCount).Select(i => new RuntimeModuleRegistration(
+                new RuntimeModuleAttribute($"bench.lookup.{i}"),
                 _ => i == 0 ? new Marker() : new Filler()
             )).ToArray()
         });
     }
 
     [Benchmark]
-    public IRuntimeSubsystem ResolveInterface() => m_session.subsystems.GetRequiredSubsystem<IMarker>();
+    public IMarker ResolveInterface() => m_session.modules.Get<IMarker>();
 
     [GlobalCleanup]
     public void Cleanup()
@@ -49,9 +49,9 @@ public class SubsystemLookupBenchmarks
         m_host.Dispose();
     }
 
-    private interface IMarker : IRuntimeSubsystem;
+    private interface IMarker;
 
-    private sealed class Marker : RuntimeSubsystem, IMarker;
+    private sealed class Marker : RuntimeModule, IMarker;
 
-    private sealed class Filler : RuntimeSubsystem;
+    private sealed class Filler : RuntimeModule;
 }

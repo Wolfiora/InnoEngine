@@ -29,7 +29,7 @@ public sealed class DefaultEngine
     /// <returns>
     /// The bindings whose instances the receiving session owns.
     /// </returns>
-    public IReadOnlyList<RuntimeSubsystemBinding> CreateSessionSubsystems(EngineSessionComposition context)
+    public IReadOnlyList<RuntimeModuleRegistration> CreateSessionModules(EngineSessionComposition context)
         => [
             m_input.Create(context),
             m_storage.Create(context),
@@ -48,7 +48,7 @@ public sealed class DefaultEngine
     /// <returns>
     /// The bindings owned by the host pipeline.
     /// </returns>
-    public IReadOnlyList<RuntimeSubsystemBinding> CreateHostSubsystems(RenderRuntime context)
+    public IReadOnlyList<RuntimeModuleRegistration> CreateHostSubsystems(RenderRuntime context)
         => [m_rendering.Create(context)];
 
     /// <summary>
@@ -66,7 +66,7 @@ public sealed class DefaultEngine
     /// <returns>
     /// The binding owned by the receiving session's subsystem pipeline.
     /// </returns>
-    public static RuntimeSubsystemBinding CreateDeployedAudioSubsystem(
+    public static RuntimeModuleRegistration CreateDeployedAudioSubsystem(
         RuntimeSession session,
         Func<IAudioDevice> createDevice,
         Func<AudioProjectSettings> audioSettings
