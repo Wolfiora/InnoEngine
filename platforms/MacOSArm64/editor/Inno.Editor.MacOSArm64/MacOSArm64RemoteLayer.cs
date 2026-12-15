@@ -11,10 +11,12 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
     private const string IOSURFACE = "/System/Library/Frameworks/IOSurface.framework/IOSurface";
     private const uint COPY_SEND = 19;
     private const uint COMPLEX = 0x8000_0000;
-    private const uint MESSAGE_SIZE = 72;
+    private const uint MESSAGE_SIZE = 88;
     private const uint MESSAGE_ID = 0x494E_4E4F;
     private readonly nint m_system = NativeLibrary.Load(SYSTEM);
     private Image? m_candidate;
+    private (Guid sessionID, long generation) m_deliveredIdentity;
+    private (ulong resourceEpoch, ulong frameSequence) m_delivered;
     private uint m_port;
     private bool m_receiver;
     private bool m_disposed;
@@ -70,6 +72,7 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
         Guid sessionID,
         long generation,
         ulong registryID,
+        (ulong resourceEpoch, ulong frameSequence) frame,
         nint surface
     ) {
         var message = new Message
@@ -83,7 +86,9 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
             disposition = (byte)COPY_SEND,
             sessionID = sessionID,
             generation = generation,
-            registryID = registryID
+            registryID = registryID,
+            resourceEpoch = frame.resourceEpoch,
+            frameSequence = frame.frameSequence
         };
         if (message.port == 0)
         {
@@ -140,13 +145,13 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
         {
             for (int index = 0; index < MAX_RECEIVE && Receive() is { } incoming; index++)
             {
-                if (incoming.identity == identity)
+                if (incoming.identity == identity && incoming.IsNewerThan(latest))
                 {
                     latest?.Dispose();
                     latest = incoming;
                 }
                 else if (incoming.identity.sessionID == identity.sessionID && incoming.identity.generation > identity.generation
-                         && (m_candidate is null || incoming.identity.generation >= m_candidate.identity.generation)
+                         && incoming.IsNewerThan(m_candidate)
                 ) {
                     // The candidate can publish its only paused frame before the Editor commits the handoff.
                     m_candidate?.Dispose();
@@ -157,6 +162,17 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
                     incoming.Dispose();
                 }
             }
+            if (latest is null)
+            {
+                return null;
+            }
+            if (identity == m_deliveredIdentity && latest.frame.CompareTo(m_delivered) <= 0)
+            {
+                latest.Dispose();
+                return null;
+            }
+            m_deliveredIdentity = identity;
+            m_delivered = latest.frame;
             return latest;
         }
         catch
@@ -189,6 +205,7 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
             if (message.id != MESSAGE_ID || message.size != MESSAGE_SIZE || (message.bits & COMPLEX) == 0
                 || message.descriptors != 1 || message.type != 0 || message.sessionID == Guid.Empty
                 || message.generation <= 0 || message.registryID == 0
+                || message.resourceEpoch == 0 || message.frameSequence == 0
             ) {
                 throw new InvalidOperationException("Invalid remote layer message.");
             }
@@ -198,7 +215,13 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
                 throw new InvalidOperationException("Cannot import the worker IOSurface.");
             }
             Increment(surface);
-            return new Image(surface, message.sessionID, message.generation, message.registryID);
+            return new Image(
+                surface,
+                message.sessionID,
+                message.generation,
+                message.registryID,
+                (message.resourceEpoch, message.frameSequence)
+            );
         }
         finally
         {
@@ -310,6 +333,8 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
         internal Guid sessionID;
         internal long generation;
         internal ulong registryID;
+        internal ulong resourceEpoch;
+        internal ulong frameSequence;
         internal ulong trailer;
     }
 
@@ -317,7 +342,8 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
         nint surface,
         Guid sessionID,
         long generation,
-        ulong registryID
+        ulong registryID,
+        (ulong resourceEpoch, ulong frameSequence) frame
     ) : IDisposable
     {
         /// <inheritdoc/>
@@ -336,5 +362,10 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
         internal int height => checked((int)GetHeight(contents));
         internal (Guid sessionID, long generation) identity { get; } = (sessionID, generation);
         internal ulong registryID { get; } = registryID;
+        internal (ulong resourceEpoch, ulong frameSequence) frame { get; } = frame;
+
+        internal bool IsNewerThan(Image? previous)
+            => previous is null || identity.generation > previous.identity.generation
+               || identity.generation == previous.identity.generation && frame.CompareTo(previous.frame) > 0;
     }
 }

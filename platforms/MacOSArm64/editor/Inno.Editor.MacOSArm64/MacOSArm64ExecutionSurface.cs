@@ -18,6 +18,8 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
     private readonly CompiledRenderGraph m_completion;
     private MacOSArm64MetalDeviceID? m_deviceID;
     private PersistentTextureHandle m_completionTexture;
+    private ulong m_resourceEpoch;
+    private ulong m_frameSequence;
     private Slot? m_selected;
     private RenderTextureDescriptor? m_descriptor;
     private Task? m_retiring;
@@ -94,6 +96,7 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
             RenderTextureUsage.CopyDestination
         );
         BeginRetiringSlots();
+        m_resourceEpoch = checked(m_resourceEpoch + 1);
         m_descriptor = descriptor;
     }
 
@@ -138,7 +141,13 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
         {
             if (Submit(selected))
             {
-                return m_remote.Publish(m_sessionID, m_generation, deviceID.value, selected.image.surface);
+                return m_remote.Publish(
+                    m_sessionID,
+                    m_generation,
+                    deviceID.value,
+                    (m_resourceEpoch, checked(++m_frameSequence)),
+                    selected.image.surface
+                );
             }
         }
         return false;
