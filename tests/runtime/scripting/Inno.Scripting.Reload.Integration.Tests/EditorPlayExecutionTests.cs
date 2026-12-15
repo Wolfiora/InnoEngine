@@ -1088,7 +1088,17 @@ public sealed class EditorPlayExecutionTests
                 Assert.True(FinishSubmission(edits.SubmitAsync(configure).AsTask()).succeeded);
                 PumpUntil(() => playQueries.FindHierarchyTarget(created) is { name: "Disabled Lamp", isEnabled: false });
                 Assert.Equal(creationHistory + 2, actions.GetHistory().undoCount);
-                Assert.Equal(SceneEditStatus.Conflict, AssertBatchRefused(configure));
+                var staleActivation = new SceneEditBatch(createdChild);
+                staleActivation.SetMetadata(tag: "Changed");
+                staleActivation.SetEnabled(false);
+                ulong configuredVersion = world.sceneEditVersion;
+                Assert.Equal(SceneEditStatus.Conflict, AssertBatchRefused(staleActivation));
+                Assert.Equal(configuredVersion, world.sceneEditVersion);
+                Assert.Equal(creationHistory + 2, actions.GetHistory().undoCount);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(created) is { name: CHILD_NAME, isEnabled: true, tag: "Lamp" });
+                FinishEdit(new EditorActionRequest("editor/redo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(created) is { name: "Disabled Lamp", isEnabled: false });
                 FinishEdit(new EditorActionRequest("editor/undo", []));
                 PumpUntil(() => playQueries.FindHierarchyTarget(created) is { name: CHILD_NAME, isEnabled: true });
                 FinishEdit(new EditorActionRequest("editor/undo", []));
@@ -1314,7 +1324,7 @@ public sealed class EditorPlayExecutionTests
                     ).Result.status
                 );
 
-                const long COPY_SEQUENCE = 60;
+                const long COPY_SEQUENCE = 62;
                 const long METADATA_SEQUENCE = COPY_SEQUENCE - 1;
                 PumpUntil(() => world.canSubmitSceneEdit);
                 int historyBeforeMetadataConflict = actions.GetHistory().undoCount;

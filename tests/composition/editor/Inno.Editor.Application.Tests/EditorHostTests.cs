@@ -86,7 +86,8 @@ public sealed partial class EditorHostTests : IDisposable
         Assert.Equal("Lamp", restored.tag);
         Assert.Equal(3, restored.layer.index);
         EditorObjectReference restoredReference = EditorObjectReference.Capture(restored);
-        var rename = new SceneEditBatch(Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(restoredReference)));
+        SceneObjectSnapshot beforeRename = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(restoredReference));
+        var rename = new SceneEditBatch(beforeRename);
         rename.SetMetadata(name: "Renamed");
         rename.SetEnabled(false);
         Assert.True(edits.Query(rename).canSubmit);
@@ -94,6 +95,11 @@ public sealed partial class EditorHostTests : IDisposable
         Assert.Equal("Renamed", restored.name);
         Assert.False(restored.activeSelf);
         Assert.Equal(SceneEditStatus.Conflict, edits.Query(rename).refusal?.status);
+        var staleActivation = new SceneEditBatch(beforeRename);
+        staleActivation.SetMetadata(tag: "Changed");
+        staleActivation.SetEnabled(false);
+        Assert.Equal(SceneEditStatus.Conflict, (await edits.SubmitAsync(staleActivation)).status);
+        Assert.Equal("Lamp", restored.tag);
         Assert.True(host.interactions.history.Undo().succeeded);
         Assert.Equal("Initialized Child", restored.name);
         Assert.True(restored.activeSelf);
