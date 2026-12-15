@@ -175,6 +175,16 @@ public abstract class ShaderEditorFixture : IDisposable
                 new EditorReloadCoordinator(),
                 new EditorShaderCompilation(m_artifacts, capabilities),
                 new EmptyPreviews()
+            ],
+            builtIns: [
+                EditorModuleRegistration.Create(static () => new WorkflowProbe()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Graph.GraphEditorModule()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Rendering.PipelineDocuments()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.MaterialDocuments()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderGraphDefinitions()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderPreviewProviders()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderDocuments()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderFunctionDocuments())
             ]
         );
         runtime.Start();

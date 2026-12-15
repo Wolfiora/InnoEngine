@@ -79,7 +79,14 @@ public sealed class AssetHistoryTests : IDisposable
             new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             m_types,
             m_logs,
-            [m_types, m_serialization, m_identities, m_assets, m_plugins]
+            [m_types, m_serialization, m_identities, m_assets, m_plugins],
+            builtIns: [
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetFallbackInspection()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetEditingModule()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetImportSettingsEdits()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.DataAssetDocuments()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.EditorModuleConfiguration())
+            ]
         );
         m_runtime.Start();
     }

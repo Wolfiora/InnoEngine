@@ -68,7 +68,10 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
                 new EditorContext(projectDirectory, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
                 types,
                 logs,
-                [identities, probe]
+                [identities, probe],
+            builtIns: [
+                EditorModuleRegistration.Create(static () => new AutomationClientRetirementModule())
+            ]
             )
         );
         runtime.Start();

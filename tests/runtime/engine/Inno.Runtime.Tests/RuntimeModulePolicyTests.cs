@@ -49,11 +49,14 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         Assert.Contains(typeof(List<string>).FullName!, error.Message);
         List<string> events = [];
         using RuntimeModulePipeline pipeline = m_host.CreateHostPipeline(modules, [events]);
+        Provider original = pipeline.Get<Provider>();
         pipeline.BeginFrame(default);
         pipeline.Update(default);
         pipeline.EndFrame(default);
         pipeline.Dispose();
         Assert.Equal(["provider", "consumer", "consumer.stop", "provider.stop"], events);
+        using RuntimeModulePipeline replacement = m_host.CreateHostPipeline(modules, [events]);
+        Assert.NotSame(original, replacement.Get<Provider>());
     }
 
     [Fact]

@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using Inno.Editor.PlayMode;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -214,7 +217,22 @@ public sealed partial class EditorHostTests : IDisposable
         {
             // The fixture directly invokes module and scene APIs in the same scope as an Editor frame.
             _ = resources.Own(product.EnterExecutionScope());
-            EditorInteractionRuntime runtime = resources.Own(product.CreateInteractionRuntime(compose?.Invoke(product, resources) ?? []));
+            object[] services = compose?.Invoke(product, resources) ?? [];
+            List<EditorModuleRegistration> modules = [
+                ..SceneModuleRegistrations.modules,
+                EditorModuleRegistration.Create(static () => new Assets.AssetEditingModule()),
+                EditorModuleRegistration.Create(static () => new Shaders.MaterialDocuments()),
+                EditorModuleRegistration.Create(static () => new Rendering.PipelineDocuments())
+            ];
+            if (services.OfType<Build.BuildSettingsStore>().Any()) modules.Add(EditorModuleRegistration.Create(static () => new Exporting.BuildSettingsEdits()));
+            if (services.OfType<EditorPreviewOptions>().Any()) modules.Add(PlayModeModuleRegistrations.preview);
+            if (services.OfType<EditorPlayModeLoop>().Any())
+            {
+                modules.AddRange(Inno.Editor.Scripting.ScriptingModuleRegistrations.modules);
+                modules.Add(PlayModeModuleRegistrations.play);
+                if (services.OfType<Diagnostics.IEditorConsole>().Any()) modules.AddRange(ApplicationModuleRegistrations.modules);
+            }
+            EditorInteractionRuntime runtime = resources.Own(product.CreateInteractionRuntime(services, modules));
             runtime.Start();
             return new InteractionFixture(resources, product, runtime);
         }

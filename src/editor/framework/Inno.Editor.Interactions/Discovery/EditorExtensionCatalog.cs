@@ -20,7 +20,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     private readonly Action m_extensionsChanged;
     private readonly EditorExtensionDiagnosticPublisher m_diagnostics = new();
     private readonly EditorInteractions m_interactions;
-    private readonly Dictionary<Type, EditorModuleRegistration>? m_builtIns;
+    private readonly Dictionary<Type, EditorModuleRegistration> m_builtIns;
     private readonly Logger m_log;
     private readonly object[] m_hostServices;
     private readonly EditorServiceCatalog m_services;
@@ -46,7 +46,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         ArgumentNullException.ThrowIfNull(interactions);
         ArgumentNullException.ThrowIfNull(log);
         ArgumentNullException.ThrowIfNull(extensionsChanged);
-        m_builtIns = builtIns?.ToDictionary(registration => registration.type);
+        m_builtIns = (builtIns ?? []).ToDictionary(registration => registration.type);
         m_context = context;
         m_interactions = interactions;
         m_log = log;
@@ -105,13 +105,22 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             .Select(typeRef => typeRef.Resolve(types))
             .Where(EditorExtensionActivator.CanDiscover)
             .Where(type => (
-                m_builtIns is null
-                || !classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
+                !classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
                 || domain != AssemblyDomain.InnoInternal
             ))
-            .Concat(m_builtIns?.Keys.AsEnumerable() ?? [])
+            .Concat(m_builtIns.Keys)
             .OrderBy(static type => type.FullName, StringComparer.Ordinal)
             .ToArray();
+        var moduleIDs = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Type type in moduleTypes)
+        {
+            string id = type.GetCustomAttribute<EditorModuleAttribute>(false)?.id
+                        ?? throw new InvalidOperationException($"Editor module '{type.FullName}' requires an EditorModule attribute.");
+            if (!moduleIDs.Add(id))
+            {
+                throw new InvalidOperationException($"Editor module ID '{id}' is duplicated.");
+            }
+        }
         var activator = new EditorExtensionActivator(
             m_context,
             m_interactions,
@@ -614,7 +623,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         }
     }
 
-    private static ModuleRegistration CreateModuleRegistration(
+    private ModuleRegistration CreateModuleRegistration(
         Type type,
         EditorExtensionActivator activator
     ) {
@@ -632,7 +641,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             type.GetCustomAttribute<EditorModuleAttribute>(false)!,
             type,
             activator.CreateModule(type),
-            classified && domain == AssemblyDomain.InnoInternal,
+            m_builtIns.ContainsKey(type),
             pluginID
         );
     }

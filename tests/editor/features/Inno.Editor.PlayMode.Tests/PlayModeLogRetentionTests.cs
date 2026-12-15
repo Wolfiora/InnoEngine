@@ -16,9 +16,9 @@ using Inno.Extensibility.Types;
 
 namespace Inno.Editor.PlayMode.Tests;
 
-public sealed class PlayModeLogRetentionTests : IDisposable
+public sealed partial class PlayModeLogRetentionTests : IDisposable
 {
-    private readonly FakePlayMode m_playMode = new();
+    private readonly FakePlayMode m_playMode;
     private readonly DiagnosticHub m_diagnosticHub = new();
     private readonly LogRouter m_logRouter = new();
     private readonly IDisposable m_diagnosticScope;
@@ -45,9 +45,14 @@ public sealed class PlayModeLogRetentionTests : IDisposable
             new EditorContext(m_project, new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl")),
             m_types,
             m_logRouter,
-            [m_console, m_playMode]
+            [m_console],
+            builtIns: [
+                EditorModuleRegistration.Create(static () => new FakePlayMode()),
+                ..ApplicationModuleRegistrations.modules
+            ]
         );
         m_runtime.Start();
+        m_playMode = m_runtime.context.modules.Get<FakePlayMode>();
     }
 
     public void Dispose()
@@ -212,12 +217,13 @@ public sealed class PlayModeLogRetentionTests : IDisposable
         )
     );
 
-    private sealed class FakePlayMode : IEditorPlayMode
+    [EditorModule("test.play")]
+    private sealed class FakePlayMode : EditorModule, IEditorPlayMode
     {
         private readonly EventDispatcher m_stateDispatcher = new();
         private readonly EventHub m_stateEvents;
 
-        internal FakePlayMode()
+        public FakePlayMode()
         {
             m_stateEvents = m_stateDispatcher.CreateHub();
         }

@@ -936,7 +936,10 @@ public sealed partial class SceneHistoryTests : IDisposable
             new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             m_host.types,
             m_host.logs,
-            [m_host.types, m_host.serialization, m_session, m_session.identities, m_assets, m_reloads, m_settings]
+            [m_host.types, m_host.serialization, m_session, m_session.identities, m_assets, m_reloads, m_settings],
+            builtIns: [
+                ..Inno.Editor.Scene.SceneModuleRegistrations.modules
+            ]
         );
         runtime.Start();
         _ = runtime.panelCount;

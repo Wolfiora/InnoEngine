@@ -16,7 +16,7 @@ public sealed class Controller : RuntimeModule
 {
     private InputDeviceConnection? m_connection;
 
-    protected override void OnActivate() => Console.WriteLine("Controller fixture activated.");
+    protected override void OnStart(RuntimeContext context) => Console.WriteLine("Controller fixture activated.");
 
     protected override void OnUpdate(RuntimeContext context)
     {
@@ -51,7 +51,7 @@ public sealed class Controller : RuntimeModule
         Console.WriteLine("Controller fixture playback complete.");
     }
 
-    protected override void OnStop() => m_connection?.Dispose();
+    protected override void OnStop(RuntimeContext context) => m_connection?.Dispose();
 }
 
 [AudioMixerExtension("fixture.mixer")]

@@ -46,6 +46,8 @@ public sealed class TestModule : EditorModule
         m_types!.Rebuild();
     }
 
+    internal static bool rebuildDuringStart { get; set; }
+
     protected override void OnStart(EditorContext context)
     {
         m_types = context.services.Get<TypeCatalog>();
@@ -55,8 +57,9 @@ public sealed class TestModule : EditorModule
         {
             throw new InvalidOperationException("Injected module startup failure.");
         }
-        if (startCount == 1)
+        if (rebuildDuringStart)
         {
+            rebuildDuringStart = false;
             m_types.Rebuild();
         }
     }

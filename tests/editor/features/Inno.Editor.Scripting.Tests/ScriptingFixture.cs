@@ -310,7 +310,14 @@ internal sealed class ScriptingFixture : IDisposable
             new EditorContext(projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             host.types,
             host.logs,
-            services.ToArray()
+            services.ToArray(),
+            builtIns: [
+                ..Inno.Editor.Scene.SceneModuleRegistrations.modules,
+                ..Inno.Editor.Scripting.ScriptingModuleRegistrations.modules,
+                EditorModuleRegistration.Create(static () => new SceneReloadProbe()),
+                EditorModuleRegistration.Create(static () => new ScriptingCompilationProbe()),
+                ..(previews is null ? Array.Empty<EditorModuleRegistration>() : new[] { Inno.Editor.PlayMode.PlayModeModuleRegistrations.preview })
+            ]
         );
     }
 

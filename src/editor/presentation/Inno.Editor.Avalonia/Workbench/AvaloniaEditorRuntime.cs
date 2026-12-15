@@ -98,7 +98,7 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
     /// </returns>
     public static AvaloniaEditorRuntime Create(
         IPresentationContext presentation,
-        Func<IEnumerable<object>, EditorInteractionRuntime> createRuntime,
+        Func<IEnumerable<object>, IReadOnlyList<EditorModuleRegistration>, EditorInteractionRuntime> createRuntime,
         Func<string, CancellationToken, Task>? switchProject = null
     ) {
         ArgumentNullException.ThrowIfNull(createRuntime);
@@ -116,7 +116,40 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
         var previews = new AvaloniaPreviewControls(context, () => (
             runtime?.interactions ?? throw new InvalidOperationException("The Avalonia workbench is not constructed.")
         ));
-        runtime = createRuntime([projects, workbench, previews, context.theme]);
+        runtime = createRuntime([projects, workbench, previews, context.theme],
+        [
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Animation.AnimationDocuments()),
+            ..Inno.Editor.Assets.AssetsModuleRegistrations.modules,
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetEditingModule()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetFallbackInspection()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetImportSettingsEdits()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetSampleImportModule()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.DataAssetDocuments()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.EditorModuleConfiguration()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Avalonia.AvaloniaConsoleSource()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Avalonia.AvaloniaShaderCompilation()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Avalonia.AvaloniaViewRetirement()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Avalonia.AvaloniaViewportSession()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Avalonia.EditorTypeIcons()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Exporting.BuildSettingsEdits()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Exporting.EditorExportService()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Exporting.ExportWindowModule()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Graph.GraphEditorModule()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Icons.EditorTypeIconCatalog()),
+            ..Inno.Editor.PlayMode.PlayModeModuleRegistrations.modules,
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Rendering.EditorRenderingModule()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Rendering.PipelineDocuments()),
+            ..Inno.Editor.Scene.SceneModuleRegistrations.modules,
+            ..Inno.Editor.Scripting.ScriptingModuleRegistrations.modules,
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Settings.EditorSettings()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Settings.ProjectSettingsEditor()),
+            ..Inno.Editor.SettingsEditing.SettingsModuleRegistrations.modules,
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.MaterialDocuments()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderDocuments()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderFunctionDocuments()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderGraphDefinitions()),
+            EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderPreviewProviders())
+        ]);
         try
         {
             var editor = new AvaloniaEditorRuntime(runtime, context, projects);

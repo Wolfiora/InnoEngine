@@ -15,6 +15,7 @@ public sealed class ScriptingModuleRegistrations
     /// </summary>
     public static IReadOnlyList<EditorModuleRegistration> modules
         => [
-            EditorModuleRegistration.Create(static () => new EditorScripting())
+            EditorModuleRegistration.Create(static () => new EditorScripting()),
+            EditorModuleRegistration.Create(static () => new CSharpTextLanguage())
         ];
 }

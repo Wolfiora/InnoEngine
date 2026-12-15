@@ -345,7 +345,7 @@ public sealed partial class AutomationTests : IDisposable
         EditorProductSession product,
         params object[] services
     ) {
-        EditorInteractionRuntime runtime = resources.Own(product.CreateInteractionRuntime(services));
+        EditorInteractionRuntime runtime = resources.Own(product.CreateInteractionRuntime(services, [..Inno.Editor.Scene.SceneModuleRegistrations.modules]));
         runtime.Start();
         return runtime;
     }

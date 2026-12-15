@@ -269,6 +269,17 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.Equal(0.75, execution.ReadControl());
 
         string workingSource = source;
+        source = workingSource.Replace("fixture.controller\"", "inno.runtime.input\"", StringComparison.Ordinal)
+            .Replace(", dependencies = [\"inno.runtime.input\"]", string.Empty, StringComparison.Ordinal);
+        Install(fixture.projectRoot, fixture.host.serialization);
+        Assert.True(fixture.RefreshPlugins());
+        ScriptCompilationResult conflict = fixture.CompilePendingPluginReload(reload);
+        Assert.True(conflict.success, FormatDiagnostics(conflict));
+        execution.Reject(conflict, "Runtime module ID 'inno.runtime.input' is duplicated");
+        fixture.RejectPluginCandidate();
+        CompleteUnloadVerification(reload);
+        Assert.Equal(0.75, execution.ReadControl());
+        source = workingSource;
         source = source.Replace("dependencies = [", "requiresRestart = true, dependencies = [", StringComparison.Ordinal);
         Install(fixture.projectRoot, fixture.host.serialization);
         Assert.True(fixture.RefreshPlugins());

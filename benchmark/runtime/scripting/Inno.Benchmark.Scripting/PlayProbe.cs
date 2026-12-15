@@ -78,7 +78,7 @@ internal sealed class PlayProbe(
             ) => []
         };
         var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };
-        using EditorInteractionRuntime runtime = product.CreateInteractionRuntime([loop, input, routing, audio, options, previews]);
+        using EditorInteractionRuntime runtime = product.CreateInteractionRuntime([loop, input, routing, audio, options, previews], [..Inno.Editor.Scene.SceneModuleRegistrations.modules, ..Inno.Editor.PlayMode.PlayModeModuleRegistrations.modules, ..Inno.Editor.Scripting.ScriptingModuleRegistrations.modules]);
         runtime.Start();
         IEditorInteractionHost actions = runtime.interactions;
         if (!actions.TryGetModule(out IEditorScriptCompilation? scripting)

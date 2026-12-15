@@ -110,6 +110,11 @@ public sealed class NativeProjectPanelHost : IDisposable
                 m_settings,
                 reloads,
                 m_console
+            ],
+            builtIns: [
+                ..Inno.Editor.Scene.SceneModuleRegistrations.modules,
+                EditorModuleRegistration.Create(static () => new NativeProjectPanelProbe()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Graph.GraphEditorModule())
             ]
         );
         runtime.Start();

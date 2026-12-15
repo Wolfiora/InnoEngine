@@ -41,6 +41,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
             new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(EditorRuntimeTests).Assembly) }
         );
         m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
+        TestModule.rebuildDuringStart = false;
         TestModule.startCount = 0;
         TestModule.stopCount = 0;
         TestModule.stateValue = 0;
@@ -142,6 +143,17 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.False(m_runtime.interactions.TryGetModule<UpdateBarrierModule>(out UpdateBarrierModule? quarantined));
         Assert.Null(quarantined);
         Assert.False(m_runtime.context.modules.TryGet<UpdateBarrierModule>(out _));
+    }
+
+    [Fact]
+    public void BuiltInFactoriesReplaceInstancesWhenStartupRequestsAnotherGeneration()
+    {
+        TestModule original = m_runtime.context.modules.Get<TestModule>();
+        TestModule.rebuildDuringStart = true;
+        m_types.Rebuild();
+        Assert.NotSame(original, m_runtime.context.modules.Get<TestModule>());
+        Assert.Equal(3, TestModule.startCount);
+        Assert.Equal(2, TestModule.stopCount);
     }
 
     [Fact]

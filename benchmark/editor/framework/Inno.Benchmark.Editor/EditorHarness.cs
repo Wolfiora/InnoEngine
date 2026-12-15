@@ -25,7 +25,11 @@ public sealed class EditorHarness : IDisposable
             context,
             services.types,
             services.logs,
-            [services.types, services.serialization, m_sink, m_reloads]
+            [services.types, services.serialization, m_sink, m_reloads],
+            builtIns: [
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Graph.GraphEditorModule()),
+                EditorModuleRegistration.Create(static () => new GraphModuleProbe())
+            ]
         );
         runtime.Start();
         this.graphs = m_sink.module ?? throw new InvalidOperationException("Graph editor module did not start.");
